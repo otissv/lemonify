@@ -3,6 +3,7 @@ import type { TestInfo } from '@playwright/test'
 import sharp from 'sharp'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
+import { addFromLibrary } from './workflow-page.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.runs
 const RUN_TIMEOUT = 60_000
@@ -43,14 +44,9 @@ test('runs a workflow on chosen input images and downloads the results', async (
     .dispatchEvent('click')
   const options = page.getByRole('tabpanel', { name: 'Options' })
   const chooser = page.waitForEvent('filechooser')
-  await options.getByRole('button', { name: 'Upload', exact: true }).click()
+  await options.getByRole('button', { name: 'Add images…' }).click()
   await (await chooser).setFiles(await avifFile(testInfo))
-  await options.getByRole('button', { name: 'Library…' }).click()
-  const library = page.getByRole('dialog', { name: 'Add from library' })
-  await library
-    .getByRole('button', { name: 'Choose scene.png', exact: true })
-    .click()
-  await expect(library).toBeHidden()
+  await addFromLibrary(page, 'scene.png')
 
   await page
     .getByRole('dialog', { name: 'Tools' })

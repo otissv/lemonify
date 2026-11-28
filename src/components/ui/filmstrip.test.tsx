@@ -93,4 +93,46 @@ describe('Filmstrip', () => {
     fireEvent.keyDown(option('b.png'), { key: ' ' })
     expect(onSelect).toHaveBeenLastCalledWith('b')
   })
+
+  it('removes an item with the small button in its corner or the Delete key, without selecting it', async () => {
+    const onSelect = vi.fn()
+    const onRemove = vi.fn()
+    render(
+      <Filmstrip label="Pictures">
+        <FilmstripItem
+          value="a"
+          label="a.jpg"
+          imageUrl="/a"
+          selected
+          onSelect={onSelect}
+          onRemove={onRemove}
+        />
+        <FilmstripItem
+          value="b"
+          label="b.png"
+          imageUrl="/b"
+          selected={false}
+          onSelect={onSelect}
+          onRemove={onRemove}
+        />
+      </Filmstrip>,
+    )
+
+    await userEvent.setup().click(screen.getByTitle('Remove b.png'))
+    expect(onRemove).toHaveBeenLastCalledWith('b')
+
+    expect(option('a.jpg')).toHaveAttribute('aria-keyshortcuts', 'Delete')
+    fireEvent.keyDown(option('a.jpg'), { key: 'Delete' })
+    expect(onRemove).toHaveBeenLastCalledWith('a')
+    fireEvent.keyDown(option('a.jpg'), { key: 'Backspace' })
+    expect(onRemove).toHaveBeenCalledTimes(3)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('has no remove button when the item cannot be removed', () => {
+    renderStrip('a')
+
+    expect(screen.queryByTitle(/^Remove/)).not.toBeInTheDocument()
+    expect(option('a.jpg')).not.toHaveAttribute('aria-keyshortcuts')
+  })
 })

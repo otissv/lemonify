@@ -296,22 +296,29 @@ async function runsTab(): Promise<HTMLElement> {
   return within(sidePanel()).getByRole('tabpanel', { name: 'Runs' })
 }
 
-/** Adds an image to the workflow's inputs from the library dialog that the Input images panel opens. */
+/** Adds an image to the workflow's inputs from the library, through the menu beside Add images…. */
 async function addFromLibrary(
   panel: HTMLElement,
   fileName: string,
 ): Promise<void> {
   const user = userEvent.setup()
-  await user.click(within(panel).getByRole('button', { name: 'Library…' }))
-  const library = await screen.findByRole('dialog', {
-    name: 'Add from library',
-  })
+  await user.click(
+    within(panel).getByRole('button', {
+      name: 'Choose an image for input images',
+    }),
+  )
+  await user.click(
+    within(await screen.findByRole('menu')).getByRole('menuitem', {
+      name: 'Choose from library…',
+    }),
+  )
+  const library = await screen.findByRole('dialog', { name: 'Library' })
   await user.click(
     await within(library).findByRole('button', { name: `Choose ${fileName}` }),
   )
   await waitFor(() => {
     expect(
-      screen.queryByRole('dialog', { name: 'Add from library' }),
+      screen.queryByRole('dialog', { name: 'Library' }),
     ).not.toBeInTheDocument()
   })
 }
@@ -724,12 +731,15 @@ describe('WorkflowPage', () => {
       const panel = await selectInput()
 
       expect(panel).toHaveTextContent('No images yet')
-      const upload = within(panel).getByRole('button', {
-        name: 'Upload',
-      })
-      const library = within(panel).getByRole('button', { name: 'Library…' })
-      expect(upload.parentElement?.parentElement).toBe(library.parentElement)
-      expect(library.parentElement).toHaveClass('grid-cols-2')
+      const add = within(panel).getByRole('group', { name: 'Input images' })
+      expect(
+        within(add).getByRole('button', { name: 'Add images…' }),
+      ).toBeInTheDocument()
+      expect(
+        within(add).getByRole('button', {
+          name: 'Choose an image for input images',
+        }),
+      ).toBeInTheDocument()
       expect(panel).not.toHaveTextContent('Your other images')
     })
 
@@ -757,7 +767,7 @@ describe('WorkflowPage', () => {
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
-      fireEvent.change(within(panel).getByLabelText('Upload file'), {
+      fireEvent.change(within(panel).getByLabelText('Add images… file'), {
         target: {
           files: [new File(['x'], 'b.png', { type: 'image/png' })],
         },
@@ -765,6 +775,35 @@ describe('WorkflowPage', () => {
 
       await waitFor(() => {
         expect(inputSourceIds()).toEqual(['src-b'])
+      })
+      vi.unstubAllGlobals()
+    })
+
+    it('adds every image of one upload', async () => {
+      const uploaded = [PHOTO_A, PHOTO_B]
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          Response.json(
+            { data: [uploaded.shift()], error: '' },
+            { status: 201 },
+          ),
+        ),
+      )
+      await renderPage(createWorkflow('Test'))
+      const panel = await selectInput()
+
+      fireEvent.change(within(panel).getByLabelText('Add images… file'), {
+        target: {
+          files: [
+            new File(['x'], 'a.jpg', { type: 'image/jpeg' }),
+            new File(['y'], 'b.png', { type: 'image/png' }),
+          ],
+        },
+      })
+
+      await waitFor(() => {
+        expect(inputSourceIds()).toEqual(['src-a', 'src-b'])
       })
       vi.unstubAllGlobals()
     })
@@ -783,7 +822,7 @@ describe('WorkflowPage', () => {
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
-      fireEvent.change(within(panel).getByLabelText('Upload file'), {
+      fireEvent.change(within(panel).getByLabelText('Add images… file'), {
         target: {
           files: [new File(['x'], 'b.png', { type: 'image/png' })],
         },
@@ -907,6 +946,33 @@ describe('WorkflowPage', () => {
 
       await waitFor(() => {
         expect(frame('a.jpg')).toHaveAttribute('aria-selected', 'true')
+      })
+    })
+
+    it('takes an image out of the inputs with the small button on its picture', async () => {
+      const user = userEvent.setup()
+      await renderPage(withInputs(createWorkflow('Test')))
+
+      await user.click(within(filmstrip()).getByTitle('Remove a.jpg'))
+
+      await waitFor(() => {
+        expect(savedWorkflow().inputs).toEqual([PHOTO_B.id])
+      })
+      expect(frame('b.png')).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('takes the focused image out with the Delete key and keeps the focus in the strip', async () => {
+      const user = userEvent.setup()
+      await renderPage(withInputs(createWorkflow('Test')))
+
+      frame('b.png').focus()
+      await user.keyboard('{Delete}')
+
+      await waitFor(() => {
+        expect(savedWorkflow().inputs).toEqual([PHOTO_A.id])
+      })
+      await waitFor(() => {
+        expect(frame('a.jpg')).toHaveFocus()
       })
     })
 

@@ -1,6 +1,6 @@
 import { formatSize } from '@/lib/format-size'
-import { RiCloseLine, RiImageLine } from '@remixicon/react'
-import { useEffect, useState } from 'react'
+import { RiCloseLine } from '@remixicon/react'
+import { useEffect } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
@@ -9,8 +9,7 @@ import {
   sourceFileName,
   useLibraryStore,
 } from '@/store/library-store'
-import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
-import { UploadButton } from '@/features/workflows/upload-button'
+import { ImagePicker } from '@/features/workflows/fields/image-picker'
 
 interface InputSourcesPanelProps {
   sourceIds: ReadonlyArray<string>
@@ -18,7 +17,7 @@ interface InputSourcesPanelProps {
   onRemove: (sourceId: string) => void
 }
 
-/** The images the workflow runs on: upload more, or choose them from the library. */
+/** The images the workflow runs on: upload more, or add recent or library images from the menu beside the upload button. */
 export function InputSourcesPanel({
   sourceIds,
   onAdd,
@@ -28,20 +27,13 @@ export function InputSourcesPanel({
   const status = useLibraryStore((state) => state.status)
   const error = useLibraryStore((state) => state.error)
   const load = useLibraryStore((state) => state.load)
-  const [libraryOpen, setLibraryOpen] = useState(false)
 
   useEffect(() => {
     if (status === SourcesStatus.Idle) void load()
   }, [status, load])
 
-  function handleUploaded(uploaded: ReadonlyArray<SourceSummary>): void {
-    onAdd(uploaded.map(({ id }) => id))
-  }
-
-  async function handleLibraryChoice(
-    chosen: ReadonlyArray<SourceSummary>,
-  ): Promise<void> {
-    onAdd(chosen.map(({ id }) => id))
+  function handlePick(sourceId: string): void {
+    onAdd([sourceId])
   }
 
   return (
@@ -50,35 +42,17 @@ export function InputSourcesPanel({
         The images this workflow runs on. Choose as many as you like to process
         them together.
       </p>
-      <div className="grid grid-cols-2 gap-2">
-        <UploadButton
-          label="Upload"
-          buttonClassName="w-full"
-          onUploaded={handleUploaded}
-        />
-        <Button
-          variant="secondary"
-          size="sm"
-          className="w-full"
-          onClick={() => setLibraryOpen(true)}
-        >
-          <RiImageLine aria-hidden="true" />
-          Library…
-        </Button>
-      </div>
+      <ImagePicker
+        label="Input images"
+        uploadLabel="Add images…"
+        onPick={handlePick}
+      />
       {error && (
         <p role="alert" className="text-caption text-destructive">
           {error}
         </p>
       )}
       <ChosenList sourceIds={sourceIds} sources={sources} onRemove={onRemove} />
-      <ImageLibraryDialog
-        open={libraryOpen}
-        onOpenChange={setLibraryOpen}
-        title="Add from library"
-        description="Choose an image from your library to add to the images this workflow runs on."
-        onChoose={handleLibraryChoice}
-      />
     </div>
   )
 }

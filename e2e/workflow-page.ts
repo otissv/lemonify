@@ -103,20 +103,29 @@ export async function addTool(
   ).toBeVisible()
 }
 
+/** Adds one image the account already has to the open Input images panel, from the library in the menu beside Add images…. */
+export async function addFromLibrary(
+  page: Page,
+  fileName: string,
+): Promise<void> {
+  await options(page)
+    .getByRole('button', { name: 'Choose an image for input images' })
+    .click()
+  await page.getByRole('menuitem', { name: 'Choose from library…' }).click()
+  const library = page.getByRole('dialog', { name: 'Library' })
+  await library
+    .getByRole('button', { name: `Choose ${fileName}`, exact: true })
+    .click()
+  await expect(library).toBeHidden()
+}
+
 /** Adds images the account already has as the workflow's input images, one at a time from the library. */
 export async function addInputs(
   page: Page,
   fileNames: ReadonlyArray<string>,
 ): Promise<void> {
   await selectNode(page, 'Input images')
-  for (const fileName of fileNames) {
-    await options(page).getByRole('button', { name: 'Library…' }).click()
-    const library = page.getByRole('dialog', { name: 'Add from library' })
-    await library
-      .getByRole('button', { name: `Choose ${fileName}`, exact: true })
-      .click()
-    await expect(library).toBeHidden()
-  }
+  for (const fileName of fileNames) await addFromLibrary(page, fileName)
   await expect(node(page, 'Input images')).toContainText(
     fileNames.length === 1 ? '1 image' : `${fileNames.length} images`,
   )

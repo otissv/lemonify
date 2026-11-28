@@ -9,17 +9,21 @@ interface WorkflowFilmstripProps {
   workflowId: string
   inputs: ReadonlyArray<string>
   imageName: (sourceId: string) => string
+  /** Takes an image out of the workflow's inputs. */
+  onRemove: (sourceId: string) => void
 }
 
 /**
  * The workflow's input images along the bottom of its editor. The one chosen
  * is drawn in the Input layer of every node thumbnail and the preview; it is
- * only about the screen and is not saved.
+ * only about the screen and is not saved. Removing one takes it out of the
+ * inputs, as the Input images panel does.
  */
 export function WorkflowFilmstrip({
   workflowId,
   inputs,
   imageName,
+  onRemove,
 }: WorkflowFilmstripProps): React.JSX.Element {
   const shown = useShownInput(workflowId)
   const chooseInput = useUiStore((state) => state.chooseInput)
@@ -44,6 +48,7 @@ export function WorkflowFilmstrip({
               imageUrl={sourceImageUrl(sourceId)}
               selected={sourceId === shown}
               onSelect={handleSelect}
+              onRemove={onRemove}
             />
           ))}
         </Filmstrip>

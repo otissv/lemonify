@@ -181,9 +181,7 @@ test('stops a run part of the way', async ({ page }, testInfo) => {
   // queue until Stop takes them out; they are never drawn.
   await addInputs(page, ['scene.png', 'mask.png', 'overlay.png', 'cutout.png'])
   const chooser = page.waitForEvent('filechooser')
-  await options(page)
-    .getByRole('button', { name: 'Upload', exact: true })
-    .click()
+  await options(page).getByRole('button', { name: 'Add images…' }).click()
   await (await chooser).setFiles(await distinctPictures(testInfo, 4))
   await expect(node(page, 'Input images')).toContainText('8 images', {
     timeout: START_TIMEOUT,

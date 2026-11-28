@@ -134,6 +134,14 @@ test('the filmstrip chooses the input image the pictures draw', async ({
   await expect(strip.getByRole('option', { name: 'mask.png' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(picture).toHaveAttribute('src', maskPicture)
+
+  await strip.getByRole('option', { name: 'mask.png' }).hover()
+  await strip.getByTitle('Remove mask.png').click()
+  await expect(strip.getByRole('option')).toHaveCount(1)
+  await expect(
+    strip.getByRole('option', { name: 'scene.png' }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(node(page, 'Input images')).toContainText('1 image')
 })
 
 test('undoes and redoes from the Edit menu and the keys', async ({ page }) => {

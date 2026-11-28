@@ -1,3 +1,5 @@
+import { RiCloseLine } from '@remixicon/react'
+
 import { cn } from '@/lib/utils'
 
 const STEPS: Readonly<Record<string, (index: number, last: number) => number>> =
@@ -33,7 +35,9 @@ interface FilmstripProps {
 /**
  * A row of pictures to pick one from, scrolled sideways when they do not fit.
  * Tab reaches the selected item; the arrow keys, Home and End move between
- * items, and Enter, Space or a click selects one.
+ * items, and Enter, Space or a click selects one. An item that can be removed
+ * is removed with Delete or Backspace, or the small button in its corner,
+ * after which the selected item takes the focus.
  */
 export function Filmstrip({
   label,
@@ -62,6 +66,18 @@ interface FilmstripItemProps {
   imageUrl: string
   selected: boolean
   onSelect: (value: string) => void
+  /** When given, the item can be removed, and this is called with its `value`. */
+  onRemove?: (value: string) => void
+}
+
+const REMOVE_KEYS: ReadonlySet<string> = new Set(['Delete', 'Backspace'])
+
+/** Gives the focus to the selected item of the strip holding `item`, once the strip has redrawn without the removed one. */
+function focusSelectedAfterRemoval(item: HTMLElement): void {
+  const strip = item.closest<HTMLElement>('[role="listbox"]')
+  requestAnimationFrame(() => {
+    strip?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus()
+  })
 }
 
 /** One picture of a `Filmstrip`; its name is its accessible name and tooltip. */
@@ -71,11 +87,23 @@ export function FilmstripItem({
   imageUrl,
   selected,
   onSelect,
+  onRemove,
 }: FilmstripItemProps): React.JSX.Element {
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
+    if (onRemove !== undefined && REMOVE_KEYS.has(event.key)) {
+      event.preventDefault()
+      focusSelectedAfterRemoval(event.currentTarget)
+      onRemove(value)
+      return
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
     onSelect(value)
+  }
+
+  function handleRemoveClick(event: React.MouseEvent<HTMLButtonElement>): void {
+    event.stopPropagation()
+    onRemove?.(value)
   }
 
   return (
@@ -86,9 +114,10 @@ export function FilmstripItem({
       onClick={() => onSelect(value)}
       onKeyDown={handleKeyDown}
       aria-label={label}
+      aria-keyshortcuts={onRemove === undefined ? undefined : 'Delete'}
       title={label}
       className={cn(
-        'w-20 shrink-0 cursor-pointer rounded-md border-2 p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group relative w-20 shrink-0 cursor-pointer rounded-md border-2 p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected ? 'border-primary' : 'border-transparent hover:border-border',
       )}
     >
@@ -97,6 +126,19 @@ export function FilmstripItem({
         alt=""
         className="aspect-square w-full rounded-sm bg-muted object-cover"
       />
+      {onRemove !== undefined && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          aria-label={`Remove ${label}`}
+          title={`Remove ${label}`}
+          onClick={handleRemoveClick}
+          className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border hover:bg-destructive hover:text-white"
+        >
+          <RiCloseLine aria-hidden="true" className="size-3.5" />
+        </button>
+      )}
     </div>
   )
 }

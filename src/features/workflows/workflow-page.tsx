@@ -291,6 +291,7 @@ export function WorkflowPage({
           workflowId={id}
           inputs={workflow.inputs}
           imageName={imageName}
+          onRemove={handleRemoveSource}
         />
         <KeyBindings
           page={Page.Workflow}
