@@ -50,6 +50,8 @@ export const requestThumbnails = createServerFn({ method: 'POST' })
 const WorkflowThumbnailSchema = z.object({
   workflowId: z.string().min(1),
   nodeIds: z.array(z.string()).optional(),
+  /** The input image drawn in the input layer; the last added when absent. */
+  sourceId: z.string().min(1).optional(),
 })
 
 /** Queues small pictures under each node of a workflow diagram. */
@@ -58,16 +60,15 @@ export const requestWorkflowThumbnails = createServerFn({ method: 'POST' })
   .validator(WorkflowThumbnailSchema)
   .handler(async ({ context, data }): Promise<JobView> => {
     const { app, actor } = await appFor(context)
-    return app.renders.requestWorkflowThumbnails(
-      actor,
-      data.workflowId,
-      data.nodeIds,
-    )
+    const { workflowId, ...options } = data
+    return app.renders.requestWorkflowThumbnails(actor, workflowId, options)
   })
 
 const WorkflowPreviewSchema = z.object({
   workflowId: z.string().min(1),
   nodeId: z.string().min(1),
+  /** The input image drawn in the input layer; the last added when absent. */
+  sourceId: z.string().min(1).optional(),
 })
 
 /** Queues the large picture of one workflow diagram node. */
@@ -80,6 +81,7 @@ export const requestWorkflowPreview = createServerFn({ method: 'POST' })
       actor,
       data.workflowId,
       data.nodeId,
+      data.sourceId,
     )
   })
 

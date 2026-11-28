@@ -67,6 +67,8 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     workflowId: id,
     revision,
     nodeIds: z.array(id),
+    /** The input image drawn in the input layer; the last added when absent. */
+    sourceId: id.optional(),
   }),
   z.strictObject({
     kind: z.literal(JobKind.WorkflowPreview),
@@ -74,6 +76,8 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     revision,
     /** The diagram node whose picture is shown: a step, or the canvas, inputs or output. */
     nodeId: id,
+    /** The input image drawn in the input layer; the last added when absent. */
+    sourceId: id.optional(),
   }),
   z.strictObject({
     kind: z.literal(JobKind.AiStep),

@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { ExportFormat } from '@/features/export/export-settings'
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  createImageLayerStep,
+  createInputLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -611,16 +614,20 @@ describe('running a workflow', () => {
 })
 
 describe('image layers and canvases in a workflow', () => {
-  it('refuses a workflow with no image layer to put an input image in', async () => {
+  it('refuses a workflow with no input layer, or two, to put each input image in', async () => {
     const source = await t.uploadImage(t.ann)
-    const workflow = await t.app.workflows.create(t.ann, 'No slot', {
-      ...definitionOf([source.id]),
-      pipeline: createPipeline(CANVAS, [createSharpStep('flip')]),
-    })
-    await expect(t.app.workflows.run(t.ann, workflow.id)).rejects.toThrow(
-      /Add an image layer/,
-    )
-    expect(await t.app.workflows.listRuns(t.ann)).toEqual([])
+    for (const steps of [
+      [createImageLayerStep(), createSharpStep('flip')],
+      [createInputLayerStep(), createInputLayerStep()],
+    ]) {
+      await expect(
+        t.app.workflows.create(t.ann, 'No slot', {
+          ...definitionOf([source.id]),
+          pipeline: createPipeline(CANVAS, steps),
+        }),
+      ).rejects.toThrow('A workflow has exactly one input layer.')
+    }
+    expect(await t.app.workflows.list(t.ann)).toEqual([])
   })
 
   it('runs an AI step inside an embedded document layer on that layer’s own picture', async () => {

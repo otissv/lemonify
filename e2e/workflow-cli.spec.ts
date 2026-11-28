@@ -38,6 +38,7 @@ const PreviewResult = z.object({
   preview: z.object({
     path: z.string(),
     nodeId: z.string(),
+    sourceId: z.string().nullable(),
     size: z.object({ width: z.number(), height: z.number() }),
   }),
 })
@@ -144,7 +145,7 @@ test('creates a workflow with its steps, input images and Output settings', asyn
   })
   expect(
     created.workflow.pipeline.steps.map((step) => step.op ?? step.kind),
-  ).toEqual(['image-layer', 'extract'])
+  ).toEqual(['input-layer', 'extract'])
 
   const listed = await cliResult(data, ['workflow', 'list'], WorkflowsResult)
   expect(listed.workflows.map(({ name }) => name)).toEqual(['Crop photos'])
@@ -264,6 +265,38 @@ test('writes the large picture of a node', async () => {
     path.join(root, 'output.png'),
   ])
   expect(failed.message).toContain('bad extract area')
+
+  const chosen = await cliResult(
+    data,
+    [
+      'workflow',
+      'preview',
+      workflowId,
+      '--source',
+      large,
+      '--out',
+      path.join(root, 'output.png'),
+    ],
+    PreviewResult,
+  )
+  expect(chosen.preview).toMatchObject({
+    nodeId: 'output',
+    sourceId: large,
+    size: { width: 200, height: 150 },
+  })
+
+  const notAnInput = await cliFailure(data, [
+    'workflow',
+    'preview',
+    workflowId,
+    '--source',
+    'not-an-input',
+    '--out',
+    path.join(root, 'none.png'),
+  ])
+  expect(notAnInput.message).toContain(
+    "That image is not one of the workflow's input images.",
+  )
 })
 
 test('runs here with --follow, writes the finished images with a manifest, and says which image failed', async () => {

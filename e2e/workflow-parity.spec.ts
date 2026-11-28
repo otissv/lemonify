@@ -103,7 +103,7 @@ test('a change made on the website is in the workflow the command line shows, an
   await expect.poll(async () => (await shown()).output.format).toBe('webp')
   expect(
     (await shown()).pipeline.steps.map((step) => step.op ?? step.kind),
-  ).toEqual(['image-layer', 'rotate', 'resize'])
+  ).toEqual(['input-layer', 'rotate', 'resize'])
 
   await cliResult(
     DATA,

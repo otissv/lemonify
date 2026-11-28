@@ -4,6 +4,7 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   DOCUMENT_LAYER_KIND,
   IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
   LAYER_KINDS,
   WORKFLOW_LAYER_KIND,
   createDocumentLayerStep,
@@ -23,9 +24,10 @@ function lookup(images: Record<string, { path: string; contentHash: string }>) {
 }
 
 describe('the layer kinds', () => {
-  it('has the image, document and workflow layers', () => {
+  it('has the image, input, document and workflow layers', () => {
     expect(Object.keys(LAYER_KINDS)).toEqual([
       IMAGE_LAYER_KIND,
+      INPUT_LAYER_KIND,
       DOCUMENT_LAYER_KIND,
       WORKFLOW_LAYER_KIND,
     ])

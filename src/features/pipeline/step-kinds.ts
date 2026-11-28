@@ -1,10 +1,16 @@
 import {
   DOCUMENT_LAYER_KIND,
   IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
+  isInputLayer,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
-import type { LayerStep } from '@/features/pipeline/layer-kinds'
+import type {
+  ImageLayerStep,
+  InputLayerStep,
+  LayerStep,
+} from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type {
   AiStep,
@@ -26,13 +32,13 @@ export type CopyTarget = (typeof CopyTarget)[keyof typeof CopyTarget]
 /** What the caller decides while copying a pipeline into a new document or workflow. */
 export interface CopyContext {
   target: CopyTarget
-  /** The image a layer keeps in the copy (for a workflow layer, the one in its input slot): its own, another, or none (undefined). */
+  /** The image a layer keeps in the copy (for a workflow layer, the one for its workflow's input layer; for an input layer copied into a document, the one it shows): its own, another, or none (undefined). */
   layerImage(layer: LayerStep): string | undefined
 }
 
 type CopyRule<Step> = (step: Step, context: CopyContext) => Step
 
-/** How a step of one kind is copied into a document and into a workflow. Every kind is allowed in both. */
+/** How a step of one kind is copied into a document and into a workflow. */
 export interface StepKindDefinition<Step> {
   copy: Record<CopyTarget, CopyRule<Step>>
 }
@@ -55,6 +61,29 @@ function copyLayer(step: LayerStep, context: CopyContext): LayerStep {
   return newId(withImage(step, context.layerImage(step)))
 }
 
+/** The input layer as an image layer of a document, drawing the image the context gives it (decision 4 of the input layer to-do, document from a workflow). */
+function inputAsImageLayer(
+  { kind: _kind, ...layer }: InputLayerStep,
+  context: CopyContext,
+): ImageLayerStep {
+  const sourceId = context.layerImage({ ...layer, kind: INPUT_LAYER_KIND })
+  return {
+    ...layer,
+    id: crypto.randomUUID(),
+    kind: IMAGE_LAYER_KIND,
+    ...(sourceId === undefined ? {} : { sourceId }),
+  }
+}
+
+/** A workflow keeps its input layer; a document has none, so there it becomes an image layer. */
+const INPUT_LAYER_COPY: StepKindDefinition<LayerStep> = {
+  copy: {
+    [CopyTarget.Document]: (step, context) =>
+      isInputLayer(step) ? inputAsImageLayer(step, context) : newId(step),
+    [CopyTarget.Workflow]: newId,
+  },
+}
+
 /** Every kind of step that is not a container, by its `kind`. Groups and embedded document layers are copied with what they hold. */
 const LAYER_COPY: StepKindDefinition<LayerStep> = {
   copy: { [CopyTarget.Document]: copyLayer, [CopyTarget.Workflow]: copyLayer },
@@ -65,12 +94,14 @@ export const STEP_KINDS: {
   [PipelineStepKind.Sharp]: StepKindDefinition<SharpStep>
   [PipelineStepKind.Ai]: StepKindDefinition<AiStep>
   [IMAGE_LAYER_KIND]: StepKindDefinition<LayerStep>
+  [INPUT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [DOCUMENT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [WORKFLOW_LAYER_KIND]: StepKindDefinition<LayerStep>
 } = {
   [PipelineStepKind.Sharp]: { copy: asIs() },
   [PipelineStepKind.Ai]: { copy: asIs() },
   [IMAGE_LAYER_KIND]: LAYER_COPY,
+  [INPUT_LAYER_KIND]: INPUT_LAYER_COPY,
   [DOCUMENT_LAYER_KIND]: LAYER_COPY,
   [WORKFLOW_LAYER_KIND]: LAYER_COPY,
 }

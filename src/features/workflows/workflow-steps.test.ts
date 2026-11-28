@@ -5,6 +5,7 @@ import { ExportFormat } from '@/features/export/export-settings'
 import {
   createDocumentLayerStep,
   createImageLayerStep,
+  createInputLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
@@ -16,7 +17,6 @@ import {
 } from '@/features/pipeline/pipeline'
 import { defaultOutputSettings } from '@/features/workflows/output-settings'
 import {
-  INPUT_SLOT_SUMMARY,
   inputsSummary,
   outputSummary,
   stepLabel,
@@ -34,21 +34,18 @@ describe('stepLabel', () => {
     expect(stepLabel(createSharpStep('autoOrient'))).toBe('Auto orient')
     expect(stepLabel({ ...createSharpStep('blur'), name: 'Soft' })).toBe('Soft')
     expect(stepLabel(createImageLayerStep())).toBe('Image layer')
+    expect(stepLabel(createInputLayerStep())).toBe('Input layer')
     expect(stepLabel(createGroupStep([]))).toBe('Group')
   })
 })
 
 describe('stepSummary', () => {
-  it('says the input slot is where each input image goes, whatever image it has', () => {
-    const slot = createImageLayerStep('placeholder')
-
-    expect(stepSummary(slot, NAME, slot.id)).toBe(INPUT_SLOT_SUMMARY)
-    expect(stepSummary(createImageLayerStep(), NAME, slot.id)).toBe(
-      'No image yet',
+  it('says the input layer is where each input image goes, and names an image layer’s fixed image', () => {
+    expect(stepSummary(createInputLayerStep(), NAME)).toBe(
+      'Each input image goes here',
     )
-    expect(stepSummary(createImageLayerStep('logo'), NAME, slot.id)).toBe(
-      'logo.png',
-    )
+    expect(stepSummary(createImageLayerStep(), NAME)).toBe('No image yet')
+    expect(stepSummary(createImageLayerStep('logo'), NAME)).toBe('logo.png')
   })
 
   it('names the document or workflow a layer draws, and a workflow layer’s image', () => {

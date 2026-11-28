@@ -1,8 +1,10 @@
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { applyChange } from '@/features/pipeline/document-change'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
-import { effectiveSteps } from '@/features/pipeline/pipeline'
+import { IMAGE_LAYER_KIND, isInputLayer } from '@/features/pipeline/layer-kinds'
+import type {
+  ImageLayerStep,
+  InputLayerStep,
+} from '@/features/pipeline/layer-kinds'
+import { leafSteps, replaceStep } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { CanvasSize } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
@@ -11,33 +13,44 @@ import type { WorkflowDefinition } from '@/features/workflows/workflow'
 export type InputImage = { id: string; width: number; height: number }
 
 const NO_INPUT = 'Add at least one image to run the workflow on.'
-const NO_SLOT = 'Add an image layer: each input image goes in the first one.'
-const NO_SLOT_TO_FILL = 'This pipeline has no place for an input image.'
+const NO_INPUT_LAYER = 'This pipeline has no input layer.'
 
 /**
- * Where an input image goes: the first image layer that is on, in pipeline
- * order, at any depth of groups and embedded document layers, with or without
- * an image. A run replaces its image; every other image layer is fixed and
- * draws the same image in every item.
+ * Where an input image goes: the workflow's input layer, at any depth of
+ * groups and embedded document layers. Every image layer is a fixed picture
+ * that draws the same image in every item. Undefined for a pipeline with no
+ * input layer, which only a document has.
  */
-export function inputSlot(pipeline: Pipeline): ImageLayerStep | undefined {
-  for (const step of effectiveSteps(pipeline)) {
-    if (isImageLayer(step) && step.enabled) return step
+export function inputSlot(pipeline: Pipeline): InputLayerStep | undefined {
+  for (const step of leafSteps(pipeline)) {
+    if (isInputLayer(step)) return step
   }
   return undefined
 }
 
-/** The pipeline with `sourceId` in its input slot; throws when there is none. */
+/** The input layer as an image layer drawing `sourceId`, with its id, name and placement. */
+function filledLayer(
+  { kind: _kind, ...layer }: InputLayerStep,
+  sourceId: string,
+): ImageLayerStep {
+  return { ...layer, kind: IMAGE_LAYER_KIND, sourceId }
+}
+
+/**
+ * The pipeline with `sourceId` drawn in its input layer, which becomes an
+ * image layer. Throws for a pipeline with no input layer, which no workflow
+ * has (`WorkflowPipelineSchema`).
+ */
 export function fillInputSlot(pipeline: Pipeline, sourceId: string): Pipeline {
   const slot = inputSlot(pipeline)
-  if (slot === undefined) throw new RangeError(NO_SLOT_TO_FILL)
-  return applyChange(pipeline, { type: 'set-image', stepId: slot.id, sourceId })
+  if (slot === undefined) throw new RangeError(NO_INPUT_LAYER)
+  return replaceStep(pipeline, filledLayer(slot, sourceId))
 }
 
 /**
  * The pipeline one input image runs through: the workflow's pipeline with the
- * image in its input slot, on the canvas the workflow sets or, when its canvas
- * matches each input image, on a canvas of the image's size with the
+ * image in its input layer, on the canvas the workflow sets or, when its
+ * canvas matches each input image, on a canvas of the image's size with the
  * workflow's background.
  */
 export function itemPipeline(
@@ -57,23 +70,15 @@ export function itemPipeline(
 
 /**
  * The pipeline a workflow layer draws: the workflow on the layer's image, as
- * a run's item would be, or, when the layer has no image, the workflow on its
- * own canvas with its input slot empty, as an empty image layer draws nothing.
+ * a run's item would be, or, when the layer has no image, the workflow as it
+ * is on its own canvas, where the input layer draws nothing.
  */
 export function workflowLayerPipeline(
   definition: WorkflowDefinition,
   image: InputImage | undefined,
 ): Pipeline {
   if (image !== undefined) return itemPipeline(definition, image)
-  const slot = inputSlot(definition.pipeline)
-  if (slot === undefined || slot.sourceId === undefined) {
-    return definition.pipeline
-  }
-  return applyChange(definition.pipeline, {
-    type: 'set-image',
-    stepId: slot.id,
-    sourceId: null,
-  })
+  return definition.pipeline
 }
 
 /** Why a workflow cannot run yet, in plain words, or undefined when it can. */
@@ -81,6 +86,5 @@ export function workflowProblem(
   definition: WorkflowDefinition,
 ): string | undefined {
   if (definition.inputs.length === 0) return NO_INPUT
-  if (inputSlot(definition.pipeline) === undefined) return NO_SLOT
   return undefined
 }

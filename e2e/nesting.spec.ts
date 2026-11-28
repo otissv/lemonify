@@ -68,7 +68,7 @@ test('shows a workflow’s embedded document layer and the group in it as frames
   const pipeline = {
     canvas: { width: 320, height: 240, background: 'transparent' },
     steps: [
-      { id: randomUUID(), kind: 'image-layer', enabled: true },
+      { id: randomUUID(), kind: 'input-layer', enabled: true },
       {
         id: randomUUID(),
         kind: 'embedded-document',

@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { createAiStep } from '@/features/pipeline/pipeline'
 import {
+  IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
   createImageLayerStep,
+  createInputLayerStep,
   layerImage,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -34,11 +37,48 @@ function ids(steps: ReadonlyArray<PipelineStep>): string[] {
 }
 
 describe('step kinds', () => {
+  it('copies an input layer into a document as an image layer drawing the image the context gives, with its name and placement', () => {
+    const input = { ...createInputLayerStep(), name: 'Photo', opacity: 60 }
+
+    const [copied] = copyStepsInto([input], {
+      target: CopyTarget.Document,
+      layerImage: () => 'src-shown',
+    })
+
+    expect(copied).toMatchObject({
+      kind: IMAGE_LAYER_KIND,
+      name: 'Photo',
+      opacity: 60,
+      sourceId: 'src-shown',
+    })
+    expect(copied?.id).not.toBe(input.id)
+  })
+
+  it('copies an input layer into a document as an empty image layer when the context gives no image', () => {
+    const [copied] = copyStepsInto([createInputLayerStep()], {
+      target: CopyTarget.Document,
+      layerImage: () => undefined,
+    })
+
+    expect(copied).toMatchObject({ kind: IMAGE_LAYER_KIND })
+    expect(copied).not.toHaveProperty('sourceId')
+  })
+
+  it('copies an input layer into a workflow as its input layer', () => {
+    const input = createInputLayerStep()
+
+    const [copied] = copyStepsInto([input], keepImages(CopyTarget.Workflow))
+
+    expect(copied).toMatchObject({ kind: INPUT_LAYER_KIND })
+    expect(copied?.id).not.toBe(input.id)
+  })
+
   it('has a copy rule for every kind of step that is not a container, into both a document and a workflow', () => {
     for (const kind of [
       'sharp',
       'ai',
       'image-layer',
+      'input-layer',
       'document-layer',
       'workflow-layer',
     ] as const) {

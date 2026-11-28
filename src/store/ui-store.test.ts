@@ -259,8 +259,24 @@ describe('useUiStore', () => {
     })
   })
 
+  describe('the input image a workflow shows', () => {
+    it('is none until one is chosen, and kept apart for each workflow but not in this browser', () => {
+      const store = useUiStore.getState()
+      expect(store.chosenInputs[FIRST]).toBeUndefined()
+
+      store.chooseInput(FIRST, 'a')
+      store.chooseInput(SECOND, 'b')
+
+      expect(useUiStore.getState().chosenInputs).toEqual({
+        [FIRST]: 'a',
+        [SECOND]: 'b',
+      })
+    })
+  })
+
   it('forgets everything the screen holds for a deleted document or workflow', () => {
     const store = useUiStore.getState()
+    store.chooseInput(FIRST, 'a')
     store.selectStep(FIRST, 'x')
     store.setItemExpanded(FIRST, true)
     store.selectInWorkflow(FIRST, CANVAS_SELECTION)
@@ -273,6 +289,7 @@ describe('useUiStore', () => {
     expect(state.markedSteps[FIRST]).toBeUndefined()
     expect(state.expandedItems[FIRST]).toBeUndefined()
     expect(state.workflowFocus[FIRST]).toBeUndefined()
+    expect(state.chosenInputs[FIRST]).toBeUndefined()
     expect(state.selectedSteps[SECOND]).toBe('y')
   })
 })

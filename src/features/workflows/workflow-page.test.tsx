@@ -38,7 +38,10 @@ import {
   runWorkflow,
   undoWorkflow,
 } from '@/features/workflows/workflow-functions'
-import { IMAGE_LAYER_KIND } from '@/features/pipeline/layer-kinds'
+import {
+  IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
+} from '@/features/pipeline/layer-kinds'
 import { redoEdit, undoEdit } from '@/features/pipeline/pipeline-sync'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
 import {
@@ -342,7 +345,7 @@ describe('WorkflowPage', () => {
     for (const [label, summary] of [
       ['Canvas', 'Size of each image · transparent'],
       ['Input images', 'No images yet'],
-      ['Image layer', 'Each input image goes here'],
+      ['Input layer', 'Each input image goes here'],
       ['Output', 'Same as original'],
     ]) {
       expect(await diagram.findByText(label ?? '')).toBeInTheDocument()
@@ -802,6 +805,124 @@ describe('WorkflowPage', () => {
     })
   })
 
+  describe('filmstrip', () => {
+    function filmstrip(): HTMLElement {
+      return screen.getByRole('listbox', { name: 'Input images' })
+    }
+
+    function frame(name: string): HTMLElement {
+      return within(filmstrip()).getByRole('option', { name })
+    }
+
+    async function selectInput(): Promise<HTMLElement> {
+      await clickStep('Input images')
+      return inspector()
+    }
+
+    it('lists every input image by name with its picture, showing the last added', async () => {
+      await renderPage(withInputs(createWorkflow('Test')))
+
+      expect(
+        within(filmstrip())
+          .getAllByRole('option')
+          .map((item) => item.textContent),
+      ).toEqual(['a.jpg', 'b.png'])
+      expect(frame('a.jpg').querySelector('img')).toHaveAttribute(
+        'src',
+        '/api/sources/src-a',
+      )
+      expect(frame('b.png')).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('says how to add images while the workflow has none', async () => {
+      await renderPage(createWorkflow('Test'))
+
+      expect(
+        screen.getByRole('region', { name: 'Filmstrip' }),
+      ).toHaveTextContent('No input images yet')
+    })
+
+    it('draws the chosen image in every node thumbnail and the preview', async () => {
+      const user = userEvent.setup()
+      const workflow = await renderPage(withInputs(createWorkflow('Test')))
+      await waitFor(() => {
+        expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
+          data: {
+            workflowId: workflow.id,
+            nodeId: 'output',
+            sourceId: 'src-b',
+          },
+        })
+      })
+
+      await user.click(frame('a.jpg'))
+
+      expect(frame('a.jpg')).toHaveAttribute('aria-selected', 'true')
+      await waitFor(() => {
+        expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
+          data: {
+            workflowId: workflow.id,
+            nodeId: 'output',
+            sourceId: 'src-a',
+          },
+        })
+      })
+      await waitFor(() => {
+        expect(requestWorkflowThumbnails).toHaveBeenLastCalledWith({
+          data: { workflowId: workflow.id, sourceId: 'src-a' },
+        })
+      })
+    })
+
+    it('chooses an image with the keyboard', async () => {
+      const user = userEvent.setup()
+      await renderPage(withInputs(createWorkflow('Test')))
+
+      frame('b.png').focus()
+      await user.keyboard('{ArrowLeft}{Enter}')
+
+      expect(frame('a.jpg')).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('shows an image as soon as it is added', async () => {
+      const user = userEvent.setup()
+      useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
+      await renderPage({ ...createWorkflow('Test'), inputs: [PHOTO_B.id] })
+      const panel = await selectInput()
+
+      await user.click(
+        await within(panel).findByRole('button', { name: 'Add a.jpg' }),
+      )
+
+      await waitFor(() => {
+        expect(frame('a.jpg')).toHaveAttribute('aria-selected', 'true')
+      })
+    })
+
+    it('shows the last remaining image once the shown one is removed', async () => {
+      const user = userEvent.setup()
+      useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
+      await renderPage({
+        ...createWorkflow('Test'),
+        inputs: [PHOTO_A.id, PHOTO_B.id, 'src-c'],
+      })
+      await user.click(frame('a.jpg'))
+      const panel = await selectInput()
+
+      await user.click(
+        within(panel).getByRole('button', { name: 'Remove a.jpg' }),
+      )
+
+      await waitFor(() => {
+        expect(within(filmstrip()).getAllByRole('option')).toHaveLength(2)
+      })
+      expect(within(filmstrip()).getAllByRole('option').at(-1)).toHaveAttribute(
+        'aria-selected',
+        'true',
+      )
+    })
+  })
+
   describe('palette', () => {
     it('inserts a new step after the selected step', async () => {
       const workflow = createWorkflow('Test')
@@ -814,14 +935,14 @@ describe('WorkflowPage', () => {
       await user.click(
         within(palette()).getByRole('button', { name: 'Add Rotate' }),
       )
-      await clickStep('Image layer')
+      await clickStep('Input layer')
       await user.click(
         within(palette()).getByRole('button', { name: 'Add Sharpen' }),
       )
 
       await waitFor(() => {
         expect(stepKinds()).toEqual([
-          IMAGE_LAYER_KIND,
+          INPUT_LAYER_KIND,
           'sharpen',
           'resize',
           'rotate',
@@ -871,7 +992,7 @@ describe('WorkflowPage', () => {
       )
 
       await waitFor(() => {
-        expect(stepKinds()).toEqual([IMAGE_LAYER_KIND, 'resize'])
+        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, 'resize'])
       })
       expect(
         within(inspector()).getByRole('heading', { name: 'Resize' }),
@@ -1044,7 +1165,7 @@ describe('WorkflowPage', () => {
       )
 
       await waitFor(() => {
-        expect(stepKinds()).toEqual([IMAGE_LAYER_KIND, 'resize'])
+        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, 'resize'])
       })
 
       await user.click(screen.getByTitle('Delete Resize'))
@@ -1057,7 +1178,7 @@ describe('WorkflowPage', () => {
   })
 
   describe('layers and groups', () => {
-    it('adds an empty image layer after the input slot, and selects it', async () => {
+    it('adds an empty image layer after the input layer, and selects it', async () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
 
@@ -1066,7 +1187,7 @@ describe('WorkflowPage', () => {
       )
 
       await waitFor(() => {
-        expect(stepKinds()).toEqual([IMAGE_LAYER_KIND, IMAGE_LAYER_KIND])
+        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, IMAGE_LAYER_KIND])
       })
       expect(inspector()).toHaveTextContent('This layer has no image yet')
       expect(
@@ -1076,37 +1197,31 @@ describe('WorkflowPage', () => {
       ).toBeInTheDocument()
     })
 
-    it('gives the input slot an image that each input replaces, then removes it', async () => {
-      const user = userEvent.setup()
+    it('says the input layer is where each input image goes, and offers no image, remove or switch-off for it', async () => {
       await renderPage(createWorkflow('Test'))
-      await clickStep('Image layer')
+      await clickStep('Input layer')
 
-      await user.click(
-        await within(inspector()).findByRole('button', {
+      expect(inspector()).toHaveTextContent(
+        'Each input image of the workflow is drawn in this layer',
+      )
+      expect(
+        within(inspector()).queryByRole('button', {
           name: 'Choose an image for image',
         }),
-      )
-      await user.click(await screen.findByRole('menuitem', { name: 'a.jpg' }))
-
-      await waitFor(() => {
-        const [layer] = savedWorkflow().pipeline.steps
-        expect(layer).toMatchObject({ sourceId: 'src-a' })
-      })
-      expect(inspector()).toHaveTextContent('in place of a.jpg')
-
-      await user.click(
-        within(inspector()).getByRole('button', { name: 'Remove the image' }),
-      )
-
-      await waitFor(() => {
-        expect(savedWorkflow().pipeline.steps[0]).not.toHaveProperty('sourceId')
-      })
+      ).toBeNull()
+      expect(
+        within(inspector()).queryByRole('button', { name: 'Hide Input layer' }),
+      ).toBeNull()
+      expect(
+        within(inspector()).queryByRole('button', { name: 'Remove step' }),
+      ).toBeNull()
+      expect(screen.queryByTitle('Delete Input layer')).toBeNull()
     })
 
     it('saves the placement of a layer', async () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
-      await clickStep('Image layer')
+      await clickStep('Input layer')
 
       await user.click(
         within(inspector()).getByRole('combobox', { name: 'Blend mode' }),
@@ -1151,16 +1266,16 @@ describe('WorkflowPage', () => {
     it('switches a step off and on', async () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
-      await clickStep('Image layer')
+      await user.click(
+        within(palette()).getByRole('button', { name: 'Add Blur' }),
+      )
 
       await user.click(
-        within(inspector()).getByRole('button', {
-          name: 'Hide Image layer',
-        }),
+        within(inspector()).getByRole('button', { name: 'Hide Blur' }),
       )
 
       await waitFor(() => {
-        expect(savedWorkflow().pipeline.steps[0]).toMatchObject({
+        expect(savedWorkflow().pipeline.steps[1]).toMatchObject({
           enabled: false,
         })
       })
@@ -1177,14 +1292,14 @@ describe('WorkflowPage', () => {
         within(inspector()).getByRole('button', { name: 'Move Blur earlier' }),
       )
       await waitFor(() => {
-        expect(stepKinds()).toEqual(['blur', IMAGE_LAYER_KIND])
+        expect(stepKinds()).toEqual(['blur', INPUT_LAYER_KIND])
       })
 
       await user.click(
         within(inspector()).getByRole('button', { name: 'Move Blur later' }),
       )
       await waitFor(() => {
-        expect(stepKinds()).toEqual([IMAGE_LAYER_KIND, 'blur'])
+        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, 'blur'])
       })
     })
   })
@@ -1368,7 +1483,7 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(server.entries).toHaveLength(2)
       })
-      expect(stepKinds()).toEqual(['image-layer', 'resize', 'rotate'])
+      expect(stepKinds()).toEqual(['input-layer', 'resize', 'rotate'])
     })
   })
 

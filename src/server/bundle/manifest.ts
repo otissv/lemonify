@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
-import { PipelineSchema } from '@/features/pipeline/pipeline'
+import { DocumentPipelineSchema } from '@/features/pipeline/input-layer-rules'
 import {
   MAX_WORKFLOW_NAME_LENGTH,
   WorkflowDefinitionSchema,
@@ -50,7 +50,7 @@ const resultEntrySchema = z.strictObject({
 const usedDocumentSchema = z.strictObject({
   id: z.string().min(1),
   name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
-  pipeline: PipelineSchema,
+  pipeline: DocumentPipelineSchema,
 })
 
 /** A workflow that a layer uses, at any depth, by the id the file's layers give it. */
@@ -71,7 +71,7 @@ export const ManifestSchema = z
     format: z.literal(BUNDLE_FORMAT),
     version: z.literal(BUNDLE_VERSION),
     name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
-    pipeline: PipelineSchema,
+    pipeline: DocumentPipelineSchema,
     sources: z.array(sourceEntrySchema),
     results: z.array(resultEntrySchema),
     /** Every document and workflow the layers use, however deep: an import makes each anew. */

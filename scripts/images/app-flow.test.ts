@@ -5,6 +5,9 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 
+import { canvasOfSize } from '../../src/features/pipeline/canvas.ts'
+import { createInputLayerStep } from '../../src/features/pipeline/layer-kinds.ts'
+import { createPipeline } from '../../src/features/pipeline/pipeline.ts'
 import { openZip } from '../../src/server/bundle/zip.ts'
 import { cli, flow, makeImage, setUpFlowFolders } from './flow-test-kit.ts'
 
@@ -377,7 +380,7 @@ describe('workflows through the CLI', () => {
     expect(output.preview.nodeId).toBe('output')
   })
 
-  it('makes a pipeline with a canvas and one empty image layer, and changes the canvas', async () => {
+  it('makes a pipeline with a canvas and its input layer, and changes the canvas', async () => {
     const { workflow } = await cli<{
       workflow: {
         id: string
@@ -390,7 +393,7 @@ describe('workflows through the CLI', () => {
       background: 'transparent',
     })
     expect(workflow.pipeline.steps.map(({ kind }) => kind)).toEqual([
-      'image-layer',
+      'input-layer',
     ])
 
     const changed = await cli<{
@@ -471,6 +474,18 @@ describe('workflows through the CLI', () => {
     expect(undone.workflow.inputs).toEqual([source.id])
   })
 
+  it('refuses a --pipeline with no input layer', async () => {
+    await expect(
+      cli(
+        'workflow',
+        'create',
+        'None',
+        '--pipeline',
+        JSON.stringify(createPipeline(canvasOfSize(1, 1), [])),
+      ),
+    ).rejects.toThrow('A workflow has exactly one input layer.')
+  })
+
   it('refuses --pipeline together with --steps or the canvas flags', async () => {
     await expect(
       cli(
@@ -478,7 +493,9 @@ describe('workflows through the CLI', () => {
         'create',
         'Both',
         '--pipeline',
-        '{"canvas":{"width":1,"height":1},"steps":[]}',
+        JSON.stringify(
+          createPipeline(canvasOfSize(1, 1), [createInputLayerStep()]),
+        ),
         '--width',
         '5',
       ),

@@ -39,7 +39,7 @@ export class WorkflowThumbnailHandler implements JobHandler {
           payload.workflowId,
           payload.revision,
         )
-        const filled = await workflowPlanner.filled(workflow)
+        const filled = await workflowPlanner.filled(workflow, payload.sourceId)
         const thumbnails: Array<{ stepId: string; key: string | null }> = []
         for (const [done, nodeId] of payload.nodeIds.entries()) {
           context.setProgress(done / payload.nodeIds.length)

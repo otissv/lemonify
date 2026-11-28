@@ -19,11 +19,16 @@ import {
   documentFromWorkflow,
   drawnByLayer,
   embeddedFromWorkflow,
+  inputLayerCandidates,
   shownInputImage,
   sourceName,
   workflowFromPipeline,
 } from '@/features/workflows/create-from'
-import type { ImageChoice } from '@/features/workflows/create-from'
+import type {
+  ImageChoice,
+  InputLayerChoice,
+} from '@/features/workflows/create-from'
+import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
 import { uniqueName } from '@/lib/unique-name'
 
@@ -36,6 +41,10 @@ import type { ItemRef } from './used-items.ts'
 import type { WorkflowService, WorkflowView } from './workflow-service.ts'
 
 const MISSING_IMAGE = 'That image does not exist.'
+const EMPTY_IMAGE_LAYER = 'Image layer'
+
+/** An image layer that can become a new workflow's input layer, by the name it is shown by. */
+export type InputLayerCandidate = { id: string; name: string }
 const USES_WORKFLOW =
   'That layer uses a workflow: make a document from it instead.'
 const USES_DOCUMENT =
@@ -55,6 +64,8 @@ export type CreateFromServiceDependencies = {
 }
 
 export type WorkflowFromDocumentOptions = {
+  /** The image layer that becomes the input layer, or `new` for an empty one first. */
+  inputLayer: InputLayerChoice
   images: ImageChoice
   /** A group or embedded document layer to start from instead of the whole document. */
   stepId?: string
@@ -137,6 +148,39 @@ export class CreateFromService {
     this.#deps = deps
   }
 
+  /**
+   * The image layers that can become the input layer of a workflow made from
+   * the document (or from its group, embedded document layer, or the
+   * document a document layer uses), in order, by the name each is shown by.
+   */
+  async inputLayerCandidates(
+    actor: Actor,
+    documentId: string,
+    stepId?: string,
+  ): Promise<InputLayerCandidate[]> {
+    const document = await this.#deps.documents.get(actor, documentId)
+    const used = usedBy(document.pipeline, stepId)
+    if (used?.kind === 'workflow') throw new ValidationError(USES_WORKFLOW)
+    if (used?.kind === 'document') {
+      return this.inputLayerCandidates(actor, used.documentId)
+    }
+    const layers = asValidation(() =>
+      inputLayerCandidates(document.pipeline, stepId),
+    )
+    const named: InputLayerCandidate[] = []
+    for (const layer of layers) {
+      named.push({ id: layer.id, name: await this.#layerName(layer) })
+    }
+    return named
+  }
+
+  async #layerName(layer: ImageLayerStep): Promise<string> {
+    if (layer.name !== undefined) return layer.name
+    if (layer.sourceId === undefined) return EMPTY_IMAGE_LAYER
+    const source = await this.#deps.sources.findById(layer.sourceId)
+    return source?.fileName ?? EMPTY_IMAGE_LAYER
+  }
+
   async workflowFromDocument(
     actor: Actor,
     documentId: string,
@@ -152,6 +196,7 @@ export class CreateFromService {
     }
     const definition = asValidation(() =>
       workflowFromPipeline(document.pipeline, {
+        inputLayer: options.inputLayer,
         images: options.images,
         containerId: options.stepId,
       }),

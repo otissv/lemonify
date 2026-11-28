@@ -1,7 +1,7 @@
 import type { Knex } from 'knex'
 
 import { HistoryPatchSchema } from '@/features/pipeline/document-change'
-import { PipelineSchema } from '@/features/pipeline/pipeline'
+import { DocumentPipelineSchema } from '@/features/pipeline/input-layer-rules'
 import {
   ConflictError,
   DataIntegrityError,
@@ -47,7 +47,7 @@ function parseJson(text: string): unknown {
 }
 
 function toRecord(row: DocumentRow): DocumentRecord {
-  const pipeline = PipelineSchema.safeParse(parseJson(row.pipeline))
+  const pipeline = DocumentPipelineSchema.safeParse(parseJson(row.pipeline))
   if (!pipeline.success) {
     throw new DataIntegrityError(UNREADABLE_EDITS, { cause: pipeline.error })
   }

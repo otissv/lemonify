@@ -2,8 +2,9 @@ import { z } from 'zod'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
-import { PipelineSchema, createPipeline } from '@/features/pipeline/pipeline'
+import { createInputLayerStep } from '@/features/pipeline/layer-kinds'
+import { WorkflowPipelineSchema } from '@/features/pipeline/input-layer-rules'
+import { createPipeline } from '@/features/pipeline/pipeline'
 import {
   OutputSettingsSchema,
   defaultOutputSettings,
@@ -48,7 +49,7 @@ const InputsSchema = z
   })
 
 const DefinitionShape = {
-  pipeline: PipelineSchema,
+  pipeline: WorkflowPipelineSchema,
   canvasSize: CanvasSizeSchema,
   inputs: InputsSchema,
   output: OutputSettingsSchema,
@@ -57,7 +58,8 @@ const DefinitionShape = {
 /**
  * What a workflow is, and what a run copies: the same pipeline a document has
  * (canvas and steps), whether the canvas takes each input image's size, the
- * library images it runs on, and how it writes its results. Its input slots are the empty image layers in the pipeline.
+ * library images it runs on, and how it writes its results. Each input image
+ * goes in the pipeline's one input layer.
  */
 export const WorkflowDefinitionSchema = z.strictObject(DefinitionShape)
 
@@ -102,7 +104,7 @@ export function workflowNameProblem(
   return taken ? DUPLICATE_NAME : null
 }
 
-/** A new workflow: one empty image layer for the input, no steps, a canvas that matches each input image, and the default output. */
+/** A new workflow: its input layer and no other step, a canvas that matches each input image, and the default output. */
 export function createWorkflow(
   name: string,
   canvas: Canvas = DEFAULT_WORKFLOW_CANVAS,
@@ -110,7 +112,7 @@ export function createWorkflow(
   return WorkflowSchema.parse({
     id: crypto.randomUUID(),
     name,
-    pipeline: createPipeline(canvas, [createImageLayerStep()]),
+    pipeline: createPipeline(canvas, [createInputLayerStep()]),
     canvasSize: CanvasSize.MatchInput,
     inputs: [],
     output: defaultOutputSettings(),

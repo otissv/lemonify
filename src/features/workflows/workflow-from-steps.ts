@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { aiToolSchema } from '@/features/ai/ai-tools'
 import type { Canvas } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createInputLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createPipeline,
@@ -43,12 +43,12 @@ export type WorkflowDefinitionSpec = {
 /**
  * A workflow that runs `steps` in order on each of `inputs`. This is how a
  * command line or a script writes a workflow without a pipeline: the steps go
- * after one empty image layer, which is where each input image is drawn.
+ * after the input layer, which is where each input image is drawn.
  */
 export function workflowDefinitionFromSteps(
   spec: WorkflowDefinitionSpec,
 ): WorkflowDefinition {
-  const steps: PipelineStep[] = [createImageLayerStep()]
+  const steps: PipelineStep[] = [createInputLayerStep()]
   for (const step of spec.steps) {
     steps.push(
       'op' in step

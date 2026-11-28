@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { IMAGE_LAYER_KIND } from '@/features/pipeline/layer-kinds'
+import {
+  INPUT_LAYER_KIND,
+  createImageLayerStep,
+  createInputLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import {
   PipelineSchema,
   createAiStep,
+  createEmbeddedDocumentStep,
+  createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import { AiToolId } from '@/features/ai/ai-tools'
@@ -89,12 +95,35 @@ describe('WorkflowSchema', () => {
     expect(created.output).toMatchObject({ widths: [], suffix: '' })
   })
 
-  it('starts with one empty image layer, the slot the input images go in', () => {
-    const [slot, ...rest] = createWorkflow('Test').pipeline.steps
+  it('starts with its input layer, where each input image goes, and no other step', () => {
+    const [input, ...rest] = createWorkflow('Test').pipeline.steps
 
     expect(rest).toEqual([])
-    expect(slot).toMatchObject({ kind: IMAGE_LAYER_KIND, enabled: true })
-    expect(slot).not.toHaveProperty('sourceId')
+    expect(input).toMatchObject({ kind: INPUT_LAYER_KIND, enabled: true })
+  })
+
+  it('has exactly one input layer, at any depth of its groups and embedded document layers', () => {
+    const { id: _id, name: _name, ...created } = createWorkflow('Test')
+    const withSteps = (steps: unknown[]) =>
+      WorkflowDefinitionSchema.safeParse({
+        ...created,
+        pipeline: { ...created.pipeline, steps },
+      })
+
+    const none = withSteps([createImageLayerStep()])
+    expect(none.success).toBe(false)
+    expect(none.error?.issues[0]?.message).toBe(
+      'A workflow has exactly one input layer.',
+    )
+    expect(
+      withSteps([createInputLayerStep(), createInputLayerStep()]).success,
+    ).toBe(false)
+    expect(
+      withSteps([
+        createEmbeddedDocumentStep([createGroupStep([createInputLayerStep()])]),
+        createImageLayerStep('logo'),
+      ]).success,
+    ).toBe(true)
   })
 
   it('has no graph, no positions and no Input or Output step', () => {

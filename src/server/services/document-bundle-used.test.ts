@@ -165,6 +165,36 @@ describe('a document file with layers that use other items', () => {
     expect(await t.app.sources.list(t.bob)).toEqual([])
   })
 
+  it('refuses a file made before workflows had an input layer, whose used workflow has none, keeping nothing', async () => {
+    const { holder } = await poster()
+    const bundle = file('poster.lemon')
+    await t.app.bundles.exportDocument(t.ann, holder.id, bundle)
+    const archive = await openZip(bundle)
+    const text = (await archive.read('manifest.json', 1024 * 1024)).toString(
+      'utf8',
+    )
+    const objects = archive.entries.filter(
+      ({ name }) => name !== 'manifest.json',
+    )
+    const writer = await ZipWriter.create(file('old.lemon'))
+    await writer.addBuffer(
+      'manifest.json',
+      Buffer.from(text.replaceAll('"input-layer"', '"image-layer"')),
+    )
+    for (const { name } of objects) {
+      await writer.addBuffer(name, await archive.read(name, 1024 * 1024))
+    }
+    await writer.close()
+    await archive.close()
+
+    await expect(
+      t.app.bundles.importDocument(t.bob, file('old.lemon')),
+    ).rejects.toThrow(ValidationError)
+    expect(await t.app.documents.list(t.bob)).toEqual([])
+    expect(await t.app.workflows.list(t.bob)).toEqual([])
+    expect(await t.app.sources.list(t.bob)).toEqual([])
+  })
+
   it('keeps the AI results of a used document with the new copy of it, so deleting the holder keeps them', async () => {
     const logo = await t.uploadImage(t.ann, '#cc0000', 'logo.png')
     const upscale = createAiStep({

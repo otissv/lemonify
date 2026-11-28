@@ -34,7 +34,7 @@ export class WorkflowPreviewHandler implements JobHandler {
           payload.workflowId,
           payload.revision,
         )
-        const filled = await workflowPlanner.filled(workflow)
+        const filled = await workflowPlanner.filled(workflow, payload.sourceId)
         const shown = shownForWorkflowNode(
           filled.pipeline,
           payload.nodeId,

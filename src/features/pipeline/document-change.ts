@@ -45,6 +45,10 @@ import {
   layerSettingsSchema,
 } from '@/features/pipeline/layer'
 import { AiStartingSchema, resetStep } from '@/features/pipeline/step-reset'
+import {
+  inputLayerCountProblem,
+  inputLayerKeptProblem,
+} from '@/features/pipeline/input-layer-rules'
 
 /** The most changes the Edit history keeps for undo; older ones are dropped. */
 export const MAX_HISTORY_ENTRIES = 100
@@ -548,7 +552,13 @@ export function applyChange(
   pipeline: Pipeline,
   change: DocumentChange,
 ): Pipeline {
+  if (change.type === 'remove-step' || change.type === 'set-enabled') {
+    const kept = inputLayerKeptProblem(pipeline, change)
+    if (kept !== undefined) throw new InvalidChangeError(kept)
+  }
   const next = applyUnchecked(pipeline, change)
+  const counted = inputLayerCountProblem(pipeline, next)
+  if (counted !== undefined) throw new InvalidChangeError(counted)
   const checked = PipelineSchema.safeParse(next)
   if (!checked.success) {
     throw new InvalidChangeError(

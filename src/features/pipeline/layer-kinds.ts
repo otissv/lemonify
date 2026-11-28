@@ -12,6 +12,12 @@ import {
   stepNameSchema,
 } from '@/features/pipeline/step-common'
 import {
+  INPUT_LAYER_KIND,
+  inputLayerKind,
+  inputLayerStepSchema,
+} from '@/features/pipeline/input-layer'
+import type { InputLayerStep } from '@/features/pipeline/input-layer'
+import {
   DOCUMENT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   documentLayerKind,
@@ -43,6 +49,11 @@ export type {
   DocumentLayerStep,
   WorkflowLayerStep,
 } from '@/features/pipeline/used-layer-kinds'
+export {
+  INPUT_LAYER_KIND,
+  createInputLayerStep,
+} from '@/features/pipeline/input-layer'
+export type { InputLayerStep } from '@/features/pipeline/input-layer'
 
 /** The kind of step that draws an image over the picture as it stands. */
 export const IMAGE_LAYER_KIND = 'image-layer'
@@ -65,6 +76,7 @@ export const imageLayerStepSchema = z.strictObject({
 /** The schema of every kind of layer. A kind that is not here is refused wherever a pipeline is read. */
 export const LAYER_KIND_SCHEMAS = [
   imageLayerStepSchema,
+  inputLayerStepSchema,
   documentLayerStepSchema,
   workflowLayerStepSchema,
 ] as const
@@ -123,10 +135,12 @@ const imageLayerKind: LayerKindDefinition<ImageLayerStep> = {
 /** Every kind of layer, by the `kind` of its step. */
 export const LAYER_KINDS: {
   [IMAGE_LAYER_KIND]: LayerKindDefinition<ImageLayerStep>
+  [INPUT_LAYER_KIND]: LayerKindDefinition<InputLayerStep>
   [DOCUMENT_LAYER_KIND]: LayerKindDefinition<DocumentLayerStep>
   [WORKFLOW_LAYER_KIND]: LayerKindDefinition<WorkflowLayerStep>
 } = {
   [IMAGE_LAYER_KIND]: imageLayerKind,
+  [INPUT_LAYER_KIND]: inputLayerKind,
   [DOCUMENT_LAYER_KIND]: documentLayerKind,
   [WORKFLOW_LAYER_KIND]: workflowLayerKind,
 }
@@ -171,6 +185,11 @@ export function isImageLayer(step: { kind: string }): step is ImageLayerStep {
   return step.kind === IMAGE_LAYER_KIND
 }
 
+/** Whether a step is the input layer of a workflow. */
+export function isInputLayer(step: { kind: string }): step is InputLayerStep {
+  return step.kind === INPUT_LAYER_KIND
+}
+
 function isDocumentLayer(step: LayerStep): step is DocumentLayerStep {
   return step.kind === DOCUMENT_LAYER_KIND
 }
@@ -181,6 +200,7 @@ function isWorkflowLayer(step: LayerStep): step is WorkflowLayerStep {
 
 const ANY_LAYER: Record<LayerStepKind, LayerKindDefinition<LayerStep>> = {
   [IMAGE_LAYER_KIND]: forAnyLayer(imageLayerKind, isImageLayer),
+  [INPUT_LAYER_KIND]: forAnyLayer(inputLayerKind, isInputLayer),
   [DOCUMENT_LAYER_KIND]: forAnyLayer(documentLayerKind, isDocumentLayer),
   [WORKFLOW_LAYER_KIND]: forAnyLayer(workflowLayerKind, isWorkflowLayer),
 }
@@ -190,7 +210,7 @@ export function layerKind(step: LayerStep): LayerKindDefinition<LayerStep> {
   return ANY_LAYER[step.kind]
 }
 
-/** The image a layer draws (a workflow layer: the one in the workflow's input slot), or undefined when it has none. */
+/** The image a layer draws (a workflow layer: the one in the workflow's input layer), or undefined when it has none. */
 export function layerImage(step: LayerStep): string | undefined {
   return layerKind(step).sourceIds(step)[0]
 }

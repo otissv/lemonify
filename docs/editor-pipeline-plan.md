@@ -538,7 +538,7 @@ This replaced the "version per Apply" model, which has been removed. An AI Step'
 - Option forms generated from the image CLI's schema, with plain-words problems: `sharp-op-fields.ts`, `sharp-option-field.tsx`, `sharp-options-form.tsx`.
 - Upscale settings form: `src/features/upscale/`.
 - Export formats and per-format fields: `src/features/export/`.
-- Segments of a workflow's Pipeline, its input slots and the pipeline each item runs through: `src/features/workflows/segments.ts`.
+- Segments of a workflow's Pipeline, its Input layer and the pipeline each item runs through: `src/features/workflows/segments.ts`; the Input layer's kind and rules: `src/features/pipeline/input-layer.ts` and `input-layer-rules.ts`.
 
 ## Working rules for this project
 

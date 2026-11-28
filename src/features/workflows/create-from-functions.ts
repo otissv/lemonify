@@ -3,12 +3,16 @@ import { z } from 'zod'
 
 import type { DocumentView } from '@/features/documents/document'
 import { pictureSizeSchema } from '@/features/pipeline/canvas'
-import { ImageChoiceSchema } from '@/features/workflows/create-from'
+import {
+  ImageChoiceSchema,
+  InputLayerChoiceSchema,
+} from '@/features/workflows/create-from'
 import { WorkflowNameSchema } from '@/features/workflows/workflow'
 import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 import type { EmbeddedDocumentStep } from '@/features/pipeline/pipeline'
 import type { WorkflowView } from '@/server/services/workflow-service'
+import type { InputLayerCandidate } from '@/server/services/create-from-service'
 
 const id = z.string().min(1)
 
@@ -19,6 +23,7 @@ export const createWorkflowFromDocumentFn = createServerFn({ method: 'POST' })
     z.object({
       documentId: id,
       stepId: id.optional(),
+      inputLayer: InputLayerChoiceSchema,
       images: ImageChoiceSchema,
       name: WorkflowNameSchema,
     }),
@@ -27,6 +32,19 @@ export const createWorkflowFromDocumentFn = createServerFn({ method: 'POST' })
     const { app, actor } = await appFor(context)
     const { documentId, ...options } = data
     return app.createFrom.workflowFromDocument(actor, documentId, options)
+  })
+
+/** The image layers of a document (or of its group, embedded document layer, or the document a document layer uses) that can become a new workflow's input layer. */
+export const inputLayerCandidatesFn = createServerFn({ method: 'GET' })
+  .middleware(PROTECTED_CHAIN)
+  .validator(z.object({ documentId: id, stepId: id.optional() }))
+  .handler(async ({ context, data }): Promise<InputLayerCandidate[]> => {
+    const { app, actor } = await appFor(context)
+    return app.createFrom.inputLayerCandidates(
+      actor,
+      data.documentId,
+      data.stepId,
+    )
   })
 
 /** Makes a document from a workflow, or from one of its groups or embedded document layers. */

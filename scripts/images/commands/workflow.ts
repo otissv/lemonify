@@ -4,7 +4,7 @@ import path from 'node:path'
 import { z } from 'zod'
 
 import { canvasSchema } from '../../../src/features/pipeline/canvas.ts'
-import { PipelineSchema } from '../../../src/features/pipeline/pipeline.ts'
+import { WorkflowPipelineSchema } from '../../../src/features/pipeline/input-layer-rules.ts'
 import {
   OutputSettingsSchema,
   defaultOutputSettings,
@@ -64,7 +64,7 @@ const BUILD_SHAPE = {
   sources: z.string().optional(),
   steps: WorkflowStepSpecsSchema.optional(),
   output: OutputSettingsSchema.optional(),
-  pipeline: PipelineSchema.optional(),
+  pipeline: WorkflowPipelineSchema.optional(),
   canvasSize: CanvasSizeSchema.optional(),
   width: dimension.optional(),
   height: dimension.optional(),
@@ -88,7 +88,7 @@ type BuildOptions = {
   sources?: string
   steps?: z.output<typeof WorkflowStepSpecsSchema>
   output?: z.output<typeof OutputSettingsSchema>
-  pipeline?: z.output<typeof PipelineSchema>
+  pipeline?: z.output<typeof WorkflowPipelineSchema>
   canvasSize?: CanvasSize
   width?: number
   height?: number
@@ -145,8 +145,8 @@ function withNewInputs(
 
 /**
  * The definition the flags describe. --pipeline is the whole pipeline (canvas
- * and steps). Otherwise --steps rebuilds the steps (after one empty image
- * layer for the input image), and without it a current workflow keeps its
+ * and steps). Otherwise --steps rebuilds the steps (after the input layer,
+ * where each input image goes), and without it a current workflow keeps its
  * pipeline. The canvas flags change the canvas and its size mode, --sources
  * adds input images and --output replaces the Output settings.
  */
@@ -191,19 +191,21 @@ export const workflowCreateCommand = defineAppCommand({
   name: 'workflow create',
   summary: 'Create a workflow, or make one from a document',
   synopsis:
-    '(<name> [--canvas-size match-input|fixed] [--width <px> --height <px> --background <c>] [--sources <ids>] [--steps <json>] [--output <json>] [--pipeline <json>] | [<name>] --from-document <id> [--group <stepId>] --images keep|remove|remove-input)',
+    '(<name> [--canvas-size match-input|fixed] [--width <px> --height <px> --background <c>] [--sources <ids>] [--steps <json>] [--output <json>] [--pipeline <json>] | [<name>] --from-document <id> [--group <stepId>] --input-layer <stepId>|new --images keep|remove)',
   help: `Creates a workflow: a pipeline, like a document's, that runs on each source.
-The pipeline has an empty image layer, which is where each source is drawn, and
+The pipeline has its input layer, which is where each source is drawn, and
 then --steps in order: {"op":"resize","options":{"width":800}} for a Sharp
 operation, {"tool":"upscale","settings":{...}} for an AI tool. The canvas takes
 the size of each input image, as a document opened on it would, unless you give
 it a size (--width, --height) or --canvas-size fixed, which keeps 1920x1080. With --pipeline you give the whole pipeline
-({canvas, steps}) yourself, with image layers and groups as in a document.
+({canvas, steps}) yourself, with exactly one input layer ({"kind":"input-layer"})
+and image layers and groups as in a document.
 
 With --from-document it makes the workflow from a document instead: a copy of
 its steps on its canvas, at a set size, with the default Output settings. The
-images --images removes become the workflow's sources; steps with no image layer
-get an empty one first, where each source is drawn.
+first image layer that is on becomes the input layer, where each source is
+drawn, and its image the first source; the images --images removes become
+sources too. Steps with no image layer get an empty input layer first.
 
 Options:
 ${CANVAS_HELP}
@@ -220,10 +222,19 @@ ${FROM_DOCUMENT_HELP}`,
   positionals: ['name'],
   flags: { ...BUILD_FLAGS, ...FROM_DOCUMENT_FLAGS },
   async run({ app, actor, options }) {
-    const { fromDocument, group, images, name, user: _user, ...build } = options
+    const {
+      fromDocument,
+      group,
+      inputLayer,
+      images,
+      name,
+      user: _user,
+      ...build
+    } = options
     if (
       fromDocument !== undefined ||
       group !== undefined ||
+      inputLayer !== undefined ||
       images !== undefined
     ) {
       const others = Object.values(build).some((value) => value !== undefined)
@@ -231,7 +242,7 @@ ${FROM_DOCUMENT_HELP}`,
         workflow: await workflowFromDocumentCommand(
           app,
           actor,
-          { fromDocument, group, images, name },
+          { fromDocument, group, inputLayer, images, name },
           others,
         ),
       }
@@ -276,8 +287,8 @@ export const workflowUpdateCommand = defineAppCommand({
 with workflow undo). A new --name is a rename, which is not in it. The canvas flags change the canvas and what you
 leave out stays; a width or height makes the canvas fixed unless --canvas-size
 says otherwise. --sources adds source images and --output replaces the Output
-settings. --steps replaces the steps after one empty image layer. --pipeline
-replaces the whole pipeline.
+settings. --steps replaces the steps after the input layer. --pipeline
+replaces the whole pipeline, which has exactly one input layer.
 
 Options:
   --name <name>        Rename the workflow
@@ -457,10 +468,11 @@ export const workflowPreviewCommand = defineAppCommand({
   name: 'workflow preview',
   summary: 'Write the large picture of a workflow node to a file',
   synopsis:
-    '<id> --out <path> [--node <id>] [--region <x,y,w,h>] [--width <px>]',
+    '<id> --out <path> [--node <id>] [--source <id>] [--region <x,y,w,h>] [--width <px>]',
   help: `Writes the large picture the workflow page shows beside the diagram for a
-node, so it can be looked at without the website. It is the workflow's last
-source drawn in its input layer, through the steps up to and including the
+node, so it can be looked at without the website. It is one of the workflow's
+sources (--source, or else the last added) drawn in its input layer, as the
+filmstrip under the diagram chooses, through the steps up to and including the
 node; AI steps are left out, as in the diagram's small pictures. The file type
 follows the extension of --out (.webp, .png, .jpg); a folder uses the
 workflow's name. Prints the file and the picture's size in its own pixels,
@@ -469,12 +481,14 @@ whatever size the file is written at.
 Options:
   --out <path>         Where to write the picture (required)
   --node <id>          A step id, or canvas, inputs or output (default: output)
+  --source <id>        Which of the workflow's sources to draw (default: the last added)
   --region <x,y,w,h>   Only this part of the picture, as fractions from 0 to 1
   --width <px>         Shrink the picture to this width (never enlarged)`,
   shape: {
     id,
     out: z.string().min(1),
     node: z.string().min(1).optional(),
+    source: z.string().min(1).optional(),
     region: z.string().min(1).transform(parseRegion).optional(),
     width: z.coerce.number().int().positive().optional(),
   },
@@ -482,6 +496,7 @@ Options:
   flags: {
     out: { type: 'string' },
     node: { type: 'string' },
+    source: { type: 'string' },
     region: { type: 'string' },
     width: { type: 'string' },
   },
@@ -489,6 +504,7 @@ Options:
     withWorkers(app, async () => ({
       preview: await writeWorkflowPreview(app, actor, options.id, options.out, {
         nodeId: options.node,
+        sourceId: options.source,
         region: options.region,
         width: options.width,
       }),

@@ -212,6 +212,7 @@ export const WORKFLOW_COMMANDS = {
 
 export const CREATE_FROM_COMMANDS = {
   workflowFromDocument: [workflowCreateCommand],
+  inputLayerCandidates: [workflowCreateCommand],
   documentFromWorkflow: [documentCreateCommand],
   insertWorkflow: [documentStepAddCommand],
   workflowAsEmbedded: [documentStepAddCommand],

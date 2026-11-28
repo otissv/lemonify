@@ -95,6 +95,26 @@ export type ClearedResults = {
  * checks ownership, queues a Job and returns it, so a slow render never holds
  * a web request and the same rules apply to the website and the CLI.
  */
+/** Which input image a workflow's pictures show, and which nodes get thumbnails; each left out means the last image added, or every node. */
+export type WorkflowPictureOptions = {
+  nodeIds?: ReadonlyArray<string>
+  sourceId?: string
+}
+
+const NOT_AN_INPUT_IMAGE =
+  "That image is not one of the workflow's input images."
+
+/** Refuses an image that is not one of the workflow's input images. */
+function requireInputImage(
+  workflow: WorkflowRecord,
+  sourceId: string | undefined,
+): void {
+  if (sourceId === undefined) return
+  if (!workflow.definition.inputs.includes(sourceId)) {
+    throw new ValidationError(NOT_AN_INPUT_IMAGE)
+  }
+}
+
 export class RenderService {
   readonly #deps: RenderServiceDependencies
 
@@ -187,13 +207,15 @@ export class RenderService {
     ])
   }
 
-  /** Queues small pictures under each node of a workflow diagram. */
+  /** Queues small pictures under each node of a workflow diagram, with `sourceId` (one of its input images) drawn in its input layer, or the last added. */
   async requestWorkflowThumbnails(
     actor: Actor,
     workflowId: string,
-    nodeIds?: ReadonlyArray<string>,
+    options: WorkflowPictureOptions = {},
   ): Promise<JobView> {
+    const { nodeIds, sourceId } = options
     const workflow = await this.#ownedWorkflow(actor, workflowId)
+    requireInputImage(workflow, sourceId)
     const ids =
       nodeIds ??
       workflowPreviewNodeIds({
@@ -213,26 +235,33 @@ export class RenderService {
             workflowId,
             revision: workflow.revision,
             nodeIds: [...ids],
+            ...(sourceId === undefined ? {} : { sourceId }),
           },
           pool: WorkerPool.Cpu,
           groupKey: workflowId,
         },
       ],
+      (payload) =>
+        payload.kind === JobKind.WorkflowThumbnail &&
+        payload.sourceId === sourceId,
     )
   }
 
   /**
    * Queues the large picture of one workflow diagram node: a step, or the
-   * canvas, inputs or output. A newer request for another node or revision
-   * replaces older ones (latest wins); asking again for the same node returns
-   * the Job already queued.
+   * canvas, inputs or output, with `sourceId` (one of its input images) drawn
+   * in its input layer, or the last added. A newer request for another node,
+   * image or revision replaces older ones (latest wins); asking again for the
+   * same returns the Job already queued.
    */
   async requestWorkflowPreview(
     actor: Actor,
     workflowId: string,
     nodeId: string,
+    sourceId?: string,
   ): Promise<JobView> {
     const workflow = await this.#ownedWorkflow(actor, workflowId)
+    requireInputImage(workflow, sourceId)
     const nodeIds = workflowPreviewNodeIds({
       id: workflow.id,
       name: workflow.name,
@@ -251,13 +280,16 @@ export class RenderService {
             workflowId,
             revision: workflow.revision,
             nodeId,
+            ...(sourceId === undefined ? {} : { sourceId }),
           },
           pool: WorkerPool.Cpu,
           groupKey: workflowId,
         },
       ],
       (payload) =>
-        payload.kind === JobKind.WorkflowPreview && payload.nodeId === nodeId,
+        payload.kind === JobKind.WorkflowPreview &&
+        payload.nodeId === nodeId &&
+        payload.sourceId === sourceId,
     )
   }
 

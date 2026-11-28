@@ -14,6 +14,10 @@ import { CanvasForm } from '@/features/documents/canvas-form'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
+  canRemoveStep,
+  canSwitchOff,
+} from '@/features/pipeline/input-layer-rules'
+import {
   PipelineStepKind,
   findStep,
   isContainerStep,
@@ -40,7 +44,6 @@ import {
   WorkflowContainerOptions,
   WorkflowLayerOptions,
 } from '@/features/workflows/workflow-layer-options'
-import { inputSlot } from '@/features/workflows/segments'
 import type { Selection } from '@/features/workflows/workflow-selection'
 import { stepLabel } from '@/features/workflows/workflow-steps'
 
@@ -104,8 +107,6 @@ interface StepOptionsProps {
   step: PipelineStep
   aiTools: ReadonlyArray<AiToolEntry>
   imageName: (sourceId: string) => string
-  /** Whether the step is the workflow's input slot, where each input image goes. */
-  isInputSlot: boolean
   onChange: ChangeHandler
 }
 
@@ -114,7 +115,6 @@ function StepOptions({
   step,
   aiTools,
   imageName,
-  isInputSlot,
   onChange,
 }: StepOptionsProps): React.JSX.Element {
   function handleOptions(options: SharpStep['options']): void {
@@ -131,7 +131,6 @@ function StepOptions({
         workflowId={workflowId}
         step={step}
         imageName={imageName}
-        isInputSlot={isInputSlot}
         onChange={onChange}
       />
     )
@@ -278,7 +277,6 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
             step={step}
             aiTools={aiTools}
             imageName={imageName}
-            isInputSlot={inputSlot(workflow.pipeline)?.id === step.id}
             onChange={onChange}
           />
           <StepResetButton
@@ -327,19 +325,21 @@ function StepActions({
 
   return (
     <div className="flex items-center gap-1">
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`${step.enabled ? 'Hide' : 'Show'} ${label}`}
-        title={step.enabled ? 'Hide this step' : 'Show this step'}
-        onClick={handleToggle}
-      >
-        {step.enabled ? (
-          <RiEyeLine aria-hidden="true" />
-        ) : (
-          <RiEyeOffLine aria-hidden="true" />
-        )}
-      </Button>
+      {(canSwitchOff(step) || !step.enabled) && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`${step.enabled ? 'Hide' : 'Show'} ${label}`}
+          title={step.enabled ? 'Hide this step' : 'Show this step'}
+          onClick={handleToggle}
+        >
+          {step.enabled ? (
+            <RiEyeLine aria-hidden="true" />
+          ) : (
+            <RiEyeOffLine aria-hidden="true" />
+          )}
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon-sm"
@@ -358,15 +358,17 @@ function StepActions({
       >
         <RiArrowDownLine aria-hidden="true" />
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Remove step"
-        title="Remove step"
-        onClick={handleRemove}
-      >
-        <RiDeleteBinLine aria-hidden="true" />
-      </Button>
+      {canRemoveStep(step) && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Remove step"
+          title="Remove step"
+          onClick={handleRemove}
+        >
+          <RiDeleteBinLine aria-hidden="true" />
+        </Button>
+      )}
     </div>
   )
 }

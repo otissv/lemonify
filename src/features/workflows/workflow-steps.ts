@@ -8,7 +8,6 @@ import { pipelineStepTitle } from '@/features/pipeline/step-problems'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { missingSharpOptions } from '@/features/workflows/sharp-op-fields'
 
-export const INPUT_SLOT_SUMMARY = 'Each input image goes here'
 export const NO_IMAGES_SUMMARY = 'No images yet'
 export const NO_IMAGE_SUMMARY = 'No image yet'
 
@@ -31,18 +30,10 @@ function aiSummary(step: AiStep): string {
 /**
  * A short line under the step's name saying how it is set up. `names` finds
  * the names of what a layer uses (its image, document or workflow), which only
- * the page knows; `slotId` is the workflow's input slot, where each input
- * image goes.
+ * the page knows.
  */
-export function stepSummary(
-  step: PipelineStep,
-  names: LayerNames,
-  slotId?: string,
-): string {
-  if (isLayerStep(step)) {
-    if (step.id === slotId) return INPUT_SLOT_SUMMARY
-    return layerKind(step).display(step, names).text
-  }
+export function stepSummary(step: PipelineStep, names: LayerNames): string {
+  if (isLayerStep(step)) return layerKind(step).display(step, names).text
   switch (step.kind) {
     case PipelineStepKind.Group:
       return plural(step.steps.length, 'step', 'steps')

@@ -1,6 +1,7 @@
 import type { Knex } from 'knex'
 
 import { schema } from './20261127000100-schema.ts'
+import { inputLayerMigration } from './20261128000100-input-layer.ts'
 
 export type Migration = {
   name: string
@@ -9,4 +10,4 @@ export type Migration = {
 }
 
 /** Every schema change, oldest first. Add new ones at the end, never edit old ones. */
-export const MIGRATIONS: readonly Migration[] = [schema]
+export const MIGRATIONS: readonly Migration[] = [schema, inputLayerMigration]

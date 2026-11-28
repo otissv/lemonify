@@ -9,10 +9,10 @@ import { workflowThumbnailImageUrl } from '@/features/documents/image-urls'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
 import { usePipelineStore } from '@/store/pipeline-store'
 
+import { canRemoveStep } from '@/features/pipeline/input-layer-rules'
 import { findStep, isContainerStep } from '@/features/pipeline/pipeline'
 import { FrameNode } from '@/features/workflows/frame-node'
 import type { FrameFlowNode } from '@/features/workflows/frame-node'
-import { inputSlot } from '@/features/workflows/segments'
 import { StepNode } from '@/features/workflows/step-node'
 import type { StepFlowNode } from '@/features/workflows/step-node'
 import { CanvasSize } from '@/features/workflows/workflow'
@@ -75,7 +75,6 @@ function describe(
   workflow: Workflow,
   node: GraphNode,
   names: LayerNames,
-  slotId: string | undefined,
 ): { label: string; summary: string; enabled: boolean } {
   switch (node.kind) {
     case 'canvas': {
@@ -108,7 +107,7 @@ function describe(
       if (step === undefined) return { label: '', summary: '', enabled: false }
       return {
         label: stepLabel(step),
-        summary: stepSummary(step, names, slotId),
+        summary: stepSummary(step, names),
         enabled: step.enabled,
       }
     }
@@ -137,7 +136,6 @@ function toFlowNodes(
   onRemoveStep: (stepId: string) => void,
 ): DiagramNode[] {
   const chosen = selectedStepId(selection)
-  const slotId = inputSlot(workflow.pipeline)?.id
   return nodes.map((node): DiagramNode => {
     const placed = {
       id: node.id,
@@ -148,7 +146,7 @@ function toFlowNodes(
       deletable: false,
       selected: selectionIsNode(selection, node, chosen),
     }
-    const described = describe(workflow, node, names, slotId)
+    const described = describe(workflow, node, names)
     if (node.kind === 'frame') {
       const container = findStep(workflow.pipeline, node.id)?.step
       return {
@@ -161,10 +159,13 @@ function toFlowNodes(
             container !== undefined && isContainerStep(container)
               ? container.steps.length === 0
               : false,
-          onDelete: onRemoveStep,
+          ...(container !== undefined && canRemoveStep(container)
+            ? { onDelete: onRemoveStep }
+            : {}),
         },
       }
     }
+    const removable = node.kind === 'step' && canRemove(workflow, node.id)
     return {
       ...placed,
       type: 'step',
@@ -177,11 +178,17 @@ function toFlowNodes(
             : node.kind === 'output'
               ? 'end'
               : 'middle',
-        deletable: node.kind === 'step',
-        onDelete: node.kind === 'step' ? onRemoveStep : undefined,
+        deletable: removable,
+        onDelete: removable ? onRemoveStep : undefined,
       },
     }
   })
+}
+
+/** Whether the step at a diagram node can be removed: any step but the input layer and what holds it. */
+function canRemove(workflow: Workflow, stepId: string): boolean {
+  const step = findStep(workflow.pipeline, stepId)?.step
+  return step !== undefined && canRemoveStep(step)
 }
 
 function selectionIsNode(

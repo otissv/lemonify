@@ -21,6 +21,7 @@ import { useWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbna
 import { useWorkflow } from '@/features/workflows/use-workflow'
 import type { CanvasSize, Workflow } from '@/features/workflows/workflow'
 import { WorkflowCanvas } from '@/features/workflows/workflow-canvas'
+import { WorkflowFilmstrip } from '@/features/workflows/workflow-filmstrip'
 import { WorkflowNodePreview } from '@/features/workflows/workflow-node-preview'
 import { WorkflowNotices } from '@/features/workflows/workflow-notices'
 import { WorkflowSidePanel } from '@/features/workflows/workflow-side-panel'
@@ -127,6 +128,7 @@ export function WorkflowPage({
   const focus = useUiStore((state) => state.workflowFocus[id])
   const setActiveTool = useUiStore((state) => state.setActiveTool)
   const selectInWorkflow = useUiStore((state) => state.selectInWorkflow)
+  const chooseInput = useUiStore((state) => state.chooseInput)
   const visitItem = useUiStore((state) => state.visitItem)
   const sidePanelShare = useUiStore((state) => state.workflowSidePanelShare)
   const setSidePanelShare = useUiStore(
@@ -210,9 +212,12 @@ export function WorkflowPage({
       const current = currentWorkflow(id)
       if (current === undefined) return
       const change = addInputsChange(current, sourceIds)
-      if (change !== undefined) void applyWorkflowEdit(id, change)
+      if (change === undefined) return
+      void applyWorkflowEdit(id, change)
+      const added = sourceIds.at(-1)
+      if (added !== undefined) chooseInput(id, added)
     },
-    [id],
+    [id, chooseInput],
   )
 
   const handleRemoveSource = useCallback(
@@ -269,12 +274,22 @@ export function WorkflowPage({
 
   return (
     <div ref={splitRef} className="flex size-full">
-      <div data-slot="tools-panel-bounds" className="relative min-w-0 flex-1">
-        <WorkflowCanvas
-          workflow={workflow}
-          selection={selection}
-          onSelect={handleSelect}
-          onRemoveStep={handleRemove}
+      <div
+        data-slot="tools-panel-bounds"
+        className="relative flex min-w-0 flex-1 flex-col"
+      >
+        <div className="relative min-h-0 flex-1">
+          <WorkflowCanvas
+            workflow={workflow}
+            selection={selection}
+            onSelect={handleSelect}
+            onRemoveStep={handleRemove}
+            imageName={imageName}
+          />
+        </div>
+        <WorkflowFilmstrip
+          workflowId={id}
+          inputs={workflow.inputs}
           imageName={imageName}
         />
         <KeyBindings

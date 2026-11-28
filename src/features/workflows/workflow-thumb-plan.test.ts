@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  createImageLayerStep,
+  createInputLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -54,7 +57,7 @@ describe('omitAiSteps in embedded document layers', () => {
 })
 
 describe('shownForWorkflowNode with nesting', () => {
-  const slot = createImageLayerStep()
+  const slot = createInputLayerStep()
   const blur = createSharpStep('blur')
   const flip = createSharpStep('flip')
   const group = createGroupStep([flip])
@@ -74,7 +77,7 @@ describe('shownForWorkflowNode with nesting', () => {
 })
 
 describe('shownForWorkflowNode', () => {
-  const layer = createImageLayerStep()
+  const layer = createInputLayerStep()
   const sharpen = createSharpStep('sharpen')
   const ai = createAiStep(UPSCALE)
   const flop = createSharpStep('flop')

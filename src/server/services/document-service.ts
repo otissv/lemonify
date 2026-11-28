@@ -24,7 +24,7 @@ import {
   leafSteps,
   originalSourceId,
 } from '@/features/pipeline/pipeline'
-import { PipelineSchema } from '@/features/pipeline/pipeline'
+import { DocumentPipelineSchema } from '@/features/pipeline/input-layer-rules'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { STALE_DOCUMENT_MESSAGE } from '../dao/document-dao.ts'
 import type { DocumentDao, DocumentRecord } from '../dao/document-dao.ts'
@@ -158,7 +158,7 @@ export class DocumentService {
     name: string,
     pipeline: Pipeline,
   ): Promise<DocumentView> {
-    const checked = PipelineSchema.safeParse(pipeline)
+    const checked = DocumentPipelineSchema.safeParse(pipeline)
     if (!checked.success) {
       throw new ValidationError(
         checked.error.issues[0]?.message ?? 'That pipeline is not valid.',

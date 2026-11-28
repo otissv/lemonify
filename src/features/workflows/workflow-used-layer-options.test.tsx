@@ -34,7 +34,6 @@ function show(step: LayerStep, onChange = vi.fn()): typeof onChange {
         workflowId="w9"
         step={step}
         imageName={(id) => (id === 's1' ? 'logo.png' : id)}
-        isInputSlot={false}
         onChange={onChange}
       />
     </ItemNamesContext>,

@@ -1,12 +1,16 @@
 import { z } from 'zod'
 
-import { ImageChoiceSchema } from '../../../src/features/workflows/create-from.ts'
+import {
+  ImageChoiceSchema,
+  InputLayerChoiceSchema,
+} from '../../../src/features/workflows/create-from.ts'
 import type { PictureSize } from '../../../src/features/pipeline/canvas.ts'
 import type { DocumentView } from '../../../src/features/documents/document.ts'
 import type { App } from '../../../src/server/composition.ts'
 import type { Actor } from '../../../src/server/domain/actor.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import type { WorkflowView } from '../../../src/server/services/workflow-service.ts'
+import type { InputLayerCandidate } from '../../../src/server/services/create-from-service.ts'
 
 const id = z.string().min(1)
 
@@ -14,25 +18,42 @@ const id = z.string().min(1)
 export const FROM_DOCUMENT_SHAPE = {
   fromDocument: id.optional(),
   group: id.optional(),
+  inputLayer: InputLayerChoiceSchema.optional(),
   images: ImageChoiceSchema.optional(),
 }
 
 export const FROM_DOCUMENT_FLAGS = {
   'from-document': { type: 'string' },
   group: { type: 'string' },
+  'input-layer': { type: 'string' },
   images: { type: 'string' },
 } as const
 
 export const FROM_DOCUMENT_HELP = `  --from-document <id> Make the workflow from this document (its name, made unique, unless you give one)
   --group <stepId>     Start from this group or embedded document layer of it, or from the
                        document a document layer of it uses
-  --images <choice>    What to do with its images: keep, remove (every one becomes an input)
-                       or remove-input (only the first image layer's)`
+  --input-layer <id>   The image layer (its step id) that becomes the input layer, where each
+                       input image goes; its image becomes the first input. new puts an empty
+                       input layer first instead. Leave it out to list the image layers
+  --images <choice>    What to do with the other image layers' images: keep them, or remove
+                       them (each becomes an input)`
+
+/** Asks for --input-layer, listing the image layers that can be it. */
+function inputLayerQuestion(
+  candidates: ReadonlyArray<InputLayerCandidate>,
+): string {
+  if (candidates.length === 0) {
+    return 'Give --input-layer new: the document has no image layer that is on, so the workflow starts with an empty input layer.'
+  }
+  const listed = candidates.map(({ id, name }) => `${id} (${name})`)
+  return `Give --input-layer with the image layer each input image goes in, or new: ${listed.join(', ')}.`
+}
 
 type FromDocumentOptions = {
   name?: string
   fromDocument?: string
   group?: string
+  inputLayer?: z.output<typeof InputLayerChoiceSchema>
   images?: z.output<typeof ImageChoiceSchema>
 }
 
@@ -43,21 +64,32 @@ export async function workflowFromDocumentCommand(
   options: FromDocumentOptions,
   others: boolean,
 ): Promise<WorkflowView> {
-  const { fromDocument, group, images, name } = options
+  const { fromDocument, group, inputLayer, images, name } = options
   if (fromDocument === undefined) {
-    throw new ValidationError('Give --group and --images with --from-document.')
+    throw new ValidationError(
+      'Give --group, --input-layer and --images with --from-document.',
+    )
   }
   if (others) {
     throw new ValidationError(
       'A workflow made with --from-document takes its pipeline and canvas from the document. Change it with workflow update afterwards.',
     )
   }
+  if (inputLayer === undefined) {
+    const candidates = await app.createFrom.inputLayerCandidates(
+      actor,
+      fromDocument,
+      group,
+    )
+    throw new ValidationError(inputLayerQuestion(candidates))
+  }
   if (images === undefined) {
     throw new ValidationError(
-      'Give --images keep, remove or remove-input with --from-document.',
+      'Give --images keep or remove with --from-document.',
     )
   }
   return app.createFrom.workflowFromDocument(actor, fromDocument, {
+    inputLayer,
     images,
     stepId: group,
     name,
@@ -75,9 +107,9 @@ export const FROM_WORKFLOW_FLAGS = {
   group: { type: 'string' },
 } as const
 
-export const FROM_WORKFLOW_HELP = `  --from-workflow <id> Make the document from this workflow: the <sourceId> given, or else its
-                       input image (the last one added), goes in its first image layer
-                       (name: the workflow's, made unique)
+export const FROM_WORKFLOW_HELP = `  --from-workflow <id> Make the document from this workflow: its input layer becomes an image
+                       layer holding the <sourceId> given, or else its input image (the last
+                       one added) (name: the workflow's, made unique)
   --group <stepId>     Start from this group or embedded document layer of it, or from the
                        workflow a workflow layer of it uses, with the layer's image`
 

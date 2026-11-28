@@ -58,18 +58,21 @@ export class WorkflowPlanner {
     )
   }
 
-  /** The pipeline with the workflow's last input image drawn in, on the canvas a run would give it, which is what its diagram pictures show. Left as it is when it has no input image that can be found, or no image layer to put one in (decision 17, input slot). */
-  async filled(workflow: WorkflowRecord): Promise<FilledWorkflow> {
+  /** The pipeline with `sourceId` (else the workflow's last input image) drawn in, on the canvas a run would give it, which is what its diagram pictures show. Left as it is, its input layer drawing nothing, when it has no input image that can be found. */
+  async filled(
+    workflow: WorkflowRecord,
+    sourceId?: string,
+  ): Promise<FilledWorkflow> {
     const { definition } = workflow
     const slot = inputSlot(definition.pipeline)
-    const shownSourceId = definition.inputs.at(-1)
+    const shownSourceId = sourceId ?? definition.inputs.at(-1)
     const image =
       shownSourceId === undefined
         ? undefined
         : await this.sourceSize(workflow.ownerId, shownSourceId)
     return {
       pipeline:
-        slot === undefined || shownSourceId === undefined || image === undefined
+        shownSourceId === undefined || image === undefined
           ? definition.pipeline
           : itemPipeline(definition, { id: shownSourceId, ...image }),
       slotId: slot?.id,

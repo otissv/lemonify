@@ -79,6 +79,8 @@ interface UiStateData {
   markedSteps: Keyed<ReadonlyArray<string>>
   /** The part of a workflow other than a step that its options panel shows, by workflow id. Selecting a step clears it, and focusing it clears the selected step, so one thing is selected at a time. */
   workflowFocus: Keyed<WorkflowFocus>
+  /** The input image chosen in each workflow's filmstrip, by workflow id. Not saved. */
+  chosenInputs: Keyed<string>
   /** Groups drawn closed in the sidebar, by group id. Only about the screen: it is not saved. */
   collapsedGroups: Keyed<boolean>
   /** Tool categories open in the Tools list, by label, so they stay as left when the list is shown again. Not saved. */
@@ -128,6 +130,8 @@ interface UiStateActions {
   markSteps: (id: string, stepIds: ReadonlyArray<string>) => void
   /** Chooses what a workflow's options show: a step, its canvas, inputs or output, or nothing. */
   selectInWorkflow: (workflowId: string, selection: Selection) => void
+  /** Shows `sourceId` in the Input layer of the workflow's diagram pictures. */
+  chooseInput: (workflowId: string, sourceId: string) => void
   setGroupCollapsed: (groupId: string, collapsed: boolean) => void
   setToolGroupOpen: (label: string, open: boolean) => void
   setExportSettings: (documentId: string, settings: ExportSettings) => void
@@ -160,6 +164,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   selectedSteps: {},
   markedSteps: {},
   workflowFocus: {},
+  chosenInputs: {},
   collapsedGroups: {},
   openToolGroups: {},
   showOriginal: {},
@@ -334,6 +339,11 @@ export const useUiStore = create<UiState>()(
           },
         }))
       },
+      chooseInput: (workflowId, sourceId) => {
+        set(({ chosenInputs }) => ({
+          chosenInputs: { ...chosenInputs, [workflowId]: sourceId },
+        }))
+      },
       setGroupCollapsed: (groupId, collapsed) => {
         set(({ collapsedGroups }) => ({
           collapsedGroups: { ...collapsedGroups, [groupId]: collapsed },
@@ -377,6 +387,7 @@ export const useUiStore = create<UiState>()(
           selectedSteps: without(state.selectedSteps, id),
           markedSteps: without(state.markedSteps, id),
           workflowFocus: without(state.workflowFocus, id),
+          chosenInputs: without(state.chosenInputs, id),
           showOriginal: without(state.showOriginal, id),
           stepViews: without(state.stepViews, id),
           viewports: without(state.viewports, id),

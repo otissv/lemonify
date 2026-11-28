@@ -13,12 +13,14 @@ import { useLayerNames } from '@/features/documents/item-names'
 import {
   DOCUMENT_LAYER_KIND,
   IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import type {
   DocumentLayerStep,
   ImageLayerStep,
+  InputLayerStep,
   LayerStep,
   WorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
@@ -30,7 +32,6 @@ import {
   UsedItemSummary,
 } from '@/features/tools/used-item'
 import { ImagePicker } from '@/features/workflows/fields/image-picker'
-import { INPUT_SLOT_SUMMARY } from '@/features/workflows/workflow-steps'
 
 type ChangeHandler = (change: DocumentChange) => void
 
@@ -63,21 +64,13 @@ interface LayerOptionsProps {
   step: LayerStep
   /** The file name of an image. */
   imageName: (sourceId: string) => string
-  /** Whether this layer is the workflow's input slot: its first image layer that is on. */
-  isInputSlot: boolean
   onChange: ChangeHandler
 }
 
 function layerText(
-  isInputSlot: boolean,
   sourceId: string | undefined,
   imageName: (sourceId: string) => string,
 ): string {
-  if (isInputSlot) {
-    return sourceId === undefined
-      ? `${INPUT_SLOT_SUMMARY}: a run draws each of the workflow's input images in this layer, its first image layer.`
-      : `${INPUT_SLOT_SUMMARY}: a run draws each of the workflow's input images in this layer, its first image layer, in place of ${imageName(sourceId)}.`
-  }
   return sourceId === undefined
     ? 'This layer has no image yet, so it draws nothing. Choose one to draw the same image every time, such as a logo.'
     : `This layer always draws ${imageName(sourceId)}.`
@@ -132,16 +125,27 @@ type KindProps<Step extends LayerStep> = Omit<LayerOptionsProps, 'step'> & {
 function ImageLayerKindOptions({
   step,
   imageName,
-  isInputSlot,
   onChange,
 }: KindProps<ImageLayerStep>): React.JSX.Element {
   return (
     <LayerImageChoice
       stepId={step.id}
       sourceId={step.sourceId}
-      text={layerText(isInputSlot, step.sourceId, imageName)}
+      text={layerText(step.sourceId, imageName)}
       onChange={onChange}
     />
+  )
+}
+
+function InputLayerKindOptions(
+  _props: KindProps<InputLayerStep>,
+): React.JSX.Element {
+  return (
+    <p className="text-body-md text-muted-foreground">
+      Each input image of the workflow is drawn in this layer, placed as set
+      below. A workflow always has its input layer, so it cannot be removed or
+      switched off.
+    </p>
   )
 }
 
@@ -209,6 +213,8 @@ function KindOptions(props: LayerOptionsProps): React.JSX.Element {
   switch (step.kind) {
     case IMAGE_LAYER_KIND:
       return <ImageLayerKindOptions {...props} step={step} />
+    case INPUT_LAYER_KIND:
+      return <InputLayerKindOptions {...props} step={step} />
     case DOCUMENT_LAYER_KIND:
       return <DocumentLayerKindOptions {...props} step={step} />
     case WORKFLOW_LAYER_KIND:
@@ -216,7 +222,7 @@ function KindOptions(props: LayerOptionsProps): React.JSX.Element {
   }
 }
 
-/** A layer in a workflow: what its kind adds (an image layer is the place each input image goes, or a fixed image such as a logo; a document or workflow layer draws that item), then where it is placed. */
+/** A layer in a workflow: what its kind adds (the input layer is where each input image goes; an image layer draws a fixed image such as a logo; a document or workflow layer draws that item), then where it is placed. */
 export function WorkflowLayerOptions(
   props: LayerOptionsProps,
 ): React.JSX.Element {

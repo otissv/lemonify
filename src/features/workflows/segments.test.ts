@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  IMAGE_LAYER_KIND,
+  createImageLayerStep,
+  createInputLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -43,69 +47,73 @@ function pipelineOf(...steps: ReadonlyArray<PipelineStep>) {
 }
 
 describe('inputSlot', () => {
-  it('is the first image layer that is on, with or without an image', () => {
-    const fixed = createImageLayerStep('fixed')
+  it('is the input layer, wherever it is among the steps', () => {
+    const input = createInputLayerStep()
     const steps = [
       createSharpStep('blur'),
-      { ...createImageLayerStep(), enabled: false },
-      fixed,
+      createImageLayerStep('fixed'),
+      input,
       createImageLayerStep(),
     ]
 
-    expect(inputSlot(pipelineOf(...steps))).toEqual(fixed)
+    expect(inputSlot(pipelineOf(...steps))).toEqual(input)
   })
 
-  it('is found at any depth of groups and embedded document layers, and not under one that is off', () => {
-    const hidden = createImageLayerStep()
-    const inside = createImageLayerStep()
-    const off = { ...createGroupStep([hidden]), enabled: false }
+  it('is found at any depth of groups and embedded document layers', () => {
+    const input = createInputLayerStep()
     const embedded = createEmbeddedDocumentStep([
-      createGroupStep([createGroupStep([inside])]),
+      createGroupStep([createGroupStep([input])]),
     ])
 
-    expect(
-      inputSlot(pipelineOf(off, embedded, createImageLayerStep())),
-    ).toEqual(inside)
+    expect(inputSlot(pipelineOf(createImageLayerStep(), embedded))).toEqual(
+      input,
+    )
   })
 
-  it('is undefined for a pipeline with no image layer that is on', () => {
-    expect(inputSlot(pipelineOf(createSharpStep('blur')))).toBeUndefined()
+  it('is undefined for a pipeline with no input layer, such as a document', () => {
+    expect(
+      inputSlot(pipelineOf(createImageLayerStep('a'), createSharpStep('blur'))),
+    ).toBeUndefined()
   })
 })
 
 describe('fillInputSlot', () => {
-  it('puts the image in the slot, replacing the one it had, and leaves the other layers as they are', () => {
-    const first = createImageLayerStep('placeholder')
+  it('turns the input layer into an image layer drawing the image, with its id, name and placement, and leaves the other layers as they are', () => {
+    const input = { ...createInputLayerStep(), name: 'Photo', opacity: 40 }
     const logo = createImageLayerStep('logo')
-    const pipeline = pipelineOf(first, logo)
 
-    const filled = fillInputSlot(pipeline, 'src-9')
+    const filled = fillInputSlot(pipelineOf(input, logo), 'src-9')
 
-    expect(filled.steps[0]).toMatchObject({ id: first.id, sourceId: 'src-9' })
+    const { kind: _kind, ...kept } = input
+    expect(filled.steps[0]).toEqual({
+      ...kept,
+      kind: IMAGE_LAYER_KIND,
+      sourceId: 'src-9',
+    })
     expect(filled.steps[1]).toEqual(logo)
   })
 
-  it('fills a slot inside an embedded document layer', () => {
-    const inside = createImageLayerStep()
-    const embedded = createEmbeddedDocumentStep([inside])
+  it('fills an input layer inside an embedded document layer', () => {
+    const input = createInputLayerStep()
+    const embedded = createEmbeddedDocumentStep([input])
 
     const filled = fillInputSlot(pipelineOf(embedded), 'src-9')
 
     expect(filled.steps[0]).toMatchObject({
-      steps: [{ id: inside.id, sourceId: 'src-9' }],
+      steps: [{ id: input.id, kind: IMAGE_LAYER_KIND, sourceId: 'src-9' }],
     })
   })
 
-  it('refuses a pipeline with no slot', () => {
+  it('refuses a pipeline with no input layer, which no workflow is', () => {
     expect(() => fillInputSlot(pipelineOf(), 'a')).toThrow(
-      /no place for an input image/,
+      'This pipeline has no input layer.',
     )
   })
 })
 
 describe('itemPipeline', () => {
   const image = { id: 'src-9', width: 640, height: 480 }
-  const layer = createImageLayerStep()
+  const layer = createInputLayerStep()
   const base = definition([layer])
 
   it('keeps the size set on the canvas for a fixed canvas', () => {
@@ -137,29 +145,20 @@ describe('itemPipeline', () => {
 })
 
 describe('workflowProblem', () => {
-  const slot = createImageLayerStep()
+  const input = createInputLayerStep()
 
-  it('is undefined for a workflow with an input and a slot', () => {
-    expect(workflowProblem(definition([slot]))).toBeUndefined()
-    expect(
-      workflowProblem(definition([createImageLayerStep('placeholder')])),
-    ).toBeUndefined()
+  it('is undefined for a workflow with an input image', () => {
+    expect(workflowProblem(definition([input]))).toBeUndefined()
   })
 
   it('asks for an input image', () => {
-    expect(workflowProblem(definition([slot], []))).toBe(
+    expect(workflowProblem(definition([input], []))).toBe(
       'Add at least one image to run the workflow on.',
     )
   })
 
-  it('asks for an image layer when there is none that is on', () => {
-    expect(workflowProblem(definition([createSharpStep('blur')]))).toBe(
-      'Add an image layer: each input image goes in the first one.',
-    )
-  })
-
   it('runs AI steps inside embedded document layers', () => {
-    const embedded = createEmbeddedDocumentStep([slot, createAiStep(UPSCALE)])
+    const embedded = createEmbeddedDocumentStep([input, createAiStep(UPSCALE)])
 
     expect(workflowProblem(definition([embedded]))).toBeUndefined()
   })
@@ -168,10 +167,7 @@ describe('workflowProblem', () => {
 describe('the pipeline a workflow layer draws', () => {
   it('is the workflow on the layer’s image, at the size its canvas mode gives', () => {
     const matched = {
-      ...definition([
-        createImageLayerStep('src-slot'),
-        createSharpStep('flip'),
-      ]),
+      ...definition([createInputLayerStep(), createSharpStep('flip')]),
       canvasSize: CanvasSize.MatchInput,
     }
 
@@ -182,18 +178,20 @@ describe('the pipeline a workflow layer draws', () => {
     })
 
     expect(pipeline.canvas).toMatchObject({ width: 30, height: 20 })
-    expect(pipeline.steps[0]).toMatchObject({ sourceId: 'src-layer' })
+    expect(pipeline.steps[0]).toMatchObject({
+      kind: IMAGE_LAYER_KIND,
+      sourceId: 'src-layer',
+    })
   })
 
-  it('draws without an input when the layer has no image: the slot is empty, on the workflow’s canvas', () => {
+  it('draws without an input when the layer has no image: the workflow as it is, on its own canvas', () => {
     const fixed = {
-      ...definition([createImageLayerStep('src-slot')]),
+      ...definition([createInputLayerStep()]),
       canvasSize: CanvasSize.Fixed,
     }
 
     const pipeline = workflowLayerPipeline(fixed, undefined)
 
-    expect(pipeline.canvas).toMatchObject({ width: 100, height: 50 })
-    expect(pipeline.steps[0]).not.toHaveProperty('sourceId')
+    expect(pipeline).toEqual(fixed.pipeline)
   })
 })

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
   IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
   createImageLayerStep,
+  createInputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
   createEmbeddedDocumentStep,
@@ -15,7 +17,9 @@ import {
 import {
   CreateFromError,
   ImageChoice,
+  NEW_INPUT_LAYER,
   documentCanvas,
+  inputLayerCandidates,
   documentFromWorkflow,
   embeddedFromWorkflow,
   shownInputImage,
@@ -56,21 +60,54 @@ function images(definition: WorkflowDefinition): Array<string | undefined> {
 }
 
 describe('a workflow from a document', () => {
-  it('keeps every image, on a set-size canvas the document’s, with no inputs and the default output', () => {
-    const { pipeline } = documentPipeline()
+  it('makes the image layer chosen the input layer, under a new id with its placement kept, and its image the first input', () => {
+    const { pipeline, base } = documentPipeline()
 
     const definition = workflowFromPipeline(pipeline, {
+      inputLayer: base.id,
       images: ImageChoice.Keep,
     })
 
-    expect(images(definition)).toEqual(['src-photo', 'src-logo', 'src-deep'])
+    expect(definition.pipeline.steps[0]).toMatchObject({
+      kind: INPUT_LAYER_KIND,
+      enabled: true,
+      opacity: base.opacity,
+    })
+    expect(definition.pipeline.steps[0]?.id).not.toBe(base.id)
+    expect(definition.pipeline.steps[0]).not.toHaveProperty('sourceId')
+    expect(images(definition)).toEqual(['src-logo', 'src-deep'])
+    expect(definition.inputs).toEqual(['src-photo'])
+  })
+
+  it('keeps the other images, on a set-size canvas the document’s, with the default output', () => {
+    const { pipeline, base } = documentPipeline()
+
+    const definition = workflowFromPipeline(pipeline, {
+      inputLayer: base.id,
+      images: ImageChoice.Keep,
+    })
+
     expect(definition.canvasSize).toBe(CanvasSize.Fixed)
     expect(definition.pipeline.canvas).toEqual(CANVAS)
-    expect(definition.inputs).toEqual([])
     expect(definition.output).toEqual(defaultOutputSettings())
   })
 
-  it('removes every image at any depth and makes them the inputs, each once', () => {
+  it('can make a layer deep inside an embedded document layer the input layer', () => {
+    const { pipeline, deep } = documentPipeline()
+
+    const definition = workflowFromPipeline(pipeline, {
+      inputLayer: deep.id,
+      images: ImageChoice.Keep,
+    })
+
+    expect(definition.pipeline.steps[2]).toMatchObject({
+      steps: [{ steps: [{ kind: INPUT_LAYER_KIND }, { op: 'blur' }] }],
+    })
+    expect(images(definition)).toEqual(['src-photo', 'src-logo'])
+    expect(definition.inputs).toEqual(['src-deep'])
+  })
+
+  it('removes the other images at any depth too and makes them inputs, each once, after the input layer’s', () => {
     const { pipeline, base } = documentPipeline()
     const again = createPipeline(CANVAS, [
       ...pipeline.steps,
@@ -78,33 +115,34 @@ describe('a workflow from a document', () => {
     ])
 
     const definition = workflowFromPipeline(again, {
+      inputLayer: base.id,
       images: ImageChoice.Remove,
     })
 
-    expect(images(definition)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ])
+    expect(images(definition)).toEqual([undefined, undefined, undefined])
     expect(definition.inputs).toEqual(['src-photo', 'src-logo', 'src-deep'])
   })
 
-  it('removes only the input image, the first image layer’s, and makes it the input', () => {
+  it('puts a new empty input layer first when asked, keeping every image layer as a fixed picture', () => {
     const { pipeline } = documentPipeline()
 
     const definition = workflowFromPipeline(pipeline, {
-      images: ImageChoice.RemoveInput,
+      inputLayer: NEW_INPUT_LAYER,
+      images: ImageChoice.Keep,
     })
 
-    expect(images(definition)).toEqual([undefined, 'src-logo', 'src-deep'])
-    expect(definition.inputs).toEqual(['src-photo'])
+    expect(definition.pipeline.steps[0]).toMatchObject({
+      kind: INPUT_LAYER_KIND,
+    })
+    expect(images(definition)).toEqual(['src-photo', 'src-logo', 'src-deep'])
+    expect(definition.inputs).toEqual([])
   })
 
   it('copies every step under new ids, keeping groups and embedded document layers', () => {
-    const { pipeline, badge, blur } = documentPipeline()
+    const { pipeline, badge, blur, base } = documentPipeline()
 
     const definition = workflowFromPipeline(pipeline, {
+      inputLayer: base.id,
       images: ImageChoice.Keep,
     })
 
@@ -119,10 +157,11 @@ describe('a workflow from a document', () => {
   })
 
   it('takes a group’s or embedded document layer’s steps as the top level, on the parent’s canvas, without its placement', () => {
-    const { pipeline, badge } = documentPipeline()
+    const { pipeline, badge, deep } = documentPipeline()
 
     const definition = workflowFromPipeline(pipeline, {
-      images: ImageChoice.RemoveInput,
+      inputLayer: deep.id,
+      images: ImageChoice.Keep,
       containerId: badge.id,
     })
 
@@ -131,12 +170,13 @@ describe('a workflow from a document', () => {
     expect(definition.pipeline.steps[0]).toMatchObject({
       kind: 'group',
       name: 'Soft',
+      steps: [{ kind: INPUT_LAYER_KIND }, { op: 'blur' }],
     })
     expect(definition.pipeline.steps[0]).not.toHaveProperty('opacity')
     expect(definition.inputs).toEqual(['src-deep'])
   })
 
-  it('puts an empty image layer first, as the input slot, when the steps have none', () => {
+  it('puts a new empty input layer first when the steps have no image layer', () => {
     const blur = createSharpStep('blur')
     const group = createGroupStep([blur])
     const pipeline = createPipeline(CANVAS, [
@@ -145,15 +185,38 @@ describe('a workflow from a document', () => {
     ])
 
     const definition = workflowFromPipeline(pipeline, {
+      inputLayer: NEW_INPUT_LAYER,
       images: ImageChoice.Keep,
       containerId: group.id,
     })
 
     expect(definition.pipeline.steps[0]).toMatchObject({
-      kind: IMAGE_LAYER_KIND,
+      kind: INPUT_LAYER_KIND,
     })
-    expect(definition.pipeline.steps[0]).not.toHaveProperty('sourceId')
     expect(definition.pipeline.steps[1]).toMatchObject({ op: 'blur' })
+  })
+
+  it('refuses an input layer that is not an image layer of the steps it is made from, or is switched off', () => {
+    const { pipeline, base, badge, blur } = documentPipeline()
+    const off = { ...createImageLayerStep('src-off'), enabled: false }
+    const withOff = createPipeline(CANVAS, [...pipeline.steps, off])
+
+    for (const [from, inputLayer, containerId] of [
+      [pipeline, blur.id, undefined],
+      [pipeline, crypto.randomUUID(), undefined],
+      [pipeline, base.id, badge.id],
+      [withOff, off.id, undefined],
+    ] as const) {
+      expect(() =>
+        workflowFromPipeline(from, {
+          inputLayer,
+          images: ImageChoice.Keep,
+          ...(containerId === undefined ? {} : { containerId }),
+        }),
+      ).toThrow(
+        'Choose an image layer that is on, or a new input layer, to put each input image in.',
+      )
+    }
   })
 
   it('refuses a source step that is not a group or embedded document layer, or is not there', () => {
@@ -161,16 +224,33 @@ describe('a workflow from a document', () => {
 
     expect(() =>
       workflowFromPipeline(pipeline, {
+        inputLayer: NEW_INPUT_LAYER,
         images: ImageChoice.Keep,
         containerId: base.id,
       }),
     ).toThrow(CreateFromError)
     expect(() =>
       workflowFromPipeline(pipeline, {
+        inputLayer: NEW_INPUT_LAYER,
         images: ImageChoice.Keep,
         containerId: crypto.randomUUID(),
       }),
     ).toThrow(CreateFromError)
+  })
+})
+
+describe('the image layers that can become the input layer', () => {
+  it('are the image layers that are on, at any depth of the steps it is made from, in order', () => {
+    const { pipeline, base, logo, deep, badge } = documentPipeline()
+    const off = { ...createImageLayerStep('src-off'), enabled: false }
+    const withOff = createPipeline(CANVAS, [...pipeline.steps, off])
+
+    expect(
+      inputLayerCandidates(withOff, undefined).map(({ id }) => id),
+    ).toEqual([base.id, logo.id, deep.id])
+    expect(
+      inputLayerCandidates(pipeline, badge.id).map(({ id }) => id),
+    ).toEqual([deep.id])
   })
 })
 
@@ -187,19 +267,16 @@ function workflowWith(
 }
 
 describe('a document from a workflow', () => {
-  it('shows the last input image added, or the slot’s own image when there are none', () => {
-    const slot = createImageLayerStep('src-slot')
+  it('shows the last input image added, or none', () => {
+    const input = createInputLayerStep()
     expect(
-      shownInputImage(workflowWith([slot], { inputs: ['src-a', 'src-b'] })),
+      shownInputImage(workflowWith([input], { inputs: ['src-a', 'src-b'] })),
     ).toBe('src-b')
-    expect(shownInputImage(workflowWith([slot]))).toBe('src-slot')
-    expect(
-      shownInputImage(workflowWith([createImageLayerStep()])),
-    ).toBeUndefined()
+    expect(shownInputImage(workflowWith([input]))).toBeUndefined()
   })
 
-  it('makes the input slot a plain image layer holding the shown image, and copies every other step as it is', () => {
-    const slot = createImageLayerStep()
+  it('makes the input layer an image layer holding the shown image, and copies every other step as it is', () => {
+    const slot = createInputLayerStep()
     const logo = createImageLayerStep('src-logo')
     const blur = createSharpStep('blur', { sigma: 4 })
     const definition = workflowWith([slot, blur, logo], { inputs: ['src-a'] })
@@ -215,16 +292,16 @@ describe('a document from a workflow', () => {
     expect(pipeline.steps[1]?.id).not.toBe(blur.id)
   })
 
-  it('leaves the slot empty when there is no input image', () => {
-    const definition = workflowWith([createImageLayerStep()])
+  it('leaves that image layer empty when there is no input image', () => {
+    const definition = workflowWith([createInputLayerStep()])
 
     const pipeline = documentFromWorkflow(definition, { canvas: CANVAS })
 
     expect(pipeline.steps[0]).not.toHaveProperty('sourceId')
   })
 
-  it('takes a container’s steps as the top level, with the slot inside it filled', () => {
-    const slot = createImageLayerStep()
+  it('takes a container’s steps as the top level, with the input layer inside it filled', () => {
+    const slot = createInputLayerStep()
     const badge = createEmbeddedDocumentStep([slot, createSharpStep('flip')])
     const definition = workflowWith([badge], { inputs: ['src-a'] })
 
@@ -254,14 +331,14 @@ describe('the name a new item starts from', () => {
 
 describe('the canvas of a document from a workflow', () => {
   it('is the workflow’s when its size is set', () => {
-    const definition = workflowWith([createImageLayerStep()], {
+    const definition = workflowWith([createInputLayerStep()], {
       canvasSize: CanvasSize.Fixed,
     })
     expect(documentCanvas(definition, undefined, undefined)).toEqual(CANVAS)
   })
 
   it('is the shown image’s size with the workflow’s background when it matches each input', () => {
-    const definition = workflowWith([createImageLayerStep()], {
+    const definition = workflowWith([createInputLayerStep()], {
       canvasSize: CanvasSize.MatchInput,
     })
     expect(
@@ -270,7 +347,7 @@ describe('the canvas of a document from a workflow', () => {
   })
 
   it('needs a size when it matches each input and there is no image, and takes the one given', () => {
-    const definition = workflowWith([createImageLayerStep()], {
+    const definition = workflowWith([createInputLayerStep()], {
       canvasSize: CanvasSize.MatchInput,
     })
     expect(() => documentCanvas(definition, undefined, undefined)).toThrow(
@@ -282,13 +359,13 @@ describe('the canvas of a document from a workflow', () => {
   })
 
   it('refuses a size when the workflow already decides it', () => {
-    const fixed = workflowWith([createImageLayerStep()], {
+    const fixed = workflowWith([createInputLayerStep()], {
       canvasSize: CanvasSize.Fixed,
     })
     expect(() =>
       documentCanvas(fixed, undefined, { width: 50, height: 40 }),
     ).toThrow(CreateFromError)
-    const matched = workflowWith([createImageLayerStep()], {
+    const matched = workflowWith([createInputLayerStep()], {
       canvasSize: CanvasSize.MatchInput,
     })
     expect(() =>
@@ -302,8 +379,8 @@ describe('the canvas of a document from a workflow', () => {
 })
 
 describe('a workflow added to a document', () => {
-  it('is an embedded document layer named after the workflow, a copy with the image chosen in its input slot', () => {
-    const slot = createImageLayerStep('src-slot')
+  it('is an embedded document layer named after the workflow, a copy with its input layer as an image layer drawing the image chosen', () => {
+    const slot = createInputLayerStep()
     const logo = createImageLayerStep('src-logo')
     const blur = createSharpStep('blur')
     const definition = workflowWith([slot, blur, logo], { inputs: ['src-a'] })
@@ -324,8 +401,8 @@ describe('a workflow added to a document', () => {
     expect(embedded.steps[1]?.id).not.toBe(blur.id)
   })
 
-  it('leaves the input slot empty when no image is chosen', () => {
-    const definition = workflowWith([createImageLayerStep('src-slot')], {
+  it('leaves that image layer empty when no image is chosen', () => {
+    const definition = workflowWith([createInputLayerStep()], {
       inputs: ['src-a'],
     })
 

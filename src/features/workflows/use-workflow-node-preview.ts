@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { workflowPreviewImageUrl } from '@/features/documents/image-urls'
+import { useShownInput } from '@/features/workflows/use-shown-input'
 import { loadWorkflowNodePreview } from '@/features/workflows/workflow-render-sync'
 import type { NodePreviewOutcome } from '@/features/workflows/workflow-render-sync'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
@@ -63,8 +64,9 @@ function previewAfter(
 
 /**
  * The large picture of a workflow diagram node, asked for again shortly after
- * the server confirms each change, when the node changes, and when a
- * document or workflow its layers use changed.
+ * the server confirms each change, when the node or the input image the
+ * filmstrip shows changes, and when a document or workflow its layers use
+ * changed.
  */
 export function useWorkflowNodePreview(
   workflowId: string,
@@ -80,6 +82,7 @@ export function useWorkflowNodePreview(
   const pending = usePipelineStore(
     (state) => workflowSession(state, workflowId)?.pending.length ?? 0,
   )
+  const sourceId = useShownInput(workflowId)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a change to what layers use makes the picture ask again
   useEffect(() => {
@@ -94,6 +97,7 @@ export function useWorkflowNodePreview(
         const outcome = await loadWorkflowNodePreview(
           workflowId,
           nodeId,
+          sourceId,
           controller.signal,
         )
         if (outcome === undefined || controller.signal.aborted) return
@@ -104,7 +108,7 @@ export function useWorkflowNodePreview(
       clearTimeout(timer)
       controller.abort()
     }
-  }, [workflowId, nodeId, revision, pending, pictureVersion])
+  }, [workflowId, nodeId, revision, pending, pictureVersion, sourceId])
 
   return preview
 }

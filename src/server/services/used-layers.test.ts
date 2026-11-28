@@ -247,6 +247,7 @@ describe('making a new item from a layer that uses another', () => {
     const holder = await document('Poster', [layer])
 
     const made = await t.app.createFrom.workflowFromDocument(t.ann, holder.id, {
+      inputLayer: 'new',
       images: 'keep',
       stepId: layer.id,
     })
@@ -254,7 +255,7 @@ describe('making a new item from a layer that uses another', () => {
     expect(made.name).toBe('Badge')
     expect(made.pipeline.canvas).toEqual(CANVAS)
     expect(made.pipeline.steps).toMatchObject([
-      { kind: 'image-layer' },
+      { kind: 'input-layer' },
       { kind: 'sharp', op: 'flip' },
     ])
   })
@@ -303,6 +304,7 @@ describe('making a new item from a layer that uses another', () => {
 
     await expect(
       t.app.createFrom.workflowFromDocument(t.ann, holder.id, {
+        inputLayer: 'new',
         images: 'keep',
         stepId: layer.id,
       }),

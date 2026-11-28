@@ -21,6 +21,10 @@ import {
   ungroupSteps,
 } from '@/features/pipeline/pipeline-actions'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
+import {
+  canRemoveStep,
+  canSwitchOff,
+} from '@/features/pipeline/input-layer-rules'
 import type { UsedItem } from '@/features/pipeline/layer-kinds'
 import { convertLayer } from '@/features/create-from/convert-layer'
 import {
@@ -140,8 +144,11 @@ function stepKeyEnabled(id: string, now: Snapshot): boolean {
     case 'step.convertToEmbedded':
       return place !== undefined && usesAnotherItem(place.step)
     case 'step.delete':
+      return place !== undefined && canRemoveStep(place.step)
     case 'step.toggle':
-      return place !== undefined
+      return (
+        place !== undefined && (canSwitchOff(place.step) || !place.step.enabled)
+      )
     case 'step.moveUp':
       return canMoveStep(place, -1)
     case 'step.moveDown':

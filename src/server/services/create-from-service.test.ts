@@ -7,7 +7,7 @@ import {
   createPipeline,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { ImageChoice } from '@/features/workflows/create-from'
+import { ImageChoice, NEW_INPUT_LAYER } from '@/features/workflows/create-from'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 
 import { NotFoundError, ValidationError } from '../errors.ts'
@@ -39,24 +39,26 @@ async function documentWithImages(name = 'Poster') {
       badge,
     ]),
   )
-  return { photo, logo, badge, document }
+  const steps = (await t.app.documents.get(t.ann, document.id)).pipeline.steps
+  const photoLayer = steps[0]?.id ?? ''
+  return { photo, logo, badge, document, photoLayer }
 }
 
 describe('a new workflow from a document', () => {
-  it('is named after the document, removes the input image and makes it the input', async () => {
-    const { document, photo, logo } = await documentWithImages()
+  it('is named after the document, makes the layer chosen its input layer and that layer’s image its input', async () => {
+    const { document, photo, logo, photoLayer } = await documentWithImages()
 
     const workflow = await t.app.createFrom.workflowFromDocument(
       t.ann,
       document.id,
-      { images: ImageChoice.RemoveInput },
+      { inputLayer: photoLayer, images: ImageChoice.Keep },
     )
 
     expect(workflow.name).toBe('Poster')
     expect(workflow.inputs).toEqual([photo.id])
     expect(workflow.canvasSize).toBe(CanvasSize.Fixed)
     expect(workflow.pipeline.canvas).toEqual(CANVAS)
-    expect(workflow.pipeline.steps[0]).not.toHaveProperty('sourceId')
+    expect(workflow.pipeline.steps[0]).toMatchObject({ kind: 'input-layer' })
     expect(workflow.pipeline.steps[1]).toMatchObject({ sourceId: logo.id })
     expect(await t.app.workflows.get(t.ann, workflow.id)).toMatchObject({
       name: 'Poster',
@@ -70,12 +72,12 @@ describe('a new workflow from a document', () => {
     const numbered = await t.app.createFrom.workflowFromDocument(
       t.ann,
       document.id,
-      { images: ImageChoice.Keep },
+      { inputLayer: NEW_INPUT_LAYER, images: ImageChoice.Keep },
     )
     const named = await t.app.createFrom.workflowFromDocument(
       t.ann,
       document.id,
-      { images: ImageChoice.Keep, name: 'Mine' },
+      { inputLayer: NEW_INPUT_LAYER, images: ImageChoice.Keep, name: 'Mine' },
     )
 
     expect(numbered.name).toBe('Poster 2')
@@ -88,13 +90,17 @@ describe('a new workflow from a document', () => {
     const workflow = await t.app.createFrom.workflowFromDocument(
       t.ann,
       document.id,
-      { images: ImageChoice.Remove, stepId: badge.id },
+      {
+        inputLayer: NEW_INPUT_LAYER,
+        images: ImageChoice.Remove,
+        stepId: badge.id,
+      },
     )
 
     expect(workflow.name).toBe('Badge')
     expect(workflow.inputs).toEqual([])
     expect(workflow.pipeline.steps).toMatchObject([
-      { kind: 'image-layer' },
+      { kind: 'input-layer' },
       { kind: 'sharp', op: 'flip' },
     ])
   })
@@ -106,16 +112,65 @@ describe('a new workflow from a document', () => {
 
     await expect(
       t.app.createFrom.workflowFromDocument(t.bob, document.id, {
+        inputLayer: NEW_INPUT_LAYER,
         images: ImageChoice.Keep,
       }),
     ).rejects.toThrow(NotFoundError)
     await expect(
       t.app.createFrom.workflowFromDocument(t.ann, document.id, {
+        inputLayer: NEW_INPUT_LAYER,
         images: ImageChoice.Keep,
         stepId: layerId,
       }),
     ).rejects.toThrow(ValidationError)
     expect(photo.id).toBeDefined()
+  })
+
+  it('refuses an input layer that is not one of its image layers that are on', async () => {
+    const { document, badge } = await documentWithImages()
+
+    await expect(
+      t.app.createFrom.workflowFromDocument(t.ann, document.id, {
+        inputLayer: badge.id,
+        images: ImageChoice.Keep,
+      }),
+    ).rejects.toThrow(
+      'Choose an image layer that is on, or a new input layer, to put each input image in.',
+    )
+  })
+})
+
+describe('the image layers that can become a new workflow’s input layer', () => {
+  it('are listed in order with the name they are shown by: their own, or their image’s', async () => {
+    const { document, photoLayer } = await documentWithImages()
+    const steps = (await t.app.documents.get(t.ann, document.id)).pipeline.steps
+    const named = steps[1]
+    if (named === undefined) throw new Error('missing layer')
+    await t.app.documents.change(
+      t.ann,
+      document.id,
+      (await t.app.documents.get(t.ann, document.id)).revision,
+      {
+        type: 'rename-step',
+        stepId: named.id,
+        name: 'Logo',
+      },
+    )
+
+    expect(
+      await t.app.createFrom.inputLayerCandidates(t.ann, document.id),
+    ).toEqual([
+      { id: photoLayer, name: 'photo.png' },
+      { id: named.id, name: 'Logo' },
+    ])
+  })
+
+  it('are those of a group, or of the document a document layer uses', async () => {
+    const { document, badge } = await documentWithImages()
+
+    expect(
+      await t.app.createFrom.inputLayerCandidates(t.ann, document.id, badge.id),
+    ).toEqual([])
   })
 })
 

@@ -39,7 +39,7 @@ test('adds, sets up, moves, hides and removes steps, and keeps them after a relo
   expect(await nodeLabels(page)).toEqual([
     'Canvas',
     'Input images',
-    'Image layer',
+    'Input layer',
     'Resize',
     'Rotate',
     'Output',
@@ -53,7 +53,7 @@ test('adds, sets up, moves, hides and removes steps, and keeps them after a relo
     .toEqual([
       'Canvas',
       'Input images',
-      'Image layer',
+      'Input layer',
       'Rotate',
       'Resize',
       'Output',
@@ -75,6 +75,58 @@ test('adds, sets up, moves, hides and removes steps, and keeps them after a relo
   await expect(
     options(page).getByRole('button', { name: 'Show Rotate' }),
   ).toBeVisible()
+})
+
+test('keeps the input layer: it has no delete or switch-off control, but moves', async ({
+  page,
+}) => {
+  await addTool(page, 'Geometry', 'Resize')
+  await options(page)
+    .getByRole('button', { name: 'Move Resize earlier' })
+    .click()
+  await expect
+    .poll(() => nodeLabels(page))
+    .toEqual(['Canvas', 'Input images', 'Resize', 'Input layer', 'Output'])
+
+  await selectNode(page, 'Input layer')
+  await expect(
+    options(page).getByRole('button', {
+      name: /^(Hide|Delete|Remove) Input layer$/,
+    }),
+  ).toHaveCount(0)
+  await moveToolsAside(page)
+  await expect(
+    diagram(page).getByRole('button', { name: 'Delete Input layer' }),
+  ).toHaveCount(0)
+  await expect(
+    diagram(page).getByRole('button', { name: 'Delete Resize' }),
+  ).toHaveCount(1)
+})
+
+test('the filmstrip chooses the input image the pictures draw', async ({
+  page,
+}) => {
+  await addInputs(page, ['scene.png', 'mask.png'])
+  const strip = page.getByRole('listbox', { name: 'Input images' })
+  await expect(strip.getByRole('option')).toHaveText(['scene.png', 'mask.png'])
+  await expect(strip.getByRole('option', { name: 'mask.png' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  const picture = sidePanel(page).locator('[data-slot="canvas"] img')
+  await expect(picture).toBeVisible()
+  const maskPicture = await picture.getAttribute('src')
+
+  await strip.getByRole('option', { name: 'scene.png' }).click()
+  await expect(
+    strip.getByRole('option', { name: 'scene.png' }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(picture).not.toHaveAttribute('src', maskPicture ?? '')
+
+  await strip.getByRole('option', { name: 'scene.png' }).press('ArrowRight')
+  await expect(strip.getByRole('option', { name: 'mask.png' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(picture).toHaveAttribute('src', maskPicture ?? '')
 })
 
 test('undoes and redoes from the Edit menu and the keys', async ({ page }) => {

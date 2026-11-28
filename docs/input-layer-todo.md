@@ -17,47 +17,47 @@ A list of what needs doing, in build order, not a plan. A workflow's input slot 
 
 ## 1. The Input layer in the model
 
-- [ ] Tests first: the layer-kind registry has an `input` kind; its schema is the image layer's placement settings without an image; a workflow definition with no Input layer, or with two, fails `WorkflowDefinitionSchema`; one inside a document layer or workflow layer fails it (decision 2, where it can be); a document pipeline with one fails the document schema.
-- [ ] Add the kind to `src/features/pipeline/layer-kinds.ts` with its name, icon and options (decision 1, input layer), and to the zod schemas, so the types derive from them.
-- [ ] `segments.ts`: `inputSlot` finds the Input layer; `fillInputSlot` puts the image in it and cannot fail; `workflowProblem` drops the "Add an image layer" case. Remove `NO_SLOT` and `NO_SLOT_TO_FILL`.
-- [ ] Rendering: an Input layer with an image draws as an image layer; with none it draws nothing, as an empty image layer does. Render keys include its image.
-- [ ] `DocumentChange`: delete and switch-off of the Input layer are refused in the core (`applyChange` validation), so the website and the CLI share the rule. Tests for both front doors.
-- [ ] `createWorkflow` starts with an empty Input layer instead of an image layer.
+- [x] Tests first: the layer-kind registry has an `input` kind; its schema is the image layer's placement settings without an image; a workflow definition with no Input layer, or with two, fails `WorkflowDefinitionSchema`; one inside a document layer or workflow layer fails it (decision 2, where it can be); a document pipeline with one fails the document schema.
+- [x] Add the kind to `src/features/pipeline/layer-kinds.ts` with its name, icon and options (decision 1, input layer), and to the zod schemas, so the types derive from them.
+- [x] `segments.ts`: `inputSlot` finds the Input layer; `fillInputSlot` puts the image in it and cannot fail; `workflowProblem` drops the "Add an image layer" case. Remove `NO_SLOT` and `NO_SLOT_TO_FILL`.
+- [x] Rendering: an Input layer with an image draws as an image layer; with none it draws nothing, as an empty image layer does. Render keys include its image.
+- [x] `DocumentChange`: delete and switch-off of the Input layer are refused in the core (`applyChange` validation), so the website and the CLI share the rule. Tests for both front doors.
+- [x] `createWorkflow` starts with an empty Input layer instead of an image layer.
 
 ## 2. Migration
 
-- [ ] Tests first, against a real database (decision 14 of the job workers to-do, test databases): a workflow whose first enabled image layer is nested in a group keeps it there as the Input layer with the same id and settings; one with no image layer gets an empty Input layer at the top; a disabled first image layer stays an image layer and the next enabled one becomes the Input layer; a document layer's inner image layers are never chosen; run definitions are migrated the same way; running the migration twice changes nothing.
-- [ ] A Knex migration over `workflows.definition` and the run definitions (decision 8, existing workflows and runs), in batches, in one transaction per batch.
-- [ ] Document bundles carry the workflow definitions their workflow layers use (`docs/document-file-format.md`). A file saved before this change has workflows without an Input layer; following decision 19, saved data, of the workflow pipeline to-do, it fails validation and is refused as not a valid document, with no conversion code. Test it.
+- [x] Tests first, against a real database (decision 14 of the job workers to-do, test databases): a workflow whose first enabled image layer is nested in a group keeps it there as the Input layer with the same id and settings; one with no image layer gets an empty Input layer at the top; a disabled first image layer stays an image layer and the next enabled one becomes the Input layer; a document layer's inner image layers are never chosen; run definitions are migrated the same way; running the migration twice changes nothing.
+- [x] A Knex migration over `workflows.definition` and the run definitions (decision 8, existing workflows and runs), in batches, in one transaction per batch.
+- [x] Document bundles carry the workflow definitions their workflow layers use (`docs/document-file-format.md`). A file saved before this change has workflows without an Input layer; following decision 19, saved data, of the workflow pipeline to-do, it fails validation and is refused as not a valid document, with no conversion code. Test it.
 
 ## 3. Create-from and layers
 
-- [ ] Tests first for decisions 3, 4 and 5 (workflow layers, document from a workflow, workflow from a document), through the services and the CLI.
-- [ ] `create-from.ts` and `workflow-from-steps.ts`: the Input layer becomes an image layer (document from a workflow); the chosen image layer becomes the Input layer (workflow from a document or a group). The website dialog and the CLI option name the image layer to use.
-- [ ] `used-pictures.ts`: a workflow layer fills the used workflow's Input layer.
+- [x] Tests first for decisions 3, 4 and 5 (workflow layers, document from a workflow, workflow from a document), through the services and the CLI.
+- [x] `create-from.ts` and `workflow-from-steps.ts`: the Input layer becomes an image layer (document from a workflow); the chosen image layer becomes the Input layer (workflow from a document or a group). The website dialog and the CLI option name the image layer to use.
+- [x] `used-pictures.ts`: a workflow layer fills the used workflow's Input layer.
 
 ## 4. The shown input image
 
-- [ ] Tests first: a workflow preview and a workflow thumbnail job for a chosen input image draw that image; two images give two cached pictures; a source that is not one of the workflow's inputs is a validation error; with none chosen, the last added is used.
-- [ ] `requestWorkflowPreview` and `requestWorkflowThumbnails` take an optional `sourceId`; it goes in the job payload and the render key. `WorkflowPlanner.filled` uses it instead of `inputs.at(-1)`. Latest-wins compares it too.
-- [ ] CLI: `workflow preview --source <id>` (decision 7, CLI); `schema` and `parity.ts` updated.
+- [x] Tests first: a workflow preview and a workflow thumbnail job for a chosen input image draw that image; two images give two cached pictures; a source that is not one of the workflow's inputs is a validation error; with none chosen, the last added is used.
+- [x] `requestWorkflowPreview` and `requestWorkflowThumbnails` take an optional `sourceId`; it goes in the job payload and the render key. `WorkflowPlanner.filled` uses it instead of `inputs.at(-1)`. Latest-wins compares it too.
+- [x] CLI: `workflow preview --source <id>` (decision 7, CLI); `schema` and `parity.ts` updated.
 
 ## 5. The workflow editor
 
-- [ ] Tests first (component tests, then Playwright): the Input layer step has no delete or switch-off control, in the diagram, the sidebar and the keyboard actions; it can be moved; the filmstrip lists every input image with its thumbnail and an accessible name; clicking or pressing Enter on one selects it and every node thumbnail and the preview change to it; adding an image selects it; removing the selected one selects the last remaining.
-- [ ] The Input layer step node, built from the shared step parts with its own registry entry; what differs (no delete, its name) comes from the registry, not from a branch in the shared parts.
-- [ ] The filmstrip, composed from small parts (strip, thumbnail item), along the bottom of the editor; keyboard navigation with the arrow keys; the selection lives in the screen store.
-- [ ] Decide in the build whether the Inputs node stays as the place to add and remove images or moves into the filmstrip; record the choice here.
-- [ ] Screenshots of the editor with the filmstrip, checked with the Playwright MCP.
+- [x] Tests first (component tests, then Playwright): the Input layer step has no delete or switch-off control, in the diagram, the sidebar and the keyboard actions; it can be moved; the filmstrip lists every input image with its thumbnail and an accessible name; clicking or pressing Enter on one selects it and every node thumbnail and the preview change to it; adding an image selects it; removing the selected one selects the last remaining.
+- [x] The Input layer step node, built from the shared step parts with its own registry entry; what differs (no delete, its name) comes from the registry, not from a branch in the shared parts.
+- [x] The filmstrip, composed from small parts (strip, thumbnail item), along the bottom of the editor; keyboard navigation with the arrow keys; the selection lives in the screen store.
+- [x] Decide in the build whether the Inputs node stays as the place to add and remove images or moves into the filmstrip; record the choice here. **Chosen: the Inputs node stays** as the place to add, upload and remove images, with their sizes and the rest of the library; the filmstrip only chooses which image the pictures draw. Adding an image there selects it in the filmstrip.
+- [x] Screenshots of the editor with the filmstrip, checked. Taken with Playwright inside the e2e run, since the Playwright MCP browser cannot reach a server started in the sandbox.
 
 ## 6. Docs
 
-- [ ] `docs/workflow-pipeline-todo.md`: mark decision 17 as replaced by this to-do's decision 1, and update the slot wording of decisions 2, 4, 7, 26 and 27.
-- [ ] `docs/layer-pipeline.md`, `docs/glossary.md` (Input layer, filmstrip), the editor pipeline plan, the README's CLI section and `pnpm images schema`.
+- [x] `docs/workflow-pipeline-todo.md`: mark decision 17 as replaced by this to-do's decision 1, and update the slot wording of decisions 2, 4, 7, 26 and 27.
+- [x] `docs/layer-pipeline.md`, `docs/glossary.md` (Input layer, filmstrip), the editor pipeline plan, the README's CLI section and `pnpm images schema`.
 
 ## 7. Done when
 
-- [ ] Vitest, `tsc`, `biome check .`, `pnpm build` and the Playwright run (on the production build) all pass.
-- [ ] A workflow can no longer be left without an input: no delete or switch-off reaches its Input layer from the website or the CLI.
-- [ ] Choosing an image in the filmstrip shows that image in every node thumbnail and the preview, and `workflow preview --source` gives the same picture.
-- [ ] Every stored workflow and run renders after the migration.
+- [x] Vitest, `tsc`, `biome check .`, `pnpm build` and the Playwright run (on the production build) all pass.
+- [x] A workflow can no longer be left without an input: no delete or switch-off reaches its Input layer from the website or the CLI.
+- [x] Choosing an image in the filmstrip shows that image in every node thumbnail and the preview, and `workflow preview --source` gives the same picture.
+- [x] Every stored workflow and run renders after the migration.

@@ -7,9 +7,11 @@ import type { LayerSettings } from '@/features/pipeline/layer'
 import {
   DOCUMENT_LAYER_KIND,
   IMAGE_LAYER_KIND,
+  INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
+import { ONLY_IN_A_WORKFLOW } from '@/features/pipeline/input-layer-rules'
 import type {
   DocumentLayerStep,
   ImageLayerStep,
@@ -209,6 +211,8 @@ function KindOptions(props: KindOptionsProps<LayerStep>): React.JSX.Element {
       return <DocumentLayerOptions {...props} step={step} />
     case WORKFLOW_LAYER_KIND:
       return <WorkflowLayerOptions {...props} step={step} />
+    case INPUT_LAYER_KIND:
+      throw new TypeError(ONLY_IN_A_WORKFLOW)
   }
 }
 

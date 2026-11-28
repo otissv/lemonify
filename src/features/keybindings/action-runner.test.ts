@@ -287,8 +287,19 @@ describe('actions on a workflow, which is a pipeline with an Edit history', () =
   })
 
   it('edit its steps with the same keys as a document’s', () => {
-    const [layer] = openWorkflow().pipeline.steps
-    useUiStore.getState().selectStep(WORKFLOW_ID, layer?.id)
+    const opened = openWorkflow()
+    const sharpen = createSharpStep('sharpen')
+    usePipelineStore.getState().confirmWorkflow(
+      {
+        ...opened,
+        pipeline: {
+          ...opened.pipeline,
+          steps: [...opened.pipeline.steps, sharpen],
+        },
+      },
+      true,
+    )
+    useUiStore.getState().selectStep(WORKFLOW_ID, sharpen.id)
     const workflow = context({ page: Page.Workflow, documentId: WORKFLOW_ID })
 
     expect(canRunAction('step.delete', workflow)).toBe(true)
@@ -296,8 +307,18 @@ describe('actions on a workflow, which is a pipeline with an Edit history', () =
 
     expect(applyEdit).toHaveBeenCalledWith(WORKFLOW_ID, {
       type: 'remove-step',
-      stepId: layer?.id,
+      stepId: sharpen.id,
     })
+  })
+
+  it('never remove or switch off its input layer', () => {
+    const [input] = openWorkflow().pipeline.steps
+    useUiStore.getState().selectStep(WORKFLOW_ID, input?.id)
+    const workflow = context({ page: Page.Workflow, documentId: WORKFLOW_ID })
+
+    expect(canRunAction('step.delete', workflow)).toBe(false)
+    expect(canRunAction('step.toggle', workflow)).toBe(false)
+    expect(canRunAction('step.moveDown', workflow)).toBe(false)
   })
 
   it('do not export, replace an image or show an original, which are about a document', () => {

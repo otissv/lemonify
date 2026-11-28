@@ -15,13 +15,16 @@ export type NodePreviewOutcome =
   | { kind: 'none' }
   | { kind: 'failed'; error: string }
 
-/** Asks for small pictures under each workflow node; a node without one is left empty. */
+/** Asks for small pictures under each workflow node, with `sourceId` (else the last input image added) in the input layer; a node without one is left empty. */
 export async function refreshWorkflowThumbnails(
   workflowId: string,
+  sourceId: string | undefined,
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    const queued = await requestWorkflowThumbnails({ data: { workflowId } })
+    const queued = await requestWorkflowThumbnails({
+      data: sourceId === undefined ? { workflowId } : { workflowId, sourceId },
+    })
     const ended = await followJob(queued.id, signal)
     const result = ended?.result
     if (
@@ -40,11 +43,15 @@ export async function refreshWorkflowThumbnails(
 export async function loadWorkflowNodePreview(
   workflowId: string,
   nodeId: string,
+  sourceId: string | undefined,
   signal: AbortSignal,
 ): Promise<NodePreviewOutcome | undefined> {
   try {
     const queued = await requestWorkflowPreview({
-      data: { workflowId, nodeId },
+      data:
+        sourceId === undefined
+          ? { workflowId, nodeId }
+          : { workflowId, nodeId, sourceId },
     })
     const ended = await followJob(queued.id, signal)
     if (ended === undefined) return undefined

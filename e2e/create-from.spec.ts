@@ -89,14 +89,20 @@ async function workflowLayerHolder(
   return { workflowId: workflow.id, holderId: document.id }
 }
 
-test('makes a workflow from a document, with its input image removed, and opens it', async ({
+test('makes a workflow from a document, its image layer becoming the input layer and its other images removed, and opens it', async ({
   page,
 }) => {
   await openSteps(page, sourceId(), SOURCE_NAME)
 
   await menu(page, 'File', 'New workflow from document…')
   const dialog = page.getByRole('dialog', { name: /^New workflow from/ })
-  await dialog.getByLabel('Remove only the input image').check()
+  await expect(
+    dialog
+      .getByRole('group', { name: 'Input layer' })
+      .getByRole('radio')
+      .first(),
+  ).toBeChecked()
+  await dialog.getByLabel('Remove the other images').check()
   await dialog.getByRole('button', { name: 'Create' }).click()
 
   await expect(page).toHaveURL(/\/workflows\/[^/]+$/)
@@ -109,6 +115,7 @@ test('makes a workflow from a document, with its input image removed, and opens 
   expect(workflow.name).toMatch(/^blur-default/)
   expect(workflow.canvasSize).toBe('fixed')
   expect(workflow.inputs).toHaveLength(1)
+  expect(workflow.pipeline.steps.at(0)).toMatchObject({ kind: 'input-layer' })
 })
 
 test('makes a document from the workflow a selected workflow layer uses', async ({
@@ -164,14 +171,15 @@ test('the command line makes a workflow from a document and a document from that
       name,
       '--from-document',
       sourceId(),
+      '--input-layer',
+      'new',
       '--images',
       'remove',
       ...USER,
     ],
     WorkflowResult,
   )
-  expect(workflow.inputs).toHaveLength(1)
-  expect(workflow.pipeline.steps.at(0)).toMatchObject({ kind: 'image-layer' })
+  expect(workflow.pipeline.steps.at(0)).toMatchObject({ kind: 'input-layer' })
 
   const { document } = await cliResult(
     DATA,
@@ -180,6 +188,8 @@ test('the command line makes a workflow from a document and a document from that
   )
   expect(document.name).toBe(name)
   expect(document.pipeline.steps.map(({ kind }) => kind)).toEqual(
-    workflow.pipeline.steps.map(({ kind }) => kind),
+    workflow.pipeline.steps.map(({ kind }) =>
+      kind === 'input-layer' ? 'image-layer' : kind,
+    ),
   )
 })

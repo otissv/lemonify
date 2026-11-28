@@ -33,28 +33,49 @@ async function source(name: string, width = 64, height = 48): Promise<string> {
 }
 
 describe('making a workflow from a document, and a document from a workflow, on the command line', () => {
-  it('makes a workflow from a document, removing only the input image', async () => {
+  it('makes a workflow from a document, the image layer given its input layer and that layer’s image its input', async () => {
     const photo = await source('photo.png')
     const { document } = await cli<Doc>('document', 'create', photo)
     await cli('document', 'step', 'add', document.id, '--op', 'flip')
+    const layer = document.pipeline.steps[0]?.id ?? ''
 
     const { workflow } = await cli<Flow>(
       'workflow',
       'create',
       '--from-document',
       document.id,
+      '--input-layer',
+      layer,
       '--images',
-      'remove-input',
+      'keep',
     )
 
     expect(workflow.name).toBe('photo')
     expect(workflow.canvasSize).toBe('fixed')
     expect(workflow.inputs).toEqual([photo])
     expect(workflow.pipeline.steps).toMatchObject([
-      { kind: 'image-layer' },
+      { kind: 'input-layer' },
       { kind: 'sharp', op: 'flip' },
     ])
-    expect(workflow.pipeline.steps[0]).not.toHaveProperty('sourceId')
+  })
+
+  it('lists the image layers that can be the input layer when --input-layer is left out', async () => {
+    const photo = await source('photo.png')
+    const { document } = await cli<Doc>('document', 'create', photo)
+    const layer = document.pipeline.steps[0]?.id ?? ''
+
+    await expect(
+      cli(
+        'workflow',
+        'create',
+        '--from-document',
+        document.id,
+        '--images',
+        'keep',
+      ),
+    ).rejects.toThrow(
+      `Give --input-layer with the image layer each input image goes in, or new: ${layer} (photo.png).`,
+    )
   })
 
   it('acts as the user --user names, like every command', async () => {
@@ -69,6 +90,8 @@ describe('making a workflow from a document, and a document from a workflow, on 
       'create',
       '--from-document',
       document.id,
+      '--input-layer',
+      'new',
       '--images',
       'keep',
       '--user',
@@ -116,13 +139,15 @@ describe('making a workflow from a document, and a document from a workflow, on 
       document.id,
       '--group',
       group?.id ?? '',
+      '--input-layer',
+      'new',
       '--images',
       'keep',
     )
 
     expect(workflow.name).toBe('Flipper')
     expect(workflow.pipeline.steps).toMatchObject([
-      { kind: 'image-layer' },
+      { kind: 'input-layer' },
       { kind: 'sharp', op: 'flip' },
     ])
   })
@@ -132,7 +157,14 @@ describe('making a workflow from a document, and a document from a workflow, on 
     const { document } = await cli<Doc>('document', 'create', photo)
 
     await expect(
-      cli('workflow', 'create', '--from-document', document.id),
+      cli(
+        'workflow',
+        'create',
+        '--from-document',
+        document.id,
+        '--input-layer',
+        'new',
+      ),
     ).rejects.toThrow(/--images/)
     await expect(
       cli(
@@ -140,6 +172,8 @@ describe('making a workflow from a document, and a document from a workflow, on 
         'create',
         '--from-document',
         document.id,
+        '--input-layer',
+        'new',
         '--images',
         'keep',
         '--steps',
@@ -149,7 +183,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     await expect(cli('workflow', 'create')).rejects.toThrow(/name/)
   })
 
-  it('makes a document from a workflow, with the input image in its slot', async () => {
+  it('makes a document from a workflow, with the input image in its input layer, now an image layer', async () => {
     const photo = await source('photo.png', 30, 20)
     const { workflow } = await cli<Flow>(
       'workflow',
@@ -198,7 +232,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     expect(document.pipeline.canvas).toMatchObject({ width: 12, height: 9 })
   })
 
-  it('puts the source given with --from-workflow in the input slot, and refuses --background', async () => {
+  it('puts the source given with --from-workflow in its input layer, and refuses --background', async () => {
     const photo = await source('photo.png', 30, 20)
     const { workflow } = await cli<Flow>('workflow', 'create', 'Any')
 
@@ -227,7 +261,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     ).rejects.toThrow(/--background/)
   })
 
-  it('adds a workflow to a document as an embedded document layer, with an image in its input slot', async () => {
+  it('adds a workflow to a document as an embedded document layer, with an image in its input layer', async () => {
     const photo = await source('photo.png')
     const logo = await source('logo.png', 8, 8)
     const { document } = await cli<Doc>('document', 'create', photo)

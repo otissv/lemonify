@@ -979,19 +979,19 @@ describe('workflow thumbnails', () => {
   })
 })
 
-describe('a workflow with no image layer', () => {
+describe('a workflow with nothing but its input layer', () => {
   async function workflowWithoutSlot() {
     const source = await t.uploadImage(t.ann)
-    const { pipeline, output } = createWorkflow('No slot')
-    return t.app.workflows.create(t.ann, 'No slot', {
-      pipeline: createPipeline(pipeline.canvas, []),
+    const { pipeline, output } = createWorkflow('Only input')
+    return t.app.workflows.create(t.ann, 'Only input', {
+      pipeline,
       canvasSize: CanvasSize.MatchInput,
       inputs: [source.id],
       output,
     })
   }
 
-  it('renders its pictures without an input image, as a run would have nowhere to put one', async () => {
+  it('renders its pictures, the input image drawn in its input layer', async () => {
     const workflow = await workflowWithoutSlot()
 
     const preview = await run(

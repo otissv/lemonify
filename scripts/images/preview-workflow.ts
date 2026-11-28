@@ -11,6 +11,8 @@ import type { PictureFormat } from './write-picture.ts'
 export type WorkflowPreviewOptions = {
   /** The diagram node to show; the output when not given. */
   nodeId?: string
+  /** The input image drawn in the input layer; the last added when not given. */
+  sourceId?: string
   region?: Region
   width?: number
 }
@@ -20,6 +22,8 @@ export type WorkflowPreviewPicture = {
   bytes: number
   format: PictureFormat
   nodeId: string
+  /** The input image drawn in it; null when the workflow has none. */
+  sourceId: string | null
   /** The picture's size in its own pixels, whatever size it was written at. */
   size: { width: number; height: number }
   region: Region | null
@@ -43,6 +47,7 @@ export async function writeWorkflowPreview(
     actor,
     workflowId,
     nodeId,
+    options.sourceId,
   )
   const done = await app.jobs.waitFor(actor, queued.id)
   if (done.result?.kind !== JobKind.WorkflowPreview) {
@@ -60,7 +65,7 @@ export async function writeWorkflowPreview(
     RenderKind.Preview,
     picture.key,
   )
-  const { name } = await app.workflows.get(actor, workflowId)
+  const { name, inputs } = await app.workflows.get(actor, workflowId)
   const written = await writePicture(
     { stream: opened.stream, rendered: true },
     destination,
@@ -70,6 +75,7 @@ export async function writeWorkflowPreview(
   return {
     ...written,
     nodeId,
+    sourceId: options.sourceId ?? inputs.at(-1) ?? null,
     size: { width: picture.width, height: picture.height },
     region: options.region ?? null,
   }
