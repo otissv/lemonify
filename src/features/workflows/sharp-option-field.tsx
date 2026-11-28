@@ -12,11 +12,10 @@ import {
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import type { OpField } from '@/features/workflows/sharp-op-fields'
+import type { SliderRange } from '@/features/workflows/sharp-op-fields'
 import {
   OpFieldKind,
-  opFieldHasFixedRange,
-  opFieldSliderStep,
+  opFieldSliderRange,
 } from '@/features/workflows/sharp-op-fields'
 import { ColourControl } from '@/features/workflows/fields/colour-field'
 import type {
@@ -44,18 +43,19 @@ function textOf(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
+type BoundedNumberSliderProps = ControlProps & { range: SliderRange }
+
 function BoundedNumberSlider({
   field,
   value,
   problem,
   onChange,
   describedBy,
-}: ControlProps): React.JSX.Element {
-  const unset = value === undefined
-  const min = field.min!
-  const max = field.max!
-  const position = unset ? min : (value as number)
-  const step = opFieldSliderStep(field)
+  range,
+}: BoundedNumberSliderProps): React.JSX.Element {
+  const { min, max, step } = range
+  const set = typeof value === 'number'
+  const position = set ? value : min
 
   function handleValueChange(values: Array<number>): void {
     const next = values.at(0)
@@ -70,7 +70,7 @@ function BoundedNumberSlider({
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <span className="text-body-md text-muted-foreground">
-          {unset ? 'Default' : formatBoundedNumber(field, position)}
+          {set ? formatBoundedNumber(position, step) : 'Default'}
         </span>
       </div>
       <Slider
@@ -88,9 +88,7 @@ function BoundedNumberSlider({
   )
 }
 
-function formatBoundedNumber(field: OpField, value: number): string {
-  if (field.kind === OpFieldKind.Integer) return String(Math.round(value))
-  const step = opFieldSliderStep(field)
+function formatBoundedNumber(value: number, step: number): string {
   const decimals = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3
   return String(Number(value.toFixed(decimals)))
 }
@@ -141,8 +139,9 @@ function NumberInput({
 }
 
 function NumberControl(props: ControlProps): React.JSX.Element {
-  if (opFieldHasFixedRange(props.field)) {
-    return <BoundedNumberSlider {...props} />
+  const range = opFieldSliderRange(props.field)
+  if (range !== undefined) {
+    return <BoundedNumberSlider {...props} range={range} />
   }
   return <NumberInput {...props} />
 }

@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   OpFieldKind,
   SHARP_OP_GROUPS,
-  opFieldHasFixedRange,
-  opFieldSliderStep,
+  opFieldSliderRange,
   opLabel,
   sharpOpFields,
   missingSharpOptions,
   sharpOptionProblems,
 } from '@/features/workflows/sharp-op-fields'
+import type { OpField } from '@/features/workflows/sharp-op-fields'
 import { SHARP_OP_NAMES } from '@/lib/images/sharp/ops'
 
 const US_SPELLINGS = ['grayscale', 'pipelineColorspace', 'toColorspace']
@@ -73,20 +73,23 @@ describe('sharpOpFields', () => {
     ).toMatchObject({ kind: OpFieldKind.Integer, min: 1, max: 100 })
   })
 
-  it('marks bounded numbers for a slider and picks a step', () => {
-    const quality = sharpOpFields('jpeg').find(
-      ({ name }) => name === 'quality',
-    )!
-    const width = sharpOpFields('resize').find(({ name }) => name === 'width')!
-    const percent = sharpOpFields('opacity').find(
-      ({ name }) => name === 'percent',
-    )!
+  it('gives bounded numbers a slider range and step, and other fields none', () => {
+    const field = (op: string, name: string): OpField => {
+      const found = sharpOpFields(op).find((each) => each.name === name)
+      if (found === undefined) throw new Error(`no field ${op}.${name}`)
+      return found
+    }
 
-    expect(opFieldHasFixedRange(quality)).toBe(true)
-    expect(opFieldSliderStep(quality)).toBe(1)
-    expect(opFieldHasFixedRange(width)).toBe(false)
-    expect(opFieldHasFixedRange(percent)).toBe(true)
-    expect(opFieldSliderStep(percent)).toBe(0.1)
+    expect(opFieldSliderRange(field('jpeg', 'quality'))).toEqual({
+      min: 1,
+      max: 100,
+      step: 1,
+    })
+    expect(opFieldSliderRange(field('resize', 'width'))).toBeUndefined()
+    expect(opFieldSliderRange(field('opacity', 'percent'))).toMatchObject({
+      step: 0.1,
+    })
+    expect(opFieldSliderRange(field('jpeg', 'progressive'))).toBeUndefined()
   })
 
   it('picks a position on a grid, not as typed JSON', () => {
