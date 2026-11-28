@@ -4,10 +4,12 @@ import {
   usePipelineStore,
 } from '@/store/pipeline-store'
 import { INITIAL_UI_STATE, useUiStore } from '@/store/ui-store'
+import { INITIAL_UPLOAD_STATE, useUploadStore } from '@/store/upload-store'
 
 /** Puts every store back as it starts, so a test begins from nothing. */
 export function resetStores(): void {
   useUiStore.setState(INITIAL_UI_STATE)
   usePipelineStore.setState(INITIAL_PIPELINE_STATE)
   useLibraryStore.setState(INITIAL_LIBRARY_STATE)
+  useUploadStore.setState(INITIAL_UPLOAD_STATE)
 }

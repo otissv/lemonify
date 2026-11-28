@@ -1,7 +1,9 @@
 import type { Knex } from 'knex'
 
-import { DataIntegrityError } from '../../errors.ts'
+import { ConflictError, DataIntegrityError } from '../../errors.ts'
+import { SOURCE_IN_USE_MESSAGE } from '../source-dao.ts'
 import type { SourceDao, SourceRecord } from '../source-dao.ts'
+import { isForeignKeyViolation } from './postgres-errors.ts'
 
 type SourceRow = {
   id: string
@@ -86,15 +88,15 @@ export class PostgresSourceDao implements SourceDao {
     return rows.map(toRecord)
   }
 
-  async isReferenced(sourceId: string): Promise<boolean> {
-    const link = await this.#database('document_operands')
-      .where({ source_id: sourceId })
-      .first('document_id')
-    return link !== undefined
-  }
-
   async delete(id: string): Promise<void> {
-    await this.#database('sources').where({ id }).delete()
+    try {
+      await this.#database('sources').where({ id }).delete()
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new ConflictError(SOURCE_IN_USE_MESSAGE, { cause: error })
+      }
+      throw error
+    }
   }
 
   async countByHash(contentHash: string): Promise<number> {

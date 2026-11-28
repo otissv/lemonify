@@ -1,6 +1,7 @@
 import {
   RiAddLine,
   RiFlowChart,
+  RiFolderImageLine,
   RiGalleryLine,
   RiImageAddLine,
   RiImageLine,
@@ -105,6 +106,15 @@ export function HomePage(): React.JSX.Element {
               label="Open library image…"
               onSelect={opener.openLibraryImage}
             />
+            <li>
+              <Link to="/library" className={ACTION_CLASS}>
+                <RiFolderImageLine
+                  aria-hidden="true"
+                  className="size-5 shrink-0"
+                />
+                Library
+              </Link>
+            </li>
             <li>
               <AddWorkflowDialog
                 trigger={

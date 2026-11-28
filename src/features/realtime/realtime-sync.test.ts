@@ -18,17 +18,26 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
 }))
 
 const realRefreshResults = useLibraryStore.getState().refreshResults
+const realRefreshSources = useLibraryStore.getState().refreshSources
+const realNoteUsageChanged = useLibraryStore.getState().noteUsageChanged
 const refreshResults = vi.fn()
+const refreshSources = vi.fn()
+const noteUsageChanged = vi.fn()
 
 beforeEach(() => {
   resetStores()
   refreshResults.mockResolvedValue(undefined)
-  useLibraryStore.setState({ refreshResults })
+  refreshSources.mockResolvedValue(undefined)
+  useLibraryStore.setState({ refreshResults, refreshSources, noteUsageChanged })
   vi.mocked(reconcilePipeline).mockResolvedValue(undefined)
 })
 
 afterEach(() => {
-  useLibraryStore.setState({ refreshResults: realRefreshResults })
+  useLibraryStore.setState({
+    refreshResults: realRefreshResults,
+    refreshSources: realRefreshSources,
+    noteUsageChanged: realNoteUsageChanged,
+  })
   vi.resetAllMocks()
 })
 
@@ -123,6 +132,55 @@ describe('createRealtimeSync', () => {
       }),
     ).not.toThrow()
     await Promise.resolve()
+  })
+
+  it('reads the library again when images were uploaded or deleted elsewhere', async () => {
+    const { sync, invalidate } = make()
+
+    sync.handle({ type: 'sources.changed' })
+
+    await vi.waitFor(() => expect(refreshSources).toHaveBeenCalledTimes(1))
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('reads the library once more, not many times, for a burst of changes', async () => {
+    let finish: () => void = () => undefined
+    refreshSources
+      .mockImplementationOnce(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      )
+      .mockResolvedValue(undefined)
+    const { sync } = make()
+
+    sync.handle({ type: 'sources.changed' })
+    sync.handle({ type: 'sources.changed' })
+    sync.handle({ type: 'sources.changed' })
+    finish()
+
+    await vi.waitFor(() => expect(refreshSources).toHaveBeenCalledTimes(2))
+  })
+
+  it('says what uses the images may have changed when documents or workflows change', () => {
+    const { sync } = make()
+
+    sync.handle({ type: 'documents.changed' })
+    sync.handle({
+      type: 'document.updated',
+      documentId: 'd1',
+      revision: 2,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    sync.handle({ type: 'workflows.changed' })
+    sync.handle({
+      type: 'workflow.updated',
+      workflowId: 'w1',
+      revision: 2,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    sync.handle({ type: 'document.deleted', documentId: 'd1' })
+    sync.handle({ type: 'workflow.deleted', workflowId: 'w1' })
+
+    expect(noteUsageChanged).toHaveBeenCalledTimes(6)
   })
 
   it('makes lists of results read again', () => {
@@ -221,6 +279,7 @@ describe('createRealtimeSync', () => {
       expect(invalidate).toHaveBeenCalled()
       expect(reconcilePipeline).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
       expect(refreshResults).toHaveBeenCalledTimes(1)
+      expect(refreshSources).toHaveBeenCalledTimes(1)
     })
   })
 })

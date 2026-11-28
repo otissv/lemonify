@@ -21,6 +21,11 @@ const BEA = { userId: 'bea', name: 'Bea' }
 
 let store: MemoryStore
 let sourceDao: MemorySourceDao
+
+/** Whether a Document links the Source, so the database would refuse to delete it. */
+async function isLinked(sourceId: string): Promise<boolean> {
+  return (await new MemoryDocumentDao(store).listBySource(sourceId)).length > 0
+}
 let cleanups: string[]
 let clock: FixedClock
 let service: DocumentService
@@ -83,7 +88,7 @@ beforeEach(async () => {
     changes: publisher,
     usedItems: new UsedItems({
       documents: new MemoryDocumentDao(store),
-      workflows: new MemoryWorkflowDao(),
+      workflows: new MemoryWorkflowDao(store),
     }),
   })
   await addSource('src-1')
@@ -333,7 +338,7 @@ describe('change', () => {
       step: withOperand,
       index: 1,
     })
-    expect(await sourceDao.isReferenced('src-2')).toBe(true)
+    expect(await isLinked('src-2')).toBe(true)
     expect(changed.revision).toBe(1)
 
     const stolen = createSharpStep('boolean', {
@@ -413,11 +418,11 @@ describe('undo and redo', () => {
       step,
       index: 1,
     })
-    expect(await sourceDao.isReferenced('src-2')).toBe(true)
+    expect(await isLinked('src-2')).toBe(true)
     await service.undo(ANN, created.id, 1)
-    expect(await sourceDao.isReferenced('src-2')).toBe(false)
+    expect(await isLinked('src-2')).toBe(false)
     await service.redo(ANN, created.id, 2)
-    expect(await sourceDao.isReferenced('src-2')).toBe(true)
+    expect(await isLinked('src-2')).toBe(true)
   })
 
   it('keeps only the newest changes for undo', async () => {
@@ -471,7 +476,7 @@ describe('layers', () => {
 
     expect(layered.sources.map(({ id }) => id)).toEqual(['src-1', 'src-2'])
     expect(layered.source?.id).toBe('src-1')
-    expect(await sourceDao.isReferenced('src-2')).toBe(true)
+    expect(await isLinked('src-2')).toBe(true)
   })
 
   it('links the image of a layer, and unlinks it when the layer goes', async () => {
@@ -488,8 +493,8 @@ describe('layers', () => {
       stepId: layer.id,
     })
 
-    expect(await sourceDao.isReferenced('src-2')).toBe(false)
-    expect(await sourceDao.isReferenced('src-1')).toBe(true)
+    expect(await isLinked('src-2')).toBe(false)
+    expect(await isLinked('src-1')).toBe(true)
   })
 
   it('refuses a layer whose image is another User’s', async () => {
@@ -552,7 +557,7 @@ describe('layers', () => {
     expect(hidden.source?.id).toBe('src-2')
     expect(removed.source?.id).toBe('src-2')
     expect((await service.list(ANN))[0]?.source?.id).toBe('src-2')
-    expect(await sourceDao.isReferenced('src-1')).toBe(false)
+    expect(await isLinked('src-1')).toBe(false)
   })
 
   it('holds an empty image layer, which is not the document image and uses no image', async () => {
@@ -597,7 +602,7 @@ describe('layers', () => {
     expect(filled.source?.id).toBe('src-1')
     expect(cleared.source).toBeNull()
     expect(cleared.pipeline.steps[0]).not.toHaveProperty('sourceId')
-    expect(await sourceDao.isReferenced('src-1')).toBe(false)
+    expect(await isLinked('src-1')).toBe(false)
   })
 
   it('refuses to fill a layer with another User’s image', async () => {

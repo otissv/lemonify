@@ -13,6 +13,7 @@ import { RootLayout } from '@/features/app/root-layout'
 import { guardSession } from '@/features/app/session-guard'
 import { DocumentPage } from '@/features/documents/document-page'
 import { HomePage } from '@/features/app/home-page'
+import { LibraryPage } from '@/features/library/library-page'
 import { AI_CATALOGUES, AI_TOOLS_OFFERED } from '@/test/document-fixtures'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
 import type { Actor } from '@/server/domain/actor'
@@ -41,6 +42,12 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   component: HomePage,
+})
+
+const libraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/library',
+  component: LibraryPage,
 })
 
 const documentRoute = createRoute({
@@ -76,6 +83,7 @@ export async function renderApp(
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       indexRoute,
+      libraryRoute,
       documentRoute,
       workflowRoute,
       signInRoute,

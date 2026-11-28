@@ -17,6 +17,7 @@ const EVENTS: RealtimeEvent[] = [
   },
   { type: 'document.deleted', documentId: 'doc-1' },
   { type: 'results.changed' },
+  { type: 'sources.changed' },
   { type: 'workflows.changed' },
   { type: 'heartbeat' },
 ]

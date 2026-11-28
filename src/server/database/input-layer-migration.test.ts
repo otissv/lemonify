@@ -186,7 +186,7 @@ describe('the input layer migration', () => {
   }
 
   it('runs after the schema', () => {
-    expect(MIGRATIONS.at(-1)).toBe(inputLayerMigration)
+    expect(MIGRATIONS.indexOf(inputLayerMigration)).toBe(1)
   })
 
   it('gives every stored workflow, run and run snapshot an input layer, clears the Edit history of each workflow it changes, and changes nothing a second time', async () => {

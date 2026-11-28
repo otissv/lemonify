@@ -1,3 +1,5 @@
+import { ConflictError } from '../../errors.ts'
+import { SOURCE_IN_USE_MESSAGE } from '../source-dao.ts'
 import type { SourceDao, SourceRecord } from '../source-dao.ts'
 import type { MemoryStore } from './store.ts'
 
@@ -36,17 +38,18 @@ export class MemorySourceDao implements SourceDao {
       )
   }
 
-  async isReferenced(sourceId: string): Promise<boolean> {
+  #isReferenced(sourceId: string): boolean {
     for (const operands of this.#store.operands.values()) {
+      if (operands.has(sourceId)) return true
+    }
+    for (const operands of this.#store.workflowOperands.values()) {
       if (operands.has(sourceId)) return true
     }
     return false
   }
 
   async delete(id: string): Promise<void> {
-    if (await this.isReferenced(id)) {
-      throw new Error('FOREIGN KEY constraint failed: the Source is in use')
-    }
+    if (this.#isReferenced(id)) throw new ConflictError(SOURCE_IN_USE_MESSAGE)
     this.#store.sources.delete(id)
   }
 

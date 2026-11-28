@@ -208,11 +208,14 @@ export async function createApp(
   const inspector = new SharpImageInspector()
   const sources = new SourceService({
     sources: daos.sources,
+    documents: daos.documents,
+    workflows: daos.workflows,
     store: stores.sources,
     inspector,
     clock,
     ids,
     maxUploadBytes: config.maxUploadBytes,
+    changes,
   })
   const documents = new DocumentService({
     documents: daos.documents,

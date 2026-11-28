@@ -9,12 +9,16 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
+}))
+vi.mock('@/features/documents/upload-source', () => ({
+  uploadSource: vi.fn(),
 }))
 
 const MASK = {
@@ -30,12 +34,7 @@ const TWO = { ...MASK, id: 'src-two', fileName: 'two.png' }
 
 /** Makes the next upload answer with this Source, as the server does. */
 function uploadsAs(source: typeof MASK): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () =>
-      Response.json({ data: [source], error: '' }, { status: 201 }),
-    ),
-  )
+  vi.mocked(uploadSource).mockResolvedValue(source)
 }
 
 function chooseFile(label: string): File {
@@ -534,14 +533,8 @@ describe('option controls', () => {
     })
 
     it('says why an upload failed and keeps what was chosen', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () =>
-          Response.json(
-            { data: [], error: 'notes.txt is not an image' },
-            { status: 422 },
-          ),
-        ),
+      vi.mocked(uploadSource).mockRejectedValue(
+        new Error('notes.txt is not an image'),
       )
       show('boolean', { operand: 'src-mask' })
 

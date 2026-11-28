@@ -491,6 +491,10 @@ describe('running a workflow', () => {
       definitionOf([keep.id, gone.id]),
     )
     const run = await t.app.workflows.run(t.ann, workflow.id)
+    await t.app.workflows.change(t.ann, workflow.id, 0, {
+      type: 'set-inputs',
+      sourceIds: [keep.id],
+    })
     await t.app.sources.delete(t.ann, gone.id)
     await t.app.scheduler.start()
     const done = await runFinished(run.id)

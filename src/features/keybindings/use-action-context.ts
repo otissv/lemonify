@@ -44,6 +44,9 @@ export function useActionContext(
         }
         void navigate({ to: '/documents/$id', params: { id: previous.id } })
       },
+      showLibrary: () => {
+        void navigate({ to: '/library' })
+      },
     }),
     [
       page,

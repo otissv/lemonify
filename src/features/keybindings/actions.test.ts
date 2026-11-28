@@ -47,7 +47,7 @@ describe('the actions', () => {
     for (const action of ACTIONS) {
       expect(action.contexts.length, action.id).toBeGreaterThan(0)
     }
-    const everywhere = [Page.Home, Page.Document, Page.Workflow]
+    const everywhere = [Page.Home, Page.Document, Page.Workflow, Page.Library]
     const editing = [Page.Document, Page.Workflow]
     expect(actionById('help.shortcuts')?.contexts).toEqual(everywhere)
     expect(actionById('file.newDocument')?.contexts).toEqual(everywhere)
@@ -63,6 +63,19 @@ describe('the actions', () => {
     expect(actionById('file.exportImage')?.contexts).toEqual([Page.Document])
     expect(actionById('panel.navigator')?.contexts).toEqual([Page.Document])
     expect(actionById('view.stepPreview')?.contexts).toEqual([Page.Workflow])
+  })
+
+  it('include showing the library page, everywhere, on Alt+L', () => {
+    const library = actionById('view.library')
+    expect(library?.label).toBe('Show the library')
+    expect(library?.group).toBe('View')
+    expect(library?.contexts).toEqual([
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+    ])
+    expect(DEFAULT_KEYBINDINGS.bindings['view.library']).toEqual(['alt+l'])
   })
 
   it('include setting the canvas size, on documents and workflows', () => {

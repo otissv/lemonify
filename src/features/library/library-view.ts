@@ -1,0 +1,50 @@
+import type { SourceSummary } from '@/features/documents/document'
+import { filterByQuery } from '@/features/app/sidebar-search'
+
+/** The orders the library page can show its images in. */
+export enum LibrarySort {
+  /** As the library lists them: the most recently uploaded first. */
+  Newest = 'newest',
+  Oldest = 'oldest',
+  Name = 'name',
+  Largest = 'largest',
+}
+
+export const LIBRARY_SORT_LABELS: Readonly<Record<LibrarySort, string>> = {
+  [LibrarySort.Newest]: 'Newest first',
+  [LibrarySort.Oldest]: 'Oldest first',
+  [LibrarySort.Name]: 'Name',
+  [LibrarySort.Largest]: 'Largest first',
+}
+
+export function isLibrarySort(value: string): value is LibrarySort {
+  return Object.values<string>(LibrarySort).includes(value)
+}
+
+const byName = new Intl.Collator(undefined, {
+  sensitivity: 'base',
+  numeric: true,
+})
+
+/**
+ * The images to show: those whose file name holds every word of the query,
+ * in the order asked for. `sources` is the library's own list, newest first,
+ * and is never changed.
+ */
+export function shownSources(
+  sources: ReadonlyArray<SourceSummary>,
+  query: string,
+  sort: LibrarySort,
+): SourceSummary[] {
+  const kept = filterByQuery(sources, query, (source) => [source.fileName])
+  switch (sort) {
+    case LibrarySort.Newest:
+      return kept
+    case LibrarySort.Oldest:
+      return kept.reverse()
+    case LibrarySort.Name:
+      return kept.sort((a, b) => byName.compare(a.fileName, b.fileName))
+    case LibrarySort.Largest:
+      return kept.sort((a, b) => b.bytes - a.bytes)
+  }
+}

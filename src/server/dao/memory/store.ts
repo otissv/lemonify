@@ -1,12 +1,15 @@
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
 
-/** The data the in-memory DAOs share, so a Source knows which Documents use it. */
+/** The data the in-memory DAOs share, so a Source knows which Documents and Workflows use it. */
 export class MemoryStore {
   readonly sources = new Map<string, SourceRecord>()
   readonly documents = new Map<string, DocumentRecord>()
   /** Every Document id, in the order Documents are listed in: newest first unless moved. */
   documentOrder: string[] = []
   readonly entries = new Map<string, HistoryEntryRecord[]>()
+  /** The Sources each Document uses, by Document id. */
   readonly operands = new Map<string, Set<string>>()
+  /** The Sources each Workflow uses, by Workflow id. */
+  readonly workflowOperands = new Map<string, Set<string>>()
 }

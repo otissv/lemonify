@@ -20,6 +20,7 @@ const TABLES = [
   'workflows',
   'workflow_history',
   'workflow_runs',
+  'workflow_operands',
   'jobs',
   'results',
   'keybindings',

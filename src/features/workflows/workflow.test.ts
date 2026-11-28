@@ -22,6 +22,7 @@ import {
   createWorkflow,
   nextWorkflowName,
   workflowNameProblem,
+  workflowSourceIds,
 } from '@/features/workflows/workflow'
 import type { Workflow } from '@/features/workflows/workflow'
 
@@ -240,5 +241,35 @@ describe('CanvasSize', () => {
 
   it('matches each input image for a new workflow', () => {
     expect(createWorkflow('Test').canvasSize).toBe(CanvasSize.MatchInput)
+  })
+})
+
+describe('workflowSourceIds', () => {
+  it('lists the input images, then the images the pipeline draws at any depth, each once', () => {
+    const base = createWorkflow('Flow')
+    const definition = {
+      ...base,
+      inputs: ['in-1', 'shared'],
+      pipeline: {
+        ...base.pipeline,
+        steps: [
+          ...base.pipeline.steps,
+          createImageLayerStep('shared'),
+          createGroupStep([createImageLayerStep('grouped')]),
+          createEmbeddedDocumentStep([createImageLayerStep('embedded')]),
+        ],
+      },
+    }
+
+    expect(workflowSourceIds(definition)).toEqual([
+      'in-1',
+      'shared',
+      'grouped',
+      'embedded',
+    ])
+  })
+
+  it('is empty for a new workflow', () => {
+    expect(workflowSourceIds(createWorkflow('Flow'))).toEqual([])
   })
 })

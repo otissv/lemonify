@@ -62,6 +62,7 @@ function context(overrides: Partial<ActionContext> = {}): ActionContext {
     catalogues: AI_CATALOGUES,
     opener: opener(),
     closeDocument: vi.fn(),
+    showLibrary: vi.fn(),
     ...overrides,
   }
 }
@@ -332,6 +333,45 @@ describe('actions on a workflow, which is a pipeline with an Edit history', () =
       'edit.showOriginal',
     ]) {
       expect(canRunAction(id, workflow), id).toBe(false)
+    }
+  })
+})
+
+describe('showing the library', () => {
+  it('goes to the library page from every page, the library page too', () => {
+    for (const page of [
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+    ]) {
+      const on = context({ page, documentId: undefined })
+      expect(canRunAction('view.library', on), page).toBe(true)
+      expect(runAction('view.library', on), page).toBe(true)
+      expect(on.showLibrary).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('offers on the library page only what needs no document or workflow', () => {
+    const library = context({ page: Page.Library, documentId: undefined })
+    for (const id of [
+      'file.newDocument',
+      'file.openImage',
+      'file.openLibrary',
+      'file.importDocument',
+      'view.sidebar',
+      'help.shortcuts',
+    ]) {
+      expect(canRunAction(id, library), id).toBe(true)
+    }
+    for (const id of [
+      'edit.undo',
+      'file.close',
+      'view.zoomIn',
+      'step.delete',
+      'view.stepPreview',
+    ]) {
+      expect(canRunAction(id, library), id).toBe(false)
     }
   })
 })

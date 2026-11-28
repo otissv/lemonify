@@ -55,6 +55,8 @@ export interface ActionContext {
   opener: ImageOpener
   /** Closes the document and moves to the one before it, or home. */
   closeDocument: (documentId: string) => void
+  /** Goes to the library page. */
+  showLibrary: () => void
 }
 
 const PANELS: Readonly<Record<string, Tool>> = {
@@ -210,6 +212,7 @@ export function canRunAction(id: string, context: ActionContext): boolean {
       return !opener.importing
     case 'file.openLibrary':
     case 'view.sidebar':
+    case 'view.library':
     case 'view.stepPreview':
     case 'view.runPanel':
     case 'help.shortcuts':
@@ -445,6 +448,9 @@ export function runAction(id: string, context: ActionContext): boolean {
       return true
     case 'view.sidebar':
       store.setSidebarOpen(!store.sidebarOpen)
+      return true
+    case 'view.library':
+      context.showLibrary()
       return true
     case 'view.stepPreview':
       store.toggleWorkflowSidePanel(SidePanelTab.Preview)

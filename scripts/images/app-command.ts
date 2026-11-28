@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { parseWithSchema } from '../../src/lib/images/validation.ts'
 import type { App } from '../../src/server/composition.ts'
 import type { Actor } from '../../src/server/domain/actor.ts'
+import type { ErrorKind } from '../../src/server/errors.ts'
 import { USER_FLAG, withActor } from './app-session.ts'
 import {
   CliUsageError,
@@ -38,6 +39,8 @@ export type AppCommandSpec<TShape extends z.ZodRawShape, TResult> = {
   shape: TShape
   /** The options that positional arguments fill, in order. */
   positionals?: ReadonlyArray<string>
+  /** The option that every positional argument after `positionals` fills, as a list. */
+  variadic?: string
   flags?: Readonly<Record<string, FlagSpec>>
   run(
     context: AppCommandContext<
@@ -45,6 +48,8 @@ export type AppCommandSpec<TShape extends z.ZodRawShape, TResult> = {
     >,
   ): Promise<TResult>
   format?(result: TResult): string
+  /** See `CommandDefinition.failure`. */
+  failure?(result: TResult): ErrorKind | undefined
 }
 
 const USER_ONLY = z.looseObject({ user: z.string().optional() })
@@ -102,7 +107,10 @@ export function defineAppCommand<TShape extends z.ZodRawShape, TResult>(
     const parsed = parseCliArgs(args, argv, usage)
     const values: Record<string, unknown> = { ...parsed.values }
     if (values.help) return { kind: 'help' }
-    if (parsed.positionals.length > positionals.length) {
+    if (
+      spec.variadic === undefined &&
+      parsed.positionals.length > positionals.length
+    ) {
       throw new CliUsageError(
         `Too many arguments: expected ${spec.synopsis || 'none'}.`,
         usage,
@@ -112,6 +120,9 @@ export function defineAppCommand<TShape extends z.ZodRawShape, TResult>(
     for (const [index, value] of parsed.positionals.entries()) {
       const key = positionals[index]
       if (key !== undefined) input[key] = value
+    }
+    if (spec.variadic !== undefined) {
+      input[spec.variadic] = parsed.positionals.slice(positionals.length)
     }
     for (const [name, flag] of Object.entries(flags)) {
       const value = values[name]
@@ -136,5 +147,6 @@ export function defineAppCommand<TShape extends z.ZodRawShape, TResult>(
         spec.run({ app, actor, options, onProgress: context.onProgress }),
       ),
     format: spec.format ?? ((result) => JSON.stringify(result, null, 2)),
+    failure: spec.failure,
   })
 }

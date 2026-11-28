@@ -2,11 +2,13 @@ import { EMPTY_SNAPSHOT } from '@/features/workflows/used-snapshot'
 import { describe, expect, it } from 'vitest'
 
 import type { WorkflowHistoryPatch } from '@/features/workflows/workflow-change'
+import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
-import { ConflictError, NotFoundError } from '../../errors.ts'
-import { RunState } from '../workflow-dao.ts'
+import { ConflictError, NotFoundError, ValidationError } from '../../errors.ts'
+import type { SourceDao } from '../source-dao.ts'
+import { MISSING_WORKFLOW_IMAGE_MESSAGE, RunState } from '../workflow-dao.ts'
 import type {
   RecordedWorkflowChange,
   WorkflowDao,
@@ -16,6 +18,8 @@ import type {
 
 export type WorkflowFixture = {
   dao: WorkflowDao
+  /** The images the workflows use, in the same store. */
+  sources: SourceDao
   seedUser(id: string): Promise<void>
   close(): Promise<void>
 }
@@ -84,13 +88,46 @@ export function run(
   }
 }
 
+/** The images the definitions here name, all Ann's. */
+const IMAGE_IDS = ['a', 'x', 'src-1']
+
 async function prepare(
   create: () => Promise<WorkflowFixture>,
 ): Promise<WorkflowFixture> {
   const fixture = await create()
   await fixture.seedUser('ann')
   await fixture.seedUser('bob')
+  for (const id of IMAGE_IDS) {
+    await fixture.sources.insert({
+      id,
+      ownerId: 'ann',
+      contentHash: `hash-${id}`,
+      fileName: `${id}.png`,
+      mediaType: 'image/png',
+      bytes: 100,
+      width: 10,
+      height: 20,
+      createdAt: T0,
+    })
+  }
   return fixture
+}
+
+function drawing(sourceId: string): WorkflowDefinition {
+  const definition = definitionOf()
+  return {
+    ...definition,
+    pipeline: {
+      ...definition.pipeline,
+      steps: [...definition.pipeline.steps, createImageLayerStep(sourceId)],
+    },
+  }
+}
+
+function ids(workflows: ReadonlyArray<WorkflowRecord>): string[] {
+  const found: string[] = []
+  for (const { id } of workflows) found.push(id)
+  return found
 }
 
 export function workflowDaoContract(
@@ -312,6 +349,82 @@ export function workflowDaoContract(
       await dao.insertRun(run())
       await dao.deleteRun('run-1')
       expect(await dao.findRun('run-1')).toBeNull()
+      await close()
+    })
+
+    it('lists the Workflows that use an image, as an input or in the pipeline, while they use it', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow({ id: 'wf-1', definition: withInputs(['a']) }))
+      await dao.insert(
+        workflow({ id: 'wf-2', definition: drawing('x'), updatedAt: T1 }),
+      )
+      expect(ids(await dao.listBySource('a'))).toEqual(['wf-1'])
+      expect(ids(await dao.listBySource('x'))).toEqual(['wf-2'])
+
+      await dao.applyChange(recorded({ definition: withInputs(['x']) }))
+      expect(await dao.listBySource('a')).toEqual([])
+      expect(ids(await dao.listBySource('x'))).toEqual(['wf-1', 'wf-2'])
+
+      await dao.moveCursor({
+        id: 'wf-1',
+        expectedRevision: 1,
+        definition: withInputs(['a']),
+        cursor: 0,
+        now: T2,
+      })
+      expect(ids(await dao.listBySource('a'))).toEqual(['wf-1'])
+
+      await dao.delete('wf-1')
+      expect(await dao.listBySource('a')).toEqual([])
+      await close()
+    })
+
+    it('keeps an image a Workflow uses from being deleted, and lets it go once nothing does', async () => {
+      const { dao, sources, close } = await prepare(create)
+      await dao.insert(workflow({ definition: withInputs(['a']) }))
+      await dao.insert(workflow({ id: 'wf-2', definition: drawing('x') }))
+
+      await expect(sources.delete('a')).rejects.toBeInstanceOf(ConflictError)
+      await expect(sources.delete('x')).rejects.toBeInstanceOf(ConflictError)
+      expect(await sources.findById('a')).not.toBeNull()
+
+      await dao.applyChange(recorded({ definition: withInputs([]) }))
+      await dao.delete('wf-2')
+      await sources.delete('a')
+      await sources.delete('x')
+      expect(await sources.findById('a')).toBeNull()
+      expect(await sources.findById('x')).toBeNull()
+      await close()
+    })
+
+    it('refuses a Workflow naming an image that does not exist, and leaves it as it was', async () => {
+      const { dao, close } = await prepare(create)
+      await expect(
+        dao.insert(
+          workflow({ id: 'wf-new', definition: withInputs(['gone']) }),
+        ),
+      ).rejects.toThrow(new ValidationError(MISSING_WORKFLOW_IMAGE_MESSAGE))
+      expect(await dao.findById('wf-new')).toBeNull()
+
+      const original = workflow()
+      await dao.insert(original)
+      await expect(
+        dao.applyChange(recorded({ definition: drawing('gone') })),
+      ).rejects.toBeInstanceOf(ValidationError)
+      await expect(
+        dao.moveCursor({
+          id: 'wf-1',
+          expectedRevision: 0,
+          definition: withInputs(['gone']),
+          cursor: 0,
+          now: T2,
+        }),
+      ).rejects.toBeInstanceOf(ValidationError)
+      const kept = await dao.findById('wf-1')
+      expect(kept).toMatchObject({ revision: 0, historyCursor: 0 })
+      expect(kept?.definition).toEqual(original.definition)
+      expect(await dao.findEntry('wf-1', 0)).toBeNull()
+      expect(await dao.listBySource('a')).toEqual([])
       await close()
     })
 

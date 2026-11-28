@@ -59,6 +59,14 @@ export type RealtimeSync = {
 /** What each realtime event does to this tab. Events only say what changed; the content is read through the usual authorised calls. */
 export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
   const lists = createListRefresher(options.invalidate)
+  const library = createListRefresher(() =>
+    useLibraryStore.getState().refreshSources(),
+  )
+
+  /** A document or workflow changed, so what uses each library image may have too. */
+  function usageChanged(): void {
+    useLibraryStore.getState().noteUsageChanged()
+  }
 
   function reconcile(
     documentId: string,
@@ -79,25 +87,35 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
       switch (event.type) {
         case 'documents.changed':
         case 'workflows.changed':
+          usageChanged()
+          void lists.request()
+          return
         case 'keybindings.changed':
           void lists.request()
           return
+        case 'sources.changed':
+          void library.request()
+          return
         case 'document.updated':
+          usageChanged()
           void reconcile(event.documentId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
           })
           return
         case 'workflow.updated':
+          usageChanged()
           void reconcile(event.workflowId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
           })
           return
         case 'document.deleted':
+          usageChanged()
           forgetDeleted(event.documentId)
           return
         case 'workflow.deleted':
+          usageChanged()
           forgetDeleted(event.workflowId)
           return
         case 'picture.changed':
@@ -113,6 +131,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
     async catchUp() {
       await Promise.all([
         lists.request(),
+        library.request(),
         useLibraryStore.getState().refreshResults(),
         ...Object.keys(usePipelineStore.getState().sessions).map((id) =>
           reconcile(id),

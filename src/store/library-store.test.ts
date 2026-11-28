@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { uploadSource } from '@/features/documents/upload-source'
 import { clearUnusedResults } from '@/features/render/render-functions'
 import type { ResultView } from '@/features/results/result'
 import {
@@ -7,7 +8,11 @@ import {
   getResultUsage,
   listResults,
 } from '@/features/results/result-functions'
-import { deleteSource, listSources } from '@/features/sources/source-functions'
+import {
+  deleteSource,
+  deleteSources,
+  listSources,
+} from '@/features/sources/source-functions'
 import {
   cancelWorkflowRun,
   deleteWorkflowRun,
@@ -19,9 +24,13 @@ import type { RunView } from '@/server/services/workflow-service'
 import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
 
+vi.mock('@/features/documents/upload-source', () => ({
+  uploadSource: vi.fn(),
+}))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
   deleteSource: vi.fn(),
+  deleteSources: vi.fn(),
 }))
 vi.mock('@/features/results/result-functions', () => ({
   listResults: vi.fn(),
@@ -105,6 +114,110 @@ describe('the images', () => {
 
     expect(deleteSource).toHaveBeenCalledWith({ data: { id: 's1' } })
     expect(useLibraryStore.getState().sources).toEqual([])
+  })
+})
+
+describe('uploading an image', () => {
+  it('sends it, passing on how far it got, and lists it once', async () => {
+    vi.mocked(listSources).mockResolvedValue([SOURCE])
+    vi.mocked(uploadSource).mockResolvedValue(SOURCE)
+    await useLibraryStore.getState().load()
+    const progress = vi.fn()
+    const file = new File(['a'], 'cat.png', { type: 'image/png' })
+
+    expect(await useLibraryStore.getState().upload(file, progress)).toEqual(
+      SOURCE,
+    )
+
+    expect(uploadSource).toHaveBeenCalledWith(file, progress)
+    expect(useLibraryStore.getState().sources).toEqual([SOURCE])
+  })
+})
+
+describe('the images read again after a change elsewhere', () => {
+  const OTHER = { ...SOURCE, id: 's2', fileName: 'dog.png' }
+
+  it('are not read by a tab that never showed them', async () => {
+    await useLibraryStore.getState().refreshSources()
+    expect(listSources).not.toHaveBeenCalled()
+  })
+
+  it('replace the list without showing it as loading, and say what uses them may have changed', async () => {
+    vi.mocked(listSources).mockResolvedValue([SOURCE])
+    await useLibraryStore.getState().load()
+    let resolve: (sources: (typeof OTHER)[]) => void = () => undefined
+    vi.mocked(listSources).mockReturnValue(
+      new Promise((done) => {
+        resolve = done
+      }),
+    )
+    const before = useLibraryStore.getState().usageVersion
+
+    const reading = useLibraryStore.getState().refreshSources()
+    expect(useLibraryStore.getState()).toMatchObject({
+      status: SourcesStatus.Ready,
+      sources: [SOURCE],
+    })
+    resolve([OTHER])
+    await reading
+
+    expect(useLibraryStore.getState()).toMatchObject({
+      sources: [OTHER],
+      status: SourcesStatus.Ready,
+      error: null,
+    })
+    expect(useLibraryStore.getState().usageVersion).toBe(before + 1)
+  })
+
+  it('keep the list they had when they cannot be read, saying why', async () => {
+    vi.mocked(listSources).mockResolvedValue([SOURCE])
+    await useLibraryStore.getState().load()
+    vi.mocked(listSources).mockRejectedValue(new Error('Offline.'))
+
+    await useLibraryStore.getState().refreshSources()
+
+    expect(useLibraryStore.getState()).toMatchObject({
+      sources: [SOURCE],
+      error: 'Offline.',
+    })
+  })
+
+  it('raise the usage version when told documents or workflows changed', () => {
+    const before = useLibraryStore.getState().usageVersion
+    useLibraryStore.getState().noteUsageChanged()
+    expect(useLibraryStore.getState().usageVersion).toBe(before + 1)
+  })
+})
+
+describe('deleting several images', () => {
+  it('drops the deleted ones, keeps the refused ones and hands back what happened', async () => {
+    const other = { ...SOURCE, id: 's2', fileName: 'dog.png' }
+    const third = { ...SOURCE, id: 's3', fileName: 'owl.png' }
+    useLibraryStore.setState({ sources: [SOURCE, other, third] })
+    const outcome = {
+      deleted: ['s1', 's3'],
+      refused: [{ id: 's2', kind: 'conflict' as const, reason: 'In use.' }],
+    }
+    vi.mocked(deleteSources).mockResolvedValue(outcome)
+
+    expect(
+      await useLibraryStore.getState().removeMany(['s1', 's2', 's3']),
+    ).toEqual(outcome)
+
+    expect(deleteSources).toHaveBeenCalledWith({
+      data: { ids: ['s1', 's2', 's3'] },
+    })
+    expect(useLibraryStore.getState().sources).toEqual([other])
+  })
+
+  it('keeps every image when the delete fails, and the reason reaches the caller', async () => {
+    useLibraryStore.setState({ sources: [SOURCE] })
+    vi.mocked(deleteSources).mockRejectedValue(new Error('Offline.'))
+
+    await expect(useLibraryStore.getState().removeMany(['s1'])).rejects.toThrow(
+      'Offline.',
+    )
+    expect(useLibraryStore.getState().sources).toEqual([SOURCE])
   })
 })
 

@@ -32,6 +32,9 @@ let test: TestDatabase
 beforeEach(async () => {
   test = await createTestDatabase()
   await insertTestUser(test.database, 'ann')
+  await new PostgresSourceDao(test.database).insert(
+    source({ id: 'a', contentHash: 'hash-a' }),
+  )
 })
 
 afterEach(async () => {
@@ -207,6 +210,30 @@ describe('a workflow changed by two tabs at once', () => {
     await holder.commit()
     expect(outcomes(await both)).toEqual({ saved: 1, conflicts: 1, others: [] })
     expect((await workflows.findById('wf-1'))?.revision).toBe(2)
+  })
+})
+
+describe('an image deleted while a workflow is given it', () => {
+  it('lets one happen, never both, so no workflow is left naming a deleted image', async () => {
+    const sources = new PostgresSourceDao(test.database)
+    const workflows = new PostgresWorkflowDao(test.database)
+    await workflows.insert(workflow())
+    const holder = await holdRow('sources', 'a')
+    const both = Promise.allSettled([
+      sources.delete('a'),
+      workflows.applyChange(workflowChange(0, T1)),
+    ])
+    await lockWaiters(test.database, 2)
+    await holder.commit()
+    const [deleted, changed] = await both
+
+    expect([deleted.status, changed.status].sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ])
+    const kept = await workflows.findById('wf-1')
+    const stillThere = (await sources.findById('a')) !== null
+    expect(stillThere).toBe(kept?.definition.inputs.includes('a') ?? false)
   })
 })
 

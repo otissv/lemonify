@@ -1,6 +1,10 @@
 # Live updates
 
-Tabs of the same account stay in step. When one tab saves, undoes, redoes, renames, deletes, reorders or adds a document, or an AI job, result, workflow or the person's key bindings change, every other tab of that person updates without a reload. The same holds for changes made with the command line, or by any other process that runs Lemonify's core.
+Tabs of the same account stay in step. When one tab saves, undoes, redoes, renames, deletes, reorders or adds a document, or an AI job, result, workflow, library image or the person's key bindings change, every other tab of that person updates without a reload. The same holds for changes made with the command line, or by any other process that runs Lemonify's core.
+
+## The library
+
+Uploading a new image to the library or deleting one sends `sources.changed` (`SourceService`; uploading an image the person already has sends nothing, and a delete of several images sends one event when at least one went). A tab that has shown the library reads the list again, keeping the old one on screen meanwhile, and the library page lets go of a selected image that is gone, so an image deleted with `source delete` never stays on screen to be acted on. What uses an image (the details panel's "Used by", and whether Delete is allowed) is read again whenever a document or workflow changes or is made or deleted, as those events say, since any of them may start or stop using an image.
 
 ## How it works
 
@@ -26,7 +30,7 @@ A tab with edits not yet saved finishes sending them first. If the server refuse
 
 ## Connection loss
 
-The browser reconnects by itself, waiting 1 s, 2 s, 4 s and so on up to 30 s with random spread, and starting again once a connection has stayed up. The server sends a heartbeat every 30 s; a tab that hears nothing for 75 s treats the connection as dead. On every (re)connection, when the tab is shown again and when the network returns, the tab reads its lists and open documents, so nothing missed is lost, including a change a command made while the web server was down. After 3 s without a connection a status message says live updates are down. When the server ends a sign-in (close code 4401) the tab stops trying.
+The browser reconnects by itself, waiting 1 s, 2 s, 4 s and so on up to 30 s with random spread, and starting again once a connection has stayed up. The server sends a heartbeat every 30 s; a tab that hears nothing for 75 s treats the connection as dead. On every (re)connection, when the tab is shown again and when the network returns, the tab reads its lists, the library and open documents, so nothing missed is lost, including a change a command made while the web server was down. After 3 s without a connection a status message says live updates are down. When the server ends a sign-in (close code 4401) the tab stops trying.
 
 ## Hardening
 

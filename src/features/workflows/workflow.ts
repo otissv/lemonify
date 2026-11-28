@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
+import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 import { createInputLayerStep } from '@/features/pipeline/layer-kinds'
 import { WorkflowPipelineSchema } from '@/features/pipeline/input-layer-rules'
 import { createPipeline } from '@/features/pipeline/pipeline'
@@ -117,4 +118,16 @@ export function createWorkflow(
     inputs: [],
     output: defaultOutputSettings(),
   })
+}
+
+/** Every Source the workflow uses: its input images, then the images its pipeline draws at any depth, each once. */
+export function workflowSourceIds(
+  definition: Pick<WorkflowDefinition, 'inputs' | 'pipeline'>,
+): string[] {
+  return [
+    ...new Set([
+      ...definition.inputs,
+      ...pipelineOperandSourceIds(definition.pipeline),
+    ]),
+  ]
 }

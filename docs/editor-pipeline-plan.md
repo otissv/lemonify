@@ -173,6 +173,9 @@ One Postgres database (the `POSTGRES_` settings; the tables live in `POSTGRES_SC
 - **`workflows`**
   - Columns: `id`, `owner_id`, `name`, `definition` (JSON: the pipeline, the input Source ids and the Output settings), `revision`, `history_cursor`, `created_at`, `updated_at`
   - Notes: Replaces `.data/workflows/*.json`. `inputs` lists Source ids, not paths.
+- **`workflow_operands`**
+  - Columns: `workflow_id`, `source_id`
+  - Notes: Every Source a Workflow's current definition uses: its input images and the images its pipeline draws, at any depth (`workflowSourceIds`). Kept in step with `definition` by `WorkflowDao`, in the same transaction, as `document_operands` is for Documents. `source_id` is `ON DELETE RESTRICT`, so a Source a Workflow uses cannot be deleted, and a definition naming a deleted Source is refused, whichever of the two happens first. Past runs keep their own copy and are not linked.
 - **`workflow_history`**
   - Columns: `workflow_id`, `position`, `patch` (JSON), `created_at`
   - Notes: The Edit history of a Workflow, exactly as `history_entries` is a Document's; a patch is a `forward` and an `inverse` `WorkflowChange`.
@@ -183,7 +186,7 @@ One Postgres database (the `POSTGRES_` settings; the tables live in `POSTGRES_SC
   - Columns: `id`, `kind`, `owner_id`, `pool`, `priority`, `group_key`, `document_id`, `workflow_run_id`, `state`, `progress`, `payload` (JSON), `result` (JSON), `error`, `claimed_by`, `created_at`, `started_at`, `finished_at`
   - Notes: `group_key` is the Document id or the workflow run id, whichever the Job belongs to, and is what fairness groups by. `claimed_by` is the process (server or CLI) running it. `payload` and `result` are validated per `kind`.
 
-**Sources and the disk.** A Source row is the User's claim on the bytes. The file is written by `SourceStore` to a temporary name, checked, then renamed to `.data/sources/<content_hash>` (renaming is atomic, and an existing file with that hash is kept). Deleting a Source is refused while a Document uses it as its Source or as an operand (`document_operands`); otherwise the row is deleted, and the file is removed after the transaction commits only when no other row has the same `content_hash`. Deleting a Document removes its Edit history and operands, never its Source.
+**Sources and the disk.** A Source row is the User's claim on the bytes. The file is written by `SourceStore` to a temporary name, checked, then renamed to `.data/sources/<content_hash>` (renaming is atomic, and an existing file with that hash is kept). Deleting a Source is refused while a Document uses it as its Source or as an operand (`document_operands`), or a Workflow's current definition uses it (`workflow_operands`); `SourceService` names those Documents and Workflows in the refusal; otherwise the row is deleted, and the file is removed after the transaction commits only when no other row has the same `content_hash`. Deleting a Document removes its Edit history and operands, never its Source.
 
 The `results` table is described under "AI tools and Results". Job rows never own an image.
 
@@ -295,7 +298,7 @@ Everything is defined next to the services as TypeScript interfaces; a DAO or to
 - **`UserService`**: `list`, `findByName`, `ensureLocalUser`. Used only by the CLI. Sign-up and sign-in on the website are Better Auth's, behind the Session middleware
 - **`Scheduler`**: Not called by the API. Picks the next Job by pool, priority and fairness and starts it; run by each worker process, and by a CLI command when no web server is running. The web server's has no slots: it only fails the Jobs of processes that are gone
 
-- **`SourceDao`**: `insert` (finds the existing row for the same owner and hash), `findById`, `listByOwner`, `isReferenced`, `delete`, `countByHash`
+- **`SourceDao`**: `insert` (finds the existing row for the same owner and hash), `findById`, `listByOwner`, `delete` (a `ConflictError` while a Document or Workflow links the Source), `countByHash`
 - **`DocumentDao`**: `insert`, `findById`, `listByOwner`, `delete`, `applyChange(id, expectedRevision, patch)` (one transaction as described above, conflict when the revision differs), `undo`, `redo`, `listBySource`
 - **`JobDao`**: `enqueue`, `claimNext(pool, claimedBy, rules)` (the atomic claim), `setProgress`, `finish`, `cancel`, `failRunning(claimedBy)` (at startup), `cancelStale(documentId, revision)`, `list`, `deleteOlderThan`
 - **`ResultDao`**: `insert`, `findById`, `findByKey(ownerId, key)`, `listByOwner`, `delete`, `countByKey`, `sumBytes(ownerId)`, `listUnusedForDocument`
@@ -328,7 +331,7 @@ The commands are added to the existing `lemonify` launcher (`scripts/images/`). 
 
 - **`user list`**: Lists the Users, so `--user` can name one. Users sign up on the website; the CLI never creates one except the local User described under "Ownership".
 - **`keys list`, `set`, `unset`, `reset`, `export`, `import`**: Show and change the User's key bindings, which the website's Keyboard shortcuts dialog changes through the same `KeybindingService`. See [key bindings](keybindings.md).
-- **`source add <path>`, `source list`, `source delete <id>`**: Uploads an image from disk as a Source, lists or deletes Sources.
+- **`source add <path>`, `source list`, `source usage <id>`, `source delete <id> [<id>…]`**: Uploads an image from disk as a Source, lists Sources, lists the Documents and Workflows that use one, or deletes those nothing uses (see `docs/library-page-todo.md`).
 - **`document create <sourceId> [--name]`, `list`, `show <id>`, `delete <id>`**: Creates, lists, prints (with its Pipeline) or deletes Documents.
 - **`document step add|remove|move|set|enable|disable|group|ungroup <id> ...`**: Edits a Document's Pipeline through `DocumentService.change` (`add` takes `--op` and `--options`, or `--ai` and `--settings`); `document undo <id>` and `document redo <id>`.
 - **`export <documentId> --out <path> [--format] [--options] [--metadata] [--width]`**: Queues an export Job, runs it here, and writes the Result to `<path>` (a file, or a folder to use its own name).

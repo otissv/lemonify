@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { workflowView } from '@/test/workflow-fixtures'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -100,7 +100,10 @@ describe('HomePage', () => {
       const start = await screen.findByRole('list', { name: 'Start' })
       const recent = await screen.findByRole('list', { name: 'Recent images' })
       const actions = within(start).getAllByRole('button')
-      const links = within(recent).getAllByRole('link')
+      const links = [
+        ...within(start).getAllByRole('link'),
+        ...within(recent).getAllByRole('link'),
+      ]
 
       expect(actions).toHaveLength(3)
       for (const element of [...actions, ...links]) {
@@ -135,6 +138,19 @@ describe('HomePage', () => {
       expect(
         await screen.findByRole('dialog', { name: 'Open library image' }),
       ).toBeInTheDocument()
+    })
+
+    it('links to the library page', async () => {
+      const user = userEvent.setup()
+      const { router } = await renderApp()
+
+      const link = within(page()).getByRole('link', { name: 'Library' })
+      expect(link).toHaveAttribute('href', '/library')
+      await user.click(link)
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/library')
+      })
     })
 
     it('opens the dialog to add a workflow', async () => {

@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { z } from 'zod'
 
 import type { SourceSummary } from '@/features/documents/document'
+import { uploadSource } from '@/features/documents/upload-source'
+import type { UploadProgress } from '@/features/documents/upload-source'
 import { clearUnusedResults } from '@/features/render/render-functions'
 import type { ResultUsage, ResultView } from '@/features/results/result'
 import {
@@ -9,7 +10,11 @@ import {
   getResultUsage,
   listResults,
 } from '@/features/results/result-functions'
-import { deleteSource, listSources } from '@/features/sources/source-functions'
+import {
+  deleteSource,
+  deleteSources,
+  listSources,
+} from '@/features/sources/source-functions'
 import {
   cancelWorkflowRun,
   deleteWorkflowRun,
@@ -17,6 +22,7 @@ import {
   runWorkflow,
 } from '@/features/workflows/workflow-functions'
 import { errorMessage } from '@/lib/error-message'
+import type { DeletedSources } from '@/server/services/source-service'
 import type { RunView } from '@/server/services/workflow-service'
 
 export enum SourcesStatus {
@@ -26,25 +32,9 @@ export enum SourcesStatus {
   Failed = 'failed',
 }
 
-const UPLOAD_ENDPOINT = '/api/sources'
 const LOAD_FAILED = 'Your images could not be loaded.'
-const UPLOAD_FAILED = 'The image could not be uploaded.'
 const RUN_FAILED = 'The run could not be started.'
 const RUNS_FAILED = 'That could not be done.'
-
-const UploadResponseSchema = z.object({
-  data: z.array(
-    z.object({
-      id: z.string(),
-      fileName: z.string(),
-      mediaType: z.string(),
-      bytes: z.number(),
-      width: z.number(),
-      height: z.number(),
-    }),
-  ),
-  error: z.string(),
-})
 
 type Keyed<T> = Readonly<Record<string, T | undefined>>
 
@@ -53,6 +43,8 @@ interface LibraryStateData {
   sources: ReadonlyArray<SourceSummary>
   status: SourcesStatus
   error: string | null
+  /** Raised whenever what uses an image may have changed, here or elsewhere, so what shows an image's users asks again. */
+  usageVersion: number
   /** The AI results and exports kept for each document that has asked, by document id. */
   results: Keyed<ReadonlyArray<ResultView>>
   usage: ResultUsage | undefined
@@ -66,10 +58,19 @@ interface LibraryStateData {
 
 interface LibraryStateActions {
   load: () => Promise<void>
-  /** Uploading is `POST /api/sources` with the raw bytes; the same image uploaded twice is the same Source, so it is added to the list only once. */
-  upload: (file: File) => Promise<SourceSummary>
+  /** Reads the images again after a change made elsewhere, keeping the list on screen meanwhile; a tab that never read them does not. */
+  refreshSources: () => Promise<void>
+  /** Says that what uses the images may have changed (a document or workflow changed). */
+  noteUsageChanged: () => void
+  /** Uploads the image (see `uploadSource`), telling `onProgress` how much has gone; the same image uploaded twice is the same Source, so it is added to the list only once. */
+  upload: (
+    file: File,
+    onProgress?: (progress: UploadProgress) => void,
+  ) => Promise<SourceSummary>
   /** Deletes an image nothing uses, and takes it out of the list. */
   remove: (id: string) => Promise<void>
+  /** Deletes each image it can, takes those out of the list, and says why each other one was refused. */
+  removeMany: (ids: ReadonlyArray<string>) => Promise<DeletedSources>
   /** Reads the results of a document, and the space used. Throws when the server cannot be reached. */
   loadResults: (documentId: string) => Promise<void>
   /** Says the results changed, and reads again every list of results that has been read. */
@@ -95,6 +96,7 @@ export const INITIAL_LIBRARY_STATE: Readonly<LibraryStateData> = {
   sources: [],
   status: SourcesStatus.Idle,
   error: null,
+  usageVersion: 0,
   results: {},
   usage: undefined,
   resultsVersion: 0,
@@ -144,24 +146,21 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         })
       }
     },
-    upload: async (file) => {
-      const response = await fetch(UPLOAD_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': file.type,
-          'X-File-Name': encodeURIComponent(file.name),
-        },
-        body: file,
-      })
-      const parsed = UploadResponseSchema.safeParse(await response.json())
-      const source = parsed.success ? parsed.data.data.at(0) : undefined
-      if (!response.ok || source === undefined) {
-        throw new Error(
-          parsed.success && parsed.data.error
-            ? parsed.data.error
-            : UPLOAD_FAILED,
-        )
+    refreshSources: async () => {
+      if (get().status === SourcesStatus.Idle) return
+      try {
+        const sources = await listSources()
+        set({ sources, status: SourcesStatus.Ready, error: null })
+      } catch (caught) {
+        set({ error: errorMessage(caught, LOAD_FAILED) })
       }
+      get().noteUsageChanged()
+    },
+    noteUsageChanged: () => {
+      set(({ usageVersion }) => ({ usageVersion: usageVersion + 1 }))
+    },
+    upload: async (file, onProgress) => {
+      const source = await uploadSource(file, onProgress)
       set(({ sources }) => ({
         sources: sources.some(({ id }) => id === source.id)
           ? sources
@@ -174,6 +173,14 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
       set(({ sources }) => ({
         sources: sources.filter((source) => source.id !== id),
       }))
+    },
+    removeMany: async (ids) => {
+      const outcome = await deleteSources({ data: { ids: [...ids] } })
+      const deleted = new Set(outcome.deleted)
+      set(({ sources }) => ({
+        sources: sources.filter((source) => !deleted.has(source.id)),
+      }))
+      return outcome
     },
     loadResults: async (documentId) => {
       const [found, usage] = await Promise.all([

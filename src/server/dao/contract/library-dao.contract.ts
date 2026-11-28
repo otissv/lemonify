@@ -146,20 +146,19 @@ export function libraryDaoContract(
       const { sources, seedUser, close } = await create()
       await seedUser('ann')
       await sources.insert(source())
-      expect(await sources.isReferenced('src-1')).toBe(false)
       await sources.delete('src-1')
       expect(await sources.findById('src-1')).toBeNull()
       expect(await sources.countByHash('hash-1')).toBe(0)
       await close()
     })
 
-    it('knows a Source is used by a Document, as its image or as an operand, and refuses to delete it', async () => {
+    it('refuses to delete a Source a Document uses, as its image or as an operand, with a ConflictError', async () => {
       const { sources, documents, close } = await setup(create)
-      expect(await sources.isReferenced('src-1')).toBe(true)
-      await expect(sources.delete('src-1')).rejects.toThrow()
+      await expect(sources.delete('src-1')).rejects.toThrow(ConflictError)
+      expect(await sources.findById('src-1')).not.toBeNull()
 
       await sources.insert(source({ id: 'src-2', contentHash: 'hash-2' }))
-      expect(await sources.isReferenced('src-2')).toBe(false)
+      expect(await documents.listBySource('src-2')).toEqual([])
       await documents.applyChange({
         id: 'doc-1',
         expectedRevision: 0,
@@ -169,8 +168,10 @@ export function libraryDaoContract(
         maxEntries: MAX_ENTRIES,
         now: T1,
       })
-      expect(await sources.isReferenced('src-2')).toBe(true)
-      await expect(sources.delete('src-2')).rejects.toThrow()
+      expect((await documents.listBySource('src-2')).map((d) => d.id)).toEqual([
+        'doc-1',
+      ])
+      await expect(sources.delete('src-2')).rejects.toThrow(ConflictError)
       await close()
     })
   })
@@ -504,7 +505,9 @@ export function libraryDaoContract(
         operandSourceIds: [],
         patch: addPatch('s2'),
       })
-      expect(await sources.isReferenced('src-2')).toBe(false)
+      expect(await documents.listBySource('src-2')).toEqual([])
+      await sources.delete('src-2')
+      expect(await sources.findById('src-2')).toBeNull()
       await close()
     })
 
@@ -523,7 +526,7 @@ export function libraryDaoContract(
       await documents.delete('doc-1')
       expect(await documents.findById('doc-1')).toBeNull()
       expect(await documents.findEntry('doc-1', 0)).toBeNull()
-      expect(await sources.isReferenced('src-2')).toBe(false)
+      expect(await documents.listBySource('src-2')).toEqual([])
       expect(await sources.findById('src-1')).not.toBeNull()
       await close()
     })

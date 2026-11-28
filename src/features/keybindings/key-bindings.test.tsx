@@ -171,6 +171,20 @@ describe('key bindings', () => {
     expect(undoDocument).toHaveBeenCalled()
   })
 
+  it('shows the library page with Alt+L, from home and from the library page itself', async () => {
+    vi.mocked(listSources).mockResolvedValue([])
+    const { router } = await renderApp()
+
+    press('KeyL', { altKey: true })
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/library')
+    })
+    await screen.findByRole('heading', { name: 'Library', level: 1 })
+    expect(press('KeyL', { altKey: true })).toBe(false)
+    expect(router.state.location.pathname).toBe('/library')
+  })
+
   it('opens the shortcuts on a page with no document', async () => {
     await renderApp()
     await screen.findByRole('menubar', { name: 'Application' })

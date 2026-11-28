@@ -5,6 +5,10 @@ import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
 export const STALE_WORKFLOW_MESSAGE =
   'This workflow was changed somewhere else. Reload it to see the latest version.'
 
+/** Why a workflow was not saved: an image it names is gone, perhaps deleted while the change was being made. */
+export const MISSING_WORKFLOW_IMAGE_MESSAGE =
+  'An image in this workflow no longer exists.'
+
 export type WorkflowRecord = {
   id: string
   ownerId: string
@@ -64,10 +68,18 @@ export type WorkflowRunRecord = {
 
 /** Storage for Workflows and their runs. */
 export interface WorkflowDao {
+  /**
+   * Stores the Workflow and links it to every Source its definition uses
+   * (`workflowSourceIds`), so none of them can be deleted while it does. This
+   * and every other write of a definition is refused with a ValidationError
+   * when a Source it names does not exist.
+   */
   insert(workflow: WorkflowRecord): Promise<void>
   findById(id: string): Promise<WorkflowRecord | null>
   /** Most recently changed first. */
   listByOwner(ownerId: string): Promise<WorkflowRecord[]>
+  /** The Workflows whose definition uses the Source now, of any User, most recently changed first. */
+  listBySource(sourceId: string): Promise<WorkflowRecord[]>
   rename(id: string, name: string, now: string): Promise<WorkflowRecord>
   /**
    * Writes the new definition, drops the undone entries, records the patch at

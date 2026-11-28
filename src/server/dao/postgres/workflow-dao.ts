@@ -3,15 +3,23 @@ import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
 import type { Knex } from 'knex'
 
 import { WorkflowHistoryPatchSchema } from '@/features/workflows/workflow-change'
-import { WorkflowDefinitionSchema } from '@/features/workflows/workflow'
+import {
+  WorkflowDefinitionSchema,
+  workflowSourceIds,
+} from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
 import {
   ConflictError,
   DataIntegrityError,
   NotFoundError,
+  ValidationError,
 } from '../../errors.ts'
-import { STALE_WORKFLOW_MESSAGE } from '../workflow-dao.ts'
+import {
+  MISSING_WORKFLOW_IMAGE_MESSAGE,
+  STALE_WORKFLOW_MESSAGE,
+} from '../workflow-dao.ts'
+import { isForeignKeyViolation } from './postgres-errors.ts'
 import type {
   MovedWorkflowCursor,
   RecordedWorkflowChange,
@@ -130,6 +138,35 @@ async function reload(
   return toWorkflow(row)
 }
 
+/**
+ * Links the Workflow to the Sources its definition uses now, in the
+ * transaction that writes the definition. The links' foreign keys make a
+ * delete of a linked Source fail, and a definition naming a deleted Source
+ * fail, whichever of the two happens first.
+ */
+async function linkOperands(
+  trx: Knex.Transaction,
+  workflowId: string,
+  definition: WorkflowDefinition,
+): Promise<void> {
+  await trx('workflow_operands').where({ workflow_id: workflowId }).delete()
+  const rows: Array<{ workflow_id: string; source_id: string }> = []
+  for (const sourceId of workflowSourceIds(definition)) {
+    rows.push({ workflow_id: workflowId, source_id: sourceId })
+  }
+  if (rows.length === 0) return
+  try {
+    await trx('workflow_operands').insert(rows)
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      throw new ValidationError(MISSING_WORKFLOW_IMAGE_MESSAGE, {
+        cause: error,
+      })
+    }
+    throw error
+  }
+}
+
 function parseUsed(text: string): UsedSnapshot {
   let json: unknown
   try {
@@ -164,16 +201,19 @@ export class PostgresWorkflowDao implements WorkflowDao {
     this.#database = database
   }
 
-  async insert(workflow: WorkflowRecord): Promise<void> {
-    await this.#database('workflows').insert({
-      id: workflow.id,
-      owner_id: workflow.ownerId,
-      name: workflow.name,
-      definition: JSON.stringify(workflow.definition),
-      revision: workflow.revision,
-      history_cursor: workflow.historyCursor,
-      created_at: workflow.createdAt,
-      updated_at: workflow.updatedAt,
+  insert(workflow: WorkflowRecord): Promise<void> {
+    return this.#database.transaction(async (trx) => {
+      await trx('workflows').insert({
+        id: workflow.id,
+        owner_id: workflow.ownerId,
+        name: workflow.name,
+        definition: JSON.stringify(workflow.definition),
+        revision: workflow.revision,
+        history_cursor: workflow.historyCursor,
+        created_at: workflow.createdAt,
+        updated_at: workflow.updatedAt,
+      })
+      await linkOperands(trx, workflow.id, workflow.definition)
     })
   }
 
@@ -187,6 +227,19 @@ export class PostgresWorkflowDao implements WorkflowDao {
   async listByOwner(ownerId: string): Promise<WorkflowRecord[]> {
     const rows: WorkflowRow[] = await this.#database('workflows')
       .where({ owner_id: ownerId })
+      .orderBy('updated_at', 'desc')
+      .orderBy('id', 'asc')
+    return rows.map(toWorkflow)
+  }
+
+  async listBySource(sourceId: string): Promise<WorkflowRecord[]> {
+    const rows: WorkflowRow[] = await this.#database('workflows')
+      .whereIn(
+        'id',
+        this.#database('workflow_operands')
+          .where({ source_id: sourceId })
+          .select('workflow_id'),
+      )
       .orderBy('updated_at', 'desc')
       .orderBy('id', 'asc')
     return rows.map(toWorkflow)
@@ -228,6 +281,7 @@ export class PostgresWorkflowDao implements WorkflowDao {
           history_cursor: cursor,
           updated_at: change.now,
         })
+      await linkOperands(trx, change.id, change.definition)
       return reload(trx, change.id)
     })
   }
@@ -243,6 +297,7 @@ export class PostgresWorkflowDao implements WorkflowDao {
           history_cursor: move.cursor,
           updated_at: move.now,
         })
+      await linkOperands(trx, move.id, move.definition)
       return reload(trx, move.id)
     })
   }

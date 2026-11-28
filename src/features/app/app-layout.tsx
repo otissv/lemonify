@@ -16,7 +16,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 
 /** Pages that bring their own floating panel. */
-const PANEL_PATHS = ['/documents/', '/workflows/']
+const PANEL_PATHS = ['/documents/', '/workflows/', '/library']
 
 /**
  * The shell has no header: everything the header held lives in the menu of the

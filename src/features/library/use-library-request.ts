@@ -1,8 +1,6 @@
-import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
-import { createDocument } from '@/features/documents/document-functions'
 import {
   LibraryRequestKind,
   describeLibraryRequest,
@@ -11,6 +9,7 @@ import type {
   LibraryDialogText,
   LibraryRequest,
 } from '@/features/library/library-request'
+import { useOpenAsDocument } from '@/features/library/use-open-as-document'
 import { insertImage, replaceImage } from '@/features/pipeline/pipeline-actions'
 
 export interface LibraryRequests {
@@ -32,8 +31,7 @@ export interface LibraryRequests {
  * one dialog and are told apart here.
  */
 export function useLibraryRequest(): LibraryRequests {
-  const navigate = useNavigate()
-  const router = useRouter()
+  const openAsDocument = useOpenAsDocument()
   const [request, setRequest] = useState<LibraryRequest | null>(null)
 
   const openLibraryImage = useCallback((): void => {
@@ -54,14 +52,9 @@ export function useLibraryRequest(): LibraryRequests {
       const [first] = sources
       if (request === null || first === undefined) return
       switch (request.kind) {
-        case LibraryRequestKind.Open: {
-          const document = await createDocument({
-            data: { sourceId: first.id },
-          })
-          await router.invalidate()
-          await navigate({ to: '/documents/$id', params: { id: document.id } })
+        case LibraryRequestKind.Open:
+          await openAsDocument(first.id)
           return
-        }
         case LibraryRequestKind.Insert:
           for (const source of sources)
             insertImage(request.documentId, source.id)
@@ -71,7 +64,7 @@ export function useLibraryRequest(): LibraryRequests {
           return
       }
     },
-    [request, navigate, router],
+    [request, openAsDocument],
   )
 
   return {

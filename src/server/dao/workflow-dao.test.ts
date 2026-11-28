@@ -3,20 +3,28 @@ import { describe, expect, it } from 'vitest'
 import { DataIntegrityError } from '../errors'
 import { createTestDatabase, insertTestUser } from '../testing/test-database'
 import { workflowDaoContract } from './contract/workflow-dao.contract'
+import { MemorySourceDao } from './memory/source-dao'
+import { MemoryStore } from './memory/store'
 import { MemoryWorkflowDao } from './memory/workflow-dao'
+import { PostgresSourceDao } from './postgres/source-dao'
 import { PostgresWorkflowDao } from './postgres/workflow-dao'
 
-workflowDaoContract('memory', async () => ({
-  dao: new MemoryWorkflowDao(),
-  seedUser: async () => {},
-  close: async () => {},
-}))
+workflowDaoContract('memory', async () => {
+  const store = new MemoryStore()
+  return {
+    dao: new MemoryWorkflowDao(store),
+    sources: new MemorySourceDao(store),
+    seedUser: async () => {},
+    close: async () => {},
+  }
+})
 
 workflowDaoContract('postgres', async () => {
   const { database, close } = await createTestDatabase()
   const users = new Set<string>()
   return {
     dao: new PostgresWorkflowDao(database),
+    sources: new PostgresSourceDao(database),
     seedUser: async (id) => {
       if (users.has(id)) return
       users.add(id)

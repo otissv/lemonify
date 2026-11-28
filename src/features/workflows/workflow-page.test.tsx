@@ -13,6 +13,7 @@ import { AiToolId, AI_TOOLS } from '@/features/ai/ai-tools'
 import { getExportFormats } from '@/features/export/export-functions'
 import { ExportFormat } from '@/features/export/export-settings'
 import { listResults } from '@/features/results/result-functions'
+import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
 import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
 import type { AiToolEntry } from '@/features/workflows/ai-tool-entries'
@@ -82,6 +83,9 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
   deleteWorkflowRun: vi.fn(),
 }))
 
+vi.mock('@/features/documents/upload-source', () => ({
+  uploadSource: vi.fn(),
+}))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
 }))
@@ -758,12 +762,7 @@ describe('WorkflowPage', () => {
     })
 
     it('adds an uploaded image', async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () =>
-          Response.json({ data: [PHOTO_B], error: '' }, { status: 201 }),
-        ),
-      )
+      vi.mocked(uploadSource).mockResolvedValue(PHOTO_B)
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
@@ -776,20 +775,12 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(inputSourceIds()).toEqual(['src-b'])
       })
-      vi.unstubAllGlobals()
     })
 
     it('adds every image of one upload', async () => {
-      const uploaded = [PHOTO_A, PHOTO_B]
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async () =>
-          Response.json(
-            { data: [uploaded.shift()], error: '' },
-            { status: 201 },
-          ),
-        ),
-      )
+      vi.mocked(uploadSource)
+        .mockResolvedValueOnce(PHOTO_A)
+        .mockResolvedValueOnce(PHOTO_B)
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
@@ -805,19 +796,14 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(inputSourceIds()).toEqual(['src-a', 'src-b'])
       })
-      vi.unstubAllGlobals()
     })
 
     it('keeps an image added while an upload was still going', async () => {
-      let finishUpload: (response: Response) => void = () => {}
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(
-          () =>
-            new Promise<Response>((resolve) => {
-              finishUpload = resolve
-            }),
-        ),
+      let finishUpload: (source: typeof PHOTO_B) => void = () => {}
+      vi.mocked(uploadSource).mockReturnValue(
+        new Promise((resolve) => {
+          finishUpload = resolve
+        }),
       )
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
@@ -831,14 +817,11 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(inputSourceIds()).toEqual(['src-a'])
       })
-      finishUpload(
-        Response.json({ data: [PHOTO_B], error: '' }, { status: 201 }),
-      )
+      finishUpload(PHOTO_B)
 
       await waitFor(() => {
         expect(inputSourceIds()).toEqual(['src-a', 'src-b'])
       })
-      vi.unstubAllGlobals()
     })
 
     it('removes an image', async () => {

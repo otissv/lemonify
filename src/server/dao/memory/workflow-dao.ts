@@ -1,5 +1,12 @@
-import { ConflictError, NotFoundError } from '../../errors.ts'
-import { STALE_WORKFLOW_MESSAGE } from '../workflow-dao.ts'
+import { workflowSourceIds } from '@/features/workflows/workflow'
+import type { WorkflowDefinition } from '@/features/workflows/workflow'
+
+import { ConflictError, NotFoundError, ValidationError } from '../../errors.ts'
+import {
+  MISSING_WORKFLOW_IMAGE_MESSAGE,
+  STALE_WORKFLOW_MESSAGE,
+} from '../workflow-dao.ts'
+import type { MemoryStore } from './store.ts'
 import type {
   MovedWorkflowCursor,
   RecordedWorkflowChange,
@@ -12,13 +19,32 @@ import type {
 
 const MISSING = 'That workflow does not exist.'
 
+/** Workflows in memory, sharing the store's Sources so a Source a Workflow uses cannot be deleted, as the database's foreign keys keep it. */
 export class MemoryWorkflowDao implements WorkflowDao {
+  readonly #store: MemoryStore
   readonly #workflows = new Map<string, WorkflowRecord>()
   readonly #entries = new Map<string, WorkflowHistoryEntryRecord[]>()
   readonly #runs = new Map<string, WorkflowRunRecord>()
 
+  constructor(store: MemoryStore) {
+    this.#store = store
+  }
+
+  /** The Sources the definition uses; refused, before anything is written, when one does not exist. */
+  #operands(definition: WorkflowDefinition): Set<string> {
+    const ids = new Set(workflowSourceIds(definition))
+    for (const id of ids) {
+      if (!this.#store.sources.has(id)) {
+        throw new ValidationError(MISSING_WORKFLOW_IMAGE_MESSAGE)
+      }
+    }
+    return ids
+  }
+
   async insert(workflow: WorkflowRecord): Promise<void> {
+    const operands = this.#operands(workflow.definition)
     this.#workflows.set(workflow.id, structuredClone(workflow))
+    this.#store.workflowOperands.set(workflow.id, operands)
   }
 
   async findById(id: string): Promise<WorkflowRecord | null> {
@@ -34,6 +60,19 @@ export class MemoryWorkflowDao implements WorkflowDao {
           b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
       )
       .map((workflow) => structuredClone(workflow))
+  }
+
+  async listBySource(sourceId: string): Promise<WorkflowRecord[]> {
+    const using: WorkflowRecord[] = []
+    for (const workflow of this.#workflows.values()) {
+      if (this.#store.workflowOperands.get(workflow.id)?.has(sourceId)) {
+        using.push(structuredClone(workflow))
+      }
+    }
+    return using.sort(
+      (a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+    )
   }
 
   async rename(id: string, name: string, now: string): Promise<WorkflowRecord> {
@@ -55,6 +94,7 @@ export class MemoryWorkflowDao implements WorkflowDao {
 
   async applyChange(change: RecordedWorkflowChange): Promise<WorkflowRecord> {
     const found = this.#locked(change.id, change.expectedRevision)
+    const operands = this.#operands(change.definition)
     const cursor = found.historyCursor + 1
     const kept = (this.#entries.get(change.id) ?? []).filter(
       ({ position }) =>
@@ -76,11 +116,13 @@ export class MemoryWorkflowDao implements WorkflowDao {
       updatedAt: change.now,
     }
     this.#workflows.set(change.id, next)
+    this.#store.workflowOperands.set(change.id, operands)
     return structuredClone(next)
   }
 
   async moveCursor(move: MovedWorkflowCursor): Promise<WorkflowRecord> {
     const found = this.#locked(move.id, move.expectedRevision)
+    const operands = this.#operands(move.definition)
     const next: WorkflowRecord = {
       ...found,
       definition: structuredClone(move.definition),
@@ -89,6 +131,7 @@ export class MemoryWorkflowDao implements WorkflowDao {
       updatedAt: move.now,
     }
     this.#workflows.set(move.id, next)
+    this.#store.workflowOperands.set(move.id, operands)
     return structuredClone(next)
   }
 
@@ -105,6 +148,7 @@ export class MemoryWorkflowDao implements WorkflowDao {
   async delete(id: string): Promise<void> {
     this.#workflows.delete(id)
     this.#entries.delete(id)
+    this.#store.workflowOperands.delete(id)
     for (const run of this.#runs.values()) {
       if (run.workflowId === id) run.workflowId = null
     }

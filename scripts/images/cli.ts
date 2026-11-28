@@ -4,6 +4,7 @@ import type { z } from 'zod'
 
 import { ImageOptionsError } from '../../src/lib/images/errors.ts'
 import { ERROR_REPORTING, isAppError } from '../../src/server/errors.ts'
+import type { ErrorKind } from '../../src/server/errors.ts'
 import { parseWithSchema } from '../../src/lib/images/validation.ts'
 
 export const PROGRAM = 'pnpm images'
@@ -67,6 +68,8 @@ export interface CommandDefinition<TSchema extends z.ZodType, TResult> {
   run: (options: z.output<TSchema>, context: RunContext) => Promise<TResult>
   /** Human-readable rendering of the result; `--json` prints the result itself. */
   format: (result: TResult) => string
+  /** For a result that reports a refusal of its own (such as one image of several that was not deleted): the kind whose exit code the command ends with, after printing the result. */
+  failure?: (result: TResult) => ErrorKind | undefined
 }
 
 export type DefinedCommand<
@@ -144,6 +147,10 @@ export function defineCommand<TSchema extends z.ZodType, TResult>(
         ? JSON.stringify({ command: definition.name, result }, null, 2)
         : definition.format(result),
     )
+    const failure = definition.failure?.(result)
+    if (failure !== undefined) {
+      process.exitCode = ERROR_REPORTING[failure].exitCode
+    }
   }
 
   return { ...definition, resolve, execute }

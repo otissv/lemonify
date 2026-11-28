@@ -60,6 +60,8 @@ export const SCRATCH_ACCOUNTS = {
   api: scratchAccount('api', ['blur-default']),
   apiOther: scratchAccount('api-other', ['blur-default']),
   responsive: scratchAccount('responsive', ['blur-default']),
+  library: scratchAccount('library', ['blur-default']),
+  libraryEmpty: scratchAccount('library-empty', []),
 } as const
 
 export const E2E_USER = {

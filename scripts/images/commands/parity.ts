@@ -62,6 +62,7 @@ import {
   sourceAddCommand,
   sourceDeleteCommand,
   sourceListCommand,
+  sourceUsageCommand,
 } from './source.ts'
 import { userListCommand } from './user.ts'
 import {
@@ -153,7 +154,9 @@ export const DOCUMENT_COMMANDS = {
 export const SOURCE_COMMANDS = {
   upload: [sourceAddCommand],
   list: [sourceListCommand],
+  usage: [sourceUsageCommand],
   delete: [sourceDeleteCommand],
+  deleteMany: [sourceDeleteCommand],
   get: { internal: 'other services look a source up by id' },
   pathOf: { internal: 'the file a source is stored in' },
   open: { screenOnly: 'serves the picture to the page' },

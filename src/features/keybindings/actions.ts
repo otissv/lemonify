@@ -5,10 +5,12 @@ import { SHARP_OP_GROUPS, opLabel } from '@/features/workflows/sharp-op-fields'
 
 /** The kinds of page an action can be done on. */
 export enum Page {
-  /** No document or workflow is open. */
+  /** The home page, or any other page with no document or workflow open. */
   Home = 'home',
   Document = 'document',
   Workflow = 'workflow',
+  /** The library page, which looks after the uploaded images. */
+  Library = 'library',
 }
 
 /** Something a key can do. The id is what bindings are saved under, so it never changes once shipped. */
@@ -36,6 +38,7 @@ const EVERYWHERE: ReadonlyArray<Page> = [
   Page.Home,
   Page.Document,
   Page.Workflow,
+  Page.Library,
 ]
 const EDITING: ReadonlyArray<Page> = [Page.Document, Page.Workflow]
 const DOCUMENT_ONLY: ReadonlyArray<Page> = [Page.Document]
@@ -123,6 +126,7 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('view.panUpFar', 'Move the picture far up', VIEW, EDITING, true),
   action('view.panDownFar', 'Move the picture far down', VIEW, EDITING, true),
   action('view.sidebar', 'Show or hide the sidebar', VIEW, EVERYWHERE),
+  action('view.library', 'Show the library', VIEW, EVERYWHERE),
   action(
     'view.stepPreview',
     'Show or hide the step preview',

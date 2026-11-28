@@ -48,6 +48,7 @@ import {
   sourceAddCommand,
   sourceDeleteCommand,
   sourceListCommand,
+  sourceUsageCommand,
 } from './source.ts'
 import {
   keysExportCommand,
@@ -93,6 +94,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   keysImportCommand,
   sourceAddCommand,
   sourceListCommand,
+  sourceUsageCommand,
   sourceDeleteCommand,
   documentCreateCommand,
   documentListCommand,

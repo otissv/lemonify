@@ -277,6 +277,22 @@ describe('AppMenuBar', () => {
       expect(useUiStore.getState().sidebarOpen).toBe(true)
     })
 
+    it('shows the library page from the View menu', async () => {
+      vi.mocked(listSources).mockResolvedValue([])
+      const user = userEvent.setup()
+      const { router } = await renderApp()
+
+      const view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'Library' }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/library')
+      })
+      expect(
+        await screen.findByRole('heading', { name: 'Library', level: 1 }),
+      ).toBeVisible()
+    })
+
     it('offers the step preview in the View menu only on a workflow’s page', async () => {
       const user = userEvent.setup()
       await renderApp()
@@ -867,6 +883,7 @@ describe('AppMenuBar', () => {
         'Tools',
         'Options',
         'Sidebar',
+        'Library',
         'Step preview',
         'Run panel',
       ])

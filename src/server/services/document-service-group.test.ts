@@ -21,7 +21,13 @@ const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
 
 let sourceDao: MemorySourceDao
+let documentDao: MemoryDocumentDao
 let service: DocumentService
+
+/** Whether a Document links the Source, so the database would refuse to delete it. */
+async function isLinked(sourceId: string): Promise<boolean> {
+  return (await documentDao.listBySource(sourceId)).length > 0
+}
 
 async function addSource(id: string, ownerId = 'ann'): Promise<void> {
   await sourceDao.insert({
@@ -40,8 +46,9 @@ async function addSource(id: string, ownerId = 'ann'): Promise<void> {
 beforeEach(async () => {
   const store = new MemoryStore()
   sourceDao = new MemorySourceDao(store)
+  documentDao = new MemoryDocumentDao(store)
   service = new DocumentService({
-    documents: new MemoryDocumentDao(store),
+    documents: documentDao,
     sources: sourceDao,
     clock: new FixedClock(),
     ids: new SequenceIds('doc'),
@@ -49,7 +56,7 @@ beforeEach(async () => {
     changes: new RecordingPublisher(),
     usedItems: new UsedItems({
       documents: new MemoryDocumentDao(store),
-      workflows: new MemoryWorkflowDao(),
+      workflows: new MemoryWorkflowDao(store),
     }),
   })
   await addSource('src-1')
@@ -106,7 +113,7 @@ describe('groups through the document service', () => {
       step: own,
       index: 1,
     })
-    expect(await sourceDao.isReferenced('src-2')).toBe(true)
+    expect(await isLinked('src-2')).toBe(true)
 
     const stolen = createGroupStep([createImageLayerStep('src-bea')])
     await expect(

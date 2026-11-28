@@ -27,6 +27,8 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('document.deleted'), documentId: id }),
   /** An AI result or an export was made or removed. */
   z.strictObject({ type: z.literal('results.changed') }),
+  /** An image was uploaded to the library or deleted from it: the library is out of date. */
+  z.strictObject({ type: z.literal('sources.changed') }),
   /** A workflow's content or name is now at this revision. */
   z.strictObject({
     type: z.literal('workflow.updated'),

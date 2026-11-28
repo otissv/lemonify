@@ -5,7 +5,6 @@ import {
   MAX_HISTORY_ENTRIES,
 } from '@/features/pipeline/document-change'
 import { leafSteps } from '@/features/pipeline/pipeline'
-import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 import {
   pipelineStepLabel,
   stepProblem,
@@ -15,6 +14,7 @@ import {
   WorkflowDefinitionSchema,
   WorkflowNameSchema,
   createWorkflow,
+  workflowSourceIds,
 } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import {
@@ -26,7 +26,11 @@ import type { WorkflowChange } from '@/features/workflows/workflow-change'
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { JobDao } from '../dao/job-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
-import { RunState, STALE_WORKFLOW_MESSAGE } from '../dao/workflow-dao.ts'
+import {
+  MISSING_WORKFLOW_IMAGE_MESSAGE,
+  RunState,
+  STALE_WORKFLOW_MESSAGE,
+} from '../dao/workflow-dao.ts'
 import type {
   WorkflowDao,
   WorkflowRecord,
@@ -62,7 +66,6 @@ import { toSourceSummary } from './source-service.ts'
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RUN = 'That run does not exist.'
 const DUPLICATE_NAME = 'A workflow with this name already exists.'
-const MISSING_SOURCE = 'An image in this workflow no longer exists.'
 const NOTHING_CHOSEN = 'Choose at least one image to run the workflow on.'
 const CHOSEN_TWICE = 'Each image can be chosen once.'
 const NOT_AN_INPUT = 'Choose images from the workflow’s input images.'
@@ -619,17 +622,13 @@ export class WorkflowService {
       { kind: 'workflow', id },
       definition.pipeline,
     )
-    const ids = new Set([
-      ...definition.inputs,
-      ...pipelineOperandSourceIds(definition.pipeline),
-    ])
     for (const step of leafSteps(definition.pipeline)) {
       if (step.kind === 'ai') this.#deps.registry.get(step.tool)
     }
-    for (const id of ids) {
+    for (const id of workflowSourceIds(definition)) {
       const source = await this.#deps.sources.findById(id)
       if (source === null || source.ownerId !== actor.userId) {
-        throw new ValidationError(MISSING_SOURCE)
+        throw new ValidationError(MISSING_WORKFLOW_IMAGE_MESSAGE)
       }
     }
   }
