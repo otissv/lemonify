@@ -296,6 +296,26 @@ async function runsTab(): Promise<HTMLElement> {
   return within(sidePanel()).getByRole('tabpanel', { name: 'Runs' })
 }
 
+/** Adds an image to the workflow's inputs from the library dialog that the Input images panel opens. */
+async function addFromLibrary(
+  panel: HTMLElement,
+  fileName: string,
+): Promise<void> {
+  const user = userEvent.setup()
+  await user.click(within(panel).getByRole('button', { name: 'Library…' }))
+  const library = await screen.findByRole('dialog', {
+    name: 'Add from library',
+  })
+  await user.click(
+    await within(library).findByRole('button', { name: `Choose ${fileName}` }),
+  )
+  await waitFor(() => {
+    expect(
+      screen.queryByRole('dialog', { name: 'Add from library' }),
+    ).not.toBeInTheDocument()
+  })
+}
+
 /** The workflow taking both photos as inputs, with the library holding them so their names are known. */
 function withInputs(workflow: Workflow): Workflow {
   useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
@@ -698,25 +718,26 @@ describe('WorkflowPage', () => {
       return savedWorkflow().inputs
     }
 
-    it('says there are no images yet and offers to upload some', async () => {
+    it('says there are no images yet and offers to upload some or choose them from the library', async () => {
       await renderPage(createWorkflow('Test'))
 
       const panel = await selectInput()
 
       expect(panel).toHaveTextContent('No images yet')
-      expect(
-        within(panel).getByRole('button', { name: 'Upload images…' }),
-      ).toBeInTheDocument()
+      const upload = within(panel).getByRole('button', {
+        name: 'Upload',
+      })
+      const library = within(panel).getByRole('button', { name: 'Library…' })
+      expect(upload.parentElement?.parentElement).toBe(library.parentElement)
+      expect(library.parentElement).toHaveClass('grid-cols-2')
+      expect(panel).not.toHaveTextContent('Your other images')
     })
 
     it('adds one of your images and shows the count on the canvas', async () => {
-      const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
-      await user.click(
-        await within(panel).findByRole('button', { name: 'Add a.jpg' }),
-      )
+      await addFromLibrary(panel, 'a.jpg')
 
       const list = within(panel).getByRole('list', { name: 'Images' })
       expect(within(list).getByText('a.jpg')).toBeInTheDocument()
@@ -736,7 +757,7 @@ describe('WorkflowPage', () => {
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
-      fireEvent.change(within(panel).getByLabelText('Upload images… file'), {
+      fireEvent.change(within(panel).getByLabelText('Upload file'), {
         target: {
           files: [new File(['x'], 'b.png', { type: 'image/png' })],
         },
@@ -759,18 +780,15 @@ describe('WorkflowPage', () => {
             }),
         ),
       )
-      const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
 
-      fireEvent.change(within(panel).getByLabelText('Upload images… file'), {
+      fireEvent.change(within(panel).getByLabelText('Upload file'), {
         target: {
           files: [new File(['x'], 'b.png', { type: 'image/png' })],
         },
       })
-      await user.click(
-        await within(panel).findByRole('button', { name: 'Add a.jpg' }),
-      )
+      await addFromLibrary(panel, 'a.jpg')
       await waitFor(() => {
         expect(inputSourceIds()).toEqual(['src-a'])
       })
@@ -788,12 +806,8 @@ describe('WorkflowPage', () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
       const panel = await selectInput()
-      await user.click(
-        await within(panel).findByRole('button', { name: 'Add a.jpg' }),
-      )
-      await user.click(
-        await within(panel).findByRole('button', { name: 'Add b.png' }),
-      )
+      await addFromLibrary(panel, 'a.jpg')
+      await addFromLibrary(panel, 'b.png')
 
       await user.click(
         within(panel).getByRole('button', { name: 'Remove a.jpg' }),
@@ -825,7 +839,7 @@ describe('WorkflowPage', () => {
       expect(
         within(filmstrip())
           .getAllByRole('option')
-          .map((item) => item.textContent),
+          .map((item) => item.getAttribute('aria-label')),
       ).toEqual(['a.jpg', 'b.png'])
       expect(frame('a.jpg').querySelector('img')).toHaveAttribute(
         'src',
@@ -885,14 +899,11 @@ describe('WorkflowPage', () => {
     })
 
     it('shows an image as soon as it is added', async () => {
-      const user = userEvent.setup()
       useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
       await renderPage({ ...createWorkflow('Test'), inputs: [PHOTO_B.id] })
       const panel = await selectInput()
 
-      await user.click(
-        await within(panel).findByRole('button', { name: 'Add a.jpg' }),
-      )
+      await addFromLibrary(panel, 'a.jpg')
 
       await waitFor(() => {
         expect(frame('a.jpg')).toHaveAttribute('aria-selected', 'true')

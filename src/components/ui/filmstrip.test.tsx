@@ -38,14 +38,18 @@ function option(name: string): HTMLElement {
 }
 
 describe('Filmstrip', () => {
-  it('lists each item by its name with its picture, and marks the selected one', () => {
+  it('shows each item as its picture alone, named for assistive technology, and marks the selected one', () => {
     renderStrip('b')
 
     const strip = screen.getByRole('listbox', { name: 'Pictures' })
     expect(strip).toHaveAttribute('aria-orientation', 'horizontal')
     expect(
-      screen.getAllByRole('option').map((item) => item.textContent),
+      screen
+        .getAllByRole('option')
+        .map((item) => item.getAttribute('aria-label')),
     ).toEqual(['a.jpg', 'b.png', 'c.webp'])
+    expect(strip.textContent).toBe('')
+    expect(option('a.jpg')).toHaveAttribute('title', 'a.jpg')
     expect(option('b.png')).toHaveAttribute('aria-selected', 'true')
     expect(option('a.jpg')).toHaveAttribute('aria-selected', 'false')
     expect(option('a.jpg').querySelector('img')).toHaveAttribute('src', '/a')

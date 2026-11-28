@@ -108,25 +108,32 @@ test('the filmstrip chooses the input image the pictures draw', async ({
 }) => {
   await addInputs(page, ['scene.png', 'mask.png'])
   const strip = page.getByRole('listbox', { name: 'Input images' })
-  await expect(strip.getByRole('option')).toHaveText(['scene.png', 'mask.png'])
+  await expect(strip.getByRole('option')).toHaveCount(2)
+  await expect(strip.getByRole('option').first()).toHaveAccessibleName(
+    'scene.png',
+  )
+  await expect(strip).toHaveText('')
   await expect(strip.getByRole('option', { name: 'mask.png' })).toHaveAttribute(
     'aria-selected',
     'true',
   )
   const picture = sidePanel(page).locator('[data-slot="canvas"] img')
+  const rendering = sidePanel(page).getByText('Rendering…')
   await expect(picture).toBeVisible()
-  const maskPicture = await picture.getAttribute('src')
+  await expect(rendering).toBeHidden()
+  const maskPicture = (await picture.getAttribute('src')) ?? ''
 
   await strip.getByRole('option', { name: 'scene.png' }).click()
   await expect(
     strip.getByRole('option', { name: 'scene.png' }),
   ).toHaveAttribute('aria-selected', 'true')
-  await expect(picture).not.toHaveAttribute('src', maskPicture ?? '')
+  await expect(picture).not.toHaveAttribute('src', maskPicture)
+  await expect(rendering).toBeHidden()
 
   await strip.getByRole('option', { name: 'scene.png' }).press('ArrowRight')
   await expect(strip.getByRole('option', { name: 'mask.png' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(picture).toHaveAttribute('src', maskPicture ?? '')
+  await expect(picture).toHaveAttribute('src', maskPicture)
 })
 
 test('undoes and redoes from the Edit menu and the keys', async ({ page }) => {

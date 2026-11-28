@@ -57,14 +57,14 @@ export function Filmstrip({
 interface FilmstripItemProps {
   /** What `onSelect` is given when the item is chosen. */
   value: string
-  /** The item's name, shown under its picture. */
+  /** The item's name, for assistive technology and as a tooltip; only the picture is shown. */
   label: string
   imageUrl: string
   selected: boolean
   onSelect: (value: string) => void
 }
 
-/** One picture of a `Filmstrip`, with its name under it. */
+/** One picture of a `Filmstrip`; its name is its accessible name and tooltip. */
 export function FilmstripItem({
   value,
   label,
@@ -85,9 +85,10 @@ export function FilmstripItem({
       tabIndex={selected ? 0 : -1}
       onClick={() => onSelect(value)}
       onKeyDown={handleKeyDown}
+      aria-label={label}
       title={label}
       className={cn(
-        'flex w-20 shrink-0 cursor-pointer flex-col gap-1 rounded-md border-2 p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'w-20 shrink-0 cursor-pointer rounded-md border-2 p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring',
         selected ? 'border-primary' : 'border-transparent hover:border-border',
       )}
     >
@@ -96,7 +97,6 @@ export function FilmstripItem({
         alt=""
         className="aspect-square w-full rounded-sm bg-muted object-cover"
       />
-      <span className="truncate text-caption">{label}</span>
     </div>
   )
 }

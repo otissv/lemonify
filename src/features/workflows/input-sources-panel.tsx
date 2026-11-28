@@ -1,6 +1,6 @@
 import { formatSize } from '@/lib/format-size'
-import { RiAddLine, RiCloseLine } from '@remixicon/react'
-import { useEffect } from 'react'
+import { RiCloseLine, RiImageLine } from '@remixicon/react'
+import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
@@ -9,6 +9,7 @@ import {
   sourceFileName,
   useLibraryStore,
 } from '@/store/library-store'
+import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
 import { UploadButton } from '@/features/workflows/upload-button'
 
 interface InputSourcesPanelProps {
@@ -17,7 +18,7 @@ interface InputSourcesPanelProps {
   onRemove: (sourceId: string) => void
 }
 
-/** The images the workflow runs on: choose from your uploaded images, or upload more. */
+/** The images the workflow runs on: upload more, or choose them from the library. */
 export function InputSourcesPanel({
   sourceIds,
   onAdd,
@@ -27,6 +28,7 @@ export function InputSourcesPanel({
   const status = useLibraryStore((state) => state.status)
   const error = useLibraryStore((state) => state.error)
   const load = useLibraryStore((state) => state.load)
+  const [libraryOpen, setLibraryOpen] = useState(false)
 
   useEffect(() => {
     if (status === SourcesStatus.Idle) void load()
@@ -36,24 +38,46 @@ export function InputSourcesPanel({
     onAdd(uploaded.map(({ id }) => id))
   }
 
+  async function handleLibraryChoice(
+    chosen: ReadonlyArray<SourceSummary>,
+  ): Promise<void> {
+    onAdd(chosen.map(({ id }) => id))
+  }
+
   return (
     <div className="flex flex-col gap-4 p-4">
       <p className="text-body-md text-muted-foreground">
         The images this workflow runs on. Choose as many as you like to process
         them together.
       </p>
-      <UploadButton label="Upload images…" onUploaded={handleUploaded} />
+      <div className="grid grid-cols-2 gap-2">
+        <UploadButton
+          label="Upload"
+          buttonClassName="w-full"
+          onUploaded={handleUploaded}
+        />
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          onClick={() => setLibraryOpen(true)}
+        >
+          <RiImageLine aria-hidden="true" />
+          Library…
+        </Button>
+      </div>
       {error && (
         <p role="alert" className="text-caption text-destructive">
           {error}
         </p>
       )}
       <ChosenList sourceIds={sourceIds} sources={sources} onRemove={onRemove} />
-      <Available
-        sourceIds={sourceIds}
-        sources={sources}
-        loading={status === SourcesStatus.Loading}
-        onAdd={onAdd}
+      <ImageLibraryDialog
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        title="Add from library"
+        description="Choose an image from your library to add to the images this workflow runs on."
+        onChoose={handleLibraryChoice}
       />
     </div>
   )
@@ -100,52 +124,5 @@ function ChosenList({
         )
       })}
     </ul>
-  )
-}
-
-interface AvailableProps {
-  sourceIds: ReadonlyArray<string>
-  sources: ReadonlyArray<SourceSummary>
-  loading: boolean
-  onAdd: (sourceIds: ReadonlyArray<string>) => void
-}
-
-function Available({
-  sourceIds,
-  sources,
-  loading,
-  onAdd,
-}: AvailableProps): React.JSX.Element | null {
-  const unused = sources.filter(({ id }) => !sourceIds.includes(id))
-  if (unused.length === 0) {
-    return loading ? (
-      <p role="status" className="text-caption text-muted-foreground">
-        Loading your images…
-      </p>
-    ) : null
-  }
-  return (
-    <div className="flex flex-col gap-1">
-      <h3 className="text-caption font-medium text-muted-foreground">
-        Your other images
-      </h3>
-      <ul aria-label="Your other images" className="flex flex-col">
-        {unused.map((source) => (
-          <li key={source.id} className="flex items-center gap-2 py-1">
-            <span className="min-w-0 flex-1 truncate text-body-md">
-              {source.fileName}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Add ${source.fileName}`}
-              onClick={() => onAdd([source.id])}
-            >
-              <RiAddLine aria-hidden="true" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </div>
   )
 }

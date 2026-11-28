@@ -103,16 +103,19 @@ export async function addTool(
   ).toBeVisible()
 }
 
-/** Adds images the account already has as the workflow's input images. */
+/** Adds images the account already has as the workflow's input images, one at a time from the library. */
 export async function addInputs(
   page: Page,
   fileNames: ReadonlyArray<string>,
 ): Promise<void> {
   await selectNode(page, 'Input images')
   for (const fileName of fileNames) {
-    await options(page)
-      .getByRole('button', { name: `Add ${fileName}`, exact: true })
+    await options(page).getByRole('button', { name: 'Library…' }).click()
+    const library = page.getByRole('dialog', { name: 'Add from library' })
+    await library
+      .getByRole('button', { name: `Choose ${fileName}`, exact: true })
       .click()
+    await expect(library).toBeHidden()
   }
   await expect(node(page, 'Input images')).toContainText(
     fileNames.length === 1 ? '1 image' : `${fileNames.length} images`,

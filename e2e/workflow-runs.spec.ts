@@ -43,9 +43,14 @@ test('runs a workflow on chosen input images and downloads the results', async (
     .dispatchEvent('click')
   const options = page.getByRole('tabpanel', { name: 'Options' })
   const chooser = page.waitForEvent('filechooser')
-  await options.getByRole('button', { name: 'Upload images…' }).click()
+  await options.getByRole('button', { name: 'Upload', exact: true }).click()
   await (await chooser).setFiles(await avifFile(testInfo))
-  await options.getByRole('button', { name: 'Add scene.png' }).click()
+  await options.getByRole('button', { name: 'Library…' }).click()
+  const library = page.getByRole('dialog', { name: 'Add from library' })
+  await library
+    .getByRole('button', { name: 'Choose scene.png', exact: true })
+    .click()
+  await expect(library).toBeHidden()
 
   await page
     .getByRole('dialog', { name: 'Tools' })
