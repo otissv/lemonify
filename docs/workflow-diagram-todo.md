@@ -4,13 +4,13 @@ A list of what needs doing, in build order, not a plan. A workflow's diagram is 
 
 ## Decisions
 
-| #   | Decision            | Rule                                                                                                                                                                                                                                                                                             |
-| --- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | Order, not position | Dragging a node changes its place in the pipeline, not where it is drawn: on drop the diagram lays itself out again and the node takes its new place. No x or y is stored, since the left-to-right order is what the pipeline means and the CLI has no use for positions.                        |
-| 2   | One change          | A drop makes the existing `move-step` change (`stepId`, `to`, `parentId`), the one the Move earlier and Move later buttons make, so undo, validation and live updates are already the core's. The website and the CLI only translate input into it.                                              |
-| 3   | Drop targets        | While dragging, a marker shows where the node will go: between two nodes of a row, at either end of a row, or inside a group or embedded document frame, including an empty one. Dropping where nothing changes, or outside the diagram, makes no change.                                        |
-| 4   | Fixed nodes         | Canvas, Inputs and Output cannot be dragged and are not drop targets. A frame (group or embedded document layer) can be dragged as a whole, with its steps, and cannot be dropped into itself or a frame inside it. The Input layer can be dragged (input layer to-do, decision 1, input layer). |
-| 5   | Keyboard            | Moving a selected node by keyboard uses the existing `step.moveUp` and `step.moveDown` actions (Alt+] and Alt+[), on the diagram as in the document editor, crossing into and out of frames as the buttons do.                                                                                   |
+| #   | Decision            | Rule                                                                                                                                                                                                                                                                                                                 |
+| --- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Order, not position | Dragging a node changes its place in the pipeline, not where it is drawn: on drop the diagram lays itself out again and the node takes its new place. No x or y is stored, since the left-to-right order is what the pipeline means and the CLI has no use for positions.                                            |
+| 2   | One change          | A drop makes the existing `move-step` change (`stepId`, `to`, `parentId`), the one the Move earlier and Move later buttons make, so undo, validation and live updates are already the core's. The website and the CLI only translate input into it.                                                                  |
+| 3   | Drop targets        | While dragging, a marker shows where the node will go: between two nodes of a row, at either end of a row, or inside a group or embedded document frame, including an empty one. Dropping where nothing changes, or outside the diagram, makes no change.                                                            |
+| 4   | Fixed nodes         | Canvas, Inputs and Output cannot be dragged and are not drop targets. A frame (group or embedded document layer) can be dragged as a whole, with its steps, and cannot be dropped into itself or a frame inside it. The Input layer can be dragged (input layer to-do, decision 1, input layer).                     |
+| 5   | Keyboard            | Moving a selected node by keyboard uses the existing `step.moveUp` and `step.moveDown` actions (Alt+] and Alt+[), on the diagram as in the document editor. A step stays in its own list: at the edge of a group it stops, as the Move earlier and Move later buttons do; moving between frames is done by dragging. |
 
 ## 1. Drop target logic
 
@@ -26,9 +26,9 @@ A list of what needs doing, in build order, not a plan. A workflow's diagram is 
 
 ## 3. Keyboard and parity
 
-- [ ] Tests first: with a node selected on the diagram, `step.moveUp` and `step.moveDown` move it, into and out of frames (decision 5, keyboard).
+- [ ] Tests first: with a node selected on the diagram, `step.moveUp` and `step.moveDown` move it within its list and stop at the edge of a group (decision 5, keyboard).
 - [ ] Wire the actions on the workflow page if they are not already.
-- [ ] Check `scripts/images/commands/parity.ts`: a workflow's `move-step` must be reachable from the CLI as a document's is (`document step move`); add the workflow command if it is missing, with `schema` and the README.
+- [ ] Parity is already met: a workflow's `move-step` goes through `workflow update`, which writes the whole workflow as one change (`parity.ts`). Confirm `parity.test.ts` still passes; no new command.
 
 ## 4. Done when
 
