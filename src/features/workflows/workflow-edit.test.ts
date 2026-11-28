@@ -17,11 +17,11 @@ import {
   removeInputChange,
 } from '@/features/workflows/workflow-edit'
 
-function base(): { workflow: WorkflowDefinition; slot: PipelineStep } {
+function base(): { workflow: WorkflowDefinition; inputLayer: PipelineStep } {
   const { pipeline, inputs, output, canvasSize } = createWorkflow('Test')
-  const slot = pipeline.steps[0]
-  if (slot === undefined) throw new Error('expected the slot')
-  return { workflow: { pipeline, inputs, output, canvasSize }, slot }
+  const inputLayer = pipeline.steps[0]
+  if (inputLayer === undefined) throw new Error('expected the input layer')
+  return { workflow: { pipeline, inputs, output, canvasSize }, inputLayer }
 }
 
 function made(
@@ -47,14 +47,17 @@ describe('addStepChange', () => {
   })
 
   it('adds right after the selected step', () => {
-    const { workflow, slot } = base()
+    const { workflow, inputLayer } = base()
     const first = createSharpStep('blur')
-    const withTwo = made(workflow, addStepChange(workflow, first, slot.id))
+    const withTwo = made(
+      workflow,
+      addStepChange(workflow, first, inputLayer.id),
+    )
     const second = createSharpStep('flip')
 
-    const next = made(withTwo, addStepChange(withTwo, second, slot.id))
+    const next = made(withTwo, addStepChange(withTwo, second, inputLayer.id))
 
-    expect(ids(next)).toEqual([slot.id, second.id, first.id])
+    expect(ids(next)).toEqual([inputLayer.id, second.id, first.id])
   })
 
   it('adds after a step inside a group, in that group', () => {
@@ -102,7 +105,7 @@ describe('addStepChange', () => {
   })
 
   it('adds an embedded document layer after the group a selected step is in, since a group cannot hold one', () => {
-    const { workflow, slot } = base()
+    const { workflow, inputLayer } = base()
     const inner = createSharpStep('blur')
     const outer = createGroupStep([inner])
     const grouped = made(workflow, addStepChange(workflow, outer, null))
@@ -110,21 +113,21 @@ describe('addStepChange', () => {
 
     const next = made(grouped, addStepChange(grouped, embedded, inner.id))
 
-    expect(ids(next)).toEqual([slot.id, outer.id, embedded.id])
+    expect(ids(next)).toEqual([inputLayer.id, outer.id, embedded.id])
   })
 })
 
 describe('moveStepChange', () => {
   it('moves a step one place and stops at the ends', () => {
-    const { workflow, slot } = base()
+    const { workflow, inputLayer } = base()
     const blur = createSharpStep('blur')
     const two = made(workflow, addStepChange(workflow, blur, null))
 
     const moved = made(two, moveStepChange(two, blur.id, -1))
 
-    expect(ids(moved)).toEqual([blur.id, slot.id])
+    expect(ids(moved)).toEqual([blur.id, inputLayer.id])
     expect(moveStepChange(moved, blur.id, -1)).toBeUndefined()
-    expect(moveStepChange(moved, slot.id, 1)).toBeUndefined()
+    expect(moveStepChange(moved, inputLayer.id, 1)).toBeUndefined()
   })
 
   it('moves a step within its group', () => {

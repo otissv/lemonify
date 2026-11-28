@@ -71,7 +71,7 @@ describe('a workflow layer', () => {
   const layer = createWorkflowLayerStep('w1', 's1')
   const empty = createWorkflowLayerStep('w1')
 
-  it('is saved with its workflow and, when it has one, the image for its input slot', () => {
+  it('is saved with its workflow and, when it has one, the image for its input layer', () => {
     expect(PipelineSchema.safeParse(pipelineOf(layer, empty)).success).toBe(
       true,
     )

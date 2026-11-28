@@ -16,8 +16,8 @@ import {
 } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import {
-  fillInputSlot,
-  inputSlot,
+  fillInputLayer,
+  inputLayerOf,
   itemPipeline,
   workflowLayerPipeline,
   workflowProblem,
@@ -46,7 +46,7 @@ function pipelineOf(...steps: ReadonlyArray<PipelineStep>) {
   return createPipeline(canvasOfSize(1, 1), steps)
 }
 
-describe('inputSlot', () => {
+describe('inputLayerOf', () => {
   it('is the input layer, wherever it is among the steps', () => {
     const input = createInputLayerStep()
     const steps = [
@@ -56,7 +56,7 @@ describe('inputSlot', () => {
       createImageLayerStep(),
     ]
 
-    expect(inputSlot(pipelineOf(...steps))).toEqual(input)
+    expect(inputLayerOf(pipelineOf(...steps))).toEqual(input)
   })
 
   it('is found at any depth of groups and embedded document layers', () => {
@@ -65,24 +65,26 @@ describe('inputSlot', () => {
       createGroupStep([createGroupStep([input])]),
     ])
 
-    expect(inputSlot(pipelineOf(createImageLayerStep(), embedded))).toEqual(
+    expect(inputLayerOf(pipelineOf(createImageLayerStep(), embedded))).toEqual(
       input,
     )
   })
 
-  it('is undefined for a pipeline with no input layer, such as a document', () => {
-    expect(
-      inputSlot(pipelineOf(createImageLayerStep('a'), createSharpStep('blur'))),
-    ).toBeUndefined()
+  it('refuses a pipeline with no input layer, which no workflow is', () => {
+    expect(() =>
+      inputLayerOf(
+        pipelineOf(createImageLayerStep('a'), createSharpStep('blur')),
+      ),
+    ).toThrow('This pipeline has no input layer.')
   })
 })
 
-describe('fillInputSlot', () => {
+describe('fillInputLayer', () => {
   it('turns the input layer into an image layer drawing the image, with its id, name and placement, and leaves the other layers as they are', () => {
     const input = { ...createInputLayerStep(), name: 'Photo', opacity: 40 }
     const logo = createImageLayerStep('logo')
 
-    const filled = fillInputSlot(pipelineOf(input, logo), 'src-9')
+    const filled = fillInputLayer(pipelineOf(input, logo), 'src-9')
 
     const { kind: _kind, ...kept } = input
     expect(filled.steps[0]).toEqual({
@@ -97,7 +99,7 @@ describe('fillInputSlot', () => {
     const input = createInputLayerStep()
     const embedded = createEmbeddedDocumentStep([input])
 
-    const filled = fillInputSlot(pipelineOf(embedded), 'src-9')
+    const filled = fillInputLayer(pipelineOf(embedded), 'src-9')
 
     expect(filled.steps[0]).toMatchObject({
       steps: [{ id: input.id, kind: IMAGE_LAYER_KIND, sourceId: 'src-9' }],
@@ -105,7 +107,7 @@ describe('fillInputSlot', () => {
   })
 
   it('refuses a pipeline with no input layer, which no workflow is', () => {
-    expect(() => fillInputSlot(pipelineOf(), 'a')).toThrow(
+    expect(() => fillInputLayer(pipelineOf(), 'a')).toThrow(
       'This pipeline has no input layer.',
     )
   })

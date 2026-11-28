@@ -621,7 +621,7 @@ describe('image layers and canvases in a workflow', () => {
       [createInputLayerStep(), createInputLayerStep()],
     ]) {
       await expect(
-        t.app.workflows.create(t.ann, 'No slot', {
+        t.app.workflows.create(t.ann, 'Not one input layer', {
           ...definitionOf([source.id]),
           pipeline: createPipeline(CANVAS, steps),
         }),
@@ -718,7 +718,7 @@ describe('image layers and canvases in a workflow', () => {
     })
   })
 
-  it('puts the image in the first slot only, and a fixed layer keeps its own image', async () => {
+  it('puts the image in the input layer only, and a fixed layer keeps its own image', async () => {
     const input = await t.uploadImage(t.ann, '#111111', 'in.png')
     const fixed = await t.uploadImage(t.ann, '#222222', 'logo.png')
     const definition = definitionOf(

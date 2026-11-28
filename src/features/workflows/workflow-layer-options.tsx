@@ -197,7 +197,7 @@ function WorkflowLayerKindOptions({
         sourceId={step.sourceId}
         text={
           step.sourceId === undefined
-            ? 'This layer has no image in its input slot yet, so the workflow draws without one.'
+            ? 'This layer has no image for its input layer yet, so the workflow draws without one.'
             : `The workflow draws on ${imageName(step.sourceId)}, at the size its canvas gives.`
         }
         onChange={onChange}

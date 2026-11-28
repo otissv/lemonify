@@ -25,7 +25,7 @@ interface DocumentFromWorkflowDialogProps {
   workflowId: string
   /** A group or embedded document layer of the workflow to start from. */
   stepId?: string
-  /** The image for the input slot, or null for none; the workflow's own input image when left out. */
+  /** The image for the input layer, or null for none; the workflow's own input image when left out. */
   inputImage?: string | null
 }
 

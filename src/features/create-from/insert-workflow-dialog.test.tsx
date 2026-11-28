@@ -86,7 +86,7 @@ describe('the insert workflow dialog', () => {
       'w2',
     )
     await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Image for its input slot' }),
+      screen.getByRole('combobox', { name: 'Image for its input layer' }),
       'src-logo',
     )
     await user.click(screen.getByRole('button', { name: 'Insert' }))
@@ -107,7 +107,7 @@ describe('the insert workflow dialog', () => {
     expect(useUiStore.getState().createFrom).toBeUndefined()
   })
 
-  it('leaves the input slot empty when no image is chosen', async () => {
+  it('leaves the input layer empty when no image is chosen', async () => {
     vi.mocked(workflowAsEmbeddedFn).mockResolvedValue(
       createEmbeddedDocumentStep([], 'Brand'),
     )

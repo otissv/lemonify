@@ -140,7 +140,7 @@ describe('the AI steps a picture needs', () => {
           },
           'doc-c': { canvas: OWN, steps: [inC] },
         }),
-        // As the real lookup does, the layer's image fills the workflow's input slot.
+        // As the real lookup does, the layer's image fills the workflow's input layer.
         used: async (item: UsedItem) => {
           if (item.kind === 'workflow') {
             return {

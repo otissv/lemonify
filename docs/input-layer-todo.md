@@ -19,7 +19,7 @@ A list of what needs doing, in build order, not a plan. A workflow's input slot 
 
 - [x] Tests first: the layer-kind registry has an `input` kind; its schema is the image layer's placement settings without an image; a workflow definition with no Input layer, or with two, fails `WorkflowDefinitionSchema`; one inside a document layer or workflow layer fails it (decision 2, where it can be); a document pipeline with one fails the document schema.
 - [x] Add the kind to `src/features/pipeline/layer-kinds.ts` with its name, icon and options (decision 1, input layer), and to the zod schemas, so the types derive from them.
-- [x] `segments.ts`: `inputSlot` finds the Input layer; `fillInputSlot` puts the image in it and cannot fail; `workflowProblem` drops the "Add an image layer" case. Remove `NO_SLOT` and `NO_SLOT_TO_FILL`.
+- [x] `segments.ts`: `inputSlot` finds the Input layer; `fillInputSlot` puts the image in it and cannot fail; `workflowProblem` drops the "Add an image layer" case. Remove `NO_SLOT` and `NO_SLOT_TO_FILL`. Since renamed `inputLayerOf` (which throws for a pipeline with none) and `fillInputLayer`, with `slotId` renamed `inputLayerId` and the wording "input slot" gone from the app and the CLI.
 - [x] Rendering: an Input layer with an image draws as an image layer; with none it draws nothing, as an empty image layer does. Render keys include its image.
 - [x] `DocumentChange`: delete and switch-off of the Input layer are refused in the core (`applyChange` validation), so the website and the CLI share the rule. Tests for both front doors.
 - [x] `createWorkflow` starts with an empty Input layer instead of an image layer.

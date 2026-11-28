@@ -27,7 +27,7 @@ export const workflowLayerStepSchema = z.strictObject({
   id: z.uuid(),
   kind: z.literal(WORKFLOW_LAYER_KIND),
   workflowId: z.string().min(1),
-  /** The image for the workflow's input slot; with none the workflow draws without an input. */
+  /** The image for the workflow's input layer; with none the workflow draws without an input. */
   sourceId: z.string().min(1).optional(),
   enabled: stepEnabledSchema,
   name: stepNameSchema,

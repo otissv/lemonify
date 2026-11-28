@@ -69,8 +69,8 @@ function through(
 export function shownForWorkflowNode(
   filledPipeline: Pipeline,
   nodeId: string,
-  /** The input slot, from the workflow before an image is placed in it. */
-  slotId: string | undefined,
+  /** The id of the input layer, which keeps its id once an image is drawn in it. */
+  inputLayerId: string,
 ): WorkflowThumbShown | undefined {
   const { canvas } = filledPipeline
   if (nodeId === CANVAS_NODE_ID) return { canvas, steps: [] }
@@ -78,8 +78,7 @@ export function shownForWorkflowNode(
     return { canvas, steps: omitAiSteps(planSteps(filledPipeline)) }
   }
   if (nodeId === INPUTS_NODE_ID) {
-    if (slotId === undefined) return { canvas, steps: [] }
-    const shown = through(filledPipeline, slotId)
+    const shown = through(filledPipeline, inputLayerId)
     return shown === undefined ? undefined : { canvas, steps: shown }
   }
   const shown = through(filledPipeline, nodeId)

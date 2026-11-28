@@ -18,14 +18,14 @@ const NO_INPUT_LAYER = 'This pipeline has no input layer.'
 /**
  * Where an input image goes: the workflow's input layer, at any depth of
  * groups and embedded document layers. Every image layer is a fixed picture
- * that draws the same image in every item. Undefined for a pipeline with no
- * input layer, which only a document has.
+ * that draws the same image in every item. Throws for a pipeline with no
+ * input layer, which no workflow has (`WorkflowPipelineSchema`).
  */
-export function inputSlot(pipeline: Pipeline): InputLayerStep | undefined {
+export function inputLayerOf(pipeline: Pipeline): InputLayerStep {
   for (const step of leafSteps(pipeline)) {
     if (isInputLayer(step)) return step
   }
-  return undefined
+  throw new RangeError(NO_INPUT_LAYER)
 }
 
 /** The input layer as an image layer drawing `sourceId`, with its id, name and placement. */
@@ -36,15 +36,9 @@ function filledLayer(
   return { ...layer, kind: IMAGE_LAYER_KIND, sourceId }
 }
 
-/**
- * The pipeline with `sourceId` drawn in its input layer, which becomes an
- * image layer. Throws for a pipeline with no input layer, which no workflow
- * has (`WorkflowPipelineSchema`).
- */
-export function fillInputSlot(pipeline: Pipeline, sourceId: string): Pipeline {
-  const slot = inputSlot(pipeline)
-  if (slot === undefined) throw new RangeError(NO_INPUT_LAYER)
-  return replaceStep(pipeline, filledLayer(slot, sourceId))
+/** The pipeline with `sourceId` drawn in its input layer, which becomes an image layer. */
+export function fillInputLayer(pipeline: Pipeline, sourceId: string): Pipeline {
+  return replaceStep(pipeline, filledLayer(inputLayerOf(pipeline), sourceId))
 }
 
 /**
@@ -65,7 +59,7 @@ export function itemPipeline(
           background: pipeline.canvas.background,
         }
       : pipeline.canvas
-  return fillInputSlot({ ...pipeline, canvas }, image.id)
+  return fillInputLayer({ ...pipeline, canvas }, image.id)
 }
 
 /**

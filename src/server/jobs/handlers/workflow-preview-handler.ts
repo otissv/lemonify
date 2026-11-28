@@ -38,7 +38,7 @@ export class WorkflowPreviewHandler implements JobHandler {
         const shown = shownForWorkflowNode(
           filled.pipeline,
           payload.nodeId,
-          filled.slotId,
+          filled.inputLayerId,
         )
         const plan =
           shown === undefined

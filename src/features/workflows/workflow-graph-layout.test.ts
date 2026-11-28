@@ -38,14 +38,14 @@ function links(workflow: Workflow): string[][] {
 
 describe('workflowGraph', () => {
   it('draws the canvas, the input images, each step in order and the output in one row', () => {
-    const slot = createImageLayerStep()
+    const layer = createImageLayerStep()
     const blur = createSharpStep('blur')
-    const graph = workflowGraph(withSteps(slot, blur))
+    const graph = workflowGraph(withSteps(layer, blur))
 
     expect(graph.nodes.map(({ id }) => id)).toEqual([
       'canvas',
       'inputs',
-      slot.id,
+      layer.id,
       blur.id,
       'output',
     ])
@@ -56,10 +56,10 @@ describe('workflowGraph', () => {
       [COLUMN_WIDTH * 3, 0],
       [COLUMN_WIDTH * 4, 0],
     ])
-    expect(links(withSteps(slot, blur))).toEqual([
+    expect(links(withSteps(layer, blur))).toEqual([
       ['canvas', 'inputs'],
-      ['inputs', slot.id],
-      [slot.id, blur.id],
+      ['inputs', layer.id],
+      [layer.id, blur.id],
       [blur.id, 'output'],
     ])
   })

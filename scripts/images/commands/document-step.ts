@@ -148,7 +148,7 @@ colour-dodge, colour-burn, hard-light, soft-light, difference, exclusion), fit
 
 A document layer draws another of your documents, as it is now and at its own
 canvas size, and changes when that document does; a workflow layer draws one
-of your workflows on the --source in its input slot (none: without an input),
+of your workflows on the --source in its input layer (none: without an input),
 at the size its canvas gives. Both take the image layer settings. A layer
 cannot lead back to the document that holds it, and everything nested,
 counting the documents and workflows layers use, goes at most 8 deep. A
@@ -170,9 +170,9 @@ Options:
   --workflow-layer <id>
                        Add a layer that draws this workflow on --source
   --workflow <id>      Add a copy of this workflow as an embedded document layer
-                       named after it; --source fills its input slot (none: empty)
+                       named after it; --source fills its input layer (none: empty)
   --source <sourceId>  The source the new image layer shows (none: an empty layer),
-                       or the image in a workflow layer's input slot
+                       or the image in a workflow layer's input layer
   --settings <json>    The tool's settings, or the layer's (${JSON_VALUE})
   --index <n>          Where to put the step (default: the end)
   --into <stepId>      Put the step inside this group or embedded document layer
@@ -335,8 +335,9 @@ export const documentStepSetCommand = defineAppCommand({
     '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
-its default), or the image of an image layer or in a workflow layer's input
-slot (--source, or --clear-source to leave it empty); a document layer has no
+its default), or the image of an image layer or of a workflow layer, which
+goes in its workflow's input layer (--source, or --clear-source to leave it
+empty); a document layer has no
 image of its own. A blend of {} takes the blend away.
 
 A group takes --embedded-document on to become an embedded document layer: a
@@ -353,7 +354,7 @@ Options:
   --options <json>     New options for a Sharp step (${JSON_VALUE})
   --blend <json>       New blend, mode and opacity, for a filter or colour step (${JSON_VALUE})
   --settings <json>    New settings for an AI step or a layer (${JSON_VALUE})
-  --source <sourceId>  The source an image layer or a workflow layer's input slot shows
+  --source <sourceId>  The source an image layer or a workflow layer's input layer shows
   --clear-source       Take the image away and leave the layer empty
   --embedded-document <on|off>  Whether a group is an embedded document layer
 ${PREVIEW_HELP}`,

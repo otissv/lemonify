@@ -23,7 +23,7 @@ interface InsertWorkflowDialogProps {
   afterStepId?: string
 }
 
-/** Adds a copy of one of the person's workflows to the document as an embedded document layer, with an image in its input slot. */
+/** Adds a copy of one of the person's workflows to the document as an embedded document layer, with an image in its input layer. */
 export function InsertWorkflowDialog({
   documentId,
   afterStepId,
@@ -90,7 +90,7 @@ export function InsertWorkflowDialog({
         onChange={workflows.choose}
       />
       <ChoiceField
-        label="Image for its input slot"
+        label="Image for its input layer"
         value={sourceId}
         choices={images}
         disabled={sending}

@@ -7,7 +7,7 @@ import type { PipelinePlan } from './plan-pipeline.ts'
 import type { PlanLookups } from './plan-pipeline.ts'
 import type { Pipeline, PlanStep } from '@/features/pipeline/pipeline'
 import type { Canvas } from '@/features/pipeline/canvas'
-import { inputSlot, itemPipeline } from '@/features/workflows/segments'
+import { inputLayerOf, itemPipeline } from '@/features/workflows/segments'
 
 export type WorkflowPlanOptions = {
   steps: ReadonlyArray<PlanStep>
@@ -17,8 +17,8 @@ export type WorkflowPlanOptions = {
 /** A workflow's pipeline as its pictures show it: with its last input image drawn in, when it has one. */
 export type FilledWorkflow = {
   pipeline: Pipeline
-  /** The input slot, from the workflow before an image is placed in it. */
-  slotId: string | undefined
+  /** The id of the input layer, which keeps its id once an image is drawn in it. */
+  inputLayerId: string
 }
 
 export type WorkflowPlannerDependencies = OwnedItems
@@ -64,7 +64,6 @@ export class WorkflowPlanner {
     sourceId?: string,
   ): Promise<FilledWorkflow> {
     const { definition } = workflow
-    const slot = inputSlot(definition.pipeline)
     const shownSourceId = sourceId ?? definition.inputs.at(-1)
     const image =
       shownSourceId === undefined
@@ -75,7 +74,7 @@ export class WorkflowPlanner {
         shownSourceId === undefined || image === undefined
           ? definition.pipeline
           : itemPipeline(definition, { id: shownSourceId, ...image }),
-      slotId: slot?.id,
+      inputLayerId: inputLayerOf(definition.pipeline).id,
     }
   }
 

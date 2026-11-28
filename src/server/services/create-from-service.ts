@@ -75,7 +75,7 @@ export type WorkflowFromDocumentOptions = {
 
 export type InsertWorkflowOptions = {
   workflowId: string
-  /** The image for the workflow's input slot; the slot stays empty without one. */
+  /** The image for the workflow's input layer; the input layer stays empty without one. */
   sourceId?: string
   /** The step it goes after; at the end of the document when neither this nor `index` is given. */
   afterStepId?: string
@@ -87,7 +87,7 @@ export type InsertWorkflowOptions = {
 export type DocumentFromWorkflowOptions = {
   /** A group or embedded document layer to start from instead of the whole workflow, or a workflow layer, which starts from the workflow it uses with the layer's image. */
   stepId?: string
-  /** The image for the input slot (the actor's own), or null for none; the last input image added when left out. */
+  /** The image for the input layer (the actor's own), or null for none; the last input image added when left out. */
   inputImage?: string | null
   /** The canvas size, needed only when the workflow takes each input image's size and shows none. */
   size?: PictureSize
@@ -267,7 +267,7 @@ export class CreateFromService {
 
   /**
    * Adds a workflow to a document as an embedded document layer named after
-   * it: a copy with the chosen image in its input slot, as one undoable change.
+   * it: a copy with the chosen image in its input layer, as one undoable change.
    */
   async insertWorkflow(
     actor: Actor,
@@ -287,7 +287,7 @@ export class CreateFromService {
     })
   }
 
-  /** A workflow as the embedded document layer it becomes in a document: named after it, a copy, with `sourceId` (the actor's own) in its input slot. */
+  /** A workflow as the embedded document layer it becomes in a document: named after it, a copy, with `sourceId` (the actor's own) in its input layer. */
   async workflowAsEmbedded(
     actor: Actor,
     workflowId: string,
@@ -341,7 +341,7 @@ export class CreateFromService {
     )
   }
 
-  /** The size of the image the workflow shows in its input slot, which must be the actor's own. */
+  /** The size of the image the workflow shows in its input layer, which must be the actor's own. */
   async #shownSize(
     actor: Actor,
     workflow: WorkflowView,

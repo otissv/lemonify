@@ -131,7 +131,7 @@ describe('the workflow layer picker', () => {
     await screen.findByRole('dialog', { name: 'Add workflow layer' })
     await screen.findByRole('option', { name: 'Brand' })
     await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Image for its input slot' }),
+      screen.getByRole('combobox', { name: 'Image for its input layer' }),
       'src-logo',
     )
     await user.click(screen.getByRole('button', { name: 'Add' }))

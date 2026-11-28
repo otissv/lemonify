@@ -67,7 +67,7 @@ export function WorkflowLayerDialog({
         onChange={workflows.choose}
       />
       <ChoiceField
-        label="Image for its input slot"
+        label="Image for its input layer"
         value={sourceId}
         choices={images}
         disabled={false}

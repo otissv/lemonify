@@ -60,7 +60,7 @@ export type RunItemHandlerDependencies = {
 type Loaded = {
   job: JobRecord
   run: WorkflowRunRecord
-  /** The pipeline this input image runs through: the workflow's, with the image in its first slot. */
+  /** The pipeline this input image runs through: the workflow's, with the image in its input layer. */
   pipeline: Pipeline
   segments: RunSegment[]
   /** Which of the run's segments this Job runs. */

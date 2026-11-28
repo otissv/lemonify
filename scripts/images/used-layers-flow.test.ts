@@ -24,7 +24,7 @@ async function source(name: string): Promise<string> {
 }
 
 describe('layers that use other documents and workflows, on the command line', () => {
-  it('adds a document layer and a workflow layer with an image in its input slot', async () => {
+  it('adds a document layer and a workflow layer with an image in its input layer', async () => {
     const photo = await source('photo.png')
     const badge = await cli<Doc>('document', 'create', photo, '--name', 'Badge')
     const poster = await cli<Doc>(

@@ -13,7 +13,7 @@ import {
   createPipeline,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { fillInputSlot, inputSlot } from '@/features/workflows/segments'
+import { fillInputLayer, inputLayerOf } from '@/features/workflows/segments'
 import { createWorkflow } from '@/features/workflows/workflow'
 import {
   CANVAS_NODE_ID,
@@ -57,22 +57,27 @@ describe('omitAiSteps in embedded document layers', () => {
 })
 
 describe('shownForWorkflowNode with nesting', () => {
-  const slot = createInputLayerStep()
+  const inputLayer = createInputLayerStep()
   const blur = createSharpStep('blur')
   const flip = createSharpStep('flip')
   const group = createGroupStep([flip])
   const embedded = createEmbeddedDocumentStep([blur, group])
-  const pipeline = createPipeline(canvasOfSize(80, 60), [slot, embedded])
+  const pipeline = createPipeline(canvasOfSize(80, 60), [inputLayer, embedded])
 
   it('shows a step inside an embedded document layer on that layer’s own picture', () => {
-    const shown = shownForWorkflowNode(pipeline, flip.id, slot.id)
+    const shown = shownForWorkflowNode(pipeline, flip.id, inputLayer.id)
     expect(shown?.steps.map(({ id }) => id)).toEqual([blur.id, flip.id])
   })
 
   it('shows the picture an embedded document layer leaves, and none for a group', () => {
-    const shown = shownForWorkflowNode(pipeline, embedded.id, slot.id)
-    expect(shown?.steps.map(({ id }) => id)).toEqual([slot.id, embedded.id])
-    expect(shownForWorkflowNode(pipeline, group.id, slot.id)).toBeUndefined()
+    const shown = shownForWorkflowNode(pipeline, embedded.id, inputLayer.id)
+    expect(shown?.steps.map(({ id }) => id)).toEqual([
+      inputLayer.id,
+      embedded.id,
+    ])
+    expect(
+      shownForWorkflowNode(pipeline, group.id, inputLayer.id),
+    ).toBeUndefined()
   })
 })
 
@@ -87,27 +92,27 @@ describe('shownForWorkflowNode', () => {
     pipeline: createPipeline(canvasOfSize(80, 60), [layer, sharpen, ai, flop]),
     inputs: ['src-1'],
   }
-  const filled = fillInputSlot(workflow.pipeline, 'src-1')
-  const slot = inputSlot(workflow.pipeline)
+  const filled = fillInputLayer(workflow.pipeline, 'src-1')
+  const inputLayer = inputLayerOf(workflow.pipeline)
 
   it('shows only the canvas for the canvas node', () => {
     expect(
-      shownForWorkflowNode(filled, CANVAS_NODE_ID, slot?.id)?.steps,
+      shownForWorkflowNode(filled, CANVAS_NODE_ID, inputLayer.id)?.steps,
     ).toEqual([])
   })
 
   it('shows through the input layer on the inputs node', () => {
-    const shown = shownForWorkflowNode(filled, INPUTS_NODE_ID, slot?.id)
+    const shown = shownForWorkflowNode(filled, INPUTS_NODE_ID, inputLayer.id)
     expect(shown?.steps.map(({ id }) => id)).toEqual([layer.id])
   })
 
   it('skips AI on the upscale node and keeps the picture before it', () => {
-    const shown = shownForWorkflowNode(filled, ai.id, slot?.id)
+    const shown = shownForWorkflowNode(filled, ai.id, inputLayer.id)
     expect(shown?.steps.map(({ id }) => id)).toEqual([layer.id, sharpen.id])
   })
 
   it('still skips AI on a Sharp step after it', () => {
-    const shown = shownForWorkflowNode(filled, flop.id, slot?.id)
+    const shown = shownForWorkflowNode(filled, flop.id, inputLayer.id)
     expect(shown?.steps.map(({ id }) => id)).toEqual([
       layer.id,
       sharpen.id,
@@ -116,7 +121,7 @@ describe('shownForWorkflowNode', () => {
   })
 
   it('includes every non-AI step on the output node', () => {
-    const shown = shownForWorkflowNode(filled, OUTPUT_NODE_ID, slot?.id)
+    const shown = shownForWorkflowNode(filled, OUTPUT_NODE_ID, inputLayer.id)
     expect(shown?.steps.map(({ id }) => id)).toEqual([
       layer.id,
       sharpen.id,

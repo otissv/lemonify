@@ -118,7 +118,7 @@ describe('the options of a workflow layer', () => {
       screen.getByRole('heading', { name: 'Workflow layer' }),
     ).toBeVisible()
     expect(screen.getByText('Brand')).toBeVisible()
-    expect(screen.getByText(/no image in its input slot/)).toBeVisible()
+    expect(screen.getByText(/no image for its input layer/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Open Brand' }))
 
     expect(navigate).toHaveBeenCalledWith({
@@ -127,7 +127,7 @@ describe('the options of a workflow layer', () => {
     })
   })
 
-  it('take the image out of the input slot', async () => {
+  it('take the image out of the input layer', async () => {
     const user = userEvent.setup()
     const step = createWorkflowLayerStep('w1', documentView().source.id)
     showOptionsOf(step)

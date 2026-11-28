@@ -12,7 +12,7 @@ export type CreateFromRequest =
       kind: 'document-from-workflow'
       workflowId: string
       stepId?: string
-      /** The image for the input slot, or null for none, as a workflow layer gives; the workflow's own input image when left out. */
+      /** The image for the input layer, or null for none, as a workflow layer gives; the workflow's own input image when left out. */
       inputImage?: string | null
     }
   /** A workflow being added to the document as an embedded document layer, after the selected step. */

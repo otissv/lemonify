@@ -188,7 +188,7 @@ describe('a new document from a workflow', () => {
     })
   }
 
-  it('puts the last input image in the slot, on the workflow’s set canvas', async () => {
+  it('puts the last input image in the input layer, on the workflow’s set canvas', async () => {
     const first = await t.uploadImage(t.ann, '#ff0000')
     const last = await t.uploadImage(t.ann, '#0000ff')
     const workflow = await workflowWith(CanvasSize.Fixed, [first.id, last.id])
@@ -289,7 +289,7 @@ describe('a workflow added to a document', () => {
     expect(undone.pipeline.steps).toHaveLength(document.pipeline.steps.length)
   })
 
-  it('goes after the step given, and leaves the slot empty with no image', async () => {
+  it('goes after the step given, and leaves the image layer the input layer became empty with no image', async () => {
     const { document } = await documentWithImages()
     const workflow = await workflowNamed('Brand')
     const first = document.pipeline.steps[0]?.id
@@ -305,11 +305,11 @@ describe('a workflow added to a document', () => {
       kind: 'embedded-document',
     })
     const embedded = changed.pipeline.steps[1]
-    const slot =
+    const inputLayer =
       embedded !== undefined && 'steps' in embedded
         ? embedded.steps[0]
         : undefined
-    expect(slot).not.toHaveProperty('sourceId')
+    expect(inputLayer).not.toHaveProperty('sourceId')
   })
 
   it('refuses another User’s workflow and image', async () => {
@@ -332,7 +332,7 @@ describe('a workflow added to a document', () => {
 })
 
 describe('a workflow as the embedded document layer it becomes', () => {
-  it('is named after the workflow with the image in its slot, and refuses another User’s image', async () => {
+  it('is named after the workflow with the image in the layer its input layer became, and refuses another User’s image', async () => {
     const { pipeline, output } = createWorkflow('x', CANVAS)
     const workflow = await t.app.workflows.create(t.ann, 'Brand', {
       pipeline,

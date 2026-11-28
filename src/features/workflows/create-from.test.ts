@@ -276,10 +276,12 @@ describe('a document from a workflow', () => {
   })
 
   it('makes the input layer an image layer holding the shown image, and copies every other step as it is', () => {
-    const slot = createInputLayerStep()
+    const inputLayer = createInputLayerStep()
     const logo = createImageLayerStep('src-logo')
     const blur = createSharpStep('blur', { sigma: 4 })
-    const definition = workflowWith([slot, blur, logo], { inputs: ['src-a'] })
+    const definition = workflowWith([inputLayer, blur, logo], {
+      inputs: ['src-a'],
+    })
 
     const pipeline = documentFromWorkflow(definition, { canvas: CANVAS })
 
@@ -301,8 +303,11 @@ describe('a document from a workflow', () => {
   })
 
   it('takes a container’s steps as the top level, with the input layer inside it filled', () => {
-    const slot = createInputLayerStep()
-    const badge = createEmbeddedDocumentStep([slot, createSharpStep('flip')])
+    const inputLayer = createInputLayerStep()
+    const badge = createEmbeddedDocumentStep([
+      inputLayer,
+      createSharpStep('flip'),
+    ])
     const definition = workflowWith([badge], { inputs: ['src-a'] })
 
     const pipeline = documentFromWorkflow(definition, {
@@ -380,10 +385,12 @@ describe('the canvas of a document from a workflow', () => {
 
 describe('a workflow added to a document', () => {
   it('is an embedded document layer named after the workflow, a copy with its input layer as an image layer drawing the image chosen', () => {
-    const slot = createInputLayerStep()
+    const inputLayer = createInputLayerStep()
     const logo = createImageLayerStep('src-logo')
     const blur = createSharpStep('blur')
-    const definition = workflowWith([slot, blur, logo], { inputs: ['src-a'] })
+    const definition = workflowWith([inputLayer, blur, logo], {
+      inputs: ['src-a'],
+    })
 
     const embedded = embeddedFromWorkflow(definition, 'Brand', 'src-chosen')
 

@@ -14,8 +14,8 @@ export const documentStepConvertCommand = defineAppCommand({
   synopsis: '<documentId> <stepId> --to embedded-document [--preview <path>]',
   help: `Puts an embedded document layer in the place of a document layer or a
 workflow layer: it holds a copy of the steps of the document or workflow the
-layer uses, as they are now (a workflow layer's image goes in the copy's input
-slot), so this one place can change on its own. The layer's name, whether it
+layer uses, as they are now (a workflow layer's image is drawn in the image
+layer the workflow's input layer becomes), so this one place can change on its own. The layer's name, whether it
 is on and where it is placed are kept. An embedded document layer draws on a
 blank canvas the size of the one it is placed on, where a document layer drew
 at its document's own size. It is one change, which 'document undo' takes back.

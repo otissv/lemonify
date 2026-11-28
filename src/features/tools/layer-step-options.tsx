@@ -185,8 +185,8 @@ function WorkflowLayerOptions({
         }
       >
         <p className="text-caption text-muted-foreground">
-          Draws the workflow on the image in its input slot, at the size its
-          canvas gives. It changes when the workflow does.
+          Draws the workflow with the layer's image in its input layer, at the
+          size its canvas gives. It changes when the workflow does.
         </p>
       </UsedItemSummary>
       <ConvertToEmbedded itemId={documentId} stepId={step.id} />
@@ -195,7 +195,7 @@ function WorkflowLayerOptions({
         stepId={step.id}
         sourceId={step.sourceId}
         sources={sources}
-        empty="This layer has no image in its input slot yet, so the workflow draws without one."
+        empty="This layer has no image for its input layer yet, so the workflow draws without one."
       />
     </div>
   )

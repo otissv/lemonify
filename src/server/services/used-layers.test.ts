@@ -207,7 +207,7 @@ describe('converting a layer to an embedded document layer', () => {
     expect(undone.pipeline.steps[0]).toEqual(layer)
   })
 
-  it('copies a used workflow with the layer’s image in its input slot, in a workflow too', async () => {
+  it('copies a used workflow with the layer’s image in its input layer, in a workflow too', async () => {
     const flow = await workflow('Brand', [createSharpStep('flip')])
     const source = await t.uploadImage(t.ann)
     const layer = createWorkflowLayerStep(flow.id, source.id)
