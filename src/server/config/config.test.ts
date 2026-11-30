@@ -38,12 +38,12 @@ describe('loadConfig', () => {
       maxResultBytesPerUser: 20 * 1024 * 1024 * 1024,
       renderCacheBytes: 2 * 1024 * 1024 * 1024,
       rateLimitMultiplier: 1,
-      baseUrl: 'http://localhost:5173',
-      trustedOrigins: ['http://localhost:5173'],
+      baseUrl: 'http://localhost:4000',
+      trustedOrigins: ['http://localhost:4000'],
       realtime: {
         host: '127.0.0.1',
-        port: 5174,
-        url: 'ws://localhost:5174/realtime',
+        port: 4001,
+        url: 'ws://localhost:4001/realtime',
       },
     })
     expect(config.authSecret).toBeUndefined()
@@ -51,12 +51,12 @@ describe('loadConfig', () => {
 
   describe("the website's port", () => {
     it('is the port the site and its live-updates server are put on, when none of the addresses are set', () => {
-      const config = loadConfig({ ...POSTGRES, PORT: '4000' }, 8, '/work')
-      expect(config.baseUrl).toBe('http://localhost:4000')
-      expect(config.trustedOrigins).toEqual(['http://localhost:4000'])
+      const config = loadConfig({ ...POSTGRES, PORT: '6000' }, 8, '/work')
+      expect(config.baseUrl).toBe('http://localhost:6000')
+      expect(config.trustedOrigins).toEqual(['http://localhost:6000'])
       expect(config.realtime).toMatchObject({
-        port: 4001,
-        url: 'ws://localhost:4001/realtime',
+        port: 6001,
+        url: 'ws://localhost:6001/realtime',
       })
     })
 
@@ -64,7 +64,7 @@ describe('loadConfig', () => {
       const config = loadConfig(
         {
           ...POSTGRES,
-          PORT: '4000',
+          PORT: '6000',
           LEMONIFY_BASE_URL: 'https://lemon.example.com',
           LEMONIFY_REALTIME_PORT: '9000',
           LEMONIFY_REALTIME_URL: 'wss://lemon.example.com/realtime',
@@ -79,12 +79,12 @@ describe('loadConfig', () => {
       })
     })
 
-    it('is 5173 when it is not set, and treats a blank value as not set', () => {
+    it('is 4000 when it is not set, and treats a blank value as not set', () => {
       expect(loadConfig({ ...POSTGRES }, 8, '/work').baseUrl).toBe(
-        'http://localhost:5173',
+        'http://localhost:4000',
       )
       expect(loadConfig({ ...POSTGRES, PORT: '' }, 8, '/work').baseUrl).toBe(
-        'http://localhost:5173',
+        'http://localhost:4000',
       )
     })
 
@@ -97,7 +97,7 @@ describe('loadConfig', () => {
     })
 
     it('is the same port the dev server listens on', () => {
-      expect(sitePort({ PORT: '4000' })).toBe(4000)
+      expect(sitePort({ PORT: '6000' })).toBe(6000)
       expect(sitePort({})).toBe(DEFAULT_SITE_PORT)
     })
   })
@@ -193,7 +193,7 @@ describe('loadConfig', () => {
           8,
           '/work',
         ).realtime.url,
-      ).toBe('wss://lemon.example.com:5174/realtime')
+      ).toBe('wss://lemon.example.com:4001/realtime')
     })
 
     it('takes the address tabs reach it at, as when a proxy serves it on the site’s own port', () => {
@@ -210,7 +210,7 @@ describe('loadConfig', () => {
         ).realtime,
       ).toEqual({
         host: '0.0.0.0',
-        port: 5174,
+        port: 4001,
         url: 'wss://lemon.example.com/realtime',
       })
     })
@@ -244,11 +244,11 @@ describe('loadConfig', () => {
 
     it('refuses the site’s own port, which the website already listens on', () => {
       expect(() =>
-        loadConfig({ ...POSTGRES, LEMONIFY_REALTIME_PORT: '5173' }, 8, '/work'),
+        loadConfig({ ...POSTGRES, LEMONIFY_REALTIME_PORT: '4000' }, 8, '/work'),
       ).toThrow(/LEMONIFY_REALTIME_PORT/)
       expect(() =>
         loadConfig(
-          { ...POSTGRES, PORT: '4000', LEMONIFY_REALTIME_PORT: '4000' },
+          { ...POSTGRES, PORT: '6000', LEMONIFY_REALTIME_PORT: '6000' },
           8,
           '/work',
         ),
@@ -257,8 +257,8 @@ describe('loadConfig', () => {
         loadConfig(
           {
             ...POSTGRES,
-            LEMONIFY_BASE_URL: 'http://localhost:4000',
-            LEMONIFY_REALTIME_PORT: '4000',
+            LEMONIFY_BASE_URL: 'http://localhost:6000',
+            LEMONIFY_REALTIME_PORT: '6000',
           },
           8,
           '/work',

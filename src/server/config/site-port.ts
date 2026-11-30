@@ -1,5 +1,5 @@
 /** The port the website listens on when `PORT` is not set. */
-export const DEFAULT_SITE_PORT = 5173
+export const DEFAULT_SITE_PORT = 4000
 
 /** The address the site has on this machine when no port is set; what tests use for an origin. */
 export const DEFAULT_SITE_ORIGIN = `http://localhost:${DEFAULT_SITE_PORT}`

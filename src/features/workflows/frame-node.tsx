@@ -53,7 +53,9 @@ export function FrameNode({
         </Button>
       )}
       <div className="flex flex-col gap-0.5 pr-7">
-        <span className="truncate text-label-md">{data.label}</span>
+        <span className="truncate text-label-md" title={data.label}>
+          {data.label}
+        </span>
         <span className="truncate text-caption text-muted-foreground">
           {data.summary}
         </span>

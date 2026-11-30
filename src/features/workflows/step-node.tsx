@@ -56,7 +56,10 @@ export function StepNode({
           <RiDeleteBinLine aria-hidden="true" className="size-4" />
         </Button>
       )}
-      <span className={cn('text-label-md', data.deletable && 'pr-7')}>
+      <span
+        title={data.label}
+        className={cn('truncate text-label-md', data.deletable && 'pr-7')}
+      >
         {data.label}
       </span>
       <span className="truncate text-caption text-muted-foreground">

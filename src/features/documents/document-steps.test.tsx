@@ -742,6 +742,18 @@ describe('DocumentSteps', () => {
     })
   })
 
+  it('cuts a long step name short on its row, with the whole name on hover', async () => {
+    const user = userEvent.setup()
+    const name = 'Brand watermark, bottom right, forty percent opacity, final'
+    await showSteps([{ ...BLUR, name }], user)
+
+    const label = screen
+      .getAllByText(name)
+      .find((element) => element.getAttribute('data-slot') === 'step-name')
+    expect(label).toHaveClass('truncate')
+    expect(label).toHaveAttribute('title', name)
+  })
+
   describe('Move to…', () => {
     it('moves a step into a group from its ⋯ menu, as one change', async () => {
       const user = userEvent.setup()

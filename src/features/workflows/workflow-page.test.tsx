@@ -48,6 +48,7 @@ import {
   GROUP_HOLDS_NO_EMBEDDED,
   createEmbeddedDocumentStep,
   createGroupStep,
+  MAX_STEP_NAME_LENGTH,
   createSharpStep,
   findStep,
 } from '@/features/pipeline/pipeline'
@@ -1368,6 +1369,63 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(stepKinds()).toEqual([INPUT_LAYER_KIND, 'blur'])
       })
+    })
+
+    it('cuts a long step name short in the options header, with the whole name on hover', async () => {
+      const name = 'Brand watermark, bottom right, forty percent opacity, final'
+      const blank = createWorkflow('Test')
+      const blur = { ...createSharpStep('blur'), name }
+      await renderPage({
+        ...blank,
+        pipeline: { ...blank.pipeline, steps: [...blank.pipeline.steps, blur] },
+      })
+      await clickStep(name)
+
+      const heading = within(inspector()).getByRole('heading', {
+        level: 2,
+        name,
+      })
+      expect(heading).toHaveClass('truncate')
+      expect(heading).toHaveAttribute('title', name)
+    })
+
+    it('renames a step with the Name field, as one change undo puts back', async () => {
+      const user = userEvent.setup()
+      const blank = createWorkflow('Test')
+      const blur = createSharpStep('blur')
+      const workflow = await renderPage({
+        ...blank,
+        pipeline: { ...blank.pipeline, steps: [...blank.pipeline.steps, blur] },
+      })
+      await clickStep('Blur')
+
+      const field = within(inspector()).getByRole('textbox', { name: 'Name' })
+      expect(field).toHaveAttribute('maxlength', String(MAX_STEP_NAME_LENGTH))
+      expect(field).toHaveAttribute('placeholder', 'Blur')
+      await user.type(field, 'Soft edges{Enter}')
+
+      await waitFor(() => {
+        expect(findStep(savedWorkflow().pipeline, blur.id)?.step.name).toBe(
+          'Soft edges',
+        )
+      })
+      expect(server.entries).toHaveLength(1)
+      expect(
+        within(inspector()).getByRole('heading', {
+          level: 2,
+          name: 'Soft edges',
+        }),
+      ).toBeInTheDocument()
+
+      await act(() => undoEdit(workflow.id))
+      await waitFor(() => {
+        expect(
+          findStep(savedWorkflow().pipeline, blur.id)?.step.name,
+        ).toBeUndefined()
+      })
+      expect(
+        within(inspector()).getByRole('textbox', { name: 'Name' }),
+      ).toHaveValue('')
     })
 
     it('leaves the arrow keys to the page on a selected node, which they never move', async () => {

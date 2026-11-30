@@ -37,8 +37,10 @@ function MoveToItem<T extends MoveChoice>({
       disabled={place.problem !== undefined}
       onSelect={handleSelect}
     >
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate">{place.label}</span>
+      <span className="flex min-w-0 max-w-64 flex-col">
+        <span className="truncate" title={place.label}>
+          {place.label}
+        </span>
         {place.problem !== undefined && (
           <span className="text-caption text-muted-foreground">
             {place.problem}

@@ -58,6 +58,23 @@ describe('StepNode', () => {
     ).toHaveClass('border-ring')
   })
 
+  it('cuts a long name short on one line, with the whole name on hover', () => {
+    const name = 'Brand watermark, bottom right, forty percent opacity, final'
+    showNode({
+      label: name,
+      summary: '1 option set',
+      thumbnail: undefined,
+      enabled: true,
+      chosen: false,
+      position: 'middle',
+      deletable: true,
+    })
+
+    const label = screen.getByText(name)
+    expect(label).toHaveClass('truncate')
+    expect(label).toHaveAttribute('title', name)
+  })
+
   it('hides the bin on fixed nodes', () => {
     showNode({
       label: 'Canvas',

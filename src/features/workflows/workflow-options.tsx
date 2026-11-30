@@ -39,7 +39,9 @@ import { InputSourcesPanel } from '@/features/workflows/input-sources-panel'
 import { OutputPanel } from '@/features/workflows/output-panel'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
+import { pipelineStepLabel } from '@/features/pipeline/step-problems'
 import { MoveToMenu } from '@/features/tools/move-to'
+import { StepNameField } from '@/features/tools/step-name-field'
 import { StepResetButton } from '@/features/tools/step-reset-button'
 import { CanvasSizeSelect } from '@/features/workflows/canvas-size-select'
 import { CanvasSize } from '@/features/workflows/workflow'
@@ -171,8 +173,10 @@ interface PanelProps {
 function Panel({ title, children, action }: PanelProps): React.JSX.Element {
   return (
     <>
-      <div className="flex items-center justify-between gap-2 px-4 pt-4">
-        <h2 className="text-title-sm">{title}</h2>
+      <div className="flex flex-col gap-1 px-4 pt-4">
+        <h2 className="truncate text-title-sm" title={title}>
+          {title}
+        </h2>
         {action}
       </div>
       {children}
@@ -276,6 +280,7 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
             />
           }
         >
+          <StepName step={step} onChange={onChange} />
           <StepOptions
             key={step.id}
             workflowId={workflow.id}
@@ -294,6 +299,29 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
       )
     }
   }
+}
+
+interface StepNameProps {
+  step: PipelineStep
+  onChange: ChangeHandler
+}
+
+/** The step's own name, sent as the same change a document's step is renamed by. */
+function StepName({ step, onChange }: StepNameProps): React.JSX.Element {
+  function handleRename(name: string): void {
+    onChange({ type: 'rename-step', stepId: step.id, name })
+  }
+
+  return (
+    <div className="px-4 pt-3">
+      <StepNameField
+        key={step.id}
+        name={step.name}
+        fallback={pipelineStepLabel(step)}
+        onRename={handleRename}
+      />
+    </div>
+  )
 }
 
 interface StepActionsProps {
@@ -335,7 +363,7 @@ function StepActions({
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="-ml-2 flex items-center gap-1">
       {(canSwitchOff(step) || !step.enabled) && (
         <Button
           variant="ghost"

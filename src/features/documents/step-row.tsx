@@ -239,7 +239,11 @@ export function StepRow({
         >
           {pictures === undefined && <StepThumbnail url={thumbnail} />}
           <span className="flex min-w-0 flex-col">
-            <span data-slot="step-name" className="truncate text-body-md">
+            <span
+              data-slot="step-name"
+              title={label}
+              className="truncate text-body-md"
+            >
               {label}
             </span>
             <span

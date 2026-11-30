@@ -60,6 +60,24 @@ describe('MoveToMenu', () => {
 })
 
 describe('MoveToItems', () => {
+  it('cuts a long place name short, with the whole name on hover', async () => {
+    const user = userEvent.setup()
+    const label =
+      'Look › Brand watermark, bottom right, forty percent opacity, final'
+    render(
+      <MoveToMenu
+        label="Blur"
+        places={[{ key: 'g', label }]}
+        onChoose={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Move Blur to…' }))
+    const name = screen.getByText(label)
+    expect(name).toHaveClass('truncate')
+    expect(name).toHaveAttribute('title', label)
+  })
+
   it('fits in another menu beside its other items', async () => {
     const user = userEvent.setup()
     const onChoose = vi.fn()
