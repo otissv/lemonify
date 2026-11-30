@@ -1,6 +1,6 @@
 # Editor pipeline plan
 
-Status: everything in this plan is built: the editor's five steps, the Documents rewrite and the server architecture (all five slices of "Build order for the rewrite"). "Built" says where each piece lives; the sections after it are the specification it follows, with the settled deviations recorded under "Build decisions". Terms are defined in `docs/glossary.md` and used throughout. What no test checks is listed under "Not checked by the tests". Written so a new session can pick it up without the conversation that produced it.
+Status: everything in this plan is built: the editor's five steps, the Documents rewrite and the server architecture (all five slices of "Build order for the rewrite"). The last phase, launch readiness, is in its own [to-do](launch-readiness-todo.md). "Built" says where each piece lives; the sections after it are the specification it follows, with the settled deviations recorded under "Build decisions". Terms are defined in `docs/glossary.md` and used throughout. What no test checks is listed under "Not checked by the tests". Written so a new session can pick it up without the conversation that produced it.
 
 ## Built
 
@@ -413,17 +413,14 @@ Facts checked before building, and decisions that close the questions they raise
 - **CSRF**
   - Decision: Better Auth checks the origin only on requests that reach `auth.handler`; direct `auth.api` calls skip it. Our CSRF middleware therefore covers every route of ours that changes data, using the same `trustedOrigins`.
   - Checked: Better Auth security documentation.
-- **Email**
-  - Decision: No verification email and no reset email; Better Auth makes both opt-in. Email reset is later work.
-  - Checked: Documentation; user decision on recovery.
-- **Password recovery**
-  - Decision: None for now. A forgotten password means a new account, and the old Documents cannot be recovered.
+- **Email and password recovery**
+  - Decision: Built since: with Resend configured, a new account confirms its address and a forgotten password is reset by email; without it, neither is offered ([authentication](authentication.md)). The rest of authentication is in the [launch readiness to-do](launch-readiness-todo.md).
   - Checked: User decision.
 - **Local CLI User**
   - Decision: `ensureLocalUser` signs up through `auth.api.signUpEmail` with a reserved address (`local@lemonify.invalid`) and a random password that is discarded.
   - Checked: Uses only the documented sign-up call.
 - **Rate limiting**
-  - Decision: Better Auth's own limiter covers `/api/auth`. Ours is in-memory fixed windows in the web server process. The per-User waiting-Jobs cap in the database is the limit that holds across processes. The CLI is not rate-limited, because shell access is already trust.
+  - Decision: Our limits cover `/api/auth` too, in its route handler, since Better Auth's own limiter is off outside production and cannot see the client address behind a proxy ([authentication](authentication.md)). Ours is in-memory fixed windows in the web server process. The per-User waiting-Jobs cap in the database is the limit that holds across processes. The CLI is not rate-limited, because shell access is already trust.
   - Checked: Decided.
 - **One web server process**
   - Decision: One web server process per data folder (its socket refuses a second); scaling out is not planned. This is what makes in-memory rate limits correct. Jobs run in its worker processes, not in it.
@@ -467,7 +464,7 @@ Each layer is tested at its own level, and a slice is not done without its tests
 
 ## Build order for the rewrite
 
-All five slices are built. Each slice shipped complete: when it replaces something, the old code, tests, stored-data handling and documentation go in the same change (production bar), and the "Built" section, README and glossary are updated in that change. A slice that only adds a layer (1, 2, 5) leaves nothing legacy behind. The order puts the layers a later slice stands on first, and the replacement of the editor's storage in a single slice (3) rather than half-migrating it.
+All five slices are built. The phase after them, launch readiness, is listed in the [launch readiness to-do](launch-readiness-todo.md). Each slice shipped complete: when it replaces something, the old code, tests, stored-data handling and documentation go in the same change (production bar), and the "Built" section, README and glossary are updated in that change. A slice that only adds a layer (1, 2, 5) leaves nothing legacy behind. The order puts the layers a later slice stands on first, and the replacement of the editor's storage in a single slice (3) rather than half-migrating it.
 
 - **1. Foundation**
   - Adds: `knex` and `better-sqlite3` (the user runs `pnpm add`), `src/config`, the database setup (WAL), the migration runner and migrations for every table in "Data model", the composition file, the error classes, the shared DAO contract test harness, the CLI loader (`scripts/images/register-alias.ts` and the `--experimental-transform-types` flag in `pnpm images` and the `lemonify` launcher), and a smoke test that the composition file loads under plain Node. (SQLite has since been replaced by Postgres; see [architecture](architecture.md).)
@@ -548,6 +545,8 @@ This replaced the "version per Apply" model, which has been removed. An AI Step'
 Follow the production bar above. Write tests first. Check `vitest run` exit code, not just the pass count (unhandled errors fail the run). Do not commit without being asked.
 
 ## Not checked by the tests
+
+Both are to be closed in the [launch readiness to-do](launch-readiness-todo.md).
 
 - **A real upscale without a GPU.** `src/lib/images/upscale-gpu.process.test.ts` runs one real upscale (a 16×16 image, 2×, with `4xLSDIRCompactC3`, the lightest upscale model) only where `vulkaninfo` reports a GPU, and is skipped elsewhere, such as in Claude's sandbox. Everywhere else the Upscayl adapter is tested against a fake CLI and a fake engine, and no end-to-end spec runs an AI step.
 - **The rate limits over HTTP.** The limiter and the guards are tested on their own (`rate-limiter.test.ts`, `guard.test.ts`); no end-to-end spec sends a route past its limit.
