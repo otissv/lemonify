@@ -10,6 +10,7 @@ import { Tool } from '@/store/ui-store'
 describe('the tabs of each panel', () => {
   it('give a workflow nothing that is only about a document', () => {
     for (const tool of [
+      Tool.ToolOptions,
       Tool.Export,
       Tool.Results,
       Tool.Document,
@@ -27,16 +28,23 @@ describe('the tabs of each panel', () => {
 
 describe('shownTool', () => {
   it('is the active tool when the panel has it', () => {
-    expect(shownTool(DOCUMENT_TOOLS, Tool.Export, false)).toBe(Tool.Export)
+    expect(shownTool(DOCUMENT_TOOLS, Tool.Export, [Tool.Options])).toBe(
+      Tool.Export,
+    )
   })
 
   it('falls back to Tools for a tab the panel does not have, such as one left over from the other page', () => {
-    expect(shownTool(WORKFLOW_TOOLS, Tool.Navigator, true)).toBe(Tool.Tools)
-    expect(shownTool(WORKFLOW_TOOLS, Tool.Export, true)).toBe(Tool.Tools)
+    expect(shownTool(WORKFLOW_TOOLS, Tool.Navigator, [])).toBe(Tool.Tools)
+    expect(shownTool(WORKFLOW_TOOLS, Tool.Export, [])).toBe(Tool.Tools)
   })
 
-  it('falls back to Tools for Options when nothing is selected', () => {
-    expect(shownTool(WORKFLOW_TOOLS, Tool.Options, false)).toBe(Tool.Tools)
-    expect(shownTool(WORKFLOW_TOOLS, Tool.Options, true)).toBe(Tool.Options)
+  it('falls back to Tools for a disabled tab, such as Options when nothing is selected', () => {
+    expect(shownTool(WORKFLOW_TOOLS, Tool.Options, [Tool.Options])).toBe(
+      Tool.Tools,
+    )
+    expect(shownTool(WORKFLOW_TOOLS, Tool.Options, [])).toBe(Tool.Options)
+    expect(
+      shownTool(DOCUMENT_TOOLS, Tool.ToolOptions, [Tool.ToolOptions]),
+    ).toBe(Tool.Tools)
   })
 })

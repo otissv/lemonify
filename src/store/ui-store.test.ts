@@ -1,3 +1,7 @@
+import {
+  MAX_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+} from '@/features/app/sidebar-width'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
@@ -122,7 +126,7 @@ describe('useUiStore', () => {
       expect(recent.at(0)).toBe(`model-${MAX_RECENT_UPSCALE_MODELS + 1}`)
     })
 
-    it('are kept in this browser, and nothing else is', async () => {
+    it('are kept in this browser with the guide and the sidebar width, and nothing else is', async () => {
       await useUiStore.persist.rehydrate()
       useUiStore.getState().rememberUpscaleModel('waifu')
 
@@ -132,7 +136,23 @@ describe('useUiStore', () => {
       expect(stored.state).toEqual({
         recentUpscaleModels: ['waifu'],
         overlayGuide: 'none',
+        sidebarWidth: 256,
       })
+    })
+  })
+
+  describe("the sidebar's width", () => {
+    it('is kept in range, also when read back from this browser', async () => {
+      useUiStore.getState().setSidebarWidth(9000)
+      expect(useUiStore.getState().sidebarWidth).toBe(MAX_SIDEBAR_WIDTH)
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({ state: { sidebarWidth: 3 }, version: 0 }),
+      )
+      await useUiStore.persist.rehydrate()
+
+      expect(useUiStore.getState().sidebarWidth).toBe(MIN_SIDEBAR_WIDTH)
     })
   })
 

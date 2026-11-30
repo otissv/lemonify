@@ -15,6 +15,12 @@ import { useRealtime } from '@/features/realtime/use-realtime'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 
+/** The sidebar's width for the CSS of the shadcn sidebar. */
+function sidebarWidthStyle(width: number): React.CSSProperties {
+  const style: Record<string, string> = { '--sidebar-width': `${width}px` }
+  return style
+}
+
 /** Pages that bring their own floating panel. */
 const PANEL_PATHS = ['/documents/', '/workflows/', '/library']
 
@@ -26,6 +32,8 @@ const PANEL_PATHS = ['/documents/', '/workflows/', '/library']
 export function AppLayout(): React.JSX.Element {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const setSidebarOpen = useUiStore((state) => state.setSidebarOpen)
+  const sidebarWidth = useUiStore((state) => state.sidebarWidth)
+  const sidebarResizing = useUiStore((state) => state.sidebarResizing)
   const ownsPanel = useRouterState({
     select: (state) =>
       PANEL_PATHS.some((path) => state.location.pathname.startsWith(path)),
@@ -49,7 +57,13 @@ export function AppLayout(): React.JSX.Element {
   return (
     <KeybindingsProvider>
       <ImageOpenerProvider>
-        <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
+        <SidebarProvider
+          open={sidebarOpen}
+          onOpenChange={setSidebarOpen}
+          style={sidebarWidthStyle(sidebarWidth)}
+          data-resizing={sidebarResizing ? true : undefined}
+          className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none"
+        >
           <SidebarInset className="h-svh">
             <main className="relative min-h-0 flex-1 overflow-hidden">
               <Outlet />

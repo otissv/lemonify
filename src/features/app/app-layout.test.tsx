@@ -189,6 +189,108 @@ describe('AppLayout', () => {
     rehydrate.mockRestore()
   })
 
+  describe('sidebar button in the layer toolbar', () => {
+    it('is the first button of the layer toolbar on a document page, and the sidebar has no tab on its edge there', async () => {
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+      const toolbar = await screen.findByRole('toolbar', {
+        name: 'Layer tools',
+      })
+
+      const hide = within(toolbar).getAllByRole('button').at(0)
+      expect(hide).toHaveAccessibleName('Hide sidebar')
+      expect(
+        screen.getAllByRole('button', { name: 'Hide sidebar' }),
+      ).toHaveLength(1)
+      if (hide === undefined) throw new Error('No button.')
+      await user.click(hide)
+
+      expect(useUiStore.getState().sidebarOpen).toBe(false)
+      const show = within(toolbar).getByRole('button', { name: 'Show sidebar' })
+      expect(show).toHaveAttribute('aria-expanded', 'false')
+      await user.click(show)
+
+      expect(useUiStore.getState().sidebarOpen).toBe(true)
+    })
+  })
+
+  describe('resizing the sidebar', () => {
+    function handle(): HTMLElement {
+      return screen.getByRole('separator', { name: 'Resize sidebar' })
+    }
+
+    function wrapperWidth(): string | undefined {
+      return document
+        .querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')
+        ?.style.getPropertyValue('--sidebar-width')
+    }
+
+    it('drags the edge to a new width, which this browser remembers', async () => {
+      await renderApp()
+      expect(handle()).toHaveAttribute('aria-orientation', 'vertical')
+      expect(handle()).toHaveAttribute('aria-valuenow', '256')
+      expect(wrapperWidth()).toBe('256px')
+
+      fireEvent.pointerDown(handle(), {
+        clientX: 1000,
+        pointerId: 1,
+        button: 0,
+      })
+      fireEvent.pointerMove(handle(), { clientX: 900, pointerId: 1 })
+      fireEvent.pointerUp(handle(), { clientX: 900, pointerId: 1 })
+
+      expect(useUiStore.getState().sidebarWidth).toBe(356)
+      expect(useUiStore.getState().sidebarOpen).toBe(true)
+      expect(handle()).toHaveAttribute('aria-valuenow', '356')
+      expect(wrapperWidth()).toBe('356px')
+      expect(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? '{}').state
+          .sidebarWidth,
+      ).toBe(356)
+    })
+
+    it('turns off the sliding animation only while dragging', async () => {
+      await renderApp()
+      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]')
+
+      fireEvent.pointerDown(handle(), {
+        clientX: 1000,
+        pointerId: 1,
+        button: 0,
+      })
+      fireEvent.pointerMove(handle(), { clientX: 990, pointerId: 1 })
+      expect(wrapper).toHaveAttribute('data-resizing', 'true')
+      fireEvent.pointerUp(handle(), { clientX: 990, pointerId: 1 })
+
+      expect(wrapper).not.toHaveAttribute('data-resizing')
+    })
+
+    it('still hides the sidebar when the edge is clicked without dragging', async () => {
+      await renderApp()
+
+      fireEvent.pointerDown(handle(), {
+        clientX: 1000,
+        pointerId: 1,
+        button: 0,
+      })
+      fireEvent.pointerUp(handle(), { clientX: 1001, pointerId: 1 })
+      fireEvent.click(handle())
+
+      expect(useUiStore.getState().sidebarOpen).toBe(false)
+      expect(useUiStore.getState().sidebarWidth).toBe(256)
+    })
+
+    it('resizes from the keyboard', async () => {
+      const user = userEvent.setup()
+      await renderApp()
+
+      handle().focus()
+      await user.keyboard('{ArrowLeft}')
+
+      expect(useUiStore.getState().sidebarWidth).toBe(272)
+    })
+  })
+
   describe('sidebar edge button', () => {
     it('collapses and brings back the sidebar from a tab on its edge', async () => {
       const user = userEvent.setup()

@@ -1,0 +1,810 @@
+[     649ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[     766ms] [ERROR] %o
+
+%s
+
+%s
+ ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) The above error occurred in the <AppLayout> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[     767ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[     767ms] [WARNING] Warning: ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   35820ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[   35906ms] [ERROR] %o
+
+%s
+
+%s
+ ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) The above error occurred in the <AppLayout> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   35906ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   35906ms] [WARNING] Warning: ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   70891ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[   70963ms] [ERROR] %o
+
+%s
+
+%s
+ ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) The above error occurred in the <AppLayout> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   70963ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   70963ms] [WARNING] Warning: ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   81086ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[   81221ms] [ERROR] %o
+
+%s
+
+%s
+ ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) The above error occurred in the <AppLayout> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   81222ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[   81222ms] [WARNING] Warning: ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[  115410ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  115482ms] [ERROR] %o
+
+%s
+
+%s
+ ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) The above error occurred in the <AppLayout> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[  115483ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[  115483ms] [WARNING] Warning: ReferenceError: sidebarWidthStyle is not defined
+    at AppLayout (http://localhost:4000/src/features/app/app-layout.tsx?t=1796061620345:57:12)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37)
+    at renderRootSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9026:6)
+    at performWorkOnRoot (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:8713:27) @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:194
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:02:51 [vite] (client) hmr update /src/styles.css?direct, /src/features/app/app-layout.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:02:51 [vite] (ssr) page reload src/features/app/app-layout.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:02:51 [vite] (ssr) program reload @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:02:51 [vite] (client) hmr update /src/styles.css?direct, /src/features/app/root-layout.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  122872ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:02:51 [vite] (ssr) page reload src/features/app/root-layout.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061620345:267
+[  125340ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  125604ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.325Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125604ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.328Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125604ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.362Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125604ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.365Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125604ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.371Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125690ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.468Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125829ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.562Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125829ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.563Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125829ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.564Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125829ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.565Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125891ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.682Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125891ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.708Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":7} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  125951ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:54.758Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  126974ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  126979ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  126991ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  126996ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127006ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127012ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127021ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127029ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127037ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127046ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  127051ms] TypeError: setResizing is not a function
+    at endDrag (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:43:3)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchDiscreteEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12493:56)
+[  127804ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  128018ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.760Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128018ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.764Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128018ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.803Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128018ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.804Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":9} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128018ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.809Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128105ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.881Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128215ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.977Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128215ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.977Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128215ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.978Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128215ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:56.979Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128269ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:57.063Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128269ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:57.088Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":8} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  128330ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:02:57.134Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  129377ms] TypeError: setWidth is not a function
+    at handleKeyDown (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:56:3)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchDiscreteEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12493:56)
+[  129710ms] TypeError: setWidth is not a function
+    at handleKeyDown (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:56:3)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchDiscreteEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12493:56)
+[  129717ms] TypeError: setWidth is not a function
+    at handleKeyDown (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:56:3)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchDiscreteEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12493:56)
+[  139198ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  139563ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.284Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139564ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.291Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139564ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.321Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139564ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.327Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139564ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.332Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.441Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139805ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.567Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139806ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.568Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139806ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.570Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139806ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.571Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":5} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139918ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.684Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139918ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.685Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  139977ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:08.779Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  141046ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  141055ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  141064ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  141072ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  141080ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  141090ms] TypeError: setResizing is not a function
+    at endDrag (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:43:3)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchDiscreteEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12493:56)
+[  175843ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:43.519Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  175843ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:43.541Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  175843ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:43.719Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":21} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  175843ms] [ERROR] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A22%3A27
+ →  {"time":"2026-11-30T18:03:44.130Z","level":"error","message":"The document has no such step.","stack":"ValidationError: The document has no such step.\n    at RenderService.requestPreview (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fservices%2Frender-service.ts%3A147%3A13)\n    at process.processTicksAndRejections (node:internalhttp://localhost:4000/__tsd/open-source?source=%2Fprocess%2Ftask_queues%3A105%3A5)\n    at async options.server (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A927%3A30)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A51%3A20)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A25%3A14)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async executeMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A355%3A12)\n    at async Object.assign.Object.assign.__executeServer (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A200%3A34)"} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  175972ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:44.754Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":13} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176065ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:44.851Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":13} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176066ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:44.893Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176137ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:44.942Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176193ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.000Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":15} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176246ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.053Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":14} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176307ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.114Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":23} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176368ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.176Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":16} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176446ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.228Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":16} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176446ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.273Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176520ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.326Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176587ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.378Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":18} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176670ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.465Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176751ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.552Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":13} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  176818ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.624Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":10} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177027ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.833Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":13} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177027ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.851Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177184ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:45.990Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0VGh1bWJuYWlsc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":19} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177184ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:46.014Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177568ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:46.375Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":8} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177568ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:46.405Z","level":"info","message":"route","method":"GET","path":"/api/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081/renders/preview/cd6bf50cd055c1415316754e4095e1a6056d6b580644cc5f2bb4b2300b9026cc","status":200,"userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177731ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:46.539Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":6} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177732ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:46.573Z","level":"info","message":"route","method":"GET","path":"/api/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081/renders/thumbnail/cd6bf50cd055c1415316754e4095e1a6056d6b580644cc5f2bb4b2300b9026cc","status":200,"userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  177732ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:46.579Z","level":"info","message":"route","method":"GET","path":"/api/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081/renders/thumbnail/ab0370fa375e588155a8df20901a7a4daba5d7884c952489211df28f48a44997","status":200,"userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190401ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  190716ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.428Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190716ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.438Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190716ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.487Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190716ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.487Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":9} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190716ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.499Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190825ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.596Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190966ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.702Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190966ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.704Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190966ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.707Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  190966ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.707Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":6} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  191043ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.815Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  191043ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.854Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  191109ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:03:59.913Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  192149ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  192154ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  192174ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  192178ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  192181ms] TypeError: setResizing is not a function
+    at handlePointerMove (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:36:23)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchContinuousEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12503:58)
+[  192186ms] TypeError: setResizing is not a function
+    at endDrag (http://localhost:4000/src/features/app/sidebar-resize-handle.tsx?t=1796061620345:43:3)
+    at executeDispatch (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9904:5)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at processDispatchQueue (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9930:27)
+    at http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10199:5
+    at batchedUpdates$1 (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:2143:12)
+    at dispatchEventForPluginEventSystem (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:10003:4)
+    at dispatchEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12511:29)
+    at dispatchDiscreteEvent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:12493:56)
+[  196360ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr update /src/styles.css?direct, /src/features/app/app-layout.tsx, /src/features/realtime/live-status.tsx, /src/features/create-from/create-from-dialog.tsx, /src/features/keybindings/key-bindings.tsx, /src/features/app/app-menu-bar.tsx, /src/features/app/app-sidebar.tsx, /src/features/tools/floating-panel.tsx, /src/features/documents/new-document-dialog.tsx, /src/features/keybindings/shortcuts-dialog.tsx, /src/features/create-from/document-layer-dialog.tsx and 39 more @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (ssr) page reload src/store/ui-store.ts @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (ssr) program reload @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr update /src/styles.css?direct, /src/features/app/sidebar-resize-handle.tsx, /src/features/app/app-layout.tsx, /src/features/realtime/live-status.tsx, /src/features/create-from/create-from-dialog.tsx, /src/features/keybindings/key-bindings.tsx, /src/features/app/app-menu-bar.tsx, /src/features/app/app-sidebar.tsx, /src/features/tools/floating-panel.tsx, /src/features/documents/new-document-dialog.tsx, /src/features/keybindings/shortcuts-dialog.tsx, /src/features/create-from/document-layer-dialog.tsx and 38 more @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (ssr) page reload src/features/app/sidebar-width.ts @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr update /src/styles.css?direct, /src/features/app/sidebar-resize-handle.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196361ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (ssr) page reload src/features/app/sidebar-resize-handle.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr invalidate /src/features/app/image-opener.tsx Could not Fast Refresh ("useImageOpener" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr update /src/features/app/app-layout.tsx, /src/features/keybindings/key-bindings.tsx, /src/features/app/app-menu-bar.tsx, /src/features/app/app-sidebar.tsx, /src/features/app/sidebar-toolbar.tsx, /src/features/app/home-page.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr invalidate /src/features/tools/used-item.tsx Could not Fast Refresh ("useOpenUsedItem" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr update /src/features/documents/used-layer-items.tsx, /src/features/tools/layer-step-options.tsx, /src/features/workflows/workflow-layer-options.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr invalidate /src/features/tools/tool-tabs.tsx Could not Fast Refresh ("DOCUMENT_TOOLS" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196686ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:05 [vite] (client) hmr update /src/features/tools/tools-panel.tsx, /src/features/workflows/workflow-panel.tsx @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  196715ms] [ERROR] %o
+
+%s
+
+%s
+ Error: useImageOpener needs an ImageOpenerProvider above it.
+    at useImageOpener (http://localhost:4000/src/features/app/image-opener.tsx?t=1796061845186:133:9)
+    at useActionContext (http://localhost:4000/src/features/keybindings/use-action-context.ts?t=1796061845186:9:17)
+    at KeyBindings (http://localhost:4000/src/features/keybindings/key-bindings.tsx?t=1796061845136:7:17)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37) The above error occurred in the <KeyBindings> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:194
+[  196716ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:194
+[  196716ms] [WARNING] Warning: Error: useImageOpener needs an ImageOpenerProvider above it.
+    at useImageOpener (http://localhost:4000/src/features/app/image-opener.tsx?t=1796061845186:133:9)
+    at useActionContext (http://localhost:4000/src/features/keybindings/use-action-context.ts?t=1796061845186:9:17)
+    at KeyBindings (http://localhost:4000/src/features/keybindings/key-bindings.tsx?t=1796061845136:7:17)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37) @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:194
+[  196816ms] [ERROR] %o
+
+%s
+
+%s
+ Error: useImageOpener needs an ImageOpenerProvider above it.
+    at useImageOpener (http://localhost:4000/src/features/app/image-opener.tsx?t=1796061845186:133:9)
+    at useActionContext (http://localhost:4000/src/features/keybindings/use-action-context.ts?t=1796061845186:9:17)
+    at KeyBindings (http://localhost:4000/src/features/keybindings/key-bindings.tsx?t=1796061845136:7:17)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37) The above error occurred in the <KeyBindings> component. React will try to recreate this component tree from scratch using the error boundary you provided, CatchBoundary. @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:194
+[  196816ms] [WARNING] Warning: The following error wasn't caught by any route! At the very least, consider setting an 'errorComponent' in your RootRoute! @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:194
+[  196817ms] [WARNING] Warning: Error: useImageOpener needs an ImageOpenerProvider above it.
+    at useImageOpener (http://localhost:4000/src/features/app/image-opener.tsx?t=1796061845186:133:9)
+    at useActionContext (http://localhost:4000/src/features/keybindings/use-action-context.ts?t=1796061845186:9:17)
+    at KeyBindings (http://localhost:4000/src/features/keybindings/key-bindings.tsx?t=1796061845136:7:17)
+    at Object.react_stack_bottom_frame (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:14140:12)
+    at renderWithHooks (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:4398:19)
+    at updateFunctionComponent (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:5773:16)
+    at beginWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:6389:20)
+    at runWithFiberInDEV (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:942:66)
+    at performUnitOfWork (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9146:92)
+    at workLoopSync (http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:9042:37) @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:194
+[  199240ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.027Z","level":"info","message":"server function","method":"GET","path":"/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081","userId":null,"ms":53} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  199241ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.040Z","level":"info","message":"server function","method":"GET","path":"/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  199241ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.045Z","level":"info","message":"server function","method":"GET","path":"/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":9} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  199241ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.048Z","level":"info","message":"server function","method":"GET","path":"/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  199241ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.052Z","level":"info","message":"server function","method":"GET","path":"/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  199241ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.053Z","level":"info","message":"server function","method":"GET","path":"/documents/779607cd-09ab-4dbb-a68e-49c2fe32e081","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":18} @ http://localhost:4000/src/routes/__root.tsx?t=1796061771710:267
+[  199723ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  199942ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.733Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  199942ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.741Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  199942ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.783Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  199995ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.784Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":9} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  199995ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.799Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  199995ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.808Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200267ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.987Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200267ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.990Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":5} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200267ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.991Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":5} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200267ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:08.992Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":8} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200267ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:09.044Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200267ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:09.050Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":19} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  200395ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:09.200Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  202645ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  202875ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.679Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  202876ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.685Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  202991ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.740Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  202991ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.757Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":11} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  202991ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.767Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203078ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.863Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203208ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.958Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203208ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.960Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203208ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.960Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203208ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:11.961Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":5} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203314ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:12.084Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203314ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:12.093Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":14} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  203385ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:12.190Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  205606ms] [INFO] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold @ http://localhost:4000/node_modules/.vite/deps/react-dom_client.js?v=401c7bf8:15803
+[  205857ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.658Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  205858ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.664Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZWFsdGltZS9yZWFsdGltZS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0UmVhbHRpbWVVcmxfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206007ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.712Z","level":"info","message":"realtime connected","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","connections":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206008ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.726Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":7} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206008ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.735Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9hdXRoL3Nlc3Npb24tZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldFNlc3Npb25Gbl9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":null,"ms":4} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206008ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.738Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImdldERvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206084ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.886Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3REb2N1bWVudHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206084ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.887Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9rZXliaW5kaW5ncy9rZXliaW5kaW5nLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJnZXRLZXliaW5kaW5nc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":2} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206084ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.887Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy93b3JrZmxvd3Mvd29ya2Zsb3ctZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6Imxpc3RXb3JrZmxvd3NfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206084ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.888Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoibGlzdEFpVG9vbHNfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":0} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206170ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:14.954Z","level":"info","message":"server function","method":"GET","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9haS9haS1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0QWlDYXRhbG9ndWVfY3JlYXRlU2VydmVyRm5faGFuZGxlciJ9","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206245ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:15.050Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":10} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  206303ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:15.109Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211714ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:19.460Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":18} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211714ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:19.603Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":16} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211714ms] [ERROR] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A22%3A27
+ →  {"time":"2026-11-30T18:04:19.732Z","level":"error","message":"The document has no such step.","stack":"ValidationError: The document has no such step.\n    at RenderService.requestPreview (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fservices%2Frender-service.ts%3A147%3A13)\n    at process.processTicksAndRejections (node:internalhttp://localhost:4000/__tsd/open-source?source=%2Fprocess%2Ftask_queues%3A105%3A5)\n    at async options.server (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A927%3A30)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A51%3A20)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A25%3A14)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async executeMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A355%3A12)\n    at async Object.assign.Object.assign.__executeServer (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A200%3A34)"} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211715ms] [ERROR] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A22%3A27
+ →  {"time":"2026-11-30T18:04:20.074Z","level":"error","message":"The document has no such step.","stack":"ValidationError: The document has no such step.\n    at RenderService.requestPreview (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fservices%2Frender-service.ts%3A147%3A13)\n    at process.processTicksAndRejections (node:internalhttp://localhost:4000/__tsd/open-source?source=%2Fprocess%2Ftask_queues%3A105%3A5)\n    at async options.server (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A927%3A30)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A51%3A20)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A25%3A14)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async executeMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A355%3A12)\n    at async Object.assign.Object.assign.__executeServer (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A200%3A34)"} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211715ms] [ERROR] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A22%3A27
+ →  {"time":"2026-11-30T18:04:20.163Z","level":"error","message":"The document has no such step.","stack":"ValidationError: The document has no such step.\n    at RenderService.requestPreview (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fservices%2Frender-service.ts%3A147%3A13)\n    at process.processTicksAndRejections (node:internalhttp://localhost:4000/__tsd/open-source?source=%2Fprocess%2Ftask_queues%3A105%3A5)\n    at async options.server (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A927%3A30)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A51%3A20)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async eval (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fsrc%2Fserver%2Fhttp%2Fmiddleware.ts%3A25%3A14)\n    at async callNextMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A313%3A18)\n    at async executeMiddleware (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A355%3A12)\n    at async Object.assign.Object.assign.__executeServer (http://localhost:4000/__tsd/open-source?source=%2Fhome%2Fninja%2Fsrc%2Flemonify%2Fdev%2Fnode_modules%2F.pnpm%2F%40tanstack%2Bstart-client-core%401.170.39%2Fnode_modules%2F%40tanstack%2Fstart-client-core%2Fsrc%2FcreateServerFn.ts%3A200%3A34)"} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211936ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:20.594Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":3} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  211936ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:20.654Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":20} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212099ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:20.905Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":16} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212152ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:20.959Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":16} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212210ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.016Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212259ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.067Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212259ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.116Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212362ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.170Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":16} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212422ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.229Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":19} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212505ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.284Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":13} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212583ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.378Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":10} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212649ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.456Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":10} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212719ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.525Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212719ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.575Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":13} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212811ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.618Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":10} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212879ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.673Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":23} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212879ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.710Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":10} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  212947ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.754Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9kb2N1bWVudHMvZG9jdW1lbnQtZnVuY3Rpb25zLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImNoYW5nZURvY3VtZW50X2NyZWF0ZVNlcnZlckZuX2hhbmRsZXIifQ","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":12} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  213117ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.925Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0UHJldmlld19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":8} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  213117ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:21.935Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  213285ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:22.093Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9yZW5kZXIvcmVuZGVyLWZ1bmN0aW9ucy50cz90c3Mtc2VydmVyZm4tc3BsaXQiLCJleHBvcnQiOiJyZXF1ZXN0VGh1bWJuYWlsc19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":7} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  213286ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:22.102Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  213636ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:22.443Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  213804ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; LOG http://localhost:4000/__tsd/open-source?source=%2Fsrc%2Fserver%2Fhttp%2Flogger.ts%3A23%3A8
+ →  {"time":"2026-11-30T18:04:22.611Z","level":"info","message":"server function","method":"POST","path":"/_serverFn/eyJmaWxlIjoiL3NyYy9mZWF0dXJlcy9qb2JzL2pvYi1mdW5jdGlvbnMudHM_dHNzLXNlcnZlcmZuLXNwbGl0IiwiZXhwb3J0IjoiZ2V0Sm9ic19jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0","userId":"d5qRznNQTeWZco5eLsAc4QejeAMEgzUH","ms":1} @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  219061ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  219061ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:27 [vite] (client) hmr update /src/styles.css?direct @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  219476ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  219477ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:28 [vite] (client) hmr update /src/styles.css?direct (x2) @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  234789ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267
+[  234789ms] [LOG] %c[Server]%c color: #9333ea; font-weight: bold; color: inherit; 18:04:43 [vite] (client) hmr update /src/styles.css?direct (x3) @ http://localhost:4000/src/routes/__root.tsx?t=1796061845186:267

@@ -46,6 +46,7 @@ import {
   moveDocument,
   renameDocument,
 } from '@/features/documents/document-functions'
+import { SidebarResizeHandle } from '@/features/app/sidebar-resize-handle'
 import { SidebarToolbar } from '@/features/app/sidebar-toolbar'
 import { DocumentNameInput } from '@/features/app/document-name-input'
 import { DocumentSteps } from '@/features/documents/document-steps'
@@ -65,7 +66,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -680,8 +680,12 @@ function WorkflowTab(): React.JSX.Element {
 /**
  * A small tab on the sidebar's outer edge that collapses it, and brings it
  * back when it is collapsed: the tab rides out with the sidebar, so it stays
- * at the edge of the window. The sidebar has no header to hold a button.
+ * at the edge of the window. The sidebar has no header to hold a button. A
+ * document page has none: its layer toolbar holds the button instead.
  */
+/** Pages with a layer toolbar beside the sidebar, which holds the sidebar's button. */
+const LAYER_TOOLBAR_PATH = '/documents/'
+
 function SidebarEdgeToggle(): React.JSX.Element {
   const { open, toggleSidebar } = useSidebar()
   const Icon = open ? RiArrowRightSLine : RiArrowLeftSLine
@@ -759,8 +763,8 @@ export function AppSidebar(): React.JSX.Element {
         </SidebarContent>
       </Tabs>
       {tab === SidebarTab.Editor && <SidebarToolbar />}
-      <SidebarEdgeToggle />
-      <SidebarRail aria-hidden="true" />
+      {pathname.startsWith(LAYER_TOOLBAR_PATH) ? null : <SidebarEdgeToggle />}
+      <SidebarResizeHandle />
     </Sidebar>
   )
 }

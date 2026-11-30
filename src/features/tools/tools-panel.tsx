@@ -1,8 +1,13 @@
+import { useMemo } from 'react'
+
 import { AppMenuBar } from '@/features/app/app-menu-bar'
 import { FloatingPanel } from '@/features/tools/floating-panel'
 import { ExportOptions } from '@/features/export/export-options'
 import { StepOptions } from '@/features/tools/step-options'
 import { DOCUMENT_TOOLS, ToolTabs, shownTool } from '@/features/tools/tool-tabs'
+import { layerToolById } from '@/features/layer-tools/layer-tool'
+import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
+import { LayerToolOptions } from '@/features/layer-tools/layer-tool-options'
 import { ToolsBrowser } from '@/features/tools/tools-browser'
 import { TabsContent } from '@/components/ui/tabs'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
@@ -16,19 +21,37 @@ interface ToolsPanelProps {
   documentId: string
   tools: ReadonlyArray<AiToolSummary>
   catalogues: AiCatalogues
+  /** The layer tools of the toolbar beside the canvas, whose picked tool the Tool options tab shows. */
+  layerTools: ReadonlyArray<LayerToolDefinition>
+}
+
+/** The tabs with nothing to show: Options with no step selected, Tool options with no layer tool picked. */
+function disabledTabs(hasStep: boolean, hasLayerTool: boolean): Tool[] {
+  const disabled: Tool[] = []
+  if (!hasStep) disabled.push(Tool.Options)
+  if (!hasLayerTool) disabled.push(Tool.ToolOptions)
+  return disabled
 }
 
 export function ToolsPanel({
   documentId,
   tools,
   catalogues,
+  layerTools,
 }: ToolsPanelProps): React.JSX.Element {
   const activeTool = useUiStore((state) => state.activeTool)
   const setActiveTool = useUiStore((state) => state.setActiveTool)
   const hasSelectedStep = useUiStore(
     (state) => state.selectedSteps[documentId] !== undefined,
   )
-  const shown = shownTool(DOCUMENT_TOOLS, activeTool, hasSelectedStep)
+  const layerTool = useUiStore((state) =>
+    layerToolById(layerTools, state.layerTool),
+  )
+  const disabled = useMemo(
+    () => disabledTabs(hasSelectedStep, layerTool !== undefined),
+    [hasSelectedStep, layerTool],
+  )
+  const shown = shownTool(DOCUMENT_TOOLS, activeTool, disabled)
 
   return (
     <FloatingPanel
@@ -39,7 +62,7 @@ export function ToolsPanel({
       <ToolTabs
         tools={DOCUMENT_TOOLS}
         shown={shown}
-        optionsAvailable={hasSelectedStep}
+        disabled={disabled}
         onChange={setActiveTool}
       >
         <TabsContent
@@ -54,6 +77,12 @@ export function ToolsPanel({
         </TabsContent>
         <TabsContent value={Tool.Options} className="min-w-0 overflow-y-auto">
           <StepOptions documentId={documentId} catalogues={catalogues} />
+        </TabsContent>
+        <TabsContent
+          value={Tool.ToolOptions}
+          className="min-w-0 overflow-y-auto"
+        >
+          <LayerToolOptions documentId={documentId} tool={layerTool} />
         </TabsContent>
         <TabsContent value={Tool.Export} className="min-w-0 overflow-y-auto">
           <ExportOptions documentId={documentId} />

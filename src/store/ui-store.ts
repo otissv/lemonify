@@ -1,5 +1,9 @@
 import type { CreateFromRequest } from '@/features/create-from/create-from-request'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+} from '@/features/app/sidebar-width'
 import type { StepViewPart } from '@/features/overlay/step-view'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
@@ -25,6 +29,8 @@ export enum Tool {
   Tools = 'tools',
   /** The options of the selected step. */
   Options = 'options',
+  /** The options of the picked layer tool. */
+  ToolOptions = 'tool-options',
   Export = 'export',
   /** The AI results and exports kept for the document. */
   Results = 'results',
@@ -57,6 +63,10 @@ interface UiStateData {
   /** The documents and workflows opened in this tab, oldest first; the last is on screen. */
   visitTrail: ReadonlyArray<string>
   sidebarOpen: boolean
+  /** The sidebar's width in pixels. Kept in this browser. */
+  sidebarWidth: number
+  /** Whether the sidebar's edge is being dragged, so it follows the pointer without sliding. Not saved. */
+  sidebarResizing: boolean
   sidebarTab: SidebarTab
   panelPosition: PanelPosition | null
   /** Whether the tools panel shows only its menu. */
@@ -68,6 +78,8 @@ interface UiStateData {
   /** Which tab of that panel is shown. Not saved. */
   workflowSidePanelTab: SidePanelTab
   activeTool: Tool
+  /** The layer tool picked in the toolbar beside the canvas, by id; undefined when none is. Not saved. */
+  layerTool: string | undefined
   recentUpscaleModels: ReadonlyArray<string>
   /** The lines drawn inside the box of a tool on the picture, such as extract. Kept in this browser. */
   overlayGuide: OverlayGuide
@@ -108,6 +120,8 @@ interface UiStateData {
 
 interface UiStateActions {
   setSidebarOpen: (open: boolean) => void
+  setSidebarWidth: (width: number) => void
+  setSidebarResizing: (resizing: boolean) => void
   setSidebarTab: (tab: SidebarTab) => void
   setPanelPosition: (position: PanelPosition) => void
   setPanelCollapsed: (collapsed: boolean) => void
@@ -118,6 +132,8 @@ interface UiStateActions {
   /** Hides the panel when it shows `tab`; otherwise opens it on `tab`. */
   toggleWorkflowSidePanel: (tab: SidePanelTab) => void
   setActiveTool: (tool: Tool) => void
+  /** Picks a layer tool and shows its options, or puts the picked one down when undefined. */
+  pickLayerTool: (id: string | undefined) => void
   setOverlayGuide: (guide: OverlayGuide) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
@@ -150,6 +166,8 @@ export type UiState = UiStateData & UiStateActions
 
 export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   sidebarOpen: true,
+  sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
+  sidebarResizing: false,
   sidebarTab: SidebarTab.Editor,
   panelPosition: null,
   panelCollapsed: false,
@@ -157,6 +175,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   workflowSidePanelOpen: true,
   workflowSidePanelTab: SidePanelTab.Preview,
   activeTool: Tool.Tools,
+  layerTool: undefined,
   recentUpscaleModels: [],
   overlayGuide: OverlayGuide.None,
   visitTrail: [],
@@ -192,8 +211,23 @@ export function workflowSelectionOf(
 
 type StoredPreferences = Pick<
   UiStateData,
-  'recentUpscaleModels' | 'overlayGuide'
+  'recentUpscaleModels' | 'overlayGuide' | 'sidebarWidth'
 >
+
+/** The stored preferences merged into the state, with a stored sidebar width that is out of range brought back into it. */
+function mergePreferences(persisted: unknown, current: UiState): UiState {
+  if (typeof persisted !== 'object' || persisted === null) return current
+  const stored: Partial<StoredPreferences> = persisted
+  const width = stored.sidebarWidth
+  return {
+    ...current,
+    ...stored,
+    sidebarWidth:
+      typeof width === 'number'
+        ? clampSidebarWidth(width)
+        : current.sidebarWidth,
+  }
+}
 
 function withRecent(
   recent: ReadonlyArray<string>,
@@ -241,6 +275,12 @@ export const useUiStore = create<UiState>()(
       setSidebarOpen: (sidebarOpen) => {
         set({ sidebarOpen })
       },
+      setSidebarWidth: (width) => {
+        set({ sidebarWidth: clampSidebarWidth(width) })
+      },
+      setSidebarResizing: (sidebarResizing) => {
+        set({ sidebarResizing })
+      },
       setSidebarTab: (sidebarTab) => {
         set({ sidebarTab })
       },
@@ -268,6 +308,13 @@ export const useUiStore = create<UiState>()(
       },
       setActiveTool: (activeTool) => {
         set({ activeTool })
+      },
+      pickLayerTool: (layerTool) => {
+        set(
+          layerTool === undefined
+            ? { layerTool }
+            : { layerTool, activeTool: Tool.ToolOptions },
+        )
       },
       setShowOriginal: (documentId, show) => {
         set(({ showOriginal }) => ({
@@ -402,7 +449,13 @@ export const useUiStore = create<UiState>()(
       partialize: ({
         recentUpscaleModels,
         overlayGuide,
-      }): StoredPreferences => ({ recentUpscaleModels, overlayGuide }),
+        sidebarWidth,
+      }): StoredPreferences => ({
+        recentUpscaleModels,
+        overlayGuide,
+        sidebarWidth,
+      }),
+      merge: mergePreferences,
       skipHydration: true,
     },
   ),

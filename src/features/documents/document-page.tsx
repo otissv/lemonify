@@ -9,6 +9,9 @@ import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { MenuPanel } from '@/features/app/menu-panel'
 import { usePreviewLoading } from '@/features/pipeline/use-preview'
 import { ToolsPanel } from '@/features/tools/tools-panel'
+import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
+import { SidebarToggle } from '@/features/app/sidebar-toggle'
+import { LAYER_TOOLS } from '@/features/layer-tools/layer-tool'
 import { useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
@@ -34,21 +37,34 @@ export function DocumentPage({
   }, [id, visitDocument])
 
   return (
-    <div data-slot="tools-panel-bounds" className="relative size-full">
-      <DocumentView id={id} />
-      <KeyBindings
-        page={Page.Document}
-        documentId={id}
-        catalogues={catalogues}
-      />
-      {loaded ? (
-        <>
-          <DocumentNotices documentId={id} />
-          <ToolsPanel documentId={id} tools={tools} catalogues={catalogues} />
-        </>
-      ) : (
-        <MenuPanel />
-      )}
+    <div className="flex size-full">
+      <div
+        data-slot="tools-panel-bounds"
+        className="relative h-full min-w-0 flex-1"
+      >
+        <DocumentView id={id} />
+        <KeyBindings
+          page={Page.Document}
+          documentId={id}
+          catalogues={catalogues}
+        />
+        {loaded ? (
+          <>
+            <DocumentNotices documentId={id} />
+            <ToolsPanel
+              documentId={id}
+              tools={tools}
+              catalogues={catalogues}
+              layerTools={LAYER_TOOLS}
+            />
+          </>
+        ) : (
+          <MenuPanel />
+        )}
+      </div>
+      <DocumentLayerToolbar documentId={id} tools={LAYER_TOOLS}>
+        <SidebarToggle />
+      </DocumentLayerToolbar>
     </div>
   )
 }

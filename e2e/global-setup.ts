@@ -62,6 +62,7 @@ export const SCRATCH_ACCOUNTS = {
   apiOther: scratchAccount('api-other', ['blur-default']),
   responsive: scratchAccount('responsive', ['blur-default']),
   library: scratchAccount('library', ['blur-default']),
+  layerTools: scratchAccount('layer-tools', ['blur-default']),
   libraryEmpty: scratchAccount('library-empty', []),
 } as const
 

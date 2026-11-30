@@ -5,6 +5,7 @@ import {
   RiFolderImageLine,
   RiInformationLine,
   RiToolsLine,
+  RiWrenchLine,
 } from '@remixicon/react'
 import type { RemixiconComponentType } from '@remixicon/react'
 
@@ -14,6 +15,7 @@ import { Tool } from '@/store/ui-store'
 const TOOL_LABELS: Readonly<Record<Tool, string>> = {
   [Tool.Tools]: 'Tools',
   [Tool.Options]: 'Options',
+  [Tool.ToolOptions]: 'Tool options',
   [Tool.Export]: 'Export',
   [Tool.Results]: 'Results',
   [Tool.Document]: 'Document',
@@ -23,6 +25,7 @@ const TOOL_LABELS: Readonly<Record<Tool, string>> = {
 const TOOL_ICONS: Readonly<Record<Tool, RemixiconComponentType>> = {
   [Tool.Tools]: RiToolsLine,
   [Tool.Options]: RiEqualizerLine,
+  [Tool.ToolOptions]: RiWrenchLine,
   [Tool.Export]: RiDownload2Line,
   [Tool.Results]: RiFolderImageLine,
   [Tool.Document]: RiInformationLine,
@@ -33,6 +36,7 @@ const TOOL_ICONS: Readonly<Record<Tool, RemixiconComponentType>> = {
 export const DOCUMENT_TOOLS: ReadonlyArray<Tool> = [
   Tool.Tools,
   Tool.Options,
+  Tool.ToolOptions,
   Tool.Export,
   Tool.Results,
   Tool.Document,
@@ -46,21 +50,21 @@ function isTool(value: string): value is Tool {
   return Object.values<string>(Tool).includes(value)
 }
 
-/** The tab to show: the active tool when this panel has it and it can be used, and otherwise Tools. */
+/** The tab to show: the active tool when this panel has it and it is not disabled, and otherwise Tools. */
 export function shownTool(
   tools: ReadonlyArray<Tool>,
   active: Tool,
-  optionsAvailable: boolean,
+  disabled: ReadonlyArray<Tool>,
 ): Tool {
-  if (!tools.includes(active)) return Tool.Tools
-  return active === Tool.Options && !optionsAvailable ? Tool.Tools : active
+  if (!tools.includes(active) || disabled.includes(active)) return Tool.Tools
+  return active
 }
 
 interface ToolTabsProps {
   tools: ReadonlyArray<Tool>
   shown: Tool
-  /** Whether the Options tab has anything to show. */
-  optionsAvailable: boolean
+  /** The tabs that have nothing to show, such as Options with no step selected. */
+  disabled: ReadonlyArray<Tool>
   onChange: (tool: Tool) => void
   /** The `TabsContent` of each tool. */
   children: React.ReactNode
@@ -70,7 +74,7 @@ interface ToolTabsProps {
 export function ToolTabs({
   tools,
   shown,
-  optionsAvailable,
+  disabled,
   onChange,
   children,
 }: ToolTabsProps): React.JSX.Element {
@@ -96,7 +100,7 @@ export function ToolTabs({
             <TabsTrigger
               key={tool}
               value={tool}
-              disabled={tool === Tool.Options && !optionsAvailable}
+              disabled={disabled.includes(tool)}
               aria-label={TOOL_LABELS[tool]}
               className="size-9 flex-none rounded-sm border-0 p-0 ml-3 after:hidden group-data-[orientation=vertical]/tabs:w-10 group-data-[orientation=vertical]/tabs:justify-center group-data-[variant=line]/tabs-list:data-[state=active]:!bg-muted group-data-[variant=line]/tabs-list:data-[state=active]:text-foreground"
               title={TOOL_LABELS[tool]}

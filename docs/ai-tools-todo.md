@@ -100,5 +100,5 @@ Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All o
 ## Before the first tool
 
 - **Upscale's models.** The Upscale catalogue (`src/lib/images/upscale-models.json`) does not record each model's licence. Many of Upscayl's models are CC BY 4.0, which is open but requires credit (`4xLSDIRCompactC3` is one), but each is to be checked, and any that is not open removed.
-- **Masks.** How a selection feeds a later step is designed with the first selection tool (2).
+- **Masks.** Built first, the traditional way, in the [masks to-do](masks-todo.md). A selection tool then makes the content of a mask.
 - **Engine.** Upscale runs on ncnn and Vulkan. Most models here are published for ONNX Runtime, so a second model engine is likely needed, chosen with the first tool.

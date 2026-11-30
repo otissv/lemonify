@@ -8,6 +8,9 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { RiBrushLine } from '@remixicon/react'
+
+import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
 import { ToolsPanel } from '@/features/tools/tools-panel'
 import { KEYBOARD_STEP } from '@/features/tools/panel-position'
 import {
@@ -29,6 +32,18 @@ const SIZES: Readonly<
   'floating-panel': { width: 300, height: 400 },
 }
 
+function BrushOptions(): React.JSX.Element {
+  return <p>Brush size</p>
+}
+
+const BRUSH: LayerToolDefinition = {
+  id: 'brush',
+  label: 'Brush',
+  Icon: RiBrushLine,
+  unusableReason: () => undefined,
+  Options: BrushOptions,
+}
+
 function rect(width: number, height: number): DOMRect {
   return DOMRect.fromRect({ x: 0, y: 0, width, height })
 }
@@ -40,6 +55,7 @@ function renderPanel(): void {
         documentId={DOCUMENT_ID}
         tools={AI_TOOLS_OFFERED}
         catalogues={AI_CATALOGUES}
+        layerTools={[BRUSH]}
       />
     </div>,
   )
@@ -80,7 +96,7 @@ describe('ToolsPanel', () => {
       expect(tablist.parentElement?.lastElementChild).toBe(tablist)
     })
 
-    it('has Tools, Options, Export, Results, Document and Navigator tabs, in that order', () => {
+    it('has Tools, Options, Tool options, Export, Results, Document and Navigator tabs, in that order', () => {
       renderPanel()
 
       expect(
@@ -90,6 +106,7 @@ describe('ToolsPanel', () => {
       ).toEqual([
         'Tools',
         'Options',
+        'Tool options',
         'Export',
         'Results',
         'Document',
@@ -226,6 +243,47 @@ describe('ToolsPanel', () => {
         'data-state',
         'active',
       )
+    })
+  })
+
+  describe('tool options tab', () => {
+    it('is disabled while no layer tool is picked', () => {
+      renderPanel()
+
+      expect(screen.getByRole('tab', { name: 'Tool options' })).toBeDisabled()
+    })
+
+    it('shows the picked tool, named, with its options', () => {
+      useUiStore.getState().pickLayerTool('brush')
+      renderPanel()
+
+      const tab = screen.getByRole('tab', { name: 'Tool options' })
+      expect(tab).toBeEnabled()
+      expect(tab).toHaveAttribute('data-state', 'active')
+      const content = screen.getByRole('tabpanel')
+      expect(
+        within(content).getByRole('heading', { name: 'Brush' }),
+      ).toBeInTheDocument()
+      expect(within(content).getByText('Brush size')).toBeInTheDocument()
+    })
+
+    it('shows the Tools tab instead once the tool is put down', () => {
+      useUiStore.getState().pickLayerTool('brush')
+      useUiStore.getState().pickLayerTool(undefined)
+      renderPanel()
+
+      expect(useUiStore.getState().activeTool).toBe(Tool.ToolOptions)
+      expect(screen.getByRole('tab', { name: 'Tools' })).toHaveAttribute(
+        'data-state',
+        'active',
+      )
+    })
+
+    it('treats a picked tool this page does not offer as no tool', () => {
+      useUiStore.getState().pickLayerTool('gone')
+      renderPanel()
+
+      expect(screen.getByRole('tab', { name: 'Tool options' })).toBeDisabled()
     })
   })
 

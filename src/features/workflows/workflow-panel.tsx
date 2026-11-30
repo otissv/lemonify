@@ -81,13 +81,17 @@ function WorkflowLayerTools({
   )
 }
 
+const NOTHING_DISABLED: ReadonlyArray<Tool> = []
+const OPTIONS_DISABLED: ReadonlyArray<Tool> = [Tool.Options]
+
 /** The floating panel of a workflow: the same panel a document has, with the tabs that apply to a workflow. Tools adds steps and Options shows the selected node (a step, the canvas, the input images or the output); runs are in the side panel beside the diagram. */
 export function WorkflowPanel(props: WorkflowPanelProps): React.JSX.Element {
   const { workflow, selection, aiTools, onAddStep } = props
   const activeTool = useUiStore((state) => state.activeTool)
   const setActiveTool = useUiStore((state) => state.setActiveTool)
   const hasSelection = selection.kind !== 'none'
-  const shown = shownTool(WORKFLOW_TOOLS, activeTool, hasSelection)
+  const disabled = hasSelection ? NOTHING_DISABLED : OPTIONS_DISABLED
+  const shown = shownTool(WORKFLOW_TOOLS, activeTool, disabled)
   const tools: ReadonlyArray<AiToolSummary> = aiTools.map(({ tool }) => tool)
 
   function handleAddTool(tool: ToolEntry): string | undefined {
@@ -114,7 +118,7 @@ export function WorkflowPanel(props: WorkflowPanelProps): React.JSX.Element {
       <ToolTabs
         tools={WORKFLOW_TOOLS}
         shown={shown}
-        optionsAvailable={hasSelection}
+        disabled={disabled}
         onChange={setActiveTool}
       >
         <TabsContent
