@@ -116,7 +116,7 @@ test('says which images failed and why, retries them, runs again and deletes a r
     images.getByRole('link', { name: 'Download overlay.png' }),
   ).toHaveCount(0)
 
-  await moreActions(page, first, 'Run 1', 'Retry failed')
+  await moreActions(page, first, 'Run 1', 'Retry failed images')
   const retry = runs.getByRole('region', { name: 'Run 2' })
   await expect(retry.getByText(/^1 image · started/)).toBeVisible({
     timeout: START_TIMEOUT,

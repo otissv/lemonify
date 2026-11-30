@@ -101,6 +101,10 @@ function RunMenu({
     inputs,
   )
 
+  // Retrying is offered only when it runs fewer images than Run again: when
+  // every image failed the two would start the same run.
+  const canRetry = failed.length > 0 && failed.length < again.length
+
   function handleRunAgain(): void {
     onRun(again)
   }
@@ -131,9 +135,11 @@ function RunMenu({
         >
           Run again
         </DropdownMenuItem>
-        <DropdownMenuItem disabled={failed.length === 0} onSelect={handleRetry}>
-          Retry failed
-        </DropdownMenuItem>
+        {canRetry && (
+          <DropdownMenuItem onSelect={handleRetry}>
+            Retry failed images
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="text-destructive focus:text-destructive"

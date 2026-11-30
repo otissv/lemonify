@@ -5,10 +5,10 @@ import { filePathSchema } from './sharp/common.ts'
 import { sharpOpSchema } from './sharp/ops.ts'
 import {
   DEFAULT_UPSCALE_MODEL,
-  defaultUpscaleScale,
   findModel,
   modelNames,
 } from './upscale-models.ts'
+import { defaultUpscaleScale } from './upscale-scale.ts'
 import type { PinnedModel } from './upscale-models.ts'
 
 const MIN_TILE_SIZE = 32

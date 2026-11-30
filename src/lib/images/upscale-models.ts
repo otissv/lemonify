@@ -34,16 +34,6 @@ export const MODELS_ROOT = '.tools/upscayl-models'
 
 export const DEFAULT_UPSCALE_MODEL = '4x_NMKD-Siax_200k'
 
-/** The scale an upscale starts at when none is chosen. */
-export const DEFAULT_UPSCALE_SCALE = 2
-
-/** The scale to use when none is chosen: 2× when the model offers it, otherwise its smallest scale. */
-export function defaultUpscaleScale(scales: ReadonlyArray<number>): number {
-  return scales.includes(DEFAULT_UPSCALE_SCALE)
-    ? DEFAULT_UPSCALE_SCALE
-    : Math.min(...scales)
-}
-
 export const pinnedFileSchema = z.strictObject({
   name: z.string().min(1),
   url: z.url(),

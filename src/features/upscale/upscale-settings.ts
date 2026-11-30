@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { defaultUpscaleScale } from '@/lib/images/upscale-models'
+import { defaultUpscaleScale } from '@/lib/images/upscale-scale'
 import type { PinnedModel } from '@/lib/images/upscale-models'
 
 /** What the browser needs to know about a model; download details stay on the server. */

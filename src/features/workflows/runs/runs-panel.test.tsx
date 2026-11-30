@@ -244,7 +244,7 @@ describe('RunsPanel', () => {
         within(detail).getByRole('button', { name: 'More actions for Run 1' }),
       )
       await user.click(
-        await screen.findByRole('menuitem', { name: 'Retry failed' }),
+        await screen.findByRole('menuitem', { name: 'Retry failed images' }),
       )
       expect(onRun).toHaveBeenLastCalledWith(['b'])
 
@@ -263,6 +263,53 @@ describe('RunsPanel', () => {
         await screen.findByRole('menuitem', { name: 'Delete run' }),
       )
       expect(deleteWorkflowRun).toHaveBeenCalledWith({ data: { id: 'run-1' } })
+    })
+
+    it('offers only Run again when every image failed, since retrying would run the same images', async () => {
+      seedRuns([
+        run({
+          state: RunState.Failed,
+          sourceIds: ['a', 'b'],
+          items: [
+            { sourceId: 'a', state: RunItemState.Failed, resultIds: [] },
+            { sourceId: 'b', state: RunItemState.Failed, resultIds: [] },
+          ],
+        }),
+      ])
+      const user = userEvent.setup()
+      renderPanel()
+      const detail = screen.getByRole('region', { name: 'Run 1' })
+
+      await user.click(
+        within(detail).getByRole('button', { name: 'More actions for Run 1' }),
+      )
+
+      expect(
+        await screen.findByRole('menuitem', { name: 'Run again' }),
+      ).toBeEnabled()
+      expect(screen.queryByRole('menuitem', { name: /Retry/ })).toBeNull()
+    })
+
+    it('offers no retry when no image failed', async () => {
+      seedRuns([
+        run({
+          items: [
+            { sourceId: 'a', state: RunItemState.Done, resultIds: ['res-a'] },
+          ],
+        }),
+      ])
+      const user = userEvent.setup()
+      renderPanel()
+      const detail = screen.getByRole('region', { name: 'Run 1' })
+
+      await user.click(
+        within(detail).getByRole('button', { name: 'More actions for Run 1' }),
+      )
+
+      expect(
+        await screen.findByRole('menuitem', { name: 'Run again' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: /Retry/ })).toBeNull()
     })
 
     it('runs again only on the images the workflow still has', async () => {

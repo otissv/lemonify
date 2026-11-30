@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -103,4 +103,25 @@ describe('createUpscaylEngine', () => {
       )
     },
   )
+
+  it('makes the models folder when it does not exist yet, as on a fresh checkout', async () => {
+    const modelsRoot = path.join(root, 'fresh', '.tools', 'upscayl-models')
+    const choice = {
+      kind: 'custom',
+      directory: path.join(root, 'models'),
+      name: MODEL_NAME,
+    }
+    const output = await runScript(`
+      const engine = await createUpscaylEngine(
+        ${JSON.stringify(modelsRoot)},
+        ${JSON.stringify(choice)},
+        ${MODEL_SCALE},
+      )
+      await engine.close()
+      console.log('ready')
+    `)
+
+    expect(output).toBe('ready')
+    expect((await stat(modelsRoot)).isDirectory()).toBe(true)
+  })
 })

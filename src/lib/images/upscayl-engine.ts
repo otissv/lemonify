@@ -1,3 +1,5 @@
+import { mkdir } from 'node:fs/promises'
+
 import OpenComicAI from 'opencomic-ai-bin'
 import type { ModelObject, OpenComicAIUpscale } from 'opencomic-ai-bin'
 
@@ -84,6 +86,9 @@ export async function createUpscaylEngine(
   choice: ModelChoice,
   scale: number,
 ): Promise<UpscaylEngine> {
+  // The library refuses a models folder that is not there yet, and on a
+  // fresh checkout nothing has made it, so it is made first.
+  await mkdir(modelsRoot, { recursive: true })
   OpenComicAI.setModelsPath(modelsRoot)
   OpenComicAI.setConcurrentDaemons(CONCURRENT_DAEMONS)
   if (choice.kind === 'pinned') {
