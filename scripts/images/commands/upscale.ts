@@ -42,7 +42,7 @@ Model:
   --model-path <dir>     Use your own ncnn model from this folder instead…
   --model-name <name>    …loading <name>.param and <name>.bin
   --model-scale <n>      …which upscales by this factor
-  --scale <n>            One of the model's scales (default: its largest)
+  --scale <n>            One of the model's scales (default: 2× when offered, otherwise its smallest)
   --noise <-1..3>        Denoise level, for models that offer it
   --iterations <1-3>     Run the model again on its own output (default 1)
 

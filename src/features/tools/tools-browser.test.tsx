@@ -178,7 +178,7 @@ describe('ToolsBrowser', () => {
     expect(stepNames()).toEqual(['flip', 'blur', 'flop'])
   })
 
-  it('adds Upscale with the default model at its largest scale', async () => {
+  it('adds Upscale with the default model at 2×', async () => {
     const user = userEvent.setup()
     await expandAll(user)
 
@@ -187,7 +187,7 @@ describe('ToolsBrowser', () => {
     expect(steps().at(0)).toMatchObject({
       kind: 'ai',
       tool: 'upscale',
-      settings: { model: 'siax', scale: 4, iterations: 1, tta: false },
+      settings: { model: 'siax', scale: 2, iterations: 1, tta: false },
     })
   })
 

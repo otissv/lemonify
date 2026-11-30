@@ -1,6 +1,6 @@
 # Editor pipeline plan
 
-Status: everything in this plan is built: the editor's five steps, the Documents rewrite and the server architecture (all five slices of "Build order for the rewrite"). "Built" says where each piece lives; the sections after it are the specification it follows, with the settled deviations recorded under "Build decisions". Terms are defined in `docs/glossary.md` and used throughout. What could not be run in the sandbox is listed under "Not checked in the sandbox". Written so a new session can pick it up without the conversation that produced it.
+Status: everything in this plan is built: the editor's five steps, the Documents rewrite and the server architecture (all five slices of "Build order for the rewrite"). "Built" says where each piece lives; the sections after it are the specification it follows, with the settled deviations recorded under "Build decisions". Terms are defined in `docs/glossary.md` and used throughout. What no test checks is listed under "Not checked by the tests". Written so a new session can pick it up without the conversation that produced it.
 
 ## Built
 
@@ -463,7 +463,7 @@ Each layer is tested at its own level, and a slice is not done without its tests
 - **Scheduler and queue:** against a fake clock and fake engines: fairness between two Documents, a workflow run that cannot starve a preview, priority, latest wins, cancel, the restart rule, and two claimants taking different Jobs.
 - **Middleware:** each on its own, then the full chain on one route: unauthenticated is 401, a missing CSRF token is rejected, a bad body is 422, an oversized upload is refused before storage, and no response contains a stack trace.
 - **CLI:** each command through the real dispatcher with the composition built on in-memory fakes; the JSON output and exit code are asserted.
-- **Browser:** the user interface is covered by component tests. Real uploads, a real upscale on a GPU and the pages in a real browser cannot be checked in the sandbox, so each slice lists what it could not check in "Not checked in the sandbox".
+- **Browser:** each part of the user interface has component tests, and the Playwright specs in `e2e/` (see `e2e/README.md`) drive the production build in Chromium against a server, database and data folder of their own: uploads, dragging, polling, downloads, live updates between tabs and from the CLI, and the file routes over HTTP. They need Postgres, so they run with `pnpm e2e` outside Claude's sandbox. What no test reaches is listed in "Not checked by the tests".
 
 ## Build order for the rewrite
 
@@ -547,8 +547,7 @@ This replaced the "version per Apply" model, which has been removed. An AI Step'
 
 Follow the production bar above. Write tests first. Check `vitest run` exit code, not just the pass count (unhandled errors fail the run). Do not commit without being asked.
 
-## Not checked in the sandbox
+## Not checked by the tests
 
-- **A real upscale.** It needs a GPU with a Vulkan driver; the Upscayl adapter is tested against a fake CLI and a fake engine.
-- **The pages in a real browser.** The editor and the workflow page are covered by component tests, not clicked through (upload, drag to reorder, polling, downloads).
-- **Server functions over HTTP.** The upload and serving routes and the session, CSRF and rate-limit guards were driven with curl against a dev server; the server functions (documents, render, jobs, results, workflows) are tested through their services and the chain test, not called over HTTP.
+- **A real upscale.** It needs a GPU with a Vulkan driver; the Upscayl adapter is tested against a fake CLI and a fake engine, and no end-to-end spec runs an AI step.
+- **The rate limits over HTTP.** The limiter and the guards are tested on their own (`rate-limiter.test.ts`, `guard.test.ts`); no end-to-end spec sends a route past its limit.

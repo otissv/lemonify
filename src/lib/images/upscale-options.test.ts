@@ -98,10 +98,10 @@ describe('parseUpscaleOptions', () => {
 })
 
 describe('resolveModel', () => {
-  it('defaults the scale to the largest the model offers', () => {
+  it('defaults the scale to 2× when the model offers it', () => {
     expect(resolveModel(parseUpscaleOptions(PATHS))).toMatchObject({
       model: { kind: 'pinned' },
-      scale: 4,
+      scale: 2,
     })
   })
 

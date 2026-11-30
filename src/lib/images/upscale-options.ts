@@ -5,6 +5,7 @@ import { filePathSchema } from './sharp/common.ts'
 import { sharpOpSchema } from './sharp/ops.ts'
 import {
   DEFAULT_UPSCALE_MODEL,
+  defaultUpscaleScale,
   findModel,
   modelNames,
 } from './upscale-models.ts'
@@ -48,7 +49,9 @@ export const upscaleOptionsSchema = z
       .int()
       .positive()
       .optional()
-      .describe('One of the model’s scales; defaults to its largest'),
+      .describe(
+        'One of the model’s scales; defaults to 2× when it offers that, otherwise its smallest',
+      ),
     noise: z.literal(NOISE_LEVELS).optional(),
     iterations: z
       .number()
@@ -155,6 +158,6 @@ export function resolveModel(options: UpscaleOptions): ResolvedModel {
   if (!model) throw new TypeError(`Unknown model "${name}" passed validation`)
   return {
     model: { kind: 'pinned', model },
-    scale: options.scale ?? Math.max(...model.scales),
+    scale: options.scale ?? defaultUpscaleScale(model.scales),
   }
 }

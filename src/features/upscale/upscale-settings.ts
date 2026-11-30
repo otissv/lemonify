@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { defaultUpscaleScale } from '@/lib/images/upscale-models'
 import type { PinnedModel } from '@/lib/images/upscale-models'
 
 /** What the browser needs to know about a model; download details stay on the server. */
@@ -55,14 +56,14 @@ export function defaultUpscaleSettings(
   const model = findSummary(catalogue, catalogue.defaultModel)
   return {
     model: model.name,
-    scale: Math.max(...model.scales),
+    scale: defaultUpscaleScale(model.scales),
     noise: startingNoise(model),
     iterations: MIN_UPSCALE_PASSES,
     tta: false,
   }
 }
 
-/** Switches model, keeping the scale and noise level when the new model offers them. */
+/** Switches model, keeping the scale and noise level when the new model offers them; otherwise the scale goes to the model's default. */
 export function withModel(
   settings: UpscaleSettings,
   catalogue: UpscaleCatalogue,
@@ -71,7 +72,7 @@ export function withModel(
   const model = findSummary(catalogue, name)
   const scale = model.scales.includes(settings.scale)
     ? settings.scale
-    : Math.max(...model.scales)
+    : defaultUpscaleScale(model.scales)
   const keepsNoise =
     settings.noise !== undefined &&
     (model.noise?.includes(settings.noise) ?? false)

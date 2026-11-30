@@ -35,10 +35,10 @@ const CATALOGUE: UpscaleCatalogue = {
 }
 
 describe('defaultUpscaleSettings', () => {
-  it('uses the default model at its largest scale, run once, without TTA', () => {
+  it('uses the default model at 2×, run once, without TTA', () => {
     expect(defaultUpscaleSettings(CATALOGUE)).toEqual({
       model: 'siax',
-      scale: 4,
+      scale: 2,
       noise: undefined,
       iterations: 1,
       tta: false,
@@ -51,14 +51,20 @@ describe('withModel', () => {
 
   it('keeps the scale when the new model offers it', () => {
     expect(
-      withModel({ ...settings, scale: 2 }, CATALOGUE, 'waifu'),
+      withModel({ ...settings, scale: 4 }, CATALOGUE, 'waifu'),
+    ).toMatchObject({ model: 'waifu', scale: 4 })
+  })
+
+  it('switches to 2× when the new model lacks the current scale', () => {
+    expect(
+      withModel({ ...settings, scale: 3 }, CATALOGUE, 'waifu'),
     ).toMatchObject({ model: 'waifu', scale: 2 })
   })
 
-  it('switches to the largest scale when the new model lacks the current one', () => {
+  it('switches to the smallest scale of a model that has no 2×', () => {
     expect(
-      withModel({ ...settings, scale: 3 }, CATALOGUE, 'waifu'),
-    ).toMatchObject({ model: 'waifu', scale: 8 })
+      withModel({ ...settings, scale: 3 }, CATALOGUE, 'descreen'),
+    ).toMatchObject({ scale: 1 })
   })
 
   it('starts a model with noise levels at level 0', () => {

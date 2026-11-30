@@ -52,7 +52,7 @@ describe('upscaleImages', () => {
     await removeDir(root)
   })
 
-  it('runs the default model at its largest scale and keeps the file name', async () => {
+  it('runs the default model at 2× and keeps the file name', async () => {
     const file = await createImage(path.join(source, 'photo.jpg'), {
       width: 40,
       height: 20,
@@ -68,11 +68,11 @@ describe('upscaleImages', () => {
     expect(passes).toHaveLength(1)
     expect(passes[0]).toMatchObject({
       input: file,
-      scale: 4,
+      scale: 2,
       model: { kind: 'pinned', model: { name: '4x_NMKD-Siax_200k' } },
     })
     expect(passes[0]?.output).toMatch(/\.png$/)
-    expect(results).toEqual([{ source: file, output, width: 160, height: 80 }])
+    expect(results).toEqual([{ source: file, output, width: 80, height: 40 }])
     expect(await exists(passes[0]?.output ?? '')).toBe(false)
   })
 
