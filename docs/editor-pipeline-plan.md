@@ -549,5 +549,5 @@ Follow the production bar above. Write tests first. Check `vitest run` exit code
 
 ## Not checked by the tests
 
-- **A real upscale.** It needs a GPU with a Vulkan driver; the Upscayl adapter is tested against a fake CLI and a fake engine, and no end-to-end spec runs an AI step.
+- **A real upscale without a GPU.** `src/lib/images/upscale-gpu.process.test.ts` runs one real upscale (a 16×16 image, 2×, with `4xLSDIRCompactC3`, the lightest upscale model) only where `vulkaninfo` reports a GPU, and is skipped elsewhere, such as in Claude's sandbox. Everywhere else the Upscayl adapter is tested against a fake CLI and a fake engine, and no end-to-end spec runs an AI step.
 - **The rate limits over HTTP.** The limiter and the guards are tested on their own (`rate-limiter.test.ts`, `guard.test.ts`); no end-to-end spec sends a route past its limit.
