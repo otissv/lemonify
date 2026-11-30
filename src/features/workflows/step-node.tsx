@@ -10,6 +10,8 @@ export type StepNodeData = {
   summary: string
   thumbnail: string | undefined
   enabled: boolean
+  /** Whether the node is the one selected on the page. */
+  chosen: boolean
   /** Whether the node is the start of the line, the end of it, or a step between. */
   position: 'start' | 'middle' | 'end'
   /** Pipeline steps can be removed from the diagram; fixed nodes cannot. */
@@ -23,7 +25,6 @@ export type StepFlowNode = Node<StepNodeData, 'step'>
 export function StepNode({
   id,
   data,
-  selected,
 }: NodeProps<StepFlowNode>): React.JSX.Element {
   function handleDelete(event: React.MouseEvent): void {
     event.stopPropagation()
@@ -32,9 +33,10 @@ export function StepNode({
 
   return (
     <div
+      data-chosen={data.chosen}
       className={cn(
         'relative flex w-52 flex-col gap-1 rounded-lg border bg-card px-4 py-3 text-card-foreground shadow-xs',
-        selected ? 'border-ring' : 'border-border',
+        data.chosen ? 'border-ring' : 'border-border',
         !data.enabled && 'opacity-60',
       )}
     >
@@ -65,6 +67,7 @@ export function StepNode({
           data-slot="workflow-step-thumbnail"
           src={data.thumbnail}
           alt=""
+          draggable={false}
           width={176}
           height={99}
           decoding="async"

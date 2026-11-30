@@ -44,6 +44,13 @@ import {
   INPUT_LAYER_KIND,
 } from '@/features/pipeline/layer-kinds'
 import { redoEdit, undoEdit } from '@/features/pipeline/pipeline-sync'
+import {
+  GROUP_HOLDS_NO_EMBEDDED,
+  createEmbeddedDocumentStep,
+  createGroupStep,
+  createSharpStep,
+  findStep,
+} from '@/features/pipeline/pipeline'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
 import {
   requestWorkflowPreview,
@@ -1361,6 +1368,89 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(stepKinds()).toEqual([INPUT_LAYER_KIND, 'blur'])
       })
+    })
+
+    it('leaves the arrow keys to the page on a selected node, which they never move', async () => {
+      const user = userEvent.setup()
+      await renderPage(createWorkflow('Test'))
+      await user.click(
+        within(palette()).getByRole('button', { name: 'Add Blur' }),
+      )
+      await clickStep('Blur')
+      const blurNode = within(canvas())
+        .getByText('Blur')
+        .closest<HTMLElement>('.react-flow__node')
+      if (blurNode === null) throw new Error('no node')
+      const before = blurNode.style.transform
+
+      const pressed = fireEvent.keyDown(blurNode, { key: 'ArrowLeft' })
+
+      expect(pressed).toBe(true)
+      expect(blurNode.style.transform).toBe(before)
+      expect(blurNode.querySelector('[data-chosen="true"]')).not.toBeNull()
+    })
+
+    it('moves a step into a group with Move to…, from the keyboard, as one change undo puts back', async () => {
+      const user = userEvent.setup()
+      const blank = createWorkflow('Test')
+      const group = createGroupStep([createSharpStep('sharpen')], 'Look')
+      const blur = createSharpStep('blur')
+      const workflow = await renderPage({
+        ...blank,
+        pipeline: {
+          ...blank.pipeline,
+          steps: [...blank.pipeline.steps, group, blur],
+        },
+      })
+      await clickStep('Blur')
+
+      within(inspector()).getByRole('button', { name: 'Move Blur to…' }).focus()
+      await user.keyboard('{Enter}')
+      const menu = await screen.findByRole('menu')
+      expect(
+        within(menu).getByRole('menuitem', { name: 'Look' }),
+      ).toBeInTheDocument()
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => {
+        expect(findStep(savedWorkflow().pipeline, blur.id)).toMatchObject({
+          parentId: group.id,
+          index: 1,
+        })
+      })
+      expect(server.entries).toHaveLength(1)
+
+      await act(() => undoEdit(workflow.id))
+      await waitFor(() => {
+        expect(findStep(savedWorkflow().pipeline, blur.id)?.parentId).toBe(
+          undefined,
+        )
+      })
+    })
+
+    it('shows where Move to… cannot put a step, with the reason', async () => {
+      const user = userEvent.setup()
+      const blank = createWorkflow('Test')
+      const group = createGroupStep([createSharpStep('sharpen')], 'Look')
+      const embedded = createEmbeddedDocumentStep(
+        [createSharpStep('flip')],
+        'Badge',
+      )
+      await renderPage({
+        ...blank,
+        pipeline: {
+          ...blank.pipeline,
+          steps: [...blank.pipeline.steps, group, embedded],
+        },
+      })
+      await clickStep('Badge')
+
+      await user.click(
+        within(inspector()).getByRole('button', { name: 'Move Badge to…' }),
+      )
+      const refused = screen.getByRole('menuitem', { name: /Look/ })
+      expect(refused).toHaveAttribute('aria-disabled', 'true')
+      expect(refused).toHaveTextContent(GROUP_HOLDS_NO_EMBEDDED)
     })
   })
 

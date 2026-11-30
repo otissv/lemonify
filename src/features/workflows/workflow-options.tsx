@@ -12,6 +12,8 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import type { AiContent } from '@/features/ai/ai-tools'
 import { CanvasForm } from '@/features/documents/canvas-form'
 import type { DocumentChange } from '@/features/pipeline/document-change'
+import { moveToChange, movePlaces } from '@/features/pipeline/move-places'
+import type { MovePlace } from '@/features/pipeline/move-places'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   canRemoveStep,
@@ -24,6 +26,7 @@ import {
 } from '@/features/pipeline/pipeline'
 import type {
   AiStep,
+  Pipeline,
   PipelineStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
@@ -36,6 +39,7 @@ import { InputSourcesPanel } from '@/features/workflows/input-sources-panel'
 import { OutputPanel } from '@/features/workflows/output-panel'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
+import { MoveToMenu } from '@/features/tools/move-to'
 import { StepResetButton } from '@/features/tools/step-reset-button'
 import { CanvasSizeSelect } from '@/features/workflows/canvas-size-select'
 import { CanvasSize } from '@/features/workflows/workflow'
@@ -264,6 +268,7 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
           title={stepLabel(step)}
           action={
             <StepActions
+              pipeline={workflow.pipeline}
               step={step}
               onChange={onChange}
               onMove={onMove}
@@ -292,14 +297,16 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
 }
 
 interface StepActionsProps {
+  pipeline: Pipeline
   step: PipelineStep
   onChange: ChangeHandler
   onMove: (id: string, delta: -1 | 1) => void
   onRemove: (id: string) => void
 }
 
-/** Switch a step on or off, move it earlier or later in its list, or remove it. */
+/** Switch a step on or off, move it earlier or later in its list or to another list with Move to…, or remove it. */
 function StepActions({
+  pipeline,
   step,
   onChange,
   onMove,
@@ -321,6 +328,10 @@ function StepActions({
 
   function handleRemove(): void {
     onRemove(step.id)
+  }
+
+  function handleMoveTo(place: MovePlace): void {
+    onChange(moveToChange(step.id, place))
   }
 
   return (
@@ -358,6 +369,11 @@ function StepActions({
       >
         <RiArrowDownLine aria-hidden="true" />
       </Button>
+      <MoveToMenu
+        label={label}
+        places={movePlaces(pipeline, step.id)}
+        onChoose={handleMoveTo}
+      />
       {canRemoveStep(step) && (
         <Button
           variant="ghost"

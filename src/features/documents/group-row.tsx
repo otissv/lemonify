@@ -38,6 +38,8 @@ export interface GroupRowProps {
   skipped: string | undefined
   /** A step is being dragged over the group's header, which would put it in the group. */
   receiving: boolean
+  /** The row's ⋯ menu. */
+  menu?: React.ReactNode
   onSelect: (stepId: string, modifiers: SelectModifiers) => void
   onCollapse: (groupId: string, collapsed: boolean) => void
   onToggle: (stepId: string, isOn: boolean) => void
@@ -66,6 +68,7 @@ export function GroupRow({
   collapsed,
   dragging,
   receiving,
+  menu,
   thumbnail,
   skipped,
   onSelect,
@@ -172,6 +175,7 @@ export function GroupRow({
         </button>
       </div>
       <div className="flex items-center justify-end gap-1">
+        {menu}
         <Button
           variant="ghost"
           size="icon-sm"

@@ -19,8 +19,7 @@ import { thumbnailImageUrl } from '@/features/documents/image-urls'
 import { useDocument } from '@/features/documents/use-document'
 import { GroupRow } from '@/features/documents/group-row'
 import { StepRow } from '@/features/documents/step-row'
-import { UsedLayerMenu } from '@/features/documents/used-layer-menu'
-import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
+import { StepRowMenu } from '@/features/documents/step-row-menu'
 import type {
   SelectModifiers,
   StepPictureChoice,
@@ -173,16 +172,13 @@ export function DocumentSteps({
     }
   }
 
-  function menuOf(step: LeafStep): React.ReactNode {
-    if (!isLayerStep(step)) return undefined
-    const item = layerKind(step).uses(step)
-    if (item === undefined) return undefined
+  function menuOf(step: PipelineStep): React.ReactNode {
+    if (!preview) return undefined
     return (
-      <UsedLayerMenu
-        itemId={documentId}
-        stepId={step.id}
-        label={pipelineStepTitle(step)}
-        item={item}
+      <StepRowMenu
+        documentId={documentId}
+        pipeline={preview.pipeline}
+        step={step}
         names={names}
       />
     )
@@ -302,6 +298,7 @@ export function DocumentSteps({
           marked={marked?.includes(container.id) ?? false}
           collapsed={collapsed}
           dragging={draggedId === container.id}
+          menu={menuOf(container)}
           receiving={
             overParentId === container.id && draggedId !== container.id
           }

@@ -31,6 +31,7 @@ describe('StepNode', () => {
       summary: '1 option set',
       thumbnail: undefined,
       enabled: true,
+      chosen: false,
       position: 'middle',
       deletable: true,
       onDelete,
@@ -41,12 +42,29 @@ describe('StepNode', () => {
     expect(onDelete).toHaveBeenCalledWith('step-1')
   })
 
+  it('shows that it is the selected node from its data', () => {
+    showNode({
+      label: 'Tint',
+      summary: '1 option set',
+      thumbnail: undefined,
+      enabled: true,
+      chosen: true,
+      position: 'middle',
+      deletable: true,
+    })
+
+    expect(
+      screen.getByText('Tint').closest('[data-chosen="true"]'),
+    ).toHaveClass('border-ring')
+  })
+
   it('hides the bin on fixed nodes', () => {
     showNode({
       label: 'Canvas',
       summary: '1920 × 1080 px',
       thumbnail: undefined,
       enabled: true,
+      chosen: false,
       position: 'start',
       deletable: false,
     })

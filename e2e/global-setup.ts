@@ -55,6 +55,7 @@ export const SCRATCH_ACCOUNTS = {
   canvas: scratchAccount('canvas', ['blur-default']),
   runs: scratchAccount('runs', ['blur-default']),
   workflowEditing: scratchAccount('workflow-editing', ['blur-default']),
+  workflowDiagram: scratchAccount('workflow-diagram', ['blur-default']),
   workflowRuns: scratchAccount('workflow-runs', ['blur-default']),
   workflowParity: scratchAccount('workflow-parity', ['blur-default']),
   api: scratchAccount('api', ['blur-default']),

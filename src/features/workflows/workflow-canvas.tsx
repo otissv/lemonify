@@ -1,16 +1,26 @@
 import '@xyflow/react/dist/style.css'
 
-import { Background, Controls, ReactFlow } from '@xyflow/react'
-import type { Edge } from '@xyflow/react'
-import { useCallback, useMemo } from 'react'
+import {
+  Background,
+  Controls,
+  ReactFlow,
+  ReactFlowProvider,
+  ViewportPortal,
+  useReactFlow,
+} from '@xyflow/react'
+import type { Edge, NodeChange } from '@xyflow/react'
+import { useCallback, useMemo, useRef } from 'react'
 
 import { useLayerNames } from '@/features/documents/item-names'
 import { workflowThumbnailImageUrl } from '@/features/documents/image-urls'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
 import { usePipelineStore } from '@/store/pipeline-store'
 
+import type { DocumentChange } from '@/features/pipeline/document-change'
 import { canRemoveStep } from '@/features/pipeline/input-layer-rules'
 import { findStep, isContainerStep } from '@/features/pipeline/pipeline'
+import type { DiagramPoint } from '@/features/workflows/diagram-drop'
+import { DropMarker } from '@/features/workflows/drop-marker'
 import { FrameNode } from '@/features/workflows/frame-node'
 import type { FrameFlowNode } from '@/features/workflows/frame-node'
 import { StepNode } from '@/features/workflows/step-node'
@@ -42,12 +52,15 @@ import {
   stepLabel,
   stepSummary,
 } from '@/features/workflows/workflow-steps'
+import { useDiagramDrag } from '@/features/workflows/use-diagram-drag'
 
 interface WorkflowCanvasProps {
   workflow: Workflow
   selection: Selection
   onSelect: (selection: Selection) => void
   onRemoveStep: (stepId: string) => void
+  /** Sends the change a step or frame dragged to a new place makes. */
+  onMoveStep: (change: DocumentChange) => void
   /** The file name of an image, for the layers that draw one. */
   imageName: (sourceId: string) => string
 }
@@ -57,6 +70,8 @@ const NODE_TYPES = { step: StepNode, frame: FrameNode }
 const MATCH_INPUT_SUMMARY = 'Size of each image'
 const PRO_OPTIONS = { hideAttribution: true }
 const FIT_VIEW_OPTIONS = { padding: 0.3, maxZoom: 1 }
+/** How far, in pixels, the pointer moves before a press on a node becomes a drag, so a click still selects. */
+const DRAG_THRESHOLD = 4
 
 function selectionOf(nodeId: string): Selection {
   switch (nodeId) {
@@ -134,18 +149,21 @@ function toFlowNodes(
   names: LayerNames,
   thumbnails: ReadonlyArray<{ stepId: string; key: string | null }> | undefined,
   onRemoveStep: (stepId: string) => void,
+  draggedPosition: (id: string) => DiagramPoint | undefined,
 ): DiagramNode[] {
   const chosen = selectedStepId(selection)
   return nodes.map((node): DiagramNode => {
     const placed = {
       id: node.id,
-      position: { x: node.x, y: node.y },
+      position: draggedPosition(node.id) ?? { x: node.x, y: node.y },
       ...(node.parentId === undefined ? {} : { parentId: node.parentId }),
-      draggable: false,
+      draggable: node.kind === 'step' || node.kind === 'frame',
       connectable: false,
       deletable: false,
-      selected: selectionIsNode(selection, node, chosen),
     }
+    // The selection is the page's, given to the node as data: a node React
+    // Flow thinks is selected would take the arrow keys to move itself.
+    const isChosen = selectionIsNode(selection, node, chosen)
     const described = describe(workflow, node, names)
     if (node.kind === 'frame') {
       const container = findStep(workflow.pipeline, node.id)?.step
@@ -155,6 +173,7 @@ function toFlowNodes(
         style: { width: node.width, height: node.height },
         data: {
           ...described,
+          chosen: isChosen,
           onLine:
             container !== undefined && isContainerStep(container)
               ? container.steps.length === 0
@@ -171,6 +190,7 @@ function toFlowNodes(
       type: 'step',
       data: {
         ...described,
+        chosen: isChosen,
         thumbnail: thumbnailOf(workflow.id, node.id, thumbnails),
         position:
           node.kind === 'canvas'
@@ -220,12 +240,21 @@ function toFlowEdges(edges: ReadonlyArray<GraphEdge>): Edge[] {
   }))
 }
 
-/** The workflow as a diagram: the line of steps from the canvas to the output, with each group and embedded document layer a frame around its steps, at any depth. Select a node or a frame to see its options in the panel; steps are added and changed there. */
-export function WorkflowCanvas({
+/** The workflow as a diagram: the line of steps from the canvas to the output, with each group and embedded document layer a frame around its steps, at any depth. Select a node or a frame to see its options in the panel; steps are added and changed there. A step or a frame is dragged to a new place in the order, with a marker showing where it will go or why it cannot. */
+export function WorkflowCanvas(props: WorkflowCanvasProps): React.JSX.Element {
+  return (
+    <ReactFlowProvider>
+      <WorkflowDiagram {...props} />
+    </ReactFlowProvider>
+  )
+}
+
+function WorkflowDiagram({
   workflow,
   selection,
   onSelect,
   onRemoveStep,
+  onMoveStep,
   imageName,
 }: WorkflowCanvasProps): React.JSX.Element {
   const thumbnails = usePipelineStore((state) => state.thumbnails[workflow.id])
@@ -234,7 +263,25 @@ export function WorkflowCanvas({
     () => ({ ...items, image: imageName }),
     [items, imageName],
   )
+  const frameRef = useRef<HTMLDivElement>(null)
+  const { screenToFlowPosition } = useReactFlow()
   const graph = useMemo(() => workflowGraph(workflow), [workflow])
+
+  const toDiagram = useCallback(
+    (client: DiagramPoint): DiagramPoint | undefined => {
+      const box = frameRef.current?.getBoundingClientRect()
+      if (box === undefined) return undefined
+      const inside =
+        client.x >= box.left &&
+        client.x <= box.right &&
+        client.y >= box.top &&
+        client.y <= box.bottom
+      return inside ? screenToFlowPosition(client) : undefined
+    },
+    [screenToFlowPosition],
+  )
+  const drag = useDiagramDrag({ workflow, graph, toDiagram, onMoveStep })
+
   const nodes = useMemo(
     () =>
       toFlowNodes(
@@ -244,8 +291,17 @@ export function WorkflowCanvas({
         names,
         thumbnails,
         onRemoveStep,
+        drag.positionOf,
       ),
-    [workflow, graph.nodes, selection, names, thumbnails, onRemoveStep],
+    [
+      workflow,
+      graph.nodes,
+      selection,
+      names,
+      thumbnails,
+      onRemoveStep,
+      drag.positionOf,
+    ],
   )
   const edges = useMemo(() => toFlowEdges(graph.edges), [graph])
 
@@ -260,8 +316,36 @@ export function WorkflowCanvas({
     onSelect(NO_SELECTION)
   }, [onSelect])
 
+  const { handleDragStart, handleDrag, handleDragStop, handleNodesChange } =
+    drag
+  const handleNodeDragStart = useCallback(
+    (event: MouseEvent | TouchEvent, node: DiagramNode): void => {
+      handleDragStart(event, node.id)
+    },
+    [handleDragStart],
+  )
+  const handleNodeDrag = useCallback(
+    (event: MouseEvent | TouchEvent, node: DiagramNode): void => {
+      handleDrag(event, node.id)
+    },
+    [handleDrag],
+  )
+  const handleNodeDragStop = useCallback(
+    (event: MouseEvent | TouchEvent, node: DiagramNode): void => {
+      handleDragStop(event, node.id)
+    },
+    [handleDragStop],
+  )
+  const handleChanges = useCallback(
+    (changes: NodeChange<DiagramNode>[]): void => {
+      handleNodesChange(changes)
+    },
+    [handleNodesChange],
+  )
+
   return (
     <div
+      ref={frameRef}
       role="application"
       aria-label="Workflow canvas"
       className="relative size-full min-w-0"
@@ -272,18 +356,30 @@ export function WorkflowCanvas({
         nodeTypes={NODE_TYPES}
         colorMode="dark"
         fitView
-        nodesDraggable={false}
         nodesConnectable={false}
         edgesFocusable={false}
         deleteKeyCode={null}
         selectNodesOnDrag={false}
+        nodeDragThreshold={DRAG_THRESHOLD}
         fitViewOptions={FIT_VIEW_OPTIONS}
         proOptions={PRO_OPTIONS}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
+        onNodeDragStart={handleNodeDragStart}
+        onNodeDrag={handleNodeDrag}
+        onNodeDragStop={handleNodeDragStop}
+        onNodesChange={handleChanges}
       >
         <Background />
         <Controls showInteractive={false} />
+        {drag.target !== undefined && (
+          <ViewportPortal>
+            <DropMarker
+              rect={drag.target.marker}
+              refusal={drag.target.problem}
+            />
+          </ViewportPortal>
+        )}
       </ReactFlow>
     </div>
   )

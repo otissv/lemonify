@@ -741,4 +741,112 @@ describe('DocumentSteps', () => {
       expect(await within(list).findByText('No GPU was found.')).toBeVisible()
     })
   })
+
+  describe('Move to…', () => {
+    it('moves a step into a group from its ⋯ menu, as one change', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP], 'Look')
+      await showSteps([BLUR, group], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Blur' }),
+      )
+      const menu = await screen.findByRole('menu')
+      expect(
+        within(menu).getByRole('group', { name: 'Move to' }),
+      ).toBeInTheDocument()
+      await user.click(within(menu).getByRole('menuitem', { name: 'Look' }))
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: {
+              type: 'move-step',
+              stepId: BLUR.id,
+              to: 1,
+              parentId: group.id,
+            },
+          },
+        })
+      })
+    })
+
+    it('takes a step out of a group to just after it', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP], 'Look')
+      await showSteps([group, BLUR], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Flip' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Top of the pipeline' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'move-step', stepId: FLIP.id, to: 2 },
+          },
+        })
+      })
+    })
+
+    it('moves a group, and shows where it cannot go with the reason', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP], 'Look')
+      const embedded = createEmbeddedDocumentStep([BLUR], 'Badge')
+      await showSteps([group, embedded], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Badge' }),
+      )
+      const refused = screen.getByRole('menuitem', { name: /Look/ })
+      expect(refused).toHaveAttribute('aria-disabled', 'true')
+      expect(refused).toHaveTextContent(
+        'A group cannot hold an embedded document layer.',
+      )
+      await user.keyboard('{Escape}')
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Look' }),
+      )
+      await user.click(screen.getByRole('menuitem', { name: 'Badge' }))
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: {
+              type: 'move-step',
+              stepId: group.id,
+              to: 1,
+              parentId: embedded.id,
+            },
+          },
+        })
+      })
+    })
+
+    it('keeps the menu of a document layer, with Move to… beside opening and converting it', async () => {
+      const user = userEvent.setup()
+      const layer = createDocumentLayerStep('d2')
+      const group = createGroupStep([FLIP], 'Look')
+      await showSteps([layer, group], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Document layer' }),
+      )
+      expect(screen.getByRole('menuitem', { name: 'Look' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('menuitem', {
+          name: 'Convert to embedded document layer',
+        }),
+      ).toBeInTheDocument()
+    })
+  })
 })

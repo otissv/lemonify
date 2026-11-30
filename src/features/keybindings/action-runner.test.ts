@@ -265,6 +265,50 @@ describe('actions on a workflow, which is a pipeline with an Edit history', () =
     expect(canRunAction('view.runPanel', context())).toBe(false)
   })
 
+  it('move the node selected on the diagram within its list with Alt+] and Alt+[, stopping at the edge of a group', () => {
+    const inner = createSharpStep('sharpen')
+    const last = createSharpStep('flip')
+    const group = createGroupStep([inner, last], 'Look')
+    const view = workflowView(WORKFLOW_ID)
+    const steps = [...view.pipeline.steps, blur, group]
+    usePipelineStore
+      .getState()
+      .confirmWorkflow({ ...view, pipeline: { ...view.pipeline, steps } }, true)
+    const workflow = context({ page: Page.Workflow, documentId: WORKFLOW_ID })
+
+    useUiStore
+      .getState()
+      .selectInWorkflow(WORKFLOW_ID, { kind: 'step', id: blur.id })
+    expect(runAction('step.moveUp', workflow)).toBe(true)
+    expect(applyEdit).toHaveBeenLastCalledWith(WORKFLOW_ID, {
+      type: 'move-step',
+      stepId: blur.id,
+      to: 0,
+    })
+    expect(runAction('step.moveDown', workflow)).toBe(true)
+    expect(applyEdit).toHaveBeenLastCalledWith(WORKFLOW_ID, {
+      type: 'move-step',
+      stepId: blur.id,
+      to: 2,
+    })
+
+    useUiStore
+      .getState()
+      .selectInWorkflow(WORKFLOW_ID, { kind: 'step', id: inner.id })
+    expect(canRunAction('step.moveUp', workflow)).toBe(false)
+    expect(runAction('step.moveDown', workflow)).toBe(true)
+    expect(applyEdit).toHaveBeenLastCalledWith(WORKFLOW_ID, {
+      type: 'move-step',
+      stepId: inner.id,
+      to: 1,
+      parentId: group.id,
+    })
+    useUiStore
+      .getState()
+      .selectInWorkflow(WORKFLOW_ID, { kind: 'step', id: last.id })
+    expect(canRunAction('step.moveDown', workflow)).toBe(false)
+  })
+
   it('open the canvas size of a workflow by selecting its Canvas', () => {
     openWorkflow()
     const workflow = context({ page: Page.Workflow, documentId: WORKFLOW_ID })

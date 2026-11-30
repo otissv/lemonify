@@ -9,6 +9,8 @@ export type FrameNodeData = {
   label: string
   summary: string
   enabled: boolean
+  /** Whether the node is the one selected on the page. */
+  chosen: boolean
   /** Whether the line runs through the frame itself, which it does when it holds no steps. */
   onLine: boolean
   onDelete?: (stepId: string) => void
@@ -20,7 +22,6 @@ export type FrameFlowNode = Node<FrameNodeData, 'frame'>
 export function FrameNode({
   id,
   data,
-  selected,
 }: NodeProps<FrameFlowNode>): React.JSX.Element {
   function handleDelete(event: React.MouseEvent): void {
     event.stopPropagation()
@@ -30,9 +31,10 @@ export function FrameNode({
   return (
     <div
       data-slot="workflow-frame"
+      data-chosen={data.chosen}
       className={cn(
         'relative size-full rounded-lg border border-dashed bg-card/40 px-4 py-3 text-card-foreground',
-        selected ? 'border-ring' : 'border-border',
+        data.chosen ? 'border-ring' : 'border-border',
         !data.enabled && 'opacity-60',
       )}
     >

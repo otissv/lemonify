@@ -284,6 +284,7 @@ export function WorkflowPage({
             selection={selection}
             onSelect={handleSelect}
             onRemoveStep={handleRemove}
+            onMoveStep={handleChange}
             imageName={imageName}
           />
         </div>
