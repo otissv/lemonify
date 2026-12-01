@@ -1,0 +1,86 @@
+# Browser preview to-do
+
+A list of what needs doing, in build order, not a plan. Today every picture the canvas shows is rendered by Sharp on the server: after each change the browser waits for the change to be saved, queues a preview job, waits for a worker to render the whole document again and asks every 500 ms whether it is done, so painting shows a rough line that jumps to the real stroke a second later, and a slow network makes every change slow. This moves the canvas's pictures into the browser, as optimistic updates: two browser engines, **WebGPU** as the main one and **WebGL 2** as the fallback, render the pipeline as it is shown, the moment it changes. Sharp is not replaced. The server keeps the export, the CLI, workflow runs, AI and the steps the browser cannot do, and only renders for the canvas what the browser cannot. This comes before section 4 of the [painting to-do](painting-todo.md) and before the [masks to-do](masks-todo.md), which both draw live on the canvas. Every item is built test first, and `tsc`, `biome check .`, Vitest and the Playwright run pass at the end of each section. How a picture is shown on screen has no CLI equivalent, so the engines add no CLI commands; anything they add to a service is registered in `scripts/images/commands/parity.ts` with its reason.
+
+## Decisions
+
+Agreed on 2026-12-01.
+
+| #   | Decision                       | Status    | Rule                                                                                                                                                                                                                                                                                                |
+| --- | ------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Two engines, one core          | Decided   | WebGPU is the main engine and WebGL 2 the fallback. They are built together, feature by feature, at the same time, and share the same core engine. Shaders are unique to each engine; everything else that can be shared is shared, so neither engine is written first and rewritten for the other. |
+| 2   | What the server still renders  | Decided   | For the canvas, the server renders only the steps the browser cannot do. It keeps thumbnails for those steps, the export and the CLI.                                                                                                                                                               |
+| 3   | Document canvas first          | Decided   | The engines are built for the document canvas first; workflow node pictures and the workflow side preview move to the same engines later.                                                                                                                                                           |
+| 4   | What the browser starts from   | Decided   | Each source image gets a browser-readable copy made once, at upload: lossless WebP, longest side at most 2560 px (`PREVIEW_MAX_SIZE`), cached in the browser. AI results get the same.                                                                                                              |
+| 5   | A step with no browser version | Decided   | The rest of the picture stays live. While the server works, the canvas shows the server's last picture for that step with the browser steps after it applied, marked "Rendering".                                                                                                                   |
+| 6   | AI does not stop the render    | Decided   | The render does not stop at an AI step. It still renders all the layers above while it waits for the AI layer to come through, with a loading icon on the canvas saying the AI is generating. A tint, or any step above the AI layer, can still be adjusted while it is processed.                  |
+| 7   | AI stand-ins                   | Decided   | While an AI step processes, the steps above it render from a browser stand-in where the tool has one, so the pixels are in the right place. Upscale's stand-in resizes the image to the upscaled size.                                                                                              |
+| 8   | AI with no stand-in            | Decided   | An AI tool with no stand-in, such as background removal, passes the picture before it through unchanged until its result arrives.                                                                                                                                                                   |
+| 9   | AI runs on its own             | Withdrawn | Not needed: you still press **Run**, and the canvas shows a loading icon while it runs.                                                                                                                                                                                                             |
+| 10  | Optimistic undo and redo       | Decided   | Undo and redo are optimistic. Most things waiting on the server can be optimistic; AI tools are covered by decisions 6 to 8.                                                                                                                                                                        |
+| 11  | Which steps first              | Withdrawn | Part of this to-do, not a decision: section 6.                                                                                                                                                                                                                                                      |
+| 12  | Thumbnails                     | Decided   | The browser engines render each step's small picture at 96 px (`THUMBNAIL_MAX_SIZE`) as part of rendering the canvas, so thumbnails stay in step with it. The server keeps thumbnails only for steps with no browser version, and for the CLI.                                                      |
+| 13  | No WebGPU and no WebGL 2       | Decided   | When neither engine starts, the canvas falls back to today's server previews, which are kept for that.                                                                                                                                                                                              |
+
+## 1. The shared core and the two engines
+
+- [ ] Tests first: the editor picks WebGPU when it starts, WebGL 2 when it does not, and the server previews when neither does (decisions 1 and 13); a lost GPU device or context is made again, and falls back the same way when it cannot be; every engine test runs once per engine.
+- [ ] The core (`src/features/render-engine/`): the renderer interface each engine implements (textures, buffers, one pass, reading pixels back), the texture pool and its memory limit, the passes a pipeline needs, worked out once for both, and the render cache by plan key. Nothing in the core knows which engine runs it.
+- [ ] The WebGPU engine and the WebGL 2 engine, each with only its own shaders (WGSL and GLSL) and its own calls behind the interface.
+- [ ] The engine runs in a Web Worker on an `OffscreenCanvas`, so rendering never holds up the pointer while painting.
+- [ ] Images are decoded as Sharp decodes them: oriented as `autoOrient` does, with no colour profile applied (`colorSpaceConversion: 'none'`) and alpha kept straight, so the same file gives the same pixels in both.
+- [ ] The parity check: the `tool-snapshots` Playwright spec renders each step with a browser version in both engines and compares each with Sharp's picture, within a stated tolerance. A step gets a browser version only once both engines pass.
+
+## 2. Images for the browser
+
+- [ ] Tests first: an uploaded image gets a preview copy (lossless WebP, longest side at most 2560 px), made once and named by its content, and an AI result gets one too (decision 4); images uploaded before this get theirs when first asked for; the copy is served with a long cache lifetime.
+- [ ] The preview copy, made in the CPU workers at upload and for each AI result, its route, and its place in the [document file format](document-file-format.md) if it is exported.
+
+## 3. Planning in the browser
+
+- [ ] Tests first: the browser's plan of a pipeline equals the server's, step for step and key for key, for every planner test case; a step says whether it has a browser version; a server-only step is fetched as the picture through it and the steps after it render in the browser (decision 5); an AI step that has not run, or is running, passes through a stand-in or the picture before it and the steps above it still render (decisions 6 to 8).
+- [ ] The planner split in two: the rules (step order, what is skipped, render keys, which steps run where) in `src/features/pipeline`, shared by the server and the browser, and the lookups (files, results, strokes) behind an interface each side implements. The keys are the same on both sides, so a picture the server made is found by the browser.
+- [ ] A browser-version entry per step kind and Sharp operation, and a stand-in entry per AI tool (upscale: a resize to the upscaled size), in their registries rather than in the engine.
+- [ ] The server planner follows decisions 6 to 8 too, for the fallback (decision 13) and for thumbnails; the export still refuses a pipeline with an AI step not run.
+- [ ] Server pictures the browser waits for are announced on the live-update channel when they are made, instead of being asked for every 500 ms.
+
+## 4. The canvas on the engine
+
+- [ ] Tests first: the canvas shows the engine's picture of the shown pipeline at once after a change, with no request to the server when the pipeline has no server-only step; zoom, pan, the navigator, **Show original**, the step views (the picture before or through a step) and the eyedropper work as before; "Rendering" shows while a server-only step is out of date (decision 5); the loading icon shows on the canvas while an AI step runs and the steps above it can still be changed (decision 6).
+- [ ] The engine's canvas in place of the picture in `document-view.tsx`, with the eyedropper reading the engine's pixels.
+- [ ] The fallback to today's server previews (decision 13), kept and tested.
+
+## 5. Layers and painting in the engines
+
+- [ ] Tests first, in both engines against Sharp: an image layer placed with its fit, scale, rotation and opacity and every blend mode; an embedded document layer; a document layer and a workflow layer; a painted layer with paint, eraser and smudge strokes, at every scale (decision 4 of the painting to-do).
+- [ ] Layers and blend modes in the engines.
+- [ ] Strokes in the engines: the dabs of `dabs.ts`, paint and eraser as drawn by `stroke-svg.ts`, and the smudge of `smudge.ts`, with the same order and falloff; paint checkpoints kept in the browser as on the server.
+- [ ] The stroke being drawn rendered by the engine as it will be saved, in place of the rough live line in `paint-overlay.tsx`.
+
+## 6. Steps in the browser
+
+- [ ] Tests first, for each step below, in both engines against Sharp: the step's picture matches, and a blended step (mode and opacity) matches.
+- [ ] Geometry: resize, extract (crop), extend, rotate, flip, flop and the upscale stand-in.
+- [ ] Colour: tint, modulate, greyscale, negate, gamma, linear, recomb, opacity, threshold.
+- [ ] Filters: blur, sharpen, convolve.
+- [ ] The steps left on the server (CLAHE, normalise, median, trim, affine, dilate, erode and the rest) listed in the [layer pipeline](layer-pipeline.md), each to be moved over with its own parity test.
+
+## 7. Thumbnails
+
+- [ ] Tests first: each step's small picture comes from the engine as the canvas renders, at 96 px, and changes with the canvas; a step with no browser version keeps its server thumbnail (decision 12).
+- [ ] Thumbnails from the engine in the sidebar, the server's thumbnail jobs kept for server-only steps, the CLI and the fallback.
+
+## 8. Optimistic changes
+
+- [ ] Tests first: undo and redo show at once and are confirmed by the server, and one the server refuses is put right as an edit is now (decision 10); every other change the editor waits on the server for shows at once where the browser can know its result.
+- [ ] The document's edit history sent with the document, so `shownPipeline` applies undo and redo itself instead of stopping at them.
+- [ ] Each remaining wait on the server found and made optimistic, or listed with why it cannot be (decision 10).
+
+## 9. Workflows
+
+- [ ] Tests first: workflow node pictures and the workflow side preview come from the engines, as the document canvas does (decision 3).
+- [ ] The workflow diagram and its side preview on the engines, with the same fallback.
+
+## 10. Documentation
+
+- [ ] [Architecture](architecture.md), the [layer pipeline](layer-pipeline.md) (where each step renders), [live updates](live-updates.md), and the glossary (browser engine, stand-in, server-only step).

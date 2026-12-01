@@ -1,6 +1,6 @@
 # Masks to-do
 
-A list of what needs doing, in build order, not a plan. A mask hides part of the picture: white shows, black hides, grey shows partly. This adds masks made the traditional way, with shapes, gradients, brush strokes and images, and no AI. The AI selection tools in the [AI tools to-do](ai-tools-todo.md) come later and feed the same masks. Every item is built test first, and `tsc`, `biome check .`, Vitest and the Playwright run pass at the end of each section. Every new behaviour gets its website control and its CLI command in the same change, registered in `scripts/images/commands/parity.ts`, and works the same in documents and in workflows.
+A list of what needs doing, in build order, not a plan. A mask hides part of the picture: white shows, black hides, grey shows partly. This adds masks made the traditional way, with shapes, gradients, brush strokes and images, and no AI. The AI selection tools in the [AI tools to-do](ai-tools-todo.md) come later and feed the same masks. This waits for the [browser preview to-do](browser-preview-todo.md), which draws masks in the browser as they are painted. Every item is built test first, and `tsc`, `biome check .`, Vitest and the Playwright run pass at the end of each section. Every new behaviour gets its website control and its CLI command in the same change, registered in `scripts/images/commands/parity.ts`, and works the same in documents and in workflows.
 
 ## Decisions
 
