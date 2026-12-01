@@ -25,6 +25,7 @@ import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_BRUSH_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_SMUDGE_SETTINGS,
 } from '@/features/painting/brush-settings'
 
 const StoredPreferencesSchema = z.object({
@@ -143,6 +144,7 @@ describe('useUiStore', () => {
         sidebarWidth: 256,
         brush: DEFAULT_BRUSH_SETTINGS,
         eraser: DEFAULT_ERASER_SETTINGS,
+        smudge: DEFAULT_SMUDGE_SETTINGS,
       })
     })
   })
@@ -173,6 +175,40 @@ describe('useUiStore', () => {
     it('refuses a setting that is not valid', () => {
       expect(() => useUiStore.getState().setBrush({ size: 0 })).toThrow()
       expect(useUiStore.getState().brush).toEqual(DEFAULT_BRUSH_SETTINGS)
+    })
+  })
+
+  describe('the smudge', () => {
+    it("has settings of its own, kept in this browser apart from the other tools'", async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setSmudge({ strength: 85, size: 12 })
+
+      expect(useUiStore.getState().brush).toEqual(DEFAULT_BRUSH_SETTINGS)
+      expect(useUiStore.getState().eraser).toEqual(DEFAULT_ERASER_SETTINGS)
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        smudge: { strength: 85, size: 12 },
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: { smudge: { strength: 500, spacing: 20 } },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().smudge).toEqual({
+        ...DEFAULT_SMUDGE_SETTINGS,
+        spacing: 20,
+      })
+    })
+
+    it('refuses a setting that is not valid', () => {
+      expect(() => useUiStore.getState().setSmudge({ strength: 0 })).toThrow()
+      expect(useUiStore.getState().smudge).toEqual(DEFAULT_SMUDGE_SETTINGS)
     })
   })
 

@@ -10,27 +10,31 @@ import type { StrokeToolSettings } from '@/features/painting/brush-settings'
 import { clearPainting } from '@/features/painting/painting-actions'
 import { MAX_BRUSH_SPACING, MIN_BRUSH_SIZE } from '@/features/painting/stroke'
 import { isImageLayer } from '@/features/pipeline/layer-kinds'
+import { PERCENT } from '@/lib/numbers'
 
 /** The largest size the slider offers; a tool itself goes larger from the command line. */
 const SLIDER_MAX_SIZE = 500
 
-type NumberSetting = 'size' | 'hardness' | 'opacity' | 'flow' | 'spacing'
-
 /** Changes some of a stroke tool's settings, such as the store's setter for that tool. */
 type ChangeSettings = (changes: Partial<StrokeToolSettings>) => void
 
-interface ToolSliderProps {
-  setting: NumberSetting
+/** Changes one number setting of a stroke tool; any tool's setter that has it will do. */
+type ChangeNumber<Setting extends string> = (
+  changes: Partial<Record<Setting, number>>,
+) => void
+
+interface ToolSliderProps<Setting extends string> {
+  setting: Setting
   label: string
   unit: string
   min: number
   max: number
   value: number
-  onChange: ChangeSettings
+  onChange: ChangeNumber<Setting>
 }
 
 /** One number setting of a stroke tool, as a labelled slider with its value. */
-export function ToolSlider({
+export function ToolSlider<Setting extends string>({
   setting,
   label,
   unit,
@@ -38,12 +42,15 @@ export function ToolSlider({
   max,
   value,
   onChange,
-}: ToolSliderProps): React.JSX.Element {
+}: ToolSliderProps<Setting>): React.JSX.Element {
   const id = useId()
 
   function handleValueChange(values: Array<number>): void {
     const next = values.at(0)
-    if (next !== undefined) onChange({ [setting]: next })
+    if (next === undefined) return
+    const changes: Partial<Record<Setting, number>> = {}
+    changes[setting] = next
+    onChange(changes)
   }
 
   return (
@@ -68,9 +75,68 @@ export function ToolSlider({
   )
 }
 
+interface NumberSettingProps<Setting extends string> {
+  value: number
+  onChange: ChangeNumber<Setting>
+}
+
+/** The diameter of a stroke tool at full pressure. */
+export function SizeSlider({
+  value,
+  onChange,
+}: NumberSettingProps<'size'>): React.JSX.Element {
+  return (
+    <ToolSlider
+      setting="size"
+      label="Size"
+      unit=" px"
+      min={MIN_BRUSH_SIZE}
+      max={SLIDER_MAX_SIZE}
+      value={value}
+      onChange={onChange}
+    />
+  )
+}
+
+/** How sharp the edge of a stroke tool is. */
+export function HardnessSlider({
+  value,
+  onChange,
+}: NumberSettingProps<'hardness'>): React.JSX.Element {
+  return (
+    <ToolSlider
+      setting="hardness"
+      label="Hardness"
+      unit="%"
+      min={0}
+      max={PERCENT}
+      value={value}
+      onChange={onChange}
+    />
+  )
+}
+
+/** The gap between a stroke tool's dabs, as a share of its size. */
+export function SpacingSlider({
+  value,
+  onChange,
+}: NumberSettingProps<'spacing'>): React.JSX.Element {
+  return (
+    <ToolSlider
+      setting="spacing"
+      label="Spacing"
+      unit="%"
+      min={1}
+      max={MAX_BRUSH_SPACING}
+      value={value}
+      onChange={onChange}
+    />
+  )
+}
+
 interface PressureSwitchProps {
   checked: boolean
-  onChange: ChangeSettings
+  onChange: (changes: Pick<StrokeToolSettings, 'pressure'>) => void
 }
 
 /** Whether a pen pressing lightly draws a narrower line. */
@@ -104,30 +170,14 @@ export function StrokeShapeSettings({
 }: StrokeShapeSettingsProps): React.JSX.Element {
   return (
     <>
-      <ToolSlider
-        setting="size"
-        label="Size"
-        unit=" px"
-        min={MIN_BRUSH_SIZE}
-        max={SLIDER_MAX_SIZE}
-        value={settings.size}
-        onChange={onChange}
-      />
-      <ToolSlider
-        setting="hardness"
-        label="Hardness"
-        unit="%"
-        min={0}
-        max={100}
-        value={settings.hardness}
-        onChange={onChange}
-      />
+      <SizeSlider value={settings.size} onChange={onChange} />
+      <HardnessSlider value={settings.hardness} onChange={onChange} />
       <ToolSlider
         setting="opacity"
         label="Opacity"
         unit="%"
         min={1}
-        max={100}
+        max={PERCENT}
         value={settings.opacity}
         onChange={onChange}
       />
@@ -136,19 +186,11 @@ export function StrokeShapeSettings({
         label="Flow"
         unit="%"
         min={1}
-        max={100}
+        max={PERCENT}
         value={settings.flow}
         onChange={onChange}
       />
-      <ToolSlider
-        setting="spacing"
-        label="Spacing"
-        unit="%"
-        min={1}
-        max={MAX_BRUSH_SPACING}
-        value={settings.spacing}
-        onChange={onChange}
-      />
+      <SpacingSlider value={settings.spacing} onChange={onChange} />
       <PressureSwitch checked={settings.pressure} onChange={onChange} />
     </>
   )

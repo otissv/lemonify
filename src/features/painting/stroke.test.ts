@@ -29,6 +29,21 @@ function paint(overrides: Partial<Record<string, unknown>> = {}): unknown {
   }
 }
 
+function smudge(overrides: Partial<Record<string, unknown>> = {}): unknown {
+  return {
+    id: '3f2b1c5e-6a7d-4e8f-9a0b-1c2d3e4f5a6c',
+    tool: 'smudge',
+    strength: 60,
+    brush: { size: 12, hardness: 50, spacing: 10 },
+    points: [
+      [10, 10, 1],
+      [30, 10, 1],
+    ],
+    clip: CLIP,
+    ...overrides,
+  }
+}
+
 describe('StrokeSchema', () => {
   it('takes a paint stroke and an eraser stroke', () => {
     expect(StrokeSchema.safeParse(paint()).success).toBe(true)
@@ -36,6 +51,23 @@ describe('StrokeSchema', () => {
     expect(StrokeSchema.safeParse({ ...rest, tool: 'eraser' }).success).toBe(
       true,
     )
+  })
+
+  it('takes a smudge stroke: a strength and the brush shape it needs, with no colour, opacity or flow', () => {
+    expect(StrokeSchema.safeParse(smudge()).success).toBe(true)
+    expect(strokeProblem(smudge({ strength: 0 }))).toMatch(/^strength: /)
+    expect(strokeProblem(smudge({ strength: 101 }))).toMatch(/^strength: /)
+    expect(strokeProblem(smudge({ strength: undefined }))).toMatch(
+      /^strength: /,
+    )
+    expect(strokeProblem(smudge({ colour: '#ff8000' }))).toMatch(/colour/)
+    expect(
+      strokeProblem(
+        smudge({
+          brush: { size: 12, hardness: 50, spacing: 10, opacity: 100 },
+        }),
+      ),
+    ).toMatch(/opacity/)
   })
 
   it('refuses a bad value and names the field', () => {
@@ -57,7 +89,7 @@ describe('StrokeSchema', () => {
       /^points\.0\.2: /,
     )
     expect(strokeProblem(paint({ points: [] }))).toMatch(/^points: /)
-    expect(strokeProblem(paint({ tool: 'smudge' }))).toMatch(/^tool: /)
+    expect(strokeProblem(paint({ tool: 'clone' }))).toMatch(/^tool: /)
     expect(strokeProblem(paint({ extra: 1 }))).toMatch(/extra/)
   })
 

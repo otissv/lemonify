@@ -10,6 +10,7 @@ import { ONLY_IMAGE_LAYERS_PAINT } from '../../../src/features/painting/painting
 import {
   EraserStrokeSchema,
   PaintStrokeSchema,
+  SmudgeStrokeSchema,
   StrokeClipSchema,
 } from '../../../src/features/painting/stroke.ts'
 import type { Stroke } from '../../../src/features/painting/stroke.ts'
@@ -37,6 +38,7 @@ const optionalParts = {
 const GivenStrokeSchema = z.discriminatedUnion('tool', [
   PaintStrokeSchema.extend(optionalParts),
   EraserStrokeSchema.extend(optionalParts),
+  SmudgeStrokeSchema.extend(optionalParts),
 ])
 type GivenStroke = z.output<typeof GivenStrokeSchema>
 
@@ -72,7 +74,7 @@ function completed(given: GivenStroke, clip: Stroke['clip']): Stroke {
 
 export const documentStepPaintCommand = defineAppCommand({
   name: 'document step paint',
-  summary: "Paint or erase strokes on an image layer's painting",
+  summary: "Paint, erase or smudge strokes on an image layer's painting",
   synopsis: '<documentId> <stepId> --strokes <json> [--preview <path>]',
   help: `Adds strokes to an image layer's painting, in order, each as its own
 change that 'document undo' takes back, as the brush on the website does. The
@@ -81,7 +83,10 @@ image itself is never changed. A stroke is
 or the same with "tool": "eraser" and no colour, which erases the layer's image and painting alike; the image file is kept.
 The brush is {"size", "hardness", "opacity", "flow", "spacing"}: size 1 to 5000
 pixels; hardness 0 to 100; opacity, flow 1 to 100; spacing 1 to 200 (% of the
-size). Points are in the layer's own coordinates, which are the canvas's while
+size). A smudge drags the colour under its start along its path, taking only
+the layer's own pixels:
+  {"tool": "smudge", "strength": 50, "brush": {"size", "hardness", "spacing"}, "points": [...]}
+with strength 1 to 100 (how far it drags) and no colour, opacity or flow. Points are in the layer's own coordinates, which are the canvas's while
 the layer is at scale 100, unturned and not moved; pressure is 0 to 1.
 A stroke may also give "id" (a UUID) and "clip" (four [x, y] corners it is cut
 to); left out, a new id is made and the stroke is cut to the canvas as the

@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_BRUSH_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_SMUDGE_SETTINGS,
   storedBrushSettings,
   storedEraserSettings,
+  storedSmudgeSettings,
   strokeBrush,
 } from './brush-settings'
 
@@ -38,6 +40,20 @@ describe('brush and eraser settings', () => {
       ...DEFAULT_ERASER_SETTINGS,
       size: 64,
     })
+  })
+
+  it('give the smudge a strength and a shape without opacity, flow or colour', () => {
+    expect(DEFAULT_SMUDGE_SETTINGS).toEqual({
+      pressure: true,
+      size: 30,
+      hardness: 50,
+      spacing: 10,
+      strength: 50,
+    })
+    expect(storedSmudgeSettings(undefined)).toEqual(DEFAULT_SMUDGE_SETTINGS)
+    expect(
+      storedSmudgeSettings({ strength: 90, opacity: 40, size: -1 }),
+    ).toEqual({ ...DEFAULT_SMUDGE_SETTINGS, strength: 90 })
   })
 
   it("give a stroke only the tool's shape", () => {

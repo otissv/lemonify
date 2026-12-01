@@ -4,12 +4,16 @@ import {
   DEFAULT_ERASER_SETTINGS,
   EraserSettingsSchema,
   DEFAULT_BRUSH_SETTINGS,
+  DEFAULT_SMUDGE_SETTINGS,
+  SmudgeSettingsSchema,
   storedBrushSettings,
   storedEraserSettings,
+  storedSmudgeSettings,
 } from '@/features/painting/brush-settings'
 import type {
   BrushSettings,
   EraserSettings,
+  SmudgeSettings,
 } from '@/features/painting/brush-settings'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
@@ -99,6 +103,8 @@ interface UiStateData {
   brush: BrushSettings
   /** The eraser's settings, apart from the brush's. Kept in this browser. */
   eraser: EraserSettings
+  /** The smudge's settings, apart from the other tools'. Kept in this browser. */
+  smudge: SmudgeSettings
   /** Documents and workflows whose steps are listed in the sidebar. */
   expandedItems: Keyed<boolean>
   /** The step whose options are shown, by document or workflow. */
@@ -155,6 +161,8 @@ interface UiStateActions {
   setBrush: (changes: Partial<BrushSettings>) => void
   /** Changes some of the eraser's settings; they must be valid. */
   setEraser: (changes: Partial<EraserSettings>) => void
+  /** Changes some of the smudge's settings; they must be valid. */
+  setSmudge: (changes: Partial<SmudgeSettings>) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
   setViewport: (documentId: string, viewport: Viewport) => void
@@ -200,6 +208,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   overlayGuide: OverlayGuide.None,
   brush: DEFAULT_BRUSH_SETTINGS,
   eraser: DEFAULT_ERASER_SETTINGS,
+  smudge: DEFAULT_SMUDGE_SETTINGS,
   visitTrail: [],
   expandedItems: {},
   selectedSteps: {},
@@ -233,7 +242,12 @@ export function workflowSelectionOf(
 
 type StoredPreferences = Pick<
   UiStateData,
-  'recentUpscaleModels' | 'overlayGuide' | 'sidebarWidth' | 'brush' | 'eraser'
+  | 'recentUpscaleModels'
+  | 'overlayGuide'
+  | 'sidebarWidth'
+  | 'brush'
+  | 'eraser'
+  | 'smudge'
 >
 
 /** The stored preferences merged into the state, with a stored sidebar width that is out of range brought back into it. */
@@ -250,6 +264,7 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
         : current.sidebarWidth,
     brush: storedBrushSettings(stored.brush),
     eraser: storedEraserSettings(stored.eraser),
+    smudge: storedSmudgeSettings(stored.smudge),
   }
 }
 
@@ -369,6 +384,11 @@ export const useUiStore = create<UiState>()(
           eraser: EraserSettingsSchema.parse({ ...eraser, ...changes }),
         }))
       },
+      setSmudge: (changes) => {
+        set(({ smudge }) => ({
+          smudge: SmudgeSettingsSchema.parse({ ...smudge, ...changes }),
+        }))
+      },
       setOverlayGuide: (overlayGuide) => {
         set({ overlayGuide })
       },
@@ -486,12 +506,14 @@ export const useUiStore = create<UiState>()(
         sidebarWidth,
         brush,
         eraser,
+        smudge,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
         sidebarWidth,
         brush,
         eraser,
+        smudge,
       }),
       merge: mergePreferences,
       skipHydration: true,

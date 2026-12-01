@@ -18,10 +18,14 @@ import { isImageLayer } from '@/features/pipeline/layer-kinds'
 import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
+import { PERCENT } from '@/lib/numbers'
 import { useUiStore } from '@/store/ui-store'
 
 /** The size, in canvas pixels, of a square of the checkerboard the eraser's stroke shows while it is drawn, as the canvas shows what is transparent. */
 const ERASER_CHECK = 8
+/** How much the smudge's stroke shows while it is drawn: a faint light line, since it puts no colour of its own down. */
+const SMUDGE_LIVE_OPACITY = 0.35
+const SMUDGE_LIVE_COLOUR = '#ffffff'
 
 /** A stroke being drawn, or drawn and waiting for the picture that has it: where it went on the canvas, and the tool's settings it went with. */
 interface LiveStroke {
@@ -44,7 +48,22 @@ interface LiveStrokesProps {
   scale: number
 }
 
-/** The strokes drawn but not yet in the picture, as a rough line of the brush's width: in its colour for paint, and as a checkerboard, the look of what is see-through, for the eraser. */
+/** How a stroke being drawn looks: its colour for paint, a checkerboard, the look of what is see-through, for the eraser, and a faint light line for the smudge. */
+function liveLook(
+  settings: StrokeSettings,
+  checker: string,
+): { stroke: string; opacity: number } {
+  switch (settings.tool) {
+    case 'paint':
+      return { stroke: settings.colour, opacity: settings.opacity / PERCENT }
+    case 'eraser':
+      return { stroke: `url(#${checker})`, opacity: settings.opacity / PERCENT }
+    case 'smudge':
+      return { stroke: SMUDGE_LIVE_COLOUR, opacity: SMUDGE_LIVE_OPACITY }
+  }
+}
+
+/** The strokes drawn but not yet in the picture, as a rough line of the brush's width, each as its tool looks. */
 function LiveStrokes({ strokes, scale }: LiveStrokesProps): React.JSX.Element {
   const checker = `eraser-${useId().replace(/[^\w-]/g, '')}`
   return (
@@ -71,23 +90,22 @@ function LiveStrokes({ strokes, scale }: LiveStrokesProps): React.JSX.Element {
           />
         </pattern>
       </defs>
-      {strokes.map((stroke) => (
-        <path
-          key={stroke.id}
-          d={svgPath(stroke.canvasPoints)}
-          fill="none"
-          stroke={
-            stroke.settings.tool === 'paint'
-              ? stroke.settings.colour
-              : `url(#${checker})`
-          }
-          data-tool={stroke.settings.tool}
-          strokeOpacity={stroke.settings.opacity / 100}
-          strokeWidth={stroke.settings.size * scale}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ))}
+      {strokes.map((stroke) => {
+        const look = liveLook(stroke.settings, checker)
+        return (
+          <path
+            key={stroke.id}
+            d={svgPath(stroke.canvasPoints)}
+            fill="none"
+            stroke={look.stroke}
+            data-tool={stroke.settings.tool}
+            strokeOpacity={look.opacity}
+            strokeWidth={stroke.settings.size * scale}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )
+      })}
     </>
   )
 }
@@ -348,6 +366,28 @@ export function EraserOverlay({
       settings={settings}
       label="Erase on the layer"
       description="Drag to erase. Escape drops the stroke being drawn."
+    />
+  )
+}
+
+/** The smudge on the canvas: drags the layer's colour with its own settings. */
+export function SmudgeOverlay({
+  documentId,
+  step,
+}: LayerToolOverlayProps): React.JSX.Element | null {
+  const smudge = useUiStore((state) => state.smudge)
+  const settings = useMemo(
+    (): StrokeSettings => ({ tool: 'smudge', ...smudge }),
+    [smudge],
+  )
+
+  return (
+    <StrokeOverlay
+      documentId={documentId}
+      step={step}
+      settings={settings}
+      label="Smudge on the layer"
+      description="Drag to smudge. Escape drops the stroke being drawn."
     />
   )
 }

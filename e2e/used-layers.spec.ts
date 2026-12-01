@@ -7,6 +7,9 @@ import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import { menu, uniqueName } from './workflow-page.ts'
 
+/** The test runs six command-line processes one after another, which a busy run can slow well past the default timeout. */
+const CLI_TEST_TIMEOUT = 120_000
+
 const ACCOUNT = SCRATCH_ACCOUNTS.usedLayers
 const DATA = E2E_STORE
 const USER = ['--user', ACCOUNT.user.name]
@@ -125,6 +128,7 @@ test('shows a workflow layer without an image as drawing with no input', async (
 })
 
 test('the command line adds, refuses to delete what is in use, and converts a document layer', async () => {
+  test.setTimeout(CLI_TEST_TIMEOUT)
   const testInfo = test.info()
   const badgeName = uniqueName(testInfo, 'Badge')
   const badge = await blankDocument(badgeName)

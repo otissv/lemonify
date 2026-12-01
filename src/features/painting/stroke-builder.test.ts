@@ -5,6 +5,7 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   DEFAULT_BRUSH_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_SMUDGE_SETTINGS,
 } from './brush-settings'
 import { layerFrame } from './layer-space'
 import { MAX_STROKE_POINTS, StrokeSchema } from './stroke'
@@ -78,6 +79,29 @@ describe('making a stroke from the pointer', () => {
 
     expect(stroke.tool).toBe('eraser')
     expect(stroke).not.toHaveProperty('colour')
+  })
+
+  it('makes a smudge stroke with its strength and only the shape it needs', () => {
+    const stroke = finishedStroke({
+      id: ID,
+      settings: { tool: 'smudge', ...DEFAULT_SMUDGE_SETTINGS, strength: 70 },
+      points: [[1, 2, 1]],
+      canvas: CANVAS,
+      frame: FRAME,
+    })
+
+    expect(StrokeSchema.parse(stroke)).toEqual(stroke)
+    expect(stroke).toMatchObject({
+      tool: 'smudge',
+      strength: 70,
+      brush: {
+        size: DEFAULT_SMUDGE_SETTINGS.size,
+        hardness: DEFAULT_SMUDGE_SETTINGS.hardness,
+        spacing: DEFAULT_SMUDGE_SETTINGS.spacing,
+      },
+    })
+    expect(stroke).not.toHaveProperty('colour')
+    expect(stroke.brush).not.toHaveProperty('opacity')
   })
 
   it('drops points that add nothing, and never sends more points than a stroke may have', () => {

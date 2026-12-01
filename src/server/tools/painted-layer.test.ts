@@ -68,6 +68,17 @@ function paint(id: number, points: Stroke['points'], size = 2): Stroke {
   }
 }
 
+function smear(id: number, points: Stroke['points']): Stroke {
+  return {
+    id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
+    tool: 'smudge',
+    strength: 90,
+    brush: { size: 4, hardness: 50, spacing: 10 },
+    points,
+    clip: CANVAS,
+  }
+}
+
 function eraser(id: number, points: Stroke['points']): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
@@ -254,6 +265,29 @@ describe('a painted image layer', () => {
     expect(pixel(out, 10, 10)).toEqual(GREEN)
     expect(pixel(out, 7, 10)).toEqual(WHITE)
     expect(pixel(out, 7, 6)).toEqual(BLUE)
+  })
+
+  it("smudges the layer's own image, never what is under the layer", async () => {
+    const across: Stroke['points'] = [
+      [12, 10, 1],
+      [18, 10, 1],
+    ]
+    const file = await imageFile(10, 10)
+    const onNothing = await compositeLayer(
+      solid(20, 20, [0, 0, 0, 0]),
+      layer(file, [smear(1, across)]),
+    )
+    const onGreen = await compositeLayer(
+      solid(20, 20, GREEN),
+      layer(file, [smear(1, across)]),
+    )
+
+    const dragged = pixel(onNothing, 16, 10)
+    expect(dragged[2]).toBeGreaterThan(100)
+    expect(dragged[3]).toBeGreaterThan(50)
+    expect([dragged[0], dragged[1]]).toEqual([0, 0])
+    expect(pixel(onGreen, 16, 10)[2]).toBeGreaterThan(50)
+    expect(pixel(onGreen, 1, 1)).toEqual(GREEN)
   })
 
   it('draws an empty layer with no painting as nothing', async () => {

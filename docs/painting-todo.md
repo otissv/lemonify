@@ -74,9 +74,9 @@ Agreed on 2026-11-30; decisions 2, 4, 5 and 8 changed and 19 to 27 added the sam
 
 ## 3. Smudge
 
-- [ ] Tests first: a smudge drags the colour under its start along its path; it samples only its own layer (decision 2); it gives the same result at every scale of the layer (decision 4); the CLI adds a smudge stroke with `document step paint`.
-- [ ] The smudge, as pixel code run in the CPU worker processes on the area each stroke covers, since Sharp has no smudge.
-- [ ] The smudge in the stroke schema, `schema`, the CLI reference and the glossary.
+- [x] Tests first: a smudge drags the colour under its start along its path; it samples only its own layer (decision 2); it gives the same result at every scale of the layer (decision 4); the CLI adds a smudge stroke with `document step paint`.
+- [x] The smudge, as pixel code run in the CPU worker processes on the area each stroke covers, since Sharp has no smudge.
+- [x] The smudge in the stroke schema, `schema`, the CLI reference and the glossary.
 
 ## 4. Clone and heal
 

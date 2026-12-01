@@ -2,7 +2,7 @@ import type {
   StrokeSettings,
   StrokeToolSettings,
 } from '@/features/painting/brush-settings'
-import { strokeBrush } from '@/features/painting/brush-settings'
+import { smudgeBrush, strokeBrush } from '@/features/painting/brush-settings'
 import { canvasClip, canvasToLayer } from '@/features/painting/layer-space'
 import type { LayerFrame, Vector } from '@/features/painting/layer-space'
 import { simplifyPoints } from '@/features/painting/simplify-stroke'
@@ -62,14 +62,8 @@ interface FinishedStrokeInput {
   frame: LayerFrame
 }
 
-/** The stroke to save once the pen lifts: its points simplified, the tool's settings as they are now, cut to the canvas. */
-export function finishedStroke({
-  id,
-  settings,
-  points,
-  canvas,
-  frame,
-}: FinishedStrokeInput): Stroke {
+/** The canvas's corners in the layer's coordinates, which a stroke made now is cut to. */
+function clipNow(canvas: Size, frame: LayerFrame): Stroke['clip'] {
   const [a, b, c, d] = canvasClip(canvas, frame)
   if (
     a === undefined ||
@@ -79,13 +73,38 @@ export function finishedStroke({
   ) {
     throw new RangeError('A canvas has four corners.')
   }
+  return [a, b, c, d]
+}
+
+/** The stroke to save once the pen lifts: its points simplified, the tool's settings as they are now, cut to the canvas. */
+export function finishedStroke({
+  id,
+  settings,
+  points,
+  canvas,
+  frame,
+}: FinishedStrokeInput): Stroke {
   const common = {
     id,
-    brush: strokeBrush(settings),
     points: capped(simplifyPoints(points, settings.size)),
-    clip: [a, b, c, d] satisfies Stroke['clip'],
+    clip: clipNow(canvas, frame),
   }
-  return settings.tool === 'paint'
-    ? { tool: 'paint', colour: settings.colour, ...common }
-    : { tool: 'eraser', ...common }
+  switch (settings.tool) {
+    case 'paint':
+      return {
+        tool: 'paint',
+        colour: settings.colour,
+        brush: strokeBrush(settings),
+        ...common,
+      }
+    case 'eraser':
+      return { tool: 'eraser', brush: strokeBrush(settings), ...common }
+    case 'smudge':
+      return {
+        tool: 'smudge',
+        strength: settings.strength,
+        brush: smudgeBrush(settings),
+        ...common,
+      }
+  }
 }

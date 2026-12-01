@@ -31,23 +31,42 @@ async function brushOnImageLayer(page: Page): Promise<void> {
   await expect(page.locator('[data-slot="paint-overlay"]')).toBeVisible()
 }
 
-async function drag(page: Page, dropWithEscape: boolean): Promise<void> {
+interface Share {
+  x: number
+  y: number
+}
+
+const ACROSS_THE_MIDDLE: Readonly<{ from: Share; to: Share }> = {
+  from: { x: 0.2, y: 0.5 },
+  to: { x: 0.8, y: 0.5 },
+}
+
+async function drag(
+  page: Page,
+  dropWithEscape: boolean,
+  { from, to } = ACROSS_THE_MIDDLE,
+): Promise<void> {
   const surface = page.locator('[data-slot="paint-overlay"]')
   const area = await surface.boundingBox()
   if (area === null) throw new Error('Not on screen.')
-  await page.mouse.move(area.x + area.width * 0.2, area.y + area.height * 0.5)
+  await page.mouse.move(
+    area.x + area.width * from.x,
+    area.y + area.height * from.y,
+  )
   await page.mouse.down()
-  await page.mouse.move(area.x + area.width * 0.8, area.y + area.height * 0.5, {
-    steps: 10,
-  })
+  await page.mouse.move(
+    area.x + area.width * to.x,
+    area.y + area.height * to.y,
+    { steps: 10 },
+  )
   if (dropWithEscape) await page.keyboard.press('Escape')
   await page.mouse.up()
 }
 
-/** The alpha of the picture shown at the given share of its width and height. */
-async function alphaAt(page: Page, x: number, y: number): Promise<number> {
+/** The RGBA of the picture shown at the given share of its width and height. */
+async function pixelAt(page: Page, x: number, y: number): Promise<number[]> {
   return page.locator('[data-slot="canvas"] img').evaluate(
-    async (image: HTMLImageElement, share: { x: number; y: number }) => {
+    async (image: HTMLImageElement, share: Share) => {
       await image.decode()
       const canvas = document.createElement('canvas')
       canvas.width = image.naturalWidth
@@ -61,10 +80,15 @@ async function alphaAt(page: Page, x: number, y: number): Promise<number> {
         1,
         1,
       ).data
-      return pixel[3] ?? -1
+      return [...pixel]
     },
     { x, y },
   )
+}
+
+async function alphaAt(page: Page, x: number, y: number): Promise<number> {
+  const [, , , alpha] = await pixelAt(page, x, y)
+  return alpha ?? -1
 }
 
 test('the brush is greyed out on a step that is not an image layer, saying why', async ({
@@ -150,4 +174,39 @@ test('the eyedropper takes the colour shown where the picture is clicked into th
   await expect(surface).toBeHidden()
   await expect(text).toHaveValue(/^#[0-9a-f]{6}$/)
   await expect(text).not.toHaveValue('#010203')
+})
+
+test("the smudge drags the house's red into the sky beside it, and Clear painting gives the image back", async ({
+  page,
+}) => {
+  await brushOnImageLayer(page)
+  const picture = page.locator('[data-slot="canvas"] img')
+  const before = await picture.getAttribute('src')
+  const [skyRed = 0, skyGreen = 0] = await pixelAt(page, 0.42, 0.45)
+  const smudge = page
+    .getByRole('toolbar', { name: 'Layer tools' })
+    .getByRole('button', { name: 'Smudge' })
+  await smudge.click()
+  await expect(smudge).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page.getByRole('application', { name: 'Smudge on the layer' }),
+  ).toBeVisible()
+  await expect(page.getByLabel('Colour')).toHaveCount(0)
+  await expect(page.getByRole('slider', { name: 'Opacity' })).toHaveCount(0)
+  const strength = page.getByRole('slider', { name: 'Strength' })
+  await strength.focus()
+  await page.keyboard.press('End')
+  await expect(strength).toHaveAttribute('aria-valuenow', '100')
+
+  await drag(page, false, {
+    from: { x: 0.25, y: 0.45 },
+    to: { x: 0.55, y: 0.45 },
+  })
+  await expect(picture).not.toHaveAttribute('src', before ?? '')
+
+  const [red = 0, green = 0] = await pixelAt(page, 0.42, 0.45)
+  expect(red - skyRed).toBeGreaterThan(30)
+  expect(skyGreen - green).toBeGreaterThan(20)
+  await page.getByRole('button', { name: 'Clear painting' }).click()
+  await expect(picture).toHaveAttribute('src', before ?? '')
 })

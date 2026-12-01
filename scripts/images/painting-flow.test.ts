@@ -91,6 +91,36 @@ describe('painting through the CLI', () => {
     expect(await pixel(one, 32, 10)).toEqual([0, 255, 0, 255])
   })
 
+  it('smudges with a smudge stroke given as JSON, dragging the colour under its start', async () => {
+    const { documentId, layerId } = await paintedDocument()
+    const smudgeDown = {
+      tool: 'smudge',
+      strength: 90,
+      brush: { size: 8, hardness: 50, spacing: 10 },
+      points: [
+        [30, 10, 1],
+        [30, 30, 1],
+      ],
+    }
+
+    const smudged = await cli<Doc>(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--strokes',
+      JSON.stringify([GREEN_LINE, smudgeDown]),
+    )
+
+    expect(smudged.document.pipeline.steps[0]?.painting?.count).toBe(2)
+    const out = await exported(documentId, 'smudged.png')
+    const [red = 0, green = 0] = await pixel(out, 30, 15)
+    expect(green).toBeGreaterThan(60)
+    expect(red).toBeLessThan(221)
+    expect(await pixel(out, 50, 40)).toEqual([221, 51, 51, 255])
+  })
+
   it('clears the painting, giving back the image as it was, as one change', async () => {
     const { documentId, layerId } = await paintedDocument()
     await cli(

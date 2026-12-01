@@ -14,7 +14,7 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 
-import { BrushOverlay, EraserOverlay } from './paint-overlay'
+import { BrushOverlay, EraserOverlay, SmudgeOverlay } from './paint-overlay'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -39,6 +39,15 @@ function renderEraser(): HTMLElement {
     </OverlayContext>,
   )
   return surfaceNamed('Erase on the layer')
+}
+
+function renderSmudge(): HTMLElement {
+  render(
+    <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
+      <SmudgeOverlay documentId={DOCUMENT_ID} step={LAYER} />
+    </OverlayContext>,
+  )
+  return surfaceNamed('Smudge on the layer')
 }
 
 function surfaceNamed(name: string): HTMLElement {
@@ -181,6 +190,20 @@ describe('the brush and eraser on the canvas', () => {
       stroke: { tool: 'eraser', brush: { size: 7, hardness: 90 } },
     })
     expect(sent).not.toHaveProperty('stroke.colour')
+  })
+
+  it("smudges with the smudge's own settings", () => {
+    useUiStore.getState().setSmudge({ size: 9, strength: 77 })
+    const surface = renderSmudge()
+
+    fireEvent.pointerDown(surface, pointer(110, 220))
+    fireEvent.pointerMove(surface, pointer(150, 220))
+    expect(surface.querySelector('path[data-tool="smudge"]')).not.toBeNull()
+    fireEvent.pointerUp(surface, pointer(150, 220))
+
+    expect(sentStroke()).toMatchObject({
+      stroke: { tool: 'smudge', strength: 77, brush: { size: 9 } },
+    })
   })
 
   it('draws nothing on a step that is not an image layer', () => {

@@ -34,6 +34,17 @@ function paint(
   }
 }
 
+function smear(id: number, points: Stroke['points'], strength = 80): Stroke {
+  return {
+    id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
+    tool: 'smudge',
+    strength,
+    brush: { size: 8, hardness: 50, spacing: 10 },
+    points,
+    clip: WIDE,
+  }
+}
+
 function eraser(id: number, points: Stroke['points']): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
@@ -333,6 +344,88 @@ describe('renderPainting', () => {
 
     expect(checkpoints.saved.size).toBe(2)
     expect(pixel(onGreen, 35, 35)).toEqual([0, 255, 0, 255])
+  })
+
+  it('smudges what is painted so far, in the order the strokes were made', async () => {
+    const raster = await renderPainting(
+      chain([
+        paint(1, LINE),
+        smear(2, [
+          [35, 20, 1],
+          [35, 32, 1],
+        ]),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 35, 26)[0]).toBeGreaterThan(80)
+    expect(pixel(raster, 35, 26)[3]).toBeGreaterThan(80)
+  })
+
+  it('smudges colour off the edge of the image onto the layer, and leaves the base as it was', async () => {
+    const base = solidRaster(20, 20, [0, 0, 255, 255], 0, 0)
+    const before = Buffer.from(base.image.data)
+
+    const raster = await renderPainting(
+      chain([
+        smear(1, [
+          [12, 10, 1],
+          [30, 10, 1],
+        ]),
+      ]),
+      { x: 1, y: 1 },
+      { base },
+    )
+
+    expect(base.image.data.equals(before)).toBe(true)
+    expect(pixel(raster, 23, 10)[2]).toBeGreaterThan(80)
+    expect(pixel(raster, 23, 10)[3]).toBeGreaterThan(80)
+  })
+
+  it('smudges nothing where nothing is painted', async () => {
+    expect(
+      await renderPainting(chain([smear(1, LINE)]), { x: 1, y: 1 }),
+    ).toBeUndefined()
+  })
+
+  it('gives the same picture with smudges from a checkpoint as from replaying every stroke', async () => {
+    const strokes = chain(
+      Array.from({ length: CHECKPOINT_EVERY + 4 }, (_, index) =>
+        index % 3 === 2
+          ? smear(index, [
+              [index * 3, 0, 1],
+              [index * 3 + 10, 40, 0.7],
+            ])
+          : paint(
+              index,
+              [
+                [0, index * 3, 1],
+                [70, index * 3 + 4, 1],
+              ],
+              { colour: index % 2 === 0 ? '#22aa44' : '#aa2244' },
+            ),
+      ),
+    )
+    const checkpoints = new MemoryCheckpoints()
+
+    const replayed = await renderPainting(strokes, { x: 1.5, y: 1.5 })
+    await renderPainting(
+      strokes.slice(0, CHECKPOINT_EVERY),
+      { x: 1.5, y: 1.5 },
+      { checkpoints },
+    )
+    const resumed = await renderPainting(
+      strokes,
+      { x: 1.5, y: 1.5 },
+      { checkpoints },
+    )
+
+    expect(checkpoints.saved.size).toBe(1)
+    expect(resumed?.left).toBe(replayed?.left)
+    expect(resumed?.top).toBe(replayed?.top)
+    expect(
+      resumed?.image.data.equals(replayed?.image.data ?? Buffer.alloc(0)),
+    ).toBe(true)
   })
 
   it('is undefined when nothing is painted', async () => {

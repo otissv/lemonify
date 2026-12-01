@@ -8,8 +8,8 @@ export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 5000
 export const MAX_BRUSH_SPACING = 200
 
-/** The tools a stroke can be made with. Smudge, clone and heal come later (painting to-do, sections 3 and 4). */
-export const STROKE_TOOLS = ['paint', 'eraser'] as const
+/** The tools a stroke can be made with. Clone and heal come later (painting to-do, section 4). */
+export const STROKE_TOOLS = ['paint', 'eraser', 'smudge'] as const
 export type StrokeTool = (typeof STROKE_TOOLS)[number]
 
 const coordinate = z
@@ -40,6 +40,14 @@ export const BrushSchema = z.strictObject({
 })
 export type Brush = z.output<typeof BrushSchema>
 
+/** The brush a smudge is made with: only its shape, since a smudge moves the colour already there rather than putting any down. */
+export const SmudgeBrushSchema = BrushSchema.pick({
+  size: true,
+  hardness: true,
+  spacing: true,
+})
+export type SmudgeBrush = z.output<typeof SmudgeBrushSchema>
+
 /** The part of the layer that was over the canvas when the stroke was made, in the layer's coordinates (four corners, in order): paint is kept inside it only, so paint past the canvas edge is cut off when it is saved. */
 export const StrokeClipSchema = z.tuple([
   z.tuple([coordinate, coordinate]),
@@ -64,7 +72,6 @@ const points = z
 const common = {
   /** Made by whoever draws the stroke, so the same stroke sent twice is stored once. */
   id: z.uuid(),
-  brush: BrushSchema,
   points,
   clip: StrokeClipSchema,
 }
@@ -72,18 +79,31 @@ const common = {
 export const PaintStrokeSchema = z.strictObject({
   tool: z.literal('paint'),
   colour: StrokeColourSchema,
+  brush: BrushSchema,
   ...common,
 })
 
 export const EraserStrokeSchema = z.strictObject({
   tool: z.literal('eraser'),
+  brush: BrushSchema,
   ...common,
 })
+
+/** Drags the colour under the brush where the stroke starts along its path, taking only the layer's own pixels (decisions 2 and 7 of the painting to-do). */
+export const SmudgeStrokeSchema = z.strictObject({
+  tool: z.literal('smudge'),
+  /** How much of the colour it carries is kept at each step along the path: 1 barely moves it, 100 drags it the furthest. */
+  strength: z.number().min(1).max(100),
+  brush: SmudgeBrushSchema,
+  ...common,
+})
+export type SmudgeStroke = z.output<typeof SmudgeStrokeSchema>
 
 /** One continuous brush movement, from the moment the pen goes down to when it lifts. */
 export const StrokeSchema = z.discriminatedUnion('tool', [
   PaintStrokeSchema,
   EraserStrokeSchema,
+  SmudgeStrokeSchema,
 ])
 export type Stroke = z.output<typeof StrokeSchema>
 

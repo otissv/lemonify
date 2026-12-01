@@ -3,32 +3,24 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { Blend, OverlayOptions } from 'sharp'
 
-import type { Stroke, StrokePoint } from '@/features/painting/stroke'
+import type { SmudgeStroke, Stroke } from '@/features/painting/stroke'
 
+import { grown, strokeBox } from './paint-raster.ts'
+import type { Box, PaintRaster, PaintScale } from './paint-raster.ts'
 import { CHANNELS } from './raw-pixels.ts'
-import type { RawImage } from './raw-pixels.ts'
+import { smudge } from './smudge.ts'
+import { strokeSvg } from './stroke-svg.ts'
+import type { LaidStroke } from './stroke-svg.ts'
+
+export type { PaintRaster, PaintScale } from './paint-raster.ts'
 
 /** Strokes are drawn in groups of this many; the painting after each group is kept as a checkpoint (decision 16 of the painting to-do). */
 export const CHECKPOINT_EVERY = 16
-/** The most dabs one stroke is drawn with; a longer stroke spaces them further apart, so a stroke cannot make the server draw without end. */
-export const MAX_DABS_PER_STROKE = 20_000
-/** The narrowest the brush gets at the lightest pressure, as a share of its size. */
-const MIN_PRESSURE = 0.05
-/** The smallest gap between dabs, in layer pixels. */
-const MIN_SPACING = 0.25
-const DECIMALS = 100
 
 /** A stroke with the digest of everything painted up to it, which names a checkpoint by content. */
 export interface PaintStroke {
   stroke: Stroke
   digest: string
-}
-
-/** A painting drawn on its own: RGBA pixels and where their top left corner is in the layer's coordinates, at the scale the painting was drawn at. */
-export interface PaintRaster {
-  image: RawImage
-  left: number
-  top: number
 }
 
 /** Where checkpoints are kept: only a cache, so a missing or unreadable one is drawn again. */
@@ -37,193 +29,41 @@ export interface PaintCheckpoints {
   write(key: string, raster: PaintRaster): Promise<void>
 }
 
-export interface PaintScale {
-  x: number
-  y: number
+/** A raster on the way through a group, and whether its pixels belong to this drawing, so a smudge may change them in place. */
+interface Drawn {
+  raster: PaintRaster | undefined
+  owned: boolean
 }
 
-interface Box {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
-
-function round(value: number): number {
-  return Math.round(value * DECIMALS) / DECIMALS
-}
-
-function unite(a: Box | undefined, b: Box): Box {
-  if (a === undefined) return b
-  return {
-    left: Math.min(a.left, b.left),
-    top: Math.min(a.top, b.top),
-    right: Math.max(a.right, b.right),
-    bottom: Math.max(a.bottom, b.bottom),
-  }
-}
-
-/** The pixels a stroke can touch at `scale`: its path widened by the brush, kept inside its clip, on whole pixels. Undefined when that is nothing. */
-function strokeBox(stroke: Stroke, scale: PaintScale): Box | undefined {
-  const radius = stroke.brush.size / 2
-  let path: Box | undefined
-  for (const [x, y] of stroke.points) {
-    path = unite(path, {
-      left: x - radius,
-      top: y - radius,
-      right: x + radius,
-      bottom: y + radius,
-    })
-  }
-  let clip: Box | undefined
-  for (const [x, y] of stroke.clip) {
-    clip = unite(clip, { left: x, top: y, right: x, bottom: y })
-  }
-  if (path === undefined || clip === undefined) return undefined
-  const left = Math.floor(Math.max(path.left, clip.left) * scale.x)
-  const top = Math.floor(Math.max(path.top, clip.top) * scale.y)
-  const right = Math.ceil(Math.min(path.right, clip.right) * scale.x)
-  const bottom = Math.ceil(Math.min(path.bottom, clip.bottom) * scale.y)
-  if (right <= left || bottom <= top) return undefined
-  return { left, top, right, bottom }
-}
-
-/** The brush's dabs along the path: x, y and radius, spaced by the brush's spacing, the radius following the pressure. */
-function dabs(stroke: Stroke): Array<[number, number, number]> {
-  const { size, spacing } = stroke.brush
-  const radius = size / 2
-  const points = stroke.points
-  let length = 0
-  for (let index = 1; index < points.length; index += 1) {
-    const [ax, ay] = points[index - 1] ?? [0, 0]
-    const [bx, by] = points[index] ?? [0, 0]
-    length += Math.hypot(bx - ax, by - ay)
-  }
-  const step = Math.max(
-    MIN_SPACING,
-    (size * spacing) / 100,
-    length / MAX_DABS_PER_STROKE,
+function overlaps(a: Box, raster: PaintRaster): boolean {
+  return (
+    a.left < raster.left + raster.image.width &&
+    a.right > raster.left &&
+    a.top < raster.top + raster.image.height &&
+    a.bottom > raster.top
   )
-  const first = points[0]
-  if (first === undefined) return []
-  const placed: Array<[number, number, number]> = [dab(first, radius)]
-  let carried = 0
-  for (let index = 1; index < points.length; index += 1) {
-    const from = points[index - 1]
-    const to = points[index]
-    if (from === undefined || to === undefined) continue
-    const span = Math.hypot(to[0] - from[0], to[1] - from[1])
-    let at = step - carried
-    while (at <= span) {
-      const t = span === 0 ? 0 : at / span
-      placed.push(
-        dab(
-          [
-            from[0] + (to[0] - from[0]) * t,
-            from[1] + (to[1] - from[1]) * t,
-            from[2] + (to[2] - from[2]) * t,
-          ],
-          radius,
-        ),
-      )
-      at += step
-    }
-    carried = span - (at - step)
-  }
-  return placed
 }
 
-function dab(point: StrokePoint, radius: number): [number, number, number] {
-  return [point[0], point[1], radius * Math.max(MIN_PRESSURE, point[2])]
-}
-
-/** One stroke as an SVG the size of its box: its dabs, faded by flow, the whole stroke capped at its opacity and cut to its clip. */
-function strokeSvg(stroke: Stroke, box: Box, scale: PaintScale): string {
-  const { hardness, opacity, flow } = stroke.brush
-  const colour = stroke.tool === 'paint' ? stroke.colour : '#000000'
-  const fill = hardness >= 100 ? colour : 'url(#brush)'
-  const gradient =
-    hardness >= 100
-      ? ''
-      : `<radialGradient id="brush"><stop offset="${hardness}%" stop-color="${colour}" stop-opacity="1"/><stop offset="100%" stop-color="${colour}" stop-opacity="0"/></radialGradient>`
-  const clip = stroke.clip.map(([x, y]) => `${round(x)},${round(y)}`).join(' ')
-  const circles = dabs(stroke)
-    .map(
-      ([x, y, r]) =>
-        `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r)}"/>`,
-    )
-    .join('')
-  const width = box.right - box.left
-  const height = box.bottom - box.top
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    `<defs>${gradient}<clipPath id="clip"><polygon points="${clip}"/></clipPath></defs>`,
-    `<g opacity="${opacity / 100}">`,
-    `<g transform="translate(${-box.left} ${-box.top}) scale(${scale.x} ${scale.y})" clip-path="url(#clip)">`,
-    `<g fill="${fill}" fill-opacity="${flow / 100}">${circles}</g>`,
-    '</g></g></svg>',
-  ].join('')
-}
-
-function blank(width: number, height: number): RawImage {
-  return { data: Buffer.alloc(width * height * CHANNELS), width, height }
-}
-
-/** The raster grown to cover `box` too, its pixels where they were. */
-async function grown(
-  raster: PaintRaster | undefined,
-  box: Box,
-): Promise<PaintRaster> {
-  const covered =
-    raster === undefined
-      ? box
-      : unite(box, {
-          left: raster.left,
-          top: raster.top,
-          right: raster.left + raster.image.width,
-          bottom: raster.top + raster.image.height,
-        })
-  const width = covered.right - covered.left
-  const height = covered.bottom - covered.top
-  if (
-    raster !== undefined &&
-    raster.left === covered.left &&
-    raster.top === covered.top &&
-    raster.image.width === width &&
-    raster.image.height === height
-  ) {
-    return raster
-  }
-  const image = blank(width, height)
-  if (raster !== undefined) {
-    const rowBytes = raster.image.width * CHANNELS
-    for (let row = 0; row < raster.image.height; row += 1) {
-      const from = row * rowBytes
-      const to =
-        ((row + raster.top - covered.top) * width +
-          (raster.left - covered.left)) *
-        CHANNELS
-      raster.image.data.copy(image.data, to, from, from + rowBytes)
-    }
-  }
-  return { image, left: covered.left, top: covered.top }
-}
-
-/** Draws a group of strokes onto the raster in one pass, each as its own layer: paint over what is there, the eraser taking it away. */
-async function drawGroup(
-  raster: PaintRaster | undefined,
-  group: ReadonlyArray<PaintStroke>,
+/** Lays a run of paint and eraser strokes onto the raster in one pass, each as its own layer: paint over what is there, the eraser taking it away. Paint grows the raster to reach where it goes. */
+async function layDown(
+  { raster, owned }: Drawn,
+  run: ReadonlyArray<LaidStroke>,
   scale: PaintScale,
-): Promise<PaintRaster | undefined> {
+): Promise<Drawn> {
   let next = raster
-  const placed: Array<{ stroke: Stroke; box: Box }> = []
-  for (const { stroke } of group) {
+  let ownsNext = owned
+  const placed: Array<{ stroke: LaidStroke; box: Box }> = []
+  for (const stroke of run) {
     const box = strokeBox(stroke, scale)
     if (box === undefined) continue
-    if (stroke.tool === 'paint') next = await grown(next, box)
+    if (stroke.tool === 'paint') {
+      const larger = grown(next, box)
+      if (larger !== next) ownsNext = true
+      next = larger
+    }
     placed.push({ stroke, box })
   }
-  if (next === undefined) return undefined
+  if (next === undefined) return { raster: undefined, owned: false }
   const target = next
   const overlays: OverlayOptions[] = []
   for (const { stroke, box } of placed) {
@@ -232,16 +72,17 @@ async function drawGroup(
     const right = Math.min(box.right, target.left + target.image.width)
     const bottom = Math.min(box.bottom, target.top + target.image.height)
     if (right <= left || bottom <= top) continue
-    const clipped = { left, top, right, bottom }
     const blend: Blend = stroke.tool === 'eraser' ? 'dest-out' : 'over'
     overlays.push({
-      input: Buffer.from(strokeSvg(stroke, clipped, scale)),
+      input: Buffer.from(
+        strokeSvg(stroke, { left, top, right, bottom }, scale),
+      ),
       left: left - target.left,
       top: top - target.top,
       blend,
     })
   }
-  if (overlays.length === 0) return target
+  if (overlays.length === 0) return { raster: target, owned: ownsNext }
   const { width, height } = target.image
   const { data, info } = await sharp(target.image.data, {
     raw: { width, height, channels: CHANNELS },
@@ -250,10 +91,54 @@ async function drawGroup(
     .raw()
     .toBuffer({ resolveWithObject: true })
   return {
-    image: { data, width: info.width, height: info.height },
-    left: target.left,
-    top: target.top,
+    raster: {
+      image: { data, width: info.width, height: info.height },
+      left: target.left,
+      top: target.top,
+    },
+    owned: true,
   }
+}
+
+/** Smudges the raster, growing it to reach where the smudge drags colour; a raster that is not this drawing's own is copied first, so a base or a checkpoint is never changed. Nothing to smudge where nothing is painted. */
+function smudgeOnto(
+  { raster, owned }: Drawn,
+  stroke: SmudgeStroke,
+  scale: PaintScale,
+): Drawn {
+  const box = strokeBox(stroke, scale)
+  if (raster === undefined || box === undefined || !overlaps(box, raster))
+    return { raster, owned }
+  let target = grown(raster, box)
+  if (target === raster && !owned) {
+    target = {
+      ...raster,
+      image: { ...raster.image, data: Buffer.from(raster.image.data) },
+    }
+  }
+  smudge(target, stroke, scale)
+  return { raster: target, owned: true }
+}
+
+/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a smudge on the pixels as they are when it comes. */
+async function drawGroup(
+  raster: PaintRaster | undefined,
+  group: ReadonlyArray<PaintStroke>,
+  scale: PaintScale,
+): Promise<PaintRaster | undefined> {
+  let drawn: Drawn = { raster, owned: false }
+  let run: LaidStroke[] = []
+  for (const { stroke } of group) {
+    if (stroke.tool !== 'smudge') {
+      run.push(stroke)
+      continue
+    }
+    if (run.length > 0) drawn = await layDown(drawn, run, scale)
+    run = []
+    drawn = smudgeOnto(drawn, stroke, scale)
+  }
+  if (run.length > 0) drawn = await layDown(drawn, run, scale)
+  return drawn.raster
 }
 
 /** What a painting is drawn on, before its first stroke: the layer's image, sized and placed, by content and place. Empty when it starts blank. */
