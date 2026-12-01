@@ -61,7 +61,7 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 - [x] Tests first: the canvas shows the engine's picture of the shown pipeline at once after a change, with no request to the server when the pipeline has no server-only step; zoom, pan, the navigator, **Show original**, the step views (the picture before or through a step) and the eyedropper work as before; "Rendering" shows while a server-only step is out of date (decision 5); the loading icon shows on the canvas while an AI step runs and the steps above it can still be changed (decision 6).
 - [x] The engine's canvas in place of the picture in `document-view.tsx`, with the eyedropper reading the engine's pixels.
 - [x] The fallback to today's server previews (decision 13), kept and tested.
-- [x] The parity check in the `tool-snapshots` Playwright spec: it renders each step with a browser version in each engine and browser of decision 15, and compares each with Sharp's full-size picture shrunk to the same size (decision 14), within the tolerance of decision 16 (decision 19).
+- [x] The parity check in the `tool-snapshots` Playwright spec: it renders each step with a browser version in each engine and browser of decision 15, and compares each with Sharp's full-size picture shrunk to the same size (decision 14), within the tolerance of decision 16 (decision 19). The WebGL 2 runs are in the `engine-snapshots` spec, which Firefox runs, so `tool-snapshots` runs in Chromium only.
 - [x] Previews, step thumbnails and workflow node pictures encoded as lossless WebP on the server, and the tool snapshots written again from them and checked by eye (decision 23).
 
 ## 5. Layers and painting in the engines

@@ -13,7 +13,7 @@ export const E2E_DATA_DIR = 'e2e/.data'
 export const E2E_DATABASE = 'lemonify_e2e'
 const RESPONSIVENESS_SPEC = /responsiveness\.spec\.ts/
 /** The specs of the browser engines, which Firefox runs on WebGL 2 too (decision 15): the engine picked, and the parity of what it draws (decision 19). */
-const ENGINE_SPECS = /(render-engine|tool-snapshots)\.spec\.ts/
+const ENGINE_SPECS = /(render-engine|engine-snapshots)\.spec\.ts/
 const RESET_DATABASE = `node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts e2e/reset-database.ts`
 
 /**
