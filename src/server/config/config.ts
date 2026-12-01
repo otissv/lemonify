@@ -73,6 +73,9 @@ const EnvironmentSchema = z.object({
   LEMONIFY_MAX_RESULT_BYTES_PER_USER: positiveInteger(
     Number.MAX_SAFE_INTEGER,
   ).default(20 * GIGABYTE),
+  LEMONIFY_MAX_STROKE_BYTES_PER_USER: positiveInteger(
+    Number.MAX_SAFE_INTEGER,
+  ).default(GIGABYTE),
   LEMONIFY_RENDER_CACHE_BYTES: positiveInteger(Number.MAX_SAFE_INTEGER).default(
     2 * GIGABYTE,
   ),
@@ -119,6 +122,8 @@ export type Config = {
   aiBatchSize: number
   jobRetentionDays: number
   maxResultBytesPerUser: number
+  /** The most bytes of painting strokes one User may keep, in all their documents. */
+  maxStrokeBytesPerUser: number
   renderCacheBytes: number
   /** How many times looser than its usual limit each kind of request is allowed to be. */
   rateLimitMultiplier: number
@@ -253,6 +258,7 @@ export function loadConfig(
     aiBatchSize: env.LEMONIFY_AI_BATCH_SIZE,
     jobRetentionDays: env.LEMONIFY_JOB_RETENTION_DAYS,
     maxResultBytesPerUser: env.LEMONIFY_MAX_RESULT_BYTES_PER_USER,
+    maxStrokeBytesPerUser: env.LEMONIFY_MAX_STROKE_BYTES_PER_USER,
     renderCacheBytes: env.LEMONIFY_RENDER_CACHE_BYTES,
     rateLimitMultiplier: env.LEMONIFY_RATE_LIMIT_MULTIPLIER,
     authSecret: env.LEMONIFY_AUTH_SECRET,

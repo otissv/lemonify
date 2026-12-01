@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { layerPlacement, layerSize, visibleRegion } from './layer-geometry.ts'
+import {
+  layerPlacement,
+  layerSize,
+  visibleRegion,
+} from '@/features/pipeline/layer-geometry'
 
 const CANVAS = { width: 1000, height: 500 }
 

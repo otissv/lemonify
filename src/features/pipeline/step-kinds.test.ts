@@ -141,4 +141,16 @@ describe('step kinds', () => {
     expect(layers[0]).toMatchObject({ sourceId: 'src-top' })
     expect(layers[1]).not.toHaveProperty('sourceId')
   })
+
+  it("keeps an image layer's painting in a document copy and leaves it behind in a workflow copy (decision 6 of the painting to-do)", () => {
+    const painting = { head: '11111111-1111-4111-8111-111111111111', count: 3 }
+    const layer = { ...createImageLayerStep('src'), painting }
+
+    const [inDocument] = copyStepsInto([layer], keepImages(CopyTarget.Document))
+    const [inWorkflow] = copyStepsInto([layer], keepImages(CopyTarget.Workflow))
+
+    expect(inDocument).toMatchObject({ sourceId: 'src', painting })
+    expect(inWorkflow).toMatchObject({ sourceId: 'src' })
+    expect(inWorkflow).not.toHaveProperty('painting')
+  })
 })

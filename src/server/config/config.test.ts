@@ -36,6 +36,7 @@ describe('loadConfig', () => {
       aiBatchSize: 8,
       jobRetentionDays: 30,
       maxResultBytesPerUser: 20 * 1024 * 1024 * 1024,
+      maxStrokeBytesPerUser: 1024 * 1024 * 1024,
       renderCacheBytes: 2 * 1024 * 1024 * 1024,
       rateLimitMultiplier: 1,
       baseUrl: 'http://localhost:4000',

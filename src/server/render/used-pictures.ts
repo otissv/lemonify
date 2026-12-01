@@ -8,6 +8,7 @@ import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import type { DocumentDao } from '../dao/document-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
+import type { PaintStroke } from '../tools/paint-renderer.ts'
 import type { SourceStore } from '../tools/source-store.ts'
 import type { PlanSource, UsedPicture } from './plan-pipeline.ts'
 
@@ -62,6 +63,20 @@ export function ownedImage(
       width: source.width,
       height: source.height,
     }
+  }
+}
+
+/** The strokes of one of the owner's paintings, first to last, found by its newest stroke in whichever of their documents keeps it; undefined when none does. */
+export function ownedPainting(
+  ownerId: string,
+  documents: Pick<DocumentDao, 'ownedStrokeChain'>,
+): (head: string) => Promise<ReadonlyArray<PaintStroke> | undefined> {
+  return async (head) => {
+    const chain = await documents.ownedStrokeChain(ownerId, head)
+    if (chain.length === 0) return undefined
+    const strokes: PaintStroke[] = []
+    for (const { stroke, digest } of chain) strokes.push({ stroke, digest })
+    return strokes
   }
 }
 

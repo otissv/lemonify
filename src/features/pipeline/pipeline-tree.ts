@@ -12,6 +12,7 @@ import type {
   Pipeline,
   PipelineStep,
 } from '@/features/pipeline/pipeline'
+import { clamp } from '@/lib/numbers'
 
 type Steps = ReadonlyArray<PipelineStep>
 
@@ -78,10 +79,6 @@ export function childSteps(
     : undefined
 }
 
-function clamp(index: number, length: number): number {
-  return Math.min(Math.max(index, 0), length)
-}
-
 function mapSteps(
   steps: Steps,
   change: (step: PipelineStep) => PipelineStep,
@@ -134,7 +131,7 @@ export function insertStep<T extends { steps: Steps }>(
 ): T {
   if (parentId === undefined) {
     const steps = [...pipeline.steps]
-    steps.splice(clamp(index ?? steps.length, steps.length), 0, step)
+    steps.splice(clamp(index ?? steps.length, 0, steps.length), 0, step)
     return { ...pipeline, steps }
   }
   const parent = findStep(pipeline, parentId)?.step
@@ -149,7 +146,7 @@ export function insertStep<T extends { steps: Steps }>(
         return candidate
       }
       const steps = [...candidate.steps]
-      steps.splice(clamp(index ?? steps.length, steps.length), 0, step)
+      steps.splice(clamp(index ?? steps.length, 0, steps.length), 0, step)
       return withChildren(candidate, steps)
     }),
   }

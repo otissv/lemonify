@@ -37,6 +37,7 @@ function lookups(used: Record<string, Used | undefined>): PlanLookups {
     source: async (id) => (id === 'a' ? SOURCE : undefined),
     used: async (item: UsedItem) =>
       used[item.kind === 'document' ? item.documentId : item.workflowId],
+    painting: async () => undefined,
   }
 }
 

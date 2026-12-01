@@ -15,9 +15,11 @@ import {
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   MANIFEST_ENTRY,
+  STROKES_ENTRY,
   objectEntry,
 } from '../bundle/manifest.ts'
-import type { Manifest } from '../bundle/manifest.ts'
+import type { Manifest, StrokeEntry } from '../bundle/manifest.ts'
+import { paintingHeads } from '../painting/stroke-records.ts'
 import { fileHash } from '../bundle/file-hash.ts'
 import { ZipWriter } from '../bundle/zip.ts'
 import type { DocumentRecord } from '../dao/document-dao.ts'
@@ -117,6 +119,7 @@ export class DocumentBundleService {
     const imageIds = await this.#collectUsed(actor, document, manifest)
     await this.#collectSources(actor, imageIds, manifest, objects)
     await this.#collectResults(actor, document, manifest, objects)
+    const strokes = await this.#collectStrokes(document, manifest)
     this.#checkSize(objects)
     await mkdir(path.dirname(target), { recursive: true })
     const partial = `${target}.${randomUUID()}.partial`
@@ -126,6 +129,12 @@ export class DocumentBundleService {
         MANIFEST_ENTRY,
         Buffer.from(JSON.stringify(manifest)),
       )
+      if (strokes.length > 0) {
+        await writer.addBuffer(
+          STROKES_ENTRY,
+          Buffer.from(JSON.stringify(strokes)),
+        )
+      }
       for (const [hash, { file }] of objects) {
         await writer.addFile(objectEntry(hash), file)
       }
@@ -219,6 +228,31 @@ export class DocumentBundleService {
         mediaType: record.mediaType,
       })
     }
+  }
+
+  /** The strokes of every painting of the document and of the documents it uses, each once, after the stroke before it. */
+  async #collectStrokes(
+    document: DocumentRecord,
+    manifest: Manifest,
+  ): Promise<StrokeEntry[]> {
+    const { documents } = this.#deps
+    const entries = new Map<string, StrokeEntry>()
+    const painted = [
+      { id: document.id, pipeline: document.pipeline },
+      ...manifest.documents,
+    ]
+    for (const { id, pipeline } of painted) {
+      for (const head of paintingHeads(pipeline)) {
+        for (const record of await documents.strokeChain(id, head)) {
+          if (entries.has(record.id)) continue
+          entries.set(record.id, {
+            parent: record.parentId,
+            stroke: record.stroke,
+          })
+        }
+      }
+    }
+    return [...entries.values()]
   }
 
   #checkSize(objects: ReadonlyMap<string, StoredObject>): void {

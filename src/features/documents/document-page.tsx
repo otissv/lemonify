@@ -11,7 +11,7 @@ import { usePreviewLoading } from '@/features/pipeline/use-preview'
 import { ToolsPanel } from '@/features/tools/tools-panel'
 import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
 import { SidebarToggle } from '@/features/app/sidebar-toggle'
-import { LAYER_TOOLS } from '@/features/layer-tools/layer-tool'
+import { LAYER_TOOLS } from '@/features/layer-tools/document-layer-tools'
 import { useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
@@ -42,7 +42,7 @@ export function DocumentPage({
         data-slot="tools-panel-bounds"
         className="relative h-full min-w-0 flex-1"
       >
-        <DocumentView id={id} />
+        <DocumentView id={id} layerTools={LAYER_TOOLS} />
         <KeyBindings
           page={Page.Document}
           documentId={id}

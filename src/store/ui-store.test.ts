@@ -22,6 +22,10 @@ import {
 
 import { StepViewPart } from '@/features/overlay/step-view'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
+import {
+  DEFAULT_BRUSH_SETTINGS,
+  DEFAULT_ERASER_SETTINGS,
+} from '@/features/painting/brush-settings'
 
 const StoredPreferencesSchema = z.object({
   state: z.record(z.string(), z.unknown()),
@@ -137,7 +141,72 @@ describe('useUiStore', () => {
         recentUpscaleModels: ['waifu'],
         overlayGuide: 'none',
         sidebarWidth: 256,
+        brush: DEFAULT_BRUSH_SETTINGS,
+        eraser: DEFAULT_ERASER_SETTINGS,
       })
+    })
+  })
+
+  describe('the brush', () => {
+    it('is kept in this browser as it is changed, and read back with any setting that is not valid put back to its default', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setBrush({ size: 42, colour: '#00ff00' })
+
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        brush: { size: 42, colour: '#00ff00' },
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({ state: { brush: { size: 9, flow: -4 } }, version: 0 }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().brush).toEqual({
+        ...DEFAULT_BRUSH_SETTINGS,
+        size: 9,
+      })
+    })
+
+    it('refuses a setting that is not valid', () => {
+      expect(() => useUiStore.getState().setBrush({ size: 0 })).toThrow()
+      expect(useUiStore.getState().brush).toEqual(DEFAULT_BRUSH_SETTINGS)
+    })
+  })
+
+  describe('the eraser', () => {
+    it("has settings of its own, kept in this browser apart from the brush's and read back with any that is not valid put back to its default", async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setEraser({ size: 77, hardness: 10 })
+
+      expect(useUiStore.getState().brush).toEqual(DEFAULT_BRUSH_SETTINGS)
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        eraser: { size: 77, hardness: 10 },
+        brush: DEFAULT_BRUSH_SETTINGS,
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: { eraser: { size: 5, spacing: 0, colour: '#ffffff' } },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().eraser).toEqual({
+        ...DEFAULT_ERASER_SETTINGS,
+        size: 5,
+      })
+    })
+
+    it('refuses a setting that is not valid', () => {
+      expect(() => useUiStore.getState().setEraser({ opacity: 0 })).toThrow()
+      expect(useUiStore.getState().eraser).toEqual(DEFAULT_ERASER_SETTINGS)
     })
   })
 

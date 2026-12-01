@@ -1,3 +1,4 @@
+import { clamp } from '@/lib/numbers'
 export interface PanelPosition {
   x: number
   y: number
@@ -12,10 +13,6 @@ export const PANEL_MARGIN = 16
 export const KEYBOARD_STEP = 16
 export const KEYBOARD_STEP_LARGE = 64
 
-function clamp(value: number, max: number): number {
-  return Math.min(Math.max(value, 0), Math.max(max, 0))
-}
-
 /** Keeps a panel of `panel` size fully inside a container of `container` size. */
 export function clampPosition(
   position: PanelPosition,
@@ -23,8 +20,8 @@ export function clampPosition(
   container: Size,
 ): PanelPosition {
   return {
-    x: clamp(position.x, container.width - panel.width),
-    y: clamp(position.y, container.height - panel.height),
+    x: clamp(position.x, 0, Math.max(container.width - panel.width, 0)),
+    y: clamp(position.y, 0, Math.max(container.height - panel.height, 0)),
   }
 }
 

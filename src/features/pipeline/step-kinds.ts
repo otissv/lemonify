@@ -3,6 +3,7 @@ import {
   IMAGE_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
+  isImageLayer,
   isInputLayer,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
@@ -54,11 +55,16 @@ function asIs<Step extends { id: string }>(): Record<
   return { [CopyTarget.Document]: newId, [CopyTarget.Workflow]: newId }
 }
 
-/** A copy of a layer with a new id, drawing the image the context gives it when its kind draws one. */
+/** A copy of a layer with a new id, drawing the image the context gives it when its kind draws one. A workflow cannot be painted (decision 6 of the painting to-do), so an image layer copied into one leaves its painting behind. */
 function copyLayer(step: LayerStep, context: CopyContext): LayerStep {
   const { withImage } = layerKind(step)
   if (withImage === undefined) return newId(step)
-  return newId(withImage(step, context.layerImage(step)))
+  const copied = withImage(step, context.layerImage(step))
+  if (context.target === CopyTarget.Workflow && isImageLayer(copied)) {
+    const { painting: _left, ...unpainted } = copied
+    return newId(unpainted)
+  }
+  return newId(copied)
 }
 
 /** The input layer as an image layer of a document, drawing the image the context gives it (decision 4 of the input layer to-do, document from a workflow). */

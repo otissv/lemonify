@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  formatColour,
   formatHex,
   parseColour,
+  parseHexText,
   toHex,
-} from '@/features/workflows/fields/colour-value'
+} from '@/features/colour/colour-value'
 
 describe('parseColour', () => {
   it.each([
@@ -41,18 +41,20 @@ describe('parseColour', () => {
   })
 })
 
-describe('formatColour', () => {
-  it('writes an opaque colour as a six-digit hex string', () => {
-    expect(formatColour({ r: 255, g: 0, b: 16, alpha: 1 })).toBe('#ff0010')
+describe('parseHexText', () => {
+  it.each([
+    ['#ff8000', { r: 255, g: 128, b: 0, alpha: 1 }],
+    ['ff8000', { r: 255, g: 128, b: 0, alpha: 1 }],
+    [' #f80 ', { r: 255, g: 136, b: 0, alpha: 1 }],
+    ['ff800080', { r: 255, g: 128, b: 0, alpha: 128 / 255 }],
+  ])('reads %s, with or without the #', (text, expected) => {
+    expect(parseHexText(text)).toEqual(expected)
   })
 
-  it('writes a see-through colour as {r, g, b, alpha}', () => {
-    expect(formatColour({ r: 255, g: 0, b: 16, alpha: 0.25 })).toEqual({
-      r: 255,
-      g: 0,
-      b: 16,
-      alpha: 0.25,
-    })
+  it('refuses anything that is not hex', () => {
+    expect(parseHexText('red')).toBeUndefined()
+    expect(parseHexText('#12')).toBeUndefined()
+    expect(parseHexText('')).toBeUndefined()
   })
 })
 

@@ -121,6 +121,8 @@ describe('COMMANDS', () => {
       'document step rename',
       'document step ungroup',
       'document step run',
+      'document step paint',
+      'document step clear-painting',
       'ai tools',
       'ai catalogue',
       'export',

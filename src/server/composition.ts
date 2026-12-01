@@ -225,6 +225,7 @@ export async function createApp(
     cleanup: results,
     changes,
     usedItems,
+    strokeByteLimit: config.maxStrokeBytesPerUser,
   })
   const bundles = new DocumentBundleService({
     documents: daos.documents,

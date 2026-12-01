@@ -98,16 +98,16 @@ describe('sharpOpFields', () => {
     ).toMatchObject({ kind: OpFieldKind.Position })
   })
 
-  it('edits colours with the colour picker, keeping their description', () => {
-    expect(
-      sharpOpFields('resize').find(({ name }) => name === 'background'),
-    ).toMatchObject({
-      kind: OpFieldKind.Colour,
-      description: expect.stringContaining('CSS colour'),
-    })
-    expect(
-      sharpOpFields('tint').find(({ name }) => name === 'colour'),
-    ).toMatchObject({ kind: OpFieldKind.Colour, required: true })
+  it('edits colours with the colour control, with no help text: the control speaks for itself', () => {
+    const background = sharpOpFields('resize').find(
+      ({ name }) => name === 'background',
+    )
+    const tint = sharpOpFields('tint').find(({ name }) => name === 'colour')
+
+    expect(background).toMatchObject({ kind: OpFieldKind.Colour })
+    expect(tint).toMatchObject({ kind: OpFieldKind.Colour, required: true })
+    expect(background).not.toHaveProperty('description')
+    expect(tint).not.toHaveProperty('description')
   })
 
   it('edits matrices in a grid', () => {

@@ -1,11 +1,17 @@
 import type { RemixiconComponentType } from '@remixicon/react'
-import type { ComponentType } from 'react'
+import type { ComponentType, LazyExoticComponent } from 'react'
 
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 
 /** What a tool's options are given in the Tool options tab. */
 export interface LayerToolOptionsProps {
   documentId: string
+}
+
+/** What a tool draws on the canvas is given: the document and the selected step, which the tool fits. */
+export interface LayerToolOverlayProps {
+  documentId: string
+  step: PipelineStep
 }
 
 /**
@@ -23,10 +29,9 @@ export interface LayerToolDefinition {
   unusableReason: (step: PipelineStep | undefined) => string | undefined
   /** The tool's settings, shown in the Tool options tab while it is picked. */
   Options: ComponentType<LayerToolOptionsProps>
+  /** What the tool draws on the picture and how it takes the pointer, while it is picked and fits the selected step; loaded when first shown. */
+  Overlay?: LazyExoticComponent<ComponentType<LayerToolOverlayProps>>
 }
-
-/** The layer tools of a document, in toolbar order. Adding a tool is an entry here. */
-export const LAYER_TOOLS: ReadonlyArray<LayerToolDefinition> = []
 
 /** The tool with this id among `tools`, or undefined when there is none. */
 export function layerToolById(

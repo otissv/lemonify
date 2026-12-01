@@ -38,6 +38,7 @@ import { UsedItems } from '../services/used-items.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
 import { SharpImageEngine } from '../tools/image-engine.ts'
 import type { ImageEngine } from '../tools/image-engine.ts'
+import { FilePaintCheckpoints } from '../tools/paint-checkpoints.ts'
 import { FileRenderStore } from '../tools/render-store.ts'
 import { FileResultStore } from '../tools/result-store.ts'
 import { FileSourceStore } from '../tools/source-store.ts'
@@ -163,6 +164,7 @@ function buildHandlers(
     }),
     [JobKind.RunItem]: new RunItemHandler({
       workflows: daos.workflows,
+      documents: daos.documents,
       sources: daos.sources,
       sourceStore: stores.sources,
       engine,
@@ -244,7 +246,9 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     workflowPlanner,
     jobs,
     workflows,
-    imageEngine: deps.imageEngine ?? new SharpImageEngine(),
+    imageEngine:
+      deps.imageEngine ??
+      new SharpImageEngine(new FilePaintCheckpoints(stores.renders)),
   }
   scheduler = new Scheduler({
     jobs: daos.jobs,

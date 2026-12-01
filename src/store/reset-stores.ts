@@ -1,3 +1,7 @@
+import {
+  INITIAL_COLOUR_PICK_STATE,
+  useColourPickStore,
+} from '@/features/colour/colour-pick'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   INITIAL_PIPELINE_STATE,
@@ -12,4 +16,5 @@ export function resetStores(): void {
   usePipelineStore.setState(INITIAL_PIPELINE_STATE)
   useLibraryStore.setState(INITIAL_LIBRARY_STATE)
   useUploadStore.setState(INITIAL_UPLOAD_STATE)
+  useColourPickStore.setState(INITIAL_COLOUR_PICK_STATE)
 }

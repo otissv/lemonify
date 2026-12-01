@@ -16,24 +16,38 @@ import type { Canvas } from '@/features/pipeline/canvas'
 import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 import {
   createImageLayerStep,
+  isImageLayer,
   isLayerStep,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import {
   createPipeline,
+  findStep,
   leafSteps,
   originalSourceId,
 } from '@/features/pipeline/pipeline'
 import { DocumentPipelineSchema } from '@/features/pipeline/input-layer-rules'
+import { addedStroke } from '@/features/pipeline/document-change'
+import { PAINTING_GONE } from '@/features/painting/painting'
+import type { Stroke } from '@/features/painting/stroke'
 import type { Pipeline } from '@/features/pipeline/pipeline'
-import { STALE_DOCUMENT_MESSAGE } from '../dao/document-dao.ts'
-import type { DocumentDao, DocumentRecord } from '../dao/document-dao.ts'
+import {
+  STALE_DOCUMENT_MESSAGE,
+  StrokeQuotaError,
+} from '../dao/document-dao.ts'
+import type {
+  DocumentDao,
+  DocumentRecord,
+  NewStrokes,
+} from '../dao/document-dao.ts'
+import { paintingHeads, storedStroke } from '../painting/stroke-records.ts'
+import type { StrokeRecord } from '../painting/stroke-records.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import { ConflictError, ValidationError } from '../errors.ts'
+import { ConflictError, LimitError, ValidationError } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { toSourceSummary } from './source-service.ts'
 import type { UsedItems } from './used-items.ts'
@@ -42,6 +56,7 @@ const MISSING_IMAGE = 'That image does not exist.'
 const MISSING_OPERAND = 'An image used by this step does not exist.'
 const NOTHING_TO_UNDO = 'There is nothing to undo.'
 const NOTHING_TO_REDO = 'There is nothing to redo.'
+const STROKE_ALREADY_PAINTED = 'That stroke is already painted.'
 
 /** What else has to go when a Document is deleted: its Results, its Jobs. */
 export interface DocumentCleanup {
@@ -58,6 +73,8 @@ export type DocumentServiceDependencies = {
   changes: ChangePublisher
   /** The rules for layers that use other documents and workflows. */
   usedItems: UsedItems
+  /** The most bytes of painting strokes one User may keep, in all their documents. */
+  strokeByteLimit: number
 }
 
 function cleanName(raw: string): string {
@@ -157,6 +174,8 @@ export class DocumentService {
     actor: Actor,
     name: string,
     pipeline: Pipeline,
+    /** The paintings that come with it, such as from a document file: each layer's strokes, first to newest. A painting not given here is copied from the actor's own documents. */
+    paintings: ReadonlyArray<ReadonlyArray<Stroke>> = [],
   ): Promise<DocumentView> {
     const checked = DocumentPipelineSchema.safeParse(pipeline)
     if (!checked.success) {
@@ -178,7 +197,15 @@ export class DocumentService {
       createdAt: now,
       updatedAt: now,
     }
-    await this.#deps.documents.insert(record, operandSourceIds)
+    const strokes = await this.#paintingStrokes(
+      actor,
+      id,
+      checked.data,
+      givenStrokes(paintings),
+    )
+    await this.#saving(() =>
+      this.#deps.documents.insert(record, operandSourceIds, strokes),
+    )
     this.#announceList(actor)
     return this.#view(record)
   }
@@ -249,15 +276,24 @@ export class DocumentService {
     if (planned === null) return this.#view(record)
     const operandSourceIds = await this.#ownedOperands(actor, planned.pipeline)
     await this.#checkUsed(actor, id, planned.pipeline)
-    const changed = await this.#deps.documents.applyChange({
+    const painted = await this.#paintingStrokes(
+      actor,
       id,
-      expectedRevision: revision,
-      pipeline: planned.pipeline,
-      operandSourceIds,
-      patch: planned.patch,
-      maxEntries: MAX_HISTORY_ENTRIES,
-      now: isoNow(this.#deps.clock),
-    })
+      planned.pipeline,
+      await this.#newStroke(record, change),
+    )
+    const changed = await this.#saving(() =>
+      this.#deps.documents.applyChange({
+        id,
+        expectedRevision: revision,
+        pipeline: planned.pipeline,
+        operandSourceIds,
+        patch: planned.patch,
+        maxEntries: MAX_HISTORY_ENTRIES,
+        now: isoNow(this.#deps.clock),
+        painted,
+      }),
+    )
     this.#announceEdit(actor, record, changed)
     await this.#announcePicture(actor, id)
     return this.#view(changed)
@@ -379,6 +415,66 @@ export class DocumentService {
     }
   }
 
+  /** The stroke a change paints, stored after the layer's newest; none for any other change. */
+  async #newStroke(
+    record: DocumentRecord,
+    change: DocumentChange,
+  ): Promise<StrokeRecord[]> {
+    const stroke = addedStroke(change)
+    if (stroke === undefined || change.type !== 'add-stroke') return []
+    const { documents } = this.#deps
+    if ((await documents.findStroke(record.id, stroke.id)) !== null) {
+      throw new ValidationError(STROKE_ALREADY_PAINTED)
+    }
+    const head = paintingOfStep(record.pipeline, change.stepId)
+    if (head === undefined) return [storedStroke(stroke, null)]
+    const parent = await documents.findStroke(record.id, head)
+    if (parent === null) throw new ValidationError(PAINTING_GONE)
+    return [storedStroke(stroke, parent)]
+  }
+
+  /**
+   * The strokes to save with `pipeline`: `given`, and for every painting the
+   * document does not hold yet, its strokes copied from another of the actor's
+   * documents, so each document keeps its own (decision 17 of the painting
+   * to-do). A painting found nowhere is refused.
+   */
+  async #paintingStrokes(
+    actor: Actor,
+    documentId: string,
+    pipeline: Pipeline,
+    given: ReadonlyArray<StrokeRecord>,
+  ): Promise<NewStrokes> {
+    const { documents, strokeByteLimit } = this.#deps
+    const strokes = [...given]
+    const known = new Set(given.map((each) => each.id))
+    for (const head of paintingHeads(pipeline)) {
+      if (known.has(head)) continue
+      if ((await documents.findStroke(documentId, head)) !== null) continue
+      const chain = await documents.ownedStrokeChain(actor.userId, head)
+      if (chain.length === 0) throw new ValidationError(PAINTING_GONE)
+      for (const each of chain) {
+        if (known.has(each.id)) continue
+        known.add(each.id)
+        strokes.push(each)
+      }
+    }
+    return { strokes, byteLimit: strokeByteLimit }
+  }
+
+  /** Runs a save, reporting strokes past the owner's limit in plain words. */
+  async #saving<T>(save: () => Promise<T>): Promise<T> {
+    try {
+      return await save()
+    } catch (error) {
+      if (!(error instanceof StrokeQuotaError)) throw error
+      throw new LimitError(
+        `Paintings can take at most ${error.limit.toLocaleString('en')} bytes in all your documents. Clear the painting of layers you no longer need, or delete documents you no longer use.`,
+        { cause: error },
+      )
+    }
+  }
+
   /** The documents and workflows the layers use must be the actor's own, never lead back to this document, and stay within the depth limit. */
   #checkUsed(actor: Actor, id: string, pipeline: Pipeline): Promise<void> {
     return this.#deps.usedItems.check(
@@ -436,6 +532,33 @@ export class DocumentService {
       updatedAt: record.updatedAt,
     }
   }
+}
+
+/** The newest stroke of the painting of image layer `stepId`, or undefined when it has none. */
+function paintingOfStep(
+  pipeline: Pipeline,
+  stepId: string,
+): string | undefined {
+  const step = findStep(pipeline, stepId)?.step
+  return step !== undefined && isImageLayer(step)
+    ? step.painting?.head
+    : undefined
+}
+
+/** Each given painting's strokes as stored, in order, each after the one before it. */
+function givenStrokes(
+  paintings: ReadonlyArray<ReadonlyArray<Stroke>>,
+): StrokeRecord[] {
+  const records: StrokeRecord[] = []
+  for (const painting of paintings) {
+    let parent: StrokeRecord | null = null
+    for (const stroke of painting) {
+      const record = storedStroke(stroke, parent)
+      records.push(record)
+      parent = record
+    }
+  }
+  return records
 }
 
 /** The image of the first image layer that is on, when that image is still there: the document's original. */

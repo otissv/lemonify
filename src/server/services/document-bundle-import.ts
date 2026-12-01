@@ -4,10 +4,13 @@ import path from 'node:path'
 import {
   MANIFEST_ENTRY,
   MAX_MANIFEST_BYTES,
+  STROKES_ENTRY,
   objectEntry,
+  paintingChains,
   parseManifest,
+  parseStrokes,
 } from '../bundle/manifest.ts'
-import type { Manifest } from '../bundle/manifest.ts'
+import type { Manifest, StrokeEntry } from '../bundle/manifest.ts'
 import { fileHash } from '../bundle/file-hash.ts'
 import { openZip } from '../bundle/zip.ts'
 import type { ZipArchive } from '../bundle/zip.ts'
@@ -84,8 +87,17 @@ export async function importBundle(
       await archive.read(MANIFEST_ENTRY, MAX_MANIFEST_BYTES),
     )
     checkObjects(archive, manifest, deps.maxBundleBytes)
+    const strokes = archive.entries.some(({ name }) => name === STROKES_ENTRY)
+      ? parseStrokes(await archive.read(STROKES_ENTRY, deps.maxBundleBytes))
+      : []
     return await withWorkDirectory(deps.workRoot, (directory) =>
-      new BundleImport(deps, actor, archive, manifest, directory).run(),
+      new BundleImport(
+        deps,
+        actor,
+        archive,
+        { manifest, strokes },
+        directory,
+      ).run(),
     )
   } finally {
     await archive.close()
@@ -97,6 +109,7 @@ class BundleImport {
   readonly #actor: Actor
   readonly #archive: ZipArchive
   readonly #manifest: Manifest
+  readonly #strokes: ReadonlyArray<StrokeEntry>
   readonly #directory: string
   readonly #addedSourceIds = new Set<string>()
   #documentId: string | undefined
@@ -106,13 +119,14 @@ class BundleImport {
     deps: DocumentBundleServiceDependencies,
     actor: Actor,
     archive: ZipArchive,
-    manifest: Manifest,
+    contents: { manifest: Manifest; strokes: ReadonlyArray<StrokeEntry> },
     directory: string,
   ) {
     this.#deps = deps
     this.#actor = actor
     this.#archive = archive
-    this.#manifest = manifest
+    this.#manifest = contents.manifest
+    this.#strokes = contents.strokes
     this.#directory = directory
   }
 
@@ -137,6 +151,7 @@ class BundleImport {
       this.#actor,
       this.#manifest,
       ids,
+      this.#strokes,
     )
     this.#used = used
     used.requireHeld(this.#manifest.pipeline)
@@ -145,6 +160,7 @@ class BundleImport {
       this.#actor,
       this.#manifest.name,
       used.remap(this.#manifest.pipeline),
+      paintingChains(this.#strokes, this.#manifest.pipeline),
     )
     this.#documentId = document.id
     const results = await this.#addResults(document.id)

@@ -1,4 +1,4 @@
-import { isInputLayer } from '@/features/pipeline/layer-kinds'
+import { isImageLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
 import {
   PipelineSchema,
   effectiveSteps,
@@ -15,6 +15,9 @@ const NOT_REMOVED =
   'The input layer cannot be removed: each input image goes in it.'
 const NOT_SWITCHED_OFF =
   'The input layer cannot be switched off: each input image goes in it.'
+/** Why a workflow's pipeline may not hold painting (decision 6 of the painting to-do). */
+export const NO_PAINTING_IN_WORKFLOWS =
+  'A workflow cannot be painted: paint in a document, and use it as a document layer.'
 
 type Steps = { steps: ReadonlyArray<PipelineStep> }
 
@@ -55,11 +58,22 @@ function inputLayersOn(pipeline: Steps): boolean {
   return true
 }
 
-/** A workflow's pipeline: one that holds exactly one input layer, at any depth, which is on. */
+/** Whether any image layer in the steps, at any depth, is painted. */
+export function holdsPainting(pipeline: Steps): boolean {
+  return leafSteps(pipeline).some(
+    (step) => isImageLayer(step) && step.painting !== undefined,
+  )
+}
+
+/** A workflow's pipeline: one that holds exactly one input layer, at any depth, which is on, and no painting. */
 export const WorkflowPipelineSchema = PipelineSchema.refine(
   (pipeline) => inputLayerCount(pipeline) === 1,
   { message: EXACTLY_ONE },
-).refine(inputLayersOn, { message: NOT_SWITCHED_OFF })
+)
+  .refine(inputLayersOn, { message: NOT_SWITCHED_OFF })
+  .refine((pipeline) => !holdsPainting(pipeline), {
+    message: NO_PAINTING_IN_WORKFLOWS,
+  })
 
 /** Why removing or switching off `stepId` would leave the workflow without its input layer, or undefined when it would not. */
 export function inputLayerKeptProblem(

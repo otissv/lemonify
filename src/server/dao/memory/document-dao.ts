@@ -1,12 +1,18 @@
 import { ConflictError, NotFoundError } from '../../errors.ts'
-import { STALE_DOCUMENT_MESSAGE } from '../document-dao.ts'
+import { STALE_DOCUMENT_MESSAGE, StrokeQuotaError } from '../document-dao.ts'
 import type {
   DocumentDao,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
+  NewStrokes,
   RecordedChange,
 } from '../document-dao.ts'
+import {
+  paintingHeads,
+  reachableStrokeIds,
+} from '../../painting/stroke-records.ts'
+import type { StrokeRecord } from '../../painting/stroke-records.ts'
 import { placeAt } from '@/lib/place-at'
 import type { MemoryStore } from './store.ts'
 
@@ -33,7 +39,45 @@ export class MemoryDocumentDao implements DocumentDao {
     return document
   }
 
-  async insert(document: DocumentRecord, sourceIds: string[]): Promise<void> {
+  /** The document's strokes with \`added\` stored (one already stored is left as it was), and those nothing reaches dropped; refused when the owner would keep more than \`byteLimit\` bytes. */
+  #paintedWith(
+    document: DocumentRecord,
+    entries: ReadonlyArray<HistoryEntryRecord>,
+    added: NewStrokes,
+  ): Map<string, StrokeRecord> {
+    const strokes = new Map(this.#store.strokes.get(document.id))
+    for (const record of added.strokes) {
+      if (!strokes.has(record.id)) strokes.set(record.id, record)
+    }
+    const heads = paintingHeads([
+      document.pipeline,
+      entries.map((entry) => entry.patch),
+    ])
+    const reached = reachableStrokeIds([...strokes.values()], heads)
+    const kept = new Map(
+      [...strokes].filter(([strokeId]) => reached.has(strokeId)),
+    )
+    let bytes = 0
+    for (const record of kept.values()) bytes += record.bytes
+    for (const [documentId, others] of this.#store.strokes) {
+      const owner = this.#store.documents.get(documentId)?.ownerId
+      if (documentId === document.id || owner !== document.ownerId) continue
+      for (const record of others.values()) bytes += record.bytes
+    }
+    if (bytes > added.byteLimit) throw new StrokeQuotaError(added.byteLimit)
+    return kept
+  }
+
+  async insert(
+    document: DocumentRecord,
+    sourceIds: string[],
+    painted?: NewStrokes,
+  ): Promise<void> {
+    const strokes =
+      painted === undefined
+        ? new Map<string, StrokeRecord>()
+        : this.#paintedWith(document, [], painted)
+    this.#store.strokes.set(document.id, strokes)
     this.#store.documents.set(document.id, document)
     this.#store.documentOrder.unshift(document.id)
     this.#store.entries.set(document.id, [])
@@ -79,6 +123,7 @@ export class MemoryDocumentDao implements DocumentDao {
     )
     this.#store.entries.delete(id)
     this.#store.operands.delete(id)
+    this.#store.strokes.delete(id)
   }
 
   async applyChange(change: RecordedChange): Promise<DocumentRecord> {
@@ -93,20 +138,24 @@ export class MemoryDocumentDao implements DocumentDao {
       patch: change.patch,
       createdAt: change.now,
     })
-    this.#store.entries.set(
-      change.id,
-      kept.filter((entry) => entry.position >= cursor - change.maxEntries),
+    const entries = kept.filter(
+      (entry) => entry.position >= cursor - change.maxEntries,
     )
-    return this.#save(
-      {
-        ...document,
-        pipeline: change.pipeline,
-        revision: document.revision + 1,
-        historyCursor: cursor,
-        updatedAt: change.now,
-      },
-      change.operandSourceIds,
+    const next: DocumentRecord = {
+      ...document,
+      pipeline: change.pipeline,
+      revision: document.revision + 1,
+      historyCursor: cursor,
+      updatedAt: change.now,
+    }
+    const strokes = this.#paintedWith(
+      next,
+      entries,
+      change.painted ?? { strokes: [], byteLimit: Number.POSITIVE_INFINITY },
     )
+    this.#store.entries.set(change.id, entries)
+    this.#store.strokes.set(change.id, strokes)
+    return this.#save(next, change.operandSourceIds)
   }
 
   async moveCursor(move: MovedCursor): Promise<DocumentRecord> {
@@ -144,5 +193,48 @@ export class MemoryDocumentDao implements DocumentDao {
         (a, b) =>
           b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
       )
+  }
+
+  async findStroke(
+    documentId: string,
+    id: string,
+  ): Promise<StrokeRecord | null> {
+    return this.#store.strokes.get(documentId)?.get(id) ?? null
+  }
+
+  async strokeChain(documentId: string, head: string): Promise<StrokeRecord[]> {
+    const strokes = this.#store.strokes.get(documentId)
+    if (strokes === undefined) return []
+    const chain: StrokeRecord[] = []
+    for (
+      let at = strokes.get(head);
+      at !== undefined;
+      at = at.parentId === null ? undefined : strokes.get(at.parentId)
+    ) {
+      chain.push(at)
+    }
+    return chain.reverse()
+  }
+
+  async ownedStrokeChain(
+    ownerId: string,
+    head: string,
+  ): Promise<StrokeRecord[]> {
+    for (const document of await this.listByOwner(ownerId)) {
+      const chain = await this.strokeChain(document.id, head)
+      if (chain.length > 0) return chain
+    }
+    return []
+  }
+
+  async strokeBytes(ownerId: string): Promise<number> {
+    let bytes = 0
+    for (const document of await this.listByOwner(ownerId)) {
+      for (const record of this.#store.strokes.get(document.id)?.values() ??
+        []) {
+        bytes += record.bytes
+      }
+    }
+    return bytes
   }
 }

@@ -86,4 +86,16 @@ describe('guardRequest', () => {
     ).rejects.toThrow(/Too many requests/)
     expect(RATE_LIMITS.upload.limit).toBeLessThan(RATE_LIMITS.default.limit)
   })
+
+  it('refuses a stroke past the request limit, since each stroke is a change request of its own (painting decision 15)', async () => {
+    const painter = runtime({ userId: 'u1', name: 'Ann' })
+    const options = { requireActor: true, limit: 'default' } as const
+    for (let stroke = 0; stroke < RATE_LIMITS.default.limit; stroke += 1) {
+      await guardRequest(painter, request, options)
+    }
+
+    await expect(guardRequest(painter, request, options)).rejects.toThrow(
+      LimitError,
+    )
+  })
 })

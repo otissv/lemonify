@@ -6,13 +6,12 @@ import {
 import { usePreview } from '@/features/pipeline/use-preview'
 import { JobState } from '@/server/jobs/job-types'
 import { usePipelineStore } from '@/store/pipeline-store'
+import { PERCENT } from '@/lib/numbers'
 
 interface AiRunControlProps {
   documentId: string
   stepId: string
 }
-
-const PERCENT = 100
 
 /**
  * Runs the document's pending AI steps, the selected one and any before it,

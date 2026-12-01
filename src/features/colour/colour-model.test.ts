@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { hsvToRgb, rgbToHsv } from '@/features/workflows/fields/colour-model'
+import { hsvToRgb, rgbToHsv } from '@/features/colour/colour-model'
 
 describe('rgbToHsv', () => {
   it.each([
@@ -37,6 +37,14 @@ describe('hsvToRgb', () => {
       { r: 255, g: 128, b: 0 },
     ])
       expect(hsvToRgb(rgbToHsv(rgb))).toEqual(rgb)
+  })
+
+  it('keeps the hue it is given when the colour is grey', () => {
+    expect(hsvToRgb({ h: 200, s: 0, v: 0.5 })).toEqual({
+      r: 128,
+      g: 128,
+      b: 128,
+    })
   })
 
   it('wraps a hue of 360 to red', () => {

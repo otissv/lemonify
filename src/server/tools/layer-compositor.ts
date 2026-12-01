@@ -1,6 +1,4 @@
-import sharp from 'sharp'
-
-import type { LayerBlend, LayerSettings } from '@/features/pipeline/layer'
+import type { LayerSettings } from '@/features/pipeline/layer'
 import { isDefaultBlend } from '@/features/pipeline/step-blend'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 
@@ -8,35 +6,30 @@ import {
   layerPlacement,
   layerSize,
   visibleRegion,
-} from '../render/layer-geometry.ts'
+} from '@/features/pipeline/layer-geometry'
+import type { Point } from '@/features/pipeline/layer-geometry'
+import type { PaintCheckpoints, PaintStroke } from './paint-renderer.ts'
+import { paintedSurface } from './painted-layer.ts'
+import {
+  TRANSPARENT,
+  composeOnto,
+  crop,
+  decode,
+  fade,
+  fromRaw,
+  toRaw,
+} from './raw-pixels.ts'
+import type { RawImage } from './raw-pixels.ts'
+import { isWholeTurn } from '@/lib/angle'
 
-const CHANNELS = 4
-const ALPHA = 3
-const PERCENT = 100
-const FULL_TURN = 360
-const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 }
+export type { RawImage } from './raw-pixels.ts'
 
-/** 8-bit RGBA pixels, rows from the top, alpha not premultiplied. */
-export interface RawImage {
-  data: Buffer
-  width: number
-  height: number
-}
-
-/** A layer with its image resolved to a file. */
+/** A layer with its image resolved to a file, and its painting's strokes when it has one. An empty layer has no file. */
 export interface EngineLayer extends LayerSettings {
   kind: 'layer'
-  path: string
-}
-
-async function decode(file: string): Promise<RawImage> {
-  const { data, info } = await sharp(file)
-    .autoOrient()
-    .toColourspace('srgb')
-    .ensureAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  return { data, width: info.width, height: info.height }
+  path?: string
+  /** The painting's strokes, first to last; absent or empty when the layer is not painted. */
+  painting?: ReadonlyArray<PaintStroke>
 }
 
 async function place(
@@ -45,65 +38,29 @@ async function place(
   height: number,
   rotation: number,
 ): Promise<RawImage> {
-  let pipeline = sharp(image.data, {
-    raw: { width: image.width, height: image.height, channels: CHANNELS },
-  }).resize(width, height, { fit: 'fill' })
-  if (rotation % FULL_TURN !== 0) {
+  let pipeline = fromRaw(image).resize(width, height, { fit: 'fill' })
+  if (!isWholeTurn(rotation)) {
     pipeline = pipeline.rotate(rotation, { background: TRANSPARENT })
   }
-  const { data, info } = await pipeline
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  return { data, width: info.width, height: info.height }
+  return toRaw(pipeline)
 }
 
-async function crop(
-  image: RawImage,
-  region: { left: number; top: number; width: number; height: number },
-): Promise<RawImage> {
-  const { data, info } = await sharp(image.data, {
-    raw: { width: image.width, height: image.height, channels: CHANNELS },
-  })
-    .extract(region)
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  return { data, width: info.width, height: info.height }
-}
-
-/** Multiplies every pixel's alpha by `opacity` (a percentage); the colours are untouched. */
-function fade(image: RawImage, opacity: number): void {
-  if (opacity >= PERCENT) return
-  const factor = opacity / PERCENT
-  for (let at = ALPHA; at < image.data.length; at += CHANNELS) {
-    image.data[at] = Math.round((image.data[at] ?? 0) * factor)
-  }
-}
-
-async function composeOnto(
+/** Fades the placed layer, cuts it to the canvas and blends it on. */
+async function putOn(
   canvas: RawImage,
-  part: RawImage,
-  at: { left: number; top: number },
-  blend: LayerBlend,
+  placed: RawImage,
+  at: Point,
+  layer: LayerSettings,
 ): Promise<RawImage> {
-  const { data, info } = await sharp(canvas.data, {
-    raw: { width: canvas.width, height: canvas.height, channels: CHANNELS },
-  })
-    .composite([
-      {
-        input: part.data,
-        raw: { width: part.width, height: part.height, channels: CHANNELS },
-        left: at.left,
-        top: at.top,
-        blend: blend === 'normal' ? 'over' : blend,
-      },
-    ])
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  return { data, width: info.width, height: info.height }
+  const visible = visibleRegion(canvas, placed, at.left, at.top)
+  if (visible === undefined) return canvas
+  const part = await crop(placed, visible.crop)
+  fade(part, layer.opacity)
+  return composeOnto(canvas, part, visible.at, layer.blend)
 }
 
 /**
- * Puts the result of a step over the picture as it was before the step, with a
+ * Puts a step's result over the picture as it was before the step, with a
  * blend mode and an opacity. The two are the same size. With the defaults,
  * normal and 100, the result simply replaces the picture.
  */
@@ -126,14 +83,30 @@ export async function blendPictures(
 /**
  * Puts a layer over the canvas and answers with the new picture, which is the
  * size of the canvas: what hangs over its edge is cut off. The layer's image
- * is oriented, sized by its fit and scale, turned, faded and then blended by
- * its alpha and blend mode, so transparent parts show what is under them.
+ * is oriented, painted, sized by its fit and scale, turned, faded and then
+ * blended by its alpha and blend mode, so transparent parts show what is
+ * under them. An empty layer that is not painted draws nothing.
  */
 export async function compositeLayer(
   canvas: RawImage,
   layer: EngineLayer,
+  checkpoints?: PaintCheckpoints,
 ): Promise<RawImage> {
-  return compositeImage(canvas, await decode(layer.path), layer)
+  const image = layer.path === undefined ? undefined : await decode(layer.path)
+  const painting = layer.painting ?? []
+  if (painting.length > 0) {
+    const surface = await paintedSurface(
+      canvas,
+      image,
+      painting,
+      layer,
+      checkpoints,
+    )
+    if (surface === undefined) return canvas
+    return putOn(canvas, surface.image, surface.at, layer)
+  }
+  if (image === undefined) return canvas
+  return compositeImage(canvas, image, layer)
 }
 
 /** The same for a picture that is already made, such as an embedded document layer's: put over the canvas with a layer's placement settings. */
@@ -145,9 +118,5 @@ export async function compositeImage(
   const size = layerSize(canvas, image, layer.fit, layer.scale)
   const placed = await place(image, size.width, size.height, layer.rotation)
   const at = layerPlacement(canvas, placed, layer.anchor, layer.x, layer.y)
-  const visible = visibleRegion(canvas, placed, at.left, at.top)
-  if (visible === undefined) return canvas
-  const part = await crop(placed, visible.crop)
-  fade(part, layer.opacity)
-  return composeOnto(canvas, part, visible.at, layer.blend)
+  return putOn(canvas, placed, at, layer)
 }

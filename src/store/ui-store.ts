@@ -1,4 +1,16 @@
 import type { CreateFromRequest } from '@/features/create-from/create-from-request'
+import {
+  BrushSettingsSchema,
+  DEFAULT_ERASER_SETTINGS,
+  EraserSettingsSchema,
+  DEFAULT_BRUSH_SETTINGS,
+  storedBrushSettings,
+  storedEraserSettings,
+} from '@/features/painting/brush-settings'
+import type {
+  BrushSettings,
+  EraserSettings,
+} from '@/features/painting/brush-settings'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -83,6 +95,10 @@ interface UiStateData {
   recentUpscaleModels: ReadonlyArray<string>
   /** The lines drawn inside the box of a tool on the picture, such as extract. Kept in this browser. */
   overlayGuide: OverlayGuide
+  /** The brush's settings. Kept in this browser. */
+  brush: BrushSettings
+  /** The eraser's settings, apart from the brush's. Kept in this browser. */
+  eraser: EraserSettings
   /** Documents and workflows whose steps are listed in the sidebar. */
   expandedItems: Keyed<boolean>
   /** The step whose options are shown, by document or workflow. */
@@ -135,6 +151,10 @@ interface UiStateActions {
   /** Picks a layer tool and shows its options, or puts the picked one down when undefined. */
   pickLayerTool: (id: string | undefined) => void
   setOverlayGuide: (guide: OverlayGuide) => void
+  /** Changes some of the brush's settings; they must be valid. */
+  setBrush: (changes: Partial<BrushSettings>) => void
+  /** Changes some of the eraser's settings; they must be valid. */
+  setEraser: (changes: Partial<EraserSettings>) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
   setViewport: (documentId: string, viewport: Viewport) => void
@@ -178,6 +198,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   layerTool: undefined,
   recentUpscaleModels: [],
   overlayGuide: OverlayGuide.None,
+  brush: DEFAULT_BRUSH_SETTINGS,
+  eraser: DEFAULT_ERASER_SETTINGS,
   visitTrail: [],
   expandedItems: {},
   selectedSteps: {},
@@ -211,7 +233,7 @@ export function workflowSelectionOf(
 
 type StoredPreferences = Pick<
   UiStateData,
-  'recentUpscaleModels' | 'overlayGuide' | 'sidebarWidth'
+  'recentUpscaleModels' | 'overlayGuide' | 'sidebarWidth' | 'brush' | 'eraser'
 >
 
 /** The stored preferences merged into the state, with a stored sidebar width that is out of range brought back into it. */
@@ -226,6 +248,8 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
       typeof width === 'number'
         ? clampSidebarWidth(width)
         : current.sidebarWidth,
+    brush: storedBrushSettings(stored.brush),
+    eraser: storedEraserSettings(stored.eraser),
   }
 }
 
@@ -333,6 +357,16 @@ export const useUiStore = create<UiState>()(
             viewports[documentId] === undefined
               ? { ...viewports, [documentId]: initialViewport(frame) }
               : viewports,
+        }))
+      },
+      setBrush: (changes) => {
+        set(({ brush }) => ({
+          brush: BrushSettingsSchema.parse({ ...brush, ...changes }),
+        }))
+      },
+      setEraser: (changes) => {
+        set(({ eraser }) => ({
+          eraser: EraserSettingsSchema.parse({ ...eraser, ...changes }),
         }))
       },
       setOverlayGuide: (overlayGuide) => {
@@ -450,10 +484,14 @@ export const useUiStore = create<UiState>()(
         recentUpscaleModels,
         overlayGuide,
         sidebarWidth,
+        brush,
+        eraser,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
         sidebarWidth,
+        brush,
+        eraser,
       }),
       merge: mergePreferences,
       skipHydration: true,

@@ -1,4 +1,5 @@
 import type { Knex } from 'knex'
+import { z } from 'zod'
 
 import { HistoryPatchSchema } from '@/features/pipeline/document-change'
 import { DocumentPipelineSchema } from '@/features/pipeline/input-layer-rules'
@@ -7,13 +8,16 @@ import {
   DataIntegrityError,
   NotFoundError,
 } from '../../errors.ts'
-import { STALE_DOCUMENT_MESSAGE } from '../document-dao.ts'
+import { STALE_DOCUMENT_MESSAGE, StrokeQuotaError } from '../document-dao.ts'
+import { StrokeSchema } from '@/features/painting/stroke'
+import type { StrokeRecord } from '../../painting/stroke-records.ts'
 import { placeAt } from '@/lib/place-at'
 import type {
   DocumentDao,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
+  NewStrokes,
   RecordedChange,
 } from '../document-dao.ts'
 
@@ -26,6 +30,120 @@ type DocumentRow = {
   history_cursor: number
   created_at: string
   updated_at: string
+}
+
+type StrokeRow = {
+  id: string
+  parent_id: string | null
+  position: number
+  /** The connection hands `jsonb` back as text, as it does a pipeline. */
+  stroke: string
+  bytes: number
+  digest: string
+}
+
+const STROKE_COLUMNS = [
+  'id',
+  'parent_id',
+  'position',
+  'stroke',
+  'bytes',
+  'digest',
+] as const
+
+/** The newest strokes the pipeline and the Edit history name, and every stroke before them, by recursion over parent links. Everything else of the document is no longer reachable. */
+const REACHABLE_STROKES = `
+  with recursive heads as (
+    select jsonb_path_query(pipeline, 'lax $.**.painting.head') #>> '{}' as id
+      from documents where id = :documentId
+    union
+    select jsonb_path_query(patch, 'lax $.**.painting.head') #>> '{}'
+      from history_entries where document_id = :documentId
+  ), reached as (
+    select s.id, s.parent_id from strokes s
+      join heads h on h.id = s.id
+      where s.document_id = :documentId
+    union
+    select s.id, s.parent_id from strokes s
+      join reached r on s.id = r.parent_id
+      where s.document_id = :documentId
+  )
+  delete from strokes
+    where document_id = :documentId
+    and id not in (select id from reached)`
+
+/** The strokes from the first up to the head, found by recursion back through parent links. */
+const CHAIN = `
+  with recursive chain as (
+    select * from strokes where document_id = :documentId and id = :head
+    union all
+    select s.* from strokes s
+      join chain c on s.id = c.parent_id and s.document_id = c.document_id
+  )
+  select ${STROKE_COLUMNS.join(', ')} from chain order by position asc`
+
+function toStroke(row: StrokeRow): StrokeRecord {
+  const stroke = StrokeSchema.safeParse(parseJson(row.stroke))
+  if (!stroke.success) {
+    throw new DataIntegrityError(UNREADABLE_EDITS, { cause: stroke.error })
+  }
+  return {
+    id: row.id,
+    parentId: row.parent_id,
+    position: row.position,
+    stroke: stroke.data,
+    bytes: row.bytes,
+    digest: row.digest,
+  }
+}
+
+/** Stores the strokes (one already stored is left as it was), drops what the document no longer reaches, and checks the owner's limit; a failed check rolls the whole transaction back. */
+async function storeStrokes(
+  trx: Knex.Transaction,
+  documentId: string,
+  ownerId: string,
+  painted: NewStrokes,
+): Promise<void> {
+  if (painted.strokes.length > 0) {
+    await trx('strokes')
+      .insert(
+        painted.strokes.map((record) => ({
+          document_id: documentId,
+          id: record.id,
+          owner_id: ownerId,
+          parent_id: record.parentId,
+          position: record.position,
+          stroke: JSON.stringify(record.stroke),
+          bytes: record.bytes,
+          digest: record.digest,
+        })),
+      )
+      .onConflict(['document_id', 'id'])
+      .ignore()
+  }
+  const held = await trx('strokes')
+    .where({ document_id: documentId })
+    .first(trx.raw('1 as held'))
+  if (held === undefined) return
+  await trx.raw(REACHABLE_STROKES, { documentId })
+  if (painted.strokes.length === 0) return
+  const used = await ownerStrokeBytes(trx, ownerId)
+  if (used > painted.byteLimit) throw new StrokeQuotaError(painted.byteLimit)
+}
+
+const StrokeBytesSchema = z.object({
+  total: z.union([z.string(), z.number()]).nullable(),
+})
+
+async function ownerStrokeBytes(
+  database: Knex,
+  ownerId: string,
+): Promise<number> {
+  const row = await database('strokes')
+    .where({ owner_id: ownerId })
+    .sum({ total: 'bytes' })
+    .first()
+  return Number(StrokeBytesSchema.parse(row).total ?? 0)
 }
 
 type EntryRow = {
@@ -137,7 +255,11 @@ export class PostgresDocumentDao implements DocumentDao {
     this.#database = database
   }
 
-  async insert(document: DocumentRecord, sourceIds: string[]): Promise<void> {
+  async insert(
+    document: DocumentRecord,
+    sourceIds: string[],
+    painted?: NewStrokes,
+  ): Promise<void> {
     await this.#database.transaction(async (trx) => {
       await trx('documents').insert({
         id: document.id,
@@ -151,6 +273,9 @@ export class PostgresDocumentDao implements DocumentDao {
         position: await firstPosition(trx, document.ownerId),
       })
       await linkOperands(trx, document.id, sourceIds)
+      if (painted !== undefined) {
+        await storeStrokes(trx, document.id, document.ownerId, painted)
+      }
     })
   }
 
@@ -226,6 +351,12 @@ export class PostgresDocumentDao implements DocumentDao {
           history_cursor: cursor,
           updated_at: change.now,
         })
+      await storeStrokes(
+        trx,
+        change.id,
+        row.owner_id,
+        change.painted ?? { strokes: [], byteLimit: Number.POSITIVE_INFINITY },
+      )
       return reload(trx, change.id)
     })
   }
@@ -267,5 +398,41 @@ export class PostgresDocumentDao implements DocumentDao {
       .orderBy('updated_at', 'desc')
       .orderBy('id', 'asc')
     return rows.map(toRecord)
+  }
+
+  async findStroke(
+    documentId: string,
+    id: string,
+  ): Promise<StrokeRecord | null> {
+    const row: StrokeRow | undefined = await this.#database('strokes')
+      .where({ document_id: documentId, id })
+      .first(STROKE_COLUMNS)
+    return row === undefined ? null : toStroke(row)
+  }
+
+  async strokeChain(documentId: string, head: string): Promise<StrokeRecord[]> {
+    const result: { rows: StrokeRow[] } = await this.#database.raw(CHAIN, {
+      documentId,
+      head,
+    })
+    return result.rows.map(toStroke)
+  }
+
+  async ownedStrokeChain(
+    ownerId: string,
+    head: string,
+  ): Promise<StrokeRecord[]> {
+    const holder: { document_id: string } | undefined = await this.#database(
+      'strokes',
+    )
+      .where({ owner_id: ownerId, id: head })
+      .orderBy('document_id', 'asc')
+      .first('document_id')
+    if (holder === undefined) return []
+    return this.strokeChain(holder.document_id, head)
+  }
+
+  strokeBytes(ownerId: string): Promise<number> {
+    return ownerStrokeBytes(this.#database, ownerId)
   }
 }

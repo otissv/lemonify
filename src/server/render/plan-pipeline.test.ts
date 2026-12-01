@@ -49,6 +49,7 @@ function lookups(results: Record<string, string> = {}): PlanLookups {
     source: async (id) =>
       ({ base: SOURCE, second: SECOND, copy: SECOND, gone: undefined })[id],
     used: async () => undefined,
+    painting: async () => undefined,
   }
 }
 

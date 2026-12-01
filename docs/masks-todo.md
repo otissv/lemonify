@@ -40,7 +40,6 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 - [ ] The brush from the [painting to-do](painting-todo.md) painting the mask when the mask is clicked in the sidebar (painting decision 26), saved in the stroke log, one undoable change a stroke, with no limit on how many (decision 6).
 - [ ] An image from the library as a mask, by its brightness or its transparency.
 - [ ] Invert, feather and grow or shrink in the mask's options.
-- [ ] The eraser's **Image too** setting (painting decision 11): tests first that it paints the layer mask black and leaves the painting and the image unchanged.
 
 ## 5. Seeing the mask
 

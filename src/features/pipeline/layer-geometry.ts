@@ -1,4 +1,5 @@
 import type { LayerAnchor, LayerFit } from '@/features/pipeline/layer'
+import { PERCENT } from '@/lib/numbers'
 
 export interface Size {
   width: number
@@ -11,8 +12,6 @@ export interface Point {
 }
 
 export interface Region extends Point, Size {}
-
-const PERCENT = 100
 
 function whole(value: number): number {
   return Math.max(1, Math.round(value))

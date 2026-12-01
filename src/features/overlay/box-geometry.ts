@@ -1,3 +1,4 @@
+import { clamp } from '@/lib/numbers'
 export interface Box {
   left: number
   top: number
@@ -45,10 +46,6 @@ function sideOf(handle: BoxHandle, startKey: string, endKey: string): Axis {
   if (handle.includes(startKey)) return 'start'
   if (handle.includes(endKey)) return 'end'
   return 'none'
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }
 
 /** Where a box dragged by `delta` (image pixels) ends up, kept inside the picture, whole pixels and at least one pixel across. */

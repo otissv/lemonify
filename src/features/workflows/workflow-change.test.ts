@@ -6,6 +6,8 @@ import {
   isDocumentChange,
 } from '@/features/pipeline/document-change'
 import { createSharpStep } from '@/features/pipeline/pipeline'
+import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { NO_PAINTING_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import { defaultOutputSettings } from '@/features/workflows/output-settings'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
@@ -187,5 +189,42 @@ describe('planWorkflowChange', () => {
     expect(
       planWorkflowChange(definition, { type: 'replace', definition }),
     ).toBeNull()
+  })
+})
+
+describe('painting in a workflow', () => {
+  it('is refused, as the workflow cannot be painted (decision 6 of the painting to-do)', () => {
+    const layer = createImageLayerStep('source-1')
+    const definition = applyWorkflowChange(base(), {
+      type: 'add-step',
+      step: layer,
+      index: 1,
+    })
+
+    expect(() =>
+      applyWorkflowChange(definition, {
+        type: 'add-stroke',
+        stepId: layer.id,
+        stroke: {
+          id: '11111111-1111-4111-8111-111111111111',
+          tool: 'paint',
+          colour: '#000000',
+          brush: {
+            size: 4,
+            hardness: 100,
+            opacity: 100,
+            flow: 100,
+            spacing: 10,
+          },
+          points: [[1, 1, 1]],
+          clip: [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ],
+        },
+      }),
+    ).toThrow(new InvalidChangeError(NO_PAINTING_IN_WORKFLOWS))
   })
 })

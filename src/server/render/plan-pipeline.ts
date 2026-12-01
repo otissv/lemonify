@@ -1,7 +1,13 @@
 import { canvasIdentity } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
-import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
+import { PAINTING_GONE } from '@/features/painting/painting'
+import {
+  isImageLayer,
+  isLayerStep,
+  layerKind,
+} from '@/features/pipeline/layer-kinds'
 import type {
+  ImageLayerStep,
   ImageLookup,
   LayerStep,
   UsedItem,
@@ -23,6 +29,7 @@ import type {
   EngineLayer,
   EngineStep,
 } from '../tools/image-engine.ts'
+import type { PaintStroke } from '../tools/paint-renderer.ts'
 import { USED_PICTURE, renderKey } from './render-key.ts'
 import type { KeyedStep } from './render-key.ts'
 import { resolveOperands } from './resolve-operands.ts'
@@ -77,6 +84,8 @@ export interface PlanLookups {
   source(sourceId: string): Promise<PlanSource | undefined>
   /** The picture a document layer or workflow layer draws, or undefined when what it uses is gone or not the User's. */
   used(item: UsedItem): Promise<UsedPicture | undefined>
+  /** The strokes of the owner's painting whose newest stroke is `head`, first to last, or undefined when they are not stored. */
+  painting(head: string): Promise<ReadonlyArray<PaintStroke> | undefined>
 }
 
 /** What it takes to show a Pipeline: where to start and which steps to apply. */
@@ -125,9 +134,56 @@ function contentIdentity(
   return renamed.kind === PipelineStepKind.Sharp ? renamed : step
 }
 
-/** A drawn layer for the engine: its image as a file, placed by the layer's settings. */
-function engineLayer(step: LayerStep, path: string): EngineLayer {
-  return { kind: 'layer', path, ...layerSettingsOf(step) }
+/** A drawn layer for the engine: its image as a file (none for an empty layer), its painting's strokes, placed by the layer's settings. */
+function engineLayer(
+  step: LayerStep,
+  path: string | undefined,
+  painting: ReadonlyArray<PaintStroke> | undefined,
+): EngineLayer {
+  return {
+    kind: 'layer',
+    ...(path === undefined ? {} : { path }),
+    ...(painting === undefined ? {} : { painting }),
+    ...layerSettingsOf(step),
+  }
+}
+
+type PaintingPlan =
+  | { state: 'none' }
+  | { state: 'gone' }
+  | { state: 'ready'; strokes: ReadonlyArray<PaintStroke>; digest: string }
+
+/** The strokes of an image layer's painting; gone when they are not all stored. */
+async function planPainting(
+  step: LayerStep,
+  lookups: PlanLookups,
+): Promise<PaintingPlan> {
+  if (!isImageLayer(step) || step.painting === undefined) {
+    return { state: 'none' }
+  }
+  const strokes = await lookups.painting(step.painting.head)
+  const last = strokes?.at(-1)
+  if (
+    strokes === undefined ||
+    last === undefined ||
+    strokes.length !== step.painting.count
+  ) {
+    return { state: 'gone' }
+  }
+  return { state: 'ready', strokes, digest: last.digest }
+}
+
+/** The layer as the render key sees it: its painting named by the digest of its strokes, which is its content, never by stroke ids, which a User chooses. */
+function paintedIdentity(
+  identity: LayerStep,
+  painting: PaintingPlan,
+): LayerStep {
+  if (painting.state !== 'ready' || !isImageLayer(identity)) return identity
+  const keyed: ImageLayerStep = {
+    ...identity,
+    painting: { head: painting.digest, count: painting.strokes.length },
+  }
+  return keyed
 }
 
 /** The embedded document layer's own plan: its steps, groups opened and embedded document layers in it planned in turn, on a picture the size of the canvas it is placed on. */
@@ -226,9 +282,21 @@ async function usableSteps(
     }
     if (isLayerStep(step)) {
       const plan = await layerKind(step).plan(step, imageOf)
-      if (plan.state === 'empty') continue
       if (plan.state === 'gone') {
         skipped.push({ stepId: step.id, message: IMAGE_GONE })
+        continue
+      }
+      const painting = await planPainting(step, lookups)
+      if (painting.state === 'gone') {
+        skipped.push({ stepId: step.id, message: PAINTING_GONE })
+        continue
+      }
+      const strokes = painting.state === 'ready' ? painting.strokes : undefined
+      if (plan.state === 'empty') {
+        if (strokes === undefined) continue
+        resolved.set(step.id, engineLayer(step, undefined, strokes))
+        identity.set(step.id, paintedIdentity(step, painting))
+        usable.push(step)
         continue
       }
       if (plan.state === 'used') {
@@ -255,8 +323,8 @@ async function usableSteps(
         continue
       }
       originalFrom ??= plan.path
-      resolved.set(step.id, engineLayer(step, plan.path))
-      identity.set(step.id, plan.identity)
+      resolved.set(step.id, engineLayer(step, plan.path, strokes))
+      identity.set(step.id, paintedIdentity(plan.identity, painting))
     }
     if (step.kind === PipelineStepKind.Sharp) {
       const operands = await resolveOperands(step, pathOf)

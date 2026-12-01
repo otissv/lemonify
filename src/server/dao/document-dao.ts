@@ -1,8 +1,26 @@
 import type { HistoryPatch } from '@/features/pipeline/document-change'
 import type { Pipeline } from '@/features/pipeline/pipeline'
+import type { StrokeRecord } from '../painting/stroke-records.ts'
 
 export const STALE_DOCUMENT_MESSAGE =
   'This image was changed somewhere else. Reload it to see the latest version.'
+
+/** The owner's strokes would go past the bytes they may keep; nothing of the change is saved. */
+export class StrokeQuotaError extends Error {
+  readonly limit: number
+
+  constructor(limit: number) {
+    super(`The strokes would take more than the ${limit} bytes allowed.`)
+    this.name = 'StrokeQuotaError'
+    this.limit = limit
+  }
+}
+
+/** Strokes saved with a change or a new document, and the most bytes of strokes their owner may keep. */
+export type NewStrokes = {
+  strokes: StrokeRecord[]
+  byteLimit: number
+}
 
 export type DocumentRecord = {
   id: string
@@ -31,6 +49,8 @@ export type RecordedChange = {
   patch: HistoryPatch
   maxEntries: number
   now: string
+  /** Strokes to store with the change (a new one, or a painting copied from another of the owner's documents) and the owner's limit. One already stored is left as it was. */
+  painted?: NewStrokes
 }
 
 export type MovedCursor = {
@@ -48,8 +68,12 @@ export type MovedCursor = {
  * overwrite each other.
  */
 export interface DocumentDao {
-  /** Stores the Document and links the Sources its Pipeline uses, in one transaction. */
-  insert(document: DocumentRecord, sourceIds: string[]): Promise<void>
+  /** Stores the Document, links the Sources its Pipeline uses and stores the strokes it is painted with, in one transaction. */
+  insert(
+    document: DocumentRecord,
+    sourceIds: string[],
+    painted?: NewStrokes,
+  ): Promise<void>
   findById(id: string): Promise<DocumentRecord | null>
   /** In the order the owner keeps them in, which starts with the newest first; changes and renames do not move a Document. */
   listByOwner(ownerId: string): Promise<DocumentRecord[]>
@@ -60,12 +84,15 @@ export interface DocumentDao {
    */
   move(ownerId: string, id: string, index: number): Promise<void>
   rename(id: string, name: string, now: string): Promise<DocumentRecord>
-  /** Removes the Document, its History and its operand links. */
+  /** Removes the Document, its History, its operand links and its strokes. */
   delete(id: string): Promise<void>
   /**
    * Writes the new Pipeline, drops the undone entries, records the patch at the
    * cursor, trims the oldest entries beyond `maxEntries`, links the operand
-   * Sources and raises the revision, all in one transaction.
+   * Sources, stores the change's strokes, drops the strokes that neither the
+   * Pipeline nor the History reaches any more, and raises the revision, all in
+   * one transaction. Fails with a StrokeQuotaError, saving nothing, when the
+   * owner's strokes would then take more than the limit given with them.
    */
   applyChange(change: RecordedChange): Promise<DocumentRecord>
   /** Writes the Pipeline an undo or redo produced and moves the cursor. */
@@ -76,4 +103,12 @@ export interface DocumentDao {
   ): Promise<HistoryEntryRecord | null>
   /** Documents whose Pipeline uses the Source, as its image, a layer or a second image. */
   listBySource(sourceId: string): Promise<DocumentRecord[]>
+  /** The document's strokes from the first up to \`head\`, in the order they were painted; empty when it has no such stroke. */
+  strokeChain(documentId: string, head: string): Promise<StrokeRecord[]>
+  /** One of the document's strokes, or null when it has none with that id. */
+  findStroke(documentId: string, id: string): Promise<StrokeRecord | null>
+  /** The same, from whichever of the owner's documents holds \`head\`. */
+  ownedStrokeChain(ownerId: string, head: string): Promise<StrokeRecord[]>
+  /** How many bytes of strokes the owner keeps, in all their documents. */
+  strokeBytes(ownerId: string): Promise<number>
 }

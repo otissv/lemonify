@@ -771,4 +771,103 @@ describe('DocumentBundleService', () => {
       expect(await readdir(workDir(t.app.config))).toEqual([])
     })
   })
+
+  describe('paintings', () => {
+    function strokeOf(id: string, x: number) {
+      return {
+        id,
+        tool: 'paint' as const,
+        colour: '#ff00ff',
+        brush: { size: 4, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+        points: [
+          [x, 1, 1],
+          [x + 3, 2, 1],
+        ] as Array<[number, number, number]>,
+        clip: [
+          [0, 0],
+          [32, 0],
+          [32, 24],
+          [0, 24],
+        ] as [
+          [number, number],
+          [number, number],
+          [number, number],
+          [number, number],
+        ],
+      }
+    }
+    const FIRST = '11111111-1111-4111-8111-111111111111'
+    const SECOND = '22222222-2222-4222-8222-222222222222'
+
+    async function paintedDocument() {
+      const base = await t.uploadImage(t.ann, '#336699', 'base.png')
+      const created = await t.app.documents.create(t.ann, base.id, 'Painted')
+      const layerId = created.pipeline.steps[0]?.id ?? ''
+      await t.app.documents.change(t.ann, created.id, 0, {
+        type: 'add-stroke',
+        stepId: layerId,
+        stroke: strokeOf(FIRST, 1),
+      })
+      await t.app.documents.change(t.ann, created.id, 1, {
+        type: 'add-stroke',
+        stepId: layerId,
+        stroke: strokeOf(SECOND, 8),
+      })
+      return { created, layerId }
+    }
+
+    it('carries the strokes of a painted layer, so the document opens painted for another User', async () => {
+      const { created, layerId } = await paintedDocument()
+      const bundle = file('painted.lemon')
+      await t.app.bundles.exportDocument(t.ann, created.id, bundle)
+
+      const archive = await openZip(bundle)
+      expect(archive.entries.map(({ name }) => name)).toContain('strokes.json')
+      await archive.close()
+
+      const { document } = await t.app.bundles.importDocument(t.bob, bundle)
+      const layer = document.pipeline.steps.find(({ id }) => id === layerId)
+      expect(layer).toMatchObject({ painting: { head: SECOND, count: 2 } })
+      const stored: string[] = await t.app
+        .database('strokes')
+        .where({ document_id: document.id, owner_id: 'bob' })
+        .orderBy('position', 'asc')
+        .pluck('id')
+      expect(stored).toEqual([FIRST, SECOND])
+    })
+
+    it('refuses a file missing a stroke of one of its paintings', async () => {
+      const { created } = await paintedDocument()
+      const bundle = file('painted.lemon')
+      await t.app.bundles.exportDocument(t.ann, created.id, bundle)
+      const archive = await openZip(bundle)
+      const manifest = await archive.read('manifest.json', OBJECT_LIMIT)
+      const objects = await Promise.all(
+        archive.entries
+          .filter(({ name }) => name.startsWith('objects/'))
+          .map(async ({ name }) => ({
+            name,
+            bytes: await archive.read(name, OBJECT_LIMIT),
+          })),
+      )
+      await archive.close()
+      const broken = file('broken.lemon')
+      const writer = await ZipWriter.create(broken)
+      await writer.addBuffer('manifest.json', manifest)
+      await writer.addBuffer(
+        'strokes.json',
+        Buffer.from(
+          JSON.stringify([{ parent: FIRST, stroke: strokeOf(SECOND, 8) }]),
+        ),
+      )
+      for (const { name, bytes } of objects) await writer.addBuffer(name, bytes)
+      await writer.close()
+
+      await expect(t.app.bundles.importDocument(t.bob, broken)).rejects.toThrow(
+        new ValidationError(
+          'The document file is missing a stroke of one of its paintings.',
+        ),
+      )
+    })
+  })
 })

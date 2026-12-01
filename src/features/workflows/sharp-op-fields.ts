@@ -181,7 +181,8 @@ function toField(
   const kind = widget?.kind ?? fieldKind(property)
   const field: OpField = { name, label: opLabel(name), kind, required }
   if (widget?.matrix) field.matrix = widget.matrix
-  if (property.description) field.description = property.description
+  if (property.description && kind !== OpFieldKind.Colour)
+    field.description = property.description
   const min = lowerBound(property, kind)
   if (min !== undefined) field.min = min
   if (property.maximum !== undefined && property.maximum < UNBOUNDED)

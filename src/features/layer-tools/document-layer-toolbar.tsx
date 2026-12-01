@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 
 import {
   LayerToolButton,
@@ -6,23 +6,8 @@ import {
   LayerToolbarSeparator,
 } from '@/features/layer-tools/layer-toolbar'
 import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
-import type { PipelineStep } from '@/features/pipeline/pipeline'
-import { shownPipeline } from '@/features/pipeline/pipeline-session'
-import { findStep } from '@/features/pipeline/pipeline-tree'
+import { useSelectedStep } from '@/features/layer-tools/use-selected-step'
 import { useUiStore } from '@/store/ui-store'
-import { documentSession, usePipelineStore } from '@/store/pipeline-store'
-
-/** The step selected in a document's sidebar, or undefined when none is. */
-function useSelectedStep(documentId: string): PipelineStep | undefined {
-  const selectedId = useUiStore((state) => state.selectedSteps[documentId])
-  const session = usePipelineStore((state) =>
-    documentSession(state, documentId),
-  )
-  return useMemo(() => {
-    if (session === undefined || selectedId === undefined) return undefined
-    return findStep(shownPipeline(session), selectedId)?.step
-  }, [session, selectedId])
-}
 
 interface DocumentLayerToolbarProps {
   documentId: string

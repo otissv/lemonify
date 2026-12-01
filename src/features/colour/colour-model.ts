@@ -1,3 +1,6 @@
+import { FULL_TURN } from '@/lib/angle'
+import { BYTE_MAX } from '@/lib/numbers'
+
 export interface Rgb {
   r: number
   g: number
@@ -11,9 +14,9 @@ export interface Hsv {
   v: number
 }
 
-const BYTE_MAX = 255
 const HUE_SECTOR = 60
-const FULL_TURN = 360
+/** The largest hue, in degrees. */
+export const HUE_MAX = FULL_TURN
 
 export function rgbToHsv({ r, g, b }: Rgb): Hsv {
   const red = r / BYTE_MAX

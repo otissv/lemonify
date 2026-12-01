@@ -1,5 +1,8 @@
+import { ColourPickSurface } from '@/features/colour/colour-pick-surface'
 import { Canvas } from '@/features/documents/canvas'
 import { OverlayLayer } from '@/features/overlay/overlay-layer'
+import { LayerToolOverlay } from '@/features/layer-tools/layer-tool-overlay'
+import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
 import { useDocument } from '@/features/documents/use-document'
 import { pictureUrl } from '@/features/documents/use-shown-picture'
 import type { PictureSize } from '@/features/documents/document-render'
@@ -20,10 +23,15 @@ function pictureSize(
 
 interface DocumentViewProps {
   id: string
+  /** The layer tools whose picked one may draw on the picture. */
+  layerTools: ReadonlyArray<LayerToolDefinition>
 }
 
 /** The image of a document: the result of its edits, or as uploaded while the person compares. */
-export function DocumentView({ id }: DocumentViewProps): React.JSX.Element {
+export function DocumentView({
+  id,
+  layerTools,
+}: DocumentViewProps): React.JSX.Element {
   const showOriginal = useUiStore((state) => state.showOriginal[id] ?? false)
   const { session, loadError } = useDocument(id)
   const preview = usePreview(id)
@@ -59,7 +67,13 @@ export function DocumentView({ id }: DocumentViewProps): React.JSX.Element {
       name={name}
       width={size.width}
       height={size.height}
-      overlay={<OverlayLayer documentId={id} />}
+      overlay={
+        <>
+          <OverlayLayer documentId={id} />
+          <LayerToolOverlay documentId={id} tools={layerTools} />
+          <ColourPickSurface url={url} />
+        </>
+      }
     />
   )
 }

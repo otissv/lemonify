@@ -87,8 +87,8 @@ async function links(): Promise<Array<[string, string]>> {
 }
 
 describe('the workflow operands migration', () => {
-  it('runs last', () => {
-    expect(MIGRATIONS.at(-1)).toBe(workflowOperandsMigration)
+  it('runs after the input layer migration', () => {
+    expect(MIGRATIONS.indexOf(workflowOperandsMigration)).toBe(2)
   })
 
   it('links each stored workflow to every image it uses, at any depth, and skips images that are gone', async () => {

@@ -2,9 +2,8 @@ import sharp from 'sharp'
 import type { Sharp } from 'sharp'
 
 import type { SharpOp } from './ops.ts'
+import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
-const MAX_CHANNEL = 255
-const PERCENT = 100
 const ALPHA = 3
 const WITH_ALPHA = 4
 
@@ -94,7 +93,7 @@ async function fadeImage(
   const factor = step.percent / PERCENT
   const data = Buffer.from(raw.data)
   for (let at = ALPHA; at < data.length; at += WITH_ALPHA) {
-    data[at] = Math.min(MAX_CHANNEL, Math.round((data[at] ?? 0) * factor))
+    data[at] = Math.min(BYTE_MAX, Math.round((data[at] ?? 0) * factor))
   }
   return fromRaw({ ...raw, data })
 }

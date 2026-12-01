@@ -5,13 +5,13 @@ import { useViewport } from '@/features/viewport/use-viewport'
 import { visibleRect } from '@/features/viewport/viewport'
 import type { Point } from '@/features/viewport/viewport'
 import { ZoomControl } from '@/features/viewport/zoom-control'
+import { PERCENT } from '@/lib/numbers'
 
 interface NavigatorPanelProps {
   documentId: string
 }
 
 const FULL = 1
-const PERCENT = 100
 
 /**
  * Photoshop's Navigator: the whole picture small, with a frame over the part

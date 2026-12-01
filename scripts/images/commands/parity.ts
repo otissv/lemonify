@@ -40,6 +40,10 @@ import {
 import { documentCanvasCommand } from './document-canvas.ts'
 import { documentStepConvertCommand } from './document-step-convert.ts'
 import { documentStepResetCommand } from './document-step-reset.ts'
+import {
+  documentStepClearPaintingCommand,
+  documentStepPaintCommand,
+} from './document-step-paint.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import {
@@ -121,6 +125,9 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'restore-step': [documentUndoCommand],
   'convert-step': [documentStepConvertCommand],
   'restore-layer': [documentUndoCommand],
+  'add-stroke': [documentStepPaintCommand],
+  'clear-painting': [documentStepClearPaintingCommand],
+  'set-painting': [documentUndoCommand, documentRedoCommand],
 } as const satisfies Record<DocumentChange['type'], ReadonlyArray<ImageCommand>>
 
 /** The command that makes each kind of edit to a workflow's pipeline, inputs and Output settings. The ones a document has go through `workflow update`, which writes the whole workflow as one change. */

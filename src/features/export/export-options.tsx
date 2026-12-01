@@ -33,6 +33,7 @@ import { usePreview } from '@/features/pipeline/use-preview'
 import { useLibraryStore } from '@/store/library-store'
 import { useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
+import { PERCENT } from '@/lib/numbers'
 
 interface ExportOptionsProps {
   documentId: string
@@ -115,8 +116,6 @@ function ExportFields({
     </>
   )
 }
-
-const PERCENT = 100
 
 function startDownload(resultId: string): void {
   const link = document.createElement('a')

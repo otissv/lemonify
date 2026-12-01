@@ -257,7 +257,34 @@ describe('option controls', () => {
 
       await user.type(screen.getByLabelText('Background'), 'red')
 
-      expect(latest).toEqual({ background: 'red' })
+      expect(latest).toEqual({ background: '#ff0000' })
+    })
+
+    it('takes rgb and hsb typed as numbers, kept as hex', async () => {
+      const user = userEvent.setup()
+      show('flatten')
+      const text = screen.getByLabelText('Background')
+
+      await user.type(text, 'rgb 0, 128, 255, 0.5')
+      expect(latest).toEqual({ background: '#0080ff80' })
+
+      await user.clear(text)
+      await user.type(text, 'HSB 120, 100, 100')
+      expect(latest).toEqual({ background: '#00ff00' })
+    })
+
+    it('shows a colour saved as {r, g, b, alpha} as hex, not as JSON', () => {
+      show('flatten', { background: { r: 255, g: 0, b: 0, alpha: 0.25 } })
+
+      expect(screen.getByLabelText('Background')).toHaveValue('#ff000040')
+    })
+
+    it('has the eyedropper, which waits for a picture to pick from', () => {
+      show('flatten')
+
+      expect(
+        screen.getByRole('button', { name: 'Pick a colour from the picture' }),
+      ).toBeDisabled()
     })
 
     it('opens a picker from the swatch, showing the new colour beside the current one', async () => {
@@ -349,7 +376,7 @@ describe('option controls', () => {
       expect(latest).toEqual({ background: '#e60000' })
     })
 
-    it('becomes {r, g, b, alpha} once it is see-through', async () => {
+    it('keeps a see-through colour as eight-digit hex', async () => {
       show('flatten', { background: '#00ff00' })
       await userEvent
         .setup()
@@ -359,9 +386,7 @@ describe('option controls', () => {
         target: { value: '50' },
       })
 
-      expect(latest).toEqual({
-        background: { r: 0, g: 255, b: 0, alpha: 0.5 },
-      })
+      expect(latest).toEqual({ background: '#00ff0080' })
     })
 
     it('shows a colour set as an object in the hex field with its opacity', async () => {
@@ -381,6 +406,13 @@ describe('option controls', () => {
       await user.click(screen.getByRole('button', { name: 'Clear Background' }))
 
       expect(latest).toEqual({})
+    })
+
+    it('shows no help text under a colour', () => {
+      show('tint')
+
+      expect(screen.queryByText(/CSS string/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/r, g, b, alpha/)).not.toBeInTheDocument()
     })
 
     it('needs a colour for tint, which cannot be cleared', () => {

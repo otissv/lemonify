@@ -34,6 +34,10 @@ import {
 import { documentCanvasCommand } from './document-canvas.ts'
 import { documentStepConvertCommand } from './document-step-convert.ts'
 import { documentStepResetCommand } from './document-step-reset.ts'
+import {
+  documentStepClearPaintingCommand,
+  documentStepPaintCommand,
+} from './document-step-paint.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import { jobCancelCommand, jobListCommand, jobShowCommand } from './job.ts'
@@ -120,6 +124,8 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepRenameCommand,
   documentStepUngroupCommand,
   documentStepRunCommand,
+  documentStepPaintCommand,
+  documentStepClearPaintingCommand,
   aiToolsCommand,
   aiCatalogueCommand,
   exportCommand,

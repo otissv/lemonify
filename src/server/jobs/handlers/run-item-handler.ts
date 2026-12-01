@@ -7,6 +7,7 @@ import type { Pipeline } from '@/features/pipeline/pipeline'
 import { itemPipeline } from '@/features/workflows/segments'
 
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
+import type { DocumentDao } from '../../dao/document-dao.ts'
 import { ResultKind } from '../../dao/result-dao.ts'
 import type { SourceDao, SourceRecord } from '../../dao/source-dao.ts'
 import type { WorkflowDao, WorkflowRunRecord } from '../../dao/workflow-dao.ts'
@@ -16,6 +17,7 @@ import type { Logger } from '../../http/logger.ts'
 import { awaitingPlan, planPipeline } from '../../render/plan-pipeline.ts'
 import {
   ownedImage,
+  ownedPainting,
   snapshotSources,
   usedPicture,
 } from '../../render/used-pictures.ts'
@@ -46,6 +48,8 @@ import type { AiBatchEntry } from './ai-batch.ts'
 
 export type RunItemHandlerDependencies = {
   workflows: WorkflowDao
+  /** Where the paintings of the documents the run's layers use are kept. */
+  documents: Pick<DocumentDao, 'ownedStrokeChain'>
   sources: SourceDao
   sourceStore: SourceStore
   engine: ImageEngine
@@ -159,6 +163,7 @@ export class RunItemHandler implements JobHandler {
     const lookups: Omit<PlanLookups, 'aiResultPath'> = {
       source: images,
       used: (item) => usedPicture(item, copies),
+      painting: ownedPainting(job.ownerId, this.#deps.documents),
     }
     const segments = await runSegments(pipeline, lookups, (index) =>
       segmentOutput(directory, source.id, index),

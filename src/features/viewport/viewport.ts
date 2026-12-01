@@ -1,3 +1,4 @@
+import { PERCENT, clamp } from '@/lib/numbers'
 /**
  * The maths of looking at a picture through a window: how far in, and which
  * part. Everything here is pure, so the canvas and the Navigator panel, which
@@ -60,11 +61,6 @@ export const ACTUAL_SIZE_VIEWPORT: Readonly<Viewport> = {
 
 const FULL = 1
 const HALF = 0.5
-const PERCENT = 100
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(Math.max(value, low), high)
-}
 
 /** The zoom at which the whole picture just fits in the window. */
 export function fitZoom(frame: ViewFrame): number {

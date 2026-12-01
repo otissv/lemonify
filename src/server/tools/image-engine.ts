@@ -23,8 +23,10 @@ import {
   compositeLayer,
 } from './layer-compositor.ts'
 import type { EngineLayer, RawImage } from './layer-compositor.ts'
+import type { PaintCheckpoints } from './paint-renderer.ts'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import { RenderError, plainReason } from './render-error.ts'
+import { CHANNELS } from './raw-pixels.ts'
 
 export type { EngineLayer } from './layer-compositor.ts'
 
@@ -47,7 +49,6 @@ export type EngineBase =
 export type EngineStep = SharpStep | EngineLayer | EngineEmbeddedDocument
 
 const WHITE = '#ffffff'
-const CHANNELS = 4
 
 /** The longest side of a preview; images are shown no larger, whatever their real size. */
 export const PREVIEW_MAX_SIZE = 2560
@@ -296,8 +297,11 @@ async function blended(
 /** An embedded document layer's own picture: its image with its own steps applied, at its own size. Embedded document layers inside it are made the same way. */
 async function embeddedPicture(
   step: EngineEmbeddedDocument,
+  checkpoints: PaintCheckpoints | undefined,
 ): Promise<RawImage> {
-  return pixelsOf(await applySteps(baseImage(step.input), step.steps))
+  return pixelsOf(
+    await applySteps(baseImage(step.input), step.steps, checkpoints),
+  )
 }
 
 /**
@@ -310,6 +314,7 @@ async function embeddedPicture(
 async function applySteps(
   image: Sharp,
   steps: ReadonlyArray<EngineStep>,
+  checkpoints: PaintCheckpoints | undefined,
 ): Promise<Sharp> {
   let pipeline = image
   let stage: SharpOp[] = []
@@ -321,8 +326,12 @@ async function applySteps(
       const canvas = await pixelsOf(pipeline)
       pipeline = fromPixels(
         step.kind === 'layer'
-          ? await compositeLayer(canvas, step)
-          : await compositeImage(canvas, await embeddedPicture(step), step),
+          ? await compositeLayer(canvas, step, checkpoints)
+          : await compositeImage(
+              canvas,
+              await embeddedPicture(step, checkpoints),
+              step,
+            ),
       )
       continue
     }
@@ -360,9 +369,16 @@ interface Built {
   picture: { width: number; height: number } | undefined
 }
 
-async function build(request: EngineRequest): Promise<Built> {
+async function build(
+  request: EngineRequest,
+  checkpoints: PaintCheckpoints | undefined,
+): Promise<Built> {
   const original = await originalFormat(request.originalFrom)
-  const picture = await applySteps(baseImage(request.input), request.steps)
+  const picture = await applySteps(
+    baseImage(request.input),
+    request.steps,
+    checkpoints,
+  )
   if (!sizesThePicture(request.target)) {
     return {
       image: encode(picture, request.target, original),
@@ -385,13 +401,20 @@ async function build(request: EngineRequest): Promise<Built> {
  * file and an image can be written over the one it was read from.
  */
 export class SharpImageEngine implements ImageEngine {
+  readonly #checkpoints: PaintCheckpoints | undefined
+
+  /** `checkpoints` keeps painted layers as drawn so far, so the next render of a painting starts from there; without it every stroke is drawn each time. */
+  constructor(checkpoints?: PaintCheckpoints) {
+    this.#checkpoints = checkpoints
+  }
+
   async render(request: EngineRequest): Promise<EngineOutput> {
     const partial = path.join(
       path.dirname(request.output),
       `.${randomUUID()}.partial-${path.basename(request.output)}`,
     )
     try {
-      const built = await build(request)
+      const built = await build(request, this.#checkpoints)
       const { data, info } = await built.image.toBuffer({
         resolveWithObject: true,
       })

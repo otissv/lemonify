@@ -1,12 +1,11 @@
 import { z } from 'zod'
+import { BYTE_MAX } from '@/lib/numbers'
 
 /**
  * Building blocks shared by the Sharp input-option and operation schemas.
  * Field names and enum values mirror Sharp's own option objects, so a job
  * written against Sharp's documentation validates here unchanged.
  */
-
-const BYTE_MAX = 255
 
 export const filePathSchema = z
   .string({ error: 'A path is required' })

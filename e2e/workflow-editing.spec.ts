@@ -36,14 +36,16 @@ test('adds, sets up, moves, hides and removes steps, and keeps them after a relo
   await expect(node(page, 'Resize')).not.toContainText('Default options')
 
   await addTool(page, 'Geometry', 'Rotate')
-  expect(await nodeLabels(page)).toEqual([
-    'Canvas',
-    'Input images',
-    'Input layer',
-    'Resize',
-    'Rotate',
-    'Output',
-  ])
+  await expect
+    .poll(() => nodeLabels(page))
+    .toEqual([
+      'Canvas',
+      'Input images',
+      'Input layer',
+      'Resize',
+      'Rotate',
+      'Output',
+    ])
 
   await options(page)
     .getByRole('button', { name: 'Move Rotate earlier' })

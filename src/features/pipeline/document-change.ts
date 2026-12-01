@@ -45,6 +45,15 @@ import {
   layerSettingsSchema,
 } from '@/features/pipeline/layer'
 import { AiStartingSchema, resetStep } from '@/features/pipeline/step-reset'
+import { StrokeSchema } from '@/features/painting/stroke'
+import type { Stroke } from '@/features/painting/stroke'
+import {
+  ONLY_IMAGE_LAYERS_PAINT,
+  PaintingSchema,
+} from '@/features/painting/painting'
+import type { Painting } from '@/features/painting/painting'
+import { isImageLayer } from '@/features/pipeline/layer-kinds'
+import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   inputLayerCountProblem,
   inputLayerKeptProblem,
@@ -142,6 +151,23 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('restore-layer'),
     step: z.discriminatedUnion('kind', [...LAYER_KIND_SCHEMAS]),
+  }),
+  /** Paints one stroke on an image layer, over its painting so far. The Edit history records it as the `set-painting` it makes, without the stroke, which is stored beside the document. */
+  z.strictObject({
+    type: z.literal('add-stroke'),
+    stepId: z.string().min(1),
+    stroke: StrokeSchema,
+  }),
+  /** Points an image layer's painting at a stroke already stored, or with null leaves it unpainted: how a stroke and a clear are undone and redone. */
+  z.strictObject({
+    type: z.literal('set-painting'),
+    stepId: z.string().min(1),
+    painting: PaintingSchema.nullable(),
+  }),
+  /** Takes an image layer's painting away, giving back its image as it was. */
+  z.strictObject({
+    type: z.literal('clear-painting'),
+    stepId: z.string().min(1),
   }),
   z.strictObject({
     type: z.literal('rename-step'),
@@ -304,6 +330,14 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         type: 'convert-step',
         step: requireEmbedded(pipeline, change.step.id),
       }
+    case 'add-stroke':
+    case 'set-painting':
+    case 'clear-painting':
+      return {
+        type: 'set-painting',
+        stepId: change.stepId,
+        painting: requirePaintable(pipeline, change.stepId).painting ?? null,
+      }
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
       return {
@@ -324,6 +358,27 @@ function requireUsedLayer(pipeline: Pipeline, stepId: string): LayerStep {
     )
   }
   return step
+}
+
+/** The image layer `stepId`, the only kind of step that can be painted (decision 5 of the painting to-do). */
+function requirePaintable(pipeline: Pipeline, stepId: string): ImageLayerStep {
+  const { step } = requireStep(pipeline, stepId)
+  if (!isImageLayer(step)) throw new InvalidChangeError(ONLY_IMAGE_LAYERS_PAINT)
+  return step
+}
+
+/** The layer with `painting`, or with none when it is null. */
+function withPainting(
+  step: ImageLayerStep,
+  painting: Painting | null,
+): ImageLayerStep {
+  const { painting: _previous, ...unpainted } = step
+  return painting === null ? unpainted : { ...unpainted, painting }
+}
+
+/** The painting after one more stroke: the stroke is the newest, after the ones before it. */
+function paintedWith(step: ImageLayerStep, strokeId: string): Painting {
+  return { head: strokeId, count: (step.painting?.count ?? 0) + 1 }
 }
 
 function requireEmbedded(
@@ -532,6 +587,26 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
       if (step.kind !== change.step.kind && !containers) throw wrongKind()
       return replaceStep(pipeline, change.step)
     }
+    case 'add-stroke': {
+      const step = requirePaintable(pipeline, change.stepId)
+      return replaceStep(
+        pipeline,
+        withPainting(step, paintedWith(step, change.stroke.id)),
+      )
+    }
+    case 'set-painting':
+      return replaceStep(
+        pipeline,
+        withPainting(
+          requirePaintable(pipeline, change.stepId),
+          change.painting,
+        ),
+      )
+    case 'clear-painting':
+      return replaceStep(
+        pipeline,
+        withPainting(requirePaintable(pipeline, change.stepId), null),
+      )
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
       const name = change.name.trim()
@@ -583,5 +658,20 @@ export function planChange(
   const inverse = inverseOf(pipeline, change)
   const next = applyChange(pipeline, change)
   if (sameJson(next, PipelineSchema.parse(pipeline))) return null
-  return { pipeline: next, patch: { forward: change, inverse } }
+  return { pipeline: next, patch: { forward: recorded(next, change), inverse } }
+}
+
+/** The change as the Edit history keeps it: a stroke as the painting it makes, since the stroke itself is stored beside the document. */
+function recorded(next: Pipeline, change: DocumentChange): DocumentChange {
+  if (change.type !== 'add-stroke') return change
+  return {
+    type: 'set-painting',
+    stepId: change.stepId,
+    painting: requirePaintable(next, change.stepId).painting ?? null,
+  }
+}
+
+/** The stroke a change adds, which has to be stored with it; undefined for every other change. */
+export function addedStroke(change: DocumentChange): Stroke | undefined {
+  return change.type === 'add-stroke' ? change.stroke : undefined
 }

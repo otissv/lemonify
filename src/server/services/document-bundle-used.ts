@@ -4,7 +4,8 @@ import { remapUsedItems } from '@/features/pipeline/used-item-ids'
 import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
 import { uniqueName } from '@/lib/unique-name'
 
-import type { Manifest } from '../bundle/manifest.ts'
+import { paintingChains } from '../bundle/manifest.ts'
+import type { Manifest, StrokeEntry } from '../bundle/manifest.ts'
 import type { Actor } from '../domain/actor.ts'
 import { ValidationError } from '../errors.ts'
 import type { DocumentBundleServiceDependencies } from './document-bundle-types.ts'
@@ -37,6 +38,7 @@ export class UsedItemsImport {
   readonly #actor: Actor
   readonly #entries = new Map<string, Entry>()
   readonly #sourceIds: ReadonlyMap<string, string>
+  readonly #strokes: ReadonlyArray<StrokeEntry>
   /** The id each item has in the file, to the id of the item made from it. */
   readonly ids = new Map<string, string>()
   readonly #made: ItemRef[] = []
@@ -46,10 +48,13 @@ export class UsedItemsImport {
     actor: Actor,
     manifest: Manifest,
     sourceIds: ReadonlyMap<string, string>,
+    /** The strokes the file holds, for the paintings of the documents it makes. */
+    strokes: ReadonlyArray<StrokeEntry>,
   ) {
     this.#deps = deps
     this.#actor = actor
     this.#sourceIds = sourceIds
+    this.#strokes = strokes
     for (const item of manifest.documents) {
       this.#entries.set(item.id, { kind: 'document', item })
     }
@@ -116,6 +121,7 @@ export class UsedItemsImport {
         this.#actor,
         name,
         this.remap(pipeline),
+        paintingChains(this.#strokes, pipeline),
       )
       this.#made.push({ kind: 'document', id: document.id })
       return document.id

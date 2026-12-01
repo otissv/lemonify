@@ -2,7 +2,11 @@ import type { DocumentRecord } from '../dao/document-dao.ts'
 import { StaleJobError } from '../jobs/job-handler.ts'
 import type { ResultService } from '../services/result-service.ts'
 import { planPipeline } from './plan-pipeline.ts'
-import { ownedUsedSources, usedPicture } from './used-pictures.ts'
+import {
+  ownedPainting,
+  ownedUsedSources,
+  usedPicture,
+} from './used-pictures.ts'
 import type { OwnedItems } from './used-pictures.ts'
 import type { PipelinePlan } from './plan-pipeline.ts'
 import type { PlanLookups } from './plan-pipeline.ts'
@@ -114,6 +118,7 @@ export class DocumentPlanner {
         assumeAiResults ? ASSUMED : results.findPath(ownerId, key),
       source: used.image,
       used: (item) => usedPicture(item, used),
+      painting: ownedPainting(ownerId, this.#deps.documents),
     }
   }
 }

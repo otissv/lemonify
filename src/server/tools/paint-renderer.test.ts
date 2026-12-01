@@ -1,0 +1,344 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+
+import type { Stroke } from '@/features/painting/stroke'
+import { storedStroke } from '../painting/stroke-records.ts'
+import type { StrokeRecord } from '../painting/stroke-records.ts'
+import { CHECKPOINT_EVERY, renderPainting } from './paint-renderer.ts'
+import type {
+  PaintCheckpoints,
+  PaintRaster,
+  PaintStroke,
+} from './paint-renderer.ts'
+
+const WIDE: Stroke['clip'] = [
+  [-1000, -1000],
+  [1000, -1000],
+  [1000, 1000],
+  [-1000, 1000],
+]
+
+function paint(
+  id: number,
+  points: Stroke['points'],
+  overrides: Partial<Extract<Stroke, { tool: 'paint' }>> = {},
+): Stroke {
+  return {
+    id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
+    tool: 'paint',
+    colour: '#ff0000',
+    brush: { size: 6, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+    points,
+    clip: WIDE,
+    ...overrides,
+  }
+}
+
+function eraser(id: number, points: Stroke['points']): Stroke {
+  return {
+    id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
+    tool: 'eraser',
+    brush: { size: 6, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+    points,
+    clip: WIDE,
+  }
+}
+
+function chain(strokes: ReadonlyArray<Stroke>): PaintStroke[] {
+  const records: StrokeRecord[] = []
+  let parent: StrokeRecord | null = null
+  for (const stroke of strokes) {
+    parent = storedStroke(stroke, parent)
+    records.push(parent)
+  }
+  return records.map(({ stroke, digest }) => ({ stroke, digest }))
+}
+
+/** The RGBA of the pixel at x, y of the canvas the raster sits on, or transparent off the raster. */
+function pixel(
+  raster: PaintRaster | undefined,
+  x: number,
+  y: number,
+): number[] {
+  if (raster === undefined) return [0, 0, 0, 0]
+  const at = { x: x - raster.left, y: y - raster.top }
+  const { image } = raster
+  if (at.x < 0 || at.y < 0 || at.x >= image.width || at.y >= image.height)
+    return [0, 0, 0, 0]
+  const index = (at.y * image.width + at.x) * 4
+  return [...image.data.subarray(index, index + 4)]
+}
+
+function solidRaster(
+  width: number,
+  height: number,
+  colour: readonly [number, number, number, number],
+  left: number,
+  top: number,
+): PaintRaster {
+  const data = Buffer.alloc(width * height * 4)
+  for (let at = 0; at < data.length; at += 4) data.set(colour, at)
+  return { image: { data, width, height }, left, top }
+}
+
+const LINE: Stroke['points'] = [
+  [10, 20, 1],
+  [60, 20, 1],
+]
+
+class MemoryCheckpoints implements PaintCheckpoints {
+  readonly saved = new Map<string, PaintRaster>()
+  reads = 0
+
+  async read(key: string): Promise<PaintRaster | undefined> {
+    this.reads += 1
+    const found = this.saved.get(key)
+    return found === undefined
+      ? undefined
+      : {
+          ...found,
+          image: { ...found.image, data: Buffer.from(found.image.data) },
+        }
+  }
+
+  async write(key: string, raster: PaintRaster): Promise<void> {
+    this.saved.set(key, {
+      ...raster,
+      image: { ...raster.image, data: Buffer.from(raster.image.data) },
+    })
+  }
+}
+
+describe('renderPainting', () => {
+  it('lays colour along the path, and nothing elsewhere', async () => {
+    const raster = await renderPainting(chain([paint(1, LINE)]), { x: 1, y: 1 })
+
+    expect(pixel(raster, 35, 20)).toEqual([255, 0, 0, 255])
+    expect(pixel(raster, 35, 30)).toEqual([0, 0, 0, 0])
+    expect(pixel(raster, 90, 20)).toEqual([0, 0, 0, 0])
+  })
+
+  it('erases the paint under an eraser stroke and leaves the rest', async () => {
+    const raster = await renderPainting(
+      chain([
+        paint(1, LINE),
+        eraser(2, [
+          [35, 10, 1],
+          [35, 30, 1],
+        ]),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 35, 20)[3]).toBe(0)
+    expect(pixel(raster, 15, 20)).toEqual([255, 0, 0, 255])
+  })
+
+  it('paints over an earlier eraser stroke: strokes act in the order they were made', async () => {
+    const across: Stroke['points'] = [
+      [35, 10, 1],
+      [35, 30, 1],
+    ]
+    const raster = await renderPainting(
+      chain([
+        paint(1, LINE),
+        eraser(2, across),
+        paint(3, across, { colour: '#0000ff' }),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 35, 20)).toEqual([0, 0, 255, 255])
+  })
+
+  it("cuts paint off outside the stroke's clip, the canvas when it was made", async () => {
+    const clip: Stroke['clip'] = [
+      [0, 0],
+      [30, 0],
+      [30, 40],
+      [0, 40],
+    ]
+    const raster = await renderPainting(chain([paint(1, LINE, { clip })]), {
+      x: 1,
+      y: 1,
+    })
+
+    expect(pixel(raster, 20, 20)[3]).toBe(255)
+    expect(pixel(raster, 40, 20)[3]).toBe(0)
+  })
+
+  it("never covers more than the stroke's opacity, however often it crosses itself", async () => {
+    const back: Stroke['points'] = [
+      [10, 20, 1],
+      [60, 20, 1],
+      [10, 20, 1],
+      [60, 20, 1],
+    ]
+    const raster = await renderPainting(
+      chain([
+        paint(1, back, {
+          brush: {
+            size: 6,
+            hardness: 100,
+            opacity: 50,
+            flow: 100,
+            spacing: 10,
+          },
+        }),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 35, 20)[3]).toBeGreaterThanOrEqual(126)
+    expect(pixel(raster, 35, 20)[3]).toBeLessThanOrEqual(129)
+  })
+
+  it('fades a soft brush toward its edge', async () => {
+    const soft = { size: 20, hardness: 0, opacity: 100, flow: 100, spacing: 10 }
+    const raster = await renderPainting(
+      chain([paint(1, [[50, 50, 1]], { brush: soft })]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 50, 50)[3]).toBeGreaterThan(200)
+    expect(pixel(raster, 57, 50)[3]).toBeLessThan(pixel(raster, 52, 50)[3] ?? 0)
+  })
+
+  it('narrows the brush where the pen presses lightly', async () => {
+    const big = { size: 20, hardness: 100, opacity: 100, flow: 100, spacing: 5 }
+    const raster = await renderPainting(
+      chain([
+        paint(
+          1,
+          [
+            [10, 50, 1],
+            [90, 50, 0.1],
+          ],
+          { brush: big },
+        ),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 12, 57)[3]).toBe(255)
+    expect(pixel(raster, 88, 57)[3]).toBe(0)
+  })
+
+  it("draws the strokes at the layer's scale, so the painting grows with it", async () => {
+    const raster = await renderPainting(chain([paint(1, LINE)]), { x: 2, y: 2 })
+
+    expect(pixel(raster, 70, 40)).toEqual([255, 0, 0, 255])
+    expect(pixel(raster, 70, 50)[3]).toBe(0)
+  })
+
+  it('gives the same picture from a checkpoint as from replaying every stroke, and saves a checkpoint every so many strokes', async () => {
+    const strokes = chain(
+      Array.from({ length: CHECKPOINT_EVERY * 2 + 3 }, (_, index) =>
+        index % 5 === 4
+          ? eraser(index, [
+              [index * 2, 0, 1],
+              [index * 2, 60, 0.6],
+            ])
+          : paint(
+              index,
+              [
+                [0, index * 2, 1],
+                [80, index * 2 + 5, 0.4],
+              ],
+              {
+                colour: index % 2 === 0 ? '#12ab34' : '#ab3412',
+                brush: {
+                  size: 7,
+                  hardness: 40,
+                  opacity: 80,
+                  flow: 60,
+                  spacing: 15,
+                },
+              },
+            ),
+      ),
+    )
+    const checkpoints = new MemoryCheckpoints()
+
+    const replayed = await renderPainting(strokes, { x: 1.5, y: 1.5 })
+    await renderPainting(
+      strokes.slice(0, CHECKPOINT_EVERY * 2),
+      { x: 1.5, y: 1.5 },
+      { checkpoints },
+    )
+    expect(checkpoints.saved.size).toBe(2)
+    const resumed = await renderPainting(
+      strokes,
+      { x: 1.5, y: 1.5 },
+      { checkpoints },
+    )
+
+    expect(resumed?.left).toBe(replayed?.left)
+    expect(resumed?.top).toBe(replayed?.top)
+    expect(resumed?.image.width).toBe(replayed?.image.width)
+    expect(resumed?.image.height).toBe(replayed?.image.height)
+    expect(
+      resumed?.image.data.equals(replayed?.image.data ?? Buffer.alloc(0)),
+    ).toBe(true)
+  })
+
+  it('erases the base it is drawn on, and paints past its edge', async () => {
+    const base = solidRaster(40, 40, [0, 0, 255, 255], 5, 5)
+    const raster = await renderPainting(
+      chain([
+        eraser(1, [
+          [20, 0, 1],
+          [20, 60, 1],
+        ]),
+        paint(2, [
+          [0, 40, 1],
+          [80, 40, 1],
+        ]),
+      ]),
+      { x: 1, y: 1 },
+      { base },
+    )
+
+    expect(pixel(raster, 20, 20)[3]).toBe(0)
+    expect(pixel(raster, 10, 20)).toEqual([0, 0, 255, 255])
+    expect(pixel(raster, 70, 40)).toEqual([255, 0, 0, 255])
+    expect(pixel(raster, 30, 40)).toEqual([255, 0, 0, 255])
+  })
+
+  it('leaves the base it is given unchanged', async () => {
+    const base = solidRaster(40, 40, [0, 0, 255, 255], 5, 5)
+    const before = Buffer.from(base.image.data)
+
+    await renderPainting(chain([eraser(1, LINE)]), { x: 1, y: 1 }, { base })
+
+    expect(base.image.data.equals(before)).toBe(true)
+  })
+
+  it('keeps the checkpoints of different bases apart', async () => {
+    const strokes = chain(
+      Array.from({ length: CHECKPOINT_EVERY }, (_, index) =>
+        eraser(index, [[index * 2, 20, 1]]),
+      ),
+    )
+    const checkpoints = new MemoryCheckpoints()
+    const blue = solidRaster(40, 40, [0, 0, 255, 255], 0, 0)
+    const green = solidRaster(40, 40, [0, 255, 0, 255], 0, 0)
+
+    await renderPainting(strokes, { x: 1, y: 1 }, { checkpoints, base: blue })
+    const onGreen = await renderPainting(
+      strokes,
+      { x: 1, y: 1 },
+      { checkpoints, base: green },
+    )
+
+    expect(checkpoints.saved.size).toBe(2)
+    expect(pixel(onGreen, 35, 35)).toEqual([0, 255, 0, 255])
+  })
+
+  it('is undefined when nothing is painted', async () => {
+    expect(await renderPainting([], { x: 1, y: 1 })).toBeUndefined()
+    expect(
+      await renderPainting(chain([eraser(1, LINE)]), { x: 1, y: 1 }),
+    ).toBeUndefined()
+  })
+})

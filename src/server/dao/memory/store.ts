@@ -1,5 +1,6 @@
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
+import type { StrokeRecord } from '../../painting/stroke-records.ts'
 
 /** The data the in-memory DAOs share, so a Source knows which Documents and Workflows use it. */
 export class MemoryStore {
@@ -10,6 +11,8 @@ export class MemoryStore {
   readonly entries = new Map<string, HistoryEntryRecord[]>()
   /** The Sources each Document uses, by Document id. */
   readonly operands = new Map<string, Set<string>>()
+  /** The strokes painted on each Document's image layers, by Document id and then stroke id. */
+  readonly strokes = new Map<string, Map<string, StrokeRecord>>()
   /** The Sources each Workflow uses, by Workflow id. */
   readonly workflowOperands = new Map<string, Set<string>>()
 }

@@ -1,10 +1,10 @@
 import { useRef } from 'react'
 
 import { cn } from '@/lib/utils'
+import { PERCENT, clamp } from '@/lib/numbers'
 
 /** How far one arrow key press moves the handle, as a share of the bounds. */
 const KEY_STEP = 0.05
-const PERCENT = 100
 
 interface ResizeHandleProps {
   /** Names what is resized, for assistive technology. */
@@ -21,10 +21,6 @@ interface ResizeHandleProps {
   boundsRef: React.RefObject<HTMLElement | null>
   onChange: (value: number) => void
   className?: string
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
 }
 
 /**

@@ -1,0 +1,98 @@
+import { z } from 'zod'
+
+/** The most points one stroke may carry: a request is refused past it. Simplification keeps a long stroke well under it. */
+export const MAX_STROKE_POINTS = 20_000
+/** How far, in layer pixels, a stroke's points may go from the layer's origin: the canvas size limit, with room for a layer moved off it. */
+export const MAX_STROKE_COORDINATE = 1_000_000
+export const MIN_BRUSH_SIZE = 1
+export const MAX_BRUSH_SIZE = 5000
+export const MAX_BRUSH_SPACING = 200
+
+/** The tools a stroke can be made with. Smudge, clone and heal come later (painting to-do, sections 3 and 4). */
+export const STROKE_TOOLS = ['paint', 'eraser'] as const
+export type StrokeTool = (typeof STROKE_TOOLS)[number]
+
+const coordinate = z
+  .number()
+  .min(-MAX_STROKE_COORDINATE)
+  .max(MAX_STROKE_COORDINATE)
+
+/** One place the brush passed through: x and y in the layer's own coordinates, and the pen's pressure from 0 to 1. */
+export const StrokePointSchema = z.tuple([
+  coordinate,
+  coordinate,
+  z.number().min(0).max(1),
+])
+export type StrokePoint = z.output<typeof StrokePointSchema>
+
+/** The brush a stroke was made with; it belongs to the stroke, so later changes to the brush leave it as it was. */
+export const BrushSchema = z.strictObject({
+  /** The diameter at full pressure, in layer pixels. */
+  size: z.number().min(MIN_BRUSH_SIZE).max(MAX_BRUSH_SIZE),
+  /** How sharp the edge is: 0 fades from the centre, 100 is a hard edge. */
+  hardness: z.number().min(0).max(100),
+  /** The most the whole stroke covers, however many times it crosses itself. */
+  opacity: z.number().min(1).max(100),
+  /** How much each dab of the brush puts down. */
+  flow: z.number().min(1).max(100),
+  /** The gap between dabs, as a percentage of the size. */
+  spacing: z.number().min(1).max(MAX_BRUSH_SPACING),
+})
+export type Brush = z.output<typeof BrushSchema>
+
+/** The part of the layer that was over the canvas when the stroke was made, in the layer's coordinates (four corners, in order): paint is kept inside it only, so paint past the canvas edge is cut off when it is saved. */
+export const StrokeClipSchema = z.tuple([
+  z.tuple([coordinate, coordinate]),
+  z.tuple([coordinate, coordinate]),
+  z.tuple([coordinate, coordinate]),
+  z.tuple([coordinate, coordinate]),
+])
+
+/** A colour to paint with, as six hex digits. */
+export const StrokeColourSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #ff8000.')
+
+const points = z
+  .array(StrokePointSchema)
+  .min(1, 'A stroke needs at least one point.')
+  .max(
+    MAX_STROKE_POINTS,
+    `A stroke can have at most ${MAX_STROKE_POINTS.toLocaleString('en')} points.`,
+  )
+
+const common = {
+  /** Made by whoever draws the stroke, so the same stroke sent twice is stored once. */
+  id: z.uuid(),
+  brush: BrushSchema,
+  points,
+  clip: StrokeClipSchema,
+}
+
+export const PaintStrokeSchema = z.strictObject({
+  tool: z.literal('paint'),
+  colour: StrokeColourSchema,
+  ...common,
+})
+
+export const EraserStrokeSchema = z.strictObject({
+  tool: z.literal('eraser'),
+  ...common,
+})
+
+/** One continuous brush movement, from the moment the pen goes down to when it lifts. */
+export const StrokeSchema = z.discriminatedUnion('tool', [
+  PaintStrokeSchema,
+  EraserStrokeSchema,
+])
+export type Stroke = z.output<typeof StrokeSchema>
+
+/** What is wrong with a stroke, starting with the field it is in, or undefined when it can be saved. */
+export function strokeProblem(candidate: unknown): string | undefined {
+  const checked = StrokeSchema.safeParse(candidate)
+  if (checked.success) return undefined
+  const issue = checked.error.issues[0]
+  if (issue === undefined) return 'That stroke is not valid.'
+  const field = issue.path.length === 0 ? 'stroke' : issue.path.join('.')
+  return `${field}: ${issue.message}`
+}

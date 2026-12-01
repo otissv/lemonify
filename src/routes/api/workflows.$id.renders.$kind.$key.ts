@@ -5,10 +5,10 @@ import { NotFoundError } from '@/server/errors'
 import { onlyMethods } from '@/server/http/api-methods'
 import { protectedRoute } from '@/server/http/route-guard'
 import { streamResponse } from '@/server/http/stream-response'
-import { RenderKind } from '@/server/tools/render-store'
+import { SHOWN_RENDER_KINDS } from '@/server/tools/render-store'
 
 const MISSING = 'That picture is not available.'
-const KindSchema = z.enum(RenderKind)
+const KindSchema = z.enum(SHOWN_RENDER_KINDS)
 
 /** `GET /api/workflows/<id>/renders/<kind>/<key>`: a workflow diagram thumbnail. */
 const serveRender = protectedRoute<{ id: string; kind: string; key: string }>(

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BYTE_MAX } from '@/lib/numbers'
 
 export interface Rgba {
   r: number
@@ -7,7 +8,6 @@ export interface Rgba {
   alpha: number
 }
 
-const BYTE_MAX = 255
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const RADIX = 16
 
@@ -39,6 +39,12 @@ export function parseHex(text: string): Rgba | undefined {
   }
 }
 
+/** Hex as a person types it in a hex box: with or without the leading `#`. */
+export function parseHexText(text: string): Rgba | undefined {
+  const trimmed = text.trim()
+  return parseHex(trimmed.startsWith('#') ? trimmed : `#${trimmed}`)
+}
+
 /** A hex colour or an `{r, g, b, alpha}` object as numbers; undefined for anything else, such as a colour name. */
 export function parseColour(value: unknown): Rgba | undefined {
   if (typeof value === 'string') return parseHex(value)
@@ -55,13 +61,6 @@ function hexByte(value: number): string {
 /** The colour without its opacity, as `#rrggbb`. */
 export function toHex({ r, g, b }: Rgba): string {
   return `#${hexByte(r)}${hexByte(g)}${hexByte(b)}`
-}
-
-/** A hex string while opaque, `{r, g, b, alpha}` once see-through, as Sharp accepts both. */
-export function formatColour(colour: Rgba): string | Record<string, number> {
-  if (colour.alpha >= 1) return toHex(colour)
-  const { r, g, b, alpha } = colour
-  return { r, g, b, alpha }
 }
 
 /** The colour as `#rrggbb`, or `#rrggbbaa` when it is see-through. */

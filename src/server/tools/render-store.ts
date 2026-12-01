@@ -22,7 +22,16 @@ export enum RenderKind {
   Thumbnail = 'thumbnail',
   /** Under a workflow diagram node (~176 px wide at 2× density). */
   WorkflowNode = 'workflow-node',
+  /** A painting as drawn after so many strokes, which the next render starts from (decision 16 of the painting to-do). Never served. */
+  PaintCheckpoint = 'paint-checkpoint',
 }
+
+/** The kinds of render a page may fetch; paint checkpoints are only for drawing. */
+export const SHOWN_RENDER_KINDS = [
+  RenderKind.Preview,
+  RenderKind.Thumbnail,
+  RenderKind.WorkflowNode,
+] as const
 
 export const RENDER_MEDIA_TYPE = 'image/webp'
 
@@ -31,10 +40,12 @@ const PARTIAL_SUFFIX = '.partial'
 const SIZE_SUFFIX = '.size.json'
 const KEY_PATTERN = /^[0-9a-f]{64}$/
 
-/** The size of the picture a render shows, before it was shrunk to be stored. */
+/** The size of the picture a render shows, before it was shrunk to be stored; for a paint checkpoint, also where its top left corner sits in the layer. */
 export const RenderSizeSchema = z.strictObject({
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  left: z.number().int().optional(),
+  top: z.number().int().optional(),
 })
 
 export type RenderSize = z.output<typeof RenderSizeSchema>

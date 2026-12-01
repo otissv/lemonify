@@ -1,8 +1,9 @@
 import type { PlanStep } from '@/features/pipeline/pipeline'
 import { stepsBefore, stepsThrough } from '@/features/pipeline/step-input'
+import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas, PictureSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { isLayerStep } from '@/features/pipeline/layer-kinds'
+import { isImageLayer, isLayerStep } from '@/features/pipeline/layer-kinds'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
 
 import type { DocumentRecord } from '../../dao/document-dao.ts'
@@ -28,15 +29,26 @@ type Made = Pick<Thumbnail, 'key' | 'size'>
 
 const NOT_MADE: Made = { key: null }
 
-/** A layer shows only what it draws, as it is, on a canvas of its own size: its image, or the document or workflow it uses. Undefined for a layer with nothing to show. */
+/**
+ * A layer shows only what it draws, as it is, on a canvas of its own size:
+ * its image, or the document or workflow it uses. A painted image layer
+ * shows its image and painting together on a canvas the size of the
+ * document's, where its strokes were made, since paint may go past the
+ * image. Undefined for a layer with nothing to show.
+ */
 async function ownImage(
   layer: LayerStep,
   document: DocumentRecord,
   planner: RenderHandlerDependencies['planner'],
 ): Promise<Shown | undefined> {
+  const unplaced = { ...layer, ...DEFAULT_LAYER_SETTINGS }
+  if (isImageLayer(layer) && layer.painting !== undefined) {
+    const { width, height } = document.pipeline.canvas
+    return { steps: [unplaced], canvas: canvasOfSize(width, height) }
+  }
   const canvas = await planner.layerCanvas(document.ownerId, layer)
   if (canvas === undefined) return undefined
-  return { steps: [{ ...layer, ...DEFAULT_LAYER_SETTINGS }], canvas }
+  return { steps: [unplaced], canvas }
 }
 
 /**

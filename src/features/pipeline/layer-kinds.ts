@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { PaintingSchema } from '@/features/painting/painting'
+
 import {
   DEFAULT_LAYER_SETTINGS,
   MAX_LAYER_OPACITY,
@@ -71,6 +73,8 @@ export const imageLayerStepSchema = z.strictObject({
   enabled: stepEnabledSchema,
   name: stepNameSchema,
   ...layerSettingsSchema.shape,
+  /** The layer's painting, drawn over its image (painting to-do); absent when it has none. It stays when the image changes. */
+  painting: PaintingSchema.optional(),
 })
 
 /** The schema of every kind of layer. A kind that is not here is refused wherever a pipeline is read. */

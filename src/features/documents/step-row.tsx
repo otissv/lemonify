@@ -28,8 +28,8 @@ import {
 } from '@/features/documents/step-pictures'
 import { cn } from '@/lib/utils'
 import { JobState } from '@/server/jobs/job-types'
+import { PERCENT } from '@/lib/numbers'
 
-const PERCENT = 100
 const WAITING_FOR_AI = 'Waiting for an AI step to run'
 
 /** For a step whose tool has a picture of its own: that picture's small picture, and which of the step's two pictures the canvas shows. */
