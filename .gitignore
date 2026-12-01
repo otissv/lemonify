@@ -21,3 +21,5 @@ e2e/.data
 e2e/.run
 test-results
 playwright-report
+# Vitest browser mode: failure screenshots and attachments
+.vitest/

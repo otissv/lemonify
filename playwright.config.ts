@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
+import { CHROMIUM_WEBGPU_ARGS } from './src/features/render-engine/testing/browser-launch.ts'
+
 const PORT = 3200
 const REALTIME_PORT = 3201
 const ORIGIN = `http://localhost:${PORT}`
@@ -10,6 +12,8 @@ export const E2E_DATA_DIR = 'e2e/.data'
 /** The run's own database on the Postgres server in .env; it is emptied when the server starts. */
 export const E2E_DATABASE = 'lemonify_e2e'
 const RESPONSIVENESS_SPEC = /responsiveness\.spec\.ts/
+/** The specs of the browser engines, which Firefox runs on WebGL 2 too (decision 15). */
+const ENGINE_SPECS = /render-engine\.spec\.ts/
 const RESET_DATABASE = `node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts e2e/reset-database.ts`
 
 /**
@@ -41,10 +45,20 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
+    /** Chromium with WebGPU switched on, on the SwiftShader adapter, so it runs both engines (decision 15). */
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: { args: [...CHROMIUM_WEBGPU_ARGS] },
+      },
       testIgnore: RESPONSIVENESS_SPEC,
+    },
+    /** Firefox runs the engine specs on WebGL 2, which is what Firefox on Linux gets (decision 15). */
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      testMatch: ENGINE_SPECS,
     },
     /**
      * Times the server's answers, so it runs after every other spec, when no

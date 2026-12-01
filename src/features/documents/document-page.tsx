@@ -8,6 +8,7 @@ import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { MenuPanel } from '@/features/app/menu-panel'
 import { usePreviewLoading } from '@/features/pipeline/use-preview'
+import { useRenderEngine } from '@/features/render-engine/use-render-engine'
 import { ToolsPanel } from '@/features/tools/tools-panel'
 import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
 import { SidebarToggle } from '@/features/app/sidebar-toggle'
@@ -31,13 +32,14 @@ export function DocumentPage({
   )
   const visitDocument = useUiStore((state) => state.visitItem)
   usePreviewLoading(id, true)
+  const engine = useRenderEngine()
 
   useEffect(() => {
     visitDocument(id)
   }, [id, visitDocument])
 
   return (
-    <div className="flex size-full">
+    <div className="flex size-full" data-render-engine={engine}>
       <div
         data-slot="tools-panel-bounds"
         className="relative h-full min-w-0 flex-1"
