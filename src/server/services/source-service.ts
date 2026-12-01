@@ -17,6 +17,8 @@ import {
   ValidationError,
   isAppError,
 } from '../errors.ts'
+import { PreviewCopyOf } from '../jobs/job-types.ts'
+import type { PreviewCopyRequests } from './preview-copy-service.ts'
 import type { ItemUser } from './used-items.ts'
 import type { ImageInspector } from '../tools/image-inspector.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
@@ -40,6 +42,8 @@ export type SourceServiceDependencies = {
   maxUploadBytes: number
   /** Tells the User's open tabs that their library changed. */
   changes: ChangePublisher
+  /** Has the browser's copy of each uploaded image made (decision 4 of the browser preview to-do). */
+  previewCopies: PreviewCopyRequests
 }
 
 export type OpenedSource = {
@@ -144,6 +148,10 @@ export class SourceService {
       })
       await this.#keepFile(staged, source, created)
       if (created) this.#changed(actor)
+      await this.#deps.previewCopies.request(actor, {
+        of: PreviewCopyOf.Source,
+        sourceId: source.id,
+      })
       return source
     } catch (error) {
       await staged.discard()

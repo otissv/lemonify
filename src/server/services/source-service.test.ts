@@ -19,6 +19,7 @@ import {
   FakeImageInspector,
   FixedClock,
   MemorySourceStore,
+  RecordingPreviewCopies,
   RecordingPublisher,
   SequenceIds,
   bytesOf,
@@ -30,6 +31,7 @@ import {
   cleanFileName,
 } from './source-service'
 import { pipelineOf } from '@/test/pipelines'
+import { PreviewCopyOf } from '../jobs/job-types'
 
 const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
@@ -41,12 +43,14 @@ let inspector: FakeImageInspector
 let clock: FixedClock
 let workflows: MemoryWorkflowDao
 let changes: RecordingPublisher
+let previewCopies: RecordingPreviewCopies
 let service: SourceService
 
 beforeEach(() => {
   memory = new MemoryStore()
   workflows = new MemoryWorkflowDao(memory)
   changes = new RecordingPublisher()
+  previewCopies = new RecordingPreviewCopies()
   store = new MemorySourceStore()
   inspector = new FakeImageInspector()
   clock = new FixedClock()
@@ -60,6 +64,7 @@ beforeEach(() => {
     ids: new SequenceIds('src'),
     maxUploadBytes: 100,
     changes,
+    previewCopies,
   })
 })
 
@@ -385,6 +390,7 @@ describe('SourceService.deleteMany', () => {
       ids: new SequenceIds('src'),
       maxUploadBytes: 100,
       changes,
+      previewCopies,
     })
 
     await expect(broken.deleteMany(ANN, [source.id])).rejects.toThrow(
@@ -403,6 +409,24 @@ describe('SourceService telling the open tabs', () => {
     await service.upload(ANN, bytesOf('hello'), 'b.png')
     expect(changes.eventsFor('ann')).toEqual([CHANGED])
     expect(changes.eventsFor('bea')).toEqual([])
+  })
+
+  it('asks for the preview copy of each image uploaded, also when the same image comes again', async () => {
+    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
+    await service.upload(ANN, bytesOf('hello'), 'b.png')
+    const copy = {
+      userId: 'ann',
+      image: { of: PreviewCopyOf.Source, sourceId: source.id },
+    }
+    expect(previewCopies.requests).toEqual([copy, copy])
+  })
+
+  it('asks for no preview copy when an upload is refused', async () => {
+    inspector.refused.add(sha256('hello'))
+    await expect(
+      service.upload(ANN, bytesOf('hello'), 'a.png'),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(previewCopies.requests).toEqual([])
   })
 
   it('says nothing when an upload is refused', async () => {
@@ -474,6 +498,7 @@ describe('SourceService.delete racing a workflow change', () => {
       ids: new SequenceIds('src'),
       maxUploadBytes: 100,
       changes,
+      previewCopies,
     })
 
     await expect(racing.delete(ANN, source.id)).rejects.toThrow(

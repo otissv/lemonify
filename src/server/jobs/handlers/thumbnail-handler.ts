@@ -1,3 +1,4 @@
+import { aiStandIn } from '@/features/ai/ai-stand-ins'
 import type { PlanStep } from '@/features/pipeline/pipeline'
 import { stepsBefore, stepsThrough } from '@/features/pipeline/step-input'
 import { canvasOfSize } from '@/features/pipeline/canvas'
@@ -53,9 +54,10 @@ async function ownImage(
 
 /**
  * Renders a small picture of the Document after each of the asked-for steps,
- * and of its own image for a layer. A step that is switched off,
- * not set up, or after an AI step that has no Result yet has no picture (its
- * key is null).
+ * and of its own image for a layer. A step that is switched off or not set
+ * up has no picture (its key is null). An AI step with no Result yet is drawn
+ * by its stand-in, so the steps after it have pictures too (decision 6 of the
+ * browser preview to-do).
  */
 export class ThumbnailHandler implements JobHandler {
   readonly #deps: RenderHandlerDependencies
@@ -67,8 +69,11 @@ export class ThumbnailHandler implements JobHandler {
   /** A small picture of `steps` and its true size, or none when they cannot make one, so one picture that fails does not take the others with it. A layer shows its own image. */
   async #thumbnail(document: DocumentRecord, shown: Shown): Promise<Made> {
     try {
-      const plan = await this.#deps.planner.plan(document, shown)
-      if (plan.pending.length > 0 || plan.skipped.length > 0) return NOT_MADE
+      const plan = await this.#deps.planner.plan(document, {
+        ...shown,
+        standIn: aiStandIn,
+      })
+      if (plan.skipped.length > 0) return NOT_MADE
       return await ensureRender(this.#deps, RenderKind.Thumbnail, plan)
     } catch (error) {
       this.#deps.logger.warn('A small picture could not be made', {

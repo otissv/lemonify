@@ -12,6 +12,7 @@ const manifest: Manifest = JSON.parse(
 )
 const RENDER_TIMEOUT = 60_000
 const PICTURE = '[data-slot="canvas"] img[src*="/renders/preview/"]'
+const BROWSER_PLAN = '[data-browser-plan]'
 
 test.use({ storageState: ACCOUNT.authFile })
 test.describe.configure({ mode: 'serial' })
@@ -47,6 +48,31 @@ test('File > New document makes a blank document on the canvas chosen', async ({
   await page.getByRole('tab', { name: 'Document' }).click()
   await expect(page.getByLabel('Width (px)')).toHaveValue('320')
   await expect(page.getByLabel('Height (px)')).toHaveValue('200')
+})
+
+/**
+ * The browser plans the picture it shows (section 3 of the browser preview
+ * to-do): a blank document starts from its canvas, and a document whose
+ * steps the browser cannot draw yet starts from the server's picture.
+ */
+test('the browser plans a blank document from its canvas, and a document it cannot draw from the server', async ({
+  page,
+}) => {
+  await newDocument(page, 'Planned')
+  await expect(page.locator(BROWSER_PLAN)).toHaveAttribute(
+    'data-browser-plan',
+    'canvas',
+    { timeout: RENDER_TIMEOUT },
+  )
+
+  const documentId = manifest['blur-default']
+  if (documentId === undefined) throw new Error('No document for blur-default.')
+  await page.goto(`/documents/${documentId}`)
+  await expect(page.locator(BROWSER_PLAN)).toHaveAttribute(
+    'data-browser-plan',
+    'server',
+    { timeout: RENDER_TIMEOUT },
+  )
 })
 
 test('the key for New document opens the dialog', async ({ page }) => {

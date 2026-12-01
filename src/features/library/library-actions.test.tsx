@@ -51,7 +51,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({
-  followJob: vi.fn().mockReturnValue(new Promise(() => undefined)),
+  waitForJob: vi.fn().mockReturnValue(new Promise(() => undefined)),
 }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 

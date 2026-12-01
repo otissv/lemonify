@@ -13,14 +13,17 @@ import {
 } from '../config/config.ts'
 import type { Config } from '../config/config.ts'
 import { PostgresDocumentDao } from '../dao/postgres/document-dao.ts'
+import type { JobDao } from '../dao/job-dao.ts'
 import { PostgresJobDao } from '../dao/postgres/job-dao.ts'
 import { PostgresResultDao } from '../dao/postgres/result-dao.ts'
 import { PostgresSourceDao } from '../dao/postgres/source-dao.ts'
 import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
+import { AnnouncedJobDao } from '../jobs/announced-job-dao.ts'
 import { AiStepHandler } from '../jobs/handlers/ai-step-handler.ts'
 import { ExportHandler } from '../jobs/handlers/export-handler.ts'
+import { PreviewCopyHandler } from '../jobs/handlers/preview-copy-handler.ts'
 import { PreviewHandler } from '../jobs/handlers/preview-handler.ts'
 import { RunItemHandler } from '../jobs/handlers/run-item-handler.ts'
 import { ThumbnailHandler } from '../jobs/handlers/thumbnail-handler.ts'
@@ -33,6 +36,10 @@ import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { DocumentPlanner } from '../render/document-planner.ts'
 import { WorkflowPlanner } from '../render/workflow-planner.ts'
 import { JobService } from '../services/job-service.ts'
+import {
+  PREVIEW_COPY_WAIT_MS,
+  PreviewCopyService,
+} from '../services/preview-copy-service.ts'
 import { ResultService } from '../services/result-service.ts'
 import { UsedItems } from '../services/used-items.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
@@ -66,7 +73,7 @@ export type JobCore = {
     sources: PostgresSourceDao
     documents: PostgresDocumentDao
     results: PostgresResultDao
-    jobs: PostgresJobDao
+    jobs: JobDao
     workflows: PostgresWorkflowDao
   }
   stores: {
@@ -75,6 +82,7 @@ export type JobCore = {
     renders: FileRenderStore
   }
   results: ResultService
+  previewCopies: PreviewCopyService
   usedItems: UsedItems
   aiTools: AiToolRegistry
   planner: DocumentPlanner
@@ -104,12 +112,12 @@ function batchLimitOf(
   return configured
 }
 
-function buildDaos(database: Knex): JobCore['daos'] {
+function buildDaos(database: Knex, changes: ChangePublisher): JobCore['daos'] {
   return {
     sources: new PostgresSourceDao(database),
     documents: new PostgresDocumentDao(database),
     results: new PostgresResultDao(database),
-    jobs: new PostgresJobDao(database),
+    jobs: new AnnouncedJobDao(new PostgresJobDao(database), changes),
     workflows: new PostgresWorkflowDao(database),
   }
 }
@@ -162,6 +170,14 @@ function buildHandlers(
       usedItems: parts.usedItems,
       changes,
     }),
+    [JobKind.PreviewCopy]: new PreviewCopyHandler({
+      sources: daos.sources,
+      sourceStore: stores.sources,
+      results,
+      renders: stores.renders,
+      engine,
+      logger,
+    }),
     [JobKind.RunItem]: new RunItemHandler({
       workflows: daos.workflows,
       documents: daos.documents,
@@ -180,8 +196,28 @@ function buildHandlers(
 /** The services that queue and finish Jobs, and the scheduler that runs them in this process. */
 export function buildJobCore(deps: JobCoreDeps): JobCore {
   const { config, clock, ids, logger, changes } = deps
-  const daos = buildDaos(deps.database)
+  const daos = buildDaos(deps.database, changes)
   const stores = buildStores(config)
+  let scheduler: Scheduler | undefined
+  const jobs = new JobService({
+    jobs: daos.jobs,
+    clock,
+    ids,
+    maxWaitingPerUser: config.maxWaitingJobsPerUser,
+    onQueued: (queued) => {
+      scheduler?.wake()
+      deps.onQueued?.(queued)
+    },
+  })
+  const previewCopies = new PreviewCopyService({
+    sources: daos.sources,
+    results: daos.results,
+    jobs,
+    jobDao: daos.jobs,
+    renders: stores.renders,
+    logger,
+    waitMs: PREVIEW_COPY_WAIT_MS,
+  })
   const results = new ResultService({
     results: daos.results,
     store: stores.results,
@@ -189,6 +225,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     ids,
     maxBytesPerUser: config.maxResultBytesPerUser,
     changes,
+    previewCopies,
   })
   const usedItems = new UsedItems({
     documents: daos.documents,
@@ -212,17 +249,6 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     sources: daos.sources,
     sourceStore: stores.sources,
   })
-  let scheduler: Scheduler | undefined
-  const jobs = new JobService({
-    jobs: daos.jobs,
-    clock,
-    ids,
-    maxWaitingPerUser: config.maxWaitingJobsPerUser,
-    onQueued: (queued) => {
-      scheduler?.wake()
-      deps.onQueued?.(queued)
-    },
-  })
   const workflows = new WorkflowService({
     workflows: daos.workflows,
     sources: daos.sources,
@@ -240,6 +266,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     daos,
     stores,
     results,
+    previewCopies,
     usedItems,
     aiTools,
     planner,

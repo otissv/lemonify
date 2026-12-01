@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
 import {
   DELETED_NOTICE,
@@ -15,6 +17,20 @@ import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   reconcilePipeline: vi.fn(),
+}))
+
+vi.mock('@/features/jobs/job-ends', () => ({
+  jobEnded: vi.fn(),
+  jobsMayHaveEnded: vi.fn(),
+}))
+
+vi.mock('@/features/documents/browser-plan-inputs', () => ({
+  planInputCache: {
+    forgetAiResults: vi.fn(),
+    forgetImages: vi.fn(),
+    forgetItem: vi.fn(),
+    forgetChangeable: vi.fn(),
+  },
 }))
 
 const realRefreshResults = useLibraryStore.getState().refreshResults
@@ -201,6 +217,36 @@ describe('createRealtimeSync', () => {
     expect(reconcilePipeline).not.toHaveBeenCalled()
   })
 
+  it('has what the browser plans from read again where it changed (section 3 of the browser preview to-do)', () => {
+    const { sync } = make()
+
+    sync.handle({ type: 'results.changed' })
+    sync.handle({ type: 'sources.changed' })
+    sync.handle({
+      type: 'document.updated',
+      documentId: 'doc-2',
+      revision: 3,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    })
+    sync.handle({ type: 'workflow.deleted', workflowId: 'wf-2' })
+
+    expect(planInputCache.forgetAiResults).toHaveBeenCalledTimes(1)
+    expect(planInputCache.forgetImages).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(planInputCache.forgetItem).mock.calls).toEqual([
+      ['doc-2'],
+      ['wf-2'],
+    ])
+  })
+
+  it('wakes what waits for a job that ended (section 3 of the browser preview to-do)', () => {
+    const { sync, invalidate } = make()
+
+    sync.handle({ type: 'job.finished', jobId: 'job-7' })
+
+    expect(jobEnded).toHaveBeenCalledWith('job-7')
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
   it('does nothing for a heartbeat', () => {
     const { sync, invalidate } = make()
 
@@ -280,6 +326,8 @@ describe('createRealtimeSync', () => {
       expect(reconcilePipeline).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
       expect(refreshResults).toHaveBeenCalledTimes(1)
       expect(refreshSources).toHaveBeenCalledTimes(1)
+      expect(planInputCache.forgetChangeable).toHaveBeenCalledTimes(1)
+      expect(jobsMayHaveEnded).toHaveBeenCalledTimes(1)
     })
   })
 })

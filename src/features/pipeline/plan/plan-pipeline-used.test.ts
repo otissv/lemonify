@@ -13,8 +13,12 @@ import type { UsedItem } from '@/features/pipeline/layer-kinds'
 import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
 import type { PlanStep } from '@/features/pipeline/pipeline'
 
-import { awaitingPlan, planKey, planPipeline } from './plan-pipeline.ts'
-import type { PlanLookups } from './plan-pipeline.ts'
+import {
+  awaitingPlan,
+  planKey,
+  planPipeline,
+} from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 
 const CANVAS = canvasOfSize(10, 10)
 const OWN = canvasOfSize(4, 3)
@@ -85,7 +89,7 @@ describe('planning a document layer', () => {
       [layer],
       lookups({ 'doc-b': { canvas: OWN, steps: [createSharpStep('flop')] } }),
     )
-    expect(planKey(before)).not.toBe(planKey(after))
+    expect(await planKey(before)).not.toBe(await planKey(after))
   })
 
   it('says so when the document is gone, and leaves the layer out', async () => {

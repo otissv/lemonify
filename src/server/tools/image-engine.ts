@@ -8,8 +8,6 @@ import type { FormatEnum, Sharp } from 'sharp'
 import { ExportFormat } from '@/features/export/export-settings'
 import type { ExportSettings } from '@/features/export/export-settings'
 import { parseBackground } from '@/features/pipeline/canvas'
-import type { Canvas } from '@/features/pipeline/canvas'
-import type { SharpStep } from '@/features/pipeline/pipeline'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 import { applySharpOpsBlended } from '@/lib/images/sharp/blend-tint'
 import { toRgba } from '@/lib/images/sharp/pixel-ops'
@@ -22,36 +20,31 @@ import {
   compositeImage,
   compositeLayer,
 } from './layer-compositor.ts'
-import type { EngineLayer, RawImage } from './layer-compositor.ts'
+import type { RawImage } from './layer-compositor.ts'
 import type { PaintCheckpoints } from './paint-renderer.ts'
-import type { LayerSettings } from '@/features/pipeline/layer'
+import type {
+  PlanBase,
+  PlanEngineStep,
+  PlanPicture,
+} from '@/features/pipeline/plan/plan-steps'
+import { PREVIEW_MAX_SIZE } from '@/features/pipeline/plan/preview-scale'
 import { RenderError, plainReason } from './render-error.ts'
 import { CHANNELS } from './raw-pixels.ts'
 
 export type { EngineLayer } from './layer-compositor.ts'
 
-/**
- * A picture of its own, placed over the canvas like a layer: `steps` act on
- * the image at `input` only, and the result is drawn with the layer settings.
- */
-export interface EngineEmbeddedDocument extends LayerSettings {
-  kind: 'embedded-document'
-  input: EngineBase
-  steps: ReadonlyArray<EngineStep>
-}
+/** The plan's picture of its own, with its images resolved to files. */
+export type EngineEmbeddedDocument = PlanPicture
 
 /** What a picture starts from: an image file, or a blank canvas. */
-export type EngineBase =
-  | { kind: 'file'; path: string }
-  | { kind: 'canvas'; canvas: Canvas }
+export type EngineBase = PlanBase
 
-/** One thing the engine does to the picture: a Sharp step, a layer placed over it, or an embedded document layer placed over it. */
-export type EngineStep = SharpStep | EngineLayer | EngineEmbeddedDocument
+/** One thing the engine does to the picture: a Sharp step, a layer placed over it, a picture placed over it, or the picture scaled. */
+export type EngineStep = PlanEngineStep
 
 const WHITE = '#ffffff'
 
-/** The longest side of a preview; images are shown no larger, whatever their real size. */
-export const PREVIEW_MAX_SIZE = 2560
+export { PREVIEW_MAX_SIZE }
 /** Document step list: shown at 48 px; 96 px is enough at 2×. */
 export const THUMBNAIL_MAX_SIZE = 96
 /** Workflow diagram node: ~176 px content width at 2× (see `step-node.tsx`). */
@@ -65,6 +58,8 @@ export enum EngineTargetKind {
   WorkflowNode = 'workflow-node',
   /** A lossless PNG that another step reads next. */
   Intermediate = 'intermediate',
+  /** An image as the browser engines start from it: a lossless WebP, at most the preview size. */
+  PreviewCopy = 'preview-copy',
   Export = 'export',
 }
 
@@ -73,6 +68,7 @@ export type EngineTarget =
   | { kind: EngineTargetKind.Thumbnail }
   | { kind: EngineTargetKind.WorkflowNode }
   | { kind: EngineTargetKind.Intermediate }
+  | { kind: EngineTargetKind.PreviewCopy }
   | {
       kind: EngineTargetKind.Export
       settings: ExportSettings
@@ -106,6 +102,8 @@ export interface EngineOutput {
 /** Applies Sharp steps to an image and writes the result. One implementation exists; tests use fakes. */
 export interface ImageEngine {
   render(request: EngineRequest): Promise<EngineOutput>
+  /** Writes the image at `input` as the browser engines read it: upright, in sRGB with its transparency, shrunk to the preview size when larger, as a lossless WebP. */
+  previewCopy(input: string, output: string): Promise<EngineOutput>
 }
 
 function describeIssues(
@@ -185,6 +183,11 @@ function encode(
       })
     case EngineTargetKind.Intermediate:
       return image.png()
+    case EngineTargetKind.PreviewCopy:
+      return fitInside(image, PREVIEW_MAX_SIZE).webp({
+        lossless: true,
+        exact: true,
+      })
     case EngineTargetKind.Export:
       return encodeExport(image, target, original)
   }
@@ -294,6 +297,16 @@ async function blended(
   return fromPixels(await blendPictures(before, after, blend))
 }
 
+/** The picture scaled by `factor`, keeping its proportions, as the stand-in of an AI step that changes the size. */
+async function scaled(image: Sharp, factor: number): Promise<Sharp> {
+  const pixels = await pixelsOf(image)
+  return fromPixels(pixels).resize({
+    width: Math.max(1, Math.round(pixels.width * factor)),
+    height: Math.max(1, Math.round(pixels.height * factor)),
+    fit: 'fill',
+  })
+}
+
 /** An embedded document layer's own picture: its image with its own steps applied, at its own size. Embedded document layers inside it are made the same way. */
 async function embeddedPicture(
   step: EngineEmbeddedDocument,
@@ -320,6 +333,14 @@ async function applySteps(
   let stage: SharpOp[] = []
   const all: SharpOp[] = []
   for (const step of steps) {
+    if (step.kind === 'scale') {
+      pipeline = await scaled(
+        await applySharpOpsBlended(pipeline, stage, 'pixels'),
+        step.factor,
+      )
+      stage = []
+      continue
+    }
     if (step.kind === 'layer' || step.kind === 'embedded-document') {
       pipeline = await applySharpOpsBlended(pipeline, stage, 'pixels')
       stage = []
@@ -355,6 +376,7 @@ function sizesThePicture(target: EngineTarget): boolean {
     case EngineTargetKind.Preview:
     case EngineTargetKind.Thumbnail:
     case EngineTargetKind.WorkflowNode:
+    case EngineTargetKind.PreviewCopy:
       return true
     case EngineTargetKind.Export:
       return target.width !== undefined
@@ -436,5 +458,14 @@ export class SharpImageEngine implements ImageEngine {
         { cause: error },
       )
     }
+  }
+
+  previewCopy(input: string, output: string): Promise<EngineOutput> {
+    return this.render({
+      input: { kind: 'file', path: input },
+      steps: [],
+      target: { kind: EngineTargetKind.PreviewCopy },
+      output,
+    })
   }
 }

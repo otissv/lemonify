@@ -1,14 +1,11 @@
 import { StaleJobError } from '../jobs/job-handler.ts'
 import type { WorkflowRecord } from '../dao/workflow-dao.ts'
-import { planPipeline } from './plan-pipeline.ts'
-import {
-  ownedPainting,
-  ownedUsedSources,
-  usedPicture,
-} from './used-pictures.ts'
+import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
+import { ownedPainting, ownedUsedSources } from './used-pictures.ts'
+import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { OwnedItems } from './used-pictures.ts'
-import type { PipelinePlan } from './plan-pipeline.ts'
-import type { PlanLookups } from './plan-pipeline.ts'
+import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import type { Pipeline, PlanStep } from '@/features/pipeline/pipeline'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { inputLayerOf, itemPipeline } from '@/features/workflows/segments'

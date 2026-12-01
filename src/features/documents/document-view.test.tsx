@@ -5,7 +5,7 @@ import {
   getDocument,
   listDocuments,
 } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { JobKind } from '@/server/jobs/job-types'
 import { useUiStore } from '@/store/ui-store'
 import {
@@ -36,7 +36,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 beforeEach(() => {
   resetStores()
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.mocked(getDocument).mockResolvedValue(view)
   vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
   vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-  vi.mocked(followJob).mockResolvedValue(previewJob())
+  vi.mocked(waitForJob).mockResolvedValue(previewJob())
 })
 
 afterEach(() => {
@@ -64,7 +64,7 @@ afterEach(() => {
 
 /** The preview job's picture is this big in its own pixels. */
 function renderedAt(width: number, height: number): void {
-  vi.mocked(followJob).mockResolvedValue({
+  vi.mocked(waitForJob).mockResolvedValue({
     ...previewJob(),
     result: {
       kind: JobKind.Preview,
@@ -93,7 +93,7 @@ describe('DocumentView', () => {
   })
 
   it('says it is rendering until the first picture is ready', async () => {
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
     await renderApp(`/documents/${DOCUMENT_ID}`)
 
     expect(await screen.findByRole('status')).toHaveTextContent('Rendering…')

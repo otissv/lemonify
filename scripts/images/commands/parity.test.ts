@@ -8,6 +8,7 @@ import { DocumentBundleService } from '../../../src/server/services/document-bun
 import { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import { DocumentService } from '../../../src/server/services/document-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
+import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import { JobService } from '../../../src/server/services/job-service.ts'
 import { RenderService } from '../../../src/server/services/render-service.ts'
 import { ResultService } from '../../../src/server/services/result-service.ts'
@@ -23,6 +24,7 @@ import {
   DOCUMENT_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
+  PREVIEW_COPY_COMMANDS,
   RENDER_COMMANDS,
   RESULT_COMMANDS,
   SOURCE_COMMANDS,
@@ -63,6 +65,7 @@ const SERVICES: ReadonlyArray<
   ['CreateFromService', CreateFromService, CREATE_FROM_COMMANDS],
   ['KeybindingService', KeybindingService, KEYBINDING_COMMANDS],
   ['RenderService', RenderService, RENDER_COMMANDS],
+  ['PreviewCopyService', PreviewCopyService, PREVIEW_COPY_COMMANDS],
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],
   ['UserService', UserService, USER_COMMANDS],
   ['AiToolRegistry', AiToolRegistry, AI_TOOL_COMMANDS],

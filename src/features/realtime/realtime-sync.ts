@@ -1,3 +1,5 @@
+import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
 import { forgetItem } from '@/store/forget-item'
 import { useLibraryStore } from '@/store/library-store'
@@ -94,10 +96,12 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           void lists.request()
           return
         case 'sources.changed':
+          planInputCache.forgetImages()
           void library.request()
           return
         case 'document.updated':
           usageChanged()
+          planInputCache.forgetItem(event.documentId)
           void reconcile(event.documentId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -105,6 +109,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'workflow.updated':
           usageChanged()
+          planInputCache.forgetItem(event.workflowId)
           void reconcile(event.workflowId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -112,23 +117,31 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'document.deleted':
           usageChanged()
+          planInputCache.forgetItem(event.documentId)
           forgetDeleted(event.documentId)
           return
         case 'workflow.deleted':
           usageChanged()
+          planInputCache.forgetItem(event.workflowId)
           forgetDeleted(event.workflowId)
           return
         case 'picture.changed':
           usePipelineStore.getState().pictureChanged(event.itemId)
           return
         case 'results.changed':
+          planInputCache.forgetAiResults()
           void useLibraryStore.getState().refreshResults()
+          return
+        case 'job.finished':
+          jobEnded(event.jobId)
           return
         case 'heartbeat':
           return
       }
     },
     async catchUp() {
+      planInputCache.forgetChangeable()
+      jobsMayHaveEnded()
       await Promise.all([
         lists.request(),
         library.request(),

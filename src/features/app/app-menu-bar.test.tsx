@@ -15,7 +15,7 @@ import {
 import { downloadDocument } from '@/features/documents/download-document'
 import { uploadDocumentFile } from '@/features/documents/upload-document-file'
 import { uploadSource } from '@/features/documents/upload-source'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
   requestPreview,
@@ -79,7 +79,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestWorkflowThumbnails: vi.fn(),
   requestWorkflowPreview: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur')
@@ -116,7 +116,7 @@ describe('AppMenuBar', () => {
     vi.mocked(listDocuments).mockResolvedValue([])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
   })
 
   afterEach(() => {
@@ -690,7 +690,7 @@ describe('AppMenuBar', () => {
         }
       }
       vi.stubGlobal('Image', LoadingImage)
-      vi.mocked(followJob).mockResolvedValue(previewJob())
+      vi.mocked(waitForJob).mockResolvedValue(previewJob())
       vi.mocked(getDocument).mockResolvedValue(documentView([BLUR]))
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)

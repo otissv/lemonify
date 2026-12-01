@@ -359,7 +359,7 @@ describe('previews', () => {
     expect(t.imageEngine.requests).toHaveLength(0)
   })
 
-  it('shows the Pipeline only up to an AI step that has not run', async () => {
+  it('draws the steps after an AI step that has not run on its stand-in, and says it waits (decisions 6 and 7)', async () => {
     const document = await newDocument()
     await addStep(document.id, createSharpStep('flip'))
     const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
@@ -370,11 +370,11 @@ describe('previews', () => {
     )
     if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
     expect(done.result.pendingStepIds).toEqual([ai.id])
+    const steps = t.imageEngine.requests[0]?.steps ?? []
     expect(
-      t.imageEngine.requests[0]?.steps.map((step) =>
-        step.kind === 'sharp' ? step.op : step.kind,
-      ),
-    ).toEqual(['layer', 'flip'])
+      steps.map((step) => (step.kind === 'sharp' ? step.op : step.kind)),
+    ).toEqual(['layer', 'flip', 'scale', 'flop'])
+    expect(steps[2]).toEqual({ kind: 'scale', factor: SETTINGS.scale })
   })
 
   it('reports a step that is not set up and still renders the rest', async () => {
@@ -408,7 +408,61 @@ describe('previews', () => {
   })
 })
 
+describe('what the browser plans from (section 3 of the browser preview to-do)', () => {
+  it('gives the owner every image, document and AI result their document’s plan reads', async () => {
+    const source = await t.uploadImage(t.ann)
+    const document = await t.app.documents.create(t.ann, source.id)
+    const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
+    await addStep(document.id, ai)
+
+    const inputs = await t.app.renders.planInputs(t.ann, document.id)
+
+    expect(inputs.images).toEqual({
+      [source.id]: {
+        contentHash: source.contentHash,
+        width: source.width,
+        height: source.height,
+      },
+    })
+    expect(Object.values(inputs.aiResults)).toEqual([false])
+    await expect(
+      t.app.renders.planInputs(t.bob, document.id),
+    ).rejects.toBeInstanceOf(NotFoundError)
+  })
+
+  it('answers one thing at a time for the User, and another User’s image as gone', async () => {
+    const source = await t.uploadImage(t.ann)
+
+    expect(
+      await t.app.renders.planInput(t.ann, { kind: 'image', id: source.id }),
+    ).toMatchObject({
+      images: { [source.id]: { contentHash: source.contentHash } },
+    })
+    expect(
+      await t.app.renders.planInput(t.bob, { kind: 'image', id: source.id }),
+    ).toMatchObject({ images: { [source.id]: null } })
+  })
+})
+
 describe('thumbnails', () => {
+  it('makes the pictures of the steps after an AI step that has not run, on its stand-in (decision 6)', async () => {
+    const document = await newDocument()
+    const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
+    const flip = createSharpStep('flip')
+    await addStep(document.id, ai)
+    await addStep(document.id, flip)
+    const done = await run(
+      await t.app.renders.requestThumbnails(t.ann, document.id),
+    )
+    if (done.result?.kind !== JobKind.Thumbnail) throw new Error('wrong result')
+    const after = done.result.thumbnails.find(
+      ({ stepId }) => stepId === flip.id,
+    )
+    expect(after?.key).toMatch(/^[0-9a-f]{64}$/)
+    const drawn = t.imageEngine.requests.at(-1)?.steps ?? []
+    expect(drawn.map((step) => step.kind)).toEqual(['layer', 'scale', 'sharp'])
+  })
+
   it('makes a picture after each step, and none for a switched-off step', async () => {
     const document = await newDocument()
     const first = createSharpStep('flip')

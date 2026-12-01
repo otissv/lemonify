@@ -1,0 +1,247 @@
+import { aiStandIn } from '@/features/ai/ai-stand-ins'
+import type { Canvas } from '@/features/pipeline/canvas'
+import { PipelineStepKind } from '@/features/pipeline/pipeline'
+import type { PlanStep } from '@/features/pipeline/pipeline'
+import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
+import type {
+  BrowserVersions,
+  ImageLayerKind,
+  PictureKind,
+} from '@/features/pipeline/plan/browser-versions'
+import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
+import type {
+  PendingAiStep,
+  PipelinePlan,
+  PlanLookups,
+  StepProblem,
+} from '@/features/pipeline/plan/plan-pipeline'
+import type {
+  PlanEngineStep,
+  PlanLayer,
+  PlanPicture,
+} from '@/features/pipeline/plan/plan-steps'
+import { previewScale } from '@/features/pipeline/plan/preview-scale'
+import {
+  isSharpOpName,
+  sharpStepAtScale,
+} from '@/features/pipeline/plan/sharp-op-preview'
+import type { BrowserVersion } from '@/features/render-engine/browser-version'
+
+/** Where the picture the browser draws starts. */
+export const BrowserStartKind = {
+  /** The blank canvas, filled in the browser. */
+  Canvas: 'canvas',
+  /** An image the browser fetched: an AI result's preview copy. */
+  Image: 'image',
+  /** The server's picture through a step the browser cannot draw (decision 5 of the browser preview to-do). */
+  Server: 'server',
+} as const
+
+export type BrowserStart =
+  | { kind: typeof BrowserStartKind.Canvas; canvas: Canvas }
+  | { kind: typeof BrowserStartKind.Image; path: string }
+  | {
+      kind: typeof BrowserStartKind.Server
+      /** The step the server's picture goes through, as a preview `throughStepId` names it. */
+      throughStepId: string
+      /** The render key of that picture, under which the server keeps it. */
+      key: string
+    }
+
+/** One step the browser draws, at the preview scale, and how. */
+export interface BrowserStep {
+  /** The pipeline step it comes from: an AI step's id for its stand-in. */
+  stepId: string
+  step: PlanEngineStep
+  version: BrowserVersion
+}
+
+/** What the browser draws for a pipeline, and what it waits on. */
+export interface BrowserRenderPlan {
+  /** How much smaller than full size it is drawn (decision 14). */
+  scale: number
+  start: BrowserStart
+  steps: ReadonlyArray<BrowserStep>
+  /** AI steps with no result yet, the first of which runs next. */
+  pending: ReadonlyArray<PendingAiStep>
+  /** AI steps drawn by their stand-in, or passed over (decisions 6 to 8). */
+  standIns: ReadonlyArray<string>
+  waitingLayerIds: ReadonlyArray<string>
+  skipped: ReadonlyArray<StepProblem>
+}
+
+/** The steps a picture is planned from, as `planSteps` opens them, on its canvas. */
+export interface PlannedPipeline {
+  canvas: Canvas
+  steps: ReadonlyArray<PlanStep>
+}
+
+/** The kind of each step a plan draws, by id, so its browser version can be found. */
+function stepKinds(plan: PipelinePlan): ReadonlyMap<string, string> {
+  const kinds = new Map<string, string>()
+  for (const step of plan.applied) kinds.set(step.id, step.kind)
+  for (const { step } of plan.pending) kinds.set(step.id, step.kind)
+  return kinds
+}
+
+function isImageLayerKind(kind: string): kind is ImageLayerKind {
+  return kind === 'image-layer' || kind === 'input-layer'
+}
+
+function isPictureKind(kind: string): kind is PictureKind {
+  return (
+    kind === PipelineStepKind.EmbeddedDocument ||
+    kind === 'document-layer' ||
+    kind === 'workflow-layer'
+  )
+}
+
+/** A layer placed at the preview scale: its offsets are pixels of the canvas. */
+function layerAtScale<Placed extends PlanLayer | PlanPicture>(
+  layer: Placed,
+  scale: number,
+): Placed {
+  return { ...layer, x: layer.x * scale, y: layer.y * scale }
+}
+
+interface Drawing {
+  versions: BrowserVersions
+  scale: number
+}
+
+/** The steps of a picture of its own, each as the browser draws it, or undefined when one of them cannot be drawn there. */
+function picturesSteps(
+  plan: PipelinePlan,
+  drawing: Drawing,
+): ReadonlyArray<BrowserStep | undefined> {
+  const kinds = stepKinds(plan)
+  const drawn: Array<BrowserStep | undefined> = []
+  for (const [index, step] of plan.steps.entries()) {
+    const stepId = plan.stepIds[index]
+    if (stepId === undefined) {
+      throw new Error('A planned step has no pipeline step.')
+    }
+    drawn.push(browserStep(stepId, step, kinds.get(stepId), plan, drawing))
+  }
+  return drawn
+}
+
+function browserPicture(
+  stepId: string,
+  step: PlanPicture,
+  kind: string | undefined,
+  plan: PipelinePlan,
+  drawing: Drawing,
+): BrowserStep | undefined {
+  if (kind === undefined || !isPictureKind(kind)) return undefined
+  const version = drawing.versions.pictures[kind]
+  const inner = plan.subPlans.get(stepId)
+  if (version === undefined || inner === undefined) return undefined
+  const steps: PlanEngineStep[] = []
+  for (const drawn of picturesSteps(inner, drawing)) {
+    if (drawn === undefined) return undefined
+    steps.push(drawn.step)
+  }
+  return {
+    stepId,
+    step: { ...layerAtScale(step, drawing.scale), steps },
+    version,
+  }
+}
+
+/** The step as the browser draws it at the preview scale, or undefined when it has no browser version or cannot be scaled. */
+function browserStep(
+  stepId: string,
+  step: PlanEngineStep,
+  kind: string | undefined,
+  plan: PipelinePlan,
+  drawing: Drawing,
+): BrowserStep | undefined {
+  const { versions, scale } = drawing
+  switch (step.kind) {
+    case 'scale': {
+      const version = versions.aiStandIn
+      return version === undefined ? undefined : { stepId, step, version }
+    }
+    case 'layer': {
+      if (kind === undefined || !isImageLayerKind(kind)) return undefined
+      const version = versions.layers[kind]
+      if (version === undefined) return undefined
+      return { stepId, step: layerAtScale(step, scale), version }
+    }
+    case 'embedded-document':
+      return browserPicture(stepId, step, kind, plan, drawing)
+    case PipelineStepKind.Sharp: {
+      if (!isSharpOpName(step.op)) return undefined
+      const version = versions.sharp[step.op]
+      const scaled = sharpStepAtScale(step, scale)
+      if (version === undefined || scaled === undefined) return undefined
+      return { stepId, step: scaled, version }
+    }
+  }
+}
+
+/** The index of the last step the browser cannot draw, or -1 when it draws them all. */
+function lastServerStep(drawn: ReadonlyArray<BrowserStep | undefined>): number {
+  for (let index = drawn.length - 1; index >= 0; index -= 1) {
+    if (drawn[index] === undefined) return index
+  }
+  return -1
+}
+
+/**
+ * What the browser draws for a pipeline (decisions 5 to 8 and 14 of the
+ * browser preview to-do): the plan the server would make, with stand-ins for
+ * AI steps that have not run, drawn at the preview scale. The picture starts
+ * from the blank canvas or an AI result, or, when a step has no browser
+ * version, from the server's picture through the last such step, and the
+ * browser draws every step after that.
+ */
+export async function browserPlan(
+  pipeline: PlannedPipeline,
+  lookups: PlanLookups,
+  versions: BrowserVersions = BROWSER_VERSIONS,
+): Promise<BrowserRenderPlan> {
+  const { canvas, steps } = pipeline
+  const options = { standIn: aiStandIn }
+  const plan = await planPipeline(canvas, steps, lookups, options)
+  const drawing = { versions, scale: previewScale(canvas) }
+  const drawn = picturesSteps(plan, drawing)
+  const last = lastServerStep(drawn)
+  const reported = {
+    scale: drawing.scale,
+    pending: plan.pending,
+    standIns: plan.standIns,
+    waitingLayerIds: plan.waitingLayerIds,
+    skipped: plan.skipped,
+  }
+  const browserSteps: BrowserStep[] = []
+  for (const step of drawn.slice(last + 1)) if (step) browserSteps.push(step)
+  if (last < 0) {
+    const start: BrowserStart =
+      plan.base.kind === 'canvas'
+        ? { kind: BrowserStartKind.Canvas, canvas: plan.base.canvas }
+        : { kind: BrowserStartKind.Image, path: plan.base.path }
+    return { ...reported, start, steps: browserSteps }
+  }
+  const throughStepId = plan.stepIds[last]
+  const index = steps.findIndex((step) => step.id === throughStepId)
+  if (throughStepId === undefined || index < 0) {
+    throw new Error('The step the server draws through is not in the pipeline.')
+  }
+  const through = await planPipeline(
+    canvas,
+    steps.slice(0, index + 1),
+    lookups,
+    options,
+  )
+  return {
+    ...reported,
+    start: {
+      kind: BrowserStartKind.Server,
+      throughStepId,
+      key: await planKey(through),
+    },
+    steps: browserSteps,
+  }
+}

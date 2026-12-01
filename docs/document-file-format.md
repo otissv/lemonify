@@ -4,6 +4,8 @@ A document file (`.lemon`) holds one Document so that another machine can open i
 
 The container is a zip written with Node's built-in `zlib`, so no archive library is needed. It holds a deflated `manifest.json` and one `objects/<sha256>` entry per image, stored as the original bytes. Images are already compressed (PNG, JPEG, WebP), so deflating them again gains almost nothing and would cost time. AI results stay PNG byte for byte, because converting them would lose colour depth, transparency or size limits.
 
+The file carries no preview copies, the lossless WebP copies the browser engines render from (decision 22 of the [browser preview to-do](browser-preview-todo.md)). They are made again from the images and AI results the file does carry: opening the file adds its images as uploads and its AI results as results, and each of those queues its copy as any new image does.
+
 Storing images under the hash of their bytes does three things. An image used twice is stored once. Import checks every image against its hash, so a damaged file is refused. A future sync can ask which hashes the other side already has and send only the rest, which is why the format is content addressed.
 
 The manifest (`src/server/bundle/manifest.ts`) is versioned. It names the document, carries its pipeline, and lists each Source (its id in the pipeline, hash and file name) and each AI result (the render key, hash, step id and file name). A file from a newer version is refused with a message to update, and one from an older version (before images were layers, version 1) is refused too, since there is no conversion for files.

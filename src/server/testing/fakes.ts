@@ -12,7 +12,10 @@ import type {
   AiProgressListener,
   RunningAi,
 } from '../ai/ai-engine.ts'
+import type { Actor } from '../domain/actor.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
+import type { PreviewCopyImage } from '../jobs/job-types.ts'
+import type { PreviewCopyRequests } from '../services/preview-copy-service.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { ValidationError } from '../errors.ts'
 import type {
@@ -213,6 +216,8 @@ const FAKE_PICTURE_HEIGHT = 30
 /** An ImageEngine that writes a small file naming what it was asked for, and records every request. */
 export class FakeImageEngine implements ImageEngine {
   readonly requests: EngineRequest[] = []
+  /** The preview copies asked for, apart from `requests` so a test of renders sees only its renders. */
+  readonly copies: Array<{ input: string; output: string }> = []
   failWith: Error | undefined
   /** When set, `render` waits for it first, so a test can hold work in progress. */
   gate: Promise<void> | undefined
@@ -231,6 +236,30 @@ export class FakeImageEngine implements ImageEngine {
       bytes: text.length,
       format: 'webp',
     }
+  }
+
+  async previewCopy(input: string, output: string): Promise<EngineOutput> {
+    this.copies.push({ input, output })
+    if (this.failWith) throw this.failWith
+    const text = 'preview-copy'
+    await writeFile(output, text)
+    return {
+      width: FAKE_SIZE,
+      height: FAKE_SIZE,
+      pictureWidth: FAKE_PICTURE_WIDTH,
+      pictureHeight: FAKE_PICTURE_HEIGHT,
+      bytes: text.length,
+      format: 'webp',
+    }
+  }
+}
+
+/** Remembers the preview copies a service asked for, instead of queueing them. */
+export class RecordingPreviewCopies implements PreviewCopyRequests {
+  readonly requests: Array<{ userId: string; image: PreviewCopyImage }> = []
+
+  async request(actor: Actor, image: PreviewCopyImage): Promise<void> {
+    this.requests.push({ userId: actor.userId, image })
   }
 }
 

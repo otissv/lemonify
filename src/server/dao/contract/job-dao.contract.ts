@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
 
-import { JOB_PRIORITY, JobKind, JobState } from '../../jobs/job-types.ts'
+import {
+  JOB_PRIORITY,
+  JobKind,
+  JobState,
+  PreviewCopyOf,
+} from '../../jobs/job-types.ts'
 import type { JobRecord, JobResult } from '../../jobs/job-types.ts'
 import type { JobDao } from '../job-dao.ts'
 
@@ -156,6 +161,25 @@ export function jobDaoContract(
       await close()
     })
 
+    it('leaves the Jobs the app queues by itself out of a User’s waiting count', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.enqueue([
+        documentJob('a', 'doc-1'),
+        job({
+          id: 'copy',
+          kind: JobKind.PreviewCopy,
+          documentId: null,
+          groupKey: 'ann',
+          payload: {
+            kind: JobKind.PreviewCopy,
+            image: { of: PreviewCopyOf.Source, sourceId: 'src-1' },
+          },
+        }),
+      ])
+      expect(await dao.countWaitingForOwner('ann')).toBe(1)
+      await close()
+    })
+
     it('records progress only while running', async () => {
       const { dao, close } = await prepare(create)
       await dao.enqueue([job()])
@@ -300,6 +324,18 @@ export function jobDaoContract(
         ['c'],
       )
       expect(await dao.list('bob', {})).toEqual([])
+      await close()
+    })
+
+    it('lists the active Jobs of one User', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.enqueue([
+        documentJob('a', 'doc-1'),
+        documentJob('b', 'doc-1', { ownerId: 'bob' }),
+      ])
+      expect(
+        (await dao.listActive({ ownerId: 'ann' })).map(({ id }) => id),
+      ).toEqual(['a'])
       await close()
     })
 

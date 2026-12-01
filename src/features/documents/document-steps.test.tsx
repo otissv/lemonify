@@ -9,7 +9,7 @@ import {
   getDocument,
   listDocuments,
 } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/job-functions'
 import {
   createAiStep,
@@ -57,7 +57,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/workflows/create-from-functions', async (original) => ({
   ...(await original<object>()),
   layerAsEmbeddedFn: vi.fn(),
@@ -100,7 +100,7 @@ describe('DocumentSteps', () => {
     vi.mocked(listDocuments).mockResolvedValue([SUMMARY])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
   })
 
   afterEach(() => {

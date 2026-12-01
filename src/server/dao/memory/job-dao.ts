@@ -1,6 +1,6 @@
 import type { WorkerPool } from '@/features/ai/ai-tools'
 
-import { JobState } from '../../jobs/job-types.ts'
+import { JobState, isCounted } from '../../jobs/job-types.ts'
 import type { JobOutcome, JobRecord } from '../../jobs/job-types.ts'
 import type {
   ActiveJobFilter,
@@ -60,6 +60,7 @@ export class MemoryJobDao implements JobDao {
       .filter(
         (job) =>
           (job.state === JobState.Waiting || job.state === JobState.Running) &&
+          (filter.ownerId === undefined || job.ownerId === filter.ownerId) &&
           (filter.documentId === undefined ||
             job.documentId === filter.documentId) &&
           (filter.workflowRunId === undefined ||
@@ -95,7 +96,13 @@ export class MemoryJobDao implements JobDao {
   async countWaitingForOwner(ownerId: string): Promise<number> {
     let count = 0
     for (const job of this.#jobs.values()) {
-      if (job.ownerId === ownerId && job.state === JobState.Waiting) count += 1
+      if (
+        job.ownerId === ownerId &&
+        job.state === JobState.Waiting &&
+        isCounted(job.kind)
+      ) {
+        count += 1
+      }
     }
     return count
   }

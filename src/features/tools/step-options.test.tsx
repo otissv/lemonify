@@ -8,7 +8,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import { defaultUpscaleSettings } from '@/features/upscale/upscale-settings'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { changeDocument } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -45,7 +45,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
 }))
@@ -770,7 +770,7 @@ describe('StepOptions', () => {
         id: 'job-1',
         kind: 'ai-step',
       } as never)
-      vi.mocked(followJob).mockResolvedValue(undefined)
+      vi.mocked(waitForJob).mockResolvedValue(undefined)
       const user = userEvent.setup()
       showOptionsOf(step)
       usePipelineStore.getState().setPreview(DOCUMENT_ID, {

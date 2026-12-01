@@ -6,7 +6,12 @@ import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
 import { JobFailedError, LimitError } from '../errors.ts'
-import { JOB_PRIORITY, JobState, isTerminal } from '../jobs/job-types.ts'
+import {
+  JOB_PRIORITY,
+  JobState,
+  isCounted,
+  isTerminal,
+} from '../jobs/job-types.ts'
 import type { JobKind, JobPayload, JobRecord } from '../jobs/job-types.ts'
 
 const MISSING = 'That job does not exist.'
@@ -91,16 +96,18 @@ export class JobService {
     this.#deps = deps
   }
 
-  /** Queues Jobs for the User, refusing when that would leave too many waiting. */
+  /** Queues Jobs for the User, refusing when that would leave too many waiting; the Jobs the app queues by itself are not counted. */
   async enqueue(
     actor: Actor,
     specs: ReadonlyArray<NewJob>,
   ): Promise<JobRecord[]> {
     const { jobs, maxWaitingPerUser } = this.#deps
     if (specs.length === 0) return []
-    const waiting = await jobs.countWaitingForOwner(actor.userId)
-    if (waiting + specs.length > maxWaitingPerUser) {
-      throw new LimitError(TOO_MANY)
+    let counted = 0
+    for (const spec of specs) if (isCounted(spec.kind)) counted += 1
+    if (counted > 0) {
+      const waiting = await jobs.countWaitingForOwner(actor.userId)
+      if (waiting + counted > maxWaitingPerUser) throw new LimitError(TOO_MANY)
     }
     const records = this.build(actor, specs)
     await jobs.enqueue(records)

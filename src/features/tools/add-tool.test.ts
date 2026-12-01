@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { requestPreview } from '@/features/render/render-functions'
 import { NOT_MEASURED, addTool } from '@/features/tools/add-tool'
@@ -20,7 +20,7 @@ vi.mock('@/features/pipeline/pipeline-actions', () => ({
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 function previewJob(
   state: JobState,
@@ -90,7 +90,7 @@ describe('addTool', () => {
     loadDocumentIntoEditor(documentView())
     useUiStore.getState().selectStep(DOCUMENT_ID, 'layer-1')
     vi.mocked(requestPreview).mockResolvedValue(previewJob(JobState.Waiting))
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       previewJob(JobState.Done, { width: 800, height: 600 }),
     )
 
@@ -114,7 +114,7 @@ describe('addTool', () => {
   it('measures the whole document when the resize goes at the end', async () => {
     loadDocumentIntoEditor(documentView())
     vi.mocked(requestPreview).mockResolvedValue(previewJob(JobState.Waiting))
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       previewJob(JobState.Done, { width: 320, height: 200 }),
     )
 

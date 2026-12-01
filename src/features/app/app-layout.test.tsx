@@ -13,7 +13,7 @@ import {
 import type { DocumentSummary } from '@/features/documents/document'
 import { downloadDocument } from '@/features/documents/download-document'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPreview,
   requestThumbnails,
@@ -58,7 +58,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestWorkflowThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/documents/download-document', () => ({
   downloadDocument: vi.fn(),
 }))
@@ -128,7 +128,7 @@ describe('AppLayout', () => {
     vi.mocked(requestWorkflowThumbnails).mockResolvedValue({
       id: 'wt',
     } as never)
-    vi.mocked(followJob).mockResolvedValue(previewJob())
+    vi.mocked(waitForJob).mockResolvedValue(previewJob())
     vi.mocked(getDocument).mockImplementation(({ data }) =>
       Promise.resolve(
         documentView([], data.id, data.id === FIRST_ID ? 'one.png' : 'two.png'),

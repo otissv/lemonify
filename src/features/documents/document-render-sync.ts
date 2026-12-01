@@ -6,7 +6,7 @@ import {
   stepViewOf,
 } from '@/features/overlay/step-view'
 import type { StepView } from '@/features/overlay/step-view'
-import { followJob } from '@/features/jobs/follow-job'
+import { followJob, waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/job-functions'
 import {
   requestAiStep,
@@ -73,7 +73,7 @@ export async function refreshPreview(
     const queued = await requestPreview({
       data: previewRequest(documentId, view),
     })
-    const ended = await followJob(queued.id, signal)
+    const ended = await waitForJob(queued.id, signal)
     if (ended === undefined || ended.state === JobState.Cancelled) return
     const { result } = ended
     if (ended.state === JobState.Done && result?.kind === JobKind.Preview) {
@@ -119,7 +119,7 @@ export async function refreshThumbnails(
     const queued = await requestThumbnails({
       data: { documentId, beforeStepIds },
     })
-    const ended = await followJob(queued.id, signal)
+    const ended = await waitForJob(queued.id, signal)
     const result = ended?.result
     if (ended?.state !== JobState.Done || result?.kind !== JobKind.Thumbnail) {
       return

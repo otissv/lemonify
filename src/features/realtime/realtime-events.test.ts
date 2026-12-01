@@ -19,6 +19,7 @@ const EVENTS: RealtimeEvent[] = [
   { type: 'results.changed' },
   { type: 'sources.changed' },
   { type: 'workflows.changed' },
+  { type: 'job.finished', jobId: 'job-1' },
   { type: 'heartbeat' },
 ]
 

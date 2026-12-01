@@ -4,7 +4,7 @@ import { WorkerPool } from '@/features/ai/ai-tools'
 
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { JobFailedError, LimitError, NotFoundError } from '../errors.ts'
-import { JobKind, JobState } from '../jobs/job-types.ts'
+import { JobKind, JobState, PreviewCopyOf } from '../jobs/job-types.ts'
 import type { NewJob } from './job-service.ts'
 import { JobService } from './job-service.ts'
 import { FixedClock, SequenceIds } from '../testing/fakes.ts'
@@ -57,6 +57,24 @@ describe('JobService', () => {
       LimitError,
     )
     await expect(service.enqueue(BOB, [PREVIEW])).resolves.toHaveLength(1)
+  })
+
+  it('queues a preview copy past the waiting limit, and does not count it there', async () => {
+    const { service } = setup(1)
+    const copy: NewJob = {
+      kind: JobKind.PreviewCopy,
+      payload: {
+        kind: JobKind.PreviewCopy,
+        image: { of: PreviewCopyOf.Source, sourceId: 'src-1' },
+      },
+      pool: WorkerPool.Cpu,
+      groupKey: 'ann',
+    }
+    await service.enqueue(ANN, [PREVIEW])
+    await expect(service.enqueue(ANN, [copy, copy])).resolves.toHaveLength(2)
+    await expect(service.enqueue(ANN, [copy, PREVIEW])).rejects.toBeInstanceOf(
+      LimitError,
+    )
   })
 
   it('shows a Job only to its owner', async () => {

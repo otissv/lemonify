@@ -2,6 +2,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { ExportSettingsSchema } from '@/features/export/export-settings'
+import { PlanInputQuerySchema } from '@/features/pipeline/plan/plan-inputs'
+import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
 import { PROTECTED_CHAIN, protectedChain } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 
@@ -9,6 +11,24 @@ import type { JobView } from '@/server/services/job-service'
 import type { ClearedResults } from '@/server/services/render-service'
 
 const DocumentSchema = z.object({ documentId: z.string().min(1) })
+
+/** Everything planning the document reads, for the browser to plan it as the server does. */
+export const getPlanInputs = createServerFn({ method: 'GET' })
+  .middleware(PROTECTED_CHAIN)
+  .validator(DocumentSchema)
+  .handler(async ({ context, data }): Promise<PlanInputs> => {
+    const { app, actor } = await appFor(context)
+    return app.renders.planInputs(actor, data.documentId)
+  })
+
+/** One thing planning reads that the browser has not seen yet. */
+export const getPlanInput = createServerFn({ method: 'GET' })
+  .middleware(PROTECTED_CHAIN)
+  .validator(PlanInputQuerySchema)
+  .handler(async ({ context, data }): Promise<PlanInputs> => {
+    const { app, actor } = await appFor(context)
+    return app.renders.planInput(actor, data)
+  })
 
 /** Queues a preview of the Document as it is now, or of the picture before a step; returns the Job to follow. */
 export const requestPreview = createServerFn({ method: 'POST' })

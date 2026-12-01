@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { requestWorkflowPreview } from '@/features/render/render-functions'
 import { createWorkflow } from '@/features/workflows/workflow'
 import { WorkflowNodePreview } from '@/features/workflows/workflow-node-preview'
@@ -15,7 +15,7 @@ vi.mock('@/features/render/render-functions', () => ({
 }))
 
 vi.mock('@/features/jobs/follow-job', () => ({
-  followJob: vi.fn(),
+  waitForJob: vi.fn(),
 }))
 
 const KEY = 'a'.repeat(64)
@@ -81,7 +81,7 @@ describe('WorkflowNodePreview', () => {
   })
 
   it('asks for the picture of the node and shows it large on a canvas', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       finishedJob({
         kind: JobKind.WorkflowPreview,
         nodeId: 'output',
@@ -113,7 +113,7 @@ describe('WorkflowNodePreview', () => {
   })
 
   it('says so when the node has no picture', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       finishedJob({
         kind: JobKind.WorkflowPreview,
         nodeId: 'output',
@@ -129,7 +129,7 @@ describe('WorkflowNodePreview', () => {
   })
 
   it('shows why the picture could not be made', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       finishedJob(null, JobState.Failed, 'The image is gone.'),
     )
     renderPreview()
@@ -140,7 +140,7 @@ describe('WorkflowNodePreview', () => {
   })
 
   it('asks again when another node is chosen', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       finishedJob({
         kind: JobKind.WorkflowPreview,
         nodeId: 'output',

@@ -7,6 +7,7 @@ import {
   JobPayloadSchema,
   JobResultSchema,
   JobState,
+  UNCOUNTED_JOB_KINDS,
 } from '../../jobs/job-types.ts'
 import type { JobKind, JobOutcome, JobRecord } from '../../jobs/job-types.ts'
 import type {
@@ -164,6 +165,8 @@ export class PostgresJobDao implements JobDao {
 
   async listActive(filter: ActiveJobFilter): Promise<JobRecord[]> {
     const query = this.#database('jobs').whereIn('state', ACTIVE)
+    if (filter.ownerId !== undefined)
+      query.andWhere({ owner_id: filter.ownerId })
     if (filter.documentId !== undefined)
       query.andWhere({ document_id: filter.documentId })
     if (filter.workflowRunId !== undefined) {
@@ -206,6 +209,7 @@ export class PostgresJobDao implements JobDao {
   async countWaitingForOwner(ownerId: string): Promise<number> {
     const row = await this.#database('jobs')
       .where({ owner_id: ownerId, state: JobState.Waiting })
+      .whereNotIn('kind', [...UNCOUNTED_JOB_KINDS])
       .count({ count: '*' })
       .first()
     return Number(row?.count ?? 0)

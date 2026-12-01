@@ -5,6 +5,7 @@ import type { DocumentBundleService } from '../../../src/server/services/documen
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
+import type { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import type { JobService } from '../../../src/server/services/job-service.ts'
 import type { RenderService } from '../../../src/server/services/render-service.ts'
 import type { ResultService } from '../../../src/server/services/result-service.ts'
@@ -242,7 +243,25 @@ export const RENDER_COMMANDS = {
   },
   fetchWorkflow: { screenOnly: 'serving workflow diagram pictures' },
   fetch: { screenOnly: 'serves a rendered picture to the page' },
+  planInputs: {
+    screenOnly: 'what the browser engines plan the canvas from',
+  },
+  planInput: {
+    screenOnly: 'what the browser engines plan the canvas from',
+  },
 } as const satisfies Record<keyof RenderService, Coverage>
+
+export const PREVIEW_COPY_COMMANDS = {
+  request: {
+    internal: 'queued by the services when an image or AI result is stored',
+  },
+  openForSource: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+  openForResult: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+} as const satisfies Record<keyof PreviewCopyService, Coverage>
 
 export const BUNDLE_COMMANDS = {
   exportDocument: [documentExportCommand],

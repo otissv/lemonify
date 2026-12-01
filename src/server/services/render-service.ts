@@ -24,6 +24,10 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
 import { requireCompletePlan } from '../jobs/handlers/export-handler.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import type { JobPayload, JobRecord } from '../jobs/job-types.ts'
+import type {
+  PlanInputQuery,
+  PlanInputs,
+} from '@/features/pipeline/plan/plan-inputs'
 import type { DocumentPlanner } from '../render/document-planner.ts'
 import { exportFormatOptions } from '../tools/image-engine.ts'
 import { RENDER_MEDIA_TYPE, type RenderKind } from '../tools/render-store.ts'
@@ -380,6 +384,21 @@ export class RenderService {
   /** The export formats this machine can write, in the order the picker shows them. */
   exportFormats(): Promise<Array<ExportFormat>> {
     return writableExportFormats()
+  }
+
+  /**
+   * Everything planning the User's document reads, so the browser plans it as
+   * the server does (section 3 of the browser preview to-do): the images,
+   * used documents and workflows, paintings and AI results it reaches, each
+   * checked to be the User's.
+   */
+  async planInputs(actor: Actor, documentId: string): Promise<PlanInputs> {
+    return this.#deps.planner.inputs(await this.#owned(actor, documentId))
+  }
+
+  /** One thing planning reads that the browser has not seen yet, answered for the User: null when it is gone or not theirs. */
+  planInput(actor: Actor, query: PlanInputQuery): Promise<PlanInputs> {
+    return this.#deps.planner.input(actor.userId, query)
   }
 
   /** A stored preview or thumbnail, for serving. */

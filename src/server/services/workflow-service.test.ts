@@ -27,6 +27,7 @@ import { openZip } from '../bundle/zip.ts'
 import { ResultKind } from '../dao/result-dao.ts'
 import { RunState } from '../dao/workflow-dao.ts'
 import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
+import { JobKind } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
@@ -207,7 +208,10 @@ describe('running a workflow', () => {
     await expect(t.app.workflows.run(t.ann, incomplete.id)).rejects.toThrow(
       /Needs/,
     )
-    expect(await t.app.jobs.list(t.ann)).toEqual([])
+    const queued = await t.app.jobs.list(t.ann)
+    expect(queued.filter(({ kind }) => kind !== JobKind.PreviewCopy)).toEqual(
+      [],
+    )
     expect(await t.app.workflows.listRuns(t.ann)).toEqual([])
   })
 

@@ -1,8 +1,8 @@
 import { planSteps } from '@/features/pipeline/pipeline'
 import type { AiStep, Pipeline } from '@/features/pipeline/pipeline'
 
-import { planPipeline } from '../render/plan-pipeline.ts'
-import type { PlanLookups } from '../render/plan-pipeline.ts'
+import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 
 /** Draws the picture the next AI step acts on, or, last, the whole pipeline, where the Output settings apply. */
 export type DrawSegment = { kind: 'draw' }

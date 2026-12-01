@@ -1,4 +1,4 @@
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestWorkflowPreview,
   requestWorkflowThumbnails,
@@ -25,7 +25,7 @@ export async function refreshWorkflowThumbnails(
     const queued = await requestWorkflowThumbnails({
       data: sourceId === undefined ? { workflowId } : { workflowId, sourceId },
     })
-    const ended = await followJob(queued.id, signal)
+    const ended = await waitForJob(queued.id, signal)
     const result = ended?.result
     if (
       ended?.state !== JobState.Done ||
@@ -53,7 +53,7 @@ export async function loadWorkflowNodePreview(
           ? { workflowId, nodeId }
           : { workflowId, nodeId, sourceId },
     })
-    const ended = await followJob(queued.id, signal)
+    const ended = await waitForJob(queued.id, signal)
     if (ended === undefined) return undefined
     const result = ended.result
     if (

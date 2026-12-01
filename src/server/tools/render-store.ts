@@ -24,9 +24,11 @@ export enum RenderKind {
   WorkflowNode = 'workflow-node',
   /** A painting as drawn after so many strokes, which the next render starts from (decision 16 of the painting to-do). Never served. */
   PaintCheckpoint = 'paint-checkpoint',
+  /** An uploaded image or an AI result as the browser engines read it: lossless, upright and sRGB, at most the preview size (decision 4 of the browser preview to-do). Served by its own route. */
+  PreviewCopy = 'preview-copy',
 }
 
-/** The kinds of render a page may fetch; paint checkpoints are only for drawing. */
+/** The kinds of render a page may fetch by kind and key; paint checkpoints are only for drawing, and preview copies have a route of their own that checks the image is the User's. */
 export const SHOWN_RENDER_KINDS = [
   RenderKind.Preview,
   RenderKind.Thumbnail,

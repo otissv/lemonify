@@ -1,0 +1,125 @@
+import { z } from 'zod'
+
+import { StrokeSchema } from '@/features/painting/stroke'
+import type { UsedItem } from '@/features/pipeline/layer-kinds'
+import { PipelineSchema } from '@/features/pipeline/pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
+import { usedPicture } from '@/features/pipeline/plan/used-picture'
+import type { UsedSources } from '@/features/pipeline/plan/used-picture'
+import { WorkflowDefinitionSchema } from '@/features/workflows/workflow'
+
+const KEY_PATTERN = /^[0-9a-f]{64}$/
+
+/** What planning needs of a stored image, without where it is kept. */
+export const PlanImageSchema = z.strictObject({
+  contentHash: z.string().regex(KEY_PATTERN),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+})
+
+export type PlanImage = z.output<typeof PlanImageSchema>
+
+/** A saved stroke with the digest of the painting up to it. */
+export const DigestedStrokeSchema = z.strictObject({
+  stroke: StrokeSchema,
+  digest: z.string().regex(KEY_PATTERN),
+})
+
+/**
+ * What the server planner reads from the database, as the browser holds it
+ * (section 3 of the browser preview to-do), so the browser plans a pipeline as
+ * the server does. Each is the answer for the User who asked: null when it is
+ * gone or is not theirs, so the browser knows that too. Images are named by
+ * id; the browser reads each one's preview copy.
+ */
+export const PlanInputsSchema = z.strictObject({
+  images: z.record(z.string(), PlanImageSchema.nullable()),
+  documents: z.record(z.string(), PipelineSchema.nullable()),
+  workflows: z.record(z.string(), WorkflowDefinitionSchema.nullable()),
+  /** A painting's strokes, first to last, by its newest stroke. */
+  paintings: z.record(z.string(), z.array(DigestedStrokeSchema).nullable()),
+  /** Whether an AI step's result is stored, by the result key. */
+  aiResults: z.record(z.string(), z.boolean()),
+})
+
+export type PlanInputs = z.output<typeof PlanInputsSchema>
+
+/** One thing the browser asks the server for when it plans something it has not seen. */
+export const PlanInputQuerySchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('image'), id: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('document'), id: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('workflow'), id: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('painting'), head: z.string().min(1) }),
+  z.strictObject({
+    kind: z.literal('ai-result'),
+    key: z.string().regex(KEY_PATTERN),
+  }),
+])
+
+export type PlanInputQuery = z.output<typeof PlanInputQuerySchema>
+
+export function emptyPlanInputs(): PlanInputs {
+  return {
+    images: {},
+    documents: {},
+    workflows: {},
+    paintings: {},
+    aiResults: {},
+  }
+}
+
+/** The lookups planning on the server reads from, before where an image is kept is added. */
+export interface PlanReaders {
+  used: UsedSources
+  painting(head: string): Promise<ReadonlyArray<PaintStroke> | undefined>
+  aiResultPath(key: string): Promise<string | undefined>
+}
+
+/**
+ * Lookups that answer from `readers` and write down every answer in
+ * `inputs`, so the browser can be given exactly what a plan read.
+ */
+export function recordingLookups(
+  readers: PlanReaders,
+  inputs: PlanInputs,
+): PlanLookups {
+  const used: UsedSources = {
+    async document(id) {
+      const pipeline = await readers.used.document(id)
+      inputs.documents[id] = pipeline ?? null
+      return pipeline
+    },
+    async workflow(id) {
+      const definition = await readers.used.workflow(id)
+      inputs.workflows[id] = definition ?? null
+      return definition
+    },
+    async image(id) {
+      const image = await readers.used.image(id)
+      inputs.images[id] =
+        image === undefined
+          ? null
+          : {
+              contentHash: image.contentHash,
+              width: image.width,
+              height: image.height,
+            }
+      return image
+    },
+  }
+  return {
+    source: (id) => used.image(id),
+    used: (item: UsedItem) => usedPicture(item, used),
+    async painting(head) {
+      const strokes = await readers.painting(head)
+      inputs.paintings[head] = strokes === undefined ? null : [...strokes]
+      return strokes
+    },
+    async aiResultPath(key) {
+      const path = await readers.aiResultPath(key)
+      inputs.aiResults[key] = path !== undefined
+      return path
+    },
+  }
+}

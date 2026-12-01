@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { planInputCache } from '@/features/documents/browser-plan-inputs'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import type { Stroke } from '@/features/painting/stroke'
@@ -15,6 +16,10 @@ import { clearPainting, paintStroke } from './painting-actions'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('@/features/documents/browser-plan-inputs', () => ({
+  planInputCache: { addStroke: vi.fn().mockResolvedValue(undefined) },
 }))
 
 const BLUR = createSharpStep('blur', { sigma: 1 })
@@ -38,11 +43,12 @@ describe('painting actions', () => {
     vi.mocked(applyEdit).mockClear()
   })
 
-  it('saves a stroke on an image layer as one change', () => {
+  it('saves a stroke on an image layer as one change at once, and adds it to the painting the browser plans from', () => {
     loadDocumentIntoEditor(documentView([BLUR]))
 
-    paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)
+    void paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)
 
+    expect(planInputCache.addStroke).toHaveBeenCalledWith(undefined, STROKE)
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-stroke',
       stepId: LAYER_ID,

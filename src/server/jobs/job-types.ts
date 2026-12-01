@@ -13,6 +13,8 @@ export enum JobKind {
   AiStep = 'ai-step',
   Export = 'export',
   RunItem = 'run-item',
+  /** An uploaded image or AI result as the browser engines read it (decision 4 of the browser preview to-do). */
+  PreviewCopy = 'preview-copy',
 }
 
 export enum JobState {
@@ -38,10 +40,42 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.Export]: 2,
   [JobKind.AiStep]: 2,
   [JobKind.RunItem]: 3,
+  [JobKind.PreviewCopy]: 1,
+}
+
+/**
+ * Jobs the app queues by itself, one for each image or AI result it stores.
+ * They neither count toward a User's limit on waiting Jobs nor are refused
+ * by it, so adding a thousand images to a workflow never stops the User's own
+ * previews from being queued.
+ */
+export const UNCOUNTED_JOB_KINDS: ReadonlyArray<JobKind> = [JobKind.PreviewCopy]
+
+export function isCounted(kind: JobKind): boolean {
+  return !UNCOUNTED_JOB_KINDS.includes(kind)
 }
 
 const id = z.string().min(1)
 const revision = z.number().int().nonnegative()
+
+/** What a preview copy is made of: an uploaded image, or an AI result by its key. */
+export enum PreviewCopyOf {
+  Source = 'source',
+  Result = 'result',
+}
+
+/** A preview copy is named by this: the hash of an uploaded image's content, or an AI result's key. */
+export const PreviewCopyKeySchema = z.string().regex(/^[0-9a-f]{64}$/)
+
+export const PreviewCopyImageSchema = z.discriminatedUnion('of', [
+  z.strictObject({ of: z.literal(PreviewCopyOf.Source), sourceId: id }),
+  z.strictObject({
+    of: z.literal(PreviewCopyOf.Result),
+    key: PreviewCopyKeySchema,
+  }),
+])
+
+export type PreviewCopyImage = z.output<typeof PreviewCopyImageSchema>
 
 /** What a Job is asked to do. A `revision` pins it to one state of its Document. */
 export const JobPayloadSchema = z.discriminatedUnion('kind', [
@@ -106,6 +140,10 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     /** The work image the previous segment left for this one; absent on the first. */
     input: z.string().min(1).optional(),
   }),
+  z.strictObject({
+    kind: z.literal(JobKind.PreviewCopy),
+    image: PreviewCopyImageSchema,
+  }),
 ])
 
 export type JobPayload = z.output<typeof JobPayloadSchema>
@@ -165,6 +203,11 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal(JobKind.RunItem),
     resultIds: z.array(id),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.PreviewCopy),
+    /** The name of the copy in the render cache. */
+    key: PreviewCopyKeySchema,
   }),
 ])
 

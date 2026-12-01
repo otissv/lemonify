@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
-
+import { sha256Hex } from '@/lib/sha256'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import type { AiStep, SharpStep } from '@/features/pipeline/pipeline'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
+import type { PlanScale } from '@/features/pipeline/plan/plan-steps'
 
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys)
@@ -39,8 +39,10 @@ export type KeyedStep =
   | AiStep
   | KeyedEmbeddedDocument
   | KeyedUsedPicture
+  | PlanScale
 
 function stepIdentity(step: KeyedStep): unknown {
+  if (step.kind === 'scale') return step
   if (step.kind === USED_PICTURE) {
     return { ...step, steps: step.steps.map(stepIdentity) }
   }
@@ -67,15 +69,16 @@ function stepIdentity(step: KeyedStep): unknown {
  * A hash of what a picture starts from (the canvas) and the steps applied to
  * it, in order. Equal keys mean equal pixels, so an image found under a key
  * can be reused. Step ids, whether a step is switched on, and the order
- * options were written in do not matter.
+ * options were written in do not matter. SHA-256 by Web Crypto, which the
+ * server and the browser both have, so a key made in one is found by the other.
  */
-export function renderKey(
+export async function renderKey(
   baseKey: string,
   steps: ReadonlyArray<KeyedStep>,
-): string {
+): Promise<string> {
   const identity = sortKeys({
     base: baseKey,
     steps: steps.map(stepIdentity),
   })
-  return createHash('sha256').update(JSON.stringify(identity)).digest('hex')
+  return sha256Hex(JSON.stringify(identity))
 }

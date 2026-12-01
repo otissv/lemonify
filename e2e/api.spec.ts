@@ -79,6 +79,7 @@ async function expectFailure(
 function ownedFiles(): ReadonlyArray<string> {
   return [
     `/api/sources/${sourceId}`,
+    `/api/preview-copies/sources/${sourceId}`,
     documentRender,
     `/api/documents/${documentId}/bundle`,
     `/api/results/${resultId}`,
@@ -208,6 +209,38 @@ test('GET /api/sources/<id> gives the image as it was uploaded, safely', async (
     'content-security-policy': "default-src 'none'; sandbox",
   })
   expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
+})
+
+test('GET /api/preview-copies/sources/<id> gives the image as a lossless WebP the browser renders from, kept for a long time', async () => {
+  const response = await owner.get(`/api/preview-copies/sources/${sourceId}`)
+  expect(response.status()).toBe(200)
+  expect(response.headers()).toMatchObject({
+    'content-type': 'image/webp',
+    'x-content-type-options': 'nosniff',
+  })
+  expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
+  const copy = Buffer.from(await response.body())
+  const [copied, original] = await Promise.all([
+    sharp(copy).raw().toBuffer({ resolveWithObject: true }),
+    sharp(png).raw().toBuffer({ resolveWithObject: true }),
+  ])
+  expect(copied.info).toMatchObject({ width: 48, height: 32 })
+  expect(copied.data.equals(original.data)).toBe(true)
+})
+
+test('GET /api/preview-copies/results/<key> answers a key with no AI result as missing', async () => {
+  for (const key of ['f'.repeat(64), 'not-a-key']) {
+    expect(
+      await expectFailure(
+        await owner.get(`/api/preview-copies/results/${key}`),
+        404,
+      ),
+    ).toBe('That AI result does not exist.')
+  }
+  await expectFailure(
+    await visitor.get(`/api/preview-copies/results/${'f'.repeat(64)}`),
+    401,
+  )
 })
 
 test('GET /api/documents/<id>/renders/<kind>/<key> gives the picture the editor shows', async () => {
@@ -384,6 +417,7 @@ test('every file route answers another User as if the file did not exist', async
 test('the routes take only the methods they have, and say which', async () => {
   for (const [method, route, allowed] of [
     ['DELETE', `/api/sources/${sourceId}`, 'GET'],
+    ['POST', `/api/preview-copies/sources/${sourceId}`, 'GET'],
     ['GET', '/api/sources', 'POST'],
     ['POST', `/api/results/${resultId}`, 'GET'],
     ['PUT', '/api/documents/import', 'POST'],

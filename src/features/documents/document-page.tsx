@@ -4,6 +4,7 @@ import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
 import { DocumentView } from '@/features/documents/document-view'
 import { DocumentNotices } from '@/features/documents/document-notices'
+import { useBrowserPlan } from '@/features/documents/use-browser-plan'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { MenuPanel } from '@/features/app/menu-panel'
@@ -33,13 +34,18 @@ export function DocumentPage({
   const visitDocument = useUiStore((state) => state.visitItem)
   usePreviewLoading(id, true)
   const engine = useRenderEngine()
+  const { plan } = useBrowserPlan(id)
 
   useEffect(() => {
     visitDocument(id)
   }, [id, visitDocument])
 
   return (
-    <div className="flex size-full" data-render-engine={engine}>
+    <div
+      className="flex size-full"
+      data-render-engine={engine}
+      data-browser-plan={plan?.start.kind ?? 'planning'}
+    >
       <div
         data-slot="tools-panel-bounds"
         className="relative h-full min-w-0 flex-1"

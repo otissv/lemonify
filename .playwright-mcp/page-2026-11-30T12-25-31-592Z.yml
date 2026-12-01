@@ -1,13 +1,13 @@
 - main [ref=f7e2]:
-  - generic [ref=f7e3]:
-    - heading "Sign in" [level=1] [ref=f7e4]
-    - generic [ref=f7e5]:
-      - generic [ref=f7e6]: Email
-      - textbox "Email" [ref=f7e7]
-    - generic [ref=f7e8]:
-      - generic [ref=f7e9]: Password
-      - textbox "Password" [ref=f7e10]
-    - button "Sign in" [ref=f7e11]
-    - paragraph [ref=f7e13]:
-      - text: New here?
-      - button "Create an account" [ref=f7e14]
+    - generic [ref=f7e3]:
+        - heading "Sign in" [level=1] [ref=f7e4]
+        - generic [ref=f7e5]:
+            - generic [ref=f7e6]: Email
+            - textbox "Email" [ref=f7e7]
+        - generic [ref=f7e8]:
+            - generic [ref=f7e9]: Password
+            - textbox "Password" [ref=f7e10]
+        - button "Sign in" [ref=f7e11]
+        - paragraph [ref=f7e13]:
+            - text: New here?
+            - button "Create an account" [ref=f7e14]

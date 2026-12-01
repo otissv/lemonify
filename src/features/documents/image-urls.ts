@@ -4,6 +4,16 @@ export function sourceImageUrl(sourceId: string): string {
   return `/api/sources/${encodeURIComponent(sourceId)}`
 }
 
+/** An uploaded image as the browser engines render from it (decision 4 of the browser preview to-do). */
+export function sourcePreviewCopyUrl(sourceId: string): string {
+  return `/api/preview-copies/sources/${encodeURIComponent(sourceId)}`
+}
+
+/** An AI result, by its key, as the browser engines render from it. */
+export function resultPreviewCopyUrl(key: string): string {
+  return `/api/preview-copies/results/${encodeURIComponent(key)}`
+}
+
 export function previewImageUrl(documentId: string, key: string): string {
   return `/api/documents/${encodeURIComponent(documentId)}/renders/preview/${encodeURIComponent(key)}`
 }

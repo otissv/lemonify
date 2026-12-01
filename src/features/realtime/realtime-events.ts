@@ -41,6 +41,8 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('workflows.changed') }),
   /** A document or workflow that this one's layers use, at any depth, changed: its picture is out of date. */
   z.strictObject({ type: z.literal('picture.changed'), itemId: id }),
+  /** One of the person's Jobs ended: done, failed or cancelled. What it made is read through the usual checked request. */
+  z.strictObject({ type: z.literal('job.finished'), jobId: id }),
   /** The person's key bindings were saved or reset. */
   z.strictObject({ type: z.literal('keybindings.changed') }),
   /** Sent now and then, so a tab can tell a quiet connection from a dead one. */

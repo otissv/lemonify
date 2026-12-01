@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 
-import { simplifyPoints } from '@/features/painting/simplify-stroke'
+import {
+  savedStroke,
+  strokeDigestText,
+} from '@/features/painting/stroke-digest'
 import type { Stroke } from '@/features/painting/stroke'
 
 /** A stroke as it is stored beside its document: simplified, after its parent in the chain, with its size and a digest of everything painted up to it. */
@@ -22,15 +25,10 @@ export function storedStroke(
   stroke: Stroke,
   parent: StrokeRecord | null,
 ): StrokeRecord {
-  const simplified: Stroke = {
-    ...stroke,
-    points: simplifyPoints(stroke.points, stroke.brush.size),
-  }
+  const simplified = savedStroke(stroke)
   const json = JSON.stringify(simplified)
   const digest = createHash('sha256')
-    .update(parent?.digest ?? '')
-    .update('\n')
-    .update(json)
+    .update(strokeDigestText(parent?.digest, simplified))
     .digest('hex')
   return {
     id: stroke.id,

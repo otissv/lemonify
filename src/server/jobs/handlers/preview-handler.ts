@@ -1,11 +1,12 @@
+import { aiStandIn } from '@/features/ai/ai-stand-ins'
 import { stepsBefore, stepsThrough } from '@/features/pipeline/step-input'
 
 import type { PlanStep } from '@/features/pipeline/pipeline'
 import type { DocumentRecord } from '../../dao/document-dao.ts'
 import type { Logger } from '../../http/logger.ts'
 import type { DocumentPlanner } from '../../render/document-planner.ts'
-import { planKey } from '../../render/plan-pipeline.ts'
-import type { PipelinePlan } from '../../render/plan-pipeline.ts'
+import { planKey } from '@/features/pipeline/plan/plan-pipeline'
+import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import { EngineTargetKind } from '../../tools/image-engine.ts'
 import type { ImageEngine } from '../../tools/image-engine.ts'
 import { RenderKind } from '../../tools/render-store.ts'
@@ -37,7 +38,7 @@ export async function ensureRender(
   kind: RenderKind,
   plan: PipelinePlan,
 ): Promise<EnsuredRender> {
-  const key = planKey(plan)
+  const key = await planKey(plan)
   if ((await deps.renders.find(kind, key)) !== undefined) {
     const size = await deps.renders.size(kind, key)
     if (size !== undefined) return { key, size }
@@ -90,7 +91,7 @@ class StepGoneError extends Error {
   }
 }
 
-/** Renders a Document's Pipeline at display size, as it stands at the Job's revision. */
+/** Renders a Document's Pipeline at display size, as it stands at the Job's revision, with a stand-in for each AI step that has not run (decisions 6 to 8 of the browser preview to-do). */
 export class PreviewHandler implements JobHandler {
   readonly #deps: RenderHandlerDependencies
 
@@ -110,11 +111,16 @@ export class PreviewHandler implements JobHandler {
           payload.revision,
         )
         const steps = shownSteps(document.pipeline, payload)
-        const whole = await this.#deps.planner.plan(document)
+        const whole = await this.#deps.planner.plan(document, {
+          standIn: aiStandIn,
+        })
         const plan =
           steps === undefined
             ? whole
-            : await this.#deps.planner.plan(document, { steps })
+            : await this.#deps.planner.plan(document, {
+                steps,
+                standIn: aiStandIn,
+              })
         const { key, size } = await ensureRender(
           this.#deps,
           RenderKind.Preview,

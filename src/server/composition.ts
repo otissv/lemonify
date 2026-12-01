@@ -30,6 +30,7 @@ import { DocumentService } from './services/document-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
 import { RenderService } from './services/render-service.ts'
+import type { PreviewCopyService } from './services/preview-copy-service.ts'
 import type { ResultService } from './services/result-service.ts'
 import { SourceService } from './services/source-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
@@ -70,6 +71,8 @@ export type App = {
   sources: SourceService
   documents: DocumentService
   results: ResultService
+  /** The copies of uploaded images and AI results that the browser engines render from. */
+  previewCopies: PreviewCopyService
   renders: RenderService
   bundles: DocumentBundleService
   jobs: JobService
@@ -204,7 +207,16 @@ export async function createApp(
       channel?.queued(pools)
     },
   })
-  const { daos, stores, results, usedItems, jobs, workflows, aiTools } = core
+  const {
+    daos,
+    stores,
+    results,
+    previewCopies,
+    usedItems,
+    jobs,
+    workflows,
+    aiTools,
+  } = core
   const inspector = new SharpImageInspector()
   const sources = new SourceService({
     sources: daos.sources,
@@ -216,6 +228,7 @@ export async function createApp(
     ids,
     maxUploadBytes: config.maxUploadBytes,
     changes,
+    previewCopies,
   })
   const documents = new DocumentService({
     documents: daos.documents,
@@ -294,6 +307,7 @@ export async function createApp(
     sources,
     documents,
     results,
+    previewCopies,
     renders,
     bundles,
     jobs,

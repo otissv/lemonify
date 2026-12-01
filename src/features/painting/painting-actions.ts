@@ -1,3 +1,4 @@
+import { planInputCache } from '@/features/documents/browser-plan-inputs'
 import type { Stroke } from '@/features/painting/stroke'
 import { isImageLayer } from '@/features/pipeline/layer-kinds'
 import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
@@ -38,15 +39,19 @@ function confirmedPainting(
  * Saves a finished stroke on an image layer's painting, as one undoable
  * change, and answers whether the server kept it: false when the step is gone
  * or is not an image layer, or the server refused the change and it was taken
- * back.
+ * back. The stroke goes on screen at once, and is added to the painting the
+ * browser plans from, which a plan of the new painting waits for (section 3
+ * of the browser preview to-do).
  */
 export async function paintStroke(
   documentId: string,
   stepId: string,
   stroke: Stroke,
 ): Promise<boolean> {
-  if (imageLayerOf(documentId, stepId) === undefined) return false
+  const layer = imageLayerOf(documentId, stepId)
+  if (layer === undefined) return false
   const before = confirmedPainting(documentId, stepId)
+  void planInputCache.addStroke(layer.painting?.head, stroke)
   await applyEdit(documentId, { type: 'add-stroke', stepId, stroke })
   const after = confirmedPainting(documentId, stepId)
   return after.head === stroke.id || after.count > before.count

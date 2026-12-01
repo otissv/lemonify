@@ -17,6 +17,7 @@ export type JobFilter = {
 }
 
 export type ActiveJobFilter = {
+  ownerId?: string
   documentId?: string
   workflowRunId?: string
   kinds?: ReadonlyArray<JobKind>
@@ -42,6 +43,7 @@ export interface JobDao {
   listRunning(): Promise<JobRecord[]>
   /** How many Jobs of each group a pool is running now. */
   countRunningByGroup(pool: WorkerPool): Promise<Map<string, number>>
+  /** The User's waiting Jobs, leaving out those the app queues by itself (`UNCOUNTED_JOB_KINDS`). */
   countWaitingForOwner(ownerId: string): Promise<number>
   /** Takes a waiting Job in one atomic step; false when another process got there first or it was cancelled. */
   claim(id: string, claimedBy: string, now: string): Promise<boolean>

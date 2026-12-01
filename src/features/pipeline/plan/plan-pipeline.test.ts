@@ -13,7 +13,11 @@ import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { LeafStep, PipelineStep } from '@/features/pipeline/pipeline'
 import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 
-import { awaitingPlan, planKey, planPipeline } from './plan-pipeline.ts'
+import {
+  awaitingPlan,
+  planKey,
+  planPipeline,
+} from '@/features/pipeline/plan/plan-pipeline'
 
 function aiKeyOf(
   plan: { aiSteps: ReadonlyArray<{ stepId: string; key: string }> },
@@ -21,8 +25,8 @@ function aiKeyOf(
 ): string | undefined {
   return plan.aiSteps.find((planned) => planned.stepId === stepId)?.key
 }
-import type { PlanLookups } from './plan-pipeline.ts'
-import { renderKey } from './render-key.ts'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
+import { renderKey } from '@/features/pipeline/plan/render-key'
 
 const CANVAS = canvasOfSize(10, 10)
 const BASE_KEY = canvasIdentity(CANVAS)
@@ -74,7 +78,7 @@ describe('planPipeline', () => {
     expect(plan.steps).toEqual([blur])
     expect(plan.applied).toEqual([blur])
     expect(plan.pending).toEqual([])
-    expect(planKey(plan)).toBe(renderKey(BASE_KEY, [blur]))
+    expect(await planKey(plan)).toBe(await renderKey(BASE_KEY, [blur]))
   })
 
   it('hands a step’s blend to the engine and keys the picture by it', async () => {
@@ -86,7 +90,7 @@ describe('planPipeline', () => {
     const unblended = await planPipeline(CANVAS, [plain], lookups())
 
     expect(blended.steps[0]).toMatchObject({ blend })
-    expect(planKey(blended)).not.toBe(planKey(unblended))
+    expect(await planKey(blended)).not.toBe(await planKey(unblended))
   })
 
   it('leaves out steps that are switched off', async () => {
@@ -133,7 +137,7 @@ describe('planPipeline', () => {
       const copy = await planPipeline(CANVAS, [boolean('copy'), ai], lookups())
 
       expect(aiKeyOf(copy, ai.id)).toBe(aiKeyOf(first, ai.id))
-      expect(planKey(copy)).toBe(planKey(first))
+      expect(await planKey(copy)).toBe(await planKey(first))
     })
   })
 
@@ -146,14 +150,14 @@ describe('planPipeline', () => {
     const plan = await planPipeline(CANVAS, steps, lookups())
     expect(plan.applied).toEqual([before])
     expect(plan.pending.map(({ step }) => step.id)).toEqual([ai.id, later.id])
-    expect(plan.pending[0]?.key).toBe(renderKey(BASE_KEY, [before, ai]))
+    expect(plan.pending[0]?.key).toBe(await renderKey(BASE_KEY, [before, ai]))
   })
 
   it('starts from the last AI step that has a Result', async () => {
     const before = createSharpStep('flip')
     const ai = createAiStep(UPSCALE)
     const after = createSharpStep('flop')
-    const key = renderKey(BASE_KEY, [before, ai])
+    const key = await renderKey(BASE_KEY, [before, ai])
     const plan = await planPipeline(
       CANVAS,
       [before, ai, after],
@@ -178,9 +182,11 @@ describe('planPipeline', () => {
     it('is part of the key: another size or background is another picture', async () => {
       const blur = createSharpStep('blur', { sigma: 2 })
       const keys = new Set([
-        planKey(await planPipeline(CANVAS, [blur], lookups())),
-        planKey(await planPipeline(canvasOfSize(20, 10), [blur], lookups())),
-        planKey(
+        await planKey(await planPipeline(CANVAS, [blur], lookups())),
+        await planKey(
+          await planPipeline(canvasOfSize(20, 10), [blur], lookups()),
+        ),
+        await planKey(
           await planPipeline(
             { ...CANVAS, background: '#ff0000' },
             [blur],
@@ -247,8 +253,8 @@ describe('planPipeline', () => {
         },
         flip,
       ])
-      expect(planKey(plan)).toBe(
-        renderKey(BASE_KEY, [blur, keyed(layer), flip]),
+      expect(await planKey(plan)).toBe(
+        await renderKey(BASE_KEY, [blur, keyed(layer), flip]),
       )
     })
 
@@ -260,7 +266,7 @@ describe('planPipeline', () => {
       const withOff = await planPipeline(CANVAS, [off, flip], lookups())
 
       expect(withOff.steps).toEqual([flip])
-      expect(planKey(withOff)).toBe(planKey(plain))
+      expect(await planKey(withOff)).toBe(await planKey(plain))
     })
 
     it('do not change the key when they are renamed', async () => {
@@ -270,7 +276,7 @@ describe('planPipeline', () => {
       const plain = await planPipeline(CANVAS, [layer], lookups())
       const renamed = await planPipeline(CANVAS, [named], lookups())
 
-      expect(planKey(renamed)).toBe(planKey(plain))
+      expect(await planKey(renamed)).toBe(await planKey(plain))
     })
 
     it('make the key change with their settings and their place among the steps', async () => {
@@ -279,10 +285,10 @@ describe('planPipeline', () => {
       const fainter = { ...layer, opacity: 50 }
 
       const keys = new Set([
-        planKey(await planPipeline(CANVAS, [flip, layer], lookups())),
-        planKey(await planPipeline(CANVAS, [layer, flip], lookups())),
-        planKey(await planPipeline(CANVAS, [flip, fainter], lookups())),
-        planKey(await planPipeline(CANVAS, [flip], lookups())),
+        await planKey(await planPipeline(CANVAS, [flip, layer], lookups())),
+        await planKey(await planPipeline(CANVAS, [layer, flip], lookups())),
+        await planKey(await planPipeline(CANVAS, [flip, fainter], lookups())),
+        await planKey(await planPipeline(CANVAS, [flip], lookups())),
       ])
 
       expect(keys.size).toBe(4)
@@ -300,14 +306,14 @@ describe('planPipeline', () => {
         lookups(),
       )
 
-      expect(planKey(other)).toBe(planKey(one))
+      expect(await planKey(other)).toBe(await planKey(one))
     })
 
     it('go into the key of an AI step after them, and are baked into its Result', async () => {
       const layer = createImageLayerStep('second')
       const ai = createAiStep(UPSCALE)
       const after = createImageLayerStep('second')
-      const key = renderKey(BASE_KEY, [keyed(layer), ai])
+      const key = await renderKey(BASE_KEY, [keyed(layer), ai])
 
       const waiting = await planPipeline(CANVAS, [layer, ai], lookups())
       const done = await planPipeline(
@@ -332,7 +338,7 @@ describe('planPipeline', () => {
       expect(withEmpty.steps).toEqual([flip])
       expect(withEmpty.skipped).toEqual([])
       expect(withEmpty.originalFrom).toBeUndefined()
-      expect(planKey(withEmpty)).toBe(planKey(plain))
+      expect(await planKey(withEmpty)).toBe(await planKey(plain))
     })
 
     it('are drawn once they are given an image', async () => {
@@ -344,7 +350,7 @@ describe('planPipeline', () => {
 
       expect(before.steps).toEqual([])
       expect(after.steps).toMatchObject([{ kind: 'layer', path: SECOND.path }])
-      expect(planKey(after)).not.toBe(planKey(before))
+      expect(await planKey(after)).not.toBe(await planKey(before))
     })
 
     it('are skipped when their image is gone', async () => {
@@ -458,8 +464,8 @@ describe('planPipeline', () => {
       const grouped = await planPipeline(CANVAS, [layer, blur], lookups())
       const separate = await planPipeline(CANVAS, [sub], lookups())
 
-      expect(planKey(grouped)).toBe(planKey(flat))
-      expect(planKey(separate)).not.toBe(planKey(flat))
+      expect(await planKey(grouped)).toBe(await planKey(flat))
+      expect(await planKey(separate)).not.toBe(await planKey(flat))
     })
 
     it('changes the key with its steps, its image and its placement, not with names or ids', async () => {
@@ -476,7 +482,7 @@ describe('planPipeline', () => {
         name,
       })
       const key = async (group: ReturnType<typeof make>) =>
-        planKey(await planPipeline(CANVAS, [group], lookups()))
+        await planKey(await planPipeline(CANVAS, [group], lookups()))
 
       const keys = new Set([
         await key(make()),
@@ -502,7 +508,11 @@ describe('planPipeline', () => {
 
         const key = aiKeyOf(plan, upscale.id)
         expect(key).toBe(
-          renderKey(BASE_KEY, [keyed(layer), g.steps[1] as LeafStep, upscale]),
+          await renderKey(BASE_KEY, [
+            keyed(layer),
+            g.steps[1] as LeafStep,
+            upscale,
+          ]),
         )
         expect(plan.pending.map(({ step }) => step.id)).toEqual([
           upscale.id,

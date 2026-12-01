@@ -6,11 +6,11 @@ import { canvasOfSize } from '@/features/pipeline/canvas'
 import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 
-import { storedStroke } from '../painting/stroke-records.ts'
-import type { StrokeRecord } from '../painting/stroke-records.ts'
-import type { PaintStroke } from '../tools/paint-renderer.ts'
-import { planKey, planPipeline } from './plan-pipeline.ts'
-import type { PlanLookups } from './plan-pipeline.ts'
+import { storedStroke } from '@/server/painting/stroke-records'
+import type { StrokeRecord } from '@/server/painting/stroke-records'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
+import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 
 const CANVAS = canvasOfSize(10, 10)
 const SOURCE = {
@@ -105,7 +105,7 @@ describe('planning a painted image layer', () => {
       paintings: Record<string, PaintStroke[]>,
       step: ImageLayerStep,
     ): Promise<string> =>
-      planKey(await planPipeline(CANVAS, [step], lookups(paintings)))
+      await planKey(await planPipeline(CANVAS, [step], lookups(paintings)))
 
     const mine = await key({ [HEAD]: ONE }, layer)
     expect(

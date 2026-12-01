@@ -5,7 +5,7 @@ import {
   refreshThumbnails,
   runPendingAiSteps,
 } from '@/features/documents/document-render-sync'
-import { followJob } from '@/features/jobs/follow-job'
+import { followJob, waitForJob } from '@/features/jobs/follow-job'
 import {
   requestAiStep,
   requestPreview,
@@ -31,7 +31,10 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({
+  followJob: vi.fn(),
+  waitForJob: vi.fn(),
+}))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
 function job(
@@ -67,7 +70,7 @@ describe('refreshPreview', () => {
   })
 
   it('shows the picture a finished preview made, and the steps still waiting for the AI', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Preview, JobState.Done, {
         kind: JobKind.Preview,
         key: 'k1',
@@ -112,7 +115,7 @@ describe('refreshPreview', () => {
 
     it('asks for the picture before the selected step and remembers which it is', async () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
-      vi.mocked(followJob).mockResolvedValue(ready(500, 400))
+      vi.mocked(waitForJob).mockResolvedValue(ready(500, 400))
 
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
@@ -128,7 +131,7 @@ describe('refreshPreview', () => {
     it('asks for the picture the step leaves when its result is chosen', async () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
       useUiStore.getState().setStepView(DOCUMENT_ID, StepViewPart.Output)
-      vi.mocked(followJob).mockResolvedValue(ready(300, 200))
+      vi.mocked(waitForJob).mockResolvedValue(ready(300, 200))
 
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
@@ -142,7 +145,7 @@ describe('refreshPreview', () => {
     })
 
     it('asks for the whole document when the selected step has no such tool, or none is selected', async () => {
-      vi.mocked(followJob).mockResolvedValue(ready(500, 400))
+      vi.mocked(waitForJob).mockResolvedValue(ready(500, 400))
 
       await refreshPreview(DOCUMENT_ID, SIGNAL)
       useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
@@ -158,10 +161,10 @@ describe('refreshPreview', () => {
 
     it('keeps the picture, its size and which it is while the next one is made and if it fails', async () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
-      vi.mocked(followJob).mockResolvedValueOnce(ready(500, 400))
+      vi.mocked(waitForJob).mockResolvedValueOnce(ready(500, 400))
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
-      vi.mocked(followJob).mockResolvedValueOnce(
+      vi.mocked(waitForJob).mockResolvedValueOnce(
         job(JobKind.Preview, JobState.Failed, null, 'Broken.'),
       )
       await refreshPreview(DOCUMENT_ID, SIGNAL)
@@ -183,7 +186,7 @@ describe('refreshPreview', () => {
       waitingLayerIds: [],
       problems: [],
     })
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Preview, JobState.Failed, null, 'The image is damaged.'),
     )
     await refreshPreview('d1', SIGNAL)
@@ -195,7 +198,7 @@ describe('refreshPreview', () => {
   })
 
   it('ignores a preview a newer request replaced', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Preview, JobState.Cancelled),
     )
     await refreshPreview('d1', SIGNAL)
@@ -221,7 +224,7 @@ describe('refreshThumbnails', () => {
       { stepId: extract.id, key: 'after' },
       { stepId: extract.id, key: 'before', before: true as const },
     ]
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Thumbnail, JobState.Done, {
         kind: JobKind.Thumbnail,
         thumbnails,
@@ -260,15 +263,13 @@ describe('runPendingAiSteps', () => {
       job(JobKind.Preview, JobState.Waiting),
     )
     let previews = 0
-    vi.mocked(followJob).mockImplementation((id) => {
-      if (id === `${JobKind.AiStep}-job`) {
-        return Promise.resolve(
-          job(JobKind.AiStep, JobState.Done, {
-            kind: JobKind.AiStep,
-            resultId: 'r',
-          }),
-        )
-      }
+    vi.mocked(followJob).mockResolvedValue(
+      job(JobKind.AiStep, JobState.Done, {
+        kind: JobKind.AiStep,
+        resultId: 'r',
+      }),
+    )
+    vi.mocked(waitForJob).mockImplementation(() => {
       previews += 1
       return Promise.resolve(
         job(JobKind.Preview, JobState.Done, {

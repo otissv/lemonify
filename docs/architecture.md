@@ -32,6 +32,8 @@ The socket's folder is created with mode 0700 and must belong to the user who ru
 
 ## The CLI
 
+The browser plans the picture the canvas shows with the same planner as the server (`src/features/pipeline/plan/`), from what it fetched once when the document opened and then one thing at a time (`getPlanInputs` and `getPlanInput`, with the same ownership checks as the server planner). It asks the server only for the pictures through steps it cannot draw, and hears they are made on the live-update channel ([live updates](live-updates.md)) rather than asking every 500 ms. See [the layer pipeline](layer-pipeline.md#where-a-step-is-planned-and-drawn).
+
 A CLI command builds the same services from the same composition (`createApp`), so it behaves exactly like the website. When it queues jobs and waits for them (`export`, `workflow run --follow`, `--preview` and the rest), it first asks whether a web server is running (`scripts/images/job-workers.ts`). If one is, the command queues the jobs, says so through the socket and waits for their results, so however many people or agents run commands at once, no more jobs run than the pool allows. If none is, or the one that was stops while the command waits (it checks every two seconds), the command takes the jobs from the queue itself with the same pools and fairness rules, so the CLI still works on its own. The `worker` command runs that scheduler until it is stopped, for doing queued work when no web server is running.
 
 ## Testing

@@ -18,7 +18,7 @@ import { ResultKind } from '../../dao/result-dao.ts'
 import { WrongJobKindError, runEach } from '../job-handler.ts'
 import type { JobHandler, JobItem, JobReport } from '../job-handler.ts'
 import { JobKind, JobState } from '../job-types.ts'
-import type { PipelinePlan } from '../../render/plan-pipeline.ts'
+import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import { findStep } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 

@@ -9,9 +9,11 @@ import { LimitError, NotFoundError } from '../errors'
 import {
   FixedClock,
   MemoryResultStore,
+  RecordingPreviewCopies,
   RecordingPublisher,
   SequenceIds,
 } from '../testing/fakes'
+import { PreviewCopyOf } from '../jobs/job-types'
 import { ResultService } from './result-service'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -24,12 +26,14 @@ let store: MemoryResultStore
 let clock: FixedClock
 let service: ResultService
 let publisher: RecordingPublisher
+let previewCopies: RecordingPreviewCopies
 
 beforeEach(() => {
   work = mkdtempSync(path.join(os.tmpdir(), 'lemonify-result-svc-'))
   store = new MemoryResultStore()
   clock = new FixedClock()
   publisher = new RecordingPublisher()
+  previewCopies = new RecordingPreviewCopies()
   service = new ResultService({
     results: new MemoryResultDao(),
     store,
@@ -37,6 +41,7 @@ beforeEach(() => {
     ids: new SequenceIds('res'),
     maxBytesPerUser: 100,
     changes: publisher,
+    previewCopies,
   })
 })
 afterEach(() => rmSync(work, { recursive: true, force: true }))
@@ -49,6 +54,41 @@ function file(name: string, content: string): string {
 }
 
 describe('ResultService.record', () => {
+  it('asks for the preview copy of an AI result, and of nothing else', async () => {
+    await service.record(ANN, {
+      kind: 'ai-step',
+      key: KEY,
+      documentId: 'doc-1',
+      stepId: 'step-1',
+      file: file('out.png', 'pixels'),
+      fileName: 'out.png',
+      mediaType: 'image/png',
+    })
+    await service.record(ANN, {
+      kind: 'export',
+      documentId: 'doc-1',
+      file: file('export.png', 'exported'),
+      fileName: 'export.png',
+      mediaType: 'image/png',
+    })
+    expect(previewCopies.requests).toEqual([
+      { userId: 'ann', image: { of: PreviewCopyOf.Result, key: KEY } },
+    ])
+  })
+
+  it('asks for no preview copy when the result is refused', async () => {
+    await expect(
+      service.record(ANN, {
+        kind: 'ai-step',
+        key: KEY,
+        file: file('big.png', 'x'.repeat(101)),
+        fileName: 'big.png',
+        mediaType: 'image/png',
+      }),
+    ).rejects.toBeInstanceOf(LimitError)
+    expect(previewCopies.requests).toEqual([])
+  })
+
   it('keeps the file and records the Result under the key given', async () => {
     const record = await service.record(ANN, {
       kind: 'ai-step',

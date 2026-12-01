@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createSharpStep } from '@/features/pipeline/pipeline'
 
-import { resolveOperands } from './resolve-operands.ts'
+import { resolveOperands } from '@/features/pipeline/plan/resolve-operands'
 
 const PATHS = new Map([
   ['s1', '/data/s1'],

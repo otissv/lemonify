@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { Blend, OverlayOptions } from 'sharp'
 
-import type { SmudgeStroke, Stroke } from '@/features/painting/stroke'
+import type { SmudgeStroke } from '@/features/painting/stroke'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
 import { grown, strokeBox } from './paint-raster.ts'
 import type { Box, PaintRaster, PaintScale } from './paint-raster.ts'
@@ -17,11 +18,7 @@ export type { PaintRaster, PaintScale } from './paint-raster.ts'
 /** Strokes are drawn in groups of this many; the painting after each group is kept as a checkpoint (decision 16 of the painting to-do). */
 export const CHECKPOINT_EVERY = 16
 
-/** A stroke with the digest of everything painted up to it, which names a checkpoint by content. */
-export interface PaintStroke {
-  stroke: Stroke
-  digest: string
-}
+export type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
 /** Where checkpoints are kept: only a cache, so a missing or unreadable one is drawn again. */
 export interface PaintCheckpoints {

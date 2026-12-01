@@ -14,14 +14,17 @@ import type { WorkflowDao, WorkflowRunRecord } from '../../dao/workflow-dao.ts'
 import { actorForOwner } from '../../domain/system-actor.ts'
 import { ValidationError } from '../../errors.ts'
 import type { Logger } from '../../http/logger.ts'
-import { awaitingPlan, planPipeline } from '../../render/plan-pipeline.ts'
+import {
+  awaitingPlan,
+  planPipeline,
+} from '@/features/pipeline/plan/plan-pipeline'
 import {
   ownedImage,
   ownedPainting,
   snapshotSources,
-  usedPicture,
 } from '../../render/used-pictures.ts'
-import type { PlanLookups } from '../../render/plan-pipeline.ts'
+import { usedPicture } from '@/features/pipeline/plan/used-picture'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import type { ResultService } from '../../services/result-service.ts'
 import type { JobService } from '../../services/job-service.ts'
 import { EngineTargetKind } from '../../tools/image-engine.ts'
