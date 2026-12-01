@@ -9,6 +9,7 @@ import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { menu, uniqueName } from './workflow-page.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.createFrom
 const manifest: Manifest = JSON.parse(
@@ -17,7 +18,6 @@ const manifest: Manifest = JSON.parse(
 const SOURCE_NAME = 'blur-default'
 const DATA = E2E_STORE
 const USER = ['--user', ACCOUNT.user.name]
-const PICTURE = '[data-slot="canvas"] img'
 
 const DocumentResult = z.object({
   document: z.object({
@@ -43,7 +43,7 @@ async function openSteps(
   name: string,
 ): Promise<Locator> {
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(PICTURE)).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   await page.getByRole('button', { name: `Show steps of ${name}` }).click()
   return page.getByRole('list', { name: `Steps of ${name}`, exact: true })
 }

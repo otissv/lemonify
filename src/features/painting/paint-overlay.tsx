@@ -19,6 +19,7 @@ import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { PERCENT } from '@/lib/numbers'
+import { pictureSourceId } from '@/features/documents/picture-source'
 import { useUiStore } from '@/store/ui-store'
 
 /** The size, in canvas pixels, of a square of the checkerboard the eraser's stroke shows while it is drawn, as the canvas shows what is transparent. */
@@ -192,12 +193,15 @@ function StrokeOverlay({
   const [live, setLive] = useState<ReadonlyArray<LiveStroke>>([])
   const [hover, setHover] = useState<Vector | undefined>(undefined)
   const drawing = useRef<LiveStroke | undefined>(undefined)
-  const imageUrl = preview?.imageUrl
+  const pictureId =
+    preview?.picture === undefined
+      ? undefined
+      : pictureSourceId(preview.picture)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new picture has the strokes in it, so the rough ones go
   useEffect(() => {
     if (drawing.current === undefined) setLive([])
-  }, [imageUrl])
+  }, [pictureId])
 
   const cancel = useCallback((): void => {
     if (drawing.current === undefined) return

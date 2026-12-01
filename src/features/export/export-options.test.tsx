@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { getExportFormats } from '@/features/export/export-functions'
 import { ExportFormat } from '@/features/export/export-settings'
@@ -46,6 +47,7 @@ function job(state: JobState, resultId?: string, error?: string): JobView {
 
 describe('ExportOptions', () => {
   beforeEach(() => {
+    drawWithServerPreviews()
     resetStores()
     vi.mocked(getExportFormats).mockResolvedValue([
       ExportFormat.Original,

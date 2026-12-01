@@ -230,6 +230,7 @@ describe('PreviewCopyService.openForSource', () => {
 
     expect(opened.mediaType).toBe('image/webp')
     expect(opened.bytes).toBe(COPY.length)
+    expect(opened.pictureSize).toEqual({ width: 40, height: 30 })
     expect(await text(opened.stream)).toBe(COPY)
     expect(await copyJobs()).toEqual([])
   })
@@ -305,6 +306,7 @@ describe('PreviewCopyService.openForResult', () => {
     const opened = await service.openForResult(ANN, RESULT_KEY)
 
     expect(await text(opened.stream)).toBe(COPY)
+    expect(opened.pictureSize).toEqual({ width: 40, height: 30 })
     const [made] = await jobDao.list('ann', { kind: JobKind.PreviewCopy })
     expect(made?.payload).toEqual({
       kind: JobKind.PreviewCopy,

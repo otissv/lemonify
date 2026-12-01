@@ -2,6 +2,7 @@ import {
   INITIAL_COLOUR_PICK_STATE,
   useColourPickStore,
 } from '@/features/colour/colour-pick'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   INITIAL_PIPELINE_STATE,
@@ -17,4 +18,5 @@ export function resetStores(): void {
   useLibraryStore.setState(INITIAL_LIBRARY_STATE)
   useUploadStore.setState(INITIAL_UPLOAD_STATE)
   useColourPickStore.setState(INITIAL_COLOUR_PICK_STATE)
+  useBrowserPictureStore.getState().forgetAllPictures()
 }

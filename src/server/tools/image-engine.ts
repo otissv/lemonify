@@ -49,8 +49,13 @@ export { PREVIEW_MAX_SIZE }
 export const THUMBNAIL_MAX_SIZE = 96
 /** Workflow diagram node: ~176 px content width at 2× (see `step-node.tsx`). */
 export const WORKFLOW_NODE_THUMBNAIL_MAX_SIZE = 384
-const PREVIEW_QUALITY = 92
-const THUMBNAIL_QUALITY = 80
+/**
+ * Every picture made for the screen is a lossless WebP with every pixel
+ * exact, even the colour of a fully transparent one, so it shows what was
+ * drawn and the browser engines start from the same pixels as Sharp
+ * (decisions 4 and 23 of the browser preview to-do).
+ */
+const SCREEN_WEBP = { lossless: true, exact: true } as const
 
 export enum EngineTargetKind {
   Preview = 'preview',
@@ -170,24 +175,17 @@ function encode(
 ): Sharp {
   switch (target.kind) {
     case EngineTargetKind.Preview:
-      return fitInside(image, PREVIEW_MAX_SIZE).webp({
-        quality: PREVIEW_QUALITY,
-      })
+      return fitInside(image, PREVIEW_MAX_SIZE).webp(SCREEN_WEBP)
     case EngineTargetKind.Thumbnail:
-      return fitInside(image, THUMBNAIL_MAX_SIZE).webp({
-        quality: THUMBNAIL_QUALITY,
-      })
+      return fitInside(image, THUMBNAIL_MAX_SIZE).webp(SCREEN_WEBP)
     case EngineTargetKind.WorkflowNode:
-      return fitInside(image, WORKFLOW_NODE_THUMBNAIL_MAX_SIZE).webp({
-        quality: THUMBNAIL_QUALITY,
-      })
+      return fitInside(image, WORKFLOW_NODE_THUMBNAIL_MAX_SIZE).webp(
+        SCREEN_WEBP,
+      )
     case EngineTargetKind.Intermediate:
       return image.png()
     case EngineTargetKind.PreviewCopy:
-      return fitInside(image, PREVIEW_MAX_SIZE).webp({
-        lossless: true,
-        exact: true,
-      })
+      return fitInside(image, PREVIEW_MAX_SIZE).webp(SCREEN_WEBP)
     case EngineTargetKind.Export:
       return encodeExport(image, target, original)
   }

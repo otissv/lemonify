@@ -4,12 +4,17 @@ import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
 import { DocumentView } from '@/features/documents/document-view'
 import { DocumentNotices } from '@/features/documents/document-notices'
-import { useBrowserPlan } from '@/features/documents/use-browser-plan'
+import {
+  useBrowserPlanned,
+  useBrowserPlanning,
+} from '@/features/documents/use-browser-plan'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { MenuPanel } from '@/features/app/menu-panel'
 import { usePreviewLoading } from '@/features/pipeline/use-preview'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useRenderEngine } from '@/features/render-engine/use-render-engine'
+import { useEnginePreview } from '@/features/documents/use-engine-preview'
 import { ToolsPanel } from '@/features/tools/tools-panel'
 import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
 import { SidebarToggle } from '@/features/app/sidebar-toggle'
@@ -32,9 +37,11 @@ export function DocumentPage({
     (state) => documentSession(state, id) !== undefined,
   )
   const visitDocument = useUiStore((state) => state.visitItem)
-  usePreviewLoading(id, true)
   const engine = useRenderEngine()
-  const { plan } = useBrowserPlan(id)
+  usePreviewLoading(id, engine === EngineStatus.Server)
+  useEnginePreview(id, engine)
+  useBrowserPlanning(id)
+  const plan = useBrowserPlanned(id)?.plan
 
   useEffect(() => {
     visitDocument(id)

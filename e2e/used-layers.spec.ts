@@ -6,6 +6,7 @@ import { WorkflowResult, cliFailure, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import { menu, uniqueName } from './workflow-page.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 /** The test runs six command-line processes one after another, which a busy run can slow well past the default timeout. */
 const CLI_TEST_TIMEOUT = 120_000
@@ -47,7 +48,7 @@ async function blankDocument(name: string): Promise<string> {
 
 async function openSteps(page: Page, documentId: string, name: string) {
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   await page.getByRole('button', { name: `Show steps of ${name}` }).click()
   return page.getByRole('list', { name: `Steps of ${name}`, exact: true })
 }

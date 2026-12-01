@@ -20,7 +20,7 @@ import {
 } from '../jobs/job-types.ts'
 import type { JobRecord, PreviewCopyImage } from '../jobs/job-types.ts'
 import { RENDER_MEDIA_TYPE, RenderKind } from '../tools/render-store.ts'
-import type { RenderStore } from '../tools/render-store.ts'
+import type { RenderSize, RenderStore } from '../tools/render-store.ts'
 import type { JobService, JobView } from './job-service.ts'
 
 /** How long a request for a copy that is not made yet waits for a CPU worker to make it (decision 21 of the browser preview to-do). */
@@ -52,6 +52,8 @@ export type OpenedPreviewCopy = {
   stream: Readable
   mediaType: string
   bytes: number
+  /** The size of the image the copy was made from, kept when the copy was made. */
+  pictureSize?: RenderSize
 }
 
 /** An image whose copy is wanted, and the name the copy has in the render cache. */
@@ -177,10 +179,15 @@ export class PreviewCopyService implements PreviewCopyRequests {
     }
     try {
       const { size } = await handle.stat()
+      const pictureSize = await this.#deps.renders.size(
+        RenderKind.PreviewCopy,
+        key,
+      )
       return {
         stream: handle.createReadStream(),
         mediaType: RENDER_MEDIA_TYPE,
         bytes: size,
+        ...(pictureSize === undefined ? {} : { pictureSize }),
       }
     } catch (error) {
       await handle.close()

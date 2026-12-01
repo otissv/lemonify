@@ -1,4 +1,5 @@
 import { Canvas } from '@/features/documents/canvas'
+import { PictureSourceKind } from '@/features/documents/picture-source'
 import {
   ActualSizeButton,
   FitButton,
@@ -74,7 +75,7 @@ export function WorkflowNodePreview({
         {picture !== undefined && (
           <Canvas
             id={workflowId}
-            url={picture.url}
+            picture={{ kind: PictureSourceKind.Url, url: picture.url }}
             name={name}
             width={picture.width}
             height={picture.height}

@@ -9,7 +9,7 @@ pnpm e2e:update     # write new snapshots, replacing the ones that differ
 
 ## How it works
 
-`playwright.config.ts` starts the server with the request limits loosened (`LEMONIFY_RATE_LIMIT_MULTIPLIER`), because one browser opening hundreds of documents would otherwise be rate limited. `e2e/global-setup.ts` signs a test account up, then `e2e/seed.ts` uploads four pictures drawn by `e2e/fixtures.ts` (a scene, a cut-out with transparency, an overlay and a mask) and builds one document for every case in `e2e/cases`. `e2e/tool-snapshots.spec.ts` opens each document, waits for the editor to show the finished render, fails on any error alert or step that was left out, and compares the picture at its own size with `e2e/snapshots/<case>.png`.
+`playwright.config.ts` starts the server with the request limits loosened (`LEMONIFY_RATE_LIMIT_MULTIPLIER`), because one browser opening hundreds of documents would otherwise be rate limited. `e2e/global-setup.ts` signs a test account up, then `e2e/seed.ts` uploads four pictures drawn by `e2e/fixtures.ts` (a scene, a cut-out with transparency, an overlay and a mask) and builds one document for every case in `e2e/cases`. `e2e/tool-snapshots.spec.ts` opens each document, waits for the editor to show the finished render with no **Rendering…** badge, fails on any error alert or step that was left out, and compares the picture at its own size with `e2e/snapshots/<case>.png`, the picture Sharp drew for the case. The editor's picture is the browser engine's frame: the server draws the steps that have no browser version and the engine draws the rest, so the comparison is the parity check of the [browser preview](../docs/browser-preview-todo.md) (decisions 14, 16 and 19). Both pictures are compared as the screen shows them, colour premultiplied by alpha, and pass when they are within the tolerance of decision 16 (`compareWithSharp` in `src/features/render-engine/parity.ts`). Chromium runs every case on WebGPU. The cases the browser draws whole, from their image layer to their last step (`drawnInBrowser` in `e2e/engine-cases.ts`), run again on WebGL 2, in Firefox and in a Chromium started without WebGPU (decision 15); there are none until layers and steps have browser versions.
 
 The picture is compared at its own size, not as scaled to the window, so a Resize or Scale that changes nothing is caught, and the tools panel that floats over the canvas cannot get into a snapshot.
 
@@ -19,7 +19,7 @@ The picture is compared at its own size, not as scaled to the window, so a Resiz
 
 ## Changing a snapshot
 
-A snapshot that differs is either a bug or a change you meant. Run the failing case, open the actual and expected pictures that Playwright writes under `e2e/.run/results`, and only then update. Snapshots are drawn by this machine's Sharp and Chromium; if they differ on another machine, update them there rather than loosening the comparison.
+A missing snapshot is written from the picture shown and the case fails, so it is checked by eye before it is kept. A snapshot that differs is either a bug or a change you meant. Run the failing case, open the actual and expected pictures it attaches (`<case>-actual.png` is written under `e2e/.run/results`), and only then update. Snapshots are drawn by this machine's Sharp and Chromium; if they differ on another machine, update them there rather than loosening the comparison.
 
 ## Workflows, on the website and the command line
 

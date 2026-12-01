@@ -10,6 +10,7 @@ export enum PreviewStatus {
 export type StepProblem = { stepId: string; message: string }
 
 import type { StepView } from '@/features/overlay/step-view'
+import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
 
 export type { PictureSize } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
@@ -28,6 +29,50 @@ export type DocumentPreview = {
   /** Document layers and workflow layers whose picture waits for one of those steps, in what they use. */
   waitingLayerIds: ReadonlyArray<string>
   problems: ReadonlyArray<StepProblem>
+  error?: string
+}
+
+/** A picture the browser engine drew for a document, handed over to be shown (section 4 of the browser preview to-do). */
+export type EngineFrame = {
+  /** The render key of what it shows: the same key is the same picture. */
+  key: string
+  /** The engine's picture at the preview size; whoever replaces the frame closes it. */
+  bitmap: ImageBitmap
+  /** The size of what it shows in its own pixels, which the preview size is smaller than. */
+  size: PictureSize
+  /** The step picture it is, or undefined when it is the whole document. */
+  view?: StepView
+}
+
+/** The browser's plan of the picture the canvas shows, and what the whole pipeline waits for (section 3 of the browser preview to-do). */
+export type BrowserPlanned = {
+  /** Undefined until it is planned, or when it could not be. */
+  plan?: BrowserRenderPlan
+  /** The step picture planned, or undefined when it is the whole document. */
+  view?: StepView
+  /** Enabled AI steps with no result yet, in the whole pipeline. */
+  pendingStepIds: ReadonlyArray<string>
+  waitingLayerIds: ReadonlyArray<string>
+  problems: ReadonlyArray<StepProblem>
+  error?: string
+}
+
+/** What the browser engine shows for a document; the last frame stays while the next is drawn or fails. */
+export type EnginePreview = {
+  status: PreviewStatus
+  frame?: EngineFrame
+  error?: string
+}
+
+/** The server's picture through the last step the browser cannot draw, which the engine draws the rest on (decision 5). */
+export type ServerPicture = {
+  status: PreviewStatus
+  /** The step the picture goes through. */
+  throughStepId: string
+  /** The render key of the picture, once one was made. */
+  key?: string
+  /** Its size in its own pixels, there with the key. */
+  size?: PictureSize
   error?: string
 }
 

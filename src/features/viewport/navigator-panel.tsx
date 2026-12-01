@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 
+import { PictureImage } from '@/features/documents/picture-image'
 import { useShownPicture } from '@/features/documents/use-shown-picture'
 import { useViewport } from '@/features/viewport/use-viewport'
 import { visibleRect } from '@/features/viewport/viewport'
@@ -102,10 +103,9 @@ export function NavigatorPanel({
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
         >
-          <img
-            src={picture.url}
-            alt={picture.name}
-            draggable={false}
+          <PictureImage
+            picture={picture.picture}
+            name={picture.name}
             className="pointer-events-none size-full object-contain select-none"
           />
           {shown ? (

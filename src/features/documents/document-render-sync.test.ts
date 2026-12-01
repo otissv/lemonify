@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   refreshPreview,
@@ -6,6 +6,9 @@ import {
   runPendingAiSteps,
 } from '@/features/documents/document-render-sync'
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
+import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
 import {
   requestAiStep,
   requestPreview,
@@ -30,6 +33,9 @@ vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
+}))
+vi.mock('@/features/documents/pending-ai-steps', () => ({
+  nextPendingAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({
   followJob: vi.fn(),
@@ -246,6 +252,37 @@ describe('runPendingAiSteps', () => {
   beforeEach(() => {
     resetStores()
     vi.resetAllMocks()
+    vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.Server)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('takes the next step from the browser’s plan while an engine draws the canvas, renewing no server picture', async () => {
+    vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+    vi.mocked(nextPendingAiStep)
+      .mockResolvedValueOnce('a')
+      .mockResolvedValueOnce('b')
+      .mockResolvedValueOnce(undefined)
+    vi.mocked(requestAiStep).mockImplementation(({ data }) =>
+      Promise.resolve(job(JobKind.AiStep, JobState.Waiting, null, data.stepId)),
+    )
+    vi.mocked(followJob).mockResolvedValue(
+      job(JobKind.AiStep, JobState.Done, {
+        kind: JobKind.AiStep,
+        resultId: 'r',
+      }),
+    )
+
+    await runPendingAiSteps('d1')
+
+    const ran = vi
+      .mocked(requestAiStep)
+      .mock.calls.map(([{ data }]) => data.stepId)
+    expect(ran).toEqual(['a', 'b'])
+    expect(nextPendingAiStep).toHaveBeenCalledWith('d1')
+    expect(requestPreview).not.toHaveBeenCalled()
   })
 
   it('runs each pending step in turn, renewing the picture between them', async () => {

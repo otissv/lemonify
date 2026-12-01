@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { MANIFEST_FILE } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { RENDERED_PICTURE } from './picture.ts'
 
 const manifest: Manifest = JSON.parse(readFileSync(MANIFEST_FILE, 'utf8'))
 const RENDER_TIMEOUT = 60_000
@@ -13,9 +14,9 @@ async function openDocument(page: Page): Promise<void> {
   const documentId = manifest['blur-default']
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(
-    page.locator('[data-slot="canvas"] img[src*="/renders/preview/"]'),
-  ).toBeVisible({ timeout: RENDER_TIMEOUT })
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
   await page.getByRole('tab', { name: 'Navigator' }).click()
   await expect(zoomField(page)).toHaveValue(/%$/)
 }

@@ -137,12 +137,12 @@ test.beforeAll(async ({ browser }) => {
 
   // The address of a render is only known to the page that asked for it.
   const page = await browser.newPage({ storageState: OWNER.authFile })
-  await page.goto(`/documents/${documentId}`)
-  const picture = page.locator(
-    '[data-slot="canvas"] img[src*="/renders/preview/"]',
+  const rendered = page.waitForResponse(
+    (response) => response.url().includes('/renders/preview/') && response.ok(),
+    { timeout: RUN_TIMEOUT },
   )
-  await picture.waitFor({ timeout: RUN_TIMEOUT })
-  documentRender = (await picture.getAttribute('src')) ?? ''
+  await page.goto(`/documents/${documentId}`)
+  documentRender = new URL((await rendered).url()).pathname
   await page.close()
 })
 

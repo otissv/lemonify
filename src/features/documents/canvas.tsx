@@ -1,4 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+
+import { PictureImage } from '@/features/documents/picture-image'
+import {
+  PictureSourceKind,
+  pictureSourceId,
+} from '@/features/documents/picture-source'
+import type { PictureSource } from '@/features/documents/picture-source'
 
 import { useViewport } from '@/features/viewport/use-viewport'
 import { useViewportGestures } from '@/features/viewport/use-viewport-gestures'
@@ -8,7 +21,8 @@ import { useUiStore } from '@/store/ui-store'
 
 interface CanvasProps {
   id: string
-  url: string
+  /** The picture: an image the browser loads, or a frame the browser engine drew. */
+  picture: PictureSource
   name: string
   /** The picture's size in its own pixels, which a preview shrunk to be shown does not have, so 100% is one of these pixels to one screen pixel. */
   width: number
@@ -18,7 +32,7 @@ interface CanvasProps {
 }
 
 interface Shown {
-  url: string
+  picture: PictureSource
   /** The picture's size in its own pixels. */
   width: number
   height: number
@@ -81,7 +95,8 @@ function useElementSize(ref: React.RefObject<HTMLElement | null>): Size {
  * is one pixel on screen, and since the zoom stays put when an edit changes
  * the picture's size, a smaller picture looks smaller. When a new render
  * arrives the old picture, at its own size, stays until the new one has
- * loaded, so the checkerboard never flashes between renders.
+ * loaded, so the checkerboard never flashes between renders; a frame the
+ * browser engine drew is ready at once.
  *
  * It can be zoomed in and moved around, by wheel, drag, pinch, keys, or the
  * zoom control and Navigator panel, which all change one view per document.
@@ -90,18 +105,20 @@ function useElementSize(ref: React.RefObject<HTMLElement | null>): Size {
  */
 export function Canvas({
   id,
-  url,
+  picture,
   name,
   width,
   height,
   overlay,
 }: CanvasProps): React.JSX.Element {
   const [shown, setShown] = useState<Shown>({
-    url,
+    picture,
     width,
     height,
-    loaded: false,
+    loaded: picture.kind === PictureSourceKind.Frame,
   })
+  const pictureId = pictureSourceId(picture)
+  const shownId = pictureSourceId(shown.picture)
   const windowRef = useRef<HTMLDivElement>(null)
   const size = useElementSize(windowRef)
   const gestures = useViewportGestures(windowRef, id)
@@ -118,25 +135,30 @@ export function Canvas({
     })
   }, [id, size.width, size.height, shown.width, shown.height, setViewFrame])
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the ids say when the picture changed; the picture object is read with them
   useEffect(() => {
-    if (url === shown.url) {
+    if (pictureId === shownId) {
       if (width === shown.width && height === shown.height) return
       setShown((current) => ({ ...current, width, height }))
       return
     }
+    if (picture.kind === PictureSourceKind.Frame) {
+      setShown({ picture, width, height, loaded: true })
+      return
+    }
     const next = new Image()
     next.onload = () => {
-      setShown({ url, width, height, loaded: true })
+      setShown({ picture, width, height, loaded: true })
     }
-    next.src = url
+    next.src = picture.url
     return () => {
       next.onload = null
     }
-  }, [url, shown.url, shown.width, shown.height, width, height])
+  }, [pictureId, shownId, shown.width, shown.height, width, height])
 
-  function handleLoad(): void {
+  const handleLoad = useCallback((): void => {
     setShown((current) => ({ ...current, loaded: true }))
-  }
+  }, [])
 
   const transform = frame
     ? `translate(${(0.5 - viewport.x) * viewport.zoom * shown.width}px, ${(0.5 - viewport.y) * viewport.zoom * shown.height}px) scale(${viewport.zoom})`
@@ -168,17 +190,16 @@ export function Canvas({
           className={cn('relative shrink-0', shown.loaded && 'bg-checkerboard')}
           style={{ width: shown.width, height: shown.height, transform }}
         >
-          <img
-            src={shown.url}
-            alt={name}
-            draggable={false}
+          <PictureImage
+            picture={shown.picture}
+            name={name}
             className={cn(
               'size-full object-contain select-none',
               pixelated && '[image-rendering:pixelated]',
             )}
             onLoad={handleLoad}
           />
-          {shown.url === url && shown.loaded && overlay}
+          {shownId === pictureId && shown.loaded && overlay}
         </div>
       </div>
     </div>

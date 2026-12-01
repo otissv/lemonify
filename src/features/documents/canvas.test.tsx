@@ -2,12 +2,31 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Canvas } from '@/features/documents/canvas'
+import { PictureSourceKind } from '@/features/documents/picture-source'
+import type { PictureSource } from '@/features/documents/picture-source'
 import { percentOf } from '@/features/viewport/viewport'
 import type { Viewport } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
 import { resetStores } from '@/store/reset-stores'
 
 const ID = 'doc'
+const A: PictureSource = { kind: PictureSourceKind.Url, url: '/a.png' }
+const B: PictureSource = { kind: PictureSourceKind.Url, url: '/b.png' }
+
+function frameOf(key: string, width: number, height: number): PictureSource {
+  return {
+    kind: PictureSourceKind.Frame,
+    frame: {
+      key,
+      bitmap: {
+        width: 4,
+        height: 2,
+        close: () => undefined,
+      } as unknown as ImageBitmap,
+      size: { width, height },
+    },
+  }
+}
 
 function box(width: number, height: number): DOMRect {
   return DOMRect.fromRect({ x: 0, y: 0, width, height })
@@ -15,9 +34,7 @@ function box(width: number, height: number): DOMRect {
 
 /** A 2000 x 1000 picture in a 1000 x 800 window: it fits at 50%. */
 function show(): HTMLElement {
-  render(
-    <Canvas id={ID} url="/a.png" name="a.png" width={2000} height={1000} />,
-  )
+  render(<Canvas id={ID} picture={A} name="a.png" width={2000} height={1000} />)
   const picture = screen.getByRole('img', { name: 'a.png' })
   Object.defineProperty(picture, 'naturalWidth', { value: 2000 })
   Object.defineProperty(picture, 'naturalHeight', { value: 1000 })
@@ -60,6 +77,96 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+describe('Canvas with a frame the browser engine drew (section 4 of the browser preview to-do)', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  })
+
+  it('shows the frame at once, named, at the size of what it shows in its own pixels', () => {
+    render(
+      <Canvas
+        id={ID}
+        picture={frameOf('k1', 2000, 1000)}
+        name="a.png"
+        width={2000}
+        height={1000}
+        overlay={<p data-testid="tool">tool</p>}
+      />,
+    )
+
+    const picture = screen.getByRole('img', { name: 'a.png' })
+    expect(picture.tagName).toBe('CANVAS')
+    expect(picture).toHaveAttribute('data-picture-key', 'k1')
+    expect(canvasBox().style.width).toBe('2000px')
+    expect(canvasBox()).toHaveClass('bg-checkerboard')
+    expect(screen.getByTestId('tool')).toBeInTheDocument()
+  })
+
+  it('swaps to a new frame at once, with its size', () => {
+    const { rerender } = render(
+      <Canvas
+        id={ID}
+        picture={frameOf('k1', 2000, 1000)}
+        name="a.png"
+        width={2000}
+        height={1000}
+      />,
+    )
+
+    rerender(
+      <Canvas
+        id={ID}
+        picture={frameOf('k2', 500, 400)}
+        name="a.png"
+        width={500}
+        height={400}
+      />,
+    )
+
+    expect(screen.getByRole('img', { name: 'a.png' })).toHaveAttribute(
+      'data-picture-key',
+      'k2',
+    )
+    expect(canvasBox().style.width).toBe('500px')
+  })
+
+  it('shows the frame’s pixels as squares from 400%', () => {
+    render(
+      <Canvas
+        id={ID}
+        picture={frameOf('k1', 2000, 1000)}
+        name="a.png"
+        width={2000}
+        height={1000}
+      />,
+    )
+
+    setView(4, 0.5, 0.5)
+
+    expect(screen.getByRole('img', { name: 'a.png' })).toHaveClass(
+      '[image-rendering:pixelated]',
+    )
+  })
+
+  it('swaps from an image to a frame without waiting for anything to load', () => {
+    const { rerender } = render(
+      <Canvas id={ID} picture={A} name="a.png" width={2000} height={1000} />,
+    )
+
+    rerender(
+      <Canvas
+        id={ID}
+        picture={frameOf('k1', 2000, 1000)}
+        name="a.png"
+        width={2000}
+        height={1000}
+      />,
+    )
+
+    expect(screen.getByRole('img', { name: 'a.png' }).tagName).toBe('CANVAS')
+  })
+})
+
 describe('Canvas zoom and pan', () => {
   it('tells the store how big the window and the picture are', () => {
     show()
@@ -89,9 +196,7 @@ describe('Canvas zoom and pan', () => {
   })
 
   it('opens a picture smaller than the window at actual size', () => {
-    render(
-      <Canvas id={ID} url="/a.png" name="a.png" width={400} height={200} />,
-    )
+    render(<Canvas id={ID} picture={A} name="a.png" width={400} height={200} />)
 
     expect(percent()).toBe(100)
     expect(canvasBox().style.transform).toMatch(/scale\(1\)$/)
@@ -99,7 +204,7 @@ describe('Canvas zoom and pan', () => {
 
   it('measures 100% against the picture’s own size, not the smaller preview it is shown with', () => {
     render(
-      <Canvas id={ID} url="/a.png" name="a.png" width={6000} height={3000} />,
+      <Canvas id={ID} picture={A} name="a.png" width={6000} height={3000} />,
     )
     const picture = screen.getByRole('img', { name: 'a.png' })
     Object.defineProperty(picture, 'naturalWidth', { value: 2560 })
@@ -237,7 +342,7 @@ describe('Canvas overlay', () => {
     render(
       <Canvas
         id={ID}
-        url="/a.png"
+        picture={A}
         name="a.png"
         width={2000}
         height={1000}
@@ -256,7 +361,7 @@ describe('Canvas overlay', () => {
     const { rerender } = render(
       <Canvas
         id={ID}
-        url="/a.png"
+        picture={A}
         name="a.png"
         width={2000}
         height={1000}
@@ -271,7 +376,7 @@ describe('Canvas overlay', () => {
     rerender(
       <Canvas
         id={ID}
-        url="/b.png"
+        picture={B}
         name="a.png"
         width={2000}
         height={1000}

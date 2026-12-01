@@ -28,6 +28,14 @@ const PROCESS_TESTS = [
  */
 const BROWSER_TESTS = ['src/**/*.browser.test.ts']
 
+/**
+ * Tests that use Postgres copy the run's template database, many inside the
+ * test itself. Every test file starts at once, and Postgres copies from one
+ * template one at a time, so a copy at the start of a run can wait longer
+ * than Vitest's default of 5 seconds.
+ */
+const DATABASE_TEST_TIMEOUT_MS = 20_000
+
 /** The unit and process tests, in jsdom, each with a database of its own. */
 const JSDOM_PROJECT = {
   resolve: { tsconfigPaths: true },
@@ -37,6 +45,8 @@ const JSDOM_PROJECT = {
     globals: false,
     setupFiles: ['./src/test/setup.ts'],
     globalSetup: ['./src/test/global-setup.ts'],
+    testTimeout: DATABASE_TEST_TIMEOUT_MS,
+    hookTimeout: DATABASE_TEST_TIMEOUT_MS,
     /** No test may use the database in .env; each makes its own (src/server/testing/test-database.ts). */
     env: { POSTGRES_DATABASE: 'lemonify_test_none' },
   },

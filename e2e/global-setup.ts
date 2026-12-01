@@ -9,6 +9,7 @@ import { loadConfig } from '../src/server/config/config.ts'
 import { readEnvironment } from '../src/server/config/environment.ts'
 import { seedDocuments } from './seed.ts'
 import type { Manifest } from './seed.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 export const RUN_DIR = path.resolve('e2e/.run')
 export const AUTH_FILE = path.join(RUN_DIR, 'auth.json')
@@ -109,7 +110,6 @@ function writeAuthState(file: string, cookieHeader: string): void {
 }
 
 const WARM_UP_TIMEOUT = 120_000
-const PICTURE = '[data-slot="canvas"] img'
 
 /**
  * Opens the home page and a document once, so the development server has
@@ -124,7 +124,7 @@ async function warmUp(documentId: string): Promise<void> {
     await page.goto(E2E_ORIGIN)
     await page.waitForLoadState('networkidle')
     await page.goto(`${E2E_ORIGIN}/documents/${documentId}`)
-    await page.locator(PICTURE).first().waitFor()
+    await page.locator(SHOWN_PICTURE).first().waitFor()
     await page.waitForLoadState('networkidle')
   } finally {
     await browser.close()

@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { StepViewPart } from '@/features/overlay/step-view'
 import { catalogueFor } from '@/features/ai/ai-defaults'
@@ -22,6 +23,7 @@ import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { requestAiStep } from '@/features/render/render-functions'
 import { StepOptions } from '@/features/tools/step-options'
+import { JobState } from '@/server/jobs/job-types'
 import {
   AI_CATALOGUES,
   DOCUMENT_ID,
@@ -71,6 +73,7 @@ function showOptionsOf(step?: PipelineStep): void {
 
 describe('StepOptions', () => {
   beforeEach(() => {
+    drawWithServerPreviews()
     resetStores()
   })
 
@@ -207,6 +210,39 @@ describe('StepOptions', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Choose from library…' }),
       ).toBeVisible()
+    })
+  })
+
+  describe('while an AI step runs (decision 6 of the browser preview to-do)', () => {
+    it('lets a step above it be changed', async () => {
+      const ai = upscaleStep()
+      const blur = createSharpStep('blur')
+      const view = documentView([ai, blur])
+      echoChanges(vi.mocked(changeDocument), view)
+      loadDocumentIntoEditor(view)
+      usePipelineStore.getState().setAiRun(DOCUMENT_ID, {
+        jobId: 'job-1',
+        stepId: ai.id,
+        state: JobState.Running,
+        progress: 0.4,
+      })
+      useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
+      const user = userEvent.setup()
+      render(
+        <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+      )
+
+      const name = screen.getByRole('textbox', { name: 'Name' })
+      expect(name).toBeEnabled()
+      await user.type(name, 'Soften{Enter}')
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            change: { type: 'rename-step', stepId: blur.id, name: 'Soften' },
+          }),
+        })
+      })
     })
   })
 

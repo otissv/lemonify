@@ -15,6 +15,9 @@ import {
 } from '@/features/render/render-functions'
 import { errorMessage } from '@/lib/error-message'
 import { JobKind, JobState } from '@/server/jobs/job-types'
+import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useLibraryStore } from '@/store/library-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
@@ -130,10 +133,23 @@ export async function refreshThumbnails(
   }
 }
 
+/** Whether the server previews draw the canvas, so they say which AI steps wait (decision 13 of the browser preview to-do). */
+function previewsByServer(): boolean {
+  return renderEngine.status() === EngineStatus.Server
+}
+
+/** The next AI step to run: from the server's preview, or the browser's plan while an engine draws the canvas. */
+async function nextStep(documentId: string): Promise<string | undefined> {
+  if (!previewsByServer()) return nextPendingAiStep(documentId)
+  return usePipelineStore.getState().previews[documentId]?.pendingStepIds[0]
+}
+
 /**
- * Runs the document's pending AI steps one after another, each after the
- * picture has been renewed so the next one is known. Runs on until done,
- * failed or cancelled, whatever page is showing.
+ * Runs the document's pending AI steps one after another, each once the
+ * next one is known: the server's preview is renewed between them, or,
+ * while an engine draws the canvas, the browser plans again from whether
+ * each result exists. Runs on until done, failed or cancelled, whatever page
+ * is showing.
  */
 export async function runPendingAiSteps(documentId: string): Promise<void> {
   if (aiControllers.has(documentId)) return
@@ -141,12 +157,12 @@ export async function runPendingAiSteps(documentId: string): Promise<void> {
   aiControllers.set(documentId, controller)
   try {
     for (;;) {
-      const stepId =
-        usePipelineStore.getState().previews[documentId]?.pendingStepIds[0]
+      const stepId = await nextStep(documentId)
       if (stepId === undefined) return
       const stopped = await runOneAiStep(documentId, stepId, controller.signal)
       if (stopped) return
-      await refreshPreview(documentId, controller.signal)
+      if (previewsByServer())
+        await refreshPreview(documentId, controller.signal)
     }
   } finally {
     aiControllers.delete(documentId)

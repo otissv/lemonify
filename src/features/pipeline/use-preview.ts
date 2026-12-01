@@ -15,7 +15,17 @@ import type { StepView } from '@/features/overlay/step-view'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import { PreviewStatus } from '@/features/documents/document-render'
-import type { PictureSize } from '@/features/documents/document-render'
+import type {
+  BrowserPlanned,
+  DocumentPreview,
+  EnginePreview,
+  PictureSize,
+} from '@/features/documents/document-render'
+import { PictureSourceKind } from '@/features/documents/picture-source'
+import type { PictureSource } from '@/features/documents/picture-source'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { useEngineStatus } from '@/features/render-engine/use-render-engine'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 
 /** How long edits settle before the preview is asked for, so a burst of changes renders once. */
 export const PREVIEW_DELAY_MS = 120
@@ -25,8 +35,8 @@ export interface PipelinePreview {
   pipeline: Pipeline
   /** The image of the first image layer that is on: the document's original. Undefined when there is none. */
   source: SourceSummary | undefined
-  /** The rendered picture. Undefined until the first render is ready. */
-  imageUrl: string | undefined
+  /** The rendered picture: the server's preview, or the browser engine's frame while an engine draws the canvas. Undefined until the first is ready. */
+  picture: PictureSource | undefined
   /** The rendered picture's size in its own pixels, which the preview may have shrunk to be shown. Undefined until the first render is ready. */
   size: PictureSize | undefined
   /** The step picture the rendered picture is, or undefined when it is the whole document. */
@@ -104,36 +114,92 @@ export function usePreviewLoading(documentId: string, enabled: boolean): void {
   ])
 }
 
-/** What a document looks like after its pipeline. Undefined until the document has loaded. */
+type Rendered = Pick<
+  PipelinePreview,
+  | 'picture'
+  | 'size'
+  | 'view'
+  | 'status'
+  | 'error'
+  | 'pending'
+  | 'waitingLayers'
+  | 'problems'
+>
+
+/** The server's preview, while the server previews draw the canvas (decision 13 of the browser preview to-do). */
+function serverRendered(
+  documentId: string,
+  current: DocumentPreview | undefined,
+): Rendered {
+  return {
+    picture:
+      current?.key === undefined
+        ? undefined
+        : {
+            kind: PictureSourceKind.Url,
+            url: previewImageUrl(documentId, current.key),
+          },
+    size: current?.size,
+    view: current?.view,
+    status: current?.status ?? PreviewStatus.Rendering,
+    error: current?.error,
+    pending: current?.pendingStepIds ?? [],
+    waitingLayers: current?.waitingLayerIds ?? [],
+    problems: current?.problems ?? [],
+  }
+}
+
+/** The browser engine's frame, and what the browser's plan says the pipeline waits for (section 4 of the browser preview to-do). */
+function engineRendered(
+  engine: EnginePreview | undefined,
+  planned: BrowserPlanned | undefined,
+): Rendered {
+  const frame = engine?.frame
+  return {
+    picture:
+      frame === undefined
+        ? undefined
+        : { kind: PictureSourceKind.Frame, frame },
+    size: frame?.size,
+    view: frame?.view,
+    status: engine?.status ?? PreviewStatus.Rendering,
+    error: engine?.error,
+    pending: planned?.pendingStepIds ?? [],
+    waitingLayers: planned?.waitingLayerIds ?? [],
+    problems: planned?.problems ?? [],
+  }
+}
+
+/** What a document looks like after its pipeline, as whatever draws the canvas made it. Undefined until the document has loaded. */
 export function usePreview(documentId: string): PipelinePreview | undefined {
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
   )
   const current = usePipelineStore((state) => state.previews[documentId])
+  const engine = useBrowserPictureStore(
+    (state) => state.enginePreviews[documentId],
+  )
+  const planned = useBrowserPictureStore(
+    (state) => state.browserPlans[documentId],
+  )
+  const status = useEngineStatus()
+  const byServer = status === EngineStatus.Server
 
   return useMemo(() => {
     if (!session) return undefined
     const pipeline = shownPipeline(session)
     const source = activeSource(pipeline, session.confirmed.sources)
-    const rendered =
-      current?.key === undefined
-        ? undefined
-        : previewImageUrl(documentId, current.key)
     const original =
       source === undefined ? undefined : sourceImageUrl(source.id)
+    const rendered = byServer
+      ? serverRendered(documentId, current)
+      : engineRendered(engine, planned)
     return {
       document: session.confirmed,
       pipeline,
       source,
-      imageUrl: rendered,
-      size: current?.size,
-      view: current?.view,
       originalUrl: original,
-      status: current?.status ?? PreviewStatus.Rendering,
-      error: current?.error,
-      pending: current?.pendingStepIds ?? [],
-      waitingLayers: current?.waitingLayerIds ?? [],
-      problems: current?.problems ?? [],
+      ...rendered,
     }
-  }, [session, current, documentId])
+  }, [session, current, engine, planned, byServer, documentId])
 }

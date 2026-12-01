@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.order
 const manifest: Manifest = JSON.parse(
@@ -20,7 +21,7 @@ async function openDocuments(page: Page): Promise<Locator> {
   const list = page.getByRole('list', { name: 'Open images' })
   await expect(list.getByRole('link').nth(2)).toBeVisible()
   // The picture is drawn by the page itself, so the page can respond to keys and drags.
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   return list
 }
 

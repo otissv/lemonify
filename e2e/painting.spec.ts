@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
+import { SHOWN_PICTURE, pictureIdentity, pixelAt } from './picture.ts'
 import type { Manifest } from './seed.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.painting
@@ -20,7 +21,7 @@ async function brushOnImageLayer(page: Page): Promise<void> {
   const documentId = manifest['blur-default']
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   const show = page.getByRole('button', { name: /^Show steps of/ }).first()
   if (await show.isVisible()) await show.click()
   await page.getByRole('button', { name: 'Image layer', exact: true }).click()
@@ -64,30 +65,25 @@ async function drag(
 }
 
 /** The RGBA of the picture shown at the given share of its width and height. */
-async function pixelAt(page: Page, x: number, y: number): Promise<number[]> {
-  return page.locator('[data-slot="canvas"] img').evaluate(
-    async (image: HTMLImageElement, share: Share) => {
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = image.naturalWidth
-      canvas.height = image.naturalHeight
-      const context = canvas.getContext('2d')
-      if (context === null) throw new Error('No 2D context.')
-      context.drawImage(image, 0, 0)
-      const pixel = context.getImageData(
-        Math.floor(share.x * canvas.width),
-        Math.floor(share.y * canvas.height),
-        1,
-        1,
-      ).data
-      return [...pixel]
-    },
-    { x, y },
-  )
+function shownPixelAt(page: Page, x: number, y: number): Promise<number[]> {
+  return pixelAt(page.locator(SHOWN_PICTURE), x, y)
+}
+
+/** Waits until the picture shown is another than `before`. */
+async function expectNewPicture(
+  picture: Locator,
+  before: string,
+): Promise<void> {
+  await expect.poll(() => pictureIdentity(picture)).not.toBe(before)
+}
+
+/** Waits until the picture shown is `before` again. */
+async function expectPicture(picture: Locator, before: string): Promise<void> {
+  await expect.poll(() => pictureIdentity(picture)).toBe(before)
 }
 
 async function alphaAt(page: Page, x: number, y: number): Promise<number> {
-  const [, , , alpha] = await pixelAt(page, x, y)
+  const [, , , alpha] = await shownPixelAt(page, x, y)
   return alpha ?? -1
 }
 
@@ -110,8 +106,8 @@ test('a stroke drawn on the canvas is saved when the pen lifts and shows in the 
   page,
 }) => {
   await brushOnImageLayer(page)
-  const picture = page.locator('[data-slot="canvas"] img')
-  const before = await picture.getAttribute('src')
+  const picture = page.locator(SHOWN_PICTURE)
+  const before = await pictureIdentity(picture)
   const clear = page.getByRole('button', { name: 'Clear painting' })
   await expect(clear).toBeDisabled()
 
@@ -120,19 +116,19 @@ test('a stroke drawn on the canvas is saved when the pen lifts and shows in the 
 
   await drag(page, false)
   await expect(clear).toBeEnabled()
-  await expect(picture).not.toHaveAttribute('src', before ?? '')
+  await expectNewPicture(picture, before)
 
   await clear.click()
   await expect(clear).toBeDisabled()
-  await expect(picture).toHaveAttribute('src', before ?? '')
+  await expectPicture(picture, before)
 })
 
 test("the eraser erases the layer's image, showing what is under it, and Clear painting gives the image back", async ({
   page,
 }) => {
   await brushOnImageLayer(page)
-  const picture = page.locator('[data-slot="canvas"] img')
-  const before = await picture.getAttribute('src')
+  const picture = page.locator(SHOWN_PICTURE)
+  const before = await pictureIdentity(picture)
   expect(await alphaAt(page, 0.5, 0.5)).toBe(255)
   const eraser = page
     .getByRole('toolbar', { name: 'Layer tools' })
@@ -145,12 +141,12 @@ test("the eraser erases the layer's image, showing what is under it, and Clear p
   await expect(page.getByLabel('Colour')).toHaveCount(0)
 
   await drag(page, false)
-  await expect(picture).not.toHaveAttribute('src', before ?? '')
+  await expectNewPicture(picture, before)
 
   expect(await alphaAt(page, 0.5, 0.5)).toBeLessThan(64)
   expect(await alphaAt(page, 0.5, 0.1)).toBe(255)
   await page.getByRole('button', { name: 'Clear painting' }).click()
-  await expect(picture).toHaveAttribute('src', before ?? '')
+  await expectPicture(picture, before)
 })
 
 test('the eyedropper takes the colour shown where the picture is clicked into the colour control', async ({
@@ -180,9 +176,9 @@ test("the smudge drags the house's red into the sky beside it, and Clear paintin
   page,
 }) => {
   await brushOnImageLayer(page)
-  const picture = page.locator('[data-slot="canvas"] img')
-  const before = await picture.getAttribute('src')
-  const [skyRed = 0, skyGreen = 0] = await pixelAt(page, 0.42, 0.45)
+  const picture = page.locator(SHOWN_PICTURE)
+  const before = await pictureIdentity(picture)
+  const [skyRed = 0, skyGreen = 0] = await shownPixelAt(page, 0.42, 0.45)
   const smudge = page
     .getByRole('toolbar', { name: 'Layer tools' })
     .getByRole('button', { name: 'Smudge' })
@@ -202,11 +198,11 @@ test("the smudge drags the house's red into the sky beside it, and Clear paintin
     from: { x: 0.25, y: 0.45 },
     to: { x: 0.55, y: 0.45 },
   })
-  await expect(picture).not.toHaveAttribute('src', before ?? '')
+  await expectNewPicture(picture, before)
 
-  const [red = 0, green = 0] = await pixelAt(page, 0.42, 0.45)
+  const [red = 0, green = 0] = await shownPixelAt(page, 0.42, 0.45)
   expect(red - skyRed).toBeGreaterThan(30)
   expect(skyGreen - green).toBeGreaterThan(20)
   await page.getByRole('button', { name: 'Clear painting' }).click()
-  await expect(picture).toHaveAttribute('src', before ?? '')
+  await expectPicture(picture, before)
 })

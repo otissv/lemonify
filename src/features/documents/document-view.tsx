@@ -4,7 +4,12 @@ import { OverlayLayer } from '@/features/overlay/overlay-layer'
 import { LayerToolOverlay } from '@/features/layer-tools/layer-tool-overlay'
 import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
 import { useDocument } from '@/features/documents/use-document'
-import { pictureUrl } from '@/features/documents/use-shown-picture'
+import {
+  AiGeneratingBadge,
+  CanvasBadges,
+  RenderingBadge,
+} from '@/features/documents/canvas-status'
+import { shownPictureSource } from '@/features/documents/use-shown-picture'
 import type { PictureSize } from '@/features/documents/document-render'
 import { usePreview } from '@/features/pipeline/use-preview'
 import type { PipelinePreview } from '@/features/pipeline/use-preview'
@@ -49,8 +54,8 @@ export function DocumentView({
   if (!session || !preview) return <div className="size-full" />
 
   const { name } = preview.document
-  const url = pictureUrl(preview, showOriginal)
-  if (url === undefined) {
+  const picture = shownPictureSource(preview, showOriginal)
+  if (picture === undefined) {
     return (
       <div className="flex size-full items-center justify-center">
         <p role="status" className="text-body-md text-muted-foreground">
@@ -61,19 +66,25 @@ export function DocumentView({
   }
   const size = pictureSize(preview, showOriginal)
   return (
-    <Canvas
-      id={id}
-      url={url}
-      name={name}
-      width={size.width}
-      height={size.height}
-      overlay={
-        <>
-          <OverlayLayer documentId={id} />
-          <LayerToolOverlay documentId={id} tools={layerTools} />
-          <ColourPickSurface url={url} />
-        </>
-      }
-    />
+    <div className="relative size-full">
+      <Canvas
+        id={id}
+        picture={picture}
+        name={name}
+        width={size.width}
+        height={size.height}
+        overlay={
+          <>
+            <OverlayLayer documentId={id} />
+            <LayerToolOverlay documentId={id} tools={layerTools} />
+            <ColourPickSurface picture={picture} />
+          </>
+        }
+      />
+      <CanvasBadges>
+        <RenderingBadge documentId={id} />
+        <AiGeneratingBadge documentId={id} />
+      </CanvasBadges>
+    </div>
   )
 }

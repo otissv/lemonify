@@ -1,9 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createSharpStep } from '@/features/pipeline/pipeline'
+import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
-import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
+import type {
+  PlanInputQuery,
+  PlanInputs,
+} from '@/features/pipeline/plan/plan-inputs'
+import { AiToolId } from '@/features/ai/ai-tools'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
@@ -14,7 +18,9 @@ import {
 } from '@/test/document-fixtures'
 
 import { planInputCache, loadPlanInputs } from './browser-plan-inputs'
-import { useBrowserPlan } from './use-browser-plan'
+import { useBrowserPlanning } from './use-browser-plan'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import type { BrowserPlanned } from '@/features/documents/document-render'
 
 const HASH = 'a'.repeat(64)
 
@@ -47,13 +53,23 @@ const EXTRACT = createSharpStep('extract', {
   height: 5,
 })
 
-describe('useBrowserPlan', () => {
+function planned(): BrowserPlanned | undefined {
+  return useBrowserPictureStore.getState().browserPlans[DOCUMENT_ID]
+}
+
+describe('useBrowserPlanning', () => {
   beforeEach(() => {
     resetStores()
     planInputCache.forgetChangeable()
     vi.mocked(loadPlanInputs).mockResolvedValue(undefined)
-    fetchInput.mockImplementation(async (query: { id: string }) =>
-      imageAnswer(query.id),
+    fetchInput.mockImplementation(async (query: PlanInputQuery) =>
+      query.kind === 'ai-result'
+        ? {
+            ...imageAnswer('none'),
+            images: {},
+            aiResults: { [query.key]: false },
+          }
+        : imageAnswer('id' in query ? query.id : query.head),
     )
   })
 
@@ -62,9 +78,9 @@ describe('useBrowserPlan', () => {
   })
 
   it('plans nothing until the document is open', () => {
-    const { result } = renderHook(() => useBrowserPlan(DOCUMENT_ID))
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
-    expect(result.current).toEqual({ plan: undefined, error: undefined })
+    expect(planned()).toBeUndefined()
   })
 
   it('loads what the document plans from once, then plans the shown picture', async () => {
@@ -74,10 +90,10 @@ describe('useBrowserPlan', () => {
       pipeline: { ...view.pipeline, steps: [] },
     })
 
-    const { result, rerender } = renderHook(() => useBrowserPlan(DOCUMENT_ID))
+    const { rerender } = renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
     await waitFor(() =>
-      expect(result.current.plan?.start.kind).toBe(BrowserStartKind.Canvas),
+      expect(planned()?.plan?.start.kind).toBe(BrowserStartKind.Canvas),
     )
     rerender()
     expect(loadPlanInputs).toHaveBeenCalledTimes(1)
@@ -87,10 +103,10 @@ describe('useBrowserPlan', () => {
   it('starts from the server through a step the browser cannot draw', async () => {
     loadDocumentIntoEditor(documentView([EXTRACT]))
 
-    const { result } = renderHook(() => useBrowserPlan(DOCUMENT_ID))
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
     await waitFor(() =>
-      expect(result.current.plan?.start).toMatchObject({
+      expect(planned()?.plan?.start).toMatchObject({
         kind: BrowserStartKind.Server,
         throughStepId: EXTRACT.id,
       }),
@@ -105,10 +121,10 @@ describe('useBrowserPlan', () => {
       useUiStore.getState().setStepView(DOCUMENT_ID, StepViewPart.Tool)
     })
 
-    const { result } = renderHook(() => useBrowserPlan(DOCUMENT_ID))
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
     await waitFor(() =>
-      expect(result.current.plan?.start).toMatchObject({
+      expect(planned()?.plan?.start).toMatchObject({
         kind: BrowserStartKind.Server,
         throughStepId: view.pipeline.steps[0]?.id,
       }),
@@ -117,8 +133,8 @@ describe('useBrowserPlan', () => {
 
   it('plans again when something it planned from changed', async () => {
     loadDocumentIntoEditor(documentView([EXTRACT]))
-    const { result } = renderHook(() => useBrowserPlan(DOCUMENT_ID))
-    await waitFor(() => expect(result.current.plan).toBeDefined())
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    await waitFor(() => expect(planned()?.plan).toBeDefined())
     const asked = fetchInput.mock.calls.length
 
     act(() => planInputCache.forgetImages())
@@ -128,24 +144,49 @@ describe('useBrowserPlan', () => {
     )
   })
 
+  it('says what the whole pipeline waits for and leaves out, while a step picture is shown', async () => {
+    const ai = createAiStep({
+      tool: AiToolId.Upscale,
+      settings: { model: 'm', scale: 4, iterations: 1, tta: false },
+    })
+    const view = documentView([EXTRACT, ai])
+    loadDocumentIntoEditor(view)
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, EXTRACT.id)
+      useUiStore.getState().setStepView(DOCUMENT_ID, StepViewPart.Output)
+    })
+
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+
+    await waitFor(() =>
+      expect(planned()).toMatchObject({
+        view: { stepId: EXTRACT.id, part: StepViewPart.Output },
+        pendingStepIds: [ai.id],
+        waitingLayerIds: [],
+        problems: [],
+      }),
+    )
+    expect(planned()?.plan?.pending).toEqual([])
+  })
+
   it('says why it could not plan', async () => {
     fetchInput.mockRejectedValue(new Error('offline'))
     loadDocumentIntoEditor(documentView([EXTRACT]))
 
-    const { result } = renderHook(() => useBrowserPlan(DOCUMENT_ID))
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
-    await waitFor(() => expect(result.current.error).toBe('offline'))
-    expect(result.current.plan).toBeUndefined()
+    await waitFor(() => expect(planned()?.error).toBe('offline'))
+    expect(planned()?.plan).toBeUndefined()
   })
 
   it('loads again after a failed load', async () => {
     vi.mocked(loadPlanInputs).mockRejectedValueOnce(new Error('offline'))
     loadDocumentIntoEditor(documentView([EXTRACT]))
-    const first = renderHook(() => useBrowserPlan(DOCUMENT_ID))
-    await waitFor(() => expect(first.result.current.plan).toBeDefined())
+    const first = renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    await waitFor(() => expect(planned()?.plan).toBeDefined())
     first.unmount()
 
-    renderHook(() => useBrowserPlan(DOCUMENT_ID))
+    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
     await waitFor(() => expect(loadPlanInputs).toHaveBeenCalledTimes(2))
   })

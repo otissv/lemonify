@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { RENDERED_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.keys
 const manifest: Manifest = JSON.parse(
@@ -19,9 +20,9 @@ async function openDocument(page: Page): Promise<void> {
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(
-    page.locator('[data-slot="canvas"] img[src*="/renders/preview/"]'),
-  ).toBeVisible({ timeout: RENDER_TIMEOUT })
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
   await expect(page.getByRole('tab', { name: 'Tools' })).toBeVisible()
 }
 

@@ -5,23 +5,20 @@ import type { Page } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { RENDERED_PICTURE, pictureSize } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.canvas
 const manifest: Manifest = JSON.parse(
   readFileSync(ACCOUNT.manifestFile, 'utf8'),
 )
 const RENDER_TIMEOUT = 60_000
-const PICTURE = '[data-slot="canvas"] img[src*="/renders/preview/"]'
 const BROWSER_PLAN = '[data-browser-plan]'
 
 test.use({ storageState: ACCOUNT.authFile })
 test.describe.configure({ mode: 'serial' })
 
-async function pictureSize(page: Page): Promise<[number, number]> {
-  return page.locator(PICTURE).evaluate((image) => {
-    const picture = image as HTMLImageElement
-    return [picture.naturalWidth, picture.naturalHeight] as [number, number]
-  })
+function shownSize(page: Page): Promise<[number, number]> {
+  return pictureSize(page.locator(RENDERED_PICTURE))
 }
 
 async function newDocument(page: Page, name: string): Promise<void> {
@@ -43,8 +40,10 @@ test('File > New document makes a blank document on the canvas chosen', async ({
 }) => {
   await newDocument(page, 'Banner')
 
-  await expect(page.locator(PICTURE)).toBeVisible({ timeout: RENDER_TIMEOUT })
-  expect(await pictureSize(page)).toEqual([320, 200])
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
+  expect(await shownSize(page)).toEqual([320, 200])
   await page.getByRole('tab', { name: 'Document' }).click()
   await expect(page.getByLabel('Width (px)')).toHaveValue('320')
   await expect(page.getByLabel('Height (px)')).toHaveValue('200')
@@ -75,6 +74,29 @@ test('the browser plans a blank document from its canvas, and a document it cann
   )
 })
 
+/**
+ * The canvas shows the browser engine's picture (section 4 of the browser
+ * preview to-do): a blank document is drawn by the engine with no picture
+ * asked of the server.
+ */
+test('the browser engine draws a blank document itself, asking the server for no picture', async ({
+  page,
+}) => {
+  const serverPictures: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/renders/preview/'))
+      serverPictures.push(request.url())
+  })
+  await newDocument(page, 'Drawn here')
+
+  const picture = page.locator(RENDERED_PICTURE)
+  await expect(picture).toHaveAttribute('data-picture-key', /^fill:320x200:/, {
+    timeout: RENDER_TIMEOUT,
+  })
+  expect(await shownSize(page)).toEqual([320, 200])
+  expect(serverPictures).toEqual([])
+})
+
 test('the key for New document opens the dialog', async ({ page }) => {
   await page.goto('/')
   await page.waitForLoadState('networkidle')
@@ -87,19 +109,21 @@ test('the Document tab changes the canvas, the picture follows, and undo brings 
   page,
 }) => {
   await newDocument(page, 'Changing')
-  await expect(page.locator(PICTURE)).toBeVisible({ timeout: RENDER_TIMEOUT })
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
   await page.getByRole('tab', { name: 'Document' }).click()
 
   await page.getByLabel('Width (px)').fill('400')
   await page.getByRole('button', { name: 'Change canvas' }).click()
 
   await expect
-    .poll(() => pictureSize(page), { timeout: RENDER_TIMEOUT })
+    .poll(() => shownSize(page), { timeout: RENDER_TIMEOUT })
     .toEqual([400, 200])
 
   await page.keyboard.press('Control+z')
   await expect
-    .poll(() => pictureSize(page), { timeout: RENDER_TIMEOUT })
+    .poll(() => shownSize(page), { timeout: RENDER_TIMEOUT })
     .toEqual([320, 200])
 })
 
@@ -109,8 +133,10 @@ test('opening an image makes the canvas the size of that image, which a canvas c
   const documentId = manifest['blur-default']
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(PICTURE)).toBeVisible({ timeout: RENDER_TIMEOUT })
-  const [width, height] = await pictureSize(page)
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
+  const [width, height] = await shownSize(page)
   await page.getByRole('tab', { name: 'Document' }).click()
   await expect(page.getByLabel('Width (px)')).toHaveValue(String(width))
   await expect(page.getByLabel('Height (px)')).toHaveValue(String(height))

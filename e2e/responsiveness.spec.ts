@@ -14,6 +14,7 @@ import { RunResult, SourceResult, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE, storeDatabase } from './database.ts'
 import { RUN_DIR, SCRATCH_ACCOUNTS } from './global-setup.ts'
 import { uniqueName } from './workflow-page.ts'
+import { RENDERED_PICTURE } from './picture.ts'
 
 /**
  * The web server keeps answering while it waits for the database and while
@@ -140,9 +141,9 @@ test('answers a request while another of its requests waits for a locked documen
   } finally {
     await database.query('commit')
   }
-  await expect(
-    page.locator('[data-slot="canvas"] img[src*="/renders/preview/"]'),
-  ).toBeVisible({ timeout: WAIT_TIMEOUT })
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: WAIT_TIMEOUT,
+  })
 })
 
 async function largeImages(folder: string): Promise<string[]> {

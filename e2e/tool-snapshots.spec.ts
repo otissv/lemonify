@@ -1,71 +1,168 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 import { expect, test } from '@playwright/test'
-import type { Locator } from '@playwright/test'
+import type { Page, TestInfo } from '@playwright/test'
+import sharp from 'sharp'
 
+import { E2E_ORIGIN } from '../playwright.config.ts'
+import { compareWithSharp } from '../src/features/render-engine/parity.ts'
+import type { Pixels } from '../src/features/render-engine/renderer.ts'
 import { CASES } from './cases/index.ts'
-import { MANIFEST_FILE } from './global-setup.ts'
+import { drawnInBrowser } from './engine-cases.ts'
+import { AUTH_FILE, MANIFEST_FILE } from './global-setup.ts'
+import { expectRendered, picturePixels } from './picture.ts'
+import type { PicturePixels } from './picture.ts'
 import type { Manifest } from './seed.ts'
 
 const manifest: Manifest = JSON.parse(readFileSync(MANIFEST_FILE, 'utf8'))
 
-const RENDERED_PICTURE = '[data-slot="canvas"] img[src*="/renders/preview/"]'
 const RENDER_TIMEOUT = 60_000
-const DATA_URL_PREFIX = 'data:image/png;base64,'
+const CHANNEL_MAX = 255
+const CHANNELS = 4
 
 /**
- * The picture exactly as the browser decoded it, at its own size. The canvas
- * scales the picture to fit the window, which would make a resize look like
- * nothing at all; this keeps every pixel and the size.
+ * Pixels as the screen shows them: colour premultiplied by alpha, so a
+ * see-through pixel has no colour of its own to differ in.
  */
-async function pictureBytes(picture: Locator): Promise<Buffer> {
-  const dataUrl = await picture.evaluate((image: HTMLImageElement) => {
-    const surface = document.createElement('canvas')
-    surface.width = image.naturalWidth
-    surface.height = image.naturalHeight
-    surface.getContext('2d')?.drawImage(image, 0, 0)
-    return surface.toDataURL('image/png')
+function asShown(pixels: PicturePixels): Pixels {
+  const data = new Uint8Array(pixels.data.length)
+  for (let at = 0; at < pixels.data.length; at += CHANNELS) {
+    const alpha = pixels.data[at + 3] ?? 0
+    for (let channel = 0; channel < 3; channel += 1) {
+      const value = pixels.data[at + channel] ?? 0
+      data[at + channel] = Math.round((value * alpha) / CHANNEL_MAX)
+    }
+    data[at + 3] = alpha
+  }
+  return { width: pixels.width, height: pixels.height, data }
+}
+
+async function sharpSnapshot(path: string): Promise<PicturePixels> {
+  const { data, info } = await sharp(path)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  return { width: info.width, height: info.height, data: [...data] }
+}
+
+async function writeSnapshot(
+  path: string,
+  pixels: PicturePixels,
+): Promise<void> {
+  mkdirSync(dirname(path), { recursive: true })
+  await sharp(Uint8Array.from(pixels.data), {
+    raw: { width: pixels.width, height: pixels.height, channels: CHANNELS },
   })
-  return Buffer.from(dataUrl.slice(DATA_URL_PREFIX.length), 'base64')
+    .png()
+    .toFile(path)
+}
+
+/** Opens a case's document the way a person would and gives the finished picture's own pixels; a render that fails or a step not set up fails here by name. */
+async function shownPixels(page: Page, id: string): Promise<PicturePixels> {
+  const documentId = manifest[id]
+  if (documentId === undefined) throw new Error(`No document for ${id}.`)
+  await page.goto(`/documents/${documentId}`)
+  const picture = await expectRendered(page, RENDER_TIMEOUT)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByText('left out until it is set up')).toHaveCount(0)
+  return picturePixels(picture)
 }
 
 /**
- * Opens each case's document the way a person would, waits for the editor to
- * show the finished render, and compares the picture it shows with the
- * snapshot that was checked by eye. A render that fails shows an alert instead
- * of a picture, and a step that is not set up is reported, so both fail here
- * by name.
+ * Compares the picture the editor shows with Sharp's snapshot of the case,
+ * by the parity rule of decision 16, as the screen shows them. The snapshot
+ * is written from the picture shown when it is missing or snapshots are
+ * being updated; it was checked by eye.
+ */
+async function expectLikeSharp(
+  testInfo: TestInfo,
+  id: string,
+  shown: PicturePixels,
+): Promise<void> {
+  const path = testInfo.snapshotPath(`${id}.png`)
+  const update = testInfo.config.updateSnapshots
+  if (update === 'all' || update === 'changed' || !existsSync(path)) {
+    await writeSnapshot(path, shown)
+    if (update !== 'all' && update !== 'changed') {
+      throw new Error(
+        `${id}.png was missing and has been written; check it by eye.`,
+      )
+    }
+    return
+  }
+  const result = compareWithSharp(
+    asShown(shown),
+    asShown(await sharpSnapshot(path)),
+  )
+  if (!(result.sameSize && result.passes)) {
+    const actual = testInfo.outputPath(`${id}-actual.png`)
+    await writeSnapshot(actual, shown)
+    await testInfo.attach(`${id}-actual`, {
+      path: actual,
+      contentType: 'image/png',
+    })
+    await testInfo.attach(`${id}-expected`, {
+      path,
+      contentType: 'image/png',
+    })
+  }
+  expect(result, `${id} against Sharp's picture`).toMatchObject({
+    sameSize: true,
+    passes: true,
+  })
+}
+
+/**
+ * The picture the editor shows, for every case, against Sharp's (decision
+ * 19 of the browser preview to-do). Chromium draws it on WebGPU: the server
+ * draws the steps with no browser version, and the engine the rest.
  */
 test.describe('the picture the editor shows', () => {
-  // Opening the page, waiting for the render and then for the picture to load
-  // each get up to RENDER_TIMEOUT, so the test as a whole may take that long twice.
+  // Opening the page and waiting for the render each get up to RENDER_TIMEOUT.
   test.describe.configure({ timeout: 2 * RENDER_TIMEOUT })
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'Chromium runs every case',
+  )
 
   for (const { id } of CASES) {
-    test(id, async ({ page }) => {
-      const documentId = manifest[id]
-      if (documentId === undefined) throw new Error(`No document for ${id}.`)
+    test(id, async ({ page }, testInfo) => {
+      await expectLikeSharp(testInfo, id, await shownPixels(page, id))
+    })
+  }
+})
 
-      await page.goto(`/documents/${documentId}`)
-      const picture = page.locator(RENDERED_PICTURE)
-      const alert = page.getByRole('alert')
-      await expect(picture.or(alert).first()).toBeVisible({
-        timeout: RENDER_TIMEOUT,
-      })
-      await expect(alert).toHaveCount(0)
-      await expect(page.getByText('left out until it is set up')).toHaveCount(0)
-      await expect
-        .poll(
-          () =>
-            picture.evaluate(
-              (image: HTMLImageElement) =>
-                image.complete && image.naturalWidth > 0,
-            ),
-          { timeout: RENDER_TIMEOUT },
+const ENGINE_CASES = CASES.filter((toolCase) => drawnInBrowser(toolCase))
+
+/**
+ * Every case the browser draws whole, on WebGL 2 as well: in Firefox, and in
+ * Chromium started without WebGPU (decision 15).
+ */
+test.describe('the picture the editor shows on WebGL 2', () => {
+  test.describe.configure({ timeout: 2 * RENDER_TIMEOUT })
+
+  for (const { id } of ENGINE_CASES) {
+    test(id, async ({ page, browserName, playwright }, testInfo) => {
+      if (browserName === 'firefox') {
+        await expectLikeSharp(testInfo, id, await shownPixels(page, id))
+        return
+      }
+      const browser = await playwright.chromium.launch()
+      try {
+        const context = await browser.newContext({
+          baseURL: E2E_ORIGIN,
+          storageState: AUTH_FILE,
+        })
+        const webgl = await context.newPage()
+        await expectLikeSharp(testInfo, id, await shownPixels(webgl, id))
+        await expect(webgl.locator('[data-render-engine]')).toHaveAttribute(
+          'data-render-engine',
+          'webgl2',
         )
-        .toBe(true)
-
-      expect(await pictureBytes(picture)).toMatchSnapshot(`${id}.png`)
+      } finally {
+        await browser.close()
+      }
     })
   }
 })

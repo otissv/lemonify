@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { NavigatorPanel } from '@/features/viewport/navigator-panel'
 import type { ViewFrame } from '@/features/viewport/viewport'
@@ -12,6 +13,9 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { resetStores } from '@/store/reset-stores'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
 
 /** An 800 x 800 picture in a 1000 x 800 window: it fits at 100%. */
 const FRAME: ViewFrame = {
@@ -74,6 +78,7 @@ function show(): void {
 }
 
 beforeEach(() => {
+  drawWithServerPreviews()
   resetStores()
   mockPreviewBox()
 })
@@ -88,6 +93,33 @@ describe('NavigatorPanel', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'There is no picture to navigate.',
+    )
+  })
+
+  it('shows the frame the browser engine drew while an engine draws the canvas (section 4 of the browser preview to-do)', () => {
+    vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    loadDocumentIntoEditor(documentView())
+    useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
+      status: PreviewStatus.Ready,
+      frame: {
+        key: 'fill:40x30:transparent',
+        bitmap: {
+          width: 40,
+          height: 30,
+          close: () => undefined,
+        } as unknown as ImageBitmap,
+        size: { width: 40, height: 30 },
+      },
+    })
+
+    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+
+    const picture = within(preview()).getByRole('img', { name: 'one.png' })
+    expect(picture.tagName).toBe('CANVAS')
+    expect(picture).toHaveAttribute(
+      'data-picture-key',
+      'fill:40x30:transparent',
     )
   })
 

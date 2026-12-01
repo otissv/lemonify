@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { PreviewStatus } from '@/features/documents/document-render'
 import type { DocumentPreview } from '@/features/documents/document-render'
@@ -61,6 +62,7 @@ async function mount(): Promise<void> {
 }
 
 beforeEach(() => {
+  drawWithServerPreviews()
   resetStores()
   loadDocumentIntoEditor(documentView([BLUR, EXTRACT, UPSCALE]))
   useUiStore.getState().selectStep(DOCUMENT_ID, EXTRACT.id)
