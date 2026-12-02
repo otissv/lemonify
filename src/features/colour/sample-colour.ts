@@ -1,6 +1,8 @@
 import type { Rgba } from '@/features/colour/colour-value'
+import type { EngineFrame } from '@/features/documents/document-render'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
+import type { Area } from '@/features/render-engine/pictures/level-picture'
 
 const OPAQUE_ENOUGH = 0
 
@@ -27,12 +29,7 @@ export function pixelAt(share: Share, size: Size): Share {
 }
 
 /** The colour of one pixel of a decoded picture, opaque, or undefined where it is transparent or cannot be read. */
-function colourAt(
-  image: CanvasImageSource,
-  size: Size,
-  share: Share,
-): Rgba | undefined {
-  const at = pixelAt(share, size)
+function colourAt(image: CanvasImageSource, at: Share): Rgba | undefined {
   const canvas = document.createElement('canvas')
   canvas.width = 1
   canvas.height = 1
@@ -58,18 +55,43 @@ export async function sampleColour(
   await image.decode()
   return colourAt(
     image,
-    { width: image.naturalWidth, height: image.naturalHeight },
-    share,
+    pixelAt(share, { width: image.naturalWidth, height: image.naturalHeight }),
   )
 }
 
-/** The colour shown at a point of a picture from either source: a frame the browser engine drew is read from its own pixels. */
+function within(at: Share, area: Area): boolean {
+  return (
+    at.x >= area.left &&
+    at.x < area.left + area.width &&
+    at.y >= area.top &&
+    at.y < area.top + area.height
+  )
+}
+
+/** The pixel under the point in the sharpest tile drawn there, as a frame and a point in it. */
+function tileUnder(
+  frame: EngineFrame,
+  share: Share,
+): { bitmap: ImageBitmap; at: Share } | undefined {
+  for (const level of [frame.detail, frame.overview]) {
+    if (level === undefined) continue
+    const at = pixelAt(share, level.drawn)
+    for (const { key, area } of level.tiles) {
+      const bitmap = frame.bitmaps.get(key)
+      if (bitmap === undefined || !within(at, area)) continue
+      return { bitmap, at: { x: at.x - area.left, y: at.y - area.top } }
+    }
+  }
+  return undefined
+}
+
+/** The colour shown at a point of a picture from either source: a frame the browser engine drew is read from its own pixels, in the sharpest tile drawn there. */
 export async function samplePicture(
   picture: PictureSource,
   share: Share,
 ): Promise<Rgba | undefined> {
   if (picture.kind === PictureSourceKind.Url)
     return sampleColour(picture.url, share)
-  const { bitmap } = picture.frame
-  return colourAt(bitmap, { width: bitmap.width, height: bitmap.height }, share)
+  const under = tileUnder(picture.frame, share)
+  return under === undefined ? undefined : colourAt(under.bitmap, under.at)
 }

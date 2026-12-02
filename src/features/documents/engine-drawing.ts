@@ -1,20 +1,37 @@
 import { PreviewStatus } from '@/features/documents/document-render'
 import type {
   EngineFrame,
+  FrameTiles,
   ServerPicture,
 } from '@/features/documents/document-render'
-import { previewImageUrl } from '@/features/documents/image-urls'
-import { loadPicture } from '@/features/documents/load-picture'
+import { documentPictureUrl } from '@/features/documents/image-urls'
+import type { PictureLoader } from '@/features/documents/picture-loader'
+import { engineViews } from '@/features/documents/screen-tiles'
+import type { ScreenView } from '@/features/documents/screen-tiles'
 import type { StepView } from '@/features/overlay/step-view'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
 import {
   StartPictureKind,
+  combinedRequest,
+  enginePicture,
   engineRender,
+  planImagePaths,
 } from '@/features/pipeline/plan/render-request'
-import type { LoadedStart } from '@/features/pipeline/plan/render-request'
-import type { RenderEngineClient } from '@/features/render-engine/render-engine-client'
+import type {
+  EngineRender,
+  LoadedStart,
+} from '@/features/pipeline/plan/render-request'
+import { tileOfKey } from '@/features/render-engine/pictures/tiled-image'
+import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
+import type {
+  ImageSupply,
+  RenderEngineClient,
+} from '@/features/render-engine/render-engine-client'
+import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import { PixelSourceKind } from '@/features/render-engine/renderer'
+import type { PixelSource } from '@/features/render-engine/renderer'
 
 const SERVER_PICTURE_FAILED =
   'The server could not make its part of the picture.'
@@ -23,20 +40,26 @@ const SERVER_PICTURE_FAILED =
 export const StartSourceKind = {
   /** The plan's blank canvas: nothing to fetch. */
   Canvas: 'canvas',
-  /** A picture to fetch. */
-  Url: 'url',
+  /** A picture kept as tiles, read a tile at a time. */
+  Tiled: 'tiled',
 } as const
 
 export type StartSource =
   | { kind: typeof StartSourceKind.Canvas }
   | {
-      kind: typeof StartSourceKind.Url
-      url: string
-      /** The name the engine keeps it under, by what it shows. */
+      kind: typeof StartSourceKind.Tiled
+      /** The address its size and tiles are read under. */
+      picture: string
+      /** The name the engine keeps its tiles under, by what it shows. */
       key: string
-      /** The size of what it shows, when the browser knows it already; else the response says, or its own size is. */
+      /** Its size, when the browser knows it already; else it is read. */
       size?: PictureSize
     }
+
+/** The key an image a plan draws from is kept under by the engine: by where it is read, since a preview copy's address names its content. */
+function imageKey(path: string): string {
+  return `image:${path}`
+}
 
 /**
  * What the engine picture of a plan starts from: the blank canvas, an AI
@@ -56,17 +79,17 @@ export function startSourceOf(
       return { kind: StartSourceKind.Canvas }
     case BrowserStartKind.Image:
       return {
-        kind: StartSourceKind.Url,
-        url: start.path,
-        key: `image:${start.path}`,
+        kind: StartSourceKind.Tiled,
+        picture: start.path,
+        key: imageKey(start.path),
       }
     case BrowserStartKind.Server: {
       if (server?.throughStepId !== start.throughStepId) return undefined
       const { key, size } = server
       if (key === undefined || size === undefined) return undefined
       return {
-        kind: StartSourceKind.Url,
-        url: previewImageUrl(documentId, key),
+        kind: StartSourceKind.Tiled,
+        picture: documentPictureUrl(documentId, key),
         key: `server:${key}`,
         size,
       }
@@ -104,59 +127,192 @@ export interface DrawInput {
   plan: BrowserRenderPlan
   view: StepView | undefined
   start: StartSource
+  /** How the canvas shows the picture, once its window is measured. */
+  screen?: ScreenView
+  /** The frame on screen, whose tiles are kept rather than drawn again. */
+  shown?: EngineFrame
 }
 
-async function loadStart(
-  start: StartSource,
+/** What the drawing reads from: the start and the images its steps draw from, each by its size, and where each image's tiles are read. */
+interface Reading {
+  start: LoadedStart
+  images: Map<string, TiledImageSource>
+  /** The address of each image's tiles, by the key the engine keeps them under. */
+  pictures: Map<string, string>
+}
+
+async function sizeOf(
+  picture: string,
+  known: PictureSize | undefined,
+  pictures: PictureLoader,
   signal: AbortSignal,
-): Promise<LoadedStart | undefined> {
-  if (start.kind === StartSourceKind.Canvas)
-    return { kind: StartPictureKind.Canvas }
-  const loaded = await loadPicture(start.url, signal)
-  if (signal.aborted) {
-    loaded.bitmap.close()
-    return undefined
+): Promise<PictureSize> {
+  return known ?? pictures.size(picture, signal)
+}
+
+async function describeAll(
+  input: DrawInput,
+  pictures: PictureLoader,
+  signal: AbortSignal,
+): Promise<Reading> {
+  const paths = planImagePaths(input.plan)
+  const { start } = input
+  const [startSize, ...sizes] = await Promise.all([
+    start.kind === StartSourceKind.Tiled
+      ? sizeOf(start.picture, start.size, pictures, signal)
+      : undefined,
+    ...paths.map((path) => pictures.size(path, signal)),
+  ])
+  const reading: Reading = {
+    start: { kind: StartPictureKind.Canvas },
+    images: new Map(),
+    pictures: new Map(),
   }
+  for (const [index, path] of paths.entries()) {
+    const size = sizes[index]
+    if (size === undefined) continue
+    reading.images.set(path, { key: imageKey(path), size })
+    reading.pictures.set(imageKey(path), path)
+  }
+  if (start.kind === StartSourceKind.Tiled && startSize !== undefined) {
+    reading.start = {
+      kind: StartPictureKind.Image,
+      image: { key: start.key, size: startSize },
+    }
+    reading.pictures.set(start.key, start.picture)
+  }
+  return reading
+}
+
+function closeSources(sources: Iterable<PixelSource>): void {
+  for (const source of sources) {
+    if (source.kind === PixelSourceKind.Bitmap) source.bitmap.close()
+  }
+}
+
+/** Gives the engine the tiles it asks for, read at once; when one cannot be read, those that were are freed. */
+function supplyFrom(
+  reading: Reading,
+  pictures: PictureLoader,
+  signal: AbortSignal,
+): ImageSupply {
+  return async (keys) => {
+    const reads: Array<Promise<[string, PixelSource]>> = []
+    for (const key of keys) {
+      const named = tileOfKey(key)
+      const picture =
+        named === undefined ? undefined : reading.pictures.get(named.imageKey)
+      if (named === undefined || picture === undefined) continue
+      reads.push(
+        pictures
+          .tile(picture, named.tile, signal)
+          .then((bitmap) => [key, { kind: PixelSourceKind.Bitmap, bitmap }]),
+      )
+    }
+    const settled = await Promise.allSettled(reads)
+    const sources = new Map<string, PixelSource>()
+    let failure: { reason: unknown } | undefined
+    for (const result of settled) {
+      if (result.status === 'fulfilled') sources.set(...result.value)
+      else failure ??= { reason: result.reason }
+    }
+    if (failure === undefined) return sources
+    closeSources(sources.values())
+    throw failure.reason
+  }
+}
+
+function frameTiles(render: EngineRender): FrameTiles {
+  return { level: render.level, drawn: render.drawn, tiles: render.tiles }
+}
+
+function closeAll(bitmaps: Iterable<ImageBitmap>): void {
+  for (const bitmap of bitmaps) bitmap.close()
+}
+
+/** The frame of every tile of the renders: those the screen shows already, and those just drawn. */
+function bitmapsOf(
+  renders: ReadonlyArray<EngineRender>,
+  shown: EngineFrame | undefined,
+  drawn: ReadonlyMap<string, ImageBitmap>,
+): Map<string, ImageBitmap> {
+  const bitmaps = new Map<string, ImageBitmap>()
+  for (const { tiles } of renders) {
+    for (const { key } of tiles) {
+      const bitmap = drawn.get(key) ?? shown?.bitmaps.get(key)
+      if (bitmap === undefined) {
+        throw new RenderPlanError(
+          `The engine drew no frame of the tile ${key}.`,
+        )
+      }
+      bitmaps.set(key, bitmap)
+    }
+  }
+  return bitmaps
+}
+
+function frameOf(
+  input: DrawInput,
+  overview: EngineRender,
+  detail: EngineRender | undefined,
+  drawn: ReadonlyMap<string, ImageBitmap>,
+): EngineFrame {
+  const [first] = overview.tiles
+  if (first === undefined) {
+    throw new RenderPlanError('The picture has no overview tile.')
+  }
+  const renders = detail === undefined ? [overview] : [overview, detail]
   return {
-    kind: StartPictureKind.Bitmap,
-    key: start.key,
-    bitmap: loaded.bitmap,
-    size: start.size ?? loaded.size,
+    key: first.key,
+    size: overview.size,
+    overview: frameTiles(overview),
+    ...(detail === undefined ? {} : { detail: frameTiles(detail) }),
+    bitmaps: bitmapsOf(renders, input.shown, drawn),
+    ...(input.view === undefined ? {} : { view: input.view }),
   }
 }
 
 /**
- * Draws a plan with the browser engine (section 4 of the browser preview
- * to-do): fetches what it starts from, has the engine draw it and every
- * browser step after, and takes the picture as a frame to show. Gives
- * undefined, having freed everything it made, when `signal` says the picture
- * is no longer wanted.
+ * Draws a plan with the browser engine (sections 4 and 5.1 of the browser
+ * preview to-do): learns the size of what it starts from and of every image
+ * its steps draw from, then has the engine draw the whole picture small and
+ * the tiles on screen as sharp as the zoom needs (decisions 27 and 28), in
+ * one render. Tiles the shown frame has already are kept, not drawn again,
+ * and tiles of the images are read only when the engine asks for them. Gives
+ * undefined, having freed what it drew, when `signal` says the picture is no
+ * longer wanted.
  */
 export async function drawEnginePicture(
   input: DrawInput,
   client: RenderEngineClient,
+  pictures: PictureLoader,
   signal: AbortSignal,
 ): Promise<EngineFrame | undefined> {
-  const start = await loadStart(input.start, signal)
-  if (start === undefined) return undefined
-  let render: ReturnType<typeof engineRender>
-  try {
-    render = engineRender(input.plan, start)
-  } catch (error) {
-    if (start.kind === StartPictureKind.Bitmap) start.bitmap.close()
-    throw error
-  }
-  await client.render(render.request)
+  const reading = await describeAll(input, pictures, signal)
   if (signal.aborted) return undefined
-  const bitmap = await client.frame(render.request.target)
+  const picture = enginePicture(input.plan, reading.start, reading.images)
+  const views = engineViews(picture.size, input.screen)
+  const kept = new Set(input.shown?.bitmaps.keys())
+  const overview = engineRender(picture, views.overview, kept)
+  const detail =
+    views.detail === undefined
+      ? undefined
+      : engineRender(picture, views.detail, kept)
+  const request = combinedRequest(
+    detail === undefined ? [overview] : [overview, detail],
+  )
+  const drawn =
+    request === undefined
+      ? new Map<string, ImageBitmap>()
+      : await client.render(request, supplyFrom(reading, pictures, signal))
   if (signal.aborted) {
-    bitmap.close()
+    closeAll(drawn.values())
     return undefined
   }
-  return {
-    key: render.request.target,
-    bitmap,
-    size: render.size,
-    ...(input.view === undefined ? {} : { view: input.view }),
+  try {
+    return frameOf(input, overview, detail, drawn)
+  } catch (error) {
+    closeAll(drawn.values())
+    throw error
   }
 }

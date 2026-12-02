@@ -37,6 +37,7 @@ const FRAME = {
   viewHeight: 800,
   pictureWidth: 4000,
   pictureHeight: 2000,
+  pixelRatio: 1,
 }
 
 function ready(overrides: Partial<DocumentPreview> = {}): void {

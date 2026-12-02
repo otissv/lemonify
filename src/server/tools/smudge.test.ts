@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { SmudgeStroke } from '@/features/painting/stroke'
 
 import type { PaintRaster } from './paint-renderer.ts'
-import { MAX_SMUDGE_WORK, smudge, smudgeDabCount } from './smudge.ts'
+import { smudge } from './smudge.ts'
 
 type Colour = readonly [number, number, number, number]
 
@@ -141,23 +141,5 @@ describe('smudge', () => {
     )
 
     expect(pixel(moved, 14, 25)[0]).toBeGreaterThan(100)
-  })
-
-  it('never does more than a set amount of work, however large the brush and long the stroke', () => {
-    const huge = stroke({
-      brush: { size: 2000, hardness: 50, spacing: 1 },
-      points: [
-        [-1_000_000, 0, 1],
-        [1_000_000, 0, 1],
-      ],
-    })
-    const scale = { x: 1, y: 1 }
-    const radius = 2000 / 2
-    const area = Math.PI * radius * radius
-
-    expect(smudgeDabCount(huge, scale) * area).toBeLessThanOrEqual(
-      MAX_SMUDGE_WORK * 1.01,
-    )
-    expect(smudgeDabCount(huge, scale)).toBeGreaterThanOrEqual(2)
   })
 })

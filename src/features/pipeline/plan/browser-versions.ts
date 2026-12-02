@@ -1,11 +1,24 @@
-import type { BrowserVersion } from '@/features/render-engine/browser-version'
+import type { StrokeTool } from '@/features/painting/stroke'
 import type {
+  BrowserVersion,
+  StrokeVersion,
+} from '@/features/render-engine/browser-version'
+import {
+  IMAGE_LAYER_VERSION,
+  PICTURE_VERSION,
+} from '@/features/render-engine/versions/layer-versions'
+import {
+  ERASER_VERSION,
+  PAINT_VERSION,
+  SMUDGE_VERSION,
+} from '@/features/render-engine/versions/stroke-versions'
+import {
   DOCUMENT_LAYER_KIND,
   IMAGE_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
 } from '@/features/pipeline/layer-kinds'
-import type { PipelineStepKind } from '@/features/pipeline/pipeline'
+import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { SharpOp } from '@/lib/images/sharp/ops'
 
 /** The kinds of layer drawn from an image of their own. */
@@ -27,6 +40,8 @@ export interface BrowserVersions {
   sharp: Readonly<Partial<Record<SharpOp['op'], BrowserVersion>>>
   layers: Readonly<Partial<Record<ImageLayerKind, BrowserVersion>>>
   pictures: Readonly<Partial<Record<PictureKind, BrowserVersion>>>
+  /** How each stroke tool is drawn on a painted layer (decision 24); a painted layer with a stroke whose tool has none is drawn by the server (decision 25). */
+  strokes: Readonly<Partial<Record<StrokeTool, StrokeVersion>>>
   /** The stand-in of an AI tool that changes the size (decision 7). */
   aiStandIn: BrowserVersion | undefined
 }
@@ -36,13 +51,26 @@ export const NO_BROWSER_VERSIONS: BrowserVersions = {
   sharp: {},
   layers: {},
   pictures: {},
+  strokes: {},
   aiStandIn: undefined,
 }
 
-/** The steps the browser draws today: none yet; layers come with section 5 and Sharp operations with section 6. */
+/** The steps the browser draws today: layers, painted layers with every stroke tool, and pictures of their own (section 5); Sharp operations come with section 6. */
 export const BROWSER_VERSIONS: BrowserVersions = {
   sharp: {},
-  layers: {},
-  pictures: {},
+  layers: {
+    [IMAGE_LAYER_KIND]: IMAGE_LAYER_VERSION,
+    [INPUT_LAYER_KIND]: IMAGE_LAYER_VERSION,
+  },
+  pictures: {
+    [PipelineStepKind.EmbeddedDocument]: PICTURE_VERSION,
+    [DOCUMENT_LAYER_KIND]: PICTURE_VERSION,
+    [WORKFLOW_LAYER_KIND]: PICTURE_VERSION,
+  },
+  strokes: {
+    paint: PAINT_VERSION,
+    eraser: ERASER_VERSION,
+    smudge: SMUDGE_VERSION,
+  },
   aiStandIn: undefined,
 }

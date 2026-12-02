@@ -6,17 +6,18 @@ import type { Blend, OverlayOptions } from 'sharp'
 import type { SmudgeStroke } from '@/features/painting/stroke'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
-import { grown, strokeBox } from './paint-raster.ts'
-import type { Box, PaintRaster, PaintScale } from './paint-raster.ts'
+import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+import { strokeBox } from '@/features/painting/stroke-geometry'
+import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
+
+import { grown } from './paint-raster.ts'
+import type { PaintRaster } from './paint-raster.ts'
 import { CHANNELS } from './raw-pixels.ts'
 import { smudge } from './smudge.ts'
 import { strokeSvg } from './stroke-svg.ts'
 import type { LaidStroke } from './stroke-svg.ts'
 
-export type { PaintRaster, PaintScale } from './paint-raster.ts'
-
-/** Strokes are drawn in groups of this many; the painting after each group is kept as a checkpoint (decision 16 of the painting to-do). */
-export const CHECKPOINT_EVERY = 16
+export type { PaintRaster } from './paint-raster.ts'
 
 export type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 

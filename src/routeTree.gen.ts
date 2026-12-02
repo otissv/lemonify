@@ -22,11 +22,15 @@ import { Route as ApiDocumentsImportRouteImport } from './routes/api/documents.i
 import { Route as ApiResultsIdRouteImport } from './routes/api/results.$id'
 import { Route as ApiSourcesIdRouteImport } from './routes/api/sources.$id'
 import { Route as ApiDocumentsIdBundleRouteImport } from './routes/api/documents.$id.bundle'
-import { Route as ApiPreviewCopiesResultsKeyRouteImport } from './routes/api/preview-copies.results.$key'
-import { Route as ApiPreviewCopiesSourcesIdRouteImport } from './routes/api/preview-copies.sources.$id'
 import { Route as ApiWorkflowRunsIdArchiveRouteImport } from './routes/api/workflow-runs.$id.archive'
+import { Route as ApiPreviewCopiesResultsKeyInfoRouteImport } from './routes/api/preview-copies.results.$key.info'
+import { Route as ApiPreviewCopiesSourcesIdInfoRouteImport } from './routes/api/preview-copies.sources.$id.info'
+import { Route as ApiDocumentsIdPicturesKeyInfoRouteImport } from './routes/api/documents.$id.pictures.$key.info'
 import { Route as ApiDocumentsIdRendersKindKeyRouteImport } from './routes/api/documents.$id.renders.$kind.$key'
+import { Route as ApiPreviewCopiesResultsKeyTilesTileRouteImport } from './routes/api/preview-copies.results.$key.tiles.$tile'
+import { Route as ApiPreviewCopiesSourcesIdTilesTileRouteImport } from './routes/api/preview-copies.sources.$id.tiles.$tile'
 import { Route as ApiWorkflowsIdRendersKindKeyRouteImport } from './routes/api/workflows.$id.renders.$kind.$key'
+import { Route as ApiDocumentsIdPicturesKeyTilesTileRouteImport } from './routes/api/documents.$id.pictures.$key.tiles.$tile'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -93,22 +97,28 @@ const ApiDocumentsIdBundleRoute = ApiDocumentsIdBundleRouteImport.update({
   path: '/api/documents/$id/bundle',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPreviewCopiesResultsKeyRoute =
-  ApiPreviewCopiesResultsKeyRouteImport.update({
-    id: '/api/preview-copies/results/$key',
-    path: '/api/preview-copies/results/$key',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPreviewCopiesSourcesIdRoute =
-  ApiPreviewCopiesSourcesIdRouteImport.update({
-    id: '/api/preview-copies/sources/$id',
-    path: '/api/preview-copies/sources/$id',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiWorkflowRunsIdArchiveRoute =
   ApiWorkflowRunsIdArchiveRouteImport.update({
     id: '/api/workflow-runs/$id/archive',
     path: '/api/workflow-runs/$id/archive',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPreviewCopiesResultsKeyInfoRoute =
+  ApiPreviewCopiesResultsKeyInfoRouteImport.update({
+    id: '/api/preview-copies/results/$key/info',
+    path: '/api/preview-copies/results/$key/info',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPreviewCopiesSourcesIdInfoRoute =
+  ApiPreviewCopiesSourcesIdInfoRouteImport.update({
+    id: '/api/preview-copies/sources/$id/info',
+    path: '/api/preview-copies/sources/$id/info',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiDocumentsIdPicturesKeyInfoRoute =
+  ApiDocumentsIdPicturesKeyInfoRouteImport.update({
+    id: '/api/documents/$id/pictures/$key/info',
+    path: '/api/documents/$id/pictures/$key/info',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiDocumentsIdRendersKindKeyRoute =
@@ -117,10 +127,28 @@ const ApiDocumentsIdRendersKindKeyRoute =
     path: '/api/documents/$id/renders/$kind/$key',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPreviewCopiesResultsKeyTilesTileRoute =
+  ApiPreviewCopiesResultsKeyTilesTileRouteImport.update({
+    id: '/api/preview-copies/results/$key/tiles/$tile',
+    path: '/api/preview-copies/results/$key/tiles/$tile',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPreviewCopiesSourcesIdTilesTileRoute =
+  ApiPreviewCopiesSourcesIdTilesTileRouteImport.update({
+    id: '/api/preview-copies/sources/$id/tiles/$tile',
+    path: '/api/preview-copies/sources/$id/tiles/$tile',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiWorkflowsIdRendersKindKeyRoute =
   ApiWorkflowsIdRendersKindKeyRouteImport.update({
     id: '/api/workflows/$id/renders/$kind/$key',
     path: '/api/workflows/$id/renders/$kind/$key',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiDocumentsIdPicturesKeyTilesTileRoute =
+  ApiDocumentsIdPicturesKeyTilesTileRouteImport.update({
+    id: '/api/documents/$id/pictures/$key/tiles/$tile',
+    path: '/api/documents/$id/pictures/$key/tiles/$tile',
     getParentRoute: () => rootRouteImport,
   } as any)
 
@@ -138,11 +166,15 @@ export interface FileRoutesByFullPath {
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
-  '/api/preview-copies/results/$key': typeof ApiPreviewCopiesResultsKeyRoute
-  '/api/preview-copies/sources/$id': typeof ApiPreviewCopiesSourcesIdRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
+  '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
+  '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
+  '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
   '/api/documents/$id/renders/$kind/$key': typeof ApiDocumentsIdRendersKindKeyRoute
+  '/api/preview-copies/results/$key/tiles/$tile': typeof ApiPreviewCopiesResultsKeyTilesTileRoute
+  '/api/preview-copies/sources/$id/tiles/$tile': typeof ApiPreviewCopiesSourcesIdTilesTileRoute
   '/api/workflows/$id/renders/$kind/$key': typeof ApiWorkflowsIdRendersKindKeyRoute
+  '/api/documents/$id/pictures/$key/tiles/$tile': typeof ApiDocumentsIdPicturesKeyTilesTileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -158,11 +190,15 @@ export interface FileRoutesByTo {
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
-  '/api/preview-copies/results/$key': typeof ApiPreviewCopiesResultsKeyRoute
-  '/api/preview-copies/sources/$id': typeof ApiPreviewCopiesSourcesIdRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
+  '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
+  '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
+  '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
   '/api/documents/$id/renders/$kind/$key': typeof ApiDocumentsIdRendersKindKeyRoute
+  '/api/preview-copies/results/$key/tiles/$tile': typeof ApiPreviewCopiesResultsKeyTilesTileRoute
+  '/api/preview-copies/sources/$id/tiles/$tile': typeof ApiPreviewCopiesSourcesIdTilesTileRoute
   '/api/workflows/$id/renders/$kind/$key': typeof ApiWorkflowsIdRendersKindKeyRoute
+  '/api/documents/$id/pictures/$key/tiles/$tile': typeof ApiDocumentsIdPicturesKeyTilesTileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -179,11 +215,15 @@ export interface FileRoutesById {
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
-  '/api/preview-copies/results/$key': typeof ApiPreviewCopiesResultsKeyRoute
-  '/api/preview-copies/sources/$id': typeof ApiPreviewCopiesSourcesIdRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
+  '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
+  '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
+  '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
   '/api/documents/$id/renders/$kind/$key': typeof ApiDocumentsIdRendersKindKeyRoute
+  '/api/preview-copies/results/$key/tiles/$tile': typeof ApiPreviewCopiesResultsKeyTilesTileRoute
+  '/api/preview-copies/sources/$id/tiles/$tile': typeof ApiPreviewCopiesSourcesIdTilesTileRoute
   '/api/workflows/$id/renders/$kind/$key': typeof ApiWorkflowsIdRendersKindKeyRoute
+  '/api/documents/$id/pictures/$key/tiles/$tile': typeof ApiDocumentsIdPicturesKeyTilesTileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -201,11 +241,15 @@ export interface FileRouteTypes {
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
-    | '/api/preview-copies/results/$key'
-    | '/api/preview-copies/sources/$id'
     | '/api/workflow-runs/$id/archive'
+    | '/api/preview-copies/results/$key/info'
+    | '/api/preview-copies/sources/$id/info'
+    | '/api/documents/$id/pictures/$key/info'
     | '/api/documents/$id/renders/$kind/$key'
+    | '/api/preview-copies/results/$key/tiles/$tile'
+    | '/api/preview-copies/sources/$id/tiles/$tile'
     | '/api/workflows/$id/renders/$kind/$key'
+    | '/api/documents/$id/pictures/$key/tiles/$tile'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -221,11 +265,15 @@ export interface FileRouteTypes {
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
-    | '/api/preview-copies/results/$key'
-    | '/api/preview-copies/sources/$id'
     | '/api/workflow-runs/$id/archive'
+    | '/api/preview-copies/results/$key/info'
+    | '/api/preview-copies/sources/$id/info'
+    | '/api/documents/$id/pictures/$key/info'
     | '/api/documents/$id/renders/$kind/$key'
+    | '/api/preview-copies/results/$key/tiles/$tile'
+    | '/api/preview-copies/sources/$id/tiles/$tile'
     | '/api/workflows/$id/renders/$kind/$key'
+    | '/api/documents/$id/pictures/$key/tiles/$tile'
   id:
     | '__root__'
     | '/'
@@ -241,11 +289,15 @@ export interface FileRouteTypes {
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
-    | '/api/preview-copies/results/$key'
-    | '/api/preview-copies/sources/$id'
     | '/api/workflow-runs/$id/archive'
+    | '/api/preview-copies/results/$key/info'
+    | '/api/preview-copies/sources/$id/info'
+    | '/api/documents/$id/pictures/$key/info'
     | '/api/documents/$id/renders/$kind/$key'
+    | '/api/preview-copies/results/$key/tiles/$tile'
+    | '/api/preview-copies/sources/$id/tiles/$tile'
     | '/api/workflows/$id/renders/$kind/$key'
+    | '/api/documents/$id/pictures/$key/tiles/$tile'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -261,11 +313,15 @@ export interface RootRouteChildren {
   ApiDocumentsImportRoute: typeof ApiDocumentsImportRoute
   ApiResultsIdRoute: typeof ApiResultsIdRoute
   ApiDocumentsIdBundleRoute: typeof ApiDocumentsIdBundleRoute
-  ApiPreviewCopiesResultsKeyRoute: typeof ApiPreviewCopiesResultsKeyRoute
-  ApiPreviewCopiesSourcesIdRoute: typeof ApiPreviewCopiesSourcesIdRoute
   ApiWorkflowRunsIdArchiveRoute: typeof ApiWorkflowRunsIdArchiveRoute
+  ApiPreviewCopiesResultsKeyInfoRoute: typeof ApiPreviewCopiesResultsKeyInfoRoute
+  ApiPreviewCopiesSourcesIdInfoRoute: typeof ApiPreviewCopiesSourcesIdInfoRoute
+  ApiDocumentsIdPicturesKeyInfoRoute: typeof ApiDocumentsIdPicturesKeyInfoRoute
   ApiDocumentsIdRendersKindKeyRoute: typeof ApiDocumentsIdRendersKindKeyRoute
+  ApiPreviewCopiesResultsKeyTilesTileRoute: typeof ApiPreviewCopiesResultsKeyTilesTileRoute
+  ApiPreviewCopiesSourcesIdTilesTileRoute: typeof ApiPreviewCopiesSourcesIdTilesTileRoute
   ApiWorkflowsIdRendersKindKeyRoute: typeof ApiWorkflowsIdRendersKindKeyRoute
+  ApiDocumentsIdPicturesKeyTilesTileRoute: typeof ApiDocumentsIdPicturesKeyTilesTileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -361,25 +417,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDocumentsIdBundleRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/preview-copies/results/$key': {
-      id: '/api/preview-copies/results/$key'
-      path: '/api/preview-copies/results/$key'
-      fullPath: '/api/preview-copies/results/$key'
-      preLoaderRoute: typeof ApiPreviewCopiesResultsKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/preview-copies/sources/$id': {
-      id: '/api/preview-copies/sources/$id'
-      path: '/api/preview-copies/sources/$id'
-      fullPath: '/api/preview-copies/sources/$id'
-      preLoaderRoute: typeof ApiPreviewCopiesSourcesIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/workflow-runs/$id/archive': {
       id: '/api/workflow-runs/$id/archive'
       path: '/api/workflow-runs/$id/archive'
       fullPath: '/api/workflow-runs/$id/archive'
       preLoaderRoute: typeof ApiWorkflowRunsIdArchiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/preview-copies/results/$key/info': {
+      id: '/api/preview-copies/results/$key/info'
+      path: '/api/preview-copies/results/$key/info'
+      fullPath: '/api/preview-copies/results/$key/info'
+      preLoaderRoute: typeof ApiPreviewCopiesResultsKeyInfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/preview-copies/sources/$id/info': {
+      id: '/api/preview-copies/sources/$id/info'
+      path: '/api/preview-copies/sources/$id/info'
+      fullPath: '/api/preview-copies/sources/$id/info'
+      preLoaderRoute: typeof ApiPreviewCopiesSourcesIdInfoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/documents/$id/pictures/$key/info': {
+      id: '/api/documents/$id/pictures/$key/info'
+      path: '/api/documents/$id/pictures/$key/info'
+      fullPath: '/api/documents/$id/pictures/$key/info'
+      preLoaderRoute: typeof ApiDocumentsIdPicturesKeyInfoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/documents/$id/renders/$kind/$key': {
@@ -389,11 +452,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDocumentsIdRendersKindKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/preview-copies/results/$key/tiles/$tile': {
+      id: '/api/preview-copies/results/$key/tiles/$tile'
+      path: '/api/preview-copies/results/$key/tiles/$tile'
+      fullPath: '/api/preview-copies/results/$key/tiles/$tile'
+      preLoaderRoute: typeof ApiPreviewCopiesResultsKeyTilesTileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/preview-copies/sources/$id/tiles/$tile': {
+      id: '/api/preview-copies/sources/$id/tiles/$tile'
+      path: '/api/preview-copies/sources/$id/tiles/$tile'
+      fullPath: '/api/preview-copies/sources/$id/tiles/$tile'
+      preLoaderRoute: typeof ApiPreviewCopiesSourcesIdTilesTileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/workflows/$id/renders/$kind/$key': {
       id: '/api/workflows/$id/renders/$kind/$key'
       path: '/api/workflows/$id/renders/$kind/$key'
       fullPath: '/api/workflows/$id/renders/$kind/$key'
       preLoaderRoute: typeof ApiWorkflowsIdRendersKindKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/documents/$id/pictures/$key/tiles/$tile': {
+      id: '/api/documents/$id/pictures/$key/tiles/$tile'
+      path: '/api/documents/$id/pictures/$key/tiles/$tile'
+      fullPath: '/api/documents/$id/pictures/$key/tiles/$tile'
+      preLoaderRoute: typeof ApiDocumentsIdPicturesKeyTilesTileRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -424,11 +508,18 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDocumentsImportRoute: ApiDocumentsImportRoute,
   ApiResultsIdRoute: ApiResultsIdRoute,
   ApiDocumentsIdBundleRoute: ApiDocumentsIdBundleRoute,
-  ApiPreviewCopiesResultsKeyRoute: ApiPreviewCopiesResultsKeyRoute,
-  ApiPreviewCopiesSourcesIdRoute: ApiPreviewCopiesSourcesIdRoute,
   ApiWorkflowRunsIdArchiveRoute: ApiWorkflowRunsIdArchiveRoute,
+  ApiPreviewCopiesResultsKeyInfoRoute: ApiPreviewCopiesResultsKeyInfoRoute,
+  ApiPreviewCopiesSourcesIdInfoRoute: ApiPreviewCopiesSourcesIdInfoRoute,
+  ApiDocumentsIdPicturesKeyInfoRoute: ApiDocumentsIdPicturesKeyInfoRoute,
   ApiDocumentsIdRendersKindKeyRoute: ApiDocumentsIdRendersKindKeyRoute,
+  ApiPreviewCopiesResultsKeyTilesTileRoute:
+    ApiPreviewCopiesResultsKeyTilesTileRoute,
+  ApiPreviewCopiesSourcesIdTilesTileRoute:
+    ApiPreviewCopiesSourcesIdTilesTileRoute,
   ApiWorkflowsIdRendersKindKeyRoute: ApiWorkflowsIdRendersKindKeyRoute,
+  ApiDocumentsIdPicturesKeyTilesTileRoute:
+    ApiDocumentsIdPicturesKeyTilesTileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

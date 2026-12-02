@@ -20,6 +20,10 @@ import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { PERCENT } from '@/lib/numbers'
 import { pictureSourceId } from '@/features/documents/picture-source'
+import { savedStroke } from '@/features/painting/stroke-digest'
+import type { Stroke } from '@/features/painting/stroke'
+import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
+import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { useUiStore } from '@/store/ui-store'
 
 /** The size, in canvas pixels, of a square of the checkerboard the eraser's stroke shows while it is drawn, as the canvas shows what is transparent. */
@@ -28,14 +32,19 @@ const ERASER_CHECK = 8
 const SMUDGE_LIVE_OPACITY = 0.35
 const SMUDGE_LIVE_COLOUR = '#ffffff'
 
-/** A stroke being drawn, or drawn and waiting for the picture that has it: where it went on the canvas, and the tool's settings it went with. */
-interface LiveStroke {
+/** A stroke being drawn, or drawn and waiting for the picture that has it: where it went on the canvas, the tool's settings it went with, and the stroke as it will be saved. */
+interface DrawnStroke {
   /** The id the stroke is saved with. */
   id: string
   canvasPoints: Vector[]
   points: StrokePoint[]
   settings: StrokeSettings
+  /** The stroke on its layer as it will be saved, for the engine to draw. */
+  live: LiveStroke
 }
+
+/** A stroke as the pointer has drawn it so far. */
+type Rough = Omit<DrawnStroke, 'live'>
 
 function svgPath(points: ReadonlyArray<Vector>): string {
   const [first, ...rest] = points
@@ -45,7 +54,7 @@ function svgPath(points: ReadonlyArray<Vector>): string {
 }
 
 interface LiveStrokesProps {
-  strokes: ReadonlyArray<LiveStroke>
+  strokes: ReadonlyArray<DrawnStroke>
   scale: number
 }
 
@@ -190,9 +199,10 @@ function StrokeOverlay({
   const placed = useLayerFrame(documentId, layer)
   const { size } = useOverlay()
   const preview = usePreview(documentId)
-  const [live, setLive] = useState<ReadonlyArray<LiveStroke>>([])
+  const [live, setLive] = useState<ReadonlyArray<DrawnStroke>>([])
   const [hover, setHover] = useState<Vector | undefined>(undefined)
-  const drawing = useRef<LiveStroke | undefined>(undefined)
+  const drawing = useRef<DrawnStroke | undefined>(undefined)
+  const engineDraws = useEngineStrokes(documentId, live, setLive)
   const pictureId =
     preview?.picture === undefined
       ? undefined
@@ -238,16 +248,35 @@ function StrokeOverlay({
     return { x: share.x * canvas.width, y: share.y * canvas.height }
   }
 
+  function finished(stroke: Rough): Stroke {
+    return finishedStroke({
+      id: stroke.id,
+      settings: stroke.settings,
+      points: stroke.points,
+      canvas,
+      frame,
+    })
+  }
+
+  function liveOf(stroke: Rough): LiveStroke {
+    return {
+      stepId,
+      stroke: savedStroke(finished(stroke)),
+      revision: stroke.points.length,
+    }
+  }
+
   function addPoint(
-    stroke: LiveStroke,
+    stroke: Rough,
     event: React.PointerEvent<HTMLElement>,
-  ): void {
-    if (stroke.points.length >= MAX_STROKE_POINTS * 2) return
+  ): boolean {
+    if (stroke.points.length >= MAX_STROKE_POINTS * 2) return false
     const at = canvasPointOf(shareOf(event))
     stroke.canvasPoints.push(at)
     stroke.points.push(
       strokePoint(at, pointerPressure(event, stroke.settings), frame),
     )
+    return true
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLElement>): void {
@@ -255,13 +284,14 @@ function StrokeOverlay({
     event.stopPropagation()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    const stroke: LiveStroke = {
+    const rough: Rough = {
       id: crypto.randomUUID(),
       canvasPoints: [],
       points: [],
       settings,
     }
-    addPoint(stroke, event)
+    addPoint(rough, event)
+    const stroke: DrawnStroke = { ...rough, live: liveOf(rough) }
     drawing.current = stroke
     setLive((current) => [...current, stroke])
   }
@@ -271,7 +301,8 @@ function StrokeOverlay({
     const stroke = drawing.current
     if (stroke === undefined) return
     event.stopPropagation()
-    addPoint(stroke, event)
+    if (!addPoint(stroke, event)) return
+    stroke.live = liveOf(stroke)
     setLive((current) => [...current.slice(0, -1), { ...stroke }])
   }
 
@@ -280,17 +311,7 @@ function StrokeOverlay({
     if (stroke === undefined) return
     event.stopPropagation()
     drawing.current = undefined
-    void paintStroke(
-      documentId,
-      stepId,
-      finishedStroke({
-        id: stroke.id,
-        settings: stroke.settings,
-        points: stroke.points,
-        canvas,
-        frame,
-      }),
-    ).then((saved) => {
+    void paintStroke(documentId, stepId, finished(stroke)).then((saved) => {
       if (!saved)
         setLive((current) => current.filter(({ id }) => id !== stroke.id))
     })
@@ -323,7 +344,7 @@ function StrokeOverlay({
         width={size.width}
         height={size.height}
       >
-        <LiveStrokes strokes={live} scale={scale} />
+        {engineDraws ? null : <LiveStrokes strokes={live} scale={scale} />}
         <BrushCursor at={hover} radius={(settings.size / 2) * scale} />
       </svg>
     </div>

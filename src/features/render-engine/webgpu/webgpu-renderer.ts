@@ -5,7 +5,14 @@ import {
   PROGRAM_LAYOUTS,
   RenderProgram,
 } from '@/features/render-engine/programs'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
+import {
+  checkEightBit,
+  checkSameFormat,
+  PassBlend,
+  passInstances,
+  PixelSourceKind,
+  TextureFormat,
+} from '@/features/render-engine/renderer'
 import type {
   PassDraw,
   PixelSource,
@@ -13,12 +20,25 @@ import type {
   Renderer,
   RendererFactory,
   RendererTexture,
+  TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WEBGPU_SHADERS } from '@/features/render-engine/webgpu/webgpu-shaders'
 
-const TEXTURE_FORMAT: GPUTextureFormat = 'rgba8unorm'
+const GPU_FORMATS: Readonly<Record<TextureFormat, GPUTextureFormat>> = {
+  [TextureFormat.Rgba8]: 'rgba8unorm',
+  [TextureFormat.Rgba32Float]: 'rgba32float',
+}
+/** Two triangles: the quad a program drawn per instance draws for each. */
+const QUAD_VERTICES = 6
+const FULL_TARGET_VERTICES = 3
+
+/** Premultiplied colour over what the target holds. */
+const OVER_BLEND: GPUBlendState = {
+  color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+}
 /** WebGPU copies rows to a buffer at multiples of 256 bytes. */
 const ROW_ALIGNMENT = 256
 const FLOAT_BYTES = 4
@@ -33,6 +53,24 @@ function textureUsage(): GPUTextureUsageFlags {
     GPUTextureUsage.COPY_SRC |
     GPUTextureUsage.COPY_DST
   )
+}
+
+/** The vertex format of an instance of so many floats. */
+function instanceFormat(floats: number): GPUVertexFormat {
+  switch (floats) {
+    case 1:
+      return 'float32'
+    case 2:
+      return 'float32x2'
+    case 3:
+      return 'float32x3'
+    case 4:
+      return 'float32x4'
+    default:
+      throw new RenderEngineError(
+        `An instance of ${floats} numbers is not drawn.`,
+      )
+  }
 }
 
 function alignedRow(width: number): number {
@@ -69,6 +107,10 @@ export class WebGpuRenderer implements Renderer {
   readonly #pipelines = new Map<string, GPURenderPipeline>()
   readonly #lostListeners = new Set<() => void>()
   readonly #canvasFormat: GPUTextureFormat
+  /** The passes and copies asked for since the last submit, sent to the GPU together. */
+  #encoder: GPUCommandEncoder | undefined
+  /** Uniform buffers of the passes not yet submitted, freed once they are. */
+  readonly #pendingBuffers: GPUBuffer[] = []
   #nextId = 1
   #destroyed = false
 
@@ -91,25 +133,33 @@ export class WebGpuRenderer implements Renderer {
     })
   }
 
-  createTexture(size: TextureSize): RendererTexture {
+  createTexture(
+    size: TextureSize,
+    format: TextureFormat = TextureFormat.Rgba8,
+  ): RendererTexture {
     checkTextureSize(size, this.maxTextureSize)
     const texture = this.device.createTexture({
       size: [size.width, size.height],
-      format: TEXTURE_FORMAT,
+      format: GPU_FORMATS[format],
       usage: textureUsage(),
     })
     const id = this.#nextId
     this.#nextId += 1
     this.#textures.set(id, texture)
-    return { id, width: size.width, height: size.height }
+    return { id, width: size.width, height: size.height, format }
   }
 
   destroyTexture(texture: RendererTexture): void {
-    this.#textures.get(texture.id)?.destroy()
+    const found = this.#textures.get(texture.id)
+    if (found === undefined) return
+    this.#submit()
+    found.destroy()
     this.#textures.delete(texture.id)
   }
 
   upload(texture: RendererTexture, source: PixelSource): void {
+    checkEightBit(texture, 'uploaded')
+    this.#submit()
     const destination = this.#texture(texture)
     if (source.kind === PixelSourceKind.Pixels) {
       const { pixels } = source
@@ -133,15 +183,29 @@ export class WebGpuRenderer implements Renderer {
 
   runPass(pass: PassDraw): void {
     this.#draw(
-      pass.program,
-      pass.inputs,
-      pass.uniforms,
+      pass,
       this.#texture(pass.output).createView(),
-      TEXTURE_FORMAT,
+      GPU_FORMATS[pass.output.format],
+    )
+  }
+
+  copyRegion(
+    from: RendererTexture,
+    region: TextureRegion,
+    to: RendererTexture,
+    at: { left: number; top: number },
+  ): void {
+    checkSameFormat(from, to)
+    this.#commands().copyTextureToTexture(
+      { texture: this.#texture(from), origin: [region.left, region.top] },
+      { texture: this.#texture(to), origin: [at.left, at.top] },
+      [region.width, region.height],
     )
   }
 
   async readPixels(texture: RendererTexture): Promise<Pixels> {
+    checkEightBit(texture, 'read back')
+    this.#submit()
     const rowBytes = alignedRow(texture.width)
     const buffer = this.device.createBuffer({
       size: rowBytes * texture.height,
@@ -169,7 +233,17 @@ export class WebGpuRenderer implements Renderer {
     this.canvas.width = texture.width
     this.canvas.height = texture.height
     const target = this.context.getCurrentTexture().createView()
-    this.#draw(RenderProgram.Present, [texture], [], target, this.#canvasFormat)
+    this.#draw(
+      {
+        program: RenderProgram.Present,
+        inputs: [texture],
+        uniforms: [],
+        output: texture,
+      },
+      target,
+      this.#canvasFormat,
+    )
+    this.#submit()
     return this.canvas.transferToImageBitmap()
   }
 
@@ -184,6 +258,8 @@ export class WebGpuRenderer implements Renderer {
     if (this.#destroyed) return
     this.#destroyed = true
     this.#lostListeners.clear()
+    this.#encoder = undefined
+    for (const buffer of this.#pendingBuffers.splice(0)) buffer.destroy()
     for (const texture of this.#textures.values()) texture.destroy()
     this.#textures.clear()
     this.#pipelines.clear()
@@ -204,21 +280,56 @@ export class WebGpuRenderer implements Renderer {
   #pipeline(
     program: RenderProgram,
     format: GPUTextureFormat,
+    blend: PassBlend,
   ): GPURenderPipeline {
-    const id = `${program}:${format}`
+    const id = `${program}:${format}:${blend}`
     const cached = this.#pipelines.get(id)
     if (cached !== undefined) return cached
     const module = this.device.createShaderModule({
       code: WEBGPU_SHADERS[program],
     })
+    const target: GPUColorTargetState =
+      blend === PassBlend.Over ? { format, blend: OVER_BLEND } : { format }
+    const perInstance = PROGRAM_LAYOUTS[program].instance
+    const buffers: GPUVertexBufferLayout[] =
+      perInstance === undefined
+        ? []
+        : [
+            {
+              arrayStride: perInstance * FLOAT_BYTES,
+              stepMode: 'instance',
+              attributes: [
+                {
+                  shaderLocation: 0,
+                  offset: 0,
+                  format: instanceFormat(perInstance),
+                },
+              ],
+            },
+          ]
     const pipeline = this.device.createRenderPipeline({
       layout: 'auto',
-      vertex: { module, entryPoint: 'vertexMain' },
-      fragment: { module, entryPoint: 'fragmentMain', targets: [{ format }] },
+      vertex: { module, entryPoint: 'vertexMain', buffers },
+      fragment: { module, entryPoint: 'fragmentMain', targets: [target] },
       primitive: { topology: 'triangle-list' },
     })
     this.#pipelines.set(id, pipeline)
     return pipeline
+  }
+
+  /** The encoder the next commands go in. */
+  #commands(): GPUCommandEncoder {
+    this.#encoder ??= this.device.createCommandEncoder()
+    return this.#encoder
+  }
+
+  /** Sends what was asked for so far to the GPU, then frees its uniform buffers. */
+  #submit(): void {
+    const encoder = this.#encoder
+    if (encoder === undefined) return
+    this.#encoder = undefined
+    this.device.queue.submit([encoder.finish()])
+    for (const buffer of this.#pendingBuffers.splice(0)) buffer.destroy()
   }
 
   #uniformBuffer(uniforms: ReadonlyArray<number>): GPUBuffer {
@@ -233,56 +344,67 @@ export class WebGpuRenderer implements Renderer {
     return buffer
   }
 
+  /** A buffer of the pass's instances, freed once the pass is submitted. */
+  #instanceBuffer(instances: Float32Array<ArrayBuffer>): GPUBuffer {
+    const buffer = this.device.createBuffer({
+      size: Math.max(FLOAT_BYTES, instances.byteLength),
+      usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+    })
+    this.device.queue.writeBuffer(buffer, 0, instances)
+    this.#pendingBuffers.push(buffer)
+    return buffer
+  }
+
   #draw(
-    program: RenderProgram,
-    inputs: ReadonlyArray<RendererTexture>,
-    uniforms: ReadonlyArray<number>,
+    pass: PassDraw,
     target: GPUTextureView,
     format: GPUTextureFormat,
   ): void {
-    const pipeline = this.#pipeline(program, format)
-    const entries: GPUBindGroupEntry[] = inputs.map((input, binding) => ({
+    const instances = passInstances(pass)
+    const blend = pass.blend ?? PassBlend.Replace
+    const pipeline = this.#pipeline(pass.program, format, blend)
+    const entries: GPUBindGroupEntry[] = pass.inputs.map((input, binding) => ({
       binding,
       resource: this.#texture(input).createView(),
     }))
-    const uniformBuffer =
-      PROGRAM_LAYOUTS[program].uniforms > 0
-        ? this.#uniformBuffer(uniforms)
-        : undefined
-    if (uniformBuffer !== undefined) {
-      entries.push({
-        binding: inputs.length,
-        resource: { buffer: uniformBuffer },
-      })
+    if (PROGRAM_LAYOUTS[pass.program].uniforms > 0) {
+      const buffer = this.#uniformBuffer(pass.uniforms)
+      this.#pendingBuffers.push(buffer)
+      entries.push({ binding: pass.inputs.length, resource: { buffer } })
     }
-    try {
-      const encoder = this.device.createCommandEncoder()
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [
-          {
-            view: target,
-            loadOp: 'clear',
-            storeOp: 'store',
-            clearValue: [0, 0, 0, 0],
-          },
-        ],
-      })
-      pass.setPipeline(pipeline)
-      if (entries.length > 0) {
-        pass.setBindGroup(
-          0,
-          this.device.createBindGroup({
-            layout: pipeline.getBindGroupLayout(0),
-            entries,
-          }),
-        )
-      }
-      pass.draw(3)
-      pass.end()
-      this.device.queue.submit([encoder.finish()])
-    } finally {
-      uniformBuffer?.destroy()
+    const keeps = pass.region !== undefined || blend !== PassBlend.Replace
+    const encoder = this.#commands()
+    const render = encoder.beginRenderPass({
+      colorAttachments: [
+        {
+          view: target,
+          loadOp: keeps ? 'load' : 'clear',
+          storeOp: 'store',
+          clearValue: [0, 0, 0, 0],
+        },
+      ],
+    })
+    render.setPipeline(pipeline)
+    if (entries.length > 0) {
+      render.setBindGroup(
+        0,
+        this.device.createBindGroup({
+          layout: pipeline.getBindGroupLayout(0),
+          entries,
+        }),
+      )
     }
+    if (pass.region !== undefined) {
+      const { left, top, width, height } = pass.region
+      render.setScissorRect(left, top, width, height)
+    }
+    if (instances === undefined || pass.instances === undefined) {
+      render.draw(FULL_TARGET_VERTICES)
+    } else if (instances > 0) {
+      render.setVertexBuffer(0, this.#instanceBuffer(pass.instances))
+      render.draw(QUAD_VERTICES, instances)
+    }
+    render.end()
   }
 }
 

@@ -1,27 +1,32 @@
 import { describe, expect, it } from 'vitest'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
+import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
+import { createSharpStep } from '@/features/pipeline/pipeline'
+import type { SharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type {
   BrowserRenderPlan,
   BrowserStep,
 } from '@/features/pipeline/plan/browser-plan'
-import { createSharpStep } from '@/features/pipeline/pipeline'
-import type { SharpStep } from '@/features/pipeline/pipeline'
 import {
   StartPictureKind,
+  enginePicture,
+  combinedRequest,
   engineRender,
+  planImagePaths,
 } from '@/features/pipeline/plan/render-request'
 import type { BrowserVersion } from '@/features/render-engine/browser-version'
+import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import { RenderProgram } from '@/features/render-engine/programs'
+import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
 
-const BITMAP = { width: 50, height: 25, close: () => undefined }
+const NO_IMAGES: ReadonlyMap<string, TiledImageSource> = new Map()
+const FIRST = { level: 0, column: 0, row: 0 }
 
 function plan(overrides: Partial<BrowserRenderPlan>): BrowserRenderPlan {
   return {
-    scale: 1,
     start: { kind: BrowserStartKind.Canvas, canvas: canvasOfSize(40, 30) },
     steps: [],
     pending: [],
@@ -32,53 +37,96 @@ function plan(overrides: Partial<BrowserRenderPlan>): BrowserRenderPlan {
   }
 }
 
-/** A browser version that halves the width with one pass, named by the step. */
-const HALVE: BrowserVersion = {
-  passes: (step, input) => [
-    {
-      kind: RenderNodeKind.Pass,
-      key: `${input.key}>${step.kind}`,
-      program: RenderProgram.Copy,
-      inputs: [input.key],
-      uniforms: [],
-      width: Math.max(1, Math.round(input.width / 2)),
-      height: input.height,
+/** A browser version that copies each region of the picture it draws on, named by what it copies. */
+const COPY: BrowserVersion = {
+  draw: (_step, input) => ({
+    size: input.size,
+    drawn: input.drawn,
+    region(area) {
+      const before = input.region(area)
+      const key = `${before.drawn.key}>copy`
+      return {
+        nodes: [
+          ...before.nodes,
+          {
+            kind: RenderNodeKind.Pass,
+            key,
+            program: RenderProgram.Copy,
+            inputs: [before.drawn.key],
+            uniforms: [],
+            width: area.width,
+            height: area.height,
+          },
+        ],
+        drawn: { key, width: area.width, height: area.height },
+      }
     },
-  ],
+  }),
 }
 
-function stepOf(step: SharpStep): BrowserStep {
-  return { stepId: step.id, step, version: HALVE }
+/** A browser version that draws the image at `path` in place of the picture. */
+function drawImage(path: string): BrowserVersion {
+  return {
+    draw: (_step, _input, context) => context.image(path).at(context.level),
+  }
 }
 
-describe('the render the browser engine draws for a plan (section 4 of the browser preview to-do)', () => {
-  it('fills a blank canvas with its background, at the preview scale', () => {
+function stepOf(step: SharpStep, version = COPY): BrowserStep {
+  return { stepId: step.id, step, version }
+}
+
+const IMAGE: TiledImageSource = {
+  key: 'image:/copy',
+  size: { width: 40, height: 30 },
+}
+
+describe('the render the browser engine draws for a plan (sections 4 and 5 of the browser preview to-do)', () => {
+  it('draws each tile asked for at the level asked for, a blank canvas filled with its background', () => {
     const canvas = { ...canvasOfSize(4000, 2000), background: '#ff0000' }
     const render = engineRender(
-      plan({
-        scale: 0.64,
-        start: { kind: BrowserStartKind.Canvas, canvas },
-      }),
-      { kind: StartPictureKind.Canvas },
+      enginePicture(
+        plan({ start: { kind: BrowserStartKind.Canvas, canvas } }),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+      ),
+      {
+        level: 2,
+        tiles: [
+          { level: 2, column: 0, row: 0 },
+          { level: 2, column: 1, row: 0 },
+        ],
+      },
     )
 
-    expect(render.request.nodes).toEqual([
+    expect(render.size).toEqual({ width: 4000, height: 2000 })
+    expect(render.level).toBe(2)
+    expect(render.drawn).toEqual({ width: 1000, height: 500 })
+    expect(render.tiles.map(({ area }) => area)).toEqual([
+      { left: 0, top: 0, width: 512, height: 500 },
+      { left: 512, top: 0, width: 488, height: 500 },
+    ])
+    expect(render.request.targets).toEqual(render.tiles.map(({ key }) => key))
+    expect(render.request.nodes).toMatchObject([
       {
-        kind: RenderNodeKind.Pass,
-        key: 'fill:2560x1280:#ff0000',
         program: RenderProgram.Fill,
-        inputs: [],
         uniforms: [1, 0, 0, 1],
-        width: 2560,
-        height: 1280,
+        width: 512,
+        height: 500,
+      },
+      {
+        program: RenderProgram.Fill,
+        uniforms: [1, 0, 0, 1],
+        width: 488,
+        height: 500,
       },
     ])
-    expect(render.request.target).toBe('fill:2560x1280:#ff0000')
-    expect(render.size).toEqual({ width: 4000, height: 2000 })
   })
 
   it('fills a transparent canvas with nothing', () => {
-    const render = engineRender(plan({}), { kind: StartPictureKind.Canvas })
+    const render = engineRender(
+      enginePicture(plan({}), { kind: StartPictureKind.Canvas }, NO_IMAGES),
+      { level: 0, tiles: [FIRST] },
+    )
 
     expect(render.request.nodes[0]).toMatchObject({
       uniforms: [0, 0, 0, 0],
@@ -87,99 +135,250 @@ describe('the render the browser engine draws for a plan (section 4 of the brows
     })
   })
 
-  it('starts from a fetched picture, shown at the size of what it is a picture of', () => {
+  it('starts from a picture kept as tiles, each tile sent only if the engine asks', () => {
     const render = engineRender(
-      plan({
-        start: {
-          kind: BrowserStartKind.Server,
-          throughStepId: 'step-1',
-          key: 'k'.repeat(64),
+      enginePicture(
+        plan({
+          start: {
+            kind: BrowserStartKind.Server,
+            throughStepId: 'step-1',
+            key: 'k'.repeat(64),
+          },
+        }),
+        {
+          kind: StartPictureKind.Image,
+          image: { key: 'server:abc', size: { width: 100, height: 50 } },
         },
-      }),
-      {
-        kind: StartPictureKind.Bitmap,
-        key: 'server:abc',
-        bitmap: BITMAP as unknown as ImageBitmap,
-        size: { width: 100, height: 50 },
-      },
+        NO_IMAGES,
+      ),
+      { level: 0, tiles: [FIRST] },
     )
 
-    expect(render.request.nodes).toEqual([
-      {
-        kind: RenderNodeKind.Image,
-        key: 'server:abc',
-        source: { kind: PixelSourceKind.Bitmap, bitmap: BITMAP },
-      },
-    ])
-    expect(render.request.target).toBe('server:abc')
+    expect(render.request).toEqual({
+      nodes: [{ kind: RenderNodeKind.Image, key: 'server:abc@0_0_0' }],
+      targets: ['server:abc@0_0_0'],
+    })
     expect(render.size).toEqual({ width: 100, height: 50 })
   })
 
   it('draws the browser steps after the start, each on the picture before it', () => {
-    const blur = createSharpStep('blur', { sigma: 1 })
-    const flip = createSharpStep('flip', {})
-    const render = engineRender(plan({ steps: [stepOf(blur), stepOf(flip)] }), {
-      kind: StartPictureKind.Canvas,
-    })
-
-    expect(render.request.nodes.map((node) => node.key)).toEqual([
-      'fill:40x30:transparent',
-      'fill:40x30:transparent>sharp',
-      'fill:40x30:transparent>sharp>sharp',
-    ])
-    expect(render.request.target).toBe('fill:40x30:transparent>sharp>sharp')
-    expect(render.size).toEqual({ width: 10, height: 30 })
-  })
-
-  it('gives the size of what the steps make in its own pixels, from the preview scale', () => {
     const render = engineRender(
-      plan({
-        scale: 0.5,
-        start: { kind: BrowserStartKind.Canvas, canvas: canvasOfSize(80, 60) },
-        steps: [stepOf(createSharpStep('flip', {}))],
-      }),
-      { kind: StartPictureKind.Canvas },
+      enginePicture(
+        plan({
+          steps: [
+            stepOf(createSharpStep('blur', { sigma: 1 })),
+            stepOf(createSharpStep('flip', {})),
+          ],
+        }),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+      ),
+      { level: 0, tiles: [FIRST] },
     )
 
-    expect(render.size).toEqual({ width: 40, height: 60 })
-  })
-
-  it('refuses to draw steps on a fetched picture that is not at the preview scale', () => {
-    expect(() =>
-      engineRender(
-        plan({
-          start: { kind: BrowserStartKind.Image, path: '/copy' },
-          steps: [stepOf(createSharpStep('flip', {}))],
-        }),
-        {
-          kind: StartPictureKind.Bitmap,
-          key: 'image:/copy',
-          bitmap: BITMAP as unknown as ImageBitmap,
-          size: { width: 4000, height: 2000 },
-        },
-      ),
-    ).toThrow('is not at the preview scale')
+    const [fill] = render.request.nodes
+    expect(render.request.nodes.map((node) => node.key)).toEqual([
+      fill?.key,
+      `${fill?.key}>copy`,
+      `${fill?.key}>copy>copy`,
+    ])
+    expect(render.request.targets).toEqual([`${fill?.key}>copy>copy`])
   })
 
   it('refuses a start that is not the one the plan starts from', () => {
     expect(() =>
       engineRender(
-        plan({ start: { kind: BrowserStartKind.Image, path: '/copy' } }),
-        { kind: StartPictureKind.Canvas },
+        enginePicture(
+          plan({ start: { kind: BrowserStartKind.Image, path: '/copy' } }),
+          { kind: StartPictureKind.Canvas },
+          NO_IMAGES,
+        ),
+        { level: 0, tiles: [FIRST] },
       ),
     ).toThrow('starts from an image')
   })
 
-  it('refuses a step whose browser version draws nothing', () => {
-    const nothing: BrowserVersion = { passes: () => [] }
-    const step = createSharpStep('flip', {})
+  it('refuses a tile the level does not have', () => {
     expect(() =>
       engineRender(
-        plan({ steps: [{ stepId: step.id, step, version: nothing }] }),
-        {
-          kind: StartPictureKind.Canvas,
-        },
+        enginePicture(plan({}), { kind: StartPictureKind.Canvas }, NO_IMAGES),
+        { level: 0, tiles: [{ level: 0, column: 1, row: 0 }] },
       ),
-    ).toThrow(`The browser version of ${step.id} draws nothing.`)
+    ).toThrow(RenderPlanError)
+    expect(() =>
+      engineRender(
+        enginePicture(plan({}), { kind: StartPictureKind.Canvas }, NO_IMAGES),
+        { level: 0, tiles: [{ level: 1, column: 0, row: 0 }] },
+      ),
+    ).toThrow(RenderPlanError)
+  })
+
+  it('keeps the picture as it was when a step draws nothing on it', () => {
+    const nothing: BrowserVersion = { draw: (_step, input) => input }
+    const render = engineRender(
+      enginePicture(
+        plan({ steps: [stepOf(createSharpStep('flip', {}), nothing)] }),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+      ),
+      { level: 0, tiles: [FIRST] },
+    )
+    expect(render.request.targets).toEqual([render.request.nodes[0]?.key])
+  })
+
+  it('puts each tile the steps draw from in the render once, sent only if the engine asks', () => {
+    const render = engineRender(
+      enginePicture(
+        plan({
+          steps: [
+            stepOf(createSharpStep('flip', {}), drawImage('/copy')),
+            stepOf(createSharpStep('flop', {}), drawImage('/copy')),
+          ],
+        }),
+        { kind: StartPictureKind.Canvas },
+        new Map([['/copy', IMAGE]]),
+      ),
+      { level: 0, tiles: [FIRST] },
+    )
+    expect(render.request).toEqual({
+      nodes: [{ kind: RenderNodeKind.Image, key: 'image:/copy@0_0_0' }],
+      targets: ['image:/copy@0_0_0'],
+    })
+  })
+
+  it('refuses a step that draws from an image the browser does not know', () => {
+    expect(() =>
+      engineRender(
+        enginePicture(
+          plan({
+            steps: [
+              stepOf(createSharpStep('flip', {}), drawImage('/elsewhere')),
+            ],
+          }),
+          { kind: StartPictureKind.Canvas },
+          new Map([['/copy', IMAGE]]),
+        ),
+        { level: 0, tiles: [FIRST] },
+      ),
+    ).toThrow(RenderPlanError)
+  })
+
+  it('draws a picture of its own from its start, at the level it is asked for', () => {
+    const picture: BrowserVersion = {
+      draw: (step, _input, context) =>
+        context
+          .picture(
+            { kind: 'canvas', canvas: canvasOfSize(80, 60) },
+            step.inner ?? [],
+          )
+          .at(context.level),
+    }
+    const outer = createSharpStep('flop', {})
+    const render = engineRender(
+      enginePicture(
+        plan({
+          steps: [
+            {
+              stepId: outer.id,
+              step: outer,
+              version: picture,
+              inner: [stepOf(createSharpStep('flip', {}))],
+            },
+          ],
+        }),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+      ),
+      { level: 1, tiles: [{ level: 1, column: 0, row: 0 }] },
+    )
+    expect(render.request.nodes).toMatchObject([
+      { program: RenderProgram.Fill, width: 40, height: 30 },
+      { program: RenderProgram.Copy, width: 40, height: 30 },
+    ])
+    expect(render.size).toEqual({ width: 80, height: 60 })
+  })
+})
+
+describe('the images a browser plan draws from', () => {
+  it('are its layers’ images and the files its pictures start from, each once, empty layers having none', () => {
+    const layer = (path?: string): BrowserStep => ({
+      stepId: `layer-${path ?? 'empty'}`,
+      step: {
+        kind: 'layer',
+        ...DEFAULT_LAYER_SETTINGS,
+        ...(path === undefined ? {} : { path }),
+      },
+      version: COPY,
+    })
+    const picture: BrowserStep = {
+      stepId: 'picture',
+      step: {
+        kind: 'embedded-document',
+        input: { kind: 'file', path: '/result' },
+        steps: [],
+        ...DEFAULT_LAYER_SETTINGS,
+      },
+      version: COPY,
+      inner: [layer('/inner'), layer('/a')],
+    }
+    expect(
+      planImagePaths(plan({ steps: [layer('/a'), layer(), picture] })),
+    ).toEqual(['/a', '/result', '/inner'])
+  })
+})
+
+describe('drawing only what the screen does not keep already', () => {
+  const canvas = { ...canvasOfSize(1000, 500), background: '#ff0000' }
+  const picture = enginePicture(
+    plan({ start: { kind: BrowserStartKind.Canvas, canvas } }),
+    { kind: StartPictureKind.Canvas },
+    NO_IMAGES,
+  )
+  const BOTH = {
+    level: 0,
+    tiles: [FIRST, { level: 0, column: 1, row: 0 }],
+  }
+
+  it('leaves out the tiles kept already, while still naming every tile of the view', () => {
+    const whole = engineRender(picture, BOTH)
+    const first = whole.tiles[0]?.key ?? ''
+
+    const render = engineRender(picture, BOTH, new Set([first]))
+
+    expect(render.tiles).toEqual(whole.tiles)
+    expect(render.request.targets).toEqual([whole.tiles[1]?.key])
+    expect(render.request.nodes.map(({ key }) => key)).not.toContain(first)
+  })
+
+  it('puts the renders of several views in one request, every node once', () => {
+    const overview = engineRender(picture, {
+      level: 1,
+      tiles: [{ level: 1, column: 0, row: 0 }],
+    })
+    const detail = engineRender(picture, BOTH)
+    const again = engineRender(picture, BOTH)
+
+    const request = combinedRequest([overview, detail, again])
+
+    expect(request?.targets).toEqual([
+      ...overview.request.targets,
+      ...detail.request.targets,
+    ])
+    const keys = request?.nodes.map(({ key }) => key) ?? []
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(new Set(keys)).toEqual(
+      new Set(
+        [...overview.request.nodes, ...detail.request.nodes].map(
+          ({ key }) => key,
+        ),
+      ),
+    )
+  })
+
+  it('has nothing to ask for when every tile is kept', () => {
+    const whole = engineRender(picture, BOTH)
+    const kept = new Set(whole.tiles.map(({ key }) => key))
+
+    expect(combinedRequest([engineRender(picture, BOTH, kept)])).toBeUndefined()
   })
 })

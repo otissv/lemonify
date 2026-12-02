@@ -6,15 +6,19 @@ import type {
   ServerPicture,
 } from '@/features/documents/document-render'
 import {
-  StartSourceKind,
   drawEnginePicture,
   engineStatusOf,
   startSourceOf,
 } from '@/features/documents/engine-drawing'
+import { enginePictures } from '@/features/documents/picture-loader'
+import type { ScreenView } from '@/features/documents/screen-tiles'
 import { refreshServerPicture } from '@/features/documents/server-picture-sync'
 import { useBrowserPlanned } from '@/features/documents/use-browser-plan'
-import { sameStepView } from '@/features/overlay/step-view'
+import { useScreenView } from '@/features/documents/use-screen-view'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
+import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
+import { withLiveStrokes } from '@/features/pipeline/plan/live-stroke'
+import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { PREVIEW_DELAY_MS } from '@/features/pipeline/use-preview'
 import type { EngineStatus } from '@/features/render-engine/engine-kind'
 import {
@@ -68,33 +72,34 @@ function useServerPictureLoading(
   }, [documentId, drawing, settled, key, throughStepId])
 }
 
-/** Whether the frame on screen is already the picture a plan with no browser steps would draw. */
-function showsAlready(
-  documentId: string,
-  planned: BrowserPlanned,
-  startKey: string,
-): boolean {
-  const frame =
-    useBrowserPictureStore.getState().enginePreviews[documentId]?.frame
-  return (
-    planned.plan?.steps.length === 0 &&
-    frame?.key === startKey &&
-    sameStepView(frame.view, planned.view)
-  )
+/** The plan with the strokes being drawn on their layers, when the engine draws them; as it is otherwise. */
+function drawnPlan(
+  plan: BrowserRenderPlan,
+  live: ReadonlyArray<LiveStroke> | undefined,
+): BrowserRenderPlan {
+  if (live === undefined) return plan
+  return withLiveStrokes(plan, live) ?? plan
 }
 
-/** Draws the plan with the engine and shows it, keeping the last frame while it draws or when it fails. */
+/**
+ * Draws the plan with the engine for the view on screen and shows it,
+ * keeping the last frame while it draws or when it fails. The tiles of the
+ * frame on screen are kept, so a picture it shows already is not drawn again
+ * and a move of the view draws only the tiles newly on screen.
+ */
 function useEngineDrawing(
   documentId: string,
   drawing: boolean,
   planned: BrowserPlanned | undefined,
   server: ServerPicture | undefined,
+  screen: ScreenView | undefined,
+  live: ReadonlyArray<LiveStroke> | undefined,
 ): void {
   useEffect(() => {
     if (!drawing || planned === undefined) return
     const store = useBrowserPictureStore.getState()
-    const { plan, view } = planned
-    if (plan === undefined) {
+    const { view } = planned
+    if (planned.plan === undefined) {
       store.setEngineStatus(
         documentId,
         PreviewStatus.Failed,
@@ -104,19 +109,27 @@ function useEngineDrawing(
     }
     const client = renderEngine.client()
     if (client === undefined) return
+    const plan = drawnPlan(planned.plan, live)
     const status = engineStatusOf(plan, server)
     const start = startSourceOf(documentId, plan, server)
     if (start === undefined) {
       store.setEngineStatus(documentId, status.status, status.error)
       return
     }
-    const startKey = start.kind === StartSourceKind.Url ? start.key : undefined
-    if (startKey !== undefined && showsAlready(documentId, planned, startKey)) {
-      store.setEngineStatus(documentId, status.status, status.error)
-      return
-    }
+    const shown = store.enginePreviews[documentId]?.frame
     const controller = new AbortController()
-    drawEnginePicture({ plan, view, start }, client, controller.signal).then(
+    drawEnginePicture(
+      {
+        plan,
+        view,
+        start,
+        ...(screen === undefined ? {} : { screen }),
+        ...(shown === undefined ? {} : { shown }),
+      },
+      client,
+      enginePictures,
+      controller.signal,
+    ).then(
       (frame) => {
         if (frame === undefined || controller.signal.aborted) return
         useBrowserPictureStore.getState().setEnginePreview(documentId, {
@@ -138,15 +151,17 @@ function useEngineDrawing(
     return () => {
       controller.abort()
     }
-  }, [documentId, drawing, planned, server])
+  }, [documentId, drawing, planned, server, screen, live])
 }
 
 /**
  * Keeps a document's canvas picture drawn by the browser engine while one
- * draws the canvas (section 4 of the browser preview to-do): the engine
- * draws the browser's plan of the shown picture the moment it changes, and
+ * draws the canvas (sections 4 and 5.1 of the browser preview to-do): the
+ * engine draws the browser's plan of the shown picture the moment it
+ * changes, the part on screen as sharp as the view shows it, and
  * the server is asked only for its part, the picture through the last step
- * the browser cannot draw. Nothing happens while the server previews draw
+ * the browser cannot draw. The strokes being drawn are drawn with it, as
+ * they will be saved, each time they change. Nothing happens while the server previews draw
  * the canvas (decision 13) or no engine has started yet.
  */
 export function useEnginePreview(
@@ -158,6 +173,8 @@ export function useEnginePreview(
   const server = useBrowserPictureStore(
     (state) => state.serverPictures[documentId],
   )
+  const screen = useScreenView(documentId)
+  const live = useBrowserPictureStore((state) => state.liveStrokes[documentId])
   useServerPictureLoading(documentId, drawing, planned)
-  useEngineDrawing(documentId, drawing, planned, server)
+  useEngineDrawing(documentId, drawing, planned, server, screen, live)
 }

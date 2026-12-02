@@ -1,18 +1,16 @@
 import type { SmudgeStroke } from '@/features/painting/stroke'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
-import { dabsAlong, MAX_DABS_PER_STROKE } from './dabs.ts'
-import type { PaintRaster, PaintScale } from './paint-raster.ts'
+import {
+  FEWEST_SMUDGE_DABS,
+  smudgeDabs,
+  smudgeRadii,
+} from '@/features/painting/smudge-dabs'
+import type { PaintScale } from '@/features/painting/stroke-geometry'
+
+import type { PaintRaster } from './paint-raster.ts'
 import { CHANNELS } from './raw-pixels.ts'
 
-/**
- * The most pixel visits one smudge may make, counting every pixel of every
- * dab at the size it is drawn: a larger brush or a longer stroke spaces its
- * dabs further apart instead, so a stroke cannot hold a worker for long.
- */
-export const MAX_SMUDGE_WORK = 40_000_000
-/** A smudge needs a dab to pick colour up and at least one to lay it down. */
-const FEWEST_DABS = 2
 const RED = 0
 const GREEN = 1
 const BLUE = 2
@@ -50,33 +48,6 @@ function inside(x: number, y: number, polygon: ReadonlyArray<Corner>): boolean {
     }
   }
   return crossings
-}
-
-function fullRadii(stroke: SmudgeStroke, scale: PaintScale): Corner {
-  const radius = stroke.brush.size / 2
-  return [radius * scale.x, radius * scale.y]
-}
-
-/** The most dabs the smudge may use at `scale`, so it stays within `MAX_SMUDGE_WORK`. */
-function dabBudget(stroke: SmudgeStroke, scale: PaintScale): number {
-  const [rx, ry] = fullRadii(stroke, scale)
-  const area = Math.max(1, Math.PI * rx * ry)
-  return Math.min(
-    MAX_DABS_PER_STROKE,
-    Math.max(FEWEST_DABS, Math.floor(MAX_SMUDGE_WORK / area)),
-  )
-}
-
-function smudgeDabs(stroke: SmudgeStroke, scale: PaintScale) {
-  return dabsAlong(stroke.points, stroke.brush, dabBudget(stroke, scale))
-}
-
-/** How many dabs the smudge is drawn with at `scale`. */
-export function smudgeDabCount(
-  stroke: SmudgeStroke,
-  scale: PaintScale,
-): number {
-  return smudgeDabs(stroke, scale).length
 }
 
 /** How much a dab acts at a squared distance from its middle, as a share of its radius: fully inside the hard part, fading to nothing at the edge. */
@@ -134,9 +105,9 @@ export function smudge(
   scale: PaintScale,
 ): void {
   const dabs = smudgeDabs(stroke, scale)
-  if (dabs.length < FEWEST_DABS) return
+  if (dabs.length < FEWEST_SMUDGE_DABS) return
   const { data, width, height } = raster.image
-  const [fullX, fullY] = fullRadii(stroke, scale)
+  const [fullX, fullY] = smudgeRadii(stroke, scale)
   const reachX = Math.ceil(fullX)
   const reachY = Math.ceil(fullY)
   const span = 2 * reachX + 1

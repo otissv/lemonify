@@ -2,7 +2,7 @@ import { RenderEngineError } from '@/features/render-engine/render-engine-errors
 import type { RenderProgram } from '@/features/render-engine/programs'
 import {
   WEBGL2_FRAGMENT_SHADERS,
-  WEBGL2_VERTEX_SHADER,
+  WEBGL2_VERTEX_SHADERS,
 } from '@/features/render-engine/webgl2/webgl2-shaders'
 
 function compile(
@@ -30,7 +30,7 @@ function link(
   gl: WebGL2RenderingContext,
   program: RenderProgram,
 ): WebGLProgram {
-  const vertex = compile(gl, gl.VERTEX_SHADER, WEBGL2_VERTEX_SHADER)
+  const vertex = compile(gl, gl.VERTEX_SHADER, WEBGL2_VERTEX_SHADERS[program])
   const fragment = compile(
     gl,
     gl.FRAGMENT_SHADER,

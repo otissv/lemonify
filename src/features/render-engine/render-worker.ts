@@ -1,6 +1,9 @@
 import { EngineHost } from '@/features/render-engine/engine-host'
 import { ENGINE_FACTORIES } from '@/features/render-engine/engine-factories'
-import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import {
+  UnsentNodesError,
+  RenderPlanError,
+} from '@/features/render-engine/render-engine-errors'
 import {
   WorkerReplyType,
   WorkerRequestSchema,
@@ -46,8 +49,18 @@ async function answer(message: WorkerRequest): Promise<void> {
       return
     case WorkerRequestType.Render: {
       try {
-        const size = await host.render(message.request)
-        reply({ type: WorkerReplyType.Rendered, id: message.id, size })
+        const rendered = await host.render(message.request)
+        const frames = [...rendered].map(([key, frame]) => ({ key, frame }))
+        reply({ type: WorkerReplyType.Rendered, id: message.id, frames }, [
+          ...rendered.values(),
+        ])
+      } catch (error) {
+        if (!(error instanceof UnsentNodesError)) throw error
+        reply({
+          type: WorkerReplyType.Missing,
+          id: message.id,
+          keys: [...error.keys],
+        })
       } finally {
         for (const bitmap of requestBitmaps(message.request)) bitmap.close()
       }
@@ -60,11 +73,6 @@ async function answer(message: WorkerRequest): Promise<void> {
         { type: WorkerReplyType.Pixels, id: message.id, pixels },
         buffer instanceof ArrayBuffer ? [buffer] : [],
       )
-      return
-    }
-    case WorkerRequestType.Frame: {
-      const frame = await host.frame(message.key)
-      reply({ type: WorkerReplyType.Frame, id: message.id, frame }, [frame])
       return
     }
   }

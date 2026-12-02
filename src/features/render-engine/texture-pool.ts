@@ -3,6 +3,7 @@ import {
   TEXTURE_MEMORY_LIMIT_BYTES,
 } from '@/features/render-engine/render-engine-limits'
 import { TextureMemoryError } from '@/features/render-engine/render-engine-errors'
+import { TextureFormat } from '@/features/render-engine/renderer'
 import type {
   Renderer,
   RendererTexture,
@@ -20,13 +21,22 @@ export interface TextureEvictor {
   evictLeastRecent(): boolean
 }
 
-export function textureBytes(size: TextureSize): number {
-  return size.width * size.height * BYTES_PER_PIXEL
+/** A float texture holds four bytes for every one an 8-bit texture holds. */
+const FLOAT_BYTES_PER_PIXEL = BYTES_PER_PIXEL * 4
+
+export function textureBytes(
+  size: TextureSize,
+  format: TextureFormat = TextureFormat.Rgba8,
+): number {
+  const perPixel =
+    format === TextureFormat.Rgba8 ? BYTES_PER_PIXEL : FLOAT_BYTES_PER_PIXEL
+  return size.width * size.height * perPixel
 }
 
 /**
  * Every texture an engine has, counted against the memory limit (decision
- * 17). A released texture waits to be reused by a picture of the same size.
+ * 17). A released texture waits to be reused by a picture of the same size
+ * and format.
  * Before going over the limit the pool destroys waiting textures, oldest
  * first, then asks the cache to free its least recently used pictures, and
  * refuses only when nothing more can be freed.
@@ -51,13 +61,18 @@ export class TexturePool {
     this.#evictor = evictor
   }
 
-  acquire(size: TextureSize): RendererTexture {
+  acquire(
+    size: TextureSize,
+    format: TextureFormat = TextureFormat.Rgba8,
+  ): RendererTexture {
     const at = this.#idle.findIndex(
       (texture) =>
-        texture.width === size.width && texture.height === size.height,
+        texture.width === size.width &&
+        texture.height === size.height &&
+        texture.format === format,
     )
     const [reused] = at === -1 ? [] : this.#idle.splice(at, 1)
-    return reused ?? this.#create(size)
+    return reused ?? this.#create(size, format)
   }
 
   release(texture: RendererTexture): void {
@@ -72,15 +87,15 @@ export class TexturePool {
     this.#used = 0
   }
 
-  #create(size: TextureSize): RendererTexture {
-    const bytes = textureBytes(size)
+  #create(size: TextureSize, format: TextureFormat): RendererTexture {
+    const bytes = textureBytes(size, format)
     if (bytes > this.limitBytes) {
       throw new TextureMemoryError(
         `A ${size.width} × ${size.height} picture needs ${bytes} bytes of texture memory, more than the limit of ${this.limitBytes}.`,
       )
     }
     this.#makeRoom(bytes)
-    const texture = this.allocator.createTexture(size)
+    const texture = this.allocator.createTexture(size, format)
     this.#live.add(texture)
     this.#used += bytes
     return texture
@@ -104,6 +119,6 @@ export class TexturePool {
   #destroy(texture: RendererTexture): void {
     this.allocator.destroyTexture(texture)
     this.#live.delete(texture)
-    this.#used -= textureBytes(texture)
+    this.#used -= textureBytes(texture, texture.format)
   }
 }

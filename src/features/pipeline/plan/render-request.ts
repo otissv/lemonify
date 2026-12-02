@@ -1,170 +1,233 @@
-import type { Canvas, PictureSize } from '@/features/pipeline/canvas'
-import { parseBackground } from '@/features/pipeline/canvas'
+import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type {
   BrowserRenderPlan,
   BrowserStep,
 } from '@/features/pipeline/plan/browser-plan'
-import type { DrawnPicture } from '@/features/render-engine/browser-version'
-import { RenderProgram } from '@/features/render-engine/programs'
-import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
-import { RenderNodeKind } from '@/features/render-engine/render-graph'
+import type { PlanBase } from '@/features/pipeline/plan/plan-steps'
+import type { DrawContext } from '@/features/render-engine/browser-version'
+import { canvasPicture } from '@/features/render-engine/pictures/fill-picture'
 import type {
-  PassNode,
+  Area,
+  LeveledPicture,
+  LevelPicture,
+} from '@/features/render-engine/pictures/level-picture'
+import { tiledImage } from '@/features/render-engine/pictures/tiled-image'
+import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
+import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import type {
   RenderNode,
   RenderRequest,
 } from '@/features/render-engine/render-graph'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
+import type { TextureSize } from '@/features/render-engine/renderer'
+import { levelGrid, tileRegion } from '@/lib/images/tile-pyramid'
+import type { TileAddress } from '@/lib/images/tile-pyramid'
 
-const COLOUR_CHANNEL_MAX = 255
-/** How far, in pixels, a fetched picture may be from the preview size and still count as at the preview scale: rounding on either side. */
-const SCALE_SLACK_PIXELS = 1
-
-/** What the picture the engine draws starts from, once the browser has it. */
+/** What the picture the engine draws starts from, once the browser knows it. */
 export const StartPictureKind = {
   /** The plan's blank canvas, which the engine fills itself. */
   Canvas: 'canvas',
-  /** A picture the browser fetched: an AI result's preview copy or the server's picture. */
-  Bitmap: 'bitmap',
+  /** A picture the browser draws from its tiles: an AI result's preview copy or the server's picture. */
+  Image: 'image',
 } as const
 
 export type LoadedStart =
   | { kind: typeof StartPictureKind.Canvas }
-  | {
-      kind: typeof StartPictureKind.Bitmap
-      /** Names the picture by what it shows, so the engine keeps it while it is drawn from. */
-      key: string
-      bitmap: ImageBitmap
-      /** The size of what it is a picture of, in its own pixels. */
-      size: PictureSize
-    }
+  | { kind: typeof StartPictureKind.Image; image: TiledImageSource }
 
-/** What the engine is asked to draw for a plan, and the size of what it draws in its own pixels. */
+/** Which part of the picture to draw: the tiles of one level (decision 27 of the browser preview to-do). */
+export interface EngineView {
+  level: number
+  tiles: ReadonlyArray<TileAddress>
+}
+
+/** One tile the engine is asked to draw: where it is at its level, and the key of the node that draws it. */
+export interface DrawnTile {
+  tile: TileAddress
+  area: Area
+  key: string
+}
+
+/** What the engine is asked to draw for a plan, and what each target is. Its images are sent without pixels, which the engine asks for when it does not keep them. */
 export interface EngineRender {
   request: RenderRequest
+  /** The size of what it shows, in full-size pixels. */
   size: PictureSize
+  level: number
+  /** The picture's size at that level. */
+  drawn: TextureSize
+  tiles: ReadonlyArray<DrawnTile>
 }
 
-function previewSide(side: number, scale: number): number {
-  return Math.max(1, Math.round(side * scale))
-}
+/** The render graph as it is built: every node once, by its key. */
+class GraphBuilder {
+  readonly #nodes = new Map<string, RenderNode>()
 
-function fill(canvas: Canvas, scale: number): PassNode {
-  const width = previewSide(canvas.width, scale)
-  const height = previewSide(canvas.height, scale)
-  const { r, g, b, alpha } = parseBackground(canvas.background)
-  return {
-    kind: RenderNodeKind.Pass,
-    key: `fill:${width}x${height}:${canvas.background}`,
-    program: RenderProgram.Fill,
-    inputs: [],
-    uniforms: [
-      r / COLOUR_CHANNEL_MAX,
-      g / COLOUR_CHANNEL_MAX,
-      b / COLOUR_CHANNEL_MAX,
-      alpha,
-    ],
-    width,
-    height,
+  add(nodes: Iterable<RenderNode>): void {
+    for (const node of nodes) {
+      if (!this.#nodes.has(node.key)) this.#nodes.set(node.key, node)
+    }
+  }
+
+  nodes(): RenderNode[] {
+    return [...this.#nodes.values()]
   }
 }
 
-interface Started {
-  nodes: RenderNode[]
-  picture: DrawnPicture
-  size: PictureSize
+/** Draws plans as pictures any region of which can be drawn at any level; what a browser version draws with, as `DrawContext`. */
+class PlanDrawing {
+  constructor(private readonly images: ReadonlyMap<string, TiledImageSource>) {}
+
+  context(level: number): DrawContext {
+    return {
+      level,
+      image: (path) => tiledImage(this.#image(path)),
+      picture: (start, steps) => this.picture(this.start(start), steps),
+    }
+  }
+
+  /** A picture drawn from `start` through `steps`, at whatever level it is asked for. */
+  picture(
+    start: LeveledPicture,
+    steps: ReadonlyArray<BrowserStep>,
+  ): LeveledPicture {
+    return {
+      size: this.at(start, steps, 0).size,
+      at: (level) => this.at(start, steps, level),
+    }
+  }
+
+  at(
+    start: LeveledPicture,
+    steps: ReadonlyArray<BrowserStep>,
+    level: number,
+  ): LevelPicture {
+    const context = this.context(level)
+    let picture = start.at(level)
+    for (const step of steps) {
+      picture = step.version.draw(step, picture, context)
+    }
+    return picture
+  }
+
+  start(base: PlanBase): LeveledPicture {
+    return base.kind === 'canvas'
+      ? canvasPicture(base.canvas)
+      : tiledImage(this.#image(base.path))
+  }
+
+  #image(path: string): TiledImageSource {
+    const image = this.images.get(path)
+    if (image === undefined) {
+      throw new RenderPlanError(`The image at ${path} is not known.`)
+    }
+    return image
+  }
 }
 
-function startOf(plan: BrowserRenderPlan, start: LoadedStart): Started {
+function startOf(plan: BrowserRenderPlan, start: LoadedStart): LeveledPicture {
   if (plan.start.kind === BrowserStartKind.Canvas) {
     if (start.kind !== StartPictureKind.Canvas) {
       throw new RenderPlanError('The plan starts from a blank canvas.')
     }
-    const node = fill(plan.start.canvas, plan.scale)
-    return {
-      nodes: [node],
-      picture: node,
-      size: {
-        width: plan.start.canvas.width,
-        height: plan.start.canvas.height,
-      },
-    }
+    return canvasPicture(plan.start.canvas)
   }
-  if (start.kind !== StartPictureKind.Bitmap) {
+  if (start.kind !== StartPictureKind.Image) {
     throw new RenderPlanError(
       'The plan starts from an image the browser fetches.',
     )
   }
-  const { key, bitmap, size } = start
-  return {
-    nodes: [
-      {
-        kind: RenderNodeKind.Image,
-        key,
-        source: { kind: PixelSourceKind.Bitmap, bitmap },
-      },
-    ],
-    picture: { key, width: bitmap.width, height: bitmap.height },
-    size,
-  }
+  return tiledImage(start.image)
 }
 
-/** Steps are drawn with their pixel options at the preview scale, so the picture they start on must be at it too. */
-function checkScale(started: Started, scale: number): void {
-  const { picture, size } = started
-  const off =
-    Math.abs(picture.width - previewSide(size.width, scale)) >
-      SCALE_SLACK_PIXELS ||
-    Math.abs(picture.height - previewSide(size.height, scale)) >
-      SCALE_SLACK_PIXELS
-  if (off) {
-    throw new RenderPlanError(
-      `The picture "${picture.key}" is ${picture.width}×${picture.height}, which is not at the preview scale of its ${size.width}×${size.height} pixels.`,
-    )
+/** The part of the picture at its level a tile covers, or a RenderPlanError for a tile the level does not have. */
+function areaOf(drawn: TextureSize, level: number, tile: TileAddress): Area {
+  if (tile.level !== level) {
+    throw new RenderPlanError(`The view has no tile at level ${tile.level}.`)
   }
-}
-
-function drawStep(step: BrowserStep, input: DrawnPicture): PassNode[] {
-  const passes = [...step.version.passes(step.step, input)]
-  if (passes.length === 0) {
-    throw new RenderPlanError(
-      `The browser version of ${step.stepId} draws nothing.`,
-    )
+  try {
+    return tileRegion(levelGrid(drawn), tile.column, tile.row)
+  } catch (error) {
+    if (error instanceof RangeError) throw new RenderPlanError(error.message)
+    throw error
   }
-  return passes
 }
 
 /**
- * The render graph the browser engine draws for a plan (section 4 of the
- * browser preview to-do): the start (a blank canvas filled at the preview
- * scale, or a fetched picture) and then every browser step on the picture
- * before it. The last node is the picture shown.
+ * The picture the browser engine draws for a plan (sections 4 and 5 of the
+ * browser preview to-do): the start (a blank canvas, or a picture kept as
+ * tiles) and then every browser step on the picture before it, at whatever
+ * level it is asked for.
  */
-export function engineRender(
+export function enginePicture(
   plan: BrowserRenderPlan,
   start: LoadedStart,
+  images: ReadonlyMap<string, TiledImageSource>,
+): LeveledPicture {
+  return new PlanDrawing(images).picture(startOf(plan, start), plan.steps)
+}
+
+/**
+ * The render graph that draws the view's tiles of the picture at the view's
+ * level (decision 27), each tile a target, reading only what that tile needs.
+ * A tile whose key is in `kept` is named but not drawn: the screen has it.
+ */
+export function engineRender(
+  leveled: LeveledPicture,
+  view: EngineView,
+  kept: ReadonlySet<string> = new Set(),
 ): EngineRender {
-  const started = startOf(plan, start)
-  if (plan.steps.length === 0) {
-    return {
-      request: { nodes: started.nodes, target: started.picture.key },
-      size: started.size,
-    }
-  }
-  if (start.kind === StartPictureKind.Bitmap) checkScale(started, plan.scale)
-  const nodes = [...started.nodes]
-  let picture = started.picture
-  for (const step of plan.steps) {
-    const passes = drawStep(step, picture)
-    nodes.push(...passes)
-    const last = passes[passes.length - 1] ?? picture
-    picture = { key: last.key, width: last.width, height: last.height }
+  const picture = leveled.at(view.level)
+  const graph = new GraphBuilder()
+  const tiles: DrawnTile[] = []
+  for (const tile of view.tiles) {
+    const area = areaOf(picture.drawn, view.level, tile)
+    const region = picture.region(area)
+    const { key } = region.drawn
+    if (!kept.has(key)) graph.add(region.nodes)
+    tiles.push({ tile, area, key })
   }
   return {
-    request: { nodes, target: picture.key },
-    size: {
-      width: Math.round(picture.width / plan.scale),
-      height: Math.round(picture.height / plan.scale),
+    request: {
+      nodes: graph.nodes(),
+      targets: tiles.flatMap(({ key }) => (kept.has(key) ? [] : [key])),
     },
+    size: picture.size,
+    level: view.level,
+    drawn: picture.drawn,
+    tiles,
   }
+}
+
+/** One request that draws what every render asks for, each node and target once; undefined when there is nothing to draw. */
+export function combinedRequest(
+  renders: ReadonlyArray<EngineRender>,
+): RenderRequest | undefined {
+  const graph = new GraphBuilder()
+  const targets = new Set<string>()
+  for (const { request } of renders) {
+    graph.add(request.nodes)
+    for (const target of request.targets) targets.add(target)
+  }
+  if (targets.size === 0) return undefined
+  return { nodes: graph.nodes(), targets: [...targets] }
+}
+
+function addImagePaths(
+  steps: ReadonlyArray<BrowserStep>,
+  paths: Set<string>,
+): void {
+  for (const { step, inner } of steps) {
+    if (step.kind === 'layer' && step.path !== undefined) paths.add(step.path)
+    if (step.kind !== 'embedded-document') continue
+    if (step.input.kind === 'file') paths.add(step.input.path)
+    addImagePaths(inner ?? [], paths)
+  }
+}
+
+/** Where the images the plan's browser steps draw from are read, each once, in the order they are drawn. */
+export function planImagePaths(plan: BrowserRenderPlan): string[] {
+  const paths = new Set<string>()
+  addImagePaths(plan.steps, paths)
+  return [...paths]
 }

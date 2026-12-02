@@ -11,6 +11,7 @@ export type StepProblem = { stepId: string; message: string }
 
 import type { StepView } from '@/features/overlay/step-view'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
+import type { DrawnTile } from '@/features/pipeline/plan/render-request'
 
 export type { PictureSize } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
@@ -32,14 +33,30 @@ export type DocumentPreview = {
   error?: string
 }
 
-/** A picture the browser engine drew for a document, handed over to be shown (section 4 of the browser preview to-do). */
+/** Tiles of one level of a picture the browser engine drew, each by where it is at that level and the key of its frame. */
+export type FrameTiles = {
+  level: number
+  /** The picture's size at that level. */
+  drawn: PictureSize
+  tiles: ReadonlyArray<DrawnTile>
+}
+
+/**
+ * A picture the browser engine drew for a document, handed over to be shown
+ * (sections 4 and 5.1 of the browser preview to-do): the whole picture small,
+ * and the tiles on screen as sharp as the screen shows them (decision 27).
+ */
 export type EngineFrame = {
-  /** The render key of what it shows: the same key is the same picture. */
+  /** Names the picture, whatever part of it is drawn: the same key is the same picture. */
   key: string
-  /** The engine's picture at the preview size; whoever replaces the frame closes it. */
-  bitmap: ImageBitmap
-  /** The size of what it shows in its own pixels, which the preview size is smaller than. */
+  /** The size of what it shows in its own pixels. */
   size: PictureSize
+  /** The whole picture in one tile, under the rest. */
+  overview: FrameTiles
+  /** The tiles on screen, when the whole picture small is not sharp enough. */
+  detail?: FrameTiles
+  /** The frame of every tile, by its key; whoever replaces the frame closes those the next one does not keep. */
+  bitmaps: ReadonlyMap<string, ImageBitmap>
   /** The step picture it is, or undefined when it is the whole document. */
   view?: StepView
 }

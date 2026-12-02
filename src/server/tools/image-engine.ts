@@ -28,6 +28,8 @@ import type {
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
 import { PREVIEW_MAX_SIZE } from '@/features/pipeline/plan/preview-scale'
+import { pyramidBytes } from '@/lib/images/tile-pyramid'
+import { writePyramid } from './pyramid-file.ts'
 import { RenderError, plainReason } from './render-error.ts'
 import { CHANNELS } from './raw-pixels.ts'
 
@@ -63,8 +65,8 @@ export enum EngineTargetKind {
   WorkflowNode = 'workflow-node',
   /** A lossless PNG that another step reads next. */
   Intermediate = 'intermediate',
-  /** An image as the browser engines start from it: a lossless WebP, at most the preview size. */
-  PreviewCopy = 'preview-copy',
+  /** The picture at full size as a tile pyramid, as the browser engines draw from it (decision 27 of the browser preview to-do). */
+  Tiles = 'tiles',
   Export = 'export',
 }
 
@@ -73,7 +75,7 @@ export type EngineTarget =
   | { kind: EngineTargetKind.Thumbnail }
   | { kind: EngineTargetKind.WorkflowNode }
   | { kind: EngineTargetKind.Intermediate }
-  | { kind: EngineTargetKind.PreviewCopy }
+  | { kind: EngineTargetKind.Tiles }
   | {
       kind: EngineTargetKind.Export
       settings: ExportSettings
@@ -107,7 +109,7 @@ export interface EngineOutput {
 /** Applies Sharp steps to an image and writes the result. One implementation exists; tests use fakes. */
 export interface ImageEngine {
   render(request: EngineRequest): Promise<EngineOutput>
-  /** Writes the image at `input` as the browser engines read it: upright, in sRGB with its transparency, shrunk to the preview size when larger, as a lossless WebP. */
+  /** Writes the image at `input` as the browser engines read it: upright, in sRGB with its transparency, at full size as a tile pyramid. */
   previewCopy(input: string, output: string): Promise<EngineOutput>
 }
 
@@ -168,9 +170,12 @@ function encodeExport(
     : converted
 }
 
+/** A target written as an encoded image, not as tiles. */
+type EncodedTarget = Exclude<EngineTarget, { kind: EngineTargetKind.Tiles }>
+
 function encode(
   image: Sharp,
-  target: EngineTarget,
+  target: EncodedTarget,
   original: OriginalFormat,
 ): Sharp {
   switch (target.kind) {
@@ -184,8 +189,6 @@ function encode(
       )
     case EngineTargetKind.Intermediate:
       return image.png()
-    case EngineTargetKind.PreviewCopy:
-      return fitInside(image, PREVIEW_MAX_SIZE).webp(SCREEN_WEBP)
     case EngineTargetKind.Export:
       return encodeExport(image, target, original)
   }
@@ -369,12 +372,11 @@ async function applySteps(
 }
 
 /** Whether the target sizes the picture itself, after the steps have made it. */
-function sizesThePicture(target: EngineTarget): boolean {
+function sizesThePicture(target: EncodedTarget): boolean {
   switch (target.kind) {
     case EngineTargetKind.Preview:
     case EngineTargetKind.Thumbnail:
     case EngineTargetKind.WorkflowNode:
-    case EngineTargetKind.PreviewCopy:
       return true
     case EngineTargetKind.Export:
       return target.width !== undefined
@@ -391,6 +393,7 @@ interface Built {
 
 async function build(
   request: EngineRequest,
+  target: EncodedTarget,
   checkpoints: PaintCheckpoints | undefined,
 ): Promise<Built> {
   const original = await originalFormat(request.originalFrom)
@@ -399,9 +402,9 @@ async function build(
     request.steps,
     checkpoints,
   )
-  if (!sizesThePicture(request.target)) {
+  if (!sizesThePicture(target)) {
     return {
-      image: encode(picture, request.target, original),
+      image: encode(picture, target, original),
       picture: undefined,
     }
   }
@@ -410,8 +413,34 @@ async function build(
   // from the pixels, since a file's own header ignores the orientation.
   const pixels = await pixelsOf(picture)
   return {
-    image: encode(fromPixels(pixels), request.target, original),
+    image: encode(fromPixels(pixels), target, original),
     picture: { width: pixels.width, height: pixels.height },
+  }
+}
+
+/** Writes the steps' picture at full size, as sRGB RGBA, as a tile pyramid. */
+async function writeTiles(
+  request: EngineRequest,
+  checkpoints: PaintCheckpoints | undefined,
+  partial: string,
+): Promise<EngineOutput> {
+  const picture = await applySteps(
+    baseImage(request.input),
+    request.steps,
+    checkpoints,
+  )
+  // pixelsOf reads the steps' picture back through a new pipeline in sRGB;
+  // a colourspace set on the steps' own pipeline would replace the last
+  // step's, such as a turn to black and white.
+  const pixels = await pixelsOf(picture)
+  const size = await writePyramid(pixels, partial)
+  return {
+    width: size.width,
+    height: size.height,
+    pictureWidth: size.width,
+    pictureHeight: size.height,
+    bytes: pyramidBytes(size),
+    format: 'pyramid',
   }
 }
 
@@ -434,7 +463,13 @@ export class SharpImageEngine implements ImageEngine {
       `.${randomUUID()}.partial-${path.basename(request.output)}`,
     )
     try {
-      const built = await build(request, this.#checkpoints)
+      const { target } = request
+      if (target.kind === EngineTargetKind.Tiles) {
+        const output = await writeTiles(request, this.#checkpoints, partial)
+        await rename(partial, request.output)
+        return output
+      }
+      const built = await build(request, target, this.#checkpoints)
       const { data, info } = await built.image.toBuffer({
         resolveWithObject: true,
       })
@@ -462,7 +497,7 @@ export class SharpImageEngine implements ImageEngine {
     return this.render({
       input: { kind: 'file', path: input },
       steps: [],
-      target: { kind: EngineTargetKind.PreviewCopy },
+      target: { kind: EngineTargetKind.Tiles },
       output,
     })
   }

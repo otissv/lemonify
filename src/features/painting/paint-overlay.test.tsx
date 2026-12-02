@@ -1,7 +1,19 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
+import { savedStroke } from '@/features/painting/stroke-digest'
+import type { Stroke } from '@/features/painting/stroke'
+import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
+import { canvasOfSize } from '@/features/pipeline/canvas'
+import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
+import { IMAGE_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
+import { PAINT_VERSION } from '@/features/render-engine/versions/stroke-versions'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
@@ -75,6 +87,46 @@ function pointer(
   }
 }
 
+function liveStrokes() {
+  return useBrowserPictureStore.getState().liveStrokes[DOCUMENT_ID] ?? []
+}
+
+/** Has the browser engine draw the canvas, with a plan that draws the layer, with the strokes given saved on it. */
+function drawWithEngine(saved: ReadonlyArray<Stroke> = []): void {
+  vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.WebGpu)
+  const painting: PaintStroke[] = saved.map((stroke) => ({
+    stroke,
+    digest: stroke.id,
+  }))
+  act(() => {
+    useBrowserPictureStore.getState().setBrowserPlan(DOCUMENT_ID, {
+      plan: {
+        start: { kind: BrowserStartKind.Canvas, canvas: canvasOfSize(10, 10) },
+        steps: [
+          {
+            stepId: LAYER.id,
+            step: {
+              kind: 'layer',
+              ...DEFAULT_LAYER_SETTINGS,
+              path: '/image',
+              painting,
+            },
+            version: IMAGE_LAYER_VERSION,
+            strokes: painting.map(() => PAINT_VERSION),
+          },
+        ],
+        pending: [],
+        standIns: [],
+        waitingLayerIds: [],
+        skipped: [],
+      },
+      pendingStepIds: [],
+      waitingLayerIds: [],
+      problems: [],
+    })
+  })
+}
+
 function sentStroke(): unknown {
   const call = vi.mocked(applyEdit).mock.calls.at(-1)
   return call?.[1]
@@ -83,7 +135,7 @@ function sentStroke(): unknown {
 describe('the brush and eraser on the canvas', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(applyEdit).mockClear()
+    vi.mocked(applyEdit).mockReset().mockResolvedValue(undefined)
     Element.prototype.setPointerCapture = vi.fn()
     Element.prototype.releasePointerCapture = vi.fn()
     loadDocumentIntoEditor(VIEW)
@@ -216,5 +268,144 @@ describe('the brush and eraser on the canvas', () => {
     expect(
       screen.queryByRole('application', { name: 'Paint on the layer' }),
     ).not.toBeInTheDocument()
+  })
+
+  describe('the stroke being drawn, drawn by the engine (section 5.2 of the browser preview to-do)', () => {
+    it('puts the stroke on the layer as it will be saved, anew at each change, ending as it is saved', async () => {
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerMove(surface, pointer(150, 220))
+      const [first] = liveStrokes()
+      expect(first).toMatchObject({
+        stepId: LAYER.id,
+        stroke: { tool: 'paint' },
+      })
+      fireEvent.pointerMove(surface, pointer(190, 260))
+      const [grown] = liveStrokes()
+      expect(grown?.revision).toBeGreaterThan(first?.revision ?? Infinity)
+      expect(grown?.stroke.id).toBe(first?.stroke.id)
+      await act(async () => {
+        fireEvent.pointerUp(surface, pointer(190, 260))
+      })
+
+      const sent = sentStroke() as { stroke: Stroke } | undefined
+      expect(sent?.stroke.id).toBe(first?.stroke.id)
+    })
+
+    it('ends with the stroke as the server saves it once the pen lifts', () => {
+      vi.mocked(applyEdit).mockReturnValue(new Promise(() => {}))
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerMove(surface, pointer(150, 220))
+      fireEvent.pointerMove(surface, pointer(190, 260))
+      fireEvent.pointerUp(surface, pointer(190, 260))
+
+      const sent = sentStroke() as { stroke: Stroke }
+      expect(liveStrokes().map(({ stroke }) => stroke)).toEqual([
+        savedStroke(sent.stroke),
+      ])
+    })
+
+    it('keeps each stroke drawn until the plan has it, in the order they were drawn', () => {
+      vi.mocked(applyEdit).mockReturnValue(new Promise(() => {}))
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerUp(surface, pointer(110, 220))
+      fireEvent.pointerDown(surface, pointer(150, 220))
+      fireEvent.pointerMove(surface, pointer(160, 230))
+
+      const [first, second] = liveStrokes()
+      expect(liveStrokes()).toHaveLength(2)
+      expect(first?.stroke.points).toEqual([[1, 2, 1]])
+      expect(second?.stroke.points[0]).toEqual([5, 2, 1])
+    })
+
+    it('takes away a stroke dropped with Escape', () => {
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerMove(surface, pointer(150, 220))
+      fireEvent.keyDown(window, { key: 'Escape' })
+
+      expect(liveStrokes()).toEqual([])
+    })
+
+    it('takes away a stroke the server did not keep', async () => {
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      await act(async () => {
+        fireEvent.pointerUp(surface, pointer(110, 220))
+      })
+
+      expect(liveStrokes()).toEqual([])
+    })
+
+    it('takes its strokes away when the tool leaves the canvas', () => {
+      vi.mocked(applyEdit).mockReturnValue(new Promise(() => {}))
+      let rendered: RenderResult | undefined
+      act(() => {
+        rendered = render(
+          <OverlayContext
+            value={{ size: { width: 10, height: 10 }, scale: 10 }}
+          >
+            <BrushOverlay documentId={DOCUMENT_ID} step={LAYER} />
+          </OverlayContext>,
+        )
+      })
+      const surface = surfaceNamed('Paint on the layer')
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerUp(surface, pointer(110, 220))
+      expect(liveStrokes()).toHaveLength(1)
+
+      rendered?.unmount()
+
+      expect(liveStrokes()).toEqual([])
+    })
+
+    it('draws no rough line where the engine draws the stroke', () => {
+      drawWithEngine()
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerMove(surface, pointer(150, 220))
+
+      expect(liveStrokes()).toHaveLength(1)
+      expect(surface.querySelectorAll('path')).toHaveLength(0)
+    })
+
+    it('draws the rough line where the engine draws the canvas but not the layer', () => {
+      drawWithEngine()
+      act(() => {
+        useBrowserPictureStore.getState().setBrowserPlan(DOCUMENT_ID, {
+          pendingStepIds: [],
+          waitingLayerIds: [],
+          problems: [],
+          error: 'The browser could not plan the picture.',
+        })
+      })
+      const surface = renderOverlay()
+
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerMove(surface, pointer(150, 220))
+
+      expect(surface.querySelectorAll('path')).toHaveLength(1)
+    })
+
+    it('lets a stroke go once the plan the engine draws has it saved', () => {
+      vi.mocked(applyEdit).mockReturnValue(new Promise(() => {}))
+      drawWithEngine()
+      const surface = renderOverlay()
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      fireEvent.pointerUp(surface, pointer(110, 220))
+      const [drawn] = liveStrokes()
+
+      drawWithEngine(drawn === undefined ? [] : [drawn.stroke])
+
+      expect(liveStrokes()).toEqual([])
+    })
   })
 })

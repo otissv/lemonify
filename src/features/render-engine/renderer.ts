@@ -1,7 +1,9 @@
 import { z } from 'zod'
 
 import type { RenderEngineKind } from '@/features/render-engine/engine-kind'
+import { PROGRAM_LAYOUTS } from '@/features/render-engine/programs'
 import type { RenderProgram } from '@/features/render-engine/programs'
+import { RenderEngineError } from '@/features/render-engine/render-engine-errors'
 
 export const TextureSizeSchema = z.object({
   width: z.number().int().positive(),
@@ -9,6 +11,16 @@ export const TextureSizeSchema = z.object({
 })
 
 export type TextureSize = z.infer<typeof TextureSizeSchema>
+
+/** A rectangle of a texture, in its pixels, from its top left corner. */
+export const TextureRegionSchema = z.object({
+  left: z.number().int().nonnegative(),
+  top: z.number().int().nonnegative(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+})
+
+export type TextureRegion = z.infer<typeof TextureRegionSchema>
 
 /** RGBA rows, top row first, alpha not premultiplied, as Sharp's raw pixels are. */
 export const PixelsSchema = TextureSizeSchema.extend({
@@ -39,10 +51,31 @@ export const PixelSourceSchema = z.discriminatedUnion('kind', [
 
 export type PixelSource = z.infer<typeof PixelSourceSchema>
 
+/** How a texture holds its pixels. */
+export const TextureFormat = {
+  /** 8-bit RGBA: every picture, as Sharp keeps its pixels. */
+  Rgba8: 'rgba8',
+  /** 32-bit float RGBA: colour a stroke keeps unrounded between its steps, as libvips' composite and the server's smudge keep it. Never uploaded or read back. */
+  Rgba32Float: 'rgba32float',
+} as const
+
+export type TextureFormat = (typeof TextureFormat)[keyof typeof TextureFormat]
+
 /** A picture on the GPU, by the id its renderer gave it. */
 export interface RendererTexture extends TextureSize {
   readonly id: number
+  readonly format: TextureFormat
 }
+
+/** How a pass's colour is put on what the output already holds. */
+export const PassBlend = {
+  /** The pass's colour replaces the output's. */
+  Replace: 'replace',
+  /** The pass's premultiplied colour goes over the output's, as a GPU blends. */
+  Over: 'over',
+} as const
+
+export type PassBlend = (typeof PassBlend)[keyof typeof PassBlend]
 
 /** One draw of a program into a texture. */
 export interface PassDraw {
@@ -50,22 +83,80 @@ export interface PassDraw {
   inputs: ReadonlyArray<RendererTexture>
   uniforms: ReadonlyArray<number>
   output: RendererTexture
+  /** Draws only this part of the output; the rest keeps what it held. The whole output when absent, which is cleared first. */
+  region?: TextureRegion
+  /** Replace when absent. Any other blend keeps what the output held under it. */
+  blend?: PassBlend
+  /** For a program drawn once per instance (`ProgramLayout.instance`), and only for one: the numbers of each instance, one after another. */
+  instances?: Float32Array<ArrayBuffer>
+}
+
+/** How many instances a pass draws, or undefined for a program drawn once over its output; a RenderEngineError when the pass and its program disagree. */
+export function passInstances(pass: PassDraw): number | undefined {
+  const perInstance = PROGRAM_LAYOUTS[pass.program].instance
+  if (perInstance === undefined) {
+    if (pass.instances !== undefined) {
+      throw new RenderEngineError(`${pass.program} is not drawn per instance.`)
+    }
+    return undefined
+  }
+  if (
+    pass.instances === undefined ||
+    pass.instances.length % perInstance !== 0
+  ) {
+    throw new RenderEngineError(
+      `${pass.program} needs ${perInstance} numbers for each instance.`,
+    )
+  }
+  return pass.instances.length / perInstance
+}
+
+/** Refuses what only an 8-bit texture can do, such as an upload or a read back. */
+export function checkEightBit(texture: RendererTexture, what: string): void {
+  if (texture.format !== TextureFormat.Rgba8) {
+    throw new RenderEngineError(`Only an 8-bit texture can be ${what}.`)
+  }
+}
+
+/** Refuses a copy between textures of different formats. */
+export function checkSameFormat(
+  from: RendererTexture,
+  to: RendererTexture,
+): void {
+  if (from.format !== to.format) {
+    throw new RenderEngineError(
+      `A ${from.format} texture cannot be copied into a ${to.format} one.`,
+    )
+  }
 }
 
 /**
  * What each engine implements, and all the core knows of one: textures, one
  * pass of a program, reading pixels back and presenting a picture. Each
  * engine keeps its own shaders, buffers and calls behind it (decision 1).
- * Textures are 8-bit RGBA with alpha not premultiplied.
+ * Textures are 8-bit RGBA, with alpha not premultiplied unless a program
+ * says it works on premultiplied colour, as Sharp keeps it inside one
+ * pipeline; a stroke keeps its colour in float textures between its steps. Work is done in the order it is asked for; an engine may hold it
+ * back and send it to the GPU together, but always before pixels are read or
+ * a frame is presented.
  */
 export interface Renderer {
   readonly kind: RenderEngineKind
   /** The longest side of a texture this GPU holds. */
   readonly maxTextureSize: number
-  createTexture(size: TextureSize): RendererTexture
+  /** An 8-bit texture unless `format` says otherwise; a RenderEngineError where the GPU cannot draw into that format. */
+  createTexture(size: TextureSize, format?: TextureFormat): RendererTexture
   destroyTexture(texture: RendererTexture): void
   upload(texture: RendererTexture, source: PixelSource): void
   runPass(pass: PassDraw): void
+  /** Copies part of one texture into another of the same format, its top left corner at `at`. */
+  copyRegion(
+    from: RendererTexture,
+    region: TextureRegion,
+    to: RendererTexture,
+    at: { left: number; top: number },
+  ): void
+  /** The pixels of an 8-bit texture. */
   readPixels(texture: RendererTexture): Promise<Pixels>
   /** Draws the texture on the engine's canvas, at its size, and hands the frame over. */
   present(texture: RendererTexture): ImageBitmap

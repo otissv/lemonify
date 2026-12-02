@@ -30,13 +30,20 @@ import type {
 } from '@/features/pipeline/plan/plan-inputs'
 import type { DocumentPlanner } from '../render/document-planner.ts'
 import { exportFormatOptions } from '../tools/image-engine.ts'
-import { RENDER_MEDIA_TYPE, type RenderKind } from '../tools/render-store.ts'
+import {
+  RENDER_MEDIA_TYPE,
+  RenderKind,
+  isRenderKey,
+} from '../tools/render-store.ts'
 import type { RenderStore } from '../tools/render-store.ts'
+import { StoredPyramids } from '../tools/stored-pyramids.ts'
+import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import { RenderError } from '../tools/render-error.ts'
 import type { JobService, JobView } from './job-service.ts'
 import { toView } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
 import { WorkerPool } from '@/features/ai/ai-tools'
+import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 
 const MISSING_DOCUMENT = 'That image does not exist.'
 const MISSING_WORKFLOW = 'That workflow does not exist.'
@@ -121,9 +128,11 @@ function requireInputImage(
 
 export class RenderService {
   readonly #deps: RenderServiceDependencies
+  readonly #pyramids: StoredPyramids
 
   constructor(deps: RenderServiceDependencies) {
     this.#deps = deps
+    this.#pyramids = new StoredPyramids(deps.renders)
   }
 
   /**
@@ -132,10 +141,33 @@ export class RenderService {
    * for the same Document (latest wins); asking twice for the same revision and
    * step returns the Job already queued.
    */
-  async requestPreview(
+  requestPreview(
     actor: Actor,
     documentId: string,
     options: PreviewOptions = {},
+  ): Promise<JobView> {
+    return this.#preview(actor, documentId, options, false)
+  }
+
+  /**
+   * Queues the same picture as `requestPreview`, at full size and kept as
+   * tiles, which the browser engines draw the later steps on (decisions 5 and
+   * 27 of the browser preview to-do). Latest wins among these only, so it
+   * never cancels a preview shown on the page, nor is cancelled by one.
+   */
+  requestPictureTiles(
+    actor: Actor,
+    documentId: string,
+    options: PreviewOptions = {},
+  ): Promise<JobView> {
+    return this.#preview(actor, documentId, options, true)
+  }
+
+  async #preview(
+    actor: Actor,
+    documentId: string,
+    options: PreviewOptions,
+    tiles: boolean,
   ): Promise<JobView> {
     const document = await this.#owned(actor, documentId)
     const { beforeStepId, throughStepId } = options
@@ -150,6 +182,8 @@ export class RenderService {
     ) {
       throw new ValidationError(NO_SUCH_STEP)
     }
+    const isTiles = (payload: JobPayload): boolean =>
+      payload.kind === JobKind.Preview && (payload.tiles === true) === tiles
     return this.#latestOnly(
       actor,
       document,
@@ -163,6 +197,7 @@ export class RenderService {
             revision: document.revision,
             ...(beforeStepId === undefined ? {} : { beforeStepId }),
             ...(throughStepId === undefined ? {} : { throughStepId }),
+            ...(tiles ? { tiles: true as const } : {}),
           },
           pool: WorkerPool.Cpu,
           groupKey: documentId,
@@ -173,6 +208,7 @@ export class RenderService {
         payload.kind === JobKind.Preview &&
         payload.beforeStepId === beforeStepId &&
         payload.throughStepId === throughStepId,
+      isTiles,
     )
   }
 
@@ -412,6 +448,44 @@ export class RenderService {
     return this.#openRender(kind, key)
   }
 
+  /** The size of a full-size picture of the Document kept as tiles, and the side of its tiles. */
+  async pictureInfo(
+    actor: Actor,
+    documentId: string,
+    key: string,
+  ): Promise<PyramidInfo> {
+    await this.#owned(actor, documentId)
+    const info = await this.#pyramids.info(
+      RenderKind.PreviewTiles,
+      this.#renderKey(key),
+    )
+    if (info === undefined) throw new NotFoundError(MISSING_RENDER)
+    return info
+  }
+
+  /** One tile of a full-size picture of the Document. */
+  async pictureTile(
+    actor: Actor,
+    documentId: string,
+    key: string,
+    tile: TileAddress,
+  ): Promise<EncodedTile> {
+    await this.#owned(actor, documentId)
+    const encoded = await this.#pyramids.tile(
+      RenderKind.PreviewTiles,
+      this.#renderKey(key),
+      tile,
+    )
+    if (encoded === undefined) throw new NotFoundError(MISSING_RENDER)
+    return encoded
+  }
+
+  /** A render key as the cache names renders, or missing. */
+  #renderKey(key: string): string {
+    if (!isRenderKey(key)) throw new NotFoundError(MISSING_RENDER)
+    return key
+  }
+
   /** A stored workflow diagram thumbnail or node preview. */
   async fetchWorkflow(
     actor: Actor,
@@ -540,13 +614,14 @@ export class RenderService {
     )
   }
 
-  /** Cancels this kind of Job for older revisions of the Document, then queues a new one unless one is already queued for this revision. */
+  /** Among the active Jobs of this kind that `among` accepts, cancels those for older revisions of the Document or for another picture, then queues a new one unless one is already queued for this revision. */
   async #latestOnly(
     actor: Actor,
     document: DocumentRecord,
     kind: JobKind,
     build: () => Promise<Parameters<JobService['enqueue']>[1]>,
     asked: (payload: JobPayload) => boolean = () => true,
+    among: (payload: JobPayload) => boolean = () => true,
   ): Promise<JobView> {
     const { jobDao, clock, jobs } = this.#deps
     const active = await jobDao.listActive({
@@ -555,6 +630,7 @@ export class RenderService {
     })
     let current: JobRecord | undefined
     for (const job of active) {
+      if (!among(job.payload)) continue
       const revision = 'revision' in job.payload ? job.payload.revision : NO_MAX
       if (revision === document.revision && asked(job.payload)) {
         current ??= job

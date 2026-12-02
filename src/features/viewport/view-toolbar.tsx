@@ -4,6 +4,7 @@ import {
   RiArrowRightLine,
   RiArrowUpLine,
   RiAspectRatioLine,
+  RiComputerLine,
   RiFullscreenExitLine,
 } from '@remixicon/react'
 import type { RemixiconComponentType } from '@remixicon/react'
@@ -122,7 +123,7 @@ export function FitButton({ documentId }: ViewButtonProps): React.JSX.Element {
   )
 }
 
-/** One picture pixel to one screen pixel. */
+/** "Actual pixels": one picture pixel to one device pixel, 100% (decision 29 of the browser preview to-do). */
 export function ActualSizeButton({
   documentId,
 }: ViewButtonProps): React.JSX.Element {
@@ -130,10 +131,26 @@ export function ActualSizeButton({
   return (
     <ViewActionButton
       actionId="view.actualSize"
-      label="Actual size"
+      label="Actual pixels"
       icon={RiAspectRatioLine}
       disabled={view.frame === undefined}
       onClick={view.actualSize}
+    />
+  )
+}
+
+/** "Screen size": one picture pixel to one CSS pixel, as big as on a standard screen (decision 29). */
+export function ScreenSizeButton({
+  documentId,
+}: ViewButtonProps): React.JSX.Element {
+  const view = useViewport(documentId)
+  return (
+    <ViewActionButton
+      actionId="view.screenSize"
+      label="Screen size"
+      icon={RiComputerLine}
+      disabled={view.frame === undefined}
+      onClick={view.screenSize}
     />
   )
 }

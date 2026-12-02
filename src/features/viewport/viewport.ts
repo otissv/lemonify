@@ -4,10 +4,11 @@ import { PERCENT, clamp } from '@/lib/numbers'
  * part. Everything here is pure, so the canvas and the Navigator panel, which
  * show the same view, cannot disagree about it.
  *
- * `zoom` is screen pixels per picture pixel, as in any image editor: 1 is
- * 100%, where one pixel of the picture is one pixel on screen. It does not
- * follow the window or the picture, so a picture that an edit makes smaller
- * looks smaller, and fitting is a zoom like any other. `x` and `y` say which
+ * `zoom` is physical screen pixels per picture pixel, as in Photoshop
+ * (decision 28 of the browser preview to-do): 1 is 100%, where one pixel of
+ * the picture is one device pixel, so a sharper screen shows it smaller in
+ * CSS pixels. It does not follow the window or the picture, so a picture that
+ * an edit makes smaller looks smaller, and fitting is a zoom like any other. `x` and `y` say which
  * point of the picture is in the middle of the window, as fractions of the
  * picture (0 is its left or top edge, 1 its right or bottom edge).
  */
@@ -18,12 +19,13 @@ export interface Viewport {
   y: number
 }
 
-/** The window, in CSS pixels, and the picture in it, in its own pixels, which is what a percentage is a percentage of. */
+/** The window, in CSS pixels, the picture in it, in its own pixels, which is what a percentage is a percentage of, and the screen's device pixels per CSS pixel. */
 export interface ViewFrame {
   viewWidth: number
   viewHeight: number
   pictureWidth: number
   pictureHeight: number
+  pixelRatio: number
 }
 
 export interface Point {
@@ -50,7 +52,7 @@ export const MAX_PERCENT = 3200
 export const MIN_PERCENT = 1
 /** One step of zooming in or out with a key or a button. */
 export const ZOOM_STEP = 1.25
-/** The percentage at which one picture pixel is one screen pixel. */
+/** The percentage at which one picture pixel is one device pixel: "Actual pixels" (decision 29). */
 export const ACTUAL_SIZE_PERCENT = 100
 /** The middle of the picture at 100%, which is all there is to show before the window is measured. */
 export const ACTUAL_SIZE_VIEWPORT: Readonly<Viewport> = {
@@ -64,11 +66,58 @@ const HALF = 0.5
 
 /** The zoom at which the whole picture just fits in the window. */
 export function fitZoom(frame: ViewFrame): number {
-  const zoom = Math.min(
-    frame.viewWidth / frame.pictureWidth,
-    frame.viewHeight / frame.pictureHeight,
-  )
+  const zoom =
+    Math.min(
+      frame.viewWidth / frame.pictureWidth,
+      frame.viewHeight / frame.pictureHeight,
+    ) * frame.pixelRatio
   return Number.isFinite(zoom) && zoom > 0 ? zoom : FULL
+}
+
+/** The zoom at which one picture pixel is one CSS pixel: "Screen size" (decision 29). */
+export function screenSizeZoom(frame: ViewFrame): number {
+  return frame.pixelRatio
+}
+
+/** CSS pixels per picture pixel at this zoom: what the page scales the picture by. */
+export function pictureScale(viewport: Viewport, frame: ViewFrame): number {
+  return viewport.zoom / frame.pixelRatio
+}
+
+/** A move along one axis, changed as little as puts the picture's edge on a device pixel; the box is laid out centred in the window. */
+function onDevicePixel(
+  move: number,
+  view: number,
+  shown: number,
+  pixelRatio: number,
+): number {
+  const centred = (view - shown) * HALF
+  return Math.round((centred + move) * pixelRatio) / pixelRatio - centred
+}
+
+/**
+ * The CSS transform of the picture's box, laid out at the picture's own size
+ * and centred in the window: scaled about its middle by `pictureScale`, and
+ * moved so the view's centre is the window's, its edge on a device pixel so
+ * that at 100% each picture pixel is exactly one device pixel (decision 28).
+ */
+export function pictureTransform(viewport: Viewport, frame: ViewFrame): string {
+  const scale = pictureScale(viewport, frame)
+  const width = frame.pictureWidth * scale
+  const height = frame.pictureHeight * scale
+  const x = onDevicePixel(
+    (HALF - viewport.x) * width,
+    frame.viewWidth,
+    width,
+    frame.pixelRatio,
+  )
+  const y = onDevicePixel(
+    (HALF - viewport.y) * height,
+    frame.viewHeight,
+    height,
+    frame.pixelRatio,
+  )
+  return `translate(${x}px, ${y}px) scale(${scale})`
 }
 
 /** The whole picture, as big as the window allows. */
@@ -90,7 +139,7 @@ export function zoomLimits(frame: ViewFrame): ZoomLimits {
   }
 }
 
-/** The zoom as a percentage of the picture's own pixels, as Photoshop shows it. */
+/** The zoom as a percentage: picture pixels to device pixels, as Photoshop shows it. */
 export function percentOf(zoom: number): number {
   return zoom * PERCENT
 }
@@ -106,8 +155,8 @@ function shownSize(
   zoom: number,
 ): { width: number; height: number } {
   return {
-    width: frame.pictureWidth * zoom,
-    height: frame.pictureHeight * zoom,
+    width: (frame.pictureWidth * zoom) / frame.pixelRatio,
+    height: (frame.pictureHeight * zoom) / frame.pixelRatio,
   }
 }
 
@@ -181,7 +230,7 @@ export function zoomToPercent(
   return zoomBy(viewport, frame, zoomForPercent(percent) / viewport.zoom)
 }
 
-/** Moves the picture by this many screen pixels, as if it were dragged. */
+/** Moves the picture by this many CSS pixels, as if it were dragged. */
 export function panBy(
   viewport: Viewport,
   frame: ViewFrame,

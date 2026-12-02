@@ -2,10 +2,16 @@ import RenderWorker from '@/features/render-engine/render-worker.ts?worker'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import {
   EngineUnavailableError,
+  UnsentNodesError,
   engineErrorFrom,
 } from '@/features/render-engine/render-engine-errors'
-import type { RenderRequest } from '@/features/render-engine/render-graph'
-import type { Pixels, TextureSize } from '@/features/render-engine/renderer'
+import { RenderNodeKind } from '@/features/render-engine/render-graph'
+import type {
+  RenderNode,
+  RenderRequest,
+} from '@/features/render-engine/render-graph'
+import { PixelSourceKind } from '@/features/render-engine/renderer'
+import type { PixelSource, Pixels } from '@/features/render-engine/renderer'
 import {
   WorkerReplySchema,
   WorkerReplyType,
@@ -32,15 +38,34 @@ export interface RenderEngineClientOptions {
   onStatus: (status: EngineStatus) => void
 }
 
+/** The pixels of the images a render asks for, by key; the caller of the render hands them over, and the worker closes their bitmaps. */
+export type ImageSupply = (
+  keys: ReadonlyArray<string>,
+) => Promise<ReadonlyMap<string, PixelSource>>
+
+/** How many times one render may ask for images or strokes before it fails: once, and again if the worker freed one while they were on their way. */
+const SEND_ROUNDS = 3
+
+/** The most strokes nodes the client remembers sending, the oldest forgotten first: forgetting one only sends its strokes again. */
+const REMEMBERED_STROKES = 4096
+
 /** The editor's side of the render worker. */
 export interface RenderEngineClient {
   start(): void
   stop(): void
-  /** Renders the target and what it needs that is not cached; the request's images are moved to the worker, which closes its bitmaps. */
-  render(request: RenderRequest): Promise<TextureSize>
+  /**
+   * Renders the targets and what they need that is not cached, and gives a
+   * frame of each target to draw, by its key; the caller closes them. The
+   * request's images are moved to the worker, which closes their bitmaps.
+   * An image sent without pixels is given by `supply` only when the worker
+   * does not keep it already. The strokes of a strokes node are sent with
+   * the first render that needs them, and again only if the worker asks.
+   */
+  render(
+    request: RenderRequest,
+    supply?: ImageSupply,
+  ): Promise<ReadonlyMap<string, ImageBitmap>>
   readPixels(key: string): Promise<Pixels>
-  /** A rendered picture as a frame to draw; the caller closes it. */
-  frame(key: string): Promise<ImageBitmap>
 }
 
 /** Starts the render worker in this browser, or gives undefined where it has no module workers. */
@@ -50,6 +75,89 @@ export function createRenderWorker(): WorkerLike | undefined {
 }
 
 type Answer = Exclude<WorkerReply, { type: typeof WorkerReplyType.Status }>
+
+function closeBitmaps(sources: Iterable<PixelSource>): void {
+  for (const source of sources) {
+    if (source.kind === PixelSourceKind.Bitmap) source.bitmap.close()
+  }
+}
+
+/** The request with the given images' pixels, and none for the rest, whose pixels were moved with an earlier send. */
+function withImages(
+  request: RenderRequest,
+  sources: ReadonlyMap<string, PixelSource>,
+): RenderRequest {
+  const nodes: RenderNode[] = []
+  for (const node of request.nodes) {
+    if (node.kind !== RenderNodeKind.Image) {
+      nodes.push(node)
+      continue
+    }
+    const source = sources.get(node.key)
+    nodes.push(
+      source === undefined
+        ? { kind: node.kind, key: node.key }
+        : { kind: node.kind, key: node.key, source },
+    )
+  }
+  return { nodes, targets: request.targets }
+}
+
+/** The request with the strokes of the nodes `send` names, and none for the rest, which the worker keeps what they drew of. */
+function withStrokes(
+  request: RenderRequest,
+  send: (key: string) => boolean,
+): RenderRequest {
+  const nodes = request.nodes.map((node): RenderNode => {
+    if (node.kind !== RenderNodeKind.Strokes || send(node.key)) return node
+    const { draws: _draws, ...unsent } = node
+    return unsent
+  })
+  return { nodes, targets: request.targets }
+}
+
+function strokesKeys(request: RenderRequest): Set<string> {
+  const keys = new Set<string>()
+  for (const node of request.nodes) {
+    if (node.kind === RenderNodeKind.Strokes) keys.add(node.key)
+  }
+  return keys
+}
+
+/** The keys of the strokes nodes whose strokes the worker was sent and drew, oldest first, so a render sends them again only if the worker asks. */
+class SentStrokes {
+  readonly #keys = new Set<string>()
+
+  has(key: string): boolean {
+    return this.#keys.has(key)
+  }
+
+  remember(keys: Iterable<string>): void {
+    for (const key of keys) {
+      this.#keys.delete(key)
+      this.#keys.add(key)
+    }
+    for (const oldest of this.#keys) {
+      if (this.#keys.size <= REMEMBERED_STROKES) break
+      this.#keys.delete(oldest)
+    }
+  }
+}
+
+/** The images the worker asked for, all of them, or a UnsentNodesError naming those no one gave. */
+async function suppliedImages(
+  keys: ReadonlyArray<string>,
+  supply: ImageSupply | undefined,
+): Promise<ReadonlyMap<string, PixelSource>> {
+  if (supply === undefined) throw new UnsentNodesError(keys)
+  const sources = await supply(keys)
+  const absent = keys.filter((key) => !sources.has(key))
+  if (absent.length > 0) {
+    closeBitmaps(sources.values())
+    throw new UnsentNodesError(absent)
+  }
+  return sources
+}
 
 interface Waiting {
   settle: (reply: Answer) => void
@@ -70,6 +178,7 @@ export function createRenderEngineClient(
   let reported: EngineStatus | undefined
   let nextId = 0
   const waiting = new Map<number, Waiting>()
+  const sentStrokes = new SentStrokes()
 
   function report(status: EngineStatus): void {
     if (status === reported) return
@@ -100,7 +209,7 @@ export function createRenderEngineClient(
     }
     const entry = waiting.get(reply.id)
     if (entry === undefined) {
-      if (reply.type === WorkerReplyType.Frame) reply.frame.close()
+      closeFrames(reply)
       return
     }
     waiting.delete(reply.id)
@@ -157,16 +266,35 @@ export function createRenderEngineClient(
       worker?.postMessage({ type: WorkerRequestType.Stop }, [])
       shutDown('The browser engine was stopped.')
     },
-    async render(request) {
+    async render(request, supply) {
       if (worker === undefined || unavailable) {
         for (const bitmap of requestBitmaps(request)) bitmap.close()
       }
-      const reply = await ask(
-        (id) => ({ type: WorkerRequestType.Render, id, request }),
-        requestTransfers(request),
-      )
-      if (reply.type !== WorkerReplyType.Rendered) throw unexpected(reply)
-      return reply.size
+      const strokes = strokesKeys(request)
+      let sent = withStrokes(request, (key) => !sentStrokes.has(key))
+      for (let round = 1; ; round += 1) {
+        const message = sent
+        const reply = await ask(
+          (id) => ({ type: WorkerRequestType.Render, id, request: message }),
+          requestTransfers(message),
+        )
+        if (reply.type === WorkerReplyType.Rendered) {
+          sentStrokes.remember(strokes)
+          return new Map(reply.frames.map(({ key, frame }) => [key, frame]))
+        }
+        if (reply.type !== WorkerReplyType.Missing) throw unexpected(reply)
+        if (round >= SEND_ROUNDS) throw new UnsentNodesError(reply.keys)
+        const asked = new Set(reply.keys)
+        const images = reply.keys.filter((key) => !strokes.has(key))
+        const supplied =
+          images.length === 0
+            ? new Map<string, PixelSource>()
+            : await suppliedImages(images, supply)
+        sent = withStrokes(
+          withImages(request, supplied),
+          (key) => asked.has(key) || !sentStrokes.has(key),
+        )
+      }
     },
     async readPixels(key) {
       const reply = await ask((id) => ({
@@ -177,20 +305,17 @@ export function createRenderEngineClient(
       if (reply.type !== WorkerReplyType.Pixels) throw unexpected(reply)
       return reply.pixels
     },
-    async frame(key) {
-      const reply = await ask((id) => ({
-        type: WorkerRequestType.Frame,
-        id,
-        key,
-      }))
-      if (reply.type !== WorkerReplyType.Frame) throw unexpected(reply)
-      return reply.frame
-    },
   }
 }
 
+/** Closes the frames of a reply nobody will take. */
+function closeFrames(reply: Answer): void {
+  if (reply.type !== WorkerReplyType.Rendered) return
+  for (const { frame } of reply.frames) frame.close()
+}
+
 function unexpected(reply: Answer): Error {
-  if (reply.type === WorkerReplyType.Frame) reply.frame.close()
+  closeFrames(reply)
   return engineErrorFrom(
     'RenderEngineError',
     `The render worker answered with ${reply.type}.`,

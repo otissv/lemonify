@@ -35,10 +35,10 @@ function pixelDifference(
 }
 
 /**
- * Compares a browser engine's picture with Sharp's, shrunk to the same size
- * (decision 14), by the one rule for every step of decision 16: at least
- * 99.5% of pixels within 3/255 on every channel, and no pixel more than
- * 32/255 off. Pictures of different sizes never pass.
+ * Compares a browser engine's picture at full size with Sharp's (decision 26)
+ * by the one rule for every step of decision 16: at least 99.5% of pixels
+ * within 3/255 on every channel, and no pixel more than 32/255 off. Pictures
+ * of different sizes never pass.
  */
 export function compareWithSharp(
   actual: Pixels,
@@ -74,5 +74,42 @@ export function compareWithSharp(
     passes:
       withinShare >= PARITY_WITHIN_SHARE &&
       worstDifference <= PARITY_WORST_DIFFERENCE,
+  }
+}
+/** How far on average, over every channel of every pixel, a smaller view may be from Sharp's full-size picture shrunk to it (decision 26). */
+export const ZOOMED_OUT_AVERAGE_DIFFERENCE = 3
+
+export interface ZoomedOutResult {
+  sameSize: boolean
+  /** The average difference of every channel of every pixel. */
+  averageDifference: number
+  passes: boolean
+}
+
+/**
+ * Compares a browser engine's picture drawn smaller than full size with
+ * Sharp's full-size picture shrunk to the same size (decision 26): the
+ * engine draws a smaller view from smaller pictures, so single pixels may
+ * differ, but on average it must be within 3/255. Pictures of different
+ * sizes never pass.
+ */
+export function compareZoomedOut(
+  actual: Pixels,
+  expected: Pixels,
+): ZoomedOutResult {
+  checkPixels(actual)
+  checkPixels(expected)
+  if (actual.width !== expected.width || actual.height !== expected.height) {
+    return { sameSize: false, averageDifference: MAX_DIFFERENCE, passes: false }
+  }
+  let total = 0
+  for (let at = 0; at < actual.data.length; at += 1) {
+    total += Math.abs((actual.data[at] ?? 0) - (expected.data[at] ?? 0))
+  }
+  const averageDifference = total / actual.data.length
+  return {
+    sameSize: true,
+    averageDifference,
+    passes: averageDifference <= ZOOMED_OUT_AVERAGE_DIFFERENCE,
   }
 }

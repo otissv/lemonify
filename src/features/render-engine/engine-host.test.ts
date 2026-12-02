@@ -28,7 +28,7 @@ const FILL: RenderRequest = {
       height: 1,
     },
   ],
-  target: 'fill',
+  targets: ['fill'],
 }
 
 function host(...factories: FakeRendererFactory[]): {
@@ -101,7 +101,10 @@ describe('rendering on the picked engine', () => {
   it('renders a request and reads its picture back', async () => {
     const { engine } = host(new FakeRendererFactory(RenderEngineKind.WebGpu))
     await engine.start()
-    expect(await engine.render(FILL)).toEqual({ width: 2, height: 1 })
+    expect((await engine.render(FILL)).get('fill')).toMatchObject({
+      width: 2,
+      height: 1,
+    })
     const pixels = await engine.readPixels('fill')
     expect(Array.from(pixels.data)).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
   })
@@ -143,7 +146,10 @@ describe('a lost GPU device or context', () => {
       EngineStatus.WebGpu,
     ])
     await expect(engine.readPixels('fill')).rejects.toThrow(RenderPlanError)
-    expect(await engine.render(FILL)).toEqual({ width: 2, height: 1 })
+    expect((await engine.render(FILL)).get('fill')).toMatchObject({
+      width: 2,
+      height: 1,
+    })
   })
 
   it('falls back to WebGL 2 when WebGPU cannot be made again', async () => {

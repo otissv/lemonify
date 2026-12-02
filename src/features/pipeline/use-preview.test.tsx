@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PreviewStatus } from '@/features/documents/document-render'
 import type { EngineFrame } from '@/features/documents/document-render'
 import { previewImageUrl } from '@/features/documents/image-urls'
+import { testFrame } from '@/features/documents/testing/engine-frames'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { usePreview } from '@/features/pipeline/use-preview'
@@ -25,16 +26,11 @@ vi.mock('@/features/render-engine/use-render-engine', async (original) => ({
   useEngineStatus: vi.fn(),
 }))
 
-const FRAME: EngineFrame = {
-  key: 'fill:40x30:transparent',
-  bitmap: {
-    width: 40,
-    height: 30,
-    close: () => undefined,
-  } as unknown as ImageBitmap,
-  size: { width: 400, height: 300 },
-  view: { stepId: 's', part: StepViewPart.Output },
-}
+const FRAME: EngineFrame = testFrame(
+  'fill:40x30:transparent',
+  { width: 400, height: 300 },
+  { stepId: 's', part: StepViewPart.Output },
+)
 
 beforeEach(() => {
   resetStores()

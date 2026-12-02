@@ -16,16 +16,15 @@ import type {
   StepProblem,
 } from '@/features/pipeline/plan/plan-pipeline'
 import type {
+  PaintStroke,
   PlanEngineStep,
-  PlanLayer,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
-import { previewScale } from '@/features/pipeline/plan/preview-scale'
-import {
-  isSharpOpName,
-  sharpStepAtScale,
-} from '@/features/pipeline/plan/sharp-op-preview'
-import type { BrowserVersion } from '@/features/render-engine/browser-version'
+import { isSharpOpName } from '@/features/pipeline/plan/sharp-op-preview'
+import type {
+  BrowserVersion,
+  StrokeVersion,
+} from '@/features/render-engine/browser-version'
 
 /** Where the picture the browser draws starts. */
 export const BrowserStartKind = {
@@ -48,18 +47,24 @@ export type BrowserStart =
       key: string
     }
 
-/** One step the browser draws, at the preview scale, and how. */
+/**
+ * One step the browser draws, and how, with its options at full size: its
+ * browser version works them out at full size and draws at the level the
+ * picture is drawn at (decision 27).
+ */
 export interface BrowserStep {
   /** The pipeline step it comes from: an AI step's id for its stand-in. */
   stepId: string
   step: PlanEngineStep
   version: BrowserVersion
+  /** For a picture of its own, the steps drawn on it, each as the browser draws it. */
+  inner?: ReadonlyArray<BrowserStep>
+  /** For a painted layer, how each of its strokes is drawn, in the painting's order. */
+  strokes?: ReadonlyArray<StrokeVersion>
 }
 
 /** What the browser draws for a pipeline, and what it waits on. */
 export interface BrowserRenderPlan {
-  /** How much smaller than full size it is drawn (decision 14). */
-  scale: number
   start: BrowserStart
   steps: ReadonlyArray<BrowserStep>
   /** AI steps with no result yet, the first of which runs next. */
@@ -96,17 +101,8 @@ function isPictureKind(kind: string): kind is PictureKind {
   )
 }
 
-/** A layer placed at the preview scale: its offsets are pixels of the canvas. */
-function layerAtScale<Placed extends PlanLayer | PlanPicture>(
-  layer: Placed,
-  scale: number,
-): Placed {
-  return { ...layer, x: layer.x * scale, y: layer.y * scale }
-}
-
 interface Drawing {
   versions: BrowserVersions
-  scale: number
 }
 
 /** The steps of a picture of its own, each as the browser draws it, or undefined when one of them cannot be drawn there. */
@@ -135,21 +131,33 @@ function browserPicture(
 ): BrowserStep | undefined {
   if (kind === undefined || !isPictureKind(kind)) return undefined
   const version = drawing.versions.pictures[kind]
-  const inner = plan.subPlans.get(stepId)
-  if (version === undefined || inner === undefined) return undefined
+  const subPlan = plan.subPlans.get(stepId)
+  if (version === undefined || subPlan === undefined) return undefined
+  const inner: BrowserStep[] = []
   const steps: PlanEngineStep[] = []
-  for (const drawn of picturesSteps(inner, drawing)) {
+  for (const drawn of picturesSteps(subPlan, drawing)) {
     if (drawn === undefined) return undefined
+    inner.push(drawn)
     steps.push(drawn.step)
   }
-  return {
-    stepId,
-    step: { ...layerAtScale(step, drawing.scale), steps },
-    version,
-  }
+  return { stepId, step: { ...step, steps }, version, inner }
 }
 
-/** The step as the browser draws it at the preview scale, or undefined when it has no browser version or cannot be scaled. */
+/** How the browser draws each stroke of a painting, or undefined when a stroke's tool has no version, so the server draws the layer (decision 25). */
+export function paintingVersions(
+  painting: ReadonlyArray<PaintStroke>,
+  versions: BrowserVersions,
+): ReadonlyArray<StrokeVersion> | undefined {
+  const drawn: StrokeVersion[] = []
+  for (const { stroke } of painting) {
+    const version = versions.strokes[stroke.tool]
+    if (version === undefined) return undefined
+    drawn.push(version)
+  }
+  return drawn
+}
+
+/** The step as the browser draws it, or undefined when it has no browser version. */
 function browserStep(
   stepId: string,
   step: PlanEngineStep,
@@ -157,7 +165,7 @@ function browserStep(
   plan: PipelinePlan,
   drawing: Drawing,
 ): BrowserStep | undefined {
-  const { versions, scale } = drawing
+  const { versions } = drawing
   switch (step.kind) {
     case 'scale': {
       const version = versions.aiStandIn
@@ -166,17 +174,18 @@ function browserStep(
     case 'layer': {
       if (kind === undefined || !isImageLayerKind(kind)) return undefined
       const version = versions.layers[kind]
-      if (version === undefined) return undefined
-      return { stepId, step: layerAtScale(step, scale), version }
+      const strokes = paintingVersions(step.painting ?? [], versions)
+      if (version === undefined || strokes === undefined) return undefined
+      return strokes.length === 0
+        ? { stepId, step, version }
+        : { stepId, step, version, strokes }
     }
     case 'embedded-document':
       return browserPicture(stepId, step, kind, plan, drawing)
     case PipelineStepKind.Sharp: {
       if (!isSharpOpName(step.op)) return undefined
       const version = versions.sharp[step.op]
-      const scaled = sharpStepAtScale(step, scale)
-      if (version === undefined || scaled === undefined) return undefined
-      return { stepId, step: scaled, version }
+      return version === undefined ? undefined : { stepId, step, version }
     }
   }
 }
@@ -190,9 +199,10 @@ function lastServerStep(drawn: ReadonlyArray<BrowserStep | undefined>): number {
 }
 
 /**
- * What the browser draws for a pipeline (decisions 5 to 8 and 14 of the
+ * What the browser draws for a pipeline (decisions 5 to 8 and 27 of the
  * browser preview to-do): the plan the server would make, with stand-ins for
- * AI steps that have not run, drawn at the preview scale. The picture starts
+ * AI steps that have not run, which the browser draws at whatever level the
+ * screen needs. The picture starts
  * from the blank canvas or an AI result, or, when a step has no browser
  * version, from the server's picture through the last such step, and the
  * browser draws every step after that.
@@ -205,11 +215,10 @@ export async function browserPlan(
   const { canvas, steps } = pipeline
   const options = { standIn: aiStandIn }
   const plan = await planPipeline(canvas, steps, lookups, options)
-  const drawing = { versions, scale: previewScale(canvas) }
+  const drawing = { versions }
   const drawn = picturesSteps(plan, drawing)
   const last = lastServerStep(drawn)
   const reported = {
-    scale: drawing.scale,
     pending: plan.pending,
     standIns: plan.standIns,
     waitingLayerIds: plan.waitingLayerIds,

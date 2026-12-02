@@ -1,7 +1,7 @@
 import { PreviewStatus } from '@/features/documents/document-render'
 import type { ServerPicture } from '@/features/documents/document-render'
 import { waitForJob } from '@/features/jobs/follow-job'
-import { requestPreview } from '@/features/render/render-functions'
+import { requestPictureTiles } from '@/features/render/render-functions'
 import { errorMessage } from '@/lib/error-message'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
@@ -41,7 +41,7 @@ function setStatus(
 
 /**
  * Asks the server for the picture through the last step the browser cannot
- * draw, as the document is saved, and waits for it on the live-update channel
+ * draw, at full size and kept as tiles (decision 27), as the document is saved, and waits for it on the live-update channel
  * (decision 5 of the browser preview to-do). The last picture stays while the
  * next is made, so the engine keeps drawing on it. A job a newer request
  * replaced ends cancelled and is ignored.
@@ -53,7 +53,9 @@ export async function refreshServerPicture(
 ): Promise<void> {
   setStatus(documentId, throughStepId, PreviewStatus.Rendering)
   try {
-    const queued = await requestPreview({ data: { documentId, throughStepId } })
+    const queued = await requestPictureTiles({
+      data: { documentId, throughStepId },
+    })
     const ended = await waitForJob(queued.id, signal)
     if (ended === undefined || ended.state === JobState.Cancelled) return
     const { result } = ended

@@ -1,0 +1,117 @@
+import {
+  BrowserStartKind,
+  paintingVersions,
+} from '@/features/pipeline/plan/browser-plan'
+import type {
+  BrowserRenderPlan,
+  BrowserStep,
+} from '@/features/pipeline/plan/browser-plan'
+import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
+import type { BrowserVersions } from '@/features/pipeline/plan/browser-versions'
+import type {
+  PlanBase,
+  PlanEngineStep,
+} from '@/features/pipeline/plan/plan-steps'
+import {
+  enginePicture,
+  StartPictureKind,
+} from '@/features/pipeline/plan/render-request'
+import type { LoadedStart } from '@/features/pipeline/plan/render-request'
+import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
+import type { ImageNode } from '@/features/render-engine/render-graph'
+import type { Pixels, Renderer } from '@/features/render-engine/renderer'
+import {
+  drawInRegions,
+  testImage,
+} from '@/features/render-engine/testing/browser/sharp-reference'
+import type { SharpRender } from '@/features/render-engine/testing/sharp-picture'
+import type { SharpPicture } from '@/features/render-engine/testing/sharp-picture'
+
+/** The test pictures a render names, each once. */
+function picturesOf(
+  base: PlanBase,
+  steps: ReadonlyArray<PlanEngineStep>,
+): Set<string> {
+  const names = new Set<string>()
+  if (base.kind === 'file') names.add(base.path)
+  for (const step of steps) {
+    if (step.kind === 'layer' && step.path !== undefined) names.add(step.path)
+    if (step.kind === 'embedded-document') {
+      for (const name of picturesOf(step.input, step.steps)) names.add(name)
+    }
+  }
+  return names
+}
+
+/** The steps as the browser draws them, each with the version the plan would give it. */
+function browserSteps(
+  steps: ReadonlyArray<PlanEngineStep>,
+  versions: BrowserVersions,
+): BrowserStep[] {
+  const drawn: BrowserStep[] = []
+  for (const [index, step] of steps.entries()) {
+    const stepId = `step-${index}`
+    if (step.kind === 'layer') {
+      const version = versions.layers['image-layer']
+      const strokes = paintingVersions(step.painting ?? [], versions)
+      if (version === undefined || strokes === undefined) {
+        throw new Error(`The browser does not draw ${stepId}.`)
+      }
+      drawn.push({ stepId, step, version, strokes })
+      continue
+    }
+    if (step.kind === 'embedded-document') {
+      const version = versions.pictures['embedded-document']
+      if (version === undefined) throw new Error('No picture version.')
+      drawn.push({
+        stepId,
+        step,
+        version,
+        inner: browserSteps(step.steps, versions),
+      })
+      continue
+    }
+    throw new Error(`${step.kind} steps are not drawn by these tests.`)
+  }
+  return drawn
+}
+
+/**
+ * Draws on the engine the steps the server draws for `sharpRender`, as the
+ * canvas draws a plan: each test picture as its one tile, the picture at
+ * `level`, region by region. Closes the tiles' bitmaps.
+ */
+export async function drawRender(
+  renderer: Renderer,
+  render: SharpRender,
+  level: number,
+  side: number,
+  versions: BrowserVersions = BROWSER_VERSIONS,
+): Promise<Pixels> {
+  const images = new Map<string, TiledImageSource>()
+  const tiles: ImageNode[] = []
+  for (const name of picturesOf(render.input, render.steps)) {
+    const image = await testImage(name as SharpPicture)
+    images.set(name, { key: name, size: image.picture.size })
+    tiles.push(image.tile)
+  }
+  const plan: BrowserRenderPlan = {
+    start:
+      render.input.kind === 'canvas'
+        ? { kind: BrowserStartKind.Canvas, canvas: render.input.canvas }
+        : { kind: BrowserStartKind.Image, path: render.input.path },
+    steps: browserSteps(render.steps, versions),
+    pending: [],
+    standIns: [],
+    waitingLayerIds: [],
+    skipped: [],
+  }
+  const startImage =
+    render.input.kind === 'file' ? images.get(render.input.path) : undefined
+  const start: LoadedStart =
+    startImage === undefined
+      ? { kind: StartPictureKind.Canvas }
+      : { kind: StartPictureKind.Image, image: startImage }
+  const picture = enginePicture(plan, start, images).at(level)
+  return drawInRegions(renderer, picture, tiles, side)
+}

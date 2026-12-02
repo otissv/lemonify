@@ -3,6 +3,7 @@ import { PictureSourceKind } from '@/features/documents/picture-source'
 import {
   ActualSizeButton,
   FitButton,
+  ScreenSizeButton,
   PanButtons,
   ViewToolbar,
   ViewToolbarDivider,
@@ -88,6 +89,7 @@ export function WorkflowNodePreview({
         <ViewToolbarDivider />
         <FitButton documentId={workflowId} />
         <ActualSizeButton documentId={workflowId} />
+        <ScreenSizeButton documentId={workflowId} />
         <ViewToolbarDivider />
         <PanButtons documentId={workflowId} />
       </ViewToolbar>

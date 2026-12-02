@@ -589,6 +589,7 @@ describe('view actions', () => {
       viewHeight: 300,
       pictureWidth: 1000,
       pictureHeight: 1000,
+      pixelRatio: 1,
     })
     expect(runAction('view.zoomIn', context())).toBe(true)
     // 1000 x 1000 in a 400 x 300 window opens fitted, at 30%.
@@ -604,6 +605,7 @@ describe('view actions', () => {
       viewHeight: 300,
       pictureWidth: 1000,
       pictureHeight: 1000,
+      pixelRatio: 1,
     })
     for (let step = 0; step < 4; step += 1) runAction('view.zoomIn', context())
     const start = useUiStore.getState().viewports[DOCUMENT_ID]

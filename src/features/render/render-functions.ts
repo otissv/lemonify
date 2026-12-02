@@ -51,6 +51,21 @@ export const requestPreview = createServerFn({ method: 'POST' })
     })
   })
 
+/** Queues the picture through a step at full size as tiles, which the browser engines draw the later steps on (decisions 5 and 27 of the browser preview to-do); returns the Job to follow. */
+export const requestPictureTiles = createServerFn({ method: 'POST' })
+  .middleware(protectedChain('queue'))
+  .validator(
+    DocumentSchema.extend({
+      throughStepId: z.string().min(1),
+    }),
+  )
+  .handler(async ({ context, data }): Promise<JobView> => {
+    const { app, actor } = await appFor(context)
+    return app.renders.requestPictureTiles(actor, data.documentId, {
+      throughStepId: data.throughStepId,
+    })
+  })
+
 export const requestThumbnails = createServerFn({ method: 'POST' })
   .middleware(protectedChain('queue'))
   .validator(

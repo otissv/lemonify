@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Canvas } from '@/features/documents/canvas'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
+import { testFrame } from '@/features/documents/testing/engine-frames'
 import { percentOf } from '@/features/viewport/viewport'
 import type { Viewport } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
@@ -16,16 +18,16 @@ const B: PictureSource = { kind: PictureSourceKind.Url, url: '/b.png' }
 function frameOf(key: string, width: number, height: number): PictureSource {
   return {
     kind: PictureSourceKind.Frame,
-    frame: {
-      key,
-      bitmap: {
-        width: 4,
-        height: 2,
-        close: () => undefined,
-      } as unknown as ImageBitmap,
-      size: { width, height },
-    },
+    frame: testFrame(key, { width, height }),
   }
+}
+
+const toolUnmounted = vi.fn()
+
+/** A tool on the canvas that says when it is taken off. */
+function MountedTool(): React.JSX.Element {
+  useEffect(() => toolUnmounted, [])
+  return <p data-testid="tool">tool</p>
 }
 
 function box(width: number, height: number): DOMRect {
@@ -95,10 +97,38 @@ describe('Canvas with a frame the browser engine drew (section 4 of the browser 
     )
 
     const picture = screen.getByRole('img', { name: 'a.png' })
-    expect(picture.tagName).toBe('CANVAS')
+    expect(picture.querySelector('canvas')).not.toBeNull()
     expect(picture).toHaveAttribute('data-picture-key', 'k1')
     expect(canvasBox().style.width).toBe('2000px')
     expect(canvasBox()).toHaveClass('bg-checkerboard')
+    expect(screen.getByTestId('tool')).toBeInTheDocument()
+  })
+
+  it('keeps the overlay on while a new frame replaces the one shown, so a tool in use keeps what it holds (section 5.2)', () => {
+    toolUnmounted.mockClear()
+    const { rerender } = render(
+      <Canvas
+        id={ID}
+        picture={frameOf('k1', 2000, 1000)}
+        name="a.png"
+        width={2000}
+        height={1000}
+        overlay={<MountedTool />}
+      />,
+    )
+
+    rerender(
+      <Canvas
+        id={ID}
+        picture={frameOf('k2', 2000, 1000)}
+        name="a.png"
+        width={2000}
+        height={1000}
+        overlay={<MountedTool />}
+      />,
+    )
+
+    expect(toolUnmounted).not.toHaveBeenCalled()
     expect(screen.getByTestId('tool')).toBeInTheDocument()
   })
 
@@ -163,7 +193,92 @@ describe('Canvas with a frame the browser engine drew (section 4 of the browser 
       />,
     )
 
-    expect(screen.getByRole('img', { name: 'a.png' }).tagName).toBe('CANVAS')
+    expect(
+      screen.getByRole('img', { name: 'a.png' }).querySelector('canvas'),
+    ).not.toBeNull()
+  })
+
+  it('shows at once the tiles newly drawn of the picture it shows (decision 27)', () => {
+    const first = frameOf('k1', 2000, 1000)
+    const { rerender } = render(
+      <Canvas
+        id={ID}
+        picture={first}
+        name="a.png"
+        width={2000}
+        height={1000}
+      />,
+    )
+    const sharper = testFrame('k1', { width: 2000, height: 1000 })
+    const detail = {
+      ...sharper,
+      detail: {
+        level: 0,
+        drawn: { width: 2000, height: 1000 },
+        tiles: [
+          {
+            tile: { level: 0, column: 0, row: 0 },
+            area: { left: 0, top: 0, width: 512, height: 512 },
+            key: 'k1:detail',
+          },
+        ],
+      },
+      bitmaps: new Map([...sharper.bitmaps, ['k1:detail', sharper.bitmap]]),
+    }
+
+    rerender(
+      <Canvas
+        id={ID}
+        picture={{ kind: PictureSourceKind.Frame, frame: detail }}
+        name="a.png"
+        width={2000}
+        height={1000}
+      />,
+    )
+
+    expect(
+      document.querySelectorAll('[data-slot="picture-tile"]'),
+    ).toHaveLength(2)
+  })
+})
+
+describe('Canvas on a screen with more device pixels than CSS pixels (decision 28 of the browser preview to-do)', () => {
+  const realRatio = window.devicePixelRatio
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      value: 2,
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true,
+      value: realRatio,
+    })
+  })
+
+  it('tells the store the screen’s pixel ratio with the window', () => {
+    show()
+
+    expect(useUiStore.getState().viewFrames[ID]?.pixelRatio).toBe(2)
+  })
+
+  it('shows one picture pixel per device pixel at 100%, which is half a CSS pixel', () => {
+    show()
+    setView(1, 0.5, 0.5)
+
+    expect(canvasBox().style.transform).toMatch(/scale\(0\.5\)$/)
+  })
+
+  it('names the keys for actual pixels and screen size', () => {
+    show()
+
+    expect(screen.getByRole('application', { name: 'Canvas' })).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('one shows actual pixels, two shows screen size'),
+    )
   })
 })
 
@@ -176,6 +291,7 @@ describe('Canvas zoom and pan', () => {
       viewHeight: 800,
       pictureWidth: 2000,
       pictureHeight: 1000,
+      pixelRatio: 1,
     })
   })
 

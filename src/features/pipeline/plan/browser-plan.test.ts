@@ -23,11 +23,18 @@ import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import { renderKey } from '@/features/pipeline/plan/render-key'
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
-import type { BrowserVersion } from '@/features/render-engine/browser-version'
+import type {
+  BrowserVersion,
+  StrokeVersion,
+} from '@/features/render-engine/browser-version'
+import {
+  ERASER_VERSION,
+  PAINT_VERSION,
+  SMUDGE_VERSION,
+} from '@/features/render-engine/versions/stroke-versions'
 
-/** Twice the preview size, so the browser draws it at half its size. */
+/** Larger than the old 2560 px preview size, which the browser draws at full size (decision 27). */
 const CANVAS = canvasOfSize(5120, 2560)
-const HALF = 0.5
 const IMAGE = {
   contentHash: 'c'.repeat(64),
   path: '/api/preview-copies/sources/image',
@@ -40,7 +47,9 @@ const UPSCALE = {
 } as const
 
 /** A browser version the tests give a step; what it draws is the engines' business (sections 5 and 6). */
-const DRAWN: BrowserVersion = { passes: () => [] }
+const DRAWN: BrowserVersion = {
+  draw: (_step, input) => input,
+}
 
 function versions(
   sharp: ReadonlyArray<string>,
@@ -68,10 +77,9 @@ function plan(
   return browserPlan({ canvas: CANVAS, steps }, found, given)
 }
 
-describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the browser preview to-do)', () => {
-  it('draws a blank canvas itself, at the preview scale', async () => {
+describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the browser preview to-do)', () => {
+  it('draws a blank canvas itself', async () => {
     const drawn = await plan([], NO_BROWSER_VERSIONS)
-    expect(drawn.scale).toBe(HALF)
     expect(drawn.start).toEqual({
       kind: BrowserStartKind.Canvas,
       canvas: CANVAS,
@@ -79,11 +87,21 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
     expect(drawn.steps).toEqual([])
   })
 
-  it('has no browser version of any step yet, so the server draws every step for now', () => {
-    expect(BROWSER_VERSIONS).toEqual(NO_BROWSER_VERSIONS)
+  it('draws layers and pictures of their own in the browser, and leaves Sharp operations and stand-ins to the server for now', () => {
+    expect(BROWSER_VERSIONS.sharp).toEqual({})
+    expect(BROWSER_VERSIONS.aiStandIn).toBeUndefined()
+    expect(Object.keys(BROWSER_VERSIONS.layers).sort()).toEqual([
+      'image-layer',
+      'input-layer',
+    ])
+    expect(Object.keys(BROWSER_VERSIONS.pictures).sort()).toEqual([
+      'document-layer',
+      'embedded-document',
+      'workflow-layer',
+    ])
   })
 
-  it('draws every step in the browser when each has a browser version, with its pixel options scaled', async () => {
+  it('draws every step in the browser when each has a browser version, with its options at full size for the version to draw at any level', async () => {
     const blur = createSharpStep('blur', { sigma: 4 })
     const flip = createSharpStep('flip')
 
@@ -94,11 +112,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
       canvas: CANVAS,
     })
     expect(drawn.steps).toEqual([
-      {
-        stepId: blur.id,
-        step: { ...blur, options: { sigma: 2 } },
-        version: DRAWN,
-      },
+      { stepId: blur.id, step: blur, version: DRAWN },
       { stepId: flip.id, step: flip, version: DRAWN },
     ])
   })
@@ -122,7 +136,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
     expect(drawn.steps.map(({ stepId }) => stepId)).toEqual([flip.id])
   })
 
-  it('leaves a step that cannot be scaled to the server even when the browser can draw it', async () => {
+  it('draws a step the browser can draw whatever its options, as its version draws a smaller view (decision 26)', async () => {
     const convolve = createSharpStep('convolve', {
       width: 3,
       height: 3,
@@ -132,17 +146,19 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
 
     const drawn = await plan([convolve, flip], versions(['convolve', 'flip']))
 
-    expect(drawn.start).toMatchObject({
-      kind: BrowserStartKind.Server,
-      throughStepId: convolve.id,
-    })
-    expect(drawn.steps.map(({ stepId }) => stepId)).toEqual([flip.id])
+    expect(drawn.start.kind).toBe(BrowserStartKind.Canvas)
+    expect(drawn.steps.map(({ stepId }) => stepId)).toEqual([
+      convolve.id,
+      flip.id,
+    ])
   })
 
   it('draws an AI step that has not run by its stand-in, and the steps above it, saying it waits (decisions 6 and 7)', async () => {
     const ai = createAiStep(UPSCALE)
     const flip = createSharpStep('flip')
-    const standIn: BrowserVersion = { passes: () => [] }
+    const standIn: BrowserVersion = {
+      draw: (_step, input) => input,
+    }
 
     const drawn = await plan(
       [ai, flip],
@@ -178,7 +194,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
     expect(drawn.pending).toEqual([])
   })
 
-  it('places a layer at the preview scale, from the image the browser fetched', async () => {
+  it('draws a layer from the image the browser fetched, placed by its full-size settings', async () => {
     const layer = { ...createImageLayerStep('image'), x: 100, y: -40 }
 
     const drawn = await plan(
@@ -193,15 +209,110 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
           kind: 'layer',
           path: IMAGE.path,
           ...DEFAULT_LAYER_SETTINGS,
-          x: 50,
-          y: -20,
+          x: 100,
+          y: -40,
         },
         version: DRAWN,
       },
     ])
   })
 
-  it('draws a picture of its own only when the browser can draw it and every step in it, scaled', async () => {
+  describe('a painted layer (decisions 24 and 25)', () => {
+    const CLIP: [
+      [number, number],
+      [number, number],
+      [number, number],
+      [number, number],
+    ] = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ]
+    const strokes = [
+      {
+        stroke: {
+          id: '00000000-0000-4000-8000-000000000001',
+          tool: 'paint' as const,
+          colour: '#ff0000',
+          brush: {
+            size: 4,
+            hardness: 100,
+            opacity: 100,
+            flow: 100,
+            spacing: 10,
+          },
+          points: [[1, 1, 1] as [number, number, number]],
+          clip: CLIP,
+        },
+        digest: 'd'.repeat(64),
+      },
+      {
+        stroke: {
+          id: '00000000-0000-4000-8000-000000000002',
+          tool: 'smudge' as const,
+          strength: 50,
+          brush: { size: 4, hardness: 100, spacing: 10 },
+          points: [[1, 1, 1] as [number, number, number]],
+          clip: CLIP,
+        },
+        digest: 'e'.repeat(64),
+      },
+    ]
+    const layer = {
+      ...createImageLayerStep('image'),
+      painting: { head: 'head', count: 2 },
+    }
+    const PAINT: StrokeVersion = { ...PAINT_VERSION }
+    const SMUDGE: StrokeVersion = { ...SMUDGE_VERSION }
+
+    it('is drawn in the browser when the browser draws every tool of its painting, each stroke by its tool’s version', async () => {
+      const drawn = await plan(
+        [layer],
+        versions([], {
+          layers: { 'image-layer': DRAWN },
+          strokes: { paint: PAINT, smudge: SMUDGE },
+        }),
+        { ...lookups(), painting: async () => strokes },
+      )
+
+      expect(drawn.start.kind).toBe(BrowserStartKind.Canvas)
+      expect(drawn.steps).toEqual([
+        {
+          stepId: layer.id,
+          step: expect.objectContaining({ kind: 'layer', painting: strokes }),
+          version: DRAWN,
+          strokes: [PAINT, SMUDGE],
+        },
+      ])
+    })
+
+    it('is left to the server when one of its tools has no browser version, so a tool moves to the server by its entry alone', async () => {
+      const drawn = await plan(
+        [layer],
+        versions([], {
+          layers: { 'image-layer': DRAWN },
+          strokes: { paint: PAINT },
+        }),
+        { ...lookups(), painting: async () => strokes },
+      )
+
+      expect(drawn.start).toMatchObject({
+        kind: BrowserStartKind.Server,
+        throughStepId: layer.id,
+      })
+    })
+
+    it('draws every tool on the GPU today', () => {
+      expect(BROWSER_VERSIONS.strokes).toEqual({
+        paint: PAINT_VERSION,
+        eraser: ERASER_VERSION,
+        smudge: SMUDGE_VERSION,
+      })
+    })
+  })
+
+  it('draws a picture of its own only when the browser can draw it and every step in it', async () => {
     const blur = createSharpStep('blur', { sigma: 4 })
     const embedded = createEmbeddedDocumentStep([blur])
     const pictures = { 'embedded-document': DRAWN }
@@ -214,8 +325,9 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 14 of the 
         stepId: embedded.id,
         step: {
           kind: 'embedded-document',
-          steps: [{ ...blur, options: { sigma: 2 } }],
+          steps: [blur],
         },
+        inner: [{ stepId: blur.id, step: blur, version: DRAWN }],
       },
     ])
     expect(without.start).toMatchObject({

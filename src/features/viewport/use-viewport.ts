@@ -9,6 +9,7 @@ import {
   initialViewport,
   panBy,
   percentOf,
+  screenSizeZoom,
   zoomBy,
   zoomForPercent,
   zoomForPosition,
@@ -34,8 +35,10 @@ export interface ViewportActions {
   /** Zooms to where the slider is, from 0 (the least) to 1 (the most). */
   zoomToPosition: (position: number) => void
   fit: () => void
-  /** One picture pixel to one screen pixel. */
+  /** "Actual pixels": one picture pixel to one device pixel (decision 29). */
   actualSize: () => void
+  /** "Screen size": one picture pixel to one CSS pixel (decision 29). */
+  screenSize: () => void
   /** Fit when already at actual size, otherwise actual size, about `anchor`. */
   toggleActualSize: (anchor?: Point) => void
   /** Moves the picture by screen pixels, as if dragged. */
@@ -111,6 +114,11 @@ export function viewportActionsFor(documentId: string): ViewportActions {
     },
     actualSize: () => {
       toPercent(ACTUAL_SIZE_PERCENT)
+    },
+    screenSize: () => {
+      change(documentId, (viewport, frame) =>
+        zoomBy(viewport, frame, screenSizeZoom(frame) / viewport.zoom),
+      )
     },
     toggleActualSize: (anchor) => {
       change(documentId, (viewport, frame) => {

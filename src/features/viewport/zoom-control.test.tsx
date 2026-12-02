@@ -13,6 +13,7 @@ const FRAME: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 2000,
   pictureHeight: 1000,
+  pixelRatio: 1,
 }
 
 function zoom(): number {

@@ -243,6 +243,15 @@ export const RENDER_COMMANDS = {
   },
   fetchWorkflow: { screenOnly: 'serving workflow diagram pictures' },
   fetch: { screenOnly: 'serves a rendered picture to the page' },
+  requestPictureTiles: {
+    screenOnly: 'the full-size picture the browser engines draw on',
+  },
+  pictureInfo: {
+    screenOnly: 'the full-size picture the browser engines draw on',
+  },
+  pictureTile: {
+    screenOnly: 'the full-size picture the browser engines draw on',
+  },
   planInputs: {
     screenOnly: 'what the browser engines plan the canvas from',
   },
@@ -255,10 +264,16 @@ export const PREVIEW_COPY_COMMANDS = {
   request: {
     internal: 'queued by the services when an image or AI result is stored',
   },
-  openForSource: {
+  sourceInfo: {
     screenOnly: 'serves the picture the browser engines render from',
   },
-  openForResult: {
+  sourceTile: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+  resultInfo: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+  resultTile: {
     screenOnly: 'serves the picture the browser engines render from',
   },
 } as const satisfies Record<keyof PreviewCopyService, Coverage>

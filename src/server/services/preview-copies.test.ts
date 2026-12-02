@@ -1,6 +1,5 @@
 import { rm, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { text } from 'node:stream/consumers'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -16,6 +15,7 @@ import type { TestApp } from '../testing/test-app.ts'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
 const WAIT_MS = 3000
+const FIRST = { level: 0, column: 0, row: 0 }
 
 let t: TestApp
 
@@ -31,7 +31,7 @@ function copyFile(key: string): string {
   return path.join(
     renderCacheDir(t.app.config),
     RenderKind.PreviewCopy,
-    `${key}.webp`,
+    `${key}.pyramid`,
   )
 }
 
@@ -73,9 +73,13 @@ describe('preview copies (decision 4)', () => {
       },
     ])
     expect(await exists(copyFile(source.contentHash))).toBe(true)
-    const opened = await t.app.previewCopies.openForSource(t.ann, source.id)
-    expect(opened.mediaType).toBe('image/webp')
-    expect(await text(opened.stream)).toBe('preview-copy')
+    expect(await t.app.previewCopies.sourceInfo(t.ann, source.id)).toEqual({
+      width: 40,
+      height: 30,
+      tileSize: 512,
+    })
+    const tile = await t.app.previewCopies.sourceTile(t.ann, source.id, FIRST)
+    expect(tile.mediaType).toBe('image/webp')
   })
 
   it('are made for an AI result, named by its key', async () => {
@@ -101,9 +105,9 @@ describe('preview copies (decision 4)', () => {
     }
     const [key] = keys
     if (key === undefined) throw new Error('The AI step made no result.')
-    const opened = await t.app.previewCopies.openForResult(t.ann, key)
+    const tile = await t.app.previewCopies.resultTile(t.ann, key, FIRST)
 
-    expect(await text(opened.stream)).toBe('preview-copy')
+    expect(tile.mediaType).toBe('image/webp')
     expect(await exists(copyFile(key))).toBe(true)
   })
 
@@ -113,9 +117,9 @@ describe('preview copies (decision 4)', () => {
     await copiesMade()
     await rm(copyFile(source.contentHash))
 
-    const opened = await t.app.previewCopies.openForSource(t.ann, source.id)
+    const tile = await t.app.previewCopies.sourceTile(t.ann, source.id, FIRST)
 
-    expect(await text(opened.stream)).toBe('preview-copy')
+    expect(tile.mediaType).toBe('image/webp')
     expect(t.imageEngine.copies).toHaveLength(2)
   })
 })

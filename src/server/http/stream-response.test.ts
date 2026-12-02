@@ -32,17 +32,6 @@ describe('streamResponse', () => {
     expect(response.headers.get('content-length')).toBeNull()
   })
 
-  it('says the size of the picture an image is a copy of', () => {
-    const response = streamResponse({
-      stream: Readable.from([]),
-      mediaType: 'image/webp',
-      immutable: true,
-      pictureSize: { width: 4000, height: 3000 },
-    })
-    expect(response.headers.get('x-picture-width')).toBe('4000')
-    expect(response.headers.get('x-picture-height')).toBe('3000')
-  })
-
   it('offers a download under a name', () => {
     const response = streamResponse({
       stream: Readable.from([]),

@@ -18,3 +18,11 @@ export function pictureSourceId(source: PictureSource): string {
     ? `url:${source.url}`
     : `frame:${source.frame.key}`
 }
+
+/** The whole picture of a source, as a small view such as the Navigator shows it: a frame the browser engine drew without the sharper tiles it has on screen, which shrunk that far would only flicker (decision 27). */
+export function wholePicture(source: PictureSource): PictureSource {
+  if (source.kind !== PictureSourceKind.Frame) return source
+  if (source.frame.detail === undefined) return source
+  const { detail: _detail, ...whole } = source.frame
+  return { kind: PictureSourceKind.Frame, frame: whole }
+}

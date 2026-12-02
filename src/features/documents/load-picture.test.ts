@@ -2,69 +2,72 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   PictureLoadError,
-  loadPicture,
+  loadPictureInfo,
+  loadTile,
 } from '@/features/documents/load-picture'
-import {
-  PICTURE_HEIGHT_HEADER,
-  PICTURE_WIDTH_HEADER,
-} from '@/features/documents/picture-size-headers'
 
-const BLOB = new Blob(['webp'])
-const BITMAP = { width: 2560, height: 1920, close: vi.fn() }
+const BITMAP = { width: 512, height: 88, close: vi.fn() }
+const SIGNAL = new AbortController().signal
 
-function answer(status: number, headers: Record<string, string> = {}) {
-  return vi
-    .fn()
-    .mockResolvedValue(
-      new Response(status === 200 ? BLOB : null, { status, headers }),
-    )
+function answer(response: Response) {
+  return vi.fn().mockResolvedValue(response)
 }
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('loading a picture the browser engine starts from', () => {
-  it('decodes it as the engines read pictures, with the size of what it is a copy of', async () => {
-    const fetch = answer(200, {
-      [PICTURE_WIDTH_HEADER]: '4000',
-      [PICTURE_HEIGHT_HEADER]: '3000',
+describe('loading a picture the browser engine draws from, kept as tiles', () => {
+  it('reads the size of the picture from its address', async () => {
+    const fetch = answer(
+      Response.json({ width: 4000, height: 3000, tileSize: 512 }),
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    const size = await loadPictureInfo('/api/preview-copies/results/k', SIGNAL)
+
+    expect(fetch).toHaveBeenCalledWith('/api/preview-copies/results/k/info', {
+      signal: SIGNAL,
+      credentials: 'same-origin',
     })
+    expect(size).toEqual({ width: 4000, height: 3000 })
+  })
+
+  it('refuses an answer that is not the size of a picture kept as tiles', async () => {
+    vi.stubGlobal('fetch', answer(Response.json({ width: 'wide' })))
+
+    await expect(loadPictureInfo('/x', SIGNAL)).rejects.toThrow(
+      PictureLoadError,
+    )
+  })
+
+  it('decodes a tile as the engines read pictures', async () => {
+    const fetch = answer(new Response(new Blob(['webp'])))
     const decode = vi.fn().mockResolvedValue(BITMAP)
     vi.stubGlobal('fetch', fetch)
     vi.stubGlobal('createImageBitmap', decode)
-    const signal = new AbortController().signal
 
-    const loaded = await loadPicture('/api/preview-copies/results/k', signal)
+    const tile = await loadTile('/x', { level: 1, column: 2, row: 0 }, SIGNAL)
 
-    expect(fetch).toHaveBeenCalledWith('/api/preview-copies/results/k', {
-      signal,
+    expect(fetch).toHaveBeenCalledWith('/x/tiles/1_2_0', {
+      signal: SIGNAL,
       credentials: 'same-origin',
     })
     expect(decode).toHaveBeenCalledWith(expect.anything(), {
       premultiplyAlpha: 'none',
       colorSpaceConversion: 'none',
     })
-    expect(loaded).toEqual({
-      bitmap: BITMAP,
-      size: { width: 4000, height: 3000 },
-    })
-  })
-
-  it('takes its own size as that of what it shows when the response does not say', async () => {
-    vi.stubGlobal('fetch', answer(200))
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(BITMAP))
-
-    const loaded = await loadPicture('/x', new AbortController().signal)
-
-    expect(loaded.size).toEqual({ width: 2560, height: 1920 })
+    expect(tile).toBe(BITMAP)
   })
 
   it('fails with the status when the server does not give it', async () => {
-    vi.stubGlobal('fetch', answer(404))
+    vi.stubGlobal('fetch', answer(new Response(null, { status: 404 })))
 
+    await expect(loadPictureInfo('/x', SIGNAL)).rejects.toThrow(
+      PictureLoadError,
+    )
     await expect(
-      loadPicture('/x', new AbortController().signal),
+      loadTile('/x', { level: 0, column: 0, row: 0 }, SIGNAL),
     ).rejects.toThrow(PictureLoadError)
   })
 })

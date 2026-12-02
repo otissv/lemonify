@@ -1,17 +1,35 @@
+import { tileName } from '@/lib/images/tile-pyramid'
+import type { TileAddress } from '@/lib/images/tile-pyramid'
+
 /** Where the browser reads images the server holds. */
 
 export function sourceImageUrl(sourceId: string): string {
   return `/api/sources/${encodeURIComponent(sourceId)}`
 }
 
-/** An uploaded image as the browser engines render from it (decision 4 of the browser preview to-do). */
+/** An uploaded image as the browser engines draw from it, kept as tiles (decisions 4 and 27 of the browser preview to-do): its size and its tiles are read under this address. */
 export function sourcePreviewCopyUrl(sourceId: string): string {
   return `/api/preview-copies/sources/${encodeURIComponent(sourceId)}`
 }
 
-/** An AI result, by its key, as the browser engines render from it. */
+/** An AI result, by its key, as the browser engines draw from it, kept as tiles. */
 export function resultPreviewCopyUrl(key: string): string {
   return `/api/preview-copies/results/${encodeURIComponent(key)}`
+}
+
+/** A full-size picture of a document that a job made as tiles, which the browser engines draw the later steps on (decisions 5 and 27). */
+export function documentPictureUrl(documentId: string, key: string): string {
+  return `/api/documents/${encodeURIComponent(documentId)}/pictures/${encodeURIComponent(key)}`
+}
+
+/** Where the size of a picture kept as tiles is read. */
+export function pictureInfoUrl(picture: string): string {
+  return `${picture}/info`
+}
+
+/** Where one tile of a picture kept as tiles is read. */
+export function pictureTileUrl(picture: string, tile: TileAddress): string {
+  return `${picture}/tiles/${tileName(tile)}`
 }
 
 export function previewImageUrl(documentId: string, key: string): string {

@@ -26,6 +26,7 @@
     "view.zoomOut": ["minus", "numpadsubtract"],
     "view.fit": ["0"],
     "view.actualSize": ["1"],
+    "view.screenSize": ["2"],
     "view.panLeft": ["arrowleft"],
     "view.panRight": ["arrowright"],
     "view.panUp": ["arrowup"],

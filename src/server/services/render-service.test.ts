@@ -927,6 +927,13 @@ describe('ownership', () => {
     await addStep(document.id, ai)
     const requests = [
       t.app.renders.requestPreview(t.bob, document.id),
+      t.app.renders.requestPictureTiles(t.bob, document.id),
+      t.app.renders.pictureInfo(t.bob, document.id, 'a'.repeat(64)),
+      t.app.renders.pictureTile(t.bob, document.id, 'a'.repeat(64), {
+        level: 0,
+        column: 0,
+        row: 0,
+      }),
       t.app.renders.requestThumbnails(t.bob, document.id),
       t.app.renders.requestAiStep(t.bob, document.id, ai.id),
       t.app.renders.requestExport(t.bob, document.id, {
@@ -955,6 +962,93 @@ describe('ownership', () => {
     await expect(t.app.jobs.get(t.bob, job.id)).rejects.toBeInstanceOf(
       NotFoundError,
     )
+  })
+})
+
+describe('the full-size picture the browser engines draw on (decisions 5 and 27)', () => {
+  it('is made as tiles through the step asked for, with the size of the picture itself', async () => {
+    const document = await newDocument()
+    const blurred = await addStep(
+      document.id,
+      createSharpStep('blur', { sigma: 2 }),
+    )
+    const [blur] = blurred.pipeline.steps.slice(-1)
+    if (blur === undefined) throw new Error('No step.')
+
+    const job = await t.app.renders.requestPictureTiles(t.ann, document.id, {
+      throughStepId: blur.id,
+    })
+    expect(job.kind).toBe(JobKind.Preview)
+    const done = await run(job)
+
+    if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
+    expect(done.result).toMatchObject(FAKE_PICTURE_SIZE)
+    expect(t.imageEngine.requests[0]?.target.kind).toBe(EngineTargetKind.Tiles)
+    expect(
+      await t.app.renders.pictureInfo(t.ann, document.id, done.result.key),
+    ).toEqual({ ...FAKE_PICTURE_SIZE, tileSize: 512 })
+    const tile = await t.app.renders.pictureTile(
+      t.ann,
+      document.id,
+      done.result.key,
+      { level: 0, column: 0, row: 0 },
+    )
+    expect(tile.mediaType).toBe('image/webp')
+  })
+
+  it('neither replaces the preview shown on the page nor is replaced by it', async () => {
+    const document = await newDocument()
+    const preview = await t.app.renders.requestPreview(t.ann, document.id)
+    const tiles = await t.app.renders.requestPictureTiles(t.ann, document.id)
+    expect(tiles.id).not.toBe(preview.id)
+    expect(
+      (await t.app.renders.requestPictureTiles(t.ann, document.id)).id,
+    ).toBe(tiles.id)
+    expect((await t.app.renders.requestPreview(t.ann, document.id)).id).toBe(
+      preview.id,
+    )
+
+    expect((await run(preview)).state).toBe(JobState.Done)
+    expect((await finished(tiles)).state).toBe(JobState.Done)
+  })
+
+  it('refuses a step it does not have, and both ways of choosing one at once', async () => {
+    const document = await newDocument()
+    await expect(
+      t.app.renders.requestPictureTiles(t.ann, document.id, {
+        throughStepId: 'missing',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+    await expect(
+      t.app.renders.requestPictureTiles(t.ann, document.id, {
+        beforeStepId: 'a',
+        throughStepId: 'b',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('does not find a picture that was never made, a key that is not a hash, or a tile it does not have', async () => {
+    const document = await newDocument()
+    const first = { level: 0, column: 0, row: 0 }
+    for (const key of ['b'.repeat(64), '../etc/passwd']) {
+      await expect(
+        t.app.renders.pictureInfo(t.ann, document.id, key),
+      ).rejects.toBeInstanceOf(NotFoundError)
+      await expect(
+        t.app.renders.pictureTile(t.ann, document.id, key, first),
+      ).rejects.toBeInstanceOf(NotFoundError)
+    }
+    const done = await run(
+      await t.app.renders.requestPictureTiles(t.ann, document.id),
+    )
+    if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
+    await expect(
+      t.app.renders.pictureTile(t.ann, document.id, done.result.key, {
+        level: 0,
+        column: 1,
+        row: 0,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError)
   })
 })
 

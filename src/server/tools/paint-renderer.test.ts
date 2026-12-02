@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest'
 import type { Stroke } from '@/features/painting/stroke'
 import { storedStroke } from '../painting/stroke-records.ts'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
-import { CHECKPOINT_EVERY, renderPainting } from './paint-renderer.ts'
+import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+
+import { renderPainting } from './paint-renderer.ts'
 import type {
   PaintCheckpoints,
   PaintRaster,

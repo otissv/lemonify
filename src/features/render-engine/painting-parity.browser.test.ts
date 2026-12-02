@@ -1,0 +1,498 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { commands } from 'vitest/browser'
+
+import { canvasClip, layerFrame } from '@/features/painting/layer-space'
+import type {
+  Brush,
+  SmudgeBrush,
+  Stroke,
+  StrokePoint,
+} from '@/features/painting/stroke'
+import type { Size } from '@/features/pipeline/layer-geometry'
+import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
+import type { LayerSettings } from '@/features/pipeline/layer'
+import type {
+  PaintStroke,
+  PlanLayer,
+} from '@/features/pipeline/plan/plan-steps'
+import {
+  compareWithSharp,
+  compareZoomedOut,
+} from '@/features/render-engine/parity'
+import type { Renderer } from '@/features/render-engine/renderer'
+import {
+  enginesUnderTest,
+  startRenderer,
+} from '@/features/render-engine/testing/browser/engines-under-test'
+import { drawRender } from '@/features/render-engine/testing/browser/plan-drawing'
+import { pixelsOf } from '@/features/render-engine/testing/browser/sharp-reference'
+import { SharpPicture } from '@/features/render-engine/testing/sharp-picture'
+import type { SharpRender } from '@/features/render-engine/testing/sharp-picture'
+
+let renderers: Renderer[] = []
+
+afterEach(() => {
+  for (const renderer of renderers) renderer.destroy()
+  renderers = []
+})
+
+const PICTURE_SIZES: Readonly<Record<SharpPicture, Size>> = {
+  [SharpPicture.Scene]: { width: 320, height: 240 },
+  [SharpPicture.Cutout]: { width: 320, height: 240 },
+  [SharpPicture.Overlay]: { width: 160, height: 120 },
+}
+
+const CANVAS = SharpPicture.Scene
+
+const HARD: Brush = {
+  size: 24,
+  hardness: 100,
+  opacity: 100,
+  flow: 100,
+  spacing: 10,
+}
+
+type StrokeShape =
+  | { tool: 'paint'; colour: string; brush: Brush; points: StrokePoint[] }
+  | { tool: 'eraser'; brush: Brush; points: StrokePoint[] }
+  | {
+      tool: 'smudge'
+      strength: number
+      brush: SmudgeBrush
+      points: StrokePoint[]
+    }
+
+interface PaintedCase {
+  name: string
+  /** The layer's image; an empty layer when absent. */
+  image?: SharpPicture
+  settings: Partial<LayerSettings>
+  strokes: ReadonlyArray<StrokeShape>
+}
+
+function settingsOf(changes: Partial<LayerSettings>): LayerSettings {
+  return { ...DEFAULT_LAYER_SETTINGS, ...changes }
+}
+
+/** A path through these places, the pen's pressure going from `from` to `to`. */
+function path(
+  places: ReadonlyArray<readonly [number, number]>,
+  from = 1,
+  to = from,
+): StrokePoint[] {
+  return places.map(([x, y], index) => [
+    x,
+    y,
+    from + ((to - from) * index) / Math.max(1, places.length - 1),
+  ])
+}
+
+/** The strokes as the editor saves them: each cut to the canvas as the layer sits on it. */
+function painting(test: PaintedCase): PaintStroke[] {
+  const canvas = PICTURE_SIZES[CANVAS]
+  const image = test.image === undefined ? undefined : PICTURE_SIZES[test.image]
+  const clip = canvasClip(
+    canvas,
+    layerFrame(canvas, image, settingsOf(test.settings)),
+  )
+  const [a, b, c, d] = clip
+  if (
+    a === undefined ||
+    b === undefined ||
+    c === undefined ||
+    d === undefined
+  ) {
+    throw new Error('A clip has four corners.')
+  }
+  return test.strokes.map((shape, index): PaintStroke => {
+    const stroke: Stroke = {
+      ...shape,
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      clip: [a, b, c, d],
+    }
+    return { stroke, digest: `${test.name}/${index}` }
+  })
+}
+
+function renderOf(test: PaintedCase): SharpRender {
+  const layer: PlanLayer = {
+    kind: 'layer',
+    ...settingsOf(test.settings),
+    ...(test.image === undefined ? {} : { path: test.image }),
+    painting: painting(test),
+  }
+  return { input: { kind: 'file', path: CANVAS }, steps: [layer] }
+}
+
+const ZIGZAG = path([
+  [90, 80],
+  [150, 150],
+  [200, 70],
+  [250, 160],
+])
+
+/** Twenty strokes, more than one checkpoint's worth, each tool in turn. */
+function manyStrokes(): StrokeShape[] {
+  const strokes: StrokeShape[] = []
+  for (let index = 0; index < 20; index += 1) {
+    const y = 60 + index * 6
+    const across = path(
+      [
+        [70 + index * 3, y],
+        [250 - index * 2, y + 30],
+      ],
+      0.6,
+      1,
+    )
+    if (index % 5 === 4) {
+      strokes.push({
+        tool: 'smudge',
+        strength: 70,
+        brush: { size: 18, hardness: 40, spacing: 12 },
+        points: across,
+      })
+    } else if (index % 3 === 2) {
+      strokes.push({
+        tool: 'eraser',
+        brush: { ...HARD, size: 10, hardness: 60, flow: 70 },
+        points: across,
+      })
+    } else {
+      const colours = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db']
+      strokes.push({
+        tool: 'paint',
+        colour: colours[index % colours.length] ?? '#000000',
+        brush: { ...HARD, size: 14, hardness: 70, flow: 60, opacity: 80 },
+        points: across,
+      })
+    }
+  }
+  return strokes
+}
+
+const PAINTED_CASES: ReadonlyArray<PaintedCase> = [
+  {
+    name: 'paints with a hard brush',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
+    ],
+  },
+  {
+    name: 'paints soft, light and thin with the pen',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#2ecc71',
+        brush: { size: 40, hardness: 20, opacity: 60, flow: 35, spacing: 5 },
+        points: path(
+          [
+            [80, 70],
+            [240, 170],
+            [240, 70],
+            [80, 170],
+          ],
+          0.2,
+          1,
+        ),
+      },
+    ],
+  },
+  {
+    name: 'paints past its image, which grows the layer',
+    image: SharpPicture.Overlay,
+    settings: { fit: 'original' },
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#3498db',
+        brush: { ...HARD, size: 30, hardness: 50 },
+        points: path([
+          [160, 120],
+          [300, 40],
+          [310, 220],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'erases its image and its paint alike',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#f1c40f',
+        brush: { ...HARD, size: 36 },
+        points: path([
+          [70, 120],
+          [250, 120],
+        ]),
+      },
+      {
+        tool: 'eraser',
+        brush: { size: 20, hardness: 50, opacity: 90, flow: 80, spacing: 8 },
+        points: path([
+          [160, 40],
+          [150, 200],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'smudges across its image and its paint',
+    image: SharpPicture.Overlay,
+    settings: { fit: 'original' },
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#e67e22',
+        brush: { ...HARD, size: 28 },
+        points: path([
+          [120, 100],
+          [200, 100],
+        ]),
+      },
+      {
+        tool: 'smudge',
+        strength: 85,
+        brush: { size: 30, hardness: 40, spacing: 8 },
+        points: path([
+          [150, 90],
+          [210, 130],
+          [260, 170],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'on a layer scaled, turned, moved, faded and blended',
+    image: SharpPicture.Cutout,
+    settings: {
+      scale: 70,
+      rotation: 25,
+      x: 12,
+      y: -6,
+      opacity: 80,
+      blend: 'multiply',
+    },
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#9b59b6',
+        brush: { ...HARD, size: 26, hardness: 80, flow: 70 },
+        points: ZIGZAG,
+      },
+      {
+        tool: 'eraser',
+        brush: { ...HARD, size: 14 },
+        points: path([
+          [100, 150],
+          [230, 90],
+        ]),
+      },
+      {
+        tool: 'smudge',
+        strength: 60,
+        brush: { size: 22, hardness: 60, spacing: 10 },
+        points: path([
+          [140, 60],
+          [170, 180],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'stretched, so its brush is drawn wider than tall',
+    image: SharpPicture.Overlay,
+    settings: { fit: 'stretch', scale: 60 },
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#1abc9c',
+        brush: { ...HARD, size: 20, hardness: 30 },
+        points: ZIGZAG,
+      },
+      {
+        tool: 'smudge',
+        strength: 75,
+        brush: { size: 24, hardness: 50, spacing: 10 },
+        points: path([
+          [120, 90],
+          [200, 150],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'on an empty layer',
+    settings: {},
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#c0392b',
+        brush: { ...HARD, size: 34, hardness: 60 },
+        points: ZIGZAG,
+      },
+      {
+        tool: 'eraser',
+        brush: { ...HARD, size: 16, flow: 50 },
+        points: path([
+          [90, 150],
+          [260, 80],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'with a tiny brush at light pressure',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#000000',
+        brush: { ...HARD, size: 3, spacing: 25 },
+        points: path(
+          [
+            [80, 60],
+            [240, 180],
+            [100, 190],
+          ],
+          0.1,
+          0.8,
+        ),
+      },
+      {
+        tool: 'paint',
+        colour: '#ffffff',
+        brush: { ...HARD, size: 1, hardness: 0 },
+        points: path(
+          [
+            [70, 180],
+            [250, 60],
+          ],
+          0.05,
+          1,
+        ),
+      },
+    ],
+  },
+  {
+    name: 'cut to the canvas it was painted on',
+    image: SharpPicture.Cutout,
+    settings: { x: 140, y: 60, rotation: -15 },
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#8e44ad',
+        brush: { ...HARD, size: 40, hardness: 70 },
+        points: path([
+          [40, 60],
+          [200, 160],
+          [260, 230],
+        ]),
+      },
+      {
+        tool: 'smudge',
+        strength: 90,
+        brush: { size: 30, hardness: 30, spacing: 6 },
+        points: path([
+          [60, 80],
+          [140, 150],
+          [200, 230],
+        ]),
+      },
+    ],
+  },
+  {
+    name: 'with more strokes than a checkpoint holds',
+    image: SharpPicture.Overlay,
+    settings: { opacity: 90, blend: 'screen' },
+    strokes: manyStrokes(),
+  },
+  {
+    name: 'smudged where nothing is painted',
+    settings: {},
+    strokes: [
+      {
+        tool: 'smudge',
+        strength: 80,
+        brush: { size: 30, hardness: 50, spacing: 10 },
+        points: ZIGZAG,
+      },
+    ],
+  },
+]
+
+/** Regions smaller than the pictures, so their edges cut through every stroke. */
+const FULL_SIZE_REGION = 96
+const ZOOMED_OUT_REGIONS: ReadonlyArray<{ level: number; side: number }> = [
+  { level: 1, side: 64 },
+  { level: 2, side: 48 },
+]
+
+/**
+ * The parity check of decision 26 for painted layers (decision 4 of the
+ * painting to-do): strokes drawn on the engine region by region, against the
+ * server's own image engine. At full size the regions put together must pass
+ * decision 16's rule; smaller, they are compared with the server's picture
+ * shrunk to them, on average.
+ */
+describe.each(enginesUnderTest())(
+  'painted layers as the server draws them, on $kind',
+  (engine) => {
+    async function start(): Promise<Renderer> {
+      const renderer = await startRenderer(engine)
+      renderers.push(renderer)
+      return renderer
+    }
+
+    it.each(PAINTED_CASES)(
+      '$name at full size, region by region',
+      async (test) => {
+        const render = renderOf(test)
+        const actual = await drawRender(
+          await start(),
+          render,
+          0,
+          FULL_SIZE_REGION,
+        )
+        const expected = pixelsOf(await commands.sharpRender(render))
+        const result = compareWithSharp(actual, expected)
+        expect(
+          result,
+          `${result.withinShare} within, ${result.worstDifference} at worst`,
+        ).toMatchObject({ sameSize: true, passes: true })
+      },
+    )
+
+    it.each(
+      PAINTED_CASES.flatMap((test) =>
+        ZOOMED_OUT_REGIONS.map((zoom) => ({ ...test, ...zoom })),
+      ),
+    )('$name at level $level', async (test) => {
+      const render = renderOf(test)
+      const actual = await drawRender(
+        await start(),
+        render,
+        test.level,
+        test.side,
+      )
+      const expected = pixelsOf(
+        await commands.sharpRender({
+          ...render,
+          preview: { width: actual.width, height: actual.height },
+        }),
+      )
+      const result = compareZoomedOut(actual, expected)
+      expect(result, `${result.averageDifference} on average`).toMatchObject({
+        sameSize: true,
+        passes: true,
+      })
+    })
+  },
+)

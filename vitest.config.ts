@@ -6,7 +6,9 @@ import viteReact from '@vitejs/plugin-react'
 import { CHROMIUM_WEBGPU_ARGS } from './src/features/render-engine/testing/browser-launch.ts'
 import {
   sharpFill,
+  sharpLayer,
   sharpPicture,
+  sharpRender,
 } from './src/features/render-engine/testing/sharp-commands.ts'
 
 /**
@@ -68,7 +70,7 @@ function browserProject(
         headless: true,
         provider: playwright({ launchOptions: { args: [...args] } }),
         instances: [{ browser }],
-        commands: { sharpPicture, sharpFill },
+        commands: { sharpPicture, sharpFill, sharpLayer, sharpRender },
       },
     },
   }

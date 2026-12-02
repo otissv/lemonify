@@ -5,22 +5,30 @@ import {
   getDocument,
   listDocuments,
 } from '@/features/documents/document-functions'
-import { loadPicture } from '@/features/documents/load-picture'
+import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import { samplePicture } from '@/features/colour/sample-colour'
 import { useColourPickStore } from '@/features/colour/colour-pick'
 import { waitForJob } from '@/features/jobs/follow-job'
+import { createSharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import { emptyPlanInputs } from '@/features/pipeline/plan/plan-inputs'
 import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
 import {
   getPlanInput,
   getPlanInputs,
+  requestPictureTiles,
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
-import type { RenderEngineClientOptions } from '@/features/render-engine/render-engine-client'
+import type {
+  ImageSupply,
+  RenderEngineClientOptions,
+} from '@/features/render-engine/render-engine-client'
+import { RenderNodeKind } from '@/features/render-engine/render-graph'
+import type { RenderRequest } from '@/features/render-engine/render-graph'
+import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
@@ -34,7 +42,6 @@ import { renderApp } from '@/test/render-app'
 const { engine } = vi.hoisted(() => ({
   engine: {
     render: vi.fn(),
-    frame: vi.fn(),
     readPixels: vi.fn(),
   },
 }))
@@ -47,7 +54,6 @@ vi.mock('@/features/render-engine/render-engine-client', async (original) => ({
     start: () => options.onStatus(EngineStatus.WebGpu),
     stop: () => undefined,
     render: engine.render,
-    frame: engine.frame,
     readPixels: engine.readPixels,
   }),
 }))
@@ -65,22 +71,32 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
+  requestPictureTiles: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
   getPlanInputs: vi.fn(),
   getPlanInput: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/documents/load-picture', () => ({ loadPicture: vi.fn() }))
+vi.mock('@/features/documents/load-picture', () => ({
+  loadPictureInfo: vi.fn(),
+  loadTile: vi.fn(),
+}))
 vi.mock('@/features/colour/sample-colour', async (original) => ({
   ...(await original<typeof import('@/features/colour/sample-colour')>()),
   samplePicture: vi.fn(),
 }))
 
 const HASH = 'c'.repeat(64)
-const view = documentView()
+/** The browser draws the source's layer, but not the extract over it, which the server draws (decision 5). */
+const EXTRACT = createSharpStep('extract', {
+  left: 0,
+  top: 0,
+  width: 5,
+  height: 5,
+})
+const view = documentView([EXTRACT])
 const SOURCE_ID = view.source.id
-const LAYER_ID = view.pipeline.steps[0]?.id ?? ''
 
 function inputs(): PlanInputs {
   return {
@@ -89,8 +105,25 @@ function inputs(): PlanInputs {
   }
 }
 
-function bitmap(width: number, height: number): ImageBitmap {
-  return { width, height, close: () => undefined } as unknown as ImageBitmap
+/** Draws each target as a fake frame, asking for every image it is sent without pixels and freeing what it is given. */
+async function drawTargets(
+  request: RenderRequest,
+  supply?: ImageSupply,
+): Promise<ReadonlyMap<string, ImageBitmap>> {
+  const images: string[] = []
+  for (const node of request.nodes) {
+    if (node.kind === RenderNodeKind.Image) images.push(node.key)
+  }
+  const supplied = images.length > 0 ? await supply?.(images) : undefined
+  for (const source of supplied?.values() ?? []) {
+    if ('bitmap' in source) source.bitmap.close()
+  }
+  return new Map(request.targets.map((key) => [key, new FakeFrame(1, 1)]))
+}
+
+/** The engine's picture is a box of tiles the browser drew. */
+function isEngineFrame(picture: HTMLElement): boolean {
+  return picture.querySelector('[data-slot="picture-tile"]') !== null
 }
 
 /** The key the browser planned the server's part of the picture under. */
@@ -136,17 +169,16 @@ beforeEach(() => {
   vi.mocked(getDocument).mockResolvedValue(view)
   vi.mocked(getPlanInputs).mockResolvedValue(inputs())
   vi.mocked(getPlanInput).mockResolvedValue(inputs())
-  vi.mocked(requestPreview).mockResolvedValue({ id: 'preview-job' } as never)
+  vi.mocked(requestPictureTiles).mockResolvedValue({
+    id: 'preview-job',
+  } as never)
   vi.mocked(requestThumbnails).mockReturnValue(new Promise(() => undefined))
   vi.mocked(waitForJob).mockImplementation(async () =>
     previewJob(plannedServerKey() ?? 'none'),
   )
-  vi.mocked(loadPicture).mockImplementation(async () => ({
-    bitmap: bitmap(10, 10),
-    size: { width: 10, height: 10 },
-  }))
-  engine.render.mockImplementation(async () => ({ width: 10, height: 10 }))
-  engine.frame.mockImplementation(async () => bitmap(10, 10))
+  vi.mocked(loadPictureInfo).mockResolvedValue({ width: 10, height: 10 })
+  vi.mocked(loadTile).mockImplementation(async () => new FakeFrame(10, 10))
+  engine.render.mockImplementation(drawTargets)
 })
 
 afterEach(() => {
@@ -155,7 +187,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('the canvas on the browser engine (section 4 of the browser preview to-do)', () => {
+describe('the canvas on the browser engine (sections 4 and 5.1 of the browser preview to-do)', () => {
   it('shows the engine’s picture of a pipeline it can draw, asking the server for no picture', async () => {
     vi.mocked(getDocument).mockResolvedValue({
       ...view,
@@ -166,14 +198,10 @@ describe('the canvas on the browser engine (section 4 of the browser preview to-
 
     await renderApp(`/documents/${DOCUMENT_ID}`)
 
-    await waitFor(() =>
-      expect(enginePicture()).toHaveAttribute(
-        'data-picture-key',
-        expect.stringMatching(/^fill:/),
-      ),
-    )
-    expect(enginePicture().tagName).toBe('CANVAS')
+    await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
+    expect(loadTile).not.toHaveBeenCalled()
     expect(requestPreview).not.toHaveBeenCalled()
+    expect(requestPictureTiles).not.toHaveBeenCalled()
     expect(screen.queryByText('Rendering…')).not.toBeInTheDocument()
   })
 
@@ -183,11 +211,12 @@ describe('the canvas on the browser engine (section 4 of the browser preview to-
     await waitFor(() =>
       expect(enginePicture()).toHaveAttribute(
         'data-picture-key',
-        `server:${plannedServerKey()}`,
+        `server:${plannedServerKey()}@0_0_0`,
       ),
     )
-    expect(requestPreview).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, throughStepId: LAYER_ID },
+    expect(requestPreview).not.toHaveBeenCalled()
+    expect(requestPictureTiles).toHaveBeenCalledWith({
+      data: { documentId: DOCUMENT_ID, throughStepId: EXTRACT.id },
     })
     expect(screen.queryByText('Rendering…')).not.toBeInTheDocument()
   })
@@ -202,7 +231,7 @@ describe('the canvas on the browser engine (section 4 of the browser preview to-
     await waitFor(() =>
       expect(enginePicture()).toHaveAttribute(
         'data-picture-key',
-        `server:${'d'.repeat(64)}`,
+        `server:${'d'.repeat(64)}@0_0_0`,
       ),
     )
     expect(screen.getByText('Rendering…')).toBeInTheDocument()
@@ -212,7 +241,7 @@ describe('the canvas on the browser engine (section 4 of the browser preview to-
     vi.mocked(samplePicture).mockResolvedValue({ r: 1, g: 2, b: 3, alpha: 1 })
     const picked = vi.fn()
     await renderApp(`/documents/${DOCUMENT_ID}`)
-    await waitFor(() => expect(enginePicture().tagName).toBe('CANVAS'))
+    await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
     act(() => {
       useColourPickStore.getState().start('test', picked)
     })
@@ -235,7 +264,9 @@ describe('the canvas on the browser engine (section 4 of the browser preview to-
     expect(samplePicture).toHaveBeenCalledWith(
       {
         kind: PictureSourceKind.Frame,
-        frame: expect.objectContaining({ key: `server:${plannedServerKey()}` }),
+        frame: expect.objectContaining({
+          key: `server:${plannedServerKey()}@0_0_0`,
+        }),
       },
       { x: 0.5, y: 0.25 },
     )
@@ -253,7 +284,7 @@ describe('the canvas on the browser engine (section 4 of the browser preview to-
       },
     )
     await renderApp(`/documents/${DOCUMENT_ID}`)
-    await waitFor(() => expect(enginePicture().tagName).toBe('CANVAS'))
+    await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
 
     await act(async () => {
       useUiStore.getState().setShowOriginal(DOCUMENT_ID, true)

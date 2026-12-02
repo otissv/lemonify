@@ -4,6 +4,7 @@ import { Readable } from 'node:stream'
 
 import type { AiCatalogue, AiToolId, WorkerPool } from '@/features/ai/ai-tools'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
+import { pyramidBytes } from '@/lib/images/tile-pyramid'
 
 import { AiCancelledError, AiEngineError } from '../ai/ai-engine.ts'
 import type {
@@ -18,12 +19,14 @@ import type { PreviewCopyImage } from '../jobs/job-types.ts'
 import type { PreviewCopyRequests } from '../services/preview-copy-service.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { ValidationError } from '../errors.ts'
+import { EngineTargetKind } from '../tools/image-engine.ts'
 import type {
   EngineOutput,
   EngineRequest,
   ImageEngine,
 } from '../tools/image-engine.ts'
 import type { ImageInfo, ImageInspector } from '../tools/image-inspector.ts'
+import { writePyramid } from '../tools/pyramid-file.ts'
 import { LimitError } from '../errors.ts'
 import type { ResultStore } from '../tools/result-store.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
@@ -213,7 +216,29 @@ const FAKE_SIZE = 10
 const FAKE_PICTURE_WIDTH = 40
 const FAKE_PICTURE_HEIGHT = 30
 
-/** An ImageEngine that writes a small file naming what it was asked for, and records every request. */
+/** The colour of every pixel of the pyramids the fake writes. */
+export const FAKE_PYRAMID_PIXEL = [10, 20, 30, 255] as const
+
+/** A real tile pyramid of a picture of the fake's picture size, one colour all over, so what reads its tiles can be tested. */
+async function writeFakePyramid(output: string): Promise<EngineOutput> {
+  const size = { width: FAKE_PICTURE_WIDTH, height: FAKE_PICTURE_HEIGHT }
+  const data = Buffer.alloc(
+    size.width * size.height * FAKE_PYRAMID_PIXEL.length,
+  )
+  for (let at = 0; at < data.length; at += FAKE_PYRAMID_PIXEL.length) {
+    data.set(FAKE_PYRAMID_PIXEL, at)
+  }
+  await writePyramid({ data, ...size }, output)
+  return {
+    ...size,
+    pictureWidth: size.width,
+    pictureHeight: size.height,
+    bytes: pyramidBytes(size),
+    format: 'pyramid',
+  }
+}
+
+/** An ImageEngine that writes a small file naming what it was asked for, or a real tile pyramid for tiles, and records every request. */
 export class FakeImageEngine implements ImageEngine {
   readonly requests: EngineRequest[] = []
   /** The preview copies asked for, apart from `requests` so a test of renders sees only its renders. */
@@ -226,6 +251,9 @@ export class FakeImageEngine implements ImageEngine {
     this.requests.push(request)
     if (this.gate) await this.gate
     if (this.failWith) throw this.failWith
+    if (request.target.kind === EngineTargetKind.Tiles) {
+      return writeFakePyramid(request.output)
+    }
     const text = `${request.target.kind}:${request.steps.length}`
     await writeFile(request.output, text)
     return {
@@ -241,16 +269,7 @@ export class FakeImageEngine implements ImageEngine {
   async previewCopy(input: string, output: string): Promise<EngineOutput> {
     this.copies.push({ input, output })
     if (this.failWith) throw this.failWith
-    const text = 'preview-copy'
-    await writeFile(output, text)
-    return {
-      width: FAKE_SIZE,
-      height: FAKE_SIZE,
-      pictureWidth: FAKE_PICTURE_WIDTH,
-      pictureHeight: FAKE_PICTURE_HEIGHT,
-      bytes: text.length,
-      format: 'webp',
-    }
+    return writeFakePyramid(output)
   }
 }
 

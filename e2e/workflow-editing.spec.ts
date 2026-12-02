@@ -277,7 +277,7 @@ test('zooms and moves the large picture with its toolbar', async ({ page }) => {
 
   await toolbar.getByRole('button', { name: 'Zoom in' }).click()
   await expect(zoom).not.toHaveValue(fitted)
-  await toolbar.getByRole('button', { name: 'Actual size' }).click()
+  await toolbar.getByRole('button', { name: 'Actual pixels' }).click()
   await expect(zoom).toHaveValue('100%')
   await toolbar.getByRole('button', { name: 'Fit on screen' }).click()
   await expect(zoom).toHaveValue(fitted)

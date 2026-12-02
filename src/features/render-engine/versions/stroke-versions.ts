@@ -1,0 +1,226 @@
+import { dabsAlong } from '@/features/painting/dabs'
+import type { Dab } from '@/features/painting/dabs'
+import {
+  FEWEST_SMUDGE_DABS,
+  smudgeDabs,
+  smudgeRadii,
+} from '@/features/painting/smudge-dabs'
+import type { SmudgeStroke, Stroke } from '@/features/painting/stroke'
+import {
+  intersectBoxes,
+  strokeBox,
+  svgRounded,
+  uniteBoxes,
+} from '@/features/painting/stroke-geometry'
+import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
+import {
+  StrokeReach,
+  SurfaceGrowth,
+} from '@/features/render-engine/browser-version'
+import type {
+  StrokePlace,
+  StrokeVersion,
+} from '@/features/render-engine/browser-version'
+import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import {
+  DAB_NUMBERS,
+  StrokeDrawKind,
+} from '@/features/render-engine/stroke-draws'
+import type { LayDraw, SmudgeDraw } from '@/features/render-engine/stroke-draws'
+import { BYTE_MAX, PERCENT } from '@/lib/numbers'
+
+/** A dab's pixels reach this far past its radius, where an edge pixel is partly covered. */
+const EDGE_REACH = 1
+const HEX_RADIX = 16
+
+/** The dabs of each stroke, worked out once: a stroke never changes, and is drawn again on every region and every frame. */
+const LAID_DABS = new WeakMap<Stroke, ReadonlyArray<Dab>>()
+
+function laidDabs(stroke: Stroke): ReadonlyArray<Dab> {
+  const known = LAID_DABS.get(stroke)
+  if (known !== undefined) return known
+  const dabs = dabsAlong(stroke.points, stroke.brush)
+  LAID_DABS.set(stroke, dabs)
+  return dabs
+}
+
+function colourOf(hex: string): [number, number, number] {
+  const channel = (at: number): number =>
+    Number.parseInt(hex.slice(at, at + 2), HEX_RADIX) / BYTE_MAX
+  return [channel(1), channel(3), channel(5)]
+}
+
+/** The clip's corners in the pixels of the part drawn, from `left` and `top`, each made by `round` first. */
+function clipIn(
+  stroke: Stroke,
+  scale: PaintScale,
+  area: Box,
+  round: (value: number) => number,
+): number[] {
+  const corners: number[] = []
+  for (const [x, y] of stroke.clip) {
+    corners.push(round(x) * scale.x - area.left, round(y) * scale.y - area.top)
+  }
+  return corners
+}
+
+function asIs(value: number): number {
+  return value
+}
+
+/** The dabs of a paint or eraser stroke that reach the part drawn, where its SVG puts them (`stroke-svg.ts`), in that part's pixels. */
+function dabsOver(
+  stroke: Stroke,
+  place: StrokePlace,
+): Float32Array<ArrayBuffer> {
+  const { scale, area } = place
+  const width = area.right - area.left
+  const height = area.bottom - area.top
+  const numbers: number[] = []
+  for (const [x, y, radius] of laidDabs(stroke)) {
+    const centreX = svgRounded(x) * scale.x - area.left
+    const centreY = svgRounded(y) * scale.y - area.top
+    const radiusX = svgRounded(radius) * scale.x
+    const radiusY = svgRounded(radius) * scale.y
+    const reachX = radiusX + EDGE_REACH
+    const reachY = radiusY + EDGE_REACH
+    if (centreX + reachX < 0 || centreX - reachX > width) continue
+    if (centreY + reachY < 0 || centreY - reachY > height) continue
+    numbers.push(centreX, centreY, radiusX, radiusY)
+  }
+  return new Float32Array(numbers)
+}
+
+function layVersion(erase: boolean): StrokeVersion {
+  return {
+    growth: erase ? SurfaceGrowth.Never : SurfaceGrowth.Always,
+    reach: StrokeReach.Local,
+    box: strokeBox,
+    workArea(stroke, scale, surface) {
+      const box = strokeBox(stroke, scale)
+      return box === undefined ? undefined : intersectBoxes(box, surface)
+    },
+    draw(stroke, place): LayDraw | undefined {
+      if (stroke.tool === 'smudge') {
+        throw new RenderPlanError(`A ${stroke.tool} stroke is not laid down.`)
+      }
+      const dabs = dabsOver(stroke, place)
+      if (dabs.length === 0) return undefined
+      const { hardness, flow, opacity } = stroke.brush
+      return {
+        kind: StrokeDrawKind.Lay,
+        erase,
+        colour: stroke.tool === 'paint' ? colourOf(stroke.colour) : [0, 0, 0],
+        hardness: hardness / PERCENT,
+        flow: flow / PERCENT,
+        opacity: opacity / PERCENT,
+        clip: clipIn(stroke, place.scale, place.area, svgRounded),
+        dabs,
+      }
+    },
+  }
+}
+
+/** Paint laid over the layer as the server lays it, on the GPU (decision 24). */
+export const PAINT_VERSION: StrokeVersion = layVersion(false)
+/** The eraser taking the layer's image and paint away as the server does, on the GPU. */
+export const ERASER_VERSION: StrokeVersion = layVersion(true)
+
+function smudgeOf(stroke: Stroke): SmudgeStroke {
+  if (stroke.tool !== 'smudge') {
+    throw new RenderPlanError(`A ${stroke.tool} stroke is not a smudge.`)
+  }
+  return stroke
+}
+
+/** A smudge's dabs on whole pixels of a painting reaching as far as `surface`, as the server places them, and how far its brush reaches. */
+interface PlacedSmudge {
+  /** Each dab's middle, x and y, and radii, in the painting's pixels. */
+  dabs: ReadonlyArray<readonly [number, number, number, number]>
+  reach: readonly [number, number]
+}
+
+function placedSmudge(
+  stroke: SmudgeStroke,
+  scale: PaintScale,
+  surface: Box,
+): PlacedSmudge {
+  const [fullX, fullY] = smudgeRadii(stroke, scale)
+  const dabs = smudgeDabs(stroke, scale).map(
+    ([x, y, radius]) =>
+      [
+        Math.round(x * scale.x - surface.left) + surface.left,
+        Math.round(y * scale.y - surface.top) + surface.top,
+        radius * scale.x,
+        radius * scale.y,
+      ] as const,
+  )
+  return { dabs, reach: [Math.ceil(fullX), Math.ceil(fullY)] }
+}
+
+/** The pixels a placed smudge reads and changes: around its first dab as far as the brush reaches, and around each later one as far as that dab does, on the painting. */
+function smudgeArea(placed: PlacedSmudge, surface: Box): Box | undefined {
+  const [first, ...later] = placed.dabs
+  if (first === undefined || later.length < FEWEST_SMUDGE_DABS - 1) {
+    return undefined
+  }
+  const [reachX, reachY] = placed.reach
+  let area: Box = {
+    left: first[0] - reachX,
+    top: first[1] - reachY,
+    right: first[0] + reachX + 1,
+    bottom: first[1] + reachY + 1,
+  }
+  for (const [x, y, radiusX, radiusY] of later) {
+    if (radiusX <= 0 || radiusY <= 0) continue
+    const nearX = Math.min(reachX, Math.ceil(radiusX))
+    const nearY = Math.min(reachY, Math.ceil(radiusY))
+    area = uniteBoxes(area, {
+      left: x - nearX,
+      top: y - nearY,
+      right: x + nearX + 1,
+      bottom: y + nearY + 1,
+    })
+  }
+  return intersectBoxes(area, surface)
+}
+
+/**
+ * The smudge drawn as the server's `smudge.ts` draws it, on the GPU
+ * (decision 24): its dabs on whole pixels of the painting, the colour it
+ * carries kept in float, over the whole part it works on at once.
+ */
+export const SMUDGE_VERSION: StrokeVersion = {
+  growth: SurfaceGrowth.WhereItMeets,
+  reach: StrokeReach.Along,
+  box: strokeBox,
+  workArea(stroke, scale, surface) {
+    return smudgeArea(placedSmudge(smudgeOf(stroke), scale, surface), surface)
+  },
+  draw(stroke, { scale, area, surface }): SmudgeDraw | undefined {
+    const smudge = smudgeOf(stroke)
+    const placed = placedSmudge(smudge, scale, surface)
+    if (smudgeArea(placed, surface) === undefined) return undefined
+    const dabs = new Float32Array(placed.dabs.length * DAB_NUMBERS)
+    for (const [index, [x, y, radiusX, radiusY]] of placed.dabs.entries()) {
+      dabs.set(
+        [x - area.left, y - area.top, radiusX, radiusY],
+        index * DAB_NUMBERS,
+      )
+    }
+    return {
+      kind: StrokeDrawKind.Smudge,
+      keep: smudge.strength / PERCENT,
+      hardness: smudge.brush.hardness / PERCENT,
+      clip: clipIn(smudge, scale, area, asIs),
+      painting: {
+        left: surface.left - area.left,
+        top: surface.top - area.top,
+        right: surface.right - area.left,
+        bottom: surface.bottom - area.top,
+      },
+      reach: [...placed.reach],
+      dabs,
+    }
+  },
+}

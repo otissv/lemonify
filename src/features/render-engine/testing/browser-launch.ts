@@ -12,6 +12,17 @@ export const CHROMIUM_WEBGPU_ARGS: ReadonlyArray<string> = [
   '--use-webgpu-adapter=swiftshader',
 ]
 
+/**
+ * Starts Chromium with no GPU but WebGL 2 on SwiftShader, so only the WebGL 2
+ * engine starts, whatever GPU the machine has (decision 15). Chromium has no
+ * switch that turns WebGPU off on its own, and on a machine with a GPU it
+ * starts WebGPU unasked.
+ */
+export const CHROMIUM_WEBGL2_ONLY_ARGS: ReadonlyArray<string> = [
+  '--disable-gpu',
+  '--enable-unsafe-swiftshader',
+]
+
 /** Starts Chromium with no GPU and no software rasteriser, so neither WebGPU nor WebGL 2 starts (decision 13). */
 export const CHROMIUM_NO_GPU_ARGS: ReadonlyArray<string> = [
   '--disable-gpu',

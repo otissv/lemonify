@@ -6,6 +6,7 @@ import sharp from 'sharp'
 import { z } from 'zod'
 
 import { E2E_ORIGIN } from '../playwright.config.ts'
+import { CHROMIUM_NO_GPU_ARGS } from '../src/features/render-engine/testing/browser-launch.ts'
 import { RunsResult, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
@@ -79,7 +80,8 @@ async function expectFailure(
 function ownedFiles(): ReadonlyArray<string> {
   return [
     `/api/sources/${sourceId}`,
-    `/api/preview-copies/sources/${sourceId}`,
+    `/api/preview-copies/sources/${sourceId}/info`,
+    `/api/preview-copies/sources/${sourceId}/tiles/0_0_0`,
     documentRender,
     `/api/documents/${documentId}/bundle`,
     `/api/results/${resultId}`,
@@ -118,7 +120,7 @@ async function runFinished(
   return found
 }
 
-test.beforeAll(async ({ browser }) => {
+test.beforeAll(async ({ playwright }) => {
   owner = await asUser(OWNER.authFile)
   other = await asUser(OTHER.authFile)
   visitor = await asUser(undefined)
@@ -135,15 +137,27 @@ test.beforeAll(async ({ browser }) => {
   if (seeded === undefined) throw new Error('The owner has no document.')
   documentId = seeded
 
-  // The address of a render is only known to the page that asked for it.
-  const page = await browser.newPage({ storageState: OWNER.authFile })
-  const rendered = page.waitForResponse(
-    (response) => response.url().includes('/renders/preview/') && response.ok(),
-    { timeout: RUN_TIMEOUT },
-  )
-  await page.goto(`/documents/${documentId}`)
-  documentRender = new URL((await rendered).url()).pathname
-  await page.close()
+  // The address of a render is only known to the page that asked for it. A
+  // browser with no GPU asks the server for the canvas's preview (decision 13
+  // of the browser preview to-do), where an engine would draw it itself.
+  const browser = await playwright.chromium.launch({
+    args: [...CHROMIUM_NO_GPU_ARGS],
+  })
+  try {
+    const page = await browser.newPage({
+      baseURL: E2E_ORIGIN,
+      storageState: OWNER.authFile,
+    })
+    const rendered = page.waitForResponse(
+      (response) =>
+        response.url().includes('/renders/preview/') && response.ok(),
+      { timeout: RUN_TIMEOUT },
+    )
+    await page.goto(`/documents/${documentId}`)
+    documentRender = new URL((await rendered).url()).pathname
+  } finally {
+    await browser.close()
+  }
 })
 
 test.afterAll(async () => {
@@ -211,36 +225,60 @@ test('GET /api/sources/<id> gives the image as it was uploaded, safely', async (
   expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
 })
 
-test('GET /api/preview-copies/sources/<id> gives the image as a lossless WebP the browser renders from, kept for a long time', async () => {
-  const response = await owner.get(`/api/preview-copies/sources/${sourceId}`)
+test('GET /api/preview-copies/sources/<id>/info and /tiles/<tile> give the image in lossless tiles the browser draws from, kept for a long time', async () => {
+  const base = `/api/preview-copies/sources/${sourceId}`
+  const info = await owner.get(`${base}/info`)
+  expect(info.status()).toBe(200)
+  expect(info.headers()['cache-control']).toMatch(/^private,.*immutable/)
+  expect(await info.json()).toEqual({ width: 48, height: 32, tileSize: 512 })
+
+  const response = await owner.get(`${base}/tiles/0_0_0`)
   expect(response.status()).toBe(200)
   expect(response.headers()).toMatchObject({
     'content-type': 'image/webp',
     'x-content-type-options': 'nosniff',
   })
   expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
-  const copy = Buffer.from(await response.body())
+  const tile = Buffer.from(await response.body())
   const [copied, original] = await Promise.all([
-    sharp(copy).raw().toBuffer({ resolveWithObject: true }),
-    sharp(png).raw().toBuffer({ resolveWithObject: true }),
+    sharp(tile).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+    sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
   ])
   expect(copied.info).toMatchObject({ width: 48, height: 32 })
   expect(copied.data.equals(original.data)).toBe(true)
+
+  for (const name of ['0_1_0', '1_0_0', 'not-a-tile']) {
+    expect(
+      await expectFailure(await owner.get(`${base}/tiles/${name}`), 404),
+    ).toBe('That tile does not exist.')
+  }
 })
 
-test('GET /api/preview-copies/results/<key> answers a key with no AI result as missing', async () => {
+test('GET /api/preview-copies/results/<key>/info and /tiles/<tile> answer a key with no AI result as missing', async () => {
   for (const key of ['f'.repeat(64), 'not-a-key']) {
-    expect(
-      await expectFailure(
-        await owner.get(`/api/preview-copies/results/${key}`),
-        404,
-      ),
-    ).toBe('That AI result does not exist.')
+    for (const part of ['info', 'tiles/0_0_0']) {
+      expect(
+        await expectFailure(
+          await owner.get(`/api/preview-copies/results/${key}/${part}`),
+          404,
+        ),
+      ).toBe('That AI result does not exist.')
+    }
   }
   await expectFailure(
-    await visitor.get(`/api/preview-copies/results/${'f'.repeat(64)}`),
+    await visitor.get(`/api/preview-copies/results/${'f'.repeat(64)}/info`),
     401,
   )
+})
+
+test('GET /api/documents/<id>/pictures/<key>/info and /tiles/<tile> answer a picture that was never made as missing', async () => {
+  const base = `/api/documents/${documentId}/pictures/${'f'.repeat(64)}`
+  for (const part of ['info', 'tiles/0_0_0']) {
+    expect(await expectFailure(await owner.get(`${base}/${part}`), 404)).toBe(
+      'That picture is not available. Request it again.',
+    )
+  }
+  await expectFailure(await visitor.get(`${base}/info`), 401)
 })
 
 test('GET /api/documents/<id>/renders/<kind>/<key> gives the picture the editor shows', async () => {
@@ -417,7 +455,7 @@ test('every file route answers another User as if the file did not exist', async
 test('the routes take only the methods they have, and say which', async () => {
   for (const [method, route, allowed] of [
     ['DELETE', `/api/sources/${sourceId}`, 'GET'],
-    ['POST', `/api/preview-copies/sources/${sourceId}`, 'GET'],
+    ['POST', `/api/preview-copies/sources/${sourceId}/info`, 'GET'],
     ['GET', '/api/sources', 'POST'],
     ['POST', `/api/results/${resultId}`, 'GET'],
     ['PUT', '/api/documents/import', 'POST'],

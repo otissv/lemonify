@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { refreshServerPicture } from '@/features/documents/server-picture-sync'
 import { waitForJob } from '@/features/jobs/follow-job'
-import { requestPreview } from '@/features/render/render-functions'
+import { requestPictureTiles } from '@/features/render/render-functions'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/render/render-functions', () => ({
-  requestPreview: vi.fn(),
+  requestPictureTiles: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
@@ -49,20 +49,20 @@ function picture() {
 
 beforeEach(() => {
   resetStores()
-  vi.mocked(requestPreview).mockResolvedValue(job(JobState.Waiting))
+  vi.mocked(requestPictureTiles).mockResolvedValue(job(JobState.Waiting))
 })
 
 afterEach(() => {
   vi.resetAllMocks()
 })
 
-describe('the server picture the browser engine draws on (decision 5 of the browser preview to-do)', () => {
+describe('the server picture the browser engine draws on, kept as tiles (decisions 5 and 27 of the browser preview to-do)', () => {
   it('asks the server for the picture through the last step the browser cannot draw', async () => {
     vi.mocked(waitForJob).mockResolvedValue(job(JobState.Done))
 
     await refreshServerPicture('doc', 'step-3', SIGNAL)
 
-    expect(requestPreview).toHaveBeenCalledWith({
+    expect(requestPictureTiles).toHaveBeenCalledWith({
       data: { documentId: 'doc', throughStepId: 'step-3' },
     })
     expect(picture()).toEqual({
@@ -114,13 +114,13 @@ describe('the server picture the browser engine draws on (decision 5 of the brow
 
     const leaving = new AbortController()
     leaving.abort()
-    vi.mocked(requestPreview).mockRejectedValueOnce(new Error('aborted'))
+    vi.mocked(requestPictureTiles).mockRejectedValueOnce(new Error('aborted'))
     await refreshServerPicture('doc', 'step-3', leaving.signal)
     expect(picture()?.status).toBe(PreviewStatus.Rendering)
   })
 
   it('says why when the request fails', async () => {
-    vi.mocked(requestPreview).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(requestPictureTiles).mockRejectedValueOnce(new Error('offline'))
 
     await refreshServerPicture('doc', 'step-3', SIGNAL)
 

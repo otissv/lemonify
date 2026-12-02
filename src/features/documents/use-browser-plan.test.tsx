@@ -124,11 +124,11 @@ describe('useBrowserPlanning', () => {
     renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
     await waitFor(() =>
-      expect(planned()?.plan?.start).toMatchObject({
-        kind: BrowserStartKind.Server,
-        throughStepId: view.pipeline.steps[0]?.id,
-      }),
+      expect(planned()?.plan?.steps.map(({ stepId }) => stepId)).toEqual([
+        view.pipeline.steps[0]?.id,
+      ]),
     )
+    expect(planned()?.plan?.start.kind).toBe(BrowserStartKind.Canvas)
   })
 
   it('plans again when something it planned from changed', async () => {

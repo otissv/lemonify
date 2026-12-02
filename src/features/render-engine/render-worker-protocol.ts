@@ -9,14 +9,12 @@ import type { RenderRequest } from '@/features/render-engine/render-graph'
 import {
   PixelSourceKind,
   PixelsSchema,
-  TextureSizeSchema,
 } from '@/features/render-engine/renderer'
 
 export const WorkerRequestType = {
   Start: 'start',
   Render: 'render',
   ReadPixels: 'read-pixels',
-  Frame: 'frame',
   Stop: 'stop',
 } as const
 
@@ -24,7 +22,8 @@ export const WorkerReplyType = {
   Status: 'status',
   Rendered: 'rendered',
   Pixels: 'pixels',
-  Frame: 'frame',
+  /** The render needs images it was not sent; the client sends the request again with them. */
+  Missing: 'missing',
   Failed: 'failed',
 } as const
 
@@ -48,11 +47,6 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
     id: IdSchema,
     key: z.string(),
   }),
-  z.object({
-    type: z.literal(WorkerRequestType.Frame),
-    id: IdSchema,
-    key: z.string(),
-  }),
   z.object({ type: z.literal(WorkerRequestType.Stop) }),
 ])
 
@@ -65,7 +59,8 @@ export const WorkerReplySchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal(WorkerReplyType.Rendered),
     id: IdSchema,
-    size: TextureSizeSchema,
+    /** A frame of each target, by its key, moved to the editor. */
+    frames: z.array(z.object({ key: z.string(), frame: FrameSchema })),
   }),
   z.object({
     type: z.literal(WorkerReplyType.Pixels),
@@ -73,9 +68,9 @@ export const WorkerReplySchema = z.discriminatedUnion('type', [
     pixels: PixelsSchema,
   }),
   z.object({
-    type: z.literal(WorkerReplyType.Frame),
+    type: z.literal(WorkerReplyType.Missing),
     id: IdSchema,
-    frame: FrameSchema,
+    keys: z.array(z.string()).min(1),
   }),
   z.object({
     type: z.literal(WorkerReplyType.Failed),
@@ -91,7 +86,8 @@ export type WorkerReply = z.infer<typeof WorkerReplySchema>
 export function requestTransfers(request: RenderRequest): Transferable[] {
   const transfers = new Set<Transferable>()
   for (const node of request.nodes) {
-    if (node.kind !== RenderNodeKind.Image) continue
+    if (node.kind !== RenderNodeKind.Image || node.source === undefined)
+      continue
     if (node.source.kind === PixelSourceKind.Bitmap) {
       transfers.add(node.source.bitmap)
       continue
@@ -108,7 +104,7 @@ export function requestBitmaps(request: RenderRequest): ImageBitmap[] {
   for (const node of request.nodes) {
     if (
       node.kind === RenderNodeKind.Image &&
-      node.source.kind === PixelSourceKind.Bitmap
+      node.source?.kind === PixelSourceKind.Bitmap
     ) {
       bitmaps.push(node.source.bitmap)
     }

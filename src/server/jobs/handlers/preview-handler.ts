@@ -8,7 +8,7 @@ import type { DocumentPlanner } from '../../render/document-planner.ts'
 import { planKey } from '@/features/pipeline/plan/plan-pipeline'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import { EngineTargetKind } from '../../tools/image-engine.ts'
-import type { ImageEngine } from '../../tools/image-engine.ts'
+import type { EngineTarget, ImageEngine } from '../../tools/image-engine.ts'
 import { RenderKind } from '../../tools/render-store.ts'
 import type { RenderSize, RenderStore } from '../../tools/render-store.ts'
 import { WrongJobKindError, runEach } from '../job-handler.ts'
@@ -28,14 +28,35 @@ export interface EnsuredRender {
   size: RenderSize
 }
 
+function targetOf(kind: RenderedKind): EngineTarget {
+  switch (kind) {
+    case RenderKind.Preview:
+      return { kind: EngineTargetKind.Preview }
+    case RenderKind.PreviewTiles:
+      return { kind: EngineTargetKind.Tiles }
+    case RenderKind.WorkflowNode:
+      return { kind: EngineTargetKind.WorkflowNode }
+    case RenderKind.Thumbnail:
+      return { kind: EngineTargetKind.Thumbnail }
+  }
+}
+
+/** The kinds of render made from a plan. */
+export type RenderedKind =
+  | RenderKind.Preview
+  | RenderKind.PreviewTiles
+  | RenderKind.WorkflowNode
+  | RenderKind.Thumbnail
+
 /**
- * Makes the Render of a plan, or finds it in the cache. Shared by previews and
- * thumbnails, which differ only in size. A cached render whose size was not
+ * Makes the Render of a plan, or finds it in the cache. Shared by previews,
+ * the full-size tiles the browser engines draw on, and thumbnails, which
+ * differ only in size and in how they are kept. A cached render whose size was not
  * kept is made again, so the size is always known.
  */
 export async function ensureRender(
   deps: RenderHandlerDependencies,
-  kind: RenderKind,
+  kind: RenderedKind,
   plan: PipelinePlan,
 ): Promise<EnsuredRender> {
   const key = await planKey(plan)
@@ -49,14 +70,7 @@ export async function ensureRender(
       input: plan.base,
       originalFrom: plan.originalFrom,
       steps: plan.steps,
-      target: {
-        kind:
-          kind === RenderKind.Preview
-            ? EngineTargetKind.Preview
-            : kind === RenderKind.WorkflowNode
-              ? EngineTargetKind.WorkflowNode
-              : EngineTargetKind.Thumbnail,
-      },
+      target: targetOf(kind),
       output: target.partial,
     })
     const size = { width: output.pictureWidth, height: output.pictureHeight }
@@ -91,7 +105,7 @@ class StepGoneError extends Error {
   }
 }
 
-/** Renders a Document's Pipeline at display size, as it stands at the Job's revision, with a stand-in for each AI step that has not run (decisions 6 to 8 of the browser preview to-do). */
+/** Renders a Document's Pipeline at display size, or at full size as tiles when the job asks, as it stands at the Job's revision, with a stand-in for each AI step that has not run (decisions 6 to 8 of the browser preview to-do). */
 export class PreviewHandler implements JobHandler {
   readonly #deps: RenderHandlerDependencies
 
@@ -123,7 +137,7 @@ export class PreviewHandler implements JobHandler {
               })
         const { key, size } = await ensureRender(
           this.#deps,
-          RenderKind.Preview,
+          payload.tiles === true ? RenderKind.PreviewTiles : RenderKind.Preview,
           plan,
         )
         return {

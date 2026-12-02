@@ -7,6 +7,7 @@ import type { ViewFrame } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { PreviewStatus } from '@/features/documents/document-render'
+import { testFrame } from '@/features/documents/testing/engine-frames'
 import {
   DOCUMENT_ID,
   documentView,
@@ -23,6 +24,7 @@ const FRAME: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 800,
   pictureHeight: 800,
+  pixelRatio: 1,
 }
 
 /** The preview is drawn 200 x 200 at the top left of the page. */
@@ -102,25 +104,50 @@ describe('NavigatorPanel', () => {
     loadDocumentIntoEditor(documentView())
     useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
       status: PreviewStatus.Ready,
+      frame: testFrame('fill:40x30:transparent', { width: 40, height: 30 }),
+    })
+
+    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+
+    const picture = within(preview()).getByRole('img', { name: 'one.png' })
+    expect(picture.querySelector('canvas')).not.toBeNull()
+    expect(picture).toHaveAttribute(
+      'data-picture-key',
+      'fill:40x30:transparent',
+    )
+  })
+
+  it('shows only the whole picture small, not the sharper tiles the canvas shows (decision 27)', () => {
+    vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    loadDocumentIntoEditor(documentView())
+    const whole = testFrame('k', { width: 40, height: 30 })
+    useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
+      status: PreviewStatus.Ready,
       frame: {
-        key: 'fill:40x30:transparent',
-        bitmap: {
-          width: 40,
-          height: 30,
-          close: () => undefined,
-        } as unknown as ImageBitmap,
-        size: { width: 40, height: 30 },
+        ...whole,
+        detail: {
+          level: 0,
+          drawn: { width: 40, height: 30 },
+          tiles: [
+            {
+              tile: { level: 0, column: 0, row: 0 },
+              area: { left: 0, top: 0, width: 40, height: 30 },
+              key: 'sharp',
+            },
+          ],
+        },
+        bitmaps: new Map([...whole.bitmaps, ['sharp', whole.bitmap]]),
       },
     })
 
     render(<NavigatorPanel documentId={DOCUMENT_ID} />)
 
     const picture = within(preview()).getByRole('img', { name: 'one.png' })
-    expect(picture.tagName).toBe('CANVAS')
-    expect(picture).toHaveAttribute(
-      'data-picture-key',
-      'fill:40x30:transparent',
+    expect(picture.querySelectorAll('[data-slot="picture-tile"]')).toHaveLength(
+      1,
     )
+    expect(picture).toHaveAttribute('data-picture-key', 'k')
   })
 
   it('shows the picture small, with the zoom control below', () => {

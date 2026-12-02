@@ -1,7 +1,5 @@
-import { open } from 'node:fs/promises'
-import type { Readable } from 'node:stream'
-
 import { WorkerPool } from '@/features/ai/ai-tools'
+import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 
 import type { JobDao } from '../dao/job-dao.ts'
 import { ResultKind } from '../dao/result-dao.ts'
@@ -19,8 +17,10 @@ import {
   isTerminal,
 } from '../jobs/job-types.ts'
 import type { JobRecord, PreviewCopyImage } from '../jobs/job-types.ts'
-import { RENDER_MEDIA_TYPE, RenderKind } from '../tools/render-store.ts'
-import type { RenderSize, RenderStore } from '../tools/render-store.ts'
+import { RenderKind } from '../tools/render-store.ts'
+import type { RenderStore } from '../tools/render-store.ts'
+import { StoredPyramids } from '../tools/stored-pyramids.ts'
+import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import type { JobService, JobView } from './job-service.ts'
 
 /** How long a request for a copy that is not made yet waits for a CPU worker to make it (decision 21 of the browser preview to-do). */
@@ -44,16 +44,8 @@ export type PreviewCopyServiceDependencies = {
   jobDao: JobDao
   renders: RenderStore
   logger: Logger
-  /** How long `openForSource` and `openForResult` wait for a copy to be made. */
+  /** How long a request for a copy that is not made yet waits for it. */
   waitMs: number
-}
-
-export type OpenedPreviewCopy = {
-  stream: Readable
-  mediaType: string
-  bytes: number
-  /** The size of the image the copy was made from, kept when the copy was made. */
-  pictureSize?: RenderSize
 }
 
 /** An image whose copy is wanted, and the name the copy has in the render cache. */
@@ -69,30 +61,29 @@ function sameImage(a: PreviewCopyImage, b: PreviewCopyImage): boolean {
   return false
 }
 
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /**
  * The copies of uploaded images and AI results that the browser engines
- * render from (decision 4 of the browser preview to-do): lossless WebP, at
- * most the preview size, made once by a CPU worker and kept in the render
- * cache under the image's content hash or the result's key (decision 20).
+ * render from (decisions 4 and 27 of the browser preview to-do): tile
+ * pyramids at full size, made once by a CPU worker and kept in the render
+ * cache under the image's content hash or the result's key (decision 20),
+ * and served a tile at a time as lossless WebP.
  * The web server makes none itself; a copy asked for before it is made, or
  * after the cache let it go, is queued and waited for (decision 21).
  */
 export class PreviewCopyService implements PreviewCopyRequests {
   readonly #deps: PreviewCopyServiceDependencies
+  readonly #pyramids: StoredPyramids
 
   constructor(deps: PreviewCopyServiceDependencies) {
     this.#deps = deps
+    this.#pyramids = new StoredPyramids(deps.renders)
   }
 
   async request(actor: Actor, image: PreviewCopyImage): Promise<void> {
     try {
       const wanted = await this.#wanted(actor, image)
       if (
-        (await this.#deps.renders.find(RenderKind.PreviewCopy, wanted.key)) !==
+        (await this.#pyramids.info(RenderKind.PreviewCopy, wanted.key)) !==
         undefined
       ) {
         return
@@ -106,30 +97,65 @@ export class PreviewCopyService implements PreviewCopyRequests {
     }
   }
 
-  /** The copy of the User's uploaded image, made first if it is not there; `signal` stops the wait when the browser goes away. */
-  async openForSource(
+  /** The size of the User's uploaded image as its copy holds it, made first if it is not there; `signal` stops the wait when the browser goes away. */
+  async sourceInfo(
     actor: Actor,
     sourceId: string,
     signal?: AbortSignal,
-  ): Promise<OpenedPreviewCopy> {
-    const wanted = await this.#wanted(actor, {
-      of: PreviewCopyOf.Source,
-      sourceId,
-    })
-    return this.#open(actor, wanted, signal)
+  ): Promise<PyramidInfo> {
+    const wanted = await this.#sourceWanted(actor, sourceId)
+    return this.#ready(actor, wanted, signal, () =>
+      this.#pyramids.info(RenderKind.PreviewCopy, wanted.key),
+    )
   }
 
-  /** The copy of the User's AI result under this key, made first if it is not there. */
-  async openForResult(
+  /** One tile of the copy of the User's uploaded image, made first if it is not there. */
+  async sourceTile(
+    actor: Actor,
+    sourceId: string,
+    tile: TileAddress,
+    signal?: AbortSignal,
+  ): Promise<EncodedTile> {
+    const wanted = await this.#sourceWanted(actor, sourceId)
+    return this.#ready(actor, wanted, signal, () =>
+      this.#pyramids.tile(RenderKind.PreviewCopy, wanted.key, tile),
+    )
+  }
+
+  /** The size of the User's AI result under this key as its copy holds it, made first if it is not there. */
+  async resultInfo(
     actor: Actor,
     key: string,
     signal?: AbortSignal,
-  ): Promise<OpenedPreviewCopy> {
+  ): Promise<PyramidInfo> {
+    const wanted = await this.#resultWanted(actor, key)
+    return this.#ready(actor, wanted, signal, () =>
+      this.#pyramids.info(RenderKind.PreviewCopy, wanted.key),
+    )
+  }
+
+  /** One tile of the copy of the User's AI result under this key, made first if it is not there. */
+  async resultTile(
+    actor: Actor,
+    key: string,
+    tile: TileAddress,
+    signal?: AbortSignal,
+  ): Promise<EncodedTile> {
+    const wanted = await this.#resultWanted(actor, key)
+    return this.#ready(actor, wanted, signal, () =>
+      this.#pyramids.tile(RenderKind.PreviewCopy, wanted.key, tile),
+    )
+  }
+
+  #sourceWanted(actor: Actor, sourceId: string): Promise<Wanted> {
+    return this.#wanted(actor, { of: PreviewCopyOf.Source, sourceId })
+  }
+
+  #resultWanted(actor: Actor, key: string): Promise<Wanted> {
     if (!PreviewCopyKeySchema.safeParse(key).success) {
       throw new NotFoundError(MISSING_RESULT)
     }
-    const wanted = await this.#wanted(actor, { of: PreviewCopyOf.Result, key })
-    return this.#open(actor, wanted, signal)
+    return this.#wanted(actor, { of: PreviewCopyOf.Result, key })
   }
 
   /** Checks the image is the User's and names its copy. */
@@ -149,50 +175,23 @@ export class PreviewCopyService implements PreviewCopyRequests {
     return { image, key: result.key }
   }
 
-  async #open(
+  /**
+   * What `read` finds of the stored copy; when the copy is not there, it is
+   * queued, or the job already making it is found, and waited for.
+   */
+  async #ready<T>(
     actor: Actor,
     wanted: Wanted,
     signal: AbortSignal | undefined,
-  ): Promise<OpenedPreviewCopy> {
-    const stored = await this.#stored(wanted.key)
+    read: () => Promise<T | undefined>,
+  ): Promise<T> {
+    const stored = await read()
     if (stored !== undefined) return stored
     const job = await this.#queued(actor, wanted)
     await this.#made(actor, job.id, signal)
-    const made = await this.#stored(wanted.key)
+    const made = await read()
     if (made === undefined) throw new UnavailableError(NOT_READY)
     return made
-  }
-
-  /**
-   * The stored copy, opened at once so the cache freeing it while it is sent
-   * cannot cut it short; undefined when it is not there.
-   */
-  async #stored(key: string): Promise<OpenedPreviewCopy | undefined> {
-    const file = await this.#deps.renders.find(RenderKind.PreviewCopy, key)
-    if (file === undefined) return undefined
-    let handle: Awaited<ReturnType<typeof open>>
-    try {
-      handle = await open(file, 'r')
-    } catch (error) {
-      if (isMissing(error)) return undefined
-      throw error
-    }
-    try {
-      const { size } = await handle.stat()
-      const pictureSize = await this.#deps.renders.size(
-        RenderKind.PreviewCopy,
-        key,
-      )
-      return {
-        stream: handle.createReadStream(),
-        mediaType: RENDER_MEDIA_TYPE,
-        bytes: size,
-        ...(pictureSize === undefined ? {} : { pictureSize }),
-      }
-    } catch (error) {
-      await handle.close()
-      throw error
-    }
   }
 
   /** The User's job already making this copy, or a new one. */

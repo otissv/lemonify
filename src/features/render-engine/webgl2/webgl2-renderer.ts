@@ -1,7 +1,17 @@
 import { RenderEngineKind } from '@/features/render-engine/engine-kind'
 import { RenderEngineError } from '@/features/render-engine/render-engine-errors'
-import { RenderProgram } from '@/features/render-engine/programs'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
+import {
+  PROGRAM_LAYOUTS,
+  RenderProgram,
+} from '@/features/render-engine/programs'
+import {
+  checkEightBit,
+  checkSameFormat,
+  PassBlend,
+  passInstances,
+  PixelSourceKind,
+  TextureFormat,
+} from '@/features/render-engine/renderer'
 import type {
   PassDraw,
   PixelSource,
@@ -9,6 +19,7 @@ import type {
   Renderer,
   RendererFactory,
   RendererTexture,
+  TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
 import { BYTES_PER_PIXEL } from '@/features/render-engine/render-engine-limits'
@@ -16,6 +27,11 @@ import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WebGl2Programs } from '@/features/render-engine/webgl2/webgl2-programs'
 
 const FULL_TARGET_VERTICES = 3
+/** Two triangles: the quad a program drawn per instance draws for each. */
+const QUAD_VERTICES = 6
+const FLOAT_BYTES = 4
+/** Where a program drawn per instance reads each instance's numbers. */
+const INSTANCE_ATTRIBUTE = 0
 
 interface GlTexture {
   texture: WebGLTexture
@@ -44,6 +60,8 @@ export class WebGl2Renderer implements Renderer {
   readonly #lostListeners = new Set<() => void>()
   readonly #programs: WebGl2Programs
   readonly #vertexArray: WebGLVertexArrayObject
+  /** Whether the GPU draws into float textures (EXT_color_buffer_float), which strokes keep their colour in. */
+  readonly #drawsFloats: boolean
   #nextId = 1
   #destroyed = false
 
@@ -54,6 +72,7 @@ export class WebGl2Renderer implements Renderer {
     const gl = context
     this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE)
     this.#programs = new WebGl2Programs(gl)
+    this.#drawsFloats = gl.getExtension('EXT_color_buffer_float') !== null
     this.#vertexArray = gl.createVertexArray()
     gl.bindVertexArray(this.#vertexArray)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
@@ -65,12 +84,21 @@ export class WebGl2Renderer implements Renderer {
     canvas.addEventListener('webglcontextlost', this.#handleLost)
   }
 
-  createTexture(size: TextureSize): RendererTexture {
+  createTexture(
+    size: TextureSize,
+    format: TextureFormat = TextureFormat.Rgba8,
+  ): RendererTexture {
     checkTextureSize(size, this.maxTextureSize)
+    if (format === TextureFormat.Rgba32Float && !this.#drawsFloats) {
+      throw new RenderEngineError(
+        'This GPU cannot draw into float textures (EXT_color_buffer_float), which strokes need.',
+      )
+    }
     const gl = this.context
     const texture = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, texture)
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size.width, size.height)
+    const storage = format === TextureFormat.Rgba8 ? gl.RGBA8 : gl.RGBA32F
+    gl.texStorage2D(gl.TEXTURE_2D, 1, storage, size.width, size.height)
     for (const parameter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) {
       gl.texParameteri(gl.TEXTURE_2D, parameter, gl.NEAREST)
     }
@@ -80,7 +108,7 @@ export class WebGl2Renderer implements Renderer {
     const id = this.#nextId
     this.#nextId += 1
     this.#textures.set(id, { texture, framebuffer: undefined })
-    return { id, width: size.width, height: size.height }
+    return { id, width: size.width, height: size.height, format }
   }
 
   destroyTexture(texture: RendererTexture): void {
@@ -93,6 +121,7 @@ export class WebGl2Renderer implements Renderer {
   }
 
   upload(texture: RendererTexture, source: PixelSource): void {
+    checkEightBit(texture, 'uploaded')
     const gl = this.context
     gl.bindTexture(gl.TEXTURE_2D, this.#texture(texture).texture)
     if (source.kind === PixelSourceKind.Pixels) {
@@ -125,7 +154,36 @@ export class WebGl2Renderer implements Renderer {
     this.#draw(pass, this.#framebuffer(pass.output), pass.output)
   }
 
+  copyRegion(
+    from: RendererTexture,
+    region: TextureRegion,
+    to: RendererTexture,
+    at: { left: number; top: number },
+  ): void {
+    checkSameFormat(from, to)
+    const gl = this.context
+    const source = this.#framebuffer(from)
+    const target = this.#framebuffer(to)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target)
+    gl.blitFramebuffer(
+      region.left,
+      region.top,
+      region.left + region.width,
+      region.top + region.height,
+      at.left,
+      at.top,
+      at.left + region.width,
+      at.top + region.height,
+      gl.COLOR_BUFFER_BIT,
+      gl.NEAREST,
+    )
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+  }
+
   async readPixels(texture: RendererTexture): Promise<Pixels> {
+    checkEightBit(texture, 'read back')
     const gl = this.context
     const data = new Uint8Array(
       texture.width * texture.height * BYTES_PER_PIXEL,
@@ -175,7 +233,12 @@ export class WebGl2Renderer implements Renderer {
     this.#lostListeners.clear()
     this.canvas.removeEventListener('webglcontextlost', this.#handleLost)
     for (const id of [...this.#textures.keys()]) {
-      this.destroyTexture({ id, width: 0, height: 0 })
+      this.destroyTexture({
+        id,
+        width: 0,
+        height: 0,
+        format: TextureFormat.Rgba8,
+      })
     }
     this.#programs.deleteAll()
     this.context.deleteVertexArray(this.#vertexArray)
@@ -215,12 +278,41 @@ export class WebGl2Renderer implements Renderer {
     return framebuffer
   }
 
+  /** Draws a quad per instance, each reading its numbers from a buffer made for the draw. */
+  #drawInstances(
+    program: RenderProgram,
+    instances: Float32Array<ArrayBuffer>,
+    count: number,
+  ): void {
+    const gl = this.context
+    const perInstance = PROGRAM_LAYOUTS[program].instance ?? 0
+    const buffer = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+    gl.bufferData(gl.ARRAY_BUFFER, instances, gl.STREAM_DRAW)
+    gl.enableVertexAttribArray(INSTANCE_ATTRIBUTE)
+    gl.vertexAttribPointer(
+      INSTANCE_ATTRIBUTE,
+      perInstance,
+      gl.FLOAT,
+      false,
+      perInstance * FLOAT_BYTES,
+      0,
+    )
+    gl.vertexAttribDivisor(INSTANCE_ATTRIBUTE, 1)
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, QUAD_VERTICES, count)
+    gl.vertexAttribDivisor(INSTANCE_ATTRIBUTE, 0)
+    gl.disableVertexAttribArray(INSTANCE_ATTRIBUTE)
+    gl.bindBuffer(gl.ARRAY_BUFFER, null)
+    gl.deleteBuffer(buffer)
+  }
+
   #draw(
     pass: PassDraw,
     target: WebGLFramebuffer | null,
     size: TextureSize,
   ): void {
     const gl = this.context
+    const instances = passInstances(pass)
     const program = this.#programs.get(pass.program)
     // biome-ignore lint/correctness/useHookAtTopLevel: WebGL's useProgram, not a React hook
     gl.useProgram(program)
@@ -237,7 +329,22 @@ export class WebGl2Renderer implements Renderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, target)
     gl.viewport(0, 0, size.width, size.height)
-    gl.drawArrays(gl.TRIANGLES, 0, FULL_TARGET_VERTICES)
+    if (pass.region !== undefined) {
+      const { left, top, width, height } = pass.region
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(left, top, width, height)
+    }
+    if (pass.blend === PassBlend.Over) {
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    }
+    if (instances === undefined || pass.instances === undefined) {
+      gl.drawArrays(gl.TRIANGLES, 0, FULL_TARGET_VERTICES)
+    } else if (instances > 0) {
+      this.#drawInstances(pass.program, pass.instances, instances)
+    }
+    gl.disable(gl.SCISSOR_TEST)
+    gl.disable(gl.BLEND)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     for (const unit of pass.inputs.keys()) {
       gl.activeTexture(gl.TEXTURE0 + unit)

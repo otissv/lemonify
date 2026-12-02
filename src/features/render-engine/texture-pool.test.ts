@@ -6,6 +6,7 @@ import {
   TexturePool,
   textureBytes,
 } from '@/features/render-engine/texture-pool'
+import { TextureFormat } from '@/features/render-engine/renderer'
 import { FakeRenderer } from '@/features/render-engine/testing/fake-renderer'
 
 const SIZE = { width: 10, height: 10 }
@@ -30,6 +31,32 @@ describe('the texture pool (decision 17, texture memory limit)', () => {
 
   it('counts four bytes a pixel', () => {
     expect(textureBytes({ width: 2560, height: 2560 })).toBe(2560 * 2560 * 4)
+  })
+
+  it('counts sixteen bytes a pixel of a float texture', () => {
+    expect(
+      textureBytes({ width: 100, height: 10 }, TextureFormat.Rgba32Float),
+    ).toBe(100 * 10 * 16)
+  })
+
+  it('makes a float texture when asked, and counts its memory', () => {
+    const renderer = new FakeRenderer()
+    const pool = new TexturePool(renderer, BYTES * 4)
+    const texture = pool.acquire(SIZE, TextureFormat.Rgba32Float)
+    expect(texture.format).toBe(TextureFormat.Rgba32Float)
+    expect(pool.usedBytes).toBe(BYTES * 4)
+  })
+
+  it('reuses a released texture only for a picture of the same format', () => {
+    const renderer = new FakeRenderer()
+    const pool = new TexturePool(renderer, BYTES * 8)
+    const eightBit = pool.acquire(SIZE)
+    pool.release(eightBit)
+    const float = pool.acquire(SIZE, TextureFormat.Rgba32Float)
+    expect(float).not.toBe(eightBit)
+    pool.release(float)
+    expect(pool.acquire(SIZE, TextureFormat.Rgba32Float)).toBe(float)
+    expect(pool.acquire(SIZE)).toBe(eightBit)
   })
 
   it('makes a texture and counts its memory', () => {
@@ -110,7 +137,7 @@ describe('the texture pool (decision 17, texture memory limit)', () => {
     const texture = pool.acquire(SIZE)
     pool.release(texture)
     pool.release(texture)
-    pool.release({ id: 999, ...SIZE })
+    pool.release({ id: 999, ...SIZE, format: TextureFormat.Rgba8 })
     pool.acquire(SIZE)
     expect(pool.acquire(SIZE)).not.toBe(texture)
   })

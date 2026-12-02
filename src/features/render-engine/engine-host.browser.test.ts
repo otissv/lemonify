@@ -32,7 +32,7 @@ const FILL: RenderRequest = {
       height: 2,
     },
   ],
-  target: 'fill',
+  targets: ['fill'],
 }
 
 /** The real factories, keeping every renderer they make and failing once told to. */
@@ -84,6 +84,11 @@ function makeHost(factories: ReadonlyArray<RendererFactory>): {
 
 const GREEN = Array.from({ length: 4 }, () => [0, 255, 0, 255]).flat()
 
+/** Closes the frames a render handed back, which these tests do not draw. */
+function closeFrames(frames: ReadonlyMap<string, ImageBitmap>): void {
+  for (const frame of frames.values()) frame.close()
+}
+
 describe(`picking an engine in ${server.browser}`, () => {
   it('picks the engine this browser should run (decision 15)', async () => {
     const { host } = makeHost(ENGINE_FACTORIES)
@@ -93,7 +98,7 @@ describe(`picking an engine in ${server.browser}`, () => {
   it('renders and reads back on the engine it picked', async () => {
     const { host } = makeHost(ENGINE_FACTORIES)
     await host.start()
-    await host.render(FILL)
+    closeFrames(await host.render(FILL))
     expect(Array.from((await host.readPixels('fill')).data)).toEqual(GREEN)
   })
 
@@ -103,10 +108,10 @@ describe(`picking an engine in ${server.browser}`, () => {
     const picked = await host.start()
     const watched = factories.find((factory) => factory.kind === picked)
     if (watched === undefined) throw new Error('No factory for the engine.')
-    await host.render(FILL)
+    closeFrames(await host.render(FILL))
     loseDevice(watched.last)
     await waitFor(() => watched.made.length === 2 && statuses.at(-1) === picked)
-    await host.render(FILL)
+    closeFrames(await host.render(FILL))
     expect(Array.from((await host.readPixels('fill')).data)).toEqual(GREEN)
   })
 

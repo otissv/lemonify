@@ -1,16 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { createRenderEngineClient } from '@/features/render-engine/render-engine-client'
 import type { WorkerLike } from '@/features/render-engine/render-engine-client'
 import {
   EngineUnavailableError,
+  UnsentNodesError,
   RenderEngineError,
   RenderPlanError,
 } from '@/features/render-engine/render-engine-errors'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
 import { RenderProgram } from '@/features/render-engine/programs'
+import { PixelSourceKind } from '@/features/render-engine/renderer'
+import { StrokeDrawKind } from '@/features/render-engine/stroke-draws'
+import type { PixelSource } from '@/features/render-engine/renderer'
+import {
+  FakeFrame,
+  solidPixels,
+} from '@/features/render-engine/testing/fake-renderer'
 import {
   WorkerReplyType,
   WorkerRequestType,
@@ -19,6 +27,14 @@ import type {
   WorkerReply,
   WorkerRequest,
 } from '@/features/render-engine/render-worker-protocol'
+
+beforeAll(() => {
+  vi.stubGlobal('ImageBitmap', FakeFrame)
+})
+
+afterAll(() => {
+  vi.unstubAllGlobals()
+})
 
 class FakeWorker implements WorkerLike {
   onmessage: ((event: MessageEvent<unknown>) => void) | null = null
@@ -58,7 +74,7 @@ const REQUEST: RenderRequest = {
       height: 1,
     },
   ],
-  target: 'fill',
+  targets: ['fill'],
 }
 
 function setUp(worker: FakeWorker | undefined): {
@@ -113,7 +129,7 @@ describe('the render engine client', () => {
     expect(worker.posted).toHaveLength(1)
   })
 
-  it('sends a render and answers with the size the worker rendered', async () => {
+  it('sends a render and answers with a frame of each target, by its key', async () => {
     const { worker, client } = started()
     const rendered = client.render(REQUEST)
     const message = worker.last
@@ -121,12 +137,188 @@ describe('the render engine client', () => {
       type: WorkerRequestType.Render,
       request: REQUEST,
     })
+    const frame = new FakeFrame(1, 1)
     worker.reply({
       type: WorkerReplyType.Rendered,
       id: requestId(message),
-      size: { width: 1, height: 1 },
+      frames: [{ key: 'fill', frame }],
     })
-    await expect(rendered).resolves.toEqual({ width: 1, height: 1 })
+    await expect(rendered).resolves.toEqual(new Map([['fill', frame]]))
+  })
+
+  it('sends the images the worker asks for with the request again, moving their pixels', async () => {
+    const { worker, client } = started()
+    const request: RenderRequest = {
+      nodes: [
+        { kind: RenderNodeKind.Image, key: 'image' },
+        { kind: RenderNodeKind.Image, key: 'kept' },
+      ],
+      targets: ['image'],
+    }
+    const pixels = solidPixels({ width: 1, height: 1 }, [1, 2, 3, 4])
+    const asked: string[][] = []
+    const rendered = client.render(request, async (keys) => {
+      asked.push([...keys])
+      return new Map<string, PixelSource>([
+        ['image', { kind: PixelSourceKind.Pixels, pixels }],
+      ])
+    })
+    worker.reply({
+      type: WorkerReplyType.Missing,
+      id: requestId(worker.last),
+      keys: ['image'],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(asked).toEqual([['image']])
+    const resent = worker.posted.at(-1)
+    expect(resent?.message).toMatchObject({
+      type: WorkerRequestType.Render,
+      request: {
+        nodes: [
+          {
+            kind: RenderNodeKind.Image,
+            key: 'image',
+            source: { kind: PixelSourceKind.Pixels, pixels },
+          },
+          { kind: RenderNodeKind.Image, key: 'kept' },
+        ],
+        targets: ['image'],
+      },
+    })
+    expect(resent?.transfer).toEqual([pixels.data.buffer])
+    worker.reply({
+      type: WorkerReplyType.Rendered,
+      id: requestId(worker.last),
+      frames: [],
+    })
+    await expect(rendered).resolves.toEqual(new Map())
+  })
+
+  describe('strokes', () => {
+    const PAINTED: RenderRequest = {
+      nodes: [
+        { kind: RenderNodeKind.Image, key: 'image' },
+        {
+          kind: RenderNodeKind.Strokes,
+          key: 'painted',
+          input: 'image',
+          width: 1,
+          height: 1,
+          draws: [
+            {
+              kind: StrokeDrawKind.Lay,
+              erase: false,
+              colour: [1, 0, 0],
+              hardness: 1,
+              flow: 1,
+              opacity: 1,
+              clip: [0, 0, 1, 0, 1, 1, 0, 1],
+              dabs: new Float32Array([0, 0, 1, 1]),
+            },
+          ],
+        },
+      ],
+      targets: ['painted'],
+    }
+
+    function sentStrokes(worker: FakeWorker): unknown {
+      const { message } = worker.posted.at(-1) ?? {}
+      if (message?.type !== WorkerRequestType.Render) {
+        throw new Error('No render sent.')
+      }
+      const node = message.request.nodes.find((each) => each.key === 'painted')
+      return node?.kind === RenderNodeKind.Strokes ? node.draws : undefined
+    }
+
+    async function drawn(
+      worker: FakeWorker,
+      rendered: Promise<unknown>,
+    ): Promise<void> {
+      worker.reply({
+        type: WorkerReplyType.Rendered,
+        id: requestId(worker.last),
+        frames: [],
+      })
+      await rendered
+    }
+
+    it('sends the strokes of a node with the first render that needs them, copied rather than moved, and leaves them out once the worker drew them', async () => {
+      const { worker, client } = started()
+      const first = client.render(PAINTED)
+      expect(sentStrokes(worker)).toHaveLength(1)
+      expect(worker.posted.at(-1)?.transfer).toEqual([])
+      await drawn(worker, first)
+
+      const second = client.render(PAINTED)
+      expect(sentStrokes(worker)).toBeUndefined()
+      await drawn(worker, second)
+    })
+
+    it('sends the strokes again when the worker asks for them, without asking for them as images', async () => {
+      const { worker, client } = started()
+      await drawn(worker, client.render(PAINTED))
+      const supply = vi.fn(async () => new Map<string, PixelSource>())
+      const rendered = client.render(PAINTED, supply)
+      worker.reply({
+        type: WorkerReplyType.Missing,
+        id: requestId(worker.last),
+        keys: ['painted'],
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(supply).not.toHaveBeenCalled()
+      expect(sentStrokes(worker)).toHaveLength(1)
+      await drawn(worker, rendered)
+    })
+
+    it('keeps sending the strokes of a render the worker did not draw', async () => {
+      const { worker, client } = started()
+      const first = client.render(PAINTED)
+      worker.reply({
+        type: WorkerReplyType.Failed,
+        id: requestId(worker.last),
+        error: { name: 'RenderEngineError', message: 'No.' },
+      })
+      await expect(first).rejects.toThrow(RenderEngineError)
+      const second = client.render(PAINTED)
+      expect(sentStrokes(worker)).toHaveLength(1)
+      await drawn(worker, second)
+    })
+  })
+
+  it('fails a render whose missing images nobody can give', async () => {
+    const { worker, client } = started()
+    const rendered = client.render({
+      nodes: [{ kind: RenderNodeKind.Image, key: 'image' }],
+      targets: ['image'],
+    })
+    worker.reply({
+      type: WorkerReplyType.Missing,
+      id: requestId(worker.last),
+      keys: ['image'],
+    })
+    await expect(rendered).rejects.toThrow(UnsentNodesError)
+  })
+
+  it('fails a render when the images it was given are still missing', async () => {
+    const { worker, client } = started()
+    const rendered = client.render(
+      {
+        nodes: [{ kind: RenderNodeKind.Image, key: 'image' }],
+        targets: ['image'],
+      },
+      async () => new Map<string, PixelSource>(),
+    )
+    worker.reply({
+      type: WorkerReplyType.Missing,
+      id: requestId(worker.last),
+      keys: ['image'],
+    })
+    await expect(rendered).rejects.toThrow(UnsentNodesError)
+    expect(
+      worker.posted.filter(
+        ({ message }) => message.type === WorkerRequestType.Render,
+      ),
+    ).toHaveLength(1)
   })
 
   it('reads a picture back', async () => {
@@ -175,11 +367,13 @@ describe('the render engine client', () => {
     const read = client.readPixels('fill')
     worker.reply({ type: 'gossip' })
     worker.reply({ type: WorkerReplyType.Status, status: 'warp-drive' })
+    const unasked = new FakeFrame(1, 1)
     worker.reply({
       type: WorkerReplyType.Rendered,
       id: 9999,
-      size: { width: 1, height: 1 },
+      frames: [{ key: 'fill', frame: unasked }],
     })
+    expect(unasked.closed).toBe(true)
     expect(statuses).toEqual([EngineStatus.Starting])
     worker.reply({
       type: WorkerReplyType.Failed,

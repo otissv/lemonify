@@ -1,11 +1,12 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { text } from 'node:stream/consumers'
 
+import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
+import { TILE_SIZE } from '@/lib/images/tile-pyramid'
 
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemoryResultDao } from '../dao/memory/result-dao.ts'
@@ -19,6 +20,7 @@ import { MemoryLogger } from '../http/logger.ts'
 import { JobKind, JobState, PreviewCopyOf } from '../jobs/job-types.ts'
 import type { JobRecord, PreviewCopyImage } from '../jobs/job-types.ts'
 import { FixedClock, SequenceIds } from '../testing/fakes.ts'
+import { writePyramid } from '../tools/pyramid-file.ts'
 import { FileRenderStore, RenderKind } from '../tools/render-store.ts'
 import { JobService } from './job-service.ts'
 import { PreviewCopyService } from './preview-copy-service.ts'
@@ -30,7 +32,10 @@ const RESULT_KEY = 'b'.repeat(64)
 const EXPORT_KEY = 'e'.repeat(64)
 const NOW = '2026-12-01T00:00:00.000Z'
 const WAIT_MS = 300
-const COPY = 'the preview copy'
+const COPY_SIZE = { width: 40, height: 30 }
+const COPY_PIXEL = [200, 100, 50, 255]
+const FIRST_TILE = { level: 0, column: 0, row: 0 }
+const COPY_INFO = { ...COPY_SIZE, tileSize: TILE_SIZE }
 
 /** What the CPU worker does with a preview copy Job in these tests. */
 type WorkerMode = 'make' | 'fail' | 'hold'
@@ -63,9 +68,7 @@ async function work(job: JobRecord): Promise<void> {
   }
   const { image } = job.payload
   const key = image.of === PreviewCopyOf.Source ? source.contentHash : image.key
-  const target = await renders.reserve(RenderKind.PreviewCopy, key)
-  await writeFile(target.partial, COPY)
-  await renders.commit(target, { width: 40, height: 30 })
+  await storeCopy(key)
   await jobDao.finish(
     job.id,
     { state: JobState.Done, result: { kind: JobKind.PreviewCopy, key } },
@@ -155,10 +158,26 @@ async function copyJobs(): Promise<JobRecord[]> {
   return jobDao.listActive({ kinds: [JobKind.PreviewCopy] })
 }
 
+/** Stores the copy as a pyramid of one colour, as the image engine would. */
 async function storeCopy(key: string): Promise<void> {
+  const data = Buffer.alloc(COPY_SIZE.width * COPY_SIZE.height * 4)
+  for (let at = 0; at < data.length; at += 4) data.set(COPY_PIXEL, at)
   const target = await renders.reserve(RenderKind.PreviewCopy, key)
-  await writeFile(target.partial, COPY)
-  await renders.commit(target, { width: 40, height: 30 })
+  await writePyramid({ data, ...COPY_SIZE }, target.partial)
+  await renders.commit(target, COPY_SIZE)
+}
+
+/** The pixels of a tile as the browser would decode them. */
+async function pixelsOf(tile: { data: Buffer; mediaType: string }) {
+  expect(tile.mediaType).toBe('image/webp')
+  const { data, info } = await sharp(tile.data)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  return {
+    size: [info.width, info.height],
+    first: Array.from(data.subarray(0, 4)),
+  }
 }
 
 const SOURCE_IMAGE: PreviewCopyImage = {
@@ -222,34 +241,30 @@ describe('PreviewCopyService.request', () => {
   })
 })
 
-describe('PreviewCopyService.openForSource', () => {
-  it('gives the copy made already, as a WebP, without queueing anything', async () => {
+describe('PreviewCopyService.sourceInfo', () => {
+  it('gives the size of the copy made already and the side of its tiles, without queueing anything', async () => {
     await storeCopy(HASH)
 
-    const opened = await service.openForSource(ANN, source.id)
-
-    expect(opened.mediaType).toBe('image/webp')
-    expect(opened.bytes).toBe(COPY.length)
-    expect(opened.pictureSize).toEqual({ width: 40, height: 30 })
-    expect(await text(opened.stream)).toBe(COPY)
+    expect(await service.sourceInfo(ANN, source.id)).toEqual(COPY_INFO)
     expect(await copyJobs()).toEqual([])
   })
 
   it('answers another User, or an image that is not there, as if it did not exist', async () => {
     await storeCopy(HASH)
+    const missing = new NotFoundError('That image does not exist.')
 
-    await expect(service.openForSource(BEA, source.id)).rejects.toThrow(
-      new NotFoundError('That image does not exist.'),
+    await expect(service.sourceInfo(BEA, source.id)).rejects.toThrow(missing)
+    await expect(service.sourceInfo(ANN, 'src-missing')).rejects.toThrow(
+      missing,
     )
-    await expect(service.openForSource(ANN, 'src-missing')).rejects.toThrow(
-      new NotFoundError('That image does not exist.'),
-    )
+    await expect(
+      service.sourceTile(BEA, source.id, FIRST_TILE),
+    ).rejects.toThrow(missing)
   })
 
-  it('makes a copy that is not there yet in a CPU worker and gives it once it is made', async () => {
-    const opened = await service.openForSource(ANN, source.id)
+  it('makes a copy that is not there yet in a CPU worker and answers once it is made', async () => {
+    expect(await service.sourceInfo(ANN, source.id)).toEqual(COPY_INFO)
 
-    expect(await text(opened.stream)).toBe(COPY)
     const [made] = await jobDao.list('ann', { kind: JobKind.PreviewCopy })
     expect(made?.state).toBe(JobState.Done)
   })
@@ -260,11 +275,11 @@ describe('PreviewCopyService.openForSource', () => {
     const [queued] = await copyJobs()
     if (queued === undefined) throw new Error('No job was queued.')
 
-    const opening = service.openForSource(ANN, source.id)
+    const asking = service.sourceInfo(ANN, source.id)
     mode = 'make'
     later(queued, 50)
 
-    expect(await text((await opening).stream)).toBe(COPY)
+    expect(await asking).toEqual(COPY_INFO)
     expect(
       await jobDao.list('ann', { kind: JobKind.PreviewCopy }),
     ).toHaveLength(1)
@@ -273,7 +288,7 @@ describe('PreviewCopyService.openForSource', () => {
   it('says the copy could not be made when its job fails', async () => {
     mode = 'fail'
 
-    await expect(service.openForSource(ANN, source.id)).rejects.toThrow(
+    await expect(service.sourceInfo(ANN, source.id)).rejects.toThrow(
       new UnavailableError('The preview copy could not be made.'),
     )
   })
@@ -281,7 +296,7 @@ describe('PreviewCopyService.openForSource', () => {
   it('stops waiting after a while and leaves the job queued, so asking again picks it up', async () => {
     mode = 'hold'
 
-    await expect(service.openForSource(ANN, source.id)).rejects.toThrow(
+    await expect(service.sourceInfo(ANN, source.id)).rejects.toThrow(
       new UnavailableError('The preview copy is not ready yet. Try again.'),
     )
     expect(await copyJobs()).toHaveLength(1)
@@ -290,47 +305,80 @@ describe('PreviewCopyService.openForSource', () => {
   it('stops waiting when the browser goes away', async () => {
     mode = 'hold'
     const leaving = new AbortController()
-    const opening = service.openForSource(ANN, source.id, leaving.signal)
+    const asking = service.sourceTile(
+      ANN,
+      source.id,
+      FIRST_TILE,
+      leaving.signal,
+    )
     leaving.abort()
 
-    await expect(opening).rejects.toThrow(
+    await expect(asking).rejects.toThrow(
       new UnavailableError('The preview copy is not ready yet. Try again.'),
     )
   })
 })
 
-describe('PreviewCopyService.openForResult', () => {
-  it('gives the copy of an AI result by its key, making it when it is not there', async () => {
+describe('PreviewCopyService.sourceTile', () => {
+  it('gives a tile of the copy as a lossless WebP', async () => {
+    await storeCopy(HASH)
+
+    const tile = await service.sourceTile(ANN, source.id, FIRST_TILE)
+
+    expect(await pixelsOf(tile)).toEqual({ size: [40, 30], first: COPY_PIXEL })
+    expect(await copyJobs()).toEqual([])
+  })
+
+  it('makes the copy first when it is not there', async () => {
+    const tile = await service.sourceTile(ANN, source.id, FIRST_TILE)
+
+    expect(await pixelsOf(tile)).toEqual({ size: [40, 30], first: COPY_PIXEL })
+  })
+
+  it('answers a tile the copy does not have as missing', async () => {
+    await storeCopy(HASH)
+
+    await expect(
+      service.sourceTile(ANN, source.id, { level: 0, column: 1, row: 0 }),
+    ).rejects.toThrow(new NotFoundError('That tile does not exist.'))
+    await expect(
+      service.sourceTile(ANN, source.id, { level: 1, column: 0, row: 0 }),
+    ).rejects.toThrow(new NotFoundError('That tile does not exist.'))
+  })
+})
+
+describe('PreviewCopyService.resultInfo and resultTile', () => {
+  it('give the copy of an AI result by its key, making it when it is not there', async () => {
     await addResult(ResultKind.AiStep, RESULT_KEY)
 
-    const opened = await service.openForResult(ANN, RESULT_KEY)
+    expect(await service.resultInfo(ANN, RESULT_KEY)).toEqual(COPY_INFO)
+    const tile = await service.resultTile(ANN, RESULT_KEY, FIRST_TILE)
 
-    expect(await text(opened.stream)).toBe(COPY)
-    expect(opened.pictureSize).toEqual({ width: 40, height: 30 })
-    const [made] = await jobDao.list('ann', { kind: JobKind.PreviewCopy })
+    expect(await pixelsOf(tile)).toEqual({ size: [40, 30], first: COPY_PIXEL })
+    const [made, ...others] = await jobDao.list('ann', {
+      kind: JobKind.PreviewCopy,
+    })
+    expect(others).toEqual([])
     expect(made?.payload).toEqual({
       kind: JobKind.PreviewCopy,
       image: { of: PreviewCopyOf.Result, key: RESULT_KEY },
     })
   })
 
-  it('answers another User, a key with no result, or a result that is not an AI result, as if it did not exist', async () => {
+  it('answer another User, a key with no result, or a result that is not an AI result, as if it did not exist', async () => {
     await addResult(ResultKind.AiStep, RESULT_KEY)
     await addResult(ResultKind.Export, EXPORT_KEY)
     const missing = new NotFoundError('That AI result does not exist.')
 
-    await expect(service.openForResult(BEA, RESULT_KEY)).rejects.toThrow(
+    await expect(service.resultInfo(BEA, RESULT_KEY)).rejects.toThrow(missing)
+    await expect(service.resultInfo(ANN, 'f'.repeat(64))).rejects.toThrow(
       missing,
     )
-    await expect(service.openForResult(ANN, 'f'.repeat(64))).rejects.toThrow(
-      missing,
-    )
-    await expect(service.openForResult(ANN, EXPORT_KEY)).rejects.toThrow(
-      missing,
-    )
-    await expect(service.openForResult(ANN, '../../etc')).rejects.toThrow(
-      missing,
-    )
+    await expect(service.resultInfo(ANN, EXPORT_KEY)).rejects.toThrow(missing)
+    await expect(service.resultInfo(ANN, '../../etc')).rejects.toThrow(missing)
+    await expect(
+      service.resultTile(BEA, RESULT_KEY, FIRST_TILE),
+    ).rejects.toThrow(missing)
     expect(await copyJobs()).toEqual([])
   })
 })

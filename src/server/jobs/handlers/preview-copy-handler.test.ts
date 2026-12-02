@@ -184,6 +184,21 @@ describe('PreviewCopyHandler', () => {
     expect(engine.copies).toHaveLength(1)
   })
 
+  it('makes a copy again when the record of its size is gone, as its tiles cannot be read without it', async () => {
+    const source = await addSource()
+    const image = { of: PreviewCopyOf.Source, sourceId: source.id } as const
+    await runOne(itemFor(image))
+    await rm(path.join(directory, RenderKind.PreviewCopy, `${HASH}.size.json`))
+
+    await runOne(itemFor(image))
+
+    expect(engine.copies).toHaveLength(2)
+    expect(await renders.size(RenderKind.PreviewCopy, HASH)).toEqual({
+      width: 40,
+      height: 30,
+    })
+  })
+
   it('refuses an image that is not the owner’s, and makes nothing', async () => {
     const source = await addSource('bea')
 

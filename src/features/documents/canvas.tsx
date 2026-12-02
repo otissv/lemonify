@@ -13,9 +13,10 @@ import {
 } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 
+import { usePixelRatio } from '@/features/viewport/use-pixel-ratio'
 import { useViewport } from '@/features/viewport/use-viewport'
 import { useViewportGestures } from '@/features/viewport/use-viewport-gestures'
-import { visibleRect } from '@/features/viewport/viewport'
+import { pictureTransform, visibleRect } from '@/features/viewport/viewport'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '@/store/ui-store'
 
@@ -51,6 +52,22 @@ const PIXEL_PERCENT = 400
 function pixels(value: string): number {
   const parsed = Number.parseFloat(value)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+/**
+ * What the canvas shows now: a frame the browser engine drew in the render it
+ * arrives, as it needs nothing loaded, so the overlay on it stays on and a
+ * tool in use keeps what it holds; an image once it has loaded, the last
+ * picture until then.
+ */
+function shownNow(
+  picture: PictureSource,
+  width: number,
+  height: number,
+  shown: Shown,
+): Shown {
+  if (picture.kind !== PictureSourceKind.Frame) return shown
+  return { picture, width, height, loaded: true }
 }
 
 /** The room inside an element's padding, which is where the picture is fitted, so the handles of an overlay on its edge are not cut off. */
@@ -91,12 +108,12 @@ function useElementSize(ref: React.RefObject<HTMLElement | null>): Size {
  * The picture on a checkerboard that is exactly as big as the picture, so
  * transparency shows against it and nothing around the picture is mistaken
  * for part of it. The box is laid out at the picture's own size in pixels and
- * scaled by the zoom, as in an image editor: at 100% one pixel of the picture
- * is one pixel on screen, and since the zoom stays put when an edit changes
- * the picture's size, a smaller picture looks smaller. When a new render
+ * scaled by the zoom, as in an image editor, and since the zoom stays put
+ * when an edit changes the picture's size, a smaller picture looks smaller. When a new render
  * arrives the old picture, at its own size, stays until the new one has
  * loaded, so the checkerboard never flashes between renders; a frame the
- * browser engine drew is ready at once.
+ * browser engine drew is ready at once, as are the tiles drawn sharper for a
+ * new view of the same picture.
  *
  * It can be zoomed in and moved around, by wheel, drag, pinch, keys, or the
  * zoom control and Navigator panel, which all change one view per document.
@@ -117,33 +134,53 @@ export function Canvas({
     height,
     loaded: picture.kind === PictureSourceKind.Frame,
   })
+  const displayed = shownNow(picture, width, height, shown)
   const pictureId = pictureSourceId(picture)
-  const shownId = pictureSourceId(shown.picture)
+  const shownId = pictureSourceId(displayed.picture)
   const windowRef = useRef<HTMLDivElement>(null)
   const size = useElementSize(windowRef)
   const gestures = useViewportGestures(windowRef, id)
   const setViewFrame = useUiStore((state) => state.setViewFrame)
+  const pixelRatio = usePixelRatio()
   const { viewport, frame, percent } = useViewport(id)
+  const pictureFrame =
+    picture.kind === PictureSourceKind.Frame ? picture.frame : undefined
 
   useEffect(() => {
     if (size.width === 0 || size.height === 0) return
     setViewFrame(id, {
       viewWidth: size.width,
       viewHeight: size.height,
-      pictureWidth: shown.width,
-      pictureHeight: shown.height,
+      pictureWidth: displayed.width,
+      pictureHeight: displayed.height,
+      pixelRatio,
     })
-  }, [id, size.width, size.height, shown.width, shown.height, setViewFrame])
+  }, [
+    id,
+    size.width,
+    size.height,
+    displayed.width,
+    displayed.height,
+    pixelRatio,
+    setViewFrame,
+  ])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the ids say when the picture changed; the picture object is read with them
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the ids and the frame say when the picture changed; the picture object is read with them
   useEffect(() => {
+    if (picture.kind === PictureSourceKind.Frame) {
+      setShown((current) =>
+        current.picture.kind === PictureSourceKind.Frame &&
+        current.picture.frame === picture.frame &&
+        current.width === width &&
+        current.height === height
+          ? current
+          : { picture, width, height, loaded: true },
+      )
+      return
+    }
     if (pictureId === shownId) {
       if (width === shown.width && height === shown.height) return
       setShown((current) => ({ ...current, width, height }))
-      return
-    }
-    if (picture.kind === PictureSourceKind.Frame) {
-      setShown({ picture, width, height, loaded: true })
       return
     }
     const next = new Image()
@@ -154,20 +191,26 @@ export function Canvas({
     return () => {
       next.onload = null
     }
-  }, [pictureId, shownId, shown.width, shown.height, width, height])
+  }, [
+    pictureId,
+    shownId,
+    pictureFrame,
+    shown.width,
+    shown.height,
+    width,
+    height,
+  ])
 
   const handleLoad = useCallback((): void => {
     setShown((current) => ({ ...current, loaded: true }))
   }, [])
 
-  const transform = frame
-    ? `translate(${(0.5 - viewport.x) * viewport.zoom * shown.width}px, ${(0.5 - viewport.y) * viewport.zoom * shown.height}px) scale(${viewport.zoom})`
-    : undefined
+  const transform = frame ? pictureTransform(viewport, frame) : undefined
   const visible = frame ? visibleRect(viewport, frame) : undefined
   const movable =
     visible !== undefined && (visible.width < 1 || visible.height < 1)
   const pixelated =
-    percent !== undefined && percent >= PIXEL_PERCENT && shown.loaded
+    percent !== undefined && percent >= PIXEL_PERCENT && displayed.loaded
 
   return (
     <div className="relative size-full">
@@ -177,7 +220,7 @@ export function Canvas({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the canvas is a pannable surface with its own keys
         tabIndex={0}
         aria-label="Canvas"
-        aria-description="Scroll to move the picture, Ctrl or Cmd and scroll to zoom. Plus and minus zoom, zero fits, one shows actual size, arrow keys move."
+        aria-description="Scroll to move the picture, Ctrl or Cmd and scroll to zoom. Plus and minus zoom, zero fits, one shows actual pixels, two shows screen size, arrow keys move."
         data-slot="canvas-window"
         className={cn(
           '@container flex size-full touch-none p-2 items-center justify-center overflow-hidden outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset',
@@ -187,11 +230,18 @@ export function Canvas({
       >
         <div
           data-slot="canvas"
-          className={cn('relative shrink-0', shown.loaded && 'bg-checkerboard')}
-          style={{ width: shown.width, height: shown.height, transform }}
+          className={cn(
+            'relative shrink-0',
+            displayed.loaded && 'bg-checkerboard',
+          )}
+          style={{
+            width: displayed.width,
+            height: displayed.height,
+            transform,
+          }}
         >
           <PictureImage
-            picture={shown.picture}
+            picture={displayed.picture}
             name={name}
             className={cn(
               'size-full object-contain select-none',
@@ -199,7 +249,7 @@ export function Canvas({
             )}
             onLoad={handleLoad}
           />
-          {shownId === pictureId && shown.loaded && overlay}
+          {shownId === pictureId && displayed.loaded && overlay}
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ import type { ImageEngine } from '../../tools/image-engine.ts'
 import { RenderKind } from '../../tools/render-store.ts'
 import type { RenderStore } from '../../tools/render-store.ts'
 import type { SourceStore } from '../../tools/source-store.ts'
+import { StoredPyramids } from '../../tools/stored-pyramids.ts'
 import { WrongJobKindError, runEach } from '../job-handler.ts'
 import type { JobHandler, JobItem, JobReport } from '../job-handler.ts'
 import { JobKind, JobState, PreviewCopyOf } from '../job-types.ts'
@@ -36,16 +37,19 @@ function done(key: string): JobReport {
 }
 
 /**
- * Makes the preview copy of an uploaded image or an AI result (decision 4 of
- * the browser preview to-do) and keeps it in the render cache, named by the
- * image's content hash or the result's key (decision 20), with the size of
- * the image itself. A copy that is there already is not made again.
+ * Makes the preview copy of an uploaded image or an AI result, a tile pyramid
+ * at full size (decisions 4 and 27 of the browser preview to-do), and keeps it
+ * in the render cache, named by the image's content hash or the result's key
+ * (decision 20), with the size of the image itself. A copy that is there
+ * already, with its size, is not made again.
  */
 export class PreviewCopyHandler implements JobHandler {
   readonly #deps: PreviewCopyHandlerDependencies
+  readonly #pyramids: StoredPyramids
 
   constructor(deps: PreviewCopyHandlerDependencies) {
     this.#deps = deps
+    this.#pyramids = new StoredPyramids(deps.renders)
   }
 
   run(items: ReadonlyArray<JobItem>): Promise<ReadonlyArray<JobReport>> {
@@ -57,9 +61,8 @@ export class PreviewCopyHandler implements JobHandler {
           throw new WrongJobKindError(job)
         }
         const original = await this.#original(job.ownerId, payload.image)
-        const { renders } = this.#deps
         if (
-          (await renders.find(RenderKind.PreviewCopy, original.key)) !==
+          (await this.#pyramids.info(RenderKind.PreviewCopy, original.key)) !==
           undefined
         ) {
           return done(original.key)

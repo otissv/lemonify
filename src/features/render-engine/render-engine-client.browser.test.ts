@@ -50,10 +50,43 @@ describe('the engine in its Web Worker, on an OffscreenCanvas', () => {
     await waitFor(() => statuses.at(-1) !== EngineStatus.Starting, 15_000)
     expect(statuses).toEqual([EngineStatus.Starting, expectedEngine()])
   })
+})
 
+/** Closes the frames a render handed back that a test does not draw. */
+function closeAll(frames: ReadonlyMap<string, ImageBitmap>): void {
+  for (const frame of frames.values()) frame.close()
+}
+
+describe('the engine in its Web Worker, rendering', () => {
+  it('hands back a frame of each target, each once, by its key', async () => {
+    const client = await started()
+    const fill = (key: string, width: number) => ({
+      kind: RenderNodeKind.Pass,
+      key,
+      program: RenderProgram.Fill,
+      inputs: [],
+      uniforms: [0, 0, 1, 1],
+      width,
+      height: 4,
+    })
+    const frames = await client.render({
+      nodes: [fill('wide', 5), fill('narrow', 2)],
+      targets: ['wide', 'narrow', 'wide'],
+    })
+    expect(
+      [...frames].map(([key, frame]) => [key, frame.width, frame.height]),
+    ).toEqual([
+      ['wide', 5, 4],
+      ['narrow', 2, 4],
+    ])
+    closeAll(frames)
+  })
+})
+
+describe('the engine in its Web Worker, reading back', () => {
   it('renders an image sent as pixels and reads it back', async () => {
     const client = await started()
-    const size = await client.render({
+    const frames = await client.render({
       nodes: [
         {
           kind: RenderNodeKind.Image,
@@ -73,9 +106,10 @@ describe('the engine in its Web Worker, on an OffscreenCanvas', () => {
           height: 2,
         },
       ],
-      target: 'copy',
+      targets: ['copy'],
     })
-    expect(size).toEqual({ width: 2, height: 2 })
+    expect(frames.get('copy')).toMatchObject({ width: 2, height: 2 })
+    closeAll(frames)
     expect((await client.readPixels('copy')).data).toEqual(PIXELS)
   })
 
@@ -85,39 +119,45 @@ describe('the engine in its Web Worker, on an OffscreenCanvas', () => {
       new ImageData(new Uint8ClampedArray(PIXELS), 2, 2),
       { premultiplyAlpha: 'none', colorSpaceConversion: 'none' },
     )
-    await client.render({
-      nodes: [
-        {
-          kind: RenderNodeKind.Image,
-          key: 'bitmap',
-          source: { kind: PixelSourceKind.Bitmap, bitmap },
-        },
-      ],
-      target: 'bitmap',
-    })
+    closeAll(
+      await client.render({
+        nodes: [
+          {
+            kind: RenderNodeKind.Image,
+            key: 'bitmap',
+            source: { kind: PixelSourceKind.Bitmap, bitmap },
+          },
+        ],
+        targets: ['bitmap'],
+      }),
+    )
     expect(bitmap.width).toBe(0)
     expect((await client.readPixels('bitmap')).data).toEqual(PIXELS)
   })
 
-  it('hands back a frame of a rendered picture', async () => {
+  it('asks for an image sent without pixels only when it does not keep it', async () => {
     const client = await started()
-    await client.render({
-      nodes: [
-        {
-          kind: RenderNodeKind.Pass,
-          key: 'fill',
-          program: RenderProgram.Fill,
-          inputs: [],
-          uniforms: [0, 0, 1, 1],
-          width: 5,
-          height: 4,
-        },
-      ],
-      target: 'fill',
-    })
-    const frame = await client.frame('fill')
-    expect([frame.width, frame.height]).toEqual([5, 4])
-    frame.close()
+    const asked: string[][] = []
+    const supply = async (keys: ReadonlyArray<string>) => {
+      asked.push([...keys])
+      return new Map([
+        [
+          'asked',
+          {
+            kind: PixelSourceKind.Pixels,
+            pixels: { width: 2, height: 2, data: PIXELS.slice() },
+          },
+        ],
+      ])
+    }
+    const request = {
+      nodes: [{ kind: RenderNodeKind.Image, key: 'asked' }],
+      targets: ['asked'],
+    }
+    closeAll(await client.render(request, supply))
+    closeAll(await client.render(request, supply))
+    expect(asked).toEqual([['asked']])
+    expect((await client.readPixels('asked')).data).toEqual(PIXELS)
   })
 
   it('passes on a refused request as an error', async () => {

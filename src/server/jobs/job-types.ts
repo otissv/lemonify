@@ -87,6 +87,8 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     beforeStepId: id.optional(),
     /** Show the picture this step leaves, with the steps after it left out. Not together with `beforeStepId`. */
     throughStepId: id.optional(),
+    /** Make the picture at full size as tiles, for the browser engines to draw on, instead of the preview shown on the page (decisions 5 and 27 of the browser preview to-do). */
+    tiles: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal(JobKind.Thumbnail),

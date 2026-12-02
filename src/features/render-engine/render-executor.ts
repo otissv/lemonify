@@ -1,14 +1,20 @@
-import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import {
+  UnsentNodesError,
+  RenderPlanError,
+} from '@/features/render-engine/render-engine-errors'
 import type { RenderCache } from '@/features/render-engine/render-cache'
 import {
   RenderNodeKind,
   planPasses,
+  readsOf,
 } from '@/features/render-engine/render-graph'
 import type {
   ImageNode,
+  MosaicNode,
   PassNode,
   RenderNode,
   RenderRequest,
+  StrokesNode,
 } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 import type {
@@ -21,6 +27,7 @@ import {
   checkPixels,
   checkTextureSize,
 } from '@/features/render-engine/texture-size'
+import { drawStrokes } from '@/features/render-engine/stroke-drawing'
 import type { TexturePool } from '@/features/render-engine/texture-pool'
 
 export interface RenderResources {
@@ -79,22 +86,68 @@ function drawInto(
   resources.cache.put(key, texture)
 }
 
-function drawImage(node: ImageNode, resources: RenderResources): void {
-  drawInto(node.key, sourceSize(node.source), resources, (texture) => {
-    resources.renderer.upload(texture, node.source)
+function drawImage(
+  node: ImageNode,
+  source: PixelSource,
+  resources: RenderResources,
+): void {
+  drawInto(node.key, sourceSize(source), resources, (texture) => {
+    resources.renderer.upload(texture, source)
+  })
+}
+
+function isUnsent(node: RenderNode): boolean {
+  if (node.kind === RenderNodeKind.Image) return node.source === undefined
+  if (node.kind === RenderNodeKind.Strokes) return node.draws === undefined
+  return false
+}
+
+/** Refuses, naming them, the images the plan needs that came without pixels and the strokes that came without their draws, before anything is drawn. */
+function checkSent(plan: ReadonlyArray<RenderNode>): void {
+  const missing: string[] = []
+  for (const node of plan) {
+    if (isUnsent(node)) missing.push(node.key)
+  }
+  if (missing.length > 0) throw new UnsentNodesError(missing)
+}
+
+function readTexture(
+  reader: string,
+  key: string,
+  resources: RenderResources,
+): RendererTexture {
+  const texture = resources.cache.get(key)
+  if (texture === undefined) {
+    throw new RenderPlanError(
+      `"${reader}" reads "${key}", which is not rendered.`,
+    )
+  }
+  return texture
+}
+
+function drawMosaic(node: MosaicNode, resources: RenderResources): void {
+  const pieces = node.pieces.map((piece) => {
+    const from = readTexture(node.key, piece.input, resources)
+    const { region } = piece
+    if (
+      region.left + region.width > from.width ||
+      region.top + region.height > from.height
+    ) {
+      throw new RenderPlanError(
+        `A piece of "${node.key}" reaches past "${piece.input}".`,
+      )
+    }
+    return { from, piece }
+  })
+  drawInto(node.key, node, resources, (output) => {
+    for (const { from, piece } of pieces) {
+      resources.renderer.copyRegion(from, piece.region, output, piece.at)
+    }
   })
 }
 
 function drawPass(node: PassNode, resources: RenderResources): void {
-  const inputs = node.inputs.map((key) => {
-    const texture = resources.cache.get(key)
-    if (texture === undefined) {
-      throw new RenderPlanError(
-        `"${node.key}" reads "${key}", which is not rendered.`,
-      )
-    }
-    return texture
-  })
+  const inputs = node.inputs.map((key) => readTexture(node.key, key, resources))
   drawInto(node.key, node, resources, (output) => {
     resources.renderer.runPass({
       program: node.program,
@@ -105,45 +158,63 @@ function drawPass(node: PassNode, resources: RenderResources): void {
   })
 }
 
+function drawStrokesNode(node: StrokesNode, resources: RenderResources): void {
+  const input = readTexture(node.key, node.input, resources)
+  drawInto(node.key, node, resources, (output) => {
+    drawStrokes(node, input, output, resources.renderer, resources.pool)
+  })
+}
+
 function pinReads(
   plan: ReadonlyArray<RenderNode>,
-  target: string,
+  targets: ReadonlyArray<string>,
   pins: ReadPins,
 ): void {
-  pins.add(target)
+  for (const target of targets) pins.add(target)
   for (const node of plan) {
-    if (node.kind !== RenderNodeKind.Pass) continue
-    for (const input of node.inputs) pins.add(input)
+    for (const input of readsOf(node)) pins.add(input)
   }
 }
 
 /**
- * Draws what the target needs that is not cached, on whichever engine the
+ * Draws what the targets need that is not cached, on whichever engine the
  * resources belong to, keeping every picture it draws by its key. A picture
- * stays pinned while a pass still to run reads it; after that it may be
- * freed for room. Returns the target's texture, which stays in the cache.
+ * stays pinned while a pass still to run reads it, and every target until
+ * all are drawn; after that it may be freed for room. An image or strokes it
+ * needs but does not keep must come with their pixels or draws, or nothing is
+ * drawn and the ones missing are named. Returns each target's texture by its key, which
+ * stays in the cache; whoever uses them does so before anything else is
+ * drawn.
  */
 export function executeRender(
   request: RenderRequest,
   resources: RenderResources,
-): RendererTexture {
+): ReadonlyMap<string, RendererTexture> {
   const plan = planPasses(request, (key) => resources.cache.has(key))
+  checkSent(plan)
   const pins = new ReadPins(resources.cache)
-  pinReads(plan, request.target, pins)
+  pinReads(plan, request.targets, pins)
   try {
     for (const node of plan) {
       if (node.kind === RenderNodeKind.Image) {
-        drawImage(node, resources)
+        if (node.source !== undefined) drawImage(node, node.source, resources)
         continue
       }
-      drawPass(node, resources)
-      for (const input of node.inputs) pins.readDone(input)
+      if (node.kind === RenderNodeKind.Mosaic) drawMosaic(node, resources)
+      else if (node.kind === RenderNodeKind.Strokes)
+        drawStrokesNode(node, resources)
+      else drawPass(node, resources)
+      for (const input of readsOf(node)) pins.readDone(input)
     }
-    const target = resources.cache.get(request.target)
-    if (target === undefined) {
-      throw new RenderPlanError(`"${request.target}" was not rendered.`)
+    const targets = new Map<string, RendererTexture>()
+    for (const key of request.targets) {
+      const texture = resources.cache.get(key)
+      if (texture === undefined) {
+        throw new RenderPlanError(`"${key}" was not rendered.`)
+      }
+      targets.set(key, texture)
     }
-    return target
+    return targets
   } finally {
     pins.releaseAll()
   }

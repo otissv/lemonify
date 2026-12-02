@@ -1,6 +1,11 @@
 import { RenderEngineKind } from '@/features/render-engine/engine-kind'
 import { RenderProgram } from '@/features/render-engine/programs'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
+import {
+  checkEightBit,
+  checkSameFormat,
+  PixelSourceKind,
+  TextureFormat,
+} from '@/features/render-engine/renderer'
 import type {
   PassDraw,
   PixelSource,
@@ -8,15 +13,35 @@ import type {
   Renderer,
   RendererFactory,
   RendererTexture,
+  TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 
 const CHANNELS = 4
 
+/** A frame as the fake renderer hands one over: its size, and whether it was closed. */
+export class FakeFrame implements ImageBitmap {
+  closed = false
+
+  constructor(
+    public width: number,
+    public height: number,
+  ) {}
+
+  close(): void {
+    this.closed = true
+    this.width = 0
+    this.height = 0
+  }
+}
+
 /**
  * A renderer that draws on the CPU, so the core can be tested without a GPU.
- * It draws every program the way the shaders do and counts what it makes and
+ * It draws Copy, Fill and Present the way the shaders do, and records the
+ * passes of the other programs, leaving their output as it was (those are
+ * checked against Sharp in the engines themselves). It hands over a
+ * FakeFrame for each picture it presents, and counts what it makes and
  * frees, so a test can tell that nothing is left behind.
  */
 export class FakeRenderer implements Renderer {
@@ -37,14 +62,17 @@ export class FakeRenderer implements Renderer {
     this.maxTextureSize = maxTextureSize
   }
 
-  createTexture(size: TextureSize): RendererTexture {
+  createTexture(
+    size: TextureSize,
+    format: TextureFormat = TextureFormat.Rgba8,
+  ): RendererTexture {
     this.#assertUsable()
     checkTextureSize(size, this.maxTextureSize)
     const id = this.#nextId
     this.#nextId += 1
     this.textures.set(id, new Uint8Array(size.width * size.height * CHANNELS))
     this.created += 1
-    return { id, width: size.width, height: size.height }
+    return { id, width: size.width, height: size.height, format }
   }
 
   destroyTexture(texture: RendererTexture): void {
@@ -54,6 +82,7 @@ export class FakeRenderer implements Renderer {
 
   upload(texture: RendererTexture, source: PixelSource): void {
     this.#assertUsable()
+    checkEightBit(texture, 'uploaded')
     if (source.kind === PixelSourceKind.Bitmap) {
       throw new Error('The fake renderer cannot decode an ImageBitmap.')
     }
@@ -64,26 +93,37 @@ export class FakeRenderer implements Renderer {
     this.#assertUsable()
     this.passes.push(pass)
     const output = this.#data(pass.output)
-    switch (pass.program) {
-      case RenderProgram.Fill: {
-        const colour = pass.uniforms.map((value) => Math.round(value * 255))
-        for (let at = 0; at < output.length; at += CHANNELS) {
-          output.set(colour, at)
-        }
-        return
-      }
-      case RenderProgram.Copy:
-      case RenderProgram.Present: {
-        const [input] = pass.inputs
-        if (input === undefined) throw new Error('Copy needs an input.')
-        output.set(this.#data(input).subarray(0, output.length))
-        return
-      }
+    const drawn = this.#drawn(pass, output)
+    const { width, height } = pass.output
+    const region = pass.region ?? { left: 0, top: 0, width, height }
+    for (let y = region.top; y < region.top + region.height; y += 1) {
+      const from = (y * width + region.left) * CHANNELS
+      output.set(drawn.subarray(from, from + region.width * CHANNELS), from)
+    }
+  }
+
+  copyRegion(
+    from: RendererTexture,
+    region: TextureRegion,
+    to: RendererTexture,
+    at: { left: number; top: number },
+  ): void {
+    this.#assertUsable()
+    checkSameFormat(from, to)
+    const source = this.#data(from)
+    const target = this.#data(to)
+    for (let row = 0; row < region.height; row += 1) {
+      const start = ((region.top + row) * from.width + region.left) * CHANNELS
+      target.set(
+        source.subarray(start, start + region.width * CHANNELS),
+        ((at.top + row) * to.width + at.left) * CHANNELS,
+      )
     }
   }
 
   async readPixels(texture: RendererTexture): Promise<Pixels> {
     this.#assertUsable()
+    checkEightBit(texture, 'read back')
     return {
       width: texture.width,
       height: texture.height,
@@ -91,8 +131,13 @@ export class FakeRenderer implements Renderer {
     }
   }
 
-  present(_texture: RendererTexture): ImageBitmap {
-    throw new Error('The fake renderer has no canvas to present on.')
+  /** The textures presented, in order. */
+  readonly presented: RendererTexture[] = []
+
+  present(texture: RendererTexture): ImageBitmap {
+    this.#assertUsable()
+    this.presented.push(texture)
+    return new FakeFrame(texture.width, texture.height)
   }
 
   onLost(listener: () => void): () => void {
@@ -105,7 +150,12 @@ export class FakeRenderer implements Renderer {
   destroy(): void {
     this.destroyedRenderer = true
     for (const id of [...this.textures.keys()]) {
-      this.destroyTexture({ id, width: 0, height: 0 })
+      this.destroyTexture({
+        id,
+        width: 0,
+        height: 0,
+        format: TextureFormat.Rgba8,
+      })
     }
     this.#lostListeners.clear()
   }
@@ -114,6 +164,28 @@ export class FakeRenderer implements Renderer {
   lose(): void {
     this.lost = true
     for (const listener of [...this.#lostListeners]) listener()
+  }
+
+  /** What the program draws over the whole output. */
+  #drawn(pass: PassDraw, output: Uint8Array): Uint8Array {
+    const { length } = output
+    const drawn = new Uint8Array(length)
+    switch (pass.program) {
+      case RenderProgram.Fill: {
+        const colour = pass.uniforms.map((value) => Math.round(value * 255))
+        for (let at = 0; at < length; at += CHANNELS) drawn.set(colour, at)
+        return drawn
+      }
+      case RenderProgram.Copy:
+      case RenderProgram.Present: {
+        const [input] = pass.inputs
+        if (input === undefined) throw new Error('Copy needs an input.')
+        drawn.set(this.#data(input).subarray(0, length))
+        return drawn
+      }
+      default:
+        return output.slice()
+    }
   }
 
   #data(texture: RendererTexture): Uint8Array {

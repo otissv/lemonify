@@ -28,6 +28,17 @@ export class TextureMemoryError extends RenderEngineError {
   override name = 'TextureMemoryError'
 }
 
+/** A render needs images or strokes it was not sent and does not keep: the sender gives them and asks again. */
+export class UnsentNodesError extends RenderPlanError {
+  override name = 'UnsentNodesError'
+
+  constructor(readonly keys: ReadonlyArray<string>) {
+    super(
+      `The render needs pictures it was not sent and does not keep: ${keys.join(', ')}.`,
+    )
+  }
+}
+
 const ERRORS_BY_NAME: Readonly<
   Record<string, new (message: string) => RenderEngineError>
 > = {

@@ -4,7 +4,9 @@ import {
   PARITY_CHANNEL_TOLERANCE,
   PARITY_WITHIN_SHARE,
   PARITY_WORST_DIFFERENCE,
+  ZOOMED_OUT_AVERAGE_DIFFERENCE,
   compareWithSharp,
+  compareZoomedOut,
 } from '@/features/render-engine/parity'
 import type { Pixels } from '@/features/render-engine/renderer'
 
@@ -92,5 +94,38 @@ describe('compareWithSharp (decision 16, parity tolerance)', () => {
     expect(() => compareWithSharp(broken, picture(2, 2, 0))).toThrow(
       /2 × 2 picture needs 16 bytes, not 3/,
     )
+  })
+})
+describe('compareZoomedOut (decision 26, a smaller view against the full-size picture shrunk to it)', () => {
+  it('states the rule: an average difference of at most 3/255', () => {
+    expect(ZOOMED_OUT_AVERAGE_DIFFERENCE).toBe(3)
+  })
+
+  it('averages the difference of every channel of every pixel', () => {
+    const actual = picture(2, 1, 10)
+    actual.data[0] = 30
+    const result = compareZoomedOut(actual, picture(2, 1, 10))
+    expect(result).toEqual({
+      sameSize: true,
+      averageDifference: 20 / 8,
+      passes: true,
+    })
+  })
+
+  it('passes a picture off by 3 everywhere and fails one off by more on average, however few pixels', () => {
+    expect(compareZoomedOut(picture(4, 4, 13), picture(4, 4, 10)).passes).toBe(
+      true,
+    )
+    const spiky = picture(2, 1, 10)
+    spiky.data.fill(255, 0, 4)
+    expect(compareZoomedOut(spiky, picture(2, 1, 10)).passes).toBe(false)
+  })
+
+  it('never passes pictures of different sizes', () => {
+    expect(compareZoomedOut(picture(4, 4, 10), picture(4, 3, 10))).toEqual({
+      sameSize: false,
+      averageDifference: 255,
+      passes: false,
+    })
   })
 })

@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { TextureSizeError } from '@/features/render-engine/render-engine-errors'
+import {
+  RenderEngineError,
+  TextureSizeError,
+} from '@/features/render-engine/render-engine-errors'
 import { RenderProgram } from '@/features/render-engine/programs'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
+import {
+  PassBlend,
+  PixelSourceKind,
+  TextureFormat,
+} from '@/features/render-engine/renderer'
 import type {
   Pixels,
   Renderer,
@@ -136,6 +143,171 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
     expect(Array.from(data)).toEqual(
       Array.from({ length: 4 }, () => [255, 128, 0, 64]).flat(),
     )
+  })
+
+  it('keeps colour premultiplied by alpha in 8 bits and gives it back straight', async () => {
+    const renderer = await start(engine)
+    const input = upload(renderer, PICTURE)
+    const premultiplied = renderer.createTexture(PICTURE)
+    const output = renderer.createTexture(PICTURE)
+    renderer.runPass({
+      program: RenderProgram.Convert,
+      inputs: [input],
+      uniforms: [0, 1],
+      output: premultiplied,
+    })
+    renderer.runPass({
+      program: RenderProgram.Convert,
+      inputs: [premultiplied],
+      uniforms: [1, 0],
+      output,
+    })
+    expect(Array.from((await renderer.readPixels(premultiplied)).data)).toEqual(
+      [
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 5, 10, 15, 128, 1, 0, 0,
+        1, 0, 0, 0, 0,
+      ],
+    )
+    expect(Array.from((await renderer.readPixels(output)).data)).toEqual([
+      255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 10, 20, 30, 128, 255, 0,
+      0, 1, 0, 0, 0, 0,
+    ])
+  })
+
+  it('draws only the part of a picture it is given, leaving the rest', async () => {
+    const renderer = await start(engine)
+    const output = upload(renderer, OPAQUE)
+    renderer.runPass({
+      program: RenderProgram.Fill,
+      inputs: [],
+      uniforms: [0, 0, 0, 1],
+      output,
+      region: { left: 1, top: 1, width: 2, height: 1 },
+    })
+    const expected = Uint8Array.from(OPAQUE.data)
+    expected.set([0, 0, 0, 255, 0, 0, 0, 255], 16)
+    expect((await renderer.readPixels(output)).data).toEqual(expected)
+  })
+
+  it('puts premultiplied colour over what a picture holds', async () => {
+    const renderer = await start(engine)
+    const output = renderer.createTexture({ width: 1, height: 1 })
+    renderer.runPass({
+      program: RenderProgram.Fill,
+      inputs: [],
+      uniforms: [0, 0, 0, 0],
+      output,
+    })
+    for (let times = 0; times < 2; times += 1) {
+      renderer.runPass({
+        program: RenderProgram.Fill,
+        inputs: [],
+        uniforms: [0.5, 0, 0, 0.5],
+        output,
+        blend: PassBlend.Over,
+      })
+    }
+    // Half is kept as 128 of 255, so the second coat gives 0.5 + 128 / 255 × 0.5.
+    expect(Array.from((await renderer.readPixels(output)).data)).toEqual([
+      192, 0, 0, 192,
+    ])
+  })
+
+  it('copies part of one picture into another', async () => {
+    const renderer = await start(engine)
+    const from = upload(renderer, PICTURE)
+    const to = upload(renderer, OPAQUE)
+    renderer.copyRegion(from, { left: 1, top: 0, width: 2, height: 1 }, to, {
+      left: 0,
+      top: 1,
+    })
+    const expected = Uint8Array.from(OPAQUE.data)
+    expected.set(PICTURE.data.subarray(4, 12), 12)
+    expect((await renderer.readPixels(to)).data).toEqual(expected)
+  })
+
+  it('keeps colour in a float picture unrounded, and gives it back in 8 bits as libvips casts it', async () => {
+    const renderer = await start(engine)
+    const input = upload(renderer, PICTURE)
+    const float = renderer.createTexture(PICTURE, TextureFormat.Rgba32Float)
+    const output = renderer.createTexture(PICTURE)
+    renderer.runPass({
+      program: RenderProgram.StrokeOpen,
+      inputs: [input],
+      uniforms: [],
+      output: float,
+    })
+    renderer.runPass({
+      program: RenderProgram.StrokeClose,
+      inputs: [float],
+      uniforms: [],
+      output,
+    })
+    const expected = Uint8Array.from(PICTURE.data)
+    expected.set([0, 0, 0, 0], 20)
+    expect((await renderer.readPixels(output)).data).toEqual(expected)
+  })
+
+  it('refuses to upload, read back or copy into 8 bits a float picture', async () => {
+    const renderer = await start(engine)
+    const float = renderer.createTexture(PICTURE, TextureFormat.Rgba32Float)
+    const eightBit = renderer.createTexture(PICTURE)
+    expect(() =>
+      renderer.upload(float, { kind: PixelSourceKind.Pixels, pixels: PICTURE }),
+    ).toThrow(RenderEngineError)
+    await expect(renderer.readPixels(float)).rejects.toThrow(RenderEngineError)
+    expect(() =>
+      renderer.copyRegion(
+        float,
+        { left: 0, top: 0, width: 1, height: 1 },
+        eightBit,
+        {
+          left: 0,
+          top: 0,
+        },
+      ),
+    ).toThrow(RenderEngineError)
+  })
+
+  it('draws a program once for each instance, each over what the others drew', async () => {
+    const renderer = await start(engine)
+    const output = renderer.createTexture({ width: 16, height: 8 })
+    renderer.runPass({
+      program: RenderProgram.Fill,
+      inputs: [],
+      uniforms: [0, 0, 0, 0],
+      output,
+    })
+    const everywhere = [-100, -100, 100, -100, 100, 100, -100, 100]
+    renderer.runPass({
+      program: RenderProgram.Dab,
+      inputs: [],
+      uniforms: [16, 8, 1, 0, 0, 1, 1, ...everywhere],
+      output,
+      blend: PassBlend.Over,
+      instances: new Float32Array([4, 4, 2, 2, 12, 4, 1.5, 1.5]),
+    })
+    const { data } = await renderer.readPixels(output)
+    const pixel = (x: number, y: number): number[] =>
+      Array.from(data.subarray((y * 16 + x) * 4, (y * 16 + x) * 4 + 4))
+    expect(pixel(3, 3)).toEqual([255, 0, 0, 255])
+    expect(pixel(8, 4)).toEqual([0, 0, 0, 0])
+    expect(pixel(11, 3)).toEqual([255, 0, 0, 255])
+    expect(pixel(15, 7)).toEqual([0, 0, 0, 0])
+  })
+
+  it('refuses instances for a program drawn once over its output', async () => {
+    const renderer = await start(engine)
+    const output = renderer.createTexture({ width: 1, height: 1 })
+    expect(() =>
+      renderer.runPass({
+        program: RenderProgram.Fill,
+        inputs: [],
+        uniforms: [0, 0, 0, 0],
+        output,
+        instances: new Float32Array([1, 2, 3, 4]),
+      }),
+    ).toThrow(RenderEngineError)
   })
 
   it('presents a picture as a frame of its size, upright', async () => {

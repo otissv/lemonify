@@ -252,6 +252,9 @@ function runViewAction(id: string, documentId: string): void {
     case 'view.actualSize':
       view.actualSize()
       return
+    case 'view.screenSize':
+      view.screenSize()
+      return
   }
 }
 

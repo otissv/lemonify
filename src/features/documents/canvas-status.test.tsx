@@ -7,6 +7,7 @@ import {
   RenderingBadge,
 } from '@/features/documents/canvas-status'
 import { PreviewStatus } from '@/features/documents/document-render'
+import { testFrame } from '@/features/documents/testing/engine-frames'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
@@ -26,15 +27,7 @@ vi.mock('@/features/render-engine/use-render-engine', async (original) => ({
   useEngineStatus: vi.fn(),
 }))
 
-const FRAME = {
-  key: 'k',
-  bitmap: {
-    width: 4,
-    height: 2,
-    close: () => undefined,
-  } as unknown as ImageBitmap,
-  size: { width: 40, height: 20 },
-}
+const FRAME = testFrame('k', { width: 40, height: 20 })
 
 function show(): void {
   render(

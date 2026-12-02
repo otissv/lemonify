@@ -51,7 +51,7 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
   it('orders each pass after the pictures it reads', () => {
     const request = {
       nodes: [copy('c', 'b'), copy('b', 'a'), image('a')],
-      target: 'c',
+      targets: ['c'],
     }
     expect(keys(request)).toEqual(['a', 'b', 'c'])
   })
@@ -59,20 +59,20 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
   it('skips what is cached and everything only it needed', () => {
     const request = {
       nodes: [image('a'), copy('b', 'a'), copy('c', 'b')],
-      target: 'c',
+      targets: ['c'],
     }
     expect(keys(request, ['b'])).toEqual(['c'])
   })
 
   it('plans nothing when the target is cached', () => {
-    const request = { nodes: [image('a'), copy('b', 'a')], target: 'b' }
+    const request = { nodes: [image('a'), copy('b', 'a')], targets: ['b'] }
     expect(keys(request, ['b'])).toEqual([])
   })
 
   it('leaves out nodes the target does not need', () => {
     const request = {
       nodes: [image('a'), copy('b', 'a'), copy('unused', 'a')],
-      target: 'b',
+      targets: ['b'],
     }
     expect(keys(request)).toEqual(['a', 'b'])
   })
@@ -93,37 +93,42 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
         copy('right', 'fill'),
         copy('top', 'left'),
       ],
-      target: 'top',
+      targets: ['top'],
     }
     expect(keys(request)).toEqual(['fill', 'left', 'top'])
   })
 
   it('refuses a target that is not in the request', () => {
     expect(() =>
-      planPasses({ nodes: [image('a')], target: 'b' }, () => false),
+      planPasses({ nodes: [image('a')], targets: ['b'] }, () => false),
     ).toThrow(new RenderPlanError('Nothing in the request makes "b".'))
   })
 
   it('refuses a pass that reads a picture nothing makes', () => {
     expect(() =>
-      planPasses({ nodes: [copy('b', 'a')], target: 'b' }, () => false),
+      planPasses({ nodes: [copy('b', 'a')], targets: ['b'] }, () => false),
     ).toThrow(/"b" reads "a", which nothing in the request makes/)
   })
 
   it('accepts a pass reading a cached picture the request does not make', () => {
-    expect(keys({ nodes: [copy('b', 'a')], target: 'b' }, ['a'])).toEqual(['b'])
+    expect(keys({ nodes: [copy('b', 'a')], targets: ['b'] }, ['a'])).toEqual([
+      'b',
+    ])
   })
 
   it('refuses two nodes with one key', () => {
     expect(() =>
-      planPasses({ nodes: [image('a'), image('a')], target: 'a' }, () => false),
+      planPasses(
+        { nodes: [image('a'), image('a')], targets: ['a'] },
+        () => false,
+      ),
     ).toThrow(/Two nodes make "a"/)
   })
 
   it('refuses a cycle', () => {
     expect(() =>
       planPasses(
-        { nodes: [copy('a', 'b'), copy('b', 'a')], target: 'a' },
+        { nodes: [copy('a', 'b'), copy('b', 'a')], targets: ['a'] },
         () => false,
       ),
     ).toThrow(/"a" depends on itself/)
@@ -132,7 +137,7 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
   it('refuses a pass with the wrong number of inputs for its program', () => {
     const wrong: RenderNode = { ...copy('b', 'a'), inputs: [] }
     expect(() =>
-      planPasses({ nodes: [image('a'), wrong], target: 'b' }, () => false),
+      planPasses({ nodes: [image('a'), wrong], targets: ['b'] }, () => false),
     ).toThrow(/"b" gives copy 0 inputs; it reads 1/)
   })
 
@@ -146,7 +151,7 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
       ...SIZE,
     }
     expect(() =>
-      planPasses({ nodes: [wrong], target: 'fill' }, () => false),
+      planPasses({ nodes: [wrong], targets: ['fill'] }, () => false),
     ).toThrow(/"fill" gives fill 1 uniforms; it takes 4/)
   })
 
@@ -160,7 +165,64 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
       ...SIZE,
     }
     expect(() =>
-      planPasses({ nodes: [wrong], target: 'fill' }, () => false),
+      planPasses({ nodes: [wrong], targets: ['fill'] }, () => false),
     ).toThrow(/"fill" has a uniform that is not a finite number/)
+  })
+
+  it('puts a mosaic after every picture it is put together from', () => {
+    const request = {
+      nodes: [
+        {
+          kind: RenderNodeKind.Mosaic,
+          key: 'm',
+          width: 4,
+          height: 2,
+          pieces: [
+            {
+              input: 'a',
+              region: { left: 0, top: 0, width: 2, height: 2 },
+              at: { left: 0, top: 0 },
+            },
+            {
+              input: 'b',
+              region: { left: 0, top: 0, width: 2, height: 2 },
+              at: { left: 2, top: 0 },
+            },
+          ],
+        },
+        image('a'),
+        image('b'),
+      ],
+      targets: ['m'],
+    }
+    expect(keys(request)).toEqual(['a', 'b', 'm'])
+  })
+
+  it('refuses a mosaic whose pieces leave a gap, overlap, or reach past it', () => {
+    const piece = (left: number, width: number) => ({
+      input: 'a',
+      region: { left: 0, top: 0, width, height: 2 },
+      at: { left, top: 0 },
+    })
+    for (const pieces of [
+      [piece(0, 2)],
+      [piece(0, 2), piece(1, 2)],
+      [piece(0, 2), piece(2, 3)],
+    ]) {
+      const request = {
+        nodes: [
+          {
+            kind: RenderNodeKind.Mosaic,
+            key: 'm',
+            width: 4,
+            height: 2,
+            pieces,
+          },
+          image('a'),
+        ],
+        targets: ['m'],
+      }
+      expect(() => keys(request)).toThrow(RenderPlanError)
+    }
   })
 })

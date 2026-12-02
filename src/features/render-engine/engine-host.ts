@@ -13,7 +13,6 @@ import type {
   Pixels,
   Renderer,
   RendererFactory,
-  TextureSize,
 } from '@/features/render-engine/renderer'
 import { TexturePool } from '@/features/render-engine/texture-pool'
 
@@ -64,12 +63,24 @@ export class EngineHost {
     return this.#starting
   }
 
-  async render(request: RenderRequest): Promise<TextureSize> {
+  /**
+   * Renders the request's targets and hands each over as a frame drawn on the
+   * engine's canvas, by key, all in one go, so nothing drawn in between can
+   * free a target before it is presented.
+   */
+  async render(
+    request: RenderRequest,
+  ): Promise<ReadonlyMap<string, ImageBitmap>> {
     const running = await this.#current()
+    const frames = new Map<string, ImageBitmap>()
     try {
-      const texture = executeRender(request, running)
-      return { width: texture.width, height: texture.height }
+      const textures = executeRender(request, running)
+      for (const [key, texture] of textures) {
+        frames.set(key, running.renderer.present(texture))
+      }
+      return frames
     } catch (error) {
+      for (const frame of frames.values()) frame.close()
       throw this.#lostOr(running, error)
     }
   }
@@ -87,20 +98,6 @@ export class EngineHost {
       throw this.#lostOr(running, error)
     } finally {
       unpin()
-    }
-  }
-
-  /** The rendered picture of a key, drawn on the engine's canvas and handed over as a frame. */
-  async frame(key: string): Promise<ImageBitmap> {
-    const running = await this.#current()
-    const texture = running.cache.get(key)
-    if (texture === undefined) {
-      throw new RenderPlanError(`No picture has been rendered for "${key}".`)
-    }
-    try {
-      return running.renderer.present(texture)
-    } catch (error) {
-      throw this.#lostOr(running, error)
     }
   }
 
