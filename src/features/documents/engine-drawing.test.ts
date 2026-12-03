@@ -30,6 +30,8 @@ import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
 import { IMAGE_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
 
+const DOC_PICTURES = (key: string): string => documentPictureUrl('doc', key)
+
 const SERVER_KEY = 'a'.repeat(64)
 const OTHER_KEY = 'b'.repeat(64)
 const LARGE: PictureSize = { width: 2000, height: 1500 }
@@ -165,14 +167,14 @@ afterEach(() => {
 
 describe('where the engine picture starts from', () => {
   it('is the blank canvas, with nothing to fetch', () => {
-    expect(startSourceOf('doc', CANVAS_PLAN, undefined)).toEqual({
+    expect(startSourceOf(DOC_PICTURES, CANVAS_PLAN, undefined)).toEqual({
       kind: StartSourceKind.Canvas,
     })
   })
 
   it('is an AI result’s preview copy, kept as tiles', () => {
     const start = startSourceOf(
-      'doc',
+      DOC_PICTURES,
       plan({
         kind: BrowserStartKind.Image,
         path: '/api/preview-copies/results/k',
@@ -188,7 +190,11 @@ describe('where the engine picture starts from', () => {
   })
 
   it('is the server’s last picture through the same step, even one made before the latest change', () => {
-    const start = startSourceOf('doc', SERVER_PLAN, server({ key: OTHER_KEY }))
+    const start = startSourceOf(
+      DOC_PICTURES,
+      SERVER_PLAN,
+      server({ key: OTHER_KEY }),
+    )
 
     expect(start).toEqual({
       kind: StartSourceKind.Tiled,
@@ -199,9 +205,13 @@ describe('where the engine picture starts from', () => {
   })
 
   it('is not there yet when the server has no picture through that step', () => {
-    expect(startSourceOf('doc', SERVER_PLAN, undefined)).toBeUndefined()
+    expect(startSourceOf(DOC_PICTURES, SERVER_PLAN, undefined)).toBeUndefined()
     expect(
-      startSourceOf('doc', SERVER_PLAN, server({ throughStepId: 'step-1' })),
+      startSourceOf(
+        DOC_PICTURES,
+        SERVER_PLAN,
+        server({ throughStepId: 'step-1' }),
+      ),
     ).toBeUndefined()
   })
 })

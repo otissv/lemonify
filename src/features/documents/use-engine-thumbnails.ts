@@ -1,9 +1,10 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 
 import { planLookups } from '@/features/documents/browser-plan-inputs'
 import { bitmapUrl } from '@/features/documents/bitmap-url'
 import type {
   EngineThumbnail,
+  EngineThumbnails,
   ServerPicture,
   ThumbnailTiles,
 } from '@/features/documents/document-render'
@@ -17,6 +18,8 @@ import {
   serverThumbnails,
 } from '@/features/documents/engine-thumbnails'
 import type { PlannedThumbnail } from '@/features/documents/engine-thumbnails'
+import { documentPictureUrl } from '@/features/documents/image-urls'
+import type { PictureAddress } from '@/features/documents/image-urls'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { drawThumbnails } from '@/features/documents/thumbnail-drawing'
 import type {
@@ -24,7 +27,6 @@ import type {
   ThumbnailDrawInput,
 } from '@/features/documents/thumbnail-drawing'
 import { useInputsVersion } from '@/features/documents/use-browser-plan'
-import type { Pipeline } from '@/features/pipeline/pipeline'
 import { shownPipeline } from '@/features/pipeline/pipeline-session'
 import { THUMBNAIL_DELAY_MS } from '@/features/pipeline/use-step-thumbnails'
 import type { RenderEngineClient } from '@/features/render-engine/render-engine-client'
@@ -33,7 +35,7 @@ import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
 /** The server's pictures as tiles the engine may start a small picture on: those its thumbnail job kept, and the one the canvas starts on. */
-function startTiles(
+export function startTiles(
   kept: ReadonlyArray<ThumbnailTiles> | undefined,
   canvas: ServerPicture | undefined,
 ): ThumbnailTiles[] {
@@ -95,31 +97,46 @@ async function drawnOrKept(
   }
 }
 
-/** Plans and draws the small pictures and shows them; when the pipeline cannot be planned in the browser, every one is left to the server. */
-async function drawFor(
-  documentId: string,
-  pipeline: Pipeline,
+/** The small pictures of one document or workflow: how the browser plans them, and who draws them all when it cannot. */
+export interface ThumbnailTarget {
+  /** The document or workflow, which the pictures are kept under. */
+  id: string
+  /** Where the server's pictures the engine starts on are read. */
+  pictureUrl: PictureAddress
+  plan: () => Promise<PlannedThumbnail[]>
+  /** Every picture left to the server, for when the browser cannot plan them. */
+  allFromServer: () => EngineThumbnails
+}
+
+/** Plans and draws the small pictures and shows them; when they cannot be planned in the browser, every one is left to the server. */
+export async function drawThumbnailsFor(
+  target: ThumbnailTarget,
   tiles: ReadonlyArray<ThumbnailTiles>,
   toUrl: BitmapUrl,
   signal: AbortSignal,
 ): Promise<void> {
   let planned: PlannedThumbnail[]
   try {
-    planned = await planThumbnails(pipeline, planLookups)
+    planned = await target.plan()
   } catch {
     if (signal.aborted) return
     useBrowserPictureStore
       .getState()
-      .setEngineThumbnails(documentId, serverThumbnails(pipeline))
+      .setEngineThumbnails(target.id, target.allFromServer())
     return
   }
   const client = renderEngine.client()
   if (signal.aborted || client === undefined) return
   const ask = serverAskOf(planned)
   const shown =
-    useBrowserPictureStore.getState().engineThumbnails[documentId]?.thumbnails
+    useBrowserPictureStore.getState().engineThumbnails[target.id]?.thumbnails
   const thumbnails = await drawnOrKept(
-    { documentId, planned, tiles, ...(shown === undefined ? {} : { shown }) },
+    {
+      pictureUrl: target.pictureUrl,
+      planned,
+      tiles,
+      ...(shown === undefined ? {} : { shown }),
+    },
     client,
     toUrl,
     signal,
@@ -131,7 +148,7 @@ async function drawFor(
   }
   useBrowserPictureStore
     .getState()
-    .setEngineThumbnails(documentId, { ask, thumbnails })
+    .setEngineThumbnails(target.id, { ask, thumbnails })
 }
 
 /**
@@ -155,37 +172,51 @@ export function useEngineThumbnails(
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
   )
-  const kept = useBrowserPictureStore(
-    (state) => state.thumbnailTiles[documentId],
-  )
-  const canvas = useBrowserPictureStore(
-    (state) => state.serverPictures[documentId],
-  )
   const version = useInputsVersion()
   const pipeline = useMemo(
     () => (session === undefined ? undefined : shownPipeline(session)),
     [session],
   )
-  const tiles = useMemo(() => startTiles(kept, canvas), [kept, canvas])
-
-  useEffect(() => {
-    const store = useBrowserPictureStore.getState()
-    store.openThumbnails(documentId)
-    return () => {
-      useBrowserPictureStore.getState().closeThumbnails(documentId)
-    }
-  }, [documentId])
+  const tiles = useStartTiles(documentId)
+  const pictureUrl = useCallback<PictureAddress>(
+    (key) => documentPictureUrl(documentId, key),
+    [documentId],
+  )
+  useOpenThumbnails(documentId)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new version means what the pictures are planned from changed
   useEffect(() => {
     if (!drawing || pipeline === undefined) return
     const controller = new AbortController()
+    const target: ThumbnailTarget = {
+      id: documentId,
+      pictureUrl,
+      plan: () => planThumbnails(pipeline, planLookups),
+      allFromServer: () => serverThumbnails(pipeline),
+    }
     const timer = setTimeout(() => {
-      void drawFor(documentId, pipeline, tiles, toUrl, controller.signal)
+      void drawThumbnailsFor(target, tiles, toUrl, controller.signal)
     }, THUMBNAIL_DELAY_MS)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [documentId, drawing, pipeline, tiles, toUrl, version])
+  }, [documentId, drawing, pipeline, pictureUrl, tiles, toUrl, version])
+}
+
+/** The server's pictures as tiles the engine may start the small pictures of a document or workflow on. */
+export function useStartTiles(id: string): ThumbnailTiles[] {
+  const kept = useBrowserPictureStore((state) => state.thumbnailTiles[id])
+  const canvas = useBrowserPictureStore((state) => state.serverPictures[id])
+  return useMemo(() => startTiles(kept, canvas), [kept, canvas])
+}
+
+/** Marks a document or workflow as one the engine draws the small pictures of while it is open, and frees the pictures drawn for it when it closes. */
+export function useOpenThumbnails(id: string): void {
+  useEffect(() => {
+    useBrowserPictureStore.getState().openThumbnails(id)
+    return () => {
+      useBrowserPictureStore.getState().closeThumbnails(id)
+    }
+  }, [id])
 }

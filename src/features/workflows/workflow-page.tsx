@@ -18,6 +18,11 @@ import type { NewStepChoice } from '@/features/workflows/new-workflow-step'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { useRunPolling } from '@/features/workflows/use-run-polling'
 import { useWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
+import { useWorkflowEngineThumbnails } from '@/features/workflows/use-workflow-engine-thumbnails'
+import {
+  drawsInBrowser,
+  useRenderEngine,
+} from '@/features/render-engine/use-render-engine'
 import { useWorkflow } from '@/features/workflows/use-workflow'
 import type { CanvasSize, Workflow } from '@/features/workflows/workflow'
 import { WorkflowCanvas } from '@/features/workflows/workflow-canvas'
@@ -120,7 +125,9 @@ export function WorkflowPage({
 }: WorkflowPageProps): React.JSX.Element {
   const { session, loadError } = useWorkflow(id)
   useRunPolling(id)
+  const engine = useRenderEngine()
   useWorkflowThumbnails(id, session !== undefined)
+  useWorkflowEngineThumbnails(id, drawsInBrowser(engine))
   const sources = useLibraryStore((state) => state.sources)
   const sourcesStatus = useLibraryStore((state) => state.status)
   const loadSources = useLibraryStore((state) => state.load)
@@ -275,7 +282,7 @@ export function WorkflowPage({
     firstSource === undefined ? SAMPLE_NAME : imageName(firstSource)
 
   return (
-    <div ref={splitRef} className="flex size-full">
+    <div ref={splitRef} className="flex size-full" data-render-engine={engine}>
       <div
         data-slot="tools-panel-bounds"
         className="relative flex min-w-0 flex-1 flex-col"

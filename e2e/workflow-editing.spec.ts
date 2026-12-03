@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
+import { SHOWN_PICTURE, pictureIdentity } from './picture.ts'
 import {
   addInputs,
   addTool,
@@ -119,23 +120,23 @@ test('the filmstrip chooses the input image the pictures draw', async ({
     'aria-selected',
     'true',
   )
-  const picture = sidePanel(page).locator('[data-slot="canvas"] img')
+  const picture = sidePanel(page).locator(SHOWN_PICTURE)
   const rendering = sidePanel(page).getByText('Rendering…')
   await expect(picture).toBeVisible()
   await expect(rendering).toBeHidden()
-  const maskPicture = (await picture.getAttribute('src')) ?? ''
+  const maskPicture = await pictureIdentity(picture)
 
   await strip.getByRole('option', { name: 'scene.png' }).click()
   await expect(
     strip.getByRole('option', { name: 'scene.png' }),
   ).toHaveAttribute('aria-selected', 'true')
-  await expect(picture).not.toHaveAttribute('src', maskPicture)
+  await expect.poll(() => pictureIdentity(picture)).not.toBe(maskPicture)
   await expect(rendering).toBeHidden()
 
   await strip.getByRole('option', { name: 'scene.png' }).press('ArrowRight')
   await expect(strip.getByRole('option', { name: 'mask.png' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(picture).toHaveAttribute('src', maskPicture)
+  await expect.poll(() => pictureIdentity(picture)).toBe(maskPicture)
 
   await strip.getByRole('option', { name: 'mask.png' }).hover()
   await strip.getByTitle('Remove mask.png').click()

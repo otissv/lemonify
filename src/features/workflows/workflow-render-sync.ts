@@ -1,3 +1,4 @@
+import type { ServerThumbnailAsk } from '@/features/documents/document-render'
 import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestWorkflowPreview,
@@ -5,6 +6,7 @@ import {
 } from '@/features/render/render-functions'
 import { errorMessage } from '@/lib/error-message'
 import { JobKind, JobState } from '@/server/jobs/job-types'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 
 const PREVIEW_FAILED = 'The picture could not be made.'
@@ -15,15 +17,37 @@ export type NodePreviewOutcome =
   | { kind: 'none' }
   | { kind: 'failed'; error: string }
 
-/** Asks for small pictures under each workflow node, with `sourceId` (else the last input image added) in the input layer; a node without one is left empty. */
+/** What the server is asked for: the nodes `ask` names while a browser engine draws the rest, with the pictures as tiles it draws them on, or else every node. */
+function thumbnailRequest(
+  workflowId: string,
+  sourceId: string | undefined,
+  ask: ServerThumbnailAsk | undefined,
+): Parameters<typeof requestWorkflowThumbnails>[0]['data'] {
+  return {
+    workflowId,
+    ...(sourceId === undefined ? {} : { sourceId }),
+    ...(ask === undefined
+      ? {}
+      : { nodeIds: [...ask.stepIds], tileNodeIds: [...ask.tileStepIds] }),
+  }
+}
+
+/**
+ * Asks for small pictures under workflow nodes, with `sourceId` (else the
+ * last input image added) in the input layer: those `ask` names while a
+ * browser engine draws the diagram, with the pictures as tiles the engine
+ * draws the rest on (decision 37 of the browser preview to-do), or else
+ * every node's. A node without one is left empty.
+ */
 export async function refreshWorkflowThumbnails(
   workflowId: string,
   sourceId: string | undefined,
+  ask: ServerThumbnailAsk | undefined,
   signal: AbortSignal,
 ): Promise<void> {
   try {
     const queued = await requestWorkflowThumbnails({
-      data: sourceId === undefined ? { workflowId } : { workflowId, sourceId },
+      data: thumbnailRequest(workflowId, sourceId, ask),
     })
     const ended = await waitForJob(queued.id, signal)
     const result = ended?.result
@@ -34,6 +58,11 @@ export async function refreshWorkflowThumbnails(
       return
     }
     usePipelineStore.getState().setThumbnails(workflowId, result.thumbnails)
+    if (ask !== undefined) {
+      useBrowserPictureStore
+        .getState()
+        .setThumbnailTiles(workflowId, result.tiles)
+    }
   } catch {
     if (signal.aborted) return
   }

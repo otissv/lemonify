@@ -12,7 +12,7 @@ import {
   supplyFrom,
 } from '@/features/documents/engine-drawing'
 import type { PlannedThumbnail } from '@/features/documents/engine-thumbnails'
-import { documentPictureUrl } from '@/features/documents/image-urls'
+import type { PictureAddress } from '@/features/documents/image-urls'
 import type { PictureLoader } from '@/features/documents/picture-loader'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
@@ -36,7 +36,8 @@ import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 export type BitmapUrl = (bitmap: ImageBitmap) => Promise<string>
 
 export interface ThumbnailDrawInput {
-  documentId: string
+  /** Where the server's pictures the small pictures start on are read. */
+  pictureUrl: PictureAddress
   planned: ReadonlyArray<PlannedThumbnail>
   /** The server's pictures as tiles the engine may start from: those its thumbnail job kept, and the canvas's. */
   tiles: ReadonlyArray<ThumbnailTiles>
@@ -55,7 +56,7 @@ interface TiledStart {
 type Start = { canvas: true } | { canvas: false; tiled: TiledStart }
 
 function startOf(
-  documentId: string,
+  pictureUrl: PictureAddress,
   plan: BrowserRenderPlan,
   tiles: ReadonlyArray<ThumbnailTiles>,
 ): Start | undefined {
@@ -77,7 +78,7 @@ function startOf(
       return {
         canvas: false,
         tiled: {
-          picture: documentPictureUrl(documentId, made.key),
+          picture: pictureUrl(made.key),
           key: serverPictureKey(made.key),
           size: made.size,
         },
@@ -226,7 +227,7 @@ function sortPlanned(input: ThumbnailDrawInput): {
       waiting.push({ ...id, from: thumbnail.from })
       continue
     }
-    const start = startOf(input.documentId, thumbnail.plan, input.tiles)
+    const start = startOf(input.pictureUrl, thumbnail.plan, input.tiles)
     if (start !== undefined) {
       drawables.push({ id, plan: thumbnail.plan, start })
       continue
@@ -242,8 +243,9 @@ function sortPlanned(input: ThumbnailDrawInput): {
 }
 
 /**
- * Draws the small pictures of a document's steps with the browser engine
- * (decisions 12 and 36 of the browser preview to-do), all in one render,
+ * Draws the small pictures of a document's steps, or of a workflow's diagram
+ * nodes, with the browser engine (decisions 12, 36 and 37 of the browser
+ * preview to-do), all in one render,
  * each inside 96 px, and gives each as an object URL. A picture shown
  * already is kept, not drawn again; one that starts on a server picture the
  * server has not made yet keeps the picture it shows. The pictures of steps

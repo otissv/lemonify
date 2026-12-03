@@ -1352,6 +1352,193 @@ describe('workflow previews', () => {
   })
 })
 
+describe('the full-size workflow pictures the browser engines draw on (decision 37)', () => {
+  async function tiledWorkflow() {
+    const source = await t.uploadImage(t.ann)
+    const { pipeline, output } = createWorkflow('Tiled')
+    const layer = pipeline.steps[0]
+    if (layer === undefined) throw new Error('missing layer')
+    const median = createSharpStep('median', { size: 3 })
+    const flip = createSharpStep('flip')
+    const workflow = await t.app.workflows.create(t.ann, 'Tiled', {
+      pipeline: createPipeline(canvasOfSize(40, 30), [layer, median, flip]),
+      canvasSize: CanvasSize.Fixed,
+      inputs: [source.id],
+      output,
+    })
+    return { workflow, median, flip, source }
+  }
+
+  it('is made as tiles through the step asked for, with the input image drawn in', async () => {
+    const { workflow, median, source } = await tiledWorkflow()
+
+    const job = await t.app.renders.requestWorkflowPictureTiles(
+      t.ann,
+      workflow.id,
+      { throughStepId: median.id, sourceId: source.id },
+    )
+    expect(job.kind).toBe(JobKind.WorkflowPreview)
+    const done = await run(job)
+
+    if (done.result?.kind !== JobKind.WorkflowPreview) {
+      throw new Error('wrong result')
+    }
+    const picture = done.result.picture
+    if (picture === null) throw new Error('no picture')
+    expect(picture).toMatchObject(FAKE_PICTURE_SIZE)
+    const request = t.imageEngine.requests.at(-1)
+    expect(request?.target.kind).toBe(EngineTargetKind.Tiles)
+    expect(
+      request?.steps.map((step) =>
+        step.kind === 'sharp' ? step.op : step.kind,
+      ),
+    ).toEqual(['layer', 'median'])
+    expect(request?.steps[0]).toMatchObject({
+      path: await t.app.sources.pathOf(t.ann, source.id),
+    })
+    expect(
+      await t.app.renders.workflowPictureInfo(t.ann, workflow.id, picture.key),
+    ).toEqual({ ...FAKE_PICTURE_SIZE, tileSize: 512 })
+    const tile = await t.app.renders.workflowPictureTile(
+      t.ann,
+      workflow.id,
+      picture.key,
+      { level: 0, column: 0, row: 0 },
+    )
+    expect(tile.mediaType).toBe('image/webp')
+  })
+
+  it('neither replaces the node picture shown beside the diagram nor is replaced by it', async () => {
+    const { workflow, median, flip } = await tiledWorkflow()
+    const preview = await t.app.renders.requestWorkflowPreview(
+      t.ann,
+      workflow.id,
+      flip.id,
+    )
+    const tiles = await t.app.renders.requestWorkflowPictureTiles(
+      t.ann,
+      workflow.id,
+      { throughStepId: median.id },
+    )
+
+    expect(
+      (
+        await t.app.renders.requestWorkflowPictureTiles(t.ann, workflow.id, {
+          throughStepId: median.id,
+        })
+      ).id,
+    ).toBe(tiles.id)
+    expect(
+      (await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, flip.id))
+        .id,
+    ).toBe(preview.id)
+    expect((await run(preview)).state).toBe(JobState.Done)
+    expect((await finished(tiles)).state).toBe(JobState.Done)
+  })
+
+  it('refuses a step the workflow does not have', async () => {
+    const { workflow } = await tiledWorkflow()
+    await expect(
+      t.app.renders.requestWorkflowPictureTiles(t.ann, workflow.id, {
+        throughStepId: 'missing',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('keeps the picture through each step asked for as tiles with the small pictures, drawing only the nodes asked for', async () => {
+    const { workflow, median } = await tiledWorkflow()
+
+    const done = await run(
+      await t.app.renders.requestWorkflowThumbnails(t.ann, workflow.id, {
+        nodeIds: [median.id],
+        tileNodeIds: [median.id],
+      }),
+    )
+
+    if (done.result?.kind !== JobKind.WorkflowThumbnail) {
+      throw new Error('wrong result')
+    }
+    expect(done.result.thumbnails.map(({ stepId }) => stepId)).toEqual([
+      median.id,
+    ])
+    expect(done.result.tiles).toEqual([
+      {
+        stepId: median.id,
+        key: expect.stringMatching(/^[0-9a-f]{64}$/),
+        size: FAKE_PICTURE_SIZE,
+      },
+    ])
+    const [tiles] = done.result.tiles
+    expect(
+      await t.app.renders.workflowPictureInfo(
+        t.ann,
+        workflow.id,
+        tiles?.key ?? '',
+      ),
+    ).toEqual({ ...FAKE_PICTURE_SIZE, tileSize: 512 })
+  })
+
+  it('leaves another ask of the same revision to finish, and gives the same ask the job already queued', async () => {
+    const { workflow, median } = await tiledWorkflow()
+    const all = await t.app.renders.requestWorkflowThumbnails(
+      t.ann,
+      workflow.id,
+    )
+    const fewer = await t.app.renders.requestWorkflowThumbnails(
+      t.ann,
+      workflow.id,
+      { nodeIds: [median.id], tileNodeIds: [median.id] },
+    )
+    const allAgain = await t.app.renders.requestWorkflowThumbnails(
+      t.ann,
+      workflow.id,
+    )
+
+    expect(fewer.id).not.toBe(all.id)
+    expect(allAgain.id).toBe(all.id)
+    expect((await t.app.jobs.get(t.ann, all.id)).state).not.toBe(
+      JobState.Cancelled,
+    )
+  })
+
+  it('refuses a node to keep as tiles that the workflow does not have', async () => {
+    const { workflow } = await tiledWorkflow()
+    await expect(
+      t.app.renders.requestWorkflowThumbnails(t.ann, workflow.id, {
+        tileNodeIds: ['missing'],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it("does not find a picture never made or a key that is not a hash, and treats another User's workflow as missing", async () => {
+    const { workflow, median } = await tiledWorkflow()
+    const first = { level: 0, column: 0, row: 0 }
+    for (const key of ['b'.repeat(64), '../etc/passwd']) {
+      await expect(
+        t.app.renders.workflowPictureInfo(t.ann, workflow.id, key),
+      ).rejects.toBeInstanceOf(NotFoundError)
+      await expect(
+        t.app.renders.workflowPictureTile(t.ann, workflow.id, key, first),
+      ).rejects.toBeInstanceOf(NotFoundError)
+    }
+    const requests = [
+      t.app.renders.requestWorkflowPictureTiles(t.bob, workflow.id, {
+        throughStepId: median.id,
+      }),
+      t.app.renders.workflowPictureInfo(t.bob, workflow.id, 'a'.repeat(64)),
+      t.app.renders.workflowPictureTile(
+        t.bob,
+        workflow.id,
+        'a'.repeat(64),
+        first,
+      ),
+    ]
+    for (const request of requests) {
+      await expect(request).rejects.toBeInstanceOf(NotFoundError)
+    }
+  })
+})
+
 describe('exportFormats', () => {
   it('lists the formats this machine can write, starting with the original', async () => {
     const formats = await t.app.renders.exportFormats()

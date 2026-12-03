@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 
 import { PreviewStatus } from '@/features/documents/document-render'
 import type {
@@ -10,6 +10,8 @@ import {
   engineStatusOf,
   startSourceOf,
 } from '@/features/documents/engine-drawing'
+import { documentPictureUrl } from '@/features/documents/image-urls'
+import type { PictureAddress } from '@/features/documents/image-urls'
 import { enginePictures } from '@/features/documents/picture-loader'
 import type { ScreenView } from '@/features/documents/screen-tiles'
 import { refreshServerPicture } from '@/features/documents/server-picture-sync'
@@ -32,21 +34,26 @@ import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
 const DRAW_FAILED = 'The browser could not draw the picture.'
 
+/** Asks the server for its picture through a step and keeps it in the browser picture store, until `signal` aborts. */
+export type ServerPictureRefresh = (
+  throughStepId: string,
+  signal: AbortSignal,
+) => Promise<void>
+
 /**
  * Asks the server for the picture through the last step the browser cannot
- * draw, once the document is saved, unless it has that picture already
- * (decision 5 of the browser preview to-do). It waits while edits are being
- * saved, as the server can only draw what it has.
+ * draw, once the document or workflow is saved (`settled`), unless it has
+ * that picture already (decisions 5 and 37 of the browser preview to-do).
+ * It waits while edits are being saved, as the server can only draw what it
+ * has. `refresh` keeps its identity while what it asks for stays the same.
  */
-function useServerPictureLoading(
-  documentId: string,
+export function useServerPictureLoading(
+  id: string,
   drawing: boolean,
+  settled: boolean,
   planned: BrowserPlanned | undefined,
+  refresh: ServerPictureRefresh,
 ): void {
-  const settled = usePipelineStore((state) => {
-    const session = documentSession(state, documentId)
-    return session !== undefined && session.pending.length === 0
-  })
   const start = planned?.plan?.start
   const server = start?.kind === BrowserStartKind.Server ? start : undefined
   const key = server?.key
@@ -60,17 +67,17 @@ function useServerPictureLoading(
       throughStepId === undefined
     )
       return
-    const have = useBrowserPictureStore.getState().serverPictures[documentId]
+    const have = useBrowserPictureStore.getState().serverPictures[id]
     if (have?.key === key && have.throughStepId === throughStepId) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      void refreshServerPicture(documentId, throughStepId, controller.signal)
+      void refresh(throughStepId, controller.signal)
     }, PREVIEW_DELAY_MS)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [documentId, drawing, settled, key, throughStepId])
+  }, [id, drawing, settled, key, throughStepId, refresh])
 }
 
 /** The plan with the strokes being drawn on their layers, when the engine draws them; as it is otherwise. */
@@ -86,15 +93,18 @@ function drawnPlan(
  * Draws the plan with the engine for the view on screen and shows it,
  * keeping the last frame while it draws or when it fails. The tiles of the
  * frame on screen are kept, so a picture it shows already is not drawn again
- * and a move of the view draws only the tiles newly on screen.
+ * and a move of the view draws only the tiles newly on screen. The frame is
+ * kept in the browser picture store under `id`, a document's or a
+ * workflow's; `pictureUrl` says where the server's pictures of it are read.
  */
-function useEngineDrawing(
-  documentId: string,
+export function useEngineDrawing(
+  id: string,
   drawing: boolean,
   planned: BrowserPlanned | undefined,
   server: ServerPicture | undefined,
   screen: ScreenView | undefined,
   live: ReadonlyArray<LiveStroke> | undefined,
+  pictureUrl: PictureAddress,
 ): void {
   useEffect(() => {
     if (!drawing || planned === undefined) return
@@ -102,7 +112,7 @@ function useEngineDrawing(
     const { view } = planned
     if (planned.plan === undefined) {
       store.setEngineStatus(
-        documentId,
+        id,
         PreviewStatus.Failed,
         planned.error ?? DRAW_FAILED,
       )
@@ -112,12 +122,12 @@ function useEngineDrawing(
     if (client === undefined) return
     const plan = drawnPlan(planned.plan, live)
     const status = engineStatusOf(plan, server)
-    const start = startSourceOf(documentId, plan, server)
+    const start = startSourceOf(pictureUrl, plan, server)
     if (start === undefined) {
-      store.setEngineStatus(documentId, status.status, status.error)
+      store.setEngineStatus(id, status.status, status.error)
       return
     }
-    const shown = store.enginePreviews[documentId]?.frame
+    const shown = store.enginePreviews[id]?.frame
     const controller = new AbortController()
     drawEnginePicture(
       {
@@ -133,7 +143,7 @@ function useEngineDrawing(
     ).then(
       (frame) => {
         if (frame === undefined || controller.signal.aborted) return
-        useBrowserPictureStore.getState().setEnginePreview(documentId, {
+        useBrowserPictureStore.getState().setEnginePreview(id, {
           ...status,
           frame,
         })
@@ -143,7 +153,7 @@ function useEngineDrawing(
         useBrowserPictureStore
           .getState()
           .setEngineStatus(
-            documentId,
+            id,
             PreviewStatus.Failed,
             errorMessage(error, DRAW_FAILED),
           )
@@ -152,7 +162,7 @@ function useEngineDrawing(
     return () => {
       controller.abort()
     }
-  }, [documentId, drawing, planned, server, screen, live])
+  }, [id, drawing, planned, server, screen, live, pictureUrl])
 }
 
 /**
@@ -177,7 +187,28 @@ export function useEnginePreview(
   )
   const screen = useScreenView(documentId)
   const live = useBrowserPictureStore((state) => state.liveStrokes[documentId])
-  useServerPictureLoading(documentId, drawing, planned)
-  useEngineDrawing(documentId, drawing, planned, server, screen, live)
+  const settled = usePipelineStore((state) => {
+    const session = documentSession(state, documentId)
+    return session !== undefined && session.pending.length === 0
+  })
+  const refresh = useCallback<ServerPictureRefresh>(
+    (throughStepId, signal) =>
+      refreshServerPicture(documentId, throughStepId, signal),
+    [documentId],
+  )
+  const pictureUrl = useCallback<PictureAddress>(
+    (key) => documentPictureUrl(documentId, key),
+    [documentId],
+  )
+  useServerPictureLoading(documentId, drawing, settled, planned, refresh)
+  useEngineDrawing(
+    documentId,
+    drawing,
+    planned,
+    server,
+    screen,
+    live,
+    pictureUrl,
+  )
   useEngineThumbnails(documentId, drawing)
 }

@@ -252,6 +252,15 @@ export const RENDER_COMMANDS = {
   pictureTile: {
     screenOnly: 'the full-size picture the browser engines draw on',
   },
+  requestWorkflowPictureTiles: {
+    screenOnly: 'the full-size workflow picture the browser engines draw on',
+  },
+  workflowPictureInfo: {
+    screenOnly: 'the full-size workflow picture the browser engines draw on',
+  },
+  workflowPictureTile: {
+    screenOnly: 'the full-size workflow picture the browser engines draw on',
+  },
   planInputs: {
     screenOnly: 'what the browser engines plan the canvas from',
   },

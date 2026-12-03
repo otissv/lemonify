@@ -12,9 +12,7 @@ import type { Edge, NodeChange } from '@xyflow/react'
 import { useCallback, useMemo, useRef } from 'react'
 
 import { useLayerNames } from '@/features/documents/item-names'
-import { workflowThumbnailImageUrl } from '@/features/documents/image-urls'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
-import { usePipelineStore } from '@/store/pipeline-store'
 
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { canRemoveStep } from '@/features/pipeline/input-layer-rules'
@@ -53,6 +51,8 @@ import {
   stepSummary,
 } from '@/features/workflows/workflow-steps'
 import { useDiagramDrag } from '@/features/workflows/use-diagram-drag'
+import type { ShownThumbnail } from '@/features/pipeline/use-step-thumbnails'
+import { useShownWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
 
 interface WorkflowCanvasProps {
   workflow: Workflow
@@ -130,14 +130,10 @@ function describe(
 }
 
 function thumbnailOf(
-  workflowId: string,
   nodeId: string,
-  thumbnails: ReadonlyArray<{ stepId: string; key: string | null }> | undefined,
+  thumbnails: ReadonlyArray<ShownThumbnail>,
 ): string | undefined {
-  const key = thumbnails?.find(({ stepId }) => stepId === nodeId)?.key
-  return key === null || key === undefined
-    ? undefined
-    : workflowThumbnailImageUrl(workflowId, key)
+  return thumbnails.find(({ stepId }) => stepId === nodeId)?.url
 }
 
 type DiagramNode = StepFlowNode | FrameFlowNode
@@ -147,7 +143,7 @@ function toFlowNodes(
   nodes: ReadonlyArray<GraphNode>,
   selection: Selection,
   names: LayerNames,
-  thumbnails: ReadonlyArray<{ stepId: string; key: string | null }> | undefined,
+  thumbnails: ReadonlyArray<ShownThumbnail>,
   onRemoveStep: (stepId: string) => void,
   draggedPosition: (id: string) => DiagramPoint | undefined,
 ): DiagramNode[] {
@@ -191,7 +187,7 @@ function toFlowNodes(
       data: {
         ...described,
         chosen: isChosen,
-        thumbnail: thumbnailOf(workflow.id, node.id, thumbnails),
+        thumbnail: thumbnailOf(node.id, thumbnails),
         position:
           node.kind === 'canvas'
             ? 'start'
@@ -257,7 +253,7 @@ function WorkflowDiagram({
   onMoveStep,
   imageName,
 }: WorkflowCanvasProps): React.JSX.Element {
-  const thumbnails = usePipelineStore((state) => state.thumbnails[workflow.id])
+  const thumbnails = useShownWorkflowThumbnails(workflow.id)
   const items = useLayerNames(undefined)
   const names = useMemo<LayerNames>(
     () => ({ ...items, image: imageName }),

@@ -87,6 +87,8 @@ export const requestThumbnails = createServerFn({ method: 'POST' })
 const WorkflowThumbnailSchema = z.object({
   workflowId: z.string().min(1),
   nodeIds: z.array(z.string()).optional(),
+  /** Nodes whose full-size picture is kept as tiles for the browser engines. */
+  tileNodeIds: z.array(z.string()).optional(),
   /** The input image drawn in the input layer; the last added when absent. */
   sourceId: z.string().min(1).optional(),
 })
@@ -120,6 +122,20 @@ export const requestWorkflowPreview = createServerFn({ method: 'POST' })
       data.nodeId,
       data.sourceId,
     )
+  })
+
+/** Queues a workflow diagram node's picture at full size as tiles, which the browser engines draw the nodes after it on (decision 37 of the browser preview to-do); returns the Job to follow. */
+export const requestWorkflowPictureTiles = createServerFn({ method: 'POST' })
+  .middleware(protectedChain('queue'))
+  .validator(
+    WorkflowPreviewSchema.omit({ nodeId: true }).extend({
+      throughStepId: z.string().min(1),
+    }),
+  )
+  .handler(async ({ context, data }): Promise<JobView> => {
+    const { app, actor } = await appFor(context)
+    const { workflowId, ...options } = data
+    return app.renders.requestWorkflowPictureTiles(actor, workflowId, options)
   })
 
 export const requestAiStep = createServerFn({ method: 'POST' })

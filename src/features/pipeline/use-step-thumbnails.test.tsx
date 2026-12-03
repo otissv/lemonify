@@ -48,6 +48,9 @@ function engineThumbnails(
   }
 }
 
+const THUMBNAIL_URL = (key: string): string =>
+  thumbnailImageUrl(DOCUMENT_ID, key)
+
 const SERVER = [
   { stepId: 'a', key: 'server-a' },
   { stepId: 's', key: 'server-s', size: SIZE },
@@ -56,7 +59,7 @@ const SERVER = [
 
 describe('the small picture each step shows (decisions 12 and 36 of the browser preview to-do)', () => {
   it('is the server’s while the server previews draw the canvas', () => {
-    expect(shownThumbnails(DOCUMENT_ID, SERVER, undefined)).toEqual([
+    expect(shownThumbnails(THUMBNAIL_URL, SERVER, undefined)).toEqual([
       { stepId: 'a', url: thumbnailImageUrl(DOCUMENT_ID, 'server-a') },
       {
         stepId: 's',
@@ -68,7 +71,7 @@ describe('the small picture each step shows (decisions 12 and 36 of the browser 
   })
 
   it('is the engine’s while an engine draws, the server’s only for a step with no browser version', () => {
-    expect(shownThumbnails(DOCUMENT_ID, SERVER, engineThumbnails())).toEqual([
+    expect(shownThumbnails(THUMBNAIL_URL, SERVER, engineThumbnails())).toEqual([
       { stepId: 'a', url: 'blob:a', size: SIZE },
       { stepId: 'a', before: true },
       {

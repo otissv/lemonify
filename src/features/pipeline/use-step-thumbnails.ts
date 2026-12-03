@@ -9,6 +9,7 @@ import type {
 } from '@/features/documents/document-render'
 import { ThumbnailFrom } from '@/features/documents/document-render'
 import { thumbnailImageUrl } from '@/features/documents/image-urls'
+import type { PictureAddress } from '@/features/documents/image-urls'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import {
@@ -28,30 +29,33 @@ export type ShownThumbnail = ThumbnailId & {
 }
 
 function serverShown(
-  documentId: string,
+  thumbnailUrl: PictureAddress,
   { stepId, before, key, size }: DocumentThumbnails[number],
 ): ShownThumbnail {
   return {
     stepId,
     ...(before === undefined ? {} : { before }),
-    ...(key === null ? {} : { url: thumbnailImageUrl(documentId, key) }),
+    ...(key === null ? {} : { url: thumbnailUrl(key) }),
     ...(size === undefined ? {} : { size }),
   }
 }
 
 /**
- * The small picture of each step (decisions 12 and 36 of the browser preview
- * to-do): the engine's while one draws the document's canvas, the server's
- * only for a step with no browser version, and every one the server's while
- * the server previews draw the canvas.
+ * The small picture of each step of a document, or node of a workflow
+ * diagram (decisions 12, 36 and 37 of the browser preview to-do): the
+ * engine's while one draws it, the server's only for a step with no browser
+ * version, and every one the server's while the server previews draw.
+ * `thumbnailUrl` says where the server's small pictures are read.
  */
 export function shownThumbnails(
-  documentId: string,
+  thumbnailUrl: PictureAddress,
   server: DocumentThumbnails | undefined,
   engine: EngineThumbnails | undefined,
 ): ShownThumbnail[] {
   if (engine === undefined) {
-    return (server ?? []).map((thumbnail) => serverShown(documentId, thumbnail))
+    return (server ?? []).map((thumbnail) =>
+      serverShown(thumbnailUrl, thumbnail),
+    )
   }
   const shown: ShownThumbnail[] = []
   for (const { stepId, before, from, picture } of engine.thumbnails) {
@@ -70,19 +74,17 @@ export function shownThumbnails(
             (each) => each.stepId === stepId && each.before === before,
           )
         : undefined
-    shown.push(made === undefined ? id : serverShown(documentId, made))
+    shown.push(made === undefined ? id : serverShown(thumbnailUrl, made))
   }
   return shown
 }
 
-/** The engine's small pictures of a document while an engine draws the canvas; undefined while the server previews draw it. */
-function useEngineThumbnailsShown(
-  documentId: string,
+/** The engine's small pictures of a document or workflow while an engine draws; undefined while the server previews draw. */
+export function useEngineThumbnailsShown(
+  id: string,
 ): EngineThumbnails | undefined {
   const drawing = drawsInBrowser(useEngineStatus())
-  const engine = useBrowserPictureStore(
-    (state) => state.engineThumbnails[documentId],
-  )
+  const engine = useBrowserPictureStore((state) => state.engineThumbnails[id])
   return drawing ? engine : undefined
 }
 
@@ -90,7 +92,11 @@ function useEngineThumbnailsShown(
 export function useShownThumbnails(documentId: string): ShownThumbnail[] {
   const server = usePipelineStore((state) => state.thumbnails[documentId])
   const engine = useEngineThumbnailsShown(documentId)
-  return shownThumbnails(documentId, server, engine)
+  return shownThumbnails(
+    (key) => thumbnailImageUrl(documentId, key),
+    server,
+    engine,
+  )
 }
 
 /** The size in its own pixels of the picture a step acts on, from its small before picture once that is made. */
@@ -111,7 +117,7 @@ export function usePictureSizeBefore(
  * has planned the small pictures, or every picture when no engine starts.
  * For a document whose canvas is not open, every picture.
  */
-function useServerAsk(documentId: string): {
+export function useServerAsk(documentId: string): {
   ask: ServerThumbnailAsk | undefined
   waiting: boolean
 } {
@@ -129,7 +135,7 @@ function useServerAsk(documentId: string): {
   return { ask: engine?.ask, waiting: engine === undefined }
 }
 
-function asksNothing(ask: ServerThumbnailAsk | undefined): boolean {
+export function asksNothing(ask: ServerThumbnailAsk | undefined): boolean {
   return (
     ask !== undefined &&
     ask.stepIds.length === 0 &&

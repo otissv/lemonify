@@ -44,6 +44,7 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 | 34  | Strong sharpening                    | Decided              | The server draws `sharpen` when `m1` or `m2` is above 2 (decision 31). Decided 2026-12-03.                                                                                                                                                                                                                                                                              |
 | 35  | Worst pixel on see-through           | Decided              | At full size, decision 16's limit of no pixel more than 32/255 off counts colour multiplied by alpha, as decision 32 does zoomed out. The 99.5% share rule is unchanged. Decided 2026-12-03.                                                                                                                                                                            |
 | 36  | Thumbnails after a server-only step  | Decided              | The server's thumbnail job also keeps each server-only step's full-size picture as tiles, and the engine draws the thumbnails of the steps after it from those tiles, so every step with a browser version gets its thumbnail from the engine (decision 12). Decided 2026-12-03.                                                                                        |
+| 37  | Workflow pictures after server-only  | Decided              | The server's workflow preview and workflow thumbnail jobs keep each server-only step's picture as tiles, with the chosen input image drawn in, and the engine draws every later node's picture and small picture on those tiles, as documents do (decisions 5 and 36). Decided 2026-12-03.                                                                              |
 
 ## 1. The shared core and the two engines
 
@@ -132,8 +133,9 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ## 9. Workflows
 
-- [ ] Tests first: workflow node pictures and the workflow side preview come from the engines, as the document canvas does (decision 3).
-- [ ] The workflow diagram and its side preview on the engines, with the same fallback.
+- [x] Tests first: workflow node pictures and the workflow side preview come from the engines, as the document canvas does (decision 3).
+- [x] The workflow diagram and its side preview on the engines, with the same fallback.
+- [x] The server's workflow preview and workflow thumbnail jobs keep each server-only step's picture as tiles, with the chosen input image drawn in, and the engine draws the nodes after it on them (decision 37).
 
 ## 10. Documentation
 

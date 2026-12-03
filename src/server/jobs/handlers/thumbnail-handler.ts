@@ -33,7 +33,7 @@ type Made = Pick<Thumbnail, 'key' | 'size'>
 
 const NOT_MADE: Made = { key: null }
 
-function errorText(error: unknown): string {
+export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 

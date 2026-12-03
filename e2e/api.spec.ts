@@ -347,7 +347,7 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
       '--sources',
       sourceId,
       '--steps',
-      '[{"op":"flip"}]',
+      '[{"op":"flip"},{"op":"median","options":{"size":3}}]',
       ...USER,
     ],
     WorkflowResult,
@@ -391,6 +391,7 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
 
   const page = await browser.newPage({ storageState: OWNER.authFile })
   await page.goto(`/workflows/${workflowId}`)
+  // Median has no browser version, so its node picture is the server's (decision 37).
   const picture = page.locator('img[src*="/api/workflows/"]').first()
   await picture.waitFor({ timeout: RUN_TIMEOUT })
   workflowRender = (await picture.getAttribute('src')) ?? ''

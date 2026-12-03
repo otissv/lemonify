@@ -4,7 +4,7 @@ import type {
   FrameTiles,
   ServerPicture,
 } from '@/features/documents/document-render'
-import { documentPictureUrl } from '@/features/documents/image-urls'
+import type { PictureAddress } from '@/features/documents/image-urls'
 import type { PictureLoader } from '@/features/documents/picture-loader'
 import { engineViews } from '@/features/documents/screen-tiles'
 import type { ScreenView } from '@/features/documents/screen-tiles'
@@ -69,7 +69,7 @@ export function imageKey(path: string): string {
  * no picture through that step.
  */
 export function startSourceOf(
-  documentId: string,
+  pictureUrl: PictureAddress,
   plan: BrowserRenderPlan,
   server: ServerPicture | undefined,
 ): StartSource | undefined {
@@ -89,7 +89,7 @@ export function startSourceOf(
       if (key === undefined || size === undefined) return undefined
       return {
         kind: StartSourceKind.Tiled,
-        picture: documentPictureUrl(documentId, key),
+        picture: pictureUrl(key),
         key: serverPictureKey(key),
         size,
       }

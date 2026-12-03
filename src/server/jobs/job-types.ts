@@ -105,6 +105,8 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     workflowId: id,
     revision,
     nodeIds: z.array(id),
+    /** Nodes the browser cannot draw, whose full-size picture is kept as tiles for the engine to draw the small pictures after them on (decision 37 of the browser preview to-do). */
+    tileNodeIds: z.array(id).optional(),
     /** The input image drawn in the input layer; the last added when absent. */
     sourceId: id.optional(),
   }),
@@ -116,6 +118,8 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     nodeId: id,
     /** The input image drawn in the input layer; the last added when absent. */
     sourceId: id.optional(),
+    /** Make the picture at full size as tiles, for the browser engines to draw the nodes after it on, instead of the preview shown beside the diagram (decision 37 of the browser preview to-do). */
+    tiles: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal(JobKind.AiStep),
@@ -196,6 +200,14 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     kind: z.literal(JobKind.WorkflowThumbnail),
     thumbnails: z.array(
       z.strictObject({ stepId: id, key: z.string().min(1).nullable() }),
+    ),
+    /** The picture through each of `tileNodeIds` kept as tiles, by its render key and size; one that could not be made is left out. */
+    tiles: z.array(
+      z.strictObject({
+        stepId: id,
+        key: z.string().min(1),
+        size: pictureSizeSchema,
+      }),
     ),
   }),
   z.strictObject({

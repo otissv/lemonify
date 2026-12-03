@@ -3,6 +3,9 @@ import type { TileAddress } from '@/lib/images/tile-pyramid'
 
 /** Where the browser reads images the server holds. */
 
+/** Where the server's picture with a render key is read as tiles: a document's or a workflow's. */
+export type PictureAddress = (key: string) => string
+
 export function sourceImageUrl(sourceId: string): string {
   return `/api/sources/${encodeURIComponent(sourceId)}`
 }
@@ -20,6 +23,11 @@ export function resultPreviewCopyUrl(key: string): string {
 /** A full-size picture of a document that a job made as tiles, which the browser engines draw the later steps on (decisions 5 and 27). */
 export function documentPictureUrl(documentId: string, key: string): string {
   return `/api/documents/${encodeURIComponent(documentId)}/pictures/${encodeURIComponent(key)}`
+}
+
+/** A full-size picture of a workflow diagram node that a job made as tiles, which the browser engines draw the nodes after it on (decision 37). */
+export function workflowPictureUrl(workflowId: string, key: string): string {
+  return `/api/workflows/${encodeURIComponent(workflowId)}/pictures/${encodeURIComponent(key)}`
 }
 
 /** Where the size of a picture kept as tiles is read. */

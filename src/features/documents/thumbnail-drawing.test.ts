@@ -24,6 +24,7 @@ import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
 
 const DOCUMENT = 'doc'
+const PICTURES = (key: string): string => documentPictureUrl(DOCUMENT, key)
 const SIZE: PictureSize = { width: 4000, height: 3000 }
 
 const LOOKUPS: PlanLookups = {
@@ -109,7 +110,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const { toUrl } = urls()
 
     const drawn = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [] },
+      { pictureUrl: PICTURES, planned, tiles: [] },
       engine.engine,
       pictures().loader,
       toUrl,
@@ -148,7 +149,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const { toUrl } = urls()
     const loader = pictures().loader
     const shown = await drawThumbnails(
-      { documentId: DOCUMENT, planned: first, tiles: [] },
+      { pictureUrl: PICTURES, planned: first, tiles: [] },
       engine.engine,
       loader,
       toUrl,
@@ -158,7 +159,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const flop = createSharpStep('flop')
     const again = await drawThumbnails(
       {
-        documentId: DOCUMENT,
+        pictureUrl: PICTURES,
         planned: await plannedOf(flip, flop),
         tiles: [],
         shown,
@@ -181,7 +182,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const { toUrl } = urls()
     const loader = pictures().loader
     const shown = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [] },
+      { pictureUrl: PICTURES, planned, tiles: [] },
       engine.engine,
       loader,
       toUrl,
@@ -189,7 +190,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     )
 
     const again = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [], shown },
+      { pictureUrl: PICTURES, planned, tiles: [], shown },
       engine.engine,
       loader,
       toUrl,
@@ -207,7 +208,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const engine = client()
 
     const drawn = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [] },
+      { pictureUrl: PICTURES, planned, tiles: [] },
       engine.engine,
       pictures().loader,
       urls().toUrl,
@@ -241,7 +242,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     ]
 
     const waiting = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [], shown: last },
+      { pictureUrl: PICTURES, planned, tiles: [], shown: last },
       engine.engine,
       read.loader,
       toUrl,
@@ -251,7 +252,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
       { stepId: median.id, key: after.plan.start.key, size: SIZE },
     ]
     const drawn = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles, shown: waiting },
+      { pictureUrl: PICTURES, planned, tiles, shown: waiting },
       engine.engine,
       read.loader,
       toUrl,
@@ -276,7 +277,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
 
     const drawn = await drawThumbnails(
       {
-        documentId: DOCUMENT,
+        pictureUrl: PICTURES,
         planned,
         tiles: [{ stepId: median.id, key: 'f'.repeat(64), size: SIZE }],
       },
@@ -314,7 +315,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const engine = client()
 
     const drawn = await drawThumbnails(
-      { documentId: DOCUMENT, planned: broken, tiles: [] },
+      { pictureUrl: PICTURES, planned: broken, tiles: [] },
       engine.engine,
       pictures().loader,
       urls().toUrl,
@@ -336,7 +337,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     })
 
     const drawn = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [] },
+      { pictureUrl: PICTURES, planned, tiles: [] },
       engine.engine,
       pictures().loader,
       toUrl,
@@ -366,7 +367,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
     const { toUrl } = urls()
 
     const drawn = await drawThumbnails(
-      { documentId: DOCUMENT, planned, tiles: [] },
+      { pictureUrl: PICTURES, planned, tiles: [] },
       engine.engine,
       pictures().loader,
       toUrl,
@@ -392,7 +393,7 @@ describe('drawing the small pictures of a document’s steps with the engine (de
 
     await expect(
       drawThumbnails(
-        { documentId: DOCUMENT, planned, tiles: [] },
+        { pictureUrl: PICTURES, planned, tiles: [] },
         engine.engine,
         pictures().loader,
         toUrl,

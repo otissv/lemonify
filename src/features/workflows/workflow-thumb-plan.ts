@@ -11,6 +11,9 @@ import type {
   PlanStep,
 } from '@/features/pipeline/pipeline'
 import { stepsThrough } from '@/features/pipeline/step-input'
+import { inputLayerOf, itemPipeline } from '@/features/workflows/segments'
+import type { InputImage } from '@/features/workflows/segments'
+import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import {
   CANVAS_NODE_ID,
   INPUTS_NODE_ID,
@@ -44,6 +47,39 @@ function withoutAi(steps: ReadonlyArray<PipelineStep>): PipelineStep[] {
     }
     return [step]
   })
+}
+
+/** A workflow's pipeline as its diagram pictures show it, on the server and in the browser alike. */
+export type FilledWorkflow = {
+  pipeline: Pipeline
+  /** The id of the input layer, which keeps its id once an image is drawn in it. */
+  inputLayerId: string
+}
+
+/** The input image the diagram pictures draw: the one chosen, else the last added; undefined while the workflow has none. */
+export function shownInputIdOf(
+  definition: WorkflowDefinition,
+  sourceId: string | undefined,
+): string | undefined {
+  return sourceId ?? definition.inputs.at(-1)
+}
+
+/**
+ * The pipeline with `image` drawn in its input layer, on the canvas a run
+ * would give it, which is what the diagram pictures show; as it is, its input
+ * layer drawing nothing, when there is no image that can be found.
+ */
+export function filledWorkflow(
+  definition: WorkflowDefinition,
+  image: InputImage | undefined,
+): FilledWorkflow {
+  return {
+    pipeline:
+      image === undefined
+        ? definition.pipeline
+        : itemPipeline(definition, image),
+    inputLayerId: inputLayerOf(definition.pipeline).id,
+  }
 }
 
 export type WorkflowThumbShown = {

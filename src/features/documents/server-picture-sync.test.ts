@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PreviewStatus } from '@/features/documents/document-render'
-import { refreshServerPicture } from '@/features/documents/server-picture-sync'
+import {
+  refreshServerPicture,
+  refreshWorkflowPicture,
+} from '@/features/documents/server-picture-sync'
 import { waitForJob } from '@/features/jobs/follow-job'
-import { requestPictureTiles } from '@/features/render/render-functions'
+import {
+  requestPictureTiles,
+  requestWorkflowPictureTiles,
+} from '@/features/render/render-functions'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
@@ -11,6 +17,7 @@ import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/render/render-functions', () => ({
   requestPictureTiles: vi.fn(),
+  requestWorkflowPictureTiles: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
@@ -129,5 +136,55 @@ describe('the server picture the browser engine draws on, kept as tiles (decisio
       throughStepId: 'step-3',
       error: 'offline',
     })
+  })
+})
+
+describe('the server picture of a workflow diagram node the engine draws on (decision 37)', () => {
+  function workflowJob(
+    picture: { key: string; width: number; height: number } | null,
+  ): JobView {
+    return {
+      ...job(JobState.Done),
+      kind: JobKind.WorkflowPreview,
+      documentId: null,
+      result: { kind: JobKind.WorkflowPreview, nodeId: 'median', picture },
+    }
+  }
+
+  it('asks for the picture through the step as tiles, with the chosen input image, and keeps it under the workflow', async () => {
+    vi.mocked(requestWorkflowPictureTiles).mockResolvedValue(
+      job(JobState.Waiting),
+    )
+    vi.mocked(waitForJob).mockResolvedValue(
+      workflowJob({ key: 'wf-key', width: 40, height: 30 }),
+    )
+
+    await refreshWorkflowPicture('wf', 'median', 'source-1', SIGNAL)
+
+    expect(requestWorkflowPictureTiles).toHaveBeenCalledWith({
+      data: { workflowId: 'wf', throughStepId: 'median', sourceId: 'source-1' },
+    })
+    expect(useBrowserPictureStore.getState().serverPictures.wf).toEqual({
+      status: PreviewStatus.Ready,
+      throughStepId: 'median',
+      key: 'wf-key',
+      size: { width: 40, height: 30 },
+    })
+  })
+
+  it('says it failed when the node makes no picture', async () => {
+    vi.mocked(requestWorkflowPictureTiles).mockResolvedValue(
+      job(JobState.Waiting),
+    )
+    vi.mocked(waitForJob).mockResolvedValue(workflowJob(null))
+
+    await refreshWorkflowPicture('wf', 'median', undefined, SIGNAL)
+
+    expect(requestWorkflowPictureTiles).toHaveBeenCalledWith({
+      data: { workflowId: 'wf', throughStepId: 'median' },
+    })
+    expect(useBrowserPictureStore.getState().serverPictures.wf?.status).toBe(
+      PreviewStatus.Failed,
+    )
   })
 })
