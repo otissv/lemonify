@@ -1,3 +1,4 @@
+import { SEE_THROUGH } from '@/features/render-engine/pictures/fill-picture'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import { layerPlacement, layerSize } from '@/features/pipeline/layer-geometry'
 import type { Point, Size } from '@/features/pipeline/layer-geometry'
@@ -81,6 +82,7 @@ function turnedLayer(
     resized,
     rotation,
     resized === source ? ColourEncoding.Straight : ColourEncoding.Premultiplied,
+    SEE_THROUGH,
   )
 }
 

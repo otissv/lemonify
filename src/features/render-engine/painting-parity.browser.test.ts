@@ -40,6 +40,7 @@ const PICTURE_SIZES: Readonly<Record<SharpPicture, Size>> = {
   [SharpPicture.Scene]: { width: 320, height: 240 },
   [SharpPicture.Cutout]: { width: 320, height: 240 },
   [SharpPicture.Overlay]: { width: 160, height: 120 },
+  [SharpPicture.Fade]: { width: 256, height: 96 },
 }
 
 const CANVAS = SharpPicture.Scene

@@ -78,11 +78,18 @@ class GraphBuilder {
 class PlanDrawing {
   constructor(private readonly images: ReadonlyMap<string, TiledImageSource>) {}
 
-  context(level: number): DrawContext {
+  /** What the step at `index` of `steps` draws with, at `level`. */
+  context(
+    start: LeveledPicture,
+    steps: ReadonlyArray<BrowserStep>,
+    index: number,
+    level: number,
+  ): DrawContext {
     return {
       level,
       image: (path) => tiledImage(this.#image(path)),
-      picture: (start, steps) => this.picture(this.start(start), steps),
+      picture: (base, inner) => this.picture(this.start(base), inner),
+      before: (at) => this.at(start, steps.slice(0, index), at),
     }
   }
 
@@ -102,9 +109,9 @@ class PlanDrawing {
     steps: ReadonlyArray<BrowserStep>,
     level: number,
   ): LevelPicture {
-    const context = this.context(level)
     let picture = start.at(level)
-    for (const step of steps) {
+    for (const [index, step] of steps.entries()) {
+      const context = this.context(start, steps, index, level)
       picture = step.version.draw(step, picture, context)
     }
     return picture

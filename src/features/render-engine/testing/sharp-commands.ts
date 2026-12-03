@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import type { Sharp } from 'sharp'
 import type { BrowserCommand, BrowserCommandContext } from 'vitest/node'
 
-import { makeImages } from '../../../../e2e/fixtures.ts'
+import { makeParityImages } from '../../../../e2e/fixtures.ts'
 import type {
   PlanBase,
   PlanEngineStep,
@@ -103,7 +103,7 @@ function stepFiles(
 }
 
 async function writePictures(folder: string): Promise<void> {
-  const images = await makeImages()
+  const images = await makeParityImages()
   for (const name of PICTURE_NAMES) {
     const picture = images[name as SharpPicture]
     await writeFile(fileOf(name, folder), picture)
@@ -123,7 +123,7 @@ async function rawOf(image: Sharp): Promise<SharpPixels> {
 }
 
 async function rawImageOf(name: SharpPicture): Promise<RawImage> {
-  const images = await makeImages()
+  const images = await makeParityImages()
   const { data, info } = await sharp(images[name])
     .ensureAlpha()
     .raw()
@@ -144,7 +144,7 @@ export const sharpPicture: BrowserCommand<[name: SharpPicture]> = async (
   _context,
   name,
 ): Promise<SharpReference> => {
-  const images = await makeImages()
+  const images = await makeParityImages()
   const source = images[name]
   const pixels = await rawOf(sharp(source))
   const webp = await sharp(source).webp({ lossless: true }).toBuffer()

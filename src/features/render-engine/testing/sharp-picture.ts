@@ -10,6 +10,8 @@ export const SharpPicture = {
   Cutout: 'cutout',
   /** Half see-through all over, smaller than the others. */
   Overlay: 'overlay',
+  /** White, red and cyan at every alpha from none to whole, 256 × 96, only for the parity checks. */
+  Fade: 'fade',
 } as const
 
 export type SharpPicture = (typeof SharpPicture)[keyof typeof SharpPicture]

@@ -111,9 +111,9 @@ describe('an image kept as a tile pyramid (decisions 4 and 27 of the browser pre
       key: 'img@2_0_0',
     })
     expect(
-      region.nodes
-        .slice(1)
-        .map((node) => (node.kind === 'pass' ? node.program : node.kind)),
+      region.nodes.flatMap((node) =>
+        node.kind === 'pass' ? [node.program] : [],
+      ),
     ).toEqual([RenderProgram.Resample, RenderProgram.Resample])
   })
 })

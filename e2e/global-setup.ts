@@ -10,6 +10,7 @@ import { readEnvironment } from '../src/server/config/environment.ts'
 import { seedDocuments } from './seed.ts'
 import type { Manifest } from './seed.ts'
 import { SHOWN_PICTURE } from './picture.ts'
+import { CHROMIUM_WEBGPU_ARGS } from '../src/features/render-engine/testing/browser-launch.ts'
 
 export const RUN_DIR = path.resolve('e2e/.run')
 export const AUTH_FILE = path.join(RUN_DIR, 'auth.json')
@@ -53,7 +54,7 @@ export const SCRATCH_ACCOUNTS = {
   usedLayers: scratchAccount('used-layers', ['blur-default']),
   createFrom: scratchAccount('create-from', ['blur-default']),
   keys: scratchAccount('keys', ['blur-default']),
-  canvas: scratchAccount('canvas', ['blur-default']),
+  canvas: scratchAccount('canvas', ['blur-default', 'median-3']),
   runs: scratchAccount('runs', ['blur-default']),
   workflowEditing: scratchAccount('workflow-editing', ['blur-default']),
   workflowDiagram: scratchAccount('workflow-diagram', ['blur-default']),
@@ -110,6 +111,7 @@ function writeAuthState(file: string, cookieHeader: string): void {
 }
 
 const WARM_UP_TIMEOUT = 120_000
+const WARM_UP_SCREENSHOT = path.join(RUN_DIR, 'warm-up-failure.png')
 
 /**
  * Opens the home page and a document once, so the development server has
@@ -117,14 +119,37 @@ const WARM_UP_TIMEOUT = 120_000
  * first specs pay for it, and wait past their timeouts for a page or a picture.
  */
 async function warmUp(documentId: string): Promise<void> {
-  const browser = await chromium.launch()
+  const browser = await chromium.launch({
+    args: [...CHROMIUM_WEBGPU_ARGS],
+  })
+  const problems: string[] = []
   try {
     const page = await browser.newPage({ storageState: AUTH_FILE })
     page.setDefaultTimeout(WARM_UP_TIMEOUT)
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning')
+        problems.push(`${message.type()}: ${message.text()}`)
+    })
+    page.on('pageerror', (error) =>
+      problems.push(`page error: ${error.message}`),
+    )
+    page.on('requestfailed', (request) =>
+      problems.push(
+        `request failed: ${request.url()} ${request.failure()?.errorText ?? ''}`,
+      ),
+    )
     await page.goto(E2E_ORIGIN)
     await page.waitForLoadState('networkidle')
     await page.goto(`${E2E_ORIGIN}/documents/${documentId}`)
-    await page.locator(SHOWN_PICTURE).first().waitFor()
+    try {
+      await page.locator(SHOWN_PICTURE).first().waitFor()
+    } catch (error) {
+      await page.screenshot({ path: WARM_UP_SCREENSHOT, fullPage: true })
+      throw new Error(
+        `The warm-up document showed no picture. Screenshot: ${WARM_UP_SCREENSHOT}\n${problems.join('\n')}`,
+        { cause: error },
+      )
+    }
     await page.waitForLoadState('networkidle')
   } finally {
     await browser.close()

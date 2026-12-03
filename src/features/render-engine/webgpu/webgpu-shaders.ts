@@ -2,6 +2,16 @@ import {
   PROGRAM_LAYOUTS,
   RenderProgram,
 } from '@/features/render-engine/programs'
+import {
+  COLOUR,
+  CONVOLVE,
+  FIXED_CONVOLVE,
+  LIGHTNESS,
+  LIGHTNESS_BLUR,
+  MOVE,
+  SHARPEN,
+  SRGB8,
+} from '@/features/render-engine/webgpu/webgpu-step-shaders'
 
 /** One triangle that covers the whole target, so every pixel runs the fragment shader once. */
 const FULL_TARGET_VERTEX = /* wgsl */ `
@@ -45,14 +55,111 @@ fn unpremultiply(colour: vec4f) -> vec4f {
   return clamp(vec4f(colour.rgb / colour.a, colour.a), vec4f(0.0), vec4f(1.0));
 }
 
+/** Straight colour premultiplied as Sharp premultiplies before a resize: in whole 8-bit levels, cast down to a whole level, as libvips casts it back to 8 bits. */
+fn premultiplyLevels(colour: vec4f) -> vec4f {
+  let levels = vec4i(floor(colour * 255.0 + vec4f(0.5)));
+  return vec4f(vec3f(levels.rgb * levels.a / 255), f32(levels.a)) / 255.0;
+}
+
 fn decode(colour: vec4f, premultiplied: f32) -> vec4f {
   if (premultiplied > 0.5) { return colour; }
-  return premultiply(colour);
+  return premultiplyLevels(colour);
+}
+
+/** Whole numbers below 2^64 as two 32-bit halves, high then low, so a product of two floats can be compared exactly. */
+fn wideFrom(value: u32) -> vec2u { return vec2u(0u, value); }
+
+fn wideAdd(a: vec2u, b: vec2u) -> vec2u {
+  let low = a.y + b.y;
+  return vec2u(a.x + b.x + select(0u, 1u, low < a.y), low);
+}
+
+fn wideShift(a: vec2u, by: u32) -> vec2u {
+  if (by == 0u) { return a; }
+  if (by >= 32u) { return vec2u(a.y << (by - 32u), 0u); }
+  return vec2u((a.x << by) | (a.y >> (32u - by)), a.y << by);
+}
+
+/** The product of two whole numbers below 2^24. */
+fn wideProduct(a: u32, b: u32) -> vec2u {
+  let aHigh = a >> 12u;
+  let aLow = a & 0xfffu;
+  let bHigh = b >> 12u;
+  let bLow = b & 0xfffu;
+  let middle = wideShift(wideFrom(aHigh * bLow + aLow * bHigh), 12u);
+  return wideAdd(wideAdd(wideShift(wideFrom(aHigh * bHigh), 24u), middle), wideFrom(aLow * bLow));
+}
+
+fn wideLess(a: vec2u, b: vec2u) -> bool { return a.x < b.x || (a.x == b.x && a.y < b.y); }
+
+fn wideDistance(a: vec2u, b: vec2u) -> vec2u {
+  var big = a;
+  var small = b;
+  if (wideLess(a, b)) {
+    big = b;
+    small = a;
+  }
+  return vec2u(big.x - small.x - select(0u, 1u, big.y < small.y), big.y - small.y);
+}
+
+fn significand(bits: u32) -> u32 { return (bits & 0x7fffffu) | 0x800000u; }
+fn binaryScale(bits: u32) -> i32 { return i32((bits >> 23u) & 0xffu) - 150; }
+
+/**
+ * A quotient as a 32-bit float rounded to nearest, ties to even, as IEEE
+ * division and libvips give it: a GPU's division may be a little out, so the
+ * floats either side of its answer are tried, each times the denominator
+ * compared exactly with the numerator. Both must be normal floats.
+ */
+fn exactQuotient(numerator: f32, denominator: f32) -> f32 {
+  if (numerator == 0.0) { return 0.0; }
+  let n = bitcast<u32>(abs(numerator));
+  let d = bitcast<u32>(abs(denominator));
+  let guess = bitcast<u32>(abs(numerator) / abs(denominator));
+  let base = min(binaryScale(guess - 3u) + binaryScale(d), binaryScale(n));
+  let goal = wideShift(wideFrom(significand(n)), u32(binaryScale(n) - base));
+  var best = guess;
+  var least = vec2u(0xffffffffu);
+  for (var offset = 0u; offset < 7u; offset++) {
+    let candidate = guess + offset - 3u;
+    let product = wideShift(wideProduct(significand(candidate), significand(d)), u32(binaryScale(candidate) + binaryScale(d) - base));
+    let error = wideDistance(product, goal);
+    let tie = all(error == least) && (candidate & 1u) == 0u;
+    if (wideLess(error, least) || tie) {
+      least = error;
+      best = candidate;
+    }
+  }
+  return sign(numerator) * sign(denominator) * bitcast<f32>(best);
+}
+
+fn exactQuotient4(numerator: vec4f, denominator: f32) -> vec4f {
+  return vec4f(
+    exactQuotient(numerator.x, denominator),
+    exactQuotient(numerator.y, denominator),
+    exactQuotient(numerator.z, denominator),
+    exactQuotient(numerator.w, denominator),
+  );
+}
+
+/** 255 over alpha as libvips works it out to unpremultiply: a 32-bit float rounded to nearest. */
+fn unpremultiplyFactor(alpha: f32) -> f32 { return exactQuotient(255.0, alpha); }
+
+/**
+ * Premultiplied colour made straight as libvips makes it: in whole 8-bit
+ * levels, as libvips holds it, each colour level times its 32-bit float of
+ * 255 over alpha's, cast down to a whole level; no colour where alpha is 0.
+ */
+fn unpremultiplyLevels(colour: vec4f) -> vec4f {
+  let levels = floor(colour * 255.0 + vec4f(0.5));
+  if (levels.a <= 0.0) { return vec4f(0.0); }
+  let straight = min(floor(levels.rgb * unpremultiplyFactor(levels.a)), vec3f(255.0));
+  return vec4f(straight, levels.a) / 255.0;
 }
 
 fn encode(colour: vec4f, premultiplied: f32) -> vec4f {
   if (premultiplied > 0.5) { return colour; }
-  return unpremultiply(colour);
+  return unpremultiplyLevels(colour);
 }
 `
 
@@ -102,15 +209,42 @@ fn along(here: vec2i, index: i32, down: bool, premultiplied: f32) -> vec4f {
 `
 
 const RESAMPLE = /* wgsl */ `
-const PI = 3.141592653589793;
-
-fn lanczos3(x: f32) -> f32 {
-  if (x == 0.0) { return 1.0; }
-  if (abs(x) >= 3.0) { return 0.0; }
-  let turn = PI * x;
-  return 3.0 * sin(turn) * sin(turn / 3.0) / (turn * turn);
+/** A number the lanczos mask keeps in two bytes, high then low, offset by 32768. */
+fn maskNumber(pair: vec2f) -> f32 {
+  let bytes = floor(pair * 255.0 + vec2f(0.5));
+  return bytes.x * 256.0 + bytes.y - 32768.0;
 }
 
+/**
+ * One output pixel of a lanczos3 shrink as libvips' reduce makes it for an
+ * 8-bit picture: the whole-number weights of its column of the mask
+ * (lanczosMask) over whole levels, the sum rounded back to a whole level.
+ */
+fn reduced(here: vec2i, column: i32, down: bool, premultiplied: f32) -> vec4f {
+  let head = textureLoad(input1, vec2i(column, 0), 0);
+  let first = inputStart() + i32(maskNumber(head.rg));
+  let count = i32(maskNumber(head.ba));
+  var sum = vec4f(0.0);
+  for (var tap = 0; tap < count; tap++) {
+    let pair = textureLoad(input1, vec2i(column, 1 + tap / 2), 0);
+    var weight = maskNumber(pair.rg);
+    if (tap % 2 == 1) { weight = maskNumber(pair.ba); }
+    sum += weight * floor(along(here, first + tap, down, premultiplied) * 255.0 + vec4f(0.5));
+  }
+  return clamp(floor((sum + vec4f(2048.0)) / 4096.0), vec4f(0.0), vec4f(255.0)) / 255.0;
+}
+
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let down = param(0u) > 0.5;
+  var column = here.x;
+  if (down) { column = here.y; }
+  return encode(reduced(here, column, down, param(2u)), param(3u));
+}
+`
+
+const ENLARGE = /* wgsl */ `
 fn catmullRom(value: f32) -> f32 {
   let x = abs(value);
   if (x < 1.0) { return 1.5 * x * x * x - 2.5 * x * x + 1.0; }
@@ -118,34 +252,43 @@ fn catmullRom(value: f32) -> f32 {
   return 0.0;
 }
 
+/** A sample point as libvips' affine takes it: to the 1/128 of a pixel, cut toward zero, then rounded to the 1/64 above the pixel it lies in. */
+fn quantised(place: f32) -> f32 {
+  let corner = floor(place);
+  let fine = trunc(place * 128.0) - corner * 128.0;
+  return corner + floor((fine + 1.0) / 2.0) / 64.0;
+}
+
+/** The four Catmull-Rom weights about a sample point, cut down to whole numbers out of 4096. */
+fn weights(part: f32) -> vec4f {
+  return trunc(vec4f(catmullRom(1.0 + part), catmullRom(part), catmullRom(1.0 - part), catmullRom(2.0 - part)) * 4096.0);
+}
+
+/** The input picture's pixel in whole premultiplied levels, its edge repeated past it. */
+fn level(at: vec2i) -> vec4f {
+  let size = vec2i(i32(round(param(8u))), i32(round(param(9u))));
+  let inside = clamp(at, vec2i(0), size - vec2i(1)) - vec2i(i32(round(param(6u))), i32(round(param(7u))));
+  return floor(decode(textureLoad(input0, inside, 0), param(2u)) * 255.0 + vec4f(0.5));
+}
+
 @fragment
 fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
-  let here = vec2i(position.xy);
-  let down = param(0u) > 0.5;
-  let factor = param(1u);
-  let premultiplied = param(2u);
-  var place = f32(here.x + outputStart());
-  if (down) { place = f32(here.y + outputStart()); }
+  let output = vec2f(vec2i(position.xy) + vec2i(i32(round(param(4u))), i32(round(param(5u)))));
+  let sampled = vec2f(quantised(output.x * param(0u) - 0.5), quantised(output.y * param(1u) - 0.5));
+  let corner = floor(sampled);
+  let across = weights(sampled.x - corner.x);
+  let down = weights(sampled.y - corner.y);
+  let first = vec2i(corner) - vec2i(1);
   var sum = vec4f(0.0);
-  var total = 0.0;
-  if (factor > 1.0) {
-    let centre = (place + 0.5) * factor - 0.5;
-    let reach = 3.0 * factor;
-    for (var index = i32(ceil(centre - reach)); index <= i32(floor(centre + reach)); index++) {
-      let weight = lanczos3((f32(index) - centre) / factor);
-      sum += weight * along(here, index, down, premultiplied);
-      total += weight;
+  for (var row = 0; row < 4; row++) {
+    var line = vec4f(0.0);
+    for (var column = 0; column < 4; column++) {
+      line += across[column] * level(first + vec2i(column, row));
     }
-  } else {
-    let centre = place * factor - 0.5;
-    let first = i32(floor(centre)) - 1;
-    for (var index = first; index <= first + 3; index++) {
-      let weight = catmullRom(f32(index) - centre);
-      sum += weight * along(here, index, down, premultiplied);
-      total += weight;
-    }
+    sum += down[row] * floor((line + vec4f(2048.0)) / 4096.0);
   }
-  return encode(sum / total, param(3u));
+  let levels = clamp(floor((sum + vec4f(2048.0)) / 4096.0), vec4f(0.0), vec4f(255.0));
+  return encode(levels / 255.0, param(3u));
 }
 `
 
@@ -158,19 +301,52 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let premultiplied = param(2u);
   var first = (here.x + outputStart()) * factor;
   if (down) { first = (here.y + outputStart()) * factor; }
-  var sum = vec4f(0.0);
+  var sum = vec4i(0);
   for (var offset = 0; offset < factor; offset++) {
-    sum += along(here, first + offset, down, premultiplied);
+    sum += vec4i(floor(along(here, first + offset, down, premultiplied) * 255.0 + vec4f(0.5)));
   }
-  return encode(sum / f32(factor), param(3u));
+  let amended = vec4u(sum + vec4i(factor / 2));
+  // libvips averages whole levels, a half rounded up, by multiplying with 2^24 over the factor cut to a whole number, which takes some exact averages one level low.
+  let average = (amended * vec4u(16777216u / u32(factor))) >> vec4u(24u);
+  return encode(vec4f(average) / 255.0, param(3u));
 }
 `
 
 const ROTATE = /* wgsl */ `
-/** The input picture's pixel, see-through past its edges, read from the region of it the texture holds. */
-fn texel(at: vec2i) -> vec4f {
+/** Below a hundredth of a level of alpha, libvips' affine gives a pixel no colour. */
+const LEAST_ALPHA = 0.01 / 255.0;
+
+/** Colour made straight as libvips' affine makes it: divided by alpha unless alpha is next to none, then each channel cast down to a whole level, so a pixel it writes see-through may keep a colour. */
+fn straightened(colour: vec4f) -> vec4f {
+  if (colour.a < LEAST_ALPHA) { return vec4f(0.0); }
+  let straight = clamp(vec4f(colour.rgb / colour.a, colour.a), vec4f(0.0), vec4f(1.0));
+  return floor(straight * 255.0 + vec4f(0.001)) / 255.0;
+}
+
+fn background() -> vec4f {
+  return vec4f(param(9u), param(10u), param(11u), param(12u));
+}
+
+/** Whether a pixel of the input picture lies past its edges. */
+fn outside(at: vec2i) -> bool {
   let size = vec2i(i32(round(param(7u))), i32(round(param(8u))));
-  if (at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= size.y) { return vec4f(0.0); }
+  return at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= size.y;
+}
+
+/**
+ * The background where the picture reaches nowhere near, as libvips writes
+ * it: as it is, into colour it takes as premultiplied, so a see-through
+ * background comes out divided by its alpha, cast down to whole levels.
+ */
+fn unreached() -> vec4f {
+  let levels = floor(background() * 255.0 + vec4f(0.5));
+  if (levels.a <= 0.0) { return vec4f(0.0); }
+  return vec4f(min(floor(levels.rgb * 255.0 / levels.a + vec3f(0.001)), vec3f(255.0)), levels.a) / 255.0;
+}
+
+/** The input picture's pixel, the background premultiplied past its edges, as libvips blends them, read from the region of it the texture holds. */
+fn texel(at: vec2i) -> vec4f {
+  if (outside(at)) { return premultiply(background()); }
   let start = vec2i(i32(round(param(5u))), i32(round(param(6u))));
   return premultiply(textureLoad(input0, at - start, 0));
 }
@@ -185,9 +361,11 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let corner = floor(sampled);
   let part = sampled - corner;
   let at = vec2i(corner);
+  let nowhere = outside(at) && outside(at + vec2i(1, 0)) && outside(at + vec2i(0, 1)) && outside(at + vec2i(1, 1));
+  if (nowhere) { return unreached(); }
   let top = mix(texel(at), texel(at + vec2i(1, 0)), part.x);
   let bottom = mix(texel(at + vec2i(0, 1)), texel(at + vec2i(1, 1)), part.x);
-  let colour = unpremultiply(mix(top, bottom, part.y));
+  let colour = straightened(mix(top, bottom, part.y));
   // A picture a resize left premultiplied in the same Sharp pipeline is
   // premultiplied again by libvips' rotate, which takes it as straight, and
   // so its colour is divided by alpha twice.
@@ -209,15 +387,14 @@ fn blendChannel(mode: i32, s: f32, b: f32) -> f32 {
     case 3: { if (b <= 0.5) { return 2.0 * s * b; } return 1.0 - 2.0 * (1.0 - s) * (1.0 - b); }
     case 4: { return min(s, b); }
     case 5: { return max(s, b); }
+    // Colour dodge and burn as libvips does them, by the source first: a full source dodges to full and an empty one burns to nothing, whatever is below.
     case 6: {
-      if (b == 0.0) { return 0.0; }
-      if (s >= 1.0) { return 1.0; }
-      return min(1.0, b / (1.0 - s));
+      if (s < 1.0) { return min(1.0, b / (1.0 - s)); }
+      return 1.0;
     }
     case 7: {
-      if (b >= 1.0) { return 1.0; }
-      if (s <= 0.0) { return 0.0; }
-      return 1.0 - min(1.0, (1.0 - b) / s);
+      if (s > 0.0) { return 1.0 - min(1.0, (1.0 - b) / s); }
+      return 0.0;
     }
     case 8: { if (s <= 0.5) { return 2.0 * s * b; } return 1.0 - 2.0 * (1.0 - s) * (1.0 - b); }
     case 9: {
@@ -654,7 +831,9 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.Convert]: ENCODING + CONVERT,
   [RenderProgram.Resample]: ENCODING + WINDOW + RESAMPLE,
   [RenderProgram.BoxShrink]: ENCODING + WINDOW + BOX_SHRINK,
+  [RenderProgram.Enlarge]: ENCODING + ENLARGE,
   [RenderProgram.Rotate]: ENCODING + ROTATE,
+  [RenderProgram.Move]: MOVE,
   [RenderProgram.Composite]: COMPOSITE,
   [RenderProgram.Dab]: STROKE_LEVELS + DAB_VERTEX + DAB,
   [RenderProgram.StrokeOpen]: STROKE_OPEN,
@@ -663,6 +842,12 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SmudgePickUp]: SMUDGE_PICK_UP,
   [RenderProgram.SmudgeCarry]: SMUDGE_HELPERS + SMUDGE_DAB + SMUDGE_CARRY,
   [RenderProgram.SmudgeLay]: SMUDGE_HELPERS + SMUDGE_DAB + SMUDGE_LAY,
+  [RenderProgram.Colour]: SRGB8 + COLOUR,
+  [RenderProgram.Convolve]: ENCODING + CONVOLVE,
+  [RenderProgram.FixedConvolve]: ENCODING + WINDOW + FIXED_CONVOLVE,
+  [RenderProgram.Lightness]: ENCODING + SRGB8 + LIGHTNESS,
+  [RenderProgram.LightnessBlur]: ENCODING + SRGB8 + LIGHTNESS_BLUR,
+  [RenderProgram.Sharpen]: ENCODING + SRGB8 + SHARPEN,
 }
 
 function shader(program: RenderProgram): string {
@@ -679,7 +864,9 @@ export const WEBGPU_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.Convert]: shader(RenderProgram.Convert),
   [RenderProgram.Resample]: shader(RenderProgram.Resample),
   [RenderProgram.BoxShrink]: shader(RenderProgram.BoxShrink),
+  [RenderProgram.Enlarge]: shader(RenderProgram.Enlarge),
   [RenderProgram.Rotate]: shader(RenderProgram.Rotate),
+  [RenderProgram.Move]: shader(RenderProgram.Move),
   [RenderProgram.Composite]: shader(RenderProgram.Composite),
   [RenderProgram.Dab]: shader(RenderProgram.Dab),
   [RenderProgram.StrokeOpen]: shader(RenderProgram.StrokeOpen),
@@ -688,4 +875,10 @@ export const WEBGPU_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SmudgePickUp]: shader(RenderProgram.SmudgePickUp),
   [RenderProgram.SmudgeCarry]: shader(RenderProgram.SmudgeCarry),
   [RenderProgram.SmudgeLay]: shader(RenderProgram.SmudgeLay),
+  [RenderProgram.Colour]: shader(RenderProgram.Colour),
+  [RenderProgram.Convolve]: shader(RenderProgram.Convolve),
+  [RenderProgram.FixedConvolve]: shader(RenderProgram.FixedConvolve),
+  [RenderProgram.Lightness]: shader(RenderProgram.Lightness),
+  [RenderProgram.LightnessBlur]: shader(RenderProgram.LightnessBlur),
+  [RenderProgram.Sharpen]: shader(RenderProgram.Sharpen),
 }

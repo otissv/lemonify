@@ -7,6 +7,12 @@ import {
   IMAGE_LAYER_VERSION,
   PICTURE_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
+import { SHARP_COLOUR_VERSIONS } from '@/features/render-engine/versions/sharp/colour-versions'
+import { SHARP_FILTER_VERSIONS } from '@/features/render-engine/versions/sharp/filter-versions'
+import {
+  AI_STAND_IN_VERSION,
+  SHARP_GEOMETRY_VERSIONS,
+} from '@/features/render-engine/versions/sharp/geometry-versions'
 import {
   ERASER_VERSION,
   PAINT_VERSION,
@@ -55,9 +61,13 @@ export const NO_BROWSER_VERSIONS: BrowserVersions = {
   aiStandIn: undefined,
 }
 
-/** The steps the browser draws today: layers, painted layers with every stroke tool, and pictures of their own (section 5); Sharp operations come with section 6. */
+/** The steps the browser draws: layers, painted layers with every stroke tool and pictures of their own (section 5), and Sharp steps and the stand-in of an AI tool that changes the size (section 6). */
 export const BROWSER_VERSIONS: BrowserVersions = {
-  sharp: {},
+  sharp: {
+    ...SHARP_GEOMETRY_VERSIONS,
+    ...SHARP_COLOUR_VERSIONS,
+    ...SHARP_FILTER_VERSIONS,
+  },
   layers: {
     [IMAGE_LAYER_KIND]: IMAGE_LAYER_VERSION,
     [INPUT_LAYER_KIND]: IMAGE_LAYER_VERSION,
@@ -72,5 +82,5 @@ export const BROWSER_VERSIONS: BrowserVersions = {
     eraser: ERASER_VERSION,
     smudge: SMUDGE_VERSION,
   },
-  aiStandIn: undefined,
+  aiStandIn: AI_STAND_IN_VERSION,
 }

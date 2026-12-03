@@ -14,10 +14,18 @@ import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { TextureSize } from '@/features/render-engine/renderer'
 
 const COLOUR_CHANNEL_MAX = 255
-const SEE_THROUGH = [0, 0, 0, 0] as const
+
+/** A colour as the engine's programs take it: red, green, blue and alpha, each 0 to 1, straight. */
+export type FillColour = readonly [number, number, number, number]
+
+/** No colour at all. */
+export const SEE_THROUGH: FillColour = [0, 0, 0, 0]
 
 /** One colour over a region, named by its size and colour alone, since it is the same picture wherever it is. */
-function filled(size: TextureSize, colour: ReadonlyArray<number>): DrawnRegion {
+export function filledRegion(
+  size: TextureSize,
+  colour: FillColour,
+): DrawnRegion {
   const key = nodeKey(
     RenderProgram.Fill,
     colour.join(','),
@@ -41,13 +49,13 @@ function filled(size: TextureSize, colour: ReadonlyArray<number>): DrawnRegion {
 
 /** A see-through region, for what lies past a picture's edges. */
 export function clearRegion(size: TextureSize): DrawnRegion {
-  return filled(size, SEE_THROUGH)
+  return filledRegion(size, SEE_THROUGH)
 }
 
 /** A blank canvas, filled with its background at any level. */
 export function canvasPicture(canvas: Canvas): LeveledPicture {
   const { r, g, b, alpha } = parseBackground(canvas.background)
-  const colour = [
+  const colour: FillColour = [
     r / COLOUR_CHANNEL_MAX,
     g / COLOUR_CHANNEL_MAX,
     b / COLOUR_CHANNEL_MAX,
@@ -63,7 +71,7 @@ export function canvasPicture(canvas: Canvas): LeveledPicture {
         drawn,
         region(area) {
           checkArea(drawn, area)
-          return filled(area, colour)
+          return filledRegion(area, colour)
         },
       }
     },

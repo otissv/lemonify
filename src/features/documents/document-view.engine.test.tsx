@@ -88,14 +88,9 @@ vi.mock('@/features/colour/sample-colour', async (original) => ({
 }))
 
 const HASH = 'c'.repeat(64)
-/** The browser draws the source's layer, but not the extract over it, which the server draws (decision 5). */
-const EXTRACT = createSharpStep('extract', {
-  left: 0,
-  top: 0,
-  width: 5,
-  height: 5,
-})
-const view = documentView([EXTRACT])
+/** The browser draws the source's layer, but not the median over it, which the server draws (decision 5). */
+const MEDIAN = createSharpStep('median', { size: 3 })
+const view = documentView([MEDIAN])
 const SOURCE_ID = view.source.id
 
 function inputs(): PlanInputs {
@@ -216,7 +211,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     )
     expect(requestPreview).not.toHaveBeenCalled()
     expect(requestPictureTiles).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, throughStepId: EXTRACT.id },
+      data: { documentId: DOCUMENT_ID, throughStepId: MEDIAN.id },
     })
     expect(screen.queryByText('Rendering…')).not.toBeInTheDocument()
   })

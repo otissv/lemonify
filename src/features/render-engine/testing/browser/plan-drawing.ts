@@ -6,6 +6,7 @@ import type {
   BrowserRenderPlan,
   BrowserStep,
 } from '@/features/pipeline/plan/browser-plan'
+import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
 import type { BrowserVersions } from '@/features/pipeline/plan/browser-versions'
 import type {
@@ -17,6 +18,7 @@ import {
   StartPictureKind,
 } from '@/features/pipeline/plan/render-request'
 import type { LoadedStart } from '@/features/pipeline/plan/render-request'
+import { isSharpOpName } from '@/features/pipeline/plan/sharp-op-preview'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import type { ImageNode } from '@/features/render-engine/render-graph'
 import type { Pixels, Renderer } from '@/features/render-engine/renderer'
@@ -71,7 +73,23 @@ function browserSteps(
       })
       continue
     }
-    throw new Error(`${step.kind} steps are not drawn by these tests.`)
+    if (step.kind === 'scale') {
+      const version = versions.aiStandIn
+      if (version === undefined) throw new Error('No stand-in version.')
+      drawn.push({ stepId, step, version })
+      continue
+    }
+    if (step.kind === PipelineStepKind.Sharp) {
+      const version = isSharpOpName(step.op)
+        ? versions.sharp[step.op]
+        : undefined
+      if (version === undefined || version.accepts?.(step) === false) {
+        throw new Error(
+          `The browser does not draw ${step.op} with these options.`,
+        )
+      }
+      drawn.push({ stepId, step, version })
+    }
   }
   return drawn
 }

@@ -37,6 +37,12 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 | 27  | Resolution the canvas draws at       | Decided              | The 2560 px preview limit goes. The browser draws only the visible part of the picture, in tiles, at the resolution the screen and zoom need, up to full size, with a low-detail picture of the whole for panning. Source images are tiled at several sizes, so zooming into a large layer image fetches its real pixels. Decided 2026-12-02.                           |
 | 28  | What 100% zoom means                 | Decided              | 100% is one picture pixel per physical screen pixel, as in Photoshop. Decided 2026-12-02.                                                                                                                                                                                                                                                                               |
 | 29  | Switching between the two sizes      | Decided              | Two commands: "Actual pixels" (100%, the existing key 1) and "Screen size" (one picture pixel per CSS pixel, a new key). Percentages always count physical screen pixels. Decided 2026-12-02.                                                                                                                                                                           |
+| 30  | How a run of Sharp steps is applied  | Decided              | Each Sharp step is applied on its own, in the order listed, on the server and in the browser. The server turns the picture into pixels after every Sharp step through an uncompressed PNG, as it does today at layers and blended steps, not through raw pixels. Decided 2026-12-02.                                                                                    |
+| 31  | Options the browser can't match      | Decided              | A browser version can turn down a step by its options, such as resize's `entropy` and `attention` positions. The server draws that step, and the rest of the picture stays live, as in decision 5. Decided 2026-12-02.                                                                                                                                                  |
+| 32  | Zoomed-out check on see-through      | Decided              | The zoomed-out comparison counts colour multiplied by alpha, as the screen shows it, and alpha as it is, so the colour of a pixel no one can see does not count. The full-size comparison is unchanged. Decided 2026-12-02.                                                                                                                                             |
+| 33  | How far the full-size path goes      | Decided              | A step that cannot be drawn smaller is drawn at the finest level whose region fits 4,096 px a side, then shrunk: at full size to level 3, one level or more down further out. Decided 2026-12-02.                                                                                                                                                                       |
+| 34  | Strong sharpening                    | Decided              | The server draws `sharpen` when `m1` or `m2` is above 2 (decision 31). Decided 2026-12-03.                                                                                                                                                                                                                                                                              |
+| 35  | Worst pixel on see-through           | Decided              | At full size, decision 16's limit of no pixel more than 32/255 off counts colour multiplied by alpha, as decision 32 does zoomed out. The 99.5% share rule is unchanged. Decided 2026-12-03.                                                                                                                                                                            |
 
 ## 1. The shared core and the two engines
 
@@ -91,11 +97,15 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ## 6. Steps in the browser
 
-- [ ] Tests first, for each step below, in both engines against Sharp at full size, and zoomed out against the full-size picture shrunk to the screen (decision 26): the step's picture matches, and a blended step (mode and opacity) matches; a step that cannot be drawn smaller is drawn at full size for the visible region, then shrunk.
-- [ ] Geometry: resize, extract (crop), extend, rotate, flip, flop and the upscale stand-in.
-- [ ] Colour: tint, modulate, greyscale, negate, gamma, linear, recomb, opacity, threshold.
-- [ ] Filters: blur, sharpen, convolve.
-- [ ] The steps left on the server (CLAHE, normalise, median, trim, affine, dilate, erode and the rest) listed in the [layer pipeline](layer-pipeline.md), each to be moved over with its own parity test.
+- [x] Tests first, for each step below, in both engines against Sharp at full size, and zoomed out against the full-size picture shrunk to the screen, counting colour multiplied by alpha (decisions 26 and 32): the step's picture matches, and a blended step (mode and opacity) matches; a step that cannot be drawn smaller is drawn at the finest level whose region fits 4,096 px a side, then shrunk (decision 33).
+- [x] The server applies each Sharp step on its own, in the order listed, through an uncompressed PNG between steps (decision 30).
+- [x] A browser version turns down a step whose options it can't match, and the server draws that step (decision 31).
+- [x] The browser version of `sharpen` turns down `m1` or `m2` above 2, with a parity test that 2 passes at every sigma (decision 34).
+- [x] The full-size parity check counts colour multiplied by alpha for its worst-pixel limit (decision 35).
+- [x] Geometry: resize, extract (crop), extend, rotate, flip, flop and the upscale stand-in.
+- [x] Colour: tint, modulate, greyscale, negate, gamma, linear, recomb, opacity, threshold.
+- [x] Filters: blur, sharpen, convolve.
+- [x] The steps left on the server (CLAHE, normalise, median, trim, affine, dilate, erode and the rest) listed in the [layer pipeline](layer-pipeline.md), each to be moved over with its own parity test.
 
 ## 7. Thumbnails
 

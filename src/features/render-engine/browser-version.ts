@@ -1,7 +1,10 @@
 import type { Stroke } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import type { BrowserStep } from '@/features/pipeline/plan/browser-plan'
-import type { PlanBase } from '@/features/pipeline/plan/plan-steps'
+import type {
+  PlanBase,
+  PlanEngineStep,
+} from '@/features/pipeline/plan/plan-steps'
 import type {
   LeveledPicture,
   LevelPicture,
@@ -16,6 +19,8 @@ export interface DrawContext {
   image(path: string): LeveledPicture
   /** A picture of its own, drawn from `start` through `steps` at whatever level it is asked for. */
   picture(start: PlanBase, steps: ReadonlyArray<BrowserStep>): LeveledPicture
+  /** The picture before the step at another level, for a step drawn at a finer level and then shrunk (decision 26). */
+  before(level: number): LevelPicture
 }
 
 /**
@@ -26,6 +31,12 @@ export interface DrawContext {
  * passes its parity check (sections 5 and 6 of the browser preview to-do).
  */
 export interface BrowserVersion {
+  /**
+   * Whether it draws a step with these options; a step it turns down is
+   * drawn by the server (decision 31). It draws every step of its kind when
+   * this is absent.
+   */
+  accepts?(step: PlanEngineStep): boolean
   draw(
     step: BrowserStep,
     input: LevelPicture,

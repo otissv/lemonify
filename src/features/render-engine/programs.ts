@@ -18,13 +18,29 @@ export const RenderProgram = {
   /** A picture moved between straight and premultiplied colour. Uniforms: the input's encoding, the output's. */
   Convert: 'convert',
   /**
-   * A region of a picture resized along one side, as libvips resizes:
-   * lanczos3 when it shrinks, Catmull-Rom when it grows, premultiplied, the
-   * picture's edge repeated past either end. Uniforms: the Axis, the input
-   * length over the output length, the input's encoding, the output's, then
+   * A region of a picture shrunk along one side, as libvips' reduce shrinks
+   * one with lanczos3, premultiplied, the picture's edge repeated past
+   * either end. Its second input is the region's lanczos mask
+   * (`lanczosMask`), the whole-number weights of each output pixel, worked
+   * out in doubles as libvips works them out. Uniforms: the Axis, the input
+   * length over the output length, the input's encoding, the output's and
    * the window (see below).
    */
   Resample: 'resample',
+  /**
+   * A region of a picture enlarged as libvips' resize enlarges one, with its
+   * affine and bicubic interpolator, in one pass over both sides: each
+   * output pixel samples the input at its place times the factor less half
+   * a pixel, quantised to 1/64 of a pixel; Catmull-Rom weights cut down to
+   * whole numbers out of 4096; each of the four rows summed and rounded to a
+   * whole level, then the column, premultiplied, the picture's edge repeated
+   * past it. Uniforms: the factor across and down (input length over output
+   * length, 1 for a side that keeps its length), the input's encoding, the
+   * output's, where the output's top left pixel is in the output picture
+   * (left, top), where the input texture's top left pixel is in the input
+   * picture (left, top), and the input picture's size (width, height).
+   */
+  Enlarge: 'enlarge',
   /**
    * A region of a picture shrunk along one side by a whole factor, each
    * output pixel the average of that many, premultiplied; the last ones
@@ -34,16 +50,32 @@ export const RenderProgram = {
   BoxShrink: 'box-shrink',
   /**
    * A region of a picture turned about the origin, as libvips turns one,
-   * sampled bilinearly and premultiplied, see-through past the picture's
-   * edges; written straight. Uniforms: the cosine and sine of the angle,
-   * where the output's top left pixel is in turned coordinates (left, top),
-   * the input's encoding, where the input texture's top left pixel is in the
-   * input picture (left, top), and the input picture's size (width, height).
+   * sampled bilinearly and premultiplied, the background colour past the
+   * picture's edges; written straight. Uniforms: the cosine and sine of the
+   * angle, where the output's top left pixel is in turned coordinates (left,
+   * top), the input's encoding, where the input texture's top left pixel is
+   * in the input picture (left, top), the input picture's size (width,
+   * height), and the background (red, green, blue, alpha, 0 to 1), which
+   * libvips takes as premultiplied, so a see-through one comes out divided by
+   * its alpha, as Sharp's does.
    * A premultiplied input is one a resize left premultiplied in the same
    * Sharp pipeline, which libvips takes as straight and premultiplies again,
    * so its colour comes out divided by alpha twice, as Sharp's does.
    */
   Rotate: 'rotate',
+  /**
+   * A region of a picture moved whole pixels at a time, as libvips' rot,
+   * flip, extract_area and embed move them: turned by quarter turns
+   * clockwise, then flipped top to bottom, then flopped left to right, and
+   * placed in the output, extended past its edges as `ExtendMode` says.
+   * Straight colour in and out. Uniforms: where the output's top left pixel
+   * is in the output picture (left, top), where the moved picture's top left
+   * pixel lands in the output picture (left, top), the input picture's size
+   * (width, height), where the input texture's top left pixel is in the input
+   * picture (left, top), the quarter turns (0 to 3), 1 to flip, 1 to flop,
+   * the `ExtendMode`, and the background (red, green, blue, alpha, 0 to 1).
+   */
+  Move: 'move',
   /**
    * A layer put on a picture as libvips composites one: the picture is input
    * 0, the layer input 1, both straight. Uniforms: where the layer's top left
@@ -99,6 +131,64 @@ export const RenderProgram = {
    */
   SmudgeCarry: 'smudge-carry',
   SmudgeLay: 'smudge-lay',
+  /**
+   * A Sharp colour step pixel by pixel, as libvips computes it on 8-bit
+   * sRGB (`ColourOperation`): straight colour in and out. Uniforms: the
+   * operation, then its numbers (see `ColourOperation`).
+   */
+  Colour: 'colour',
+  /**
+   * A region of a picture convolved as libvips' float conv convolves one
+   * (Sharp's convolve, mild blur and mild sharpen, and a float Gaussian
+   * blur): straight colour in, premultiplied in whole levels, each sum of
+   * 32-bit float weights over the region the kernel covers divided by the
+   * scale with the offset added, the picture's edge repeated past it, then
+   * made straight with 32-bit floats and cut down to whole levels. Input 1
+   * is the kernel (`kernelPixels`). A separable kernel is one row run
+   * across, each sum kept as a float, then down. Uniforms: the kernel's
+   * width and height (a separable one's width both ways), the scale, the
+   * offset, whether it is separable (1) or not (0), where the output's top
+   * left pixel is in the output picture (left, top), where the input
+   * texture's is in the input picture (left, top), and the input picture's
+   * size (width, height).
+   */
+  Convolve: 'convolve',
+  /**
+   * A region of a picture convolved along one side as libvips' vector path
+   * convolves an 8-bit one with a fixed-point mask (Sharp's Gaussian blur):
+   * each sum of whole weights times whole levels, rounded at the shift,
+   * held to 8 bits, premultiplied, the picture's edge repeated past either
+   * end. Input 1 is the mask (`kernelPixels`). Uniforms: the Axis, the
+   * shift, the input's encoding, the output's, the window (see below), and
+   * how many weights the mask has.
+   */
+  FixedConvolve: 'fixed-convolve',
+  /**
+   * A picture's Lab lightness as libvips' 16-bit LabS keeps it, from straight
+   * colour premultiplied in whole levels: L times 327.67, cut down to a whole
+   * number, held in the first two bytes, high then low. No uniforms.
+   */
+  Lightness: 'lightness',
+  /**
+   * Lightness (as `Lightness` holds it) blurred along one side as libvips'
+   * integer convolution blurs a 16-bit picture: each sum of whole weights
+   * times lightness divided by the scale and cut down to a whole number,
+   * the picture's edge repeated past either end. Input 1 is the mask
+   * (`kernelPixels`). Uniforms: the Axis, the scale, how many weights the
+   * mask has, where the output's first pixel is in the output picture,
+   * where the input texture's is in the input picture, and the input
+   * picture's length.
+   */
+  LightnessBlur: 'lightness-blur',
+  /**
+   * A region of a picture sharpened as libvips' sharpen sharpens one: input
+   * 0 the picture, straight; input 1 its blurred lightness, the same region.
+   * Premultiplied in whole levels and taken to LabS, each lightness raised
+   * by the sharpening of how far it stands out from the blurred one, then
+   * back to 8-bit sRGB and made straight. Uniforms: Sharp's m1, m2, x1, y2
+   * and y3 (`Sharpening`).
+   */
+  Sharpen: 'sharpen',
 } as const
 
 export type RenderProgram = (typeof RenderProgram)[keyof typeof RenderProgram]
@@ -122,6 +212,9 @@ export interface ProgramLayout {
  */
 const ONE_SIDED_UNIFORMS = 7
 
+/** The operation and up to nine numbers, as `Colour` takes them. */
+export const COLOUR_UNIFORMS = 10
+
 /** The uniforms of one smudge dab, as `SmudgeCarry` and `SmudgeLay` take them. */
 const SMUDGE_DAB_UNIFORMS = 20
 
@@ -130,9 +223,11 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.Fill]: { inputs: 0, uniforms: 4 },
   [RenderProgram.Present]: { inputs: 1, uniforms: 0 },
   [RenderProgram.Convert]: { inputs: 1, uniforms: 2 },
-  [RenderProgram.Resample]: { inputs: 1, uniforms: ONE_SIDED_UNIFORMS },
+  [RenderProgram.Resample]: { inputs: 2, uniforms: ONE_SIDED_UNIFORMS },
   [RenderProgram.BoxShrink]: { inputs: 1, uniforms: ONE_SIDED_UNIFORMS },
-  [RenderProgram.Rotate]: { inputs: 1, uniforms: 9 },
+  [RenderProgram.Enlarge]: { inputs: 1, uniforms: 10 },
+  [RenderProgram.Rotate]: { inputs: 1, uniforms: 13 },
+  [RenderProgram.Move]: { inputs: 1, uniforms: 16 },
   [RenderProgram.Composite]: { inputs: 2, uniforms: 4 },
   [RenderProgram.Dab]: { inputs: 0, uniforms: 15, instance: 4 },
   [RenderProgram.StrokeOpen]: { inputs: 1, uniforms: 0 },
@@ -141,6 +236,15 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.SmudgePickUp]: { inputs: 1, uniforms: 8 },
   [RenderProgram.SmudgeCarry]: { inputs: 2, uniforms: SMUDGE_DAB_UNIFORMS },
   [RenderProgram.SmudgeLay]: { inputs: 2, uniforms: SMUDGE_DAB_UNIFORMS },
+  [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
+  [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },
+  [RenderProgram.FixedConvolve]: {
+    inputs: 2,
+    uniforms: ONE_SIDED_UNIFORMS + 1,
+  },
+  [RenderProgram.Lightness]: { inputs: 1, uniforms: 0 },
+  [RenderProgram.LightnessBlur]: { inputs: 2, uniforms: 6 },
+  [RenderProgram.Sharpen]: { inputs: 2, uniforms: 5 },
 }
 
 /** The side a one-sided program works along. */
@@ -161,3 +265,45 @@ export const ColourEncoding = {
 
 export type ColourEncoding =
   (typeof ColourEncoding)[keyof typeof ColourEncoding]
+
+/**
+ * The operations `Colour` runs, each as libvips runs the Sharp step on 8-bit
+ * sRGB, and the numbers each takes after it.
+ */
+export const ColourOperation = {
+  /** The colour inverted; alpha kept. */
+  Negate: 0,
+  /** Each colour channel times a, plus b, then truncated. Numbers: a for red, green and blue, then b for each. */
+  Linear: 1,
+  /** The colour times a 3 by 3 matrix, then truncated. Numbers: the matrix, row by row. */
+  Recomb: 2,
+  /** Each channel, alpha too, 255 when at least the threshold, else 0; with greyscale, the colour's grey is compared. Numbers: the threshold, 1 for greyscale. */
+  Threshold: 3,
+  /** The colour as its grey (libvips' B_W). */
+  Greyscale: 4,
+  /** Darkened by gamma then brightened by gamma out, each truncated. Numbers: gamma, gamma out. */
+  Gamma: 5,
+  /** The grey mapped to a tinted colour in Lab, mixed with the colour by the tint's strength. Numbers: the tint's a and b, the strength (0 to 1). */
+  Tint: 6,
+  /** Brightness and lightness on L, saturation on C and hue added to h, in LCh. Numbers: brightness, saturation, hue (degrees), lightness. */
+  Modulate: 7,
+  /** Alpha times the factor, rounded. Numbers: the factor (0 to 1). */
+  Opacity: 8,
+} as const
+
+export type ColourOperation =
+  (typeof ColourOperation)[keyof typeof ColourOperation]
+
+/** What a moved picture shows past its edges, as libvips' `VipsExtend` and Sharp's `extendWith`. */
+export const ExtendMode = {
+  /** The background colour. */
+  Background: 0,
+  /** The edge pixel, repeated. */
+  Copy: 1,
+  /** The picture again, tiled. */
+  Repeat: 2,
+  /** The picture mirrored, its edge pixel twice. */
+  Mirror: 3,
+} as const
+
+export type ExtendMode = (typeof ExtendMode)[keyof typeof ExtendMode]

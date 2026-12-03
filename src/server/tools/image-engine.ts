@@ -11,7 +11,11 @@ import { parseBackground } from '@/features/pipeline/canvas'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 import { applySharpOpsBlended } from '@/lib/images/sharp/blend-tint'
 import { toRgba } from '@/lib/images/sharp/pixel-ops'
-import { applySharpOps, sharpOpSchema } from '@/lib/images/sharp/ops'
+import {
+  applySharpOps,
+  isOutputOp,
+  sharpOpSchema,
+} from '@/lib/images/sharp/ops'
 import type { SharpOp } from '@/lib/images/sharp/ops'
 import { OUTPUT_OPTION_SCHEMAS } from '@/lib/images/sharp/output-options'
 
@@ -285,17 +289,22 @@ function withoutAlpha(rgba: Buffer): Buffer {
   return rgb
 }
 
-/** The picture with one step applied and its result blended over the picture as it was. */
-async function blended(
+/**
+ * The picture with one Sharp step applied on its own, to the picture's
+ * pixels, so steps act in the order they are listed (decision 30 of the
+ * browser preview to-do): one Sharp pipeline runs its operations in an order
+ * of its own and keeps one of each. With a blend, its result goes over the
+ * picture as it was.
+ */
+async function sharpStep(
   image: Sharp,
   op: SharpOp,
-  blend: StepBlend,
+  blend: StepBlend | undefined,
 ): Promise<Sharp> {
   const before = await pixelsOf(image)
-  const after = await pixelsOf(
-    await applySharpOpsBlended(fromPixels(before), [op], 'pixels'),
-  )
-  return fromPixels(await blendPictures(before, after, blend))
+  const after = await applySharpOpsBlended(fromPixels(before), [op], 'pixels')
+  if (blend === undefined) return after
+  return fromPixels(await blendPictures(before, await pixelsOf(after), blend))
 }
 
 /** The picture scaled by `factor`, keeping its proportions, as the stand-in of an AI step that changes the size. */
@@ -319,11 +328,11 @@ async function embeddedPicture(
 }
 
 /**
- * Applies the steps in order. Sharp does not run the operations of one
- * pipeline in the order they are listed (it resizes before it composites, for
- * instance), so the picture is rendered to pixels at every layer and the next
- * stage starts from those pixels: a step before a layer acts on the picture
- * only, and a step after it acts on the layer too.
+ * Applies the steps in order, each from the picture's pixels as the step
+ * before it left them: Sharp does not run the operations of one pipeline in
+ * the order they are listed (it resizes before it blurs, tints before it
+ * negates, and keeps one blur), so no two steps share a pipeline. Output
+ * steps, such as the format, are applied once at the end.
  */
 async function applySteps(
   image: Sharp,
@@ -331,20 +340,13 @@ async function applySteps(
   checkpoints: PaintCheckpoints | undefined,
 ): Promise<Sharp> {
   let pipeline = image
-  let stage: SharpOp[] = []
   const all: SharpOp[] = []
   for (const step of steps) {
     if (step.kind === 'scale') {
-      pipeline = await scaled(
-        await applySharpOpsBlended(pipeline, stage, 'pixels'),
-        step.factor,
-      )
-      stage = []
+      pipeline = await scaled(pipeline, step.factor)
       continue
     }
     if (step.kind === 'layer' || step.kind === 'embedded-document') {
-      pipeline = await applySharpOpsBlended(pipeline, stage, 'pixels')
-      stage = []
       const canvas = await pixelsOf(pipeline)
       pipeline = fromPixels(
         step.kind === 'layer'
@@ -359,15 +361,9 @@ async function applySteps(
     }
     const op = sharpOpSchema.parse({ ...step.options, op: step.op })
     all.push(op)
-    if (step.blend !== undefined) {
-      pipeline = await applySharpOpsBlended(pipeline, stage, 'pixels')
-      stage = []
-      pipeline = await blended(pipeline, op, step.blend)
-      continue
-    }
-    stage.push(op)
+    if (isOutputOp(op)) continue
+    pipeline = await sharpStep(pipeline, op, step.blend)
   }
-  pipeline = await applySharpOpsBlended(pipeline, stage, 'pixels')
   return applySharpOps(pipeline, all, 'output')
 }
 

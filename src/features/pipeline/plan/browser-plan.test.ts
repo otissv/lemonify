@@ -8,6 +8,7 @@ import {
   createAiStep,
   createEmbeddedDocumentStep,
   createSharpStep,
+  PipelineStepKind,
 } from '@/features/pipeline/pipeline'
 import type { PlanStep } from '@/features/pipeline/pipeline'
 import {
@@ -18,6 +19,7 @@ import {
   BROWSER_VERSIONS,
   NO_BROWSER_VERSIONS,
 } from '@/features/pipeline/plan/browser-versions'
+import { AI_STAND_IN_VERSION } from '@/features/render-engine/versions/sharp/geometry-versions'
 import type { BrowserVersions } from '@/features/pipeline/plan/browser-versions'
 import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
@@ -87,9 +89,30 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
     expect(drawn.steps).toEqual([])
   })
 
-  it('draws layers and pictures of their own in the browser, and leaves Sharp operations and stand-ins to the server for now', () => {
-    expect(BROWSER_VERSIONS.sharp).toEqual({})
-    expect(BROWSER_VERSIONS.aiStandIn).toBeUndefined()
+  it('draws layers, pictures of their own and the Sharp steps of section 6 in the browser, leaving the rest to the server', () => {
+    expect(Object.keys(BROWSER_VERSIONS.sharp).sort()).toEqual([
+      'blur',
+      'convolve',
+      'extend',
+      'extract',
+      'flip',
+      'flop',
+      'gamma',
+      'grayscale',
+      'greyscale',
+      'linear',
+      'modulate',
+      'negate',
+      'opacity',
+      'recomb',
+      'resize',
+      'rotate',
+      'scale',
+      'sharpen',
+      'threshold',
+      'tint',
+    ])
+    expect(BROWSER_VERSIONS.aiStandIn).toBe(AI_STAND_IN_VERSION)
     expect(Object.keys(BROWSER_VERSIONS.layers).sort()).toEqual([
       'image-layer',
       'input-layer',
@@ -149,6 +172,35 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
     expect(drawn.start.kind).toBe(BrowserStartKind.Canvas)
     expect(drawn.steps.map(({ stepId }) => stepId)).toEqual([
       convolve.id,
+      flip.id,
+    ])
+  })
+
+  it('leaves a step to the server when its version turns its options down, and draws the steps after it (decision 31)', async () => {
+    const choosy: BrowserVersion = {
+      draw: (_step, input) => input,
+      accepts: (step) =>
+        step.kind !== PipelineStepKind.Sharp || step.options.sigma !== 99,
+    }
+    const plain = createSharpStep('blur', { sigma: 4 })
+    const refused = createSharpStep('blur', { sigma: 99 })
+    const flip = createSharpStep('flip')
+    const given = {
+      ...versions(['flip']),
+      sharp: { blur: choosy, flip: DRAWN },
+    }
+
+    const drawn = await plan([plain, refused, flip], given)
+    const accepted = await plan([plain, flip], given)
+
+    expect(drawn.start).toMatchObject({
+      kind: BrowserStartKind.Server,
+      throughStepId: refused.id,
+    })
+    expect(drawn.steps.map(({ stepId }) => stepId)).toEqual([flip.id])
+    expect(accepted.start.kind).toBe(BrowserStartKind.Canvas)
+    expect(accepted.steps.map(({ stepId }) => stepId)).toEqual([
+      plain.id,
       flip.id,
     ])
   })

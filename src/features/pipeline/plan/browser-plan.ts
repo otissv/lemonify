@@ -185,7 +185,9 @@ function browserStep(
     case PipelineStepKind.Sharp: {
       if (!isSharpOpName(step.op)) return undefined
       const version = versions.sharp[step.op]
-      return version === undefined ? undefined : { stepId, step, version }
+      if (version === undefined) return undefined
+      if (version.accepts?.(step) === false) return undefined
+      return { stepId, step, version }
     }
   }
 }

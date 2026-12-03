@@ -2,6 +2,23 @@ import {
   PROGRAM_LAYOUTS,
   RenderProgram,
 } from '@/features/render-engine/programs'
+import {
+  COLOUR,
+  COLOUR_HELPERS,
+  CONVOLVE,
+  CONVOLVE_HELPERS,
+  FIXED_CONVOLVE,
+  FIXED_CONVOLVE_HELPERS,
+  LABS,
+  LIGHTNESS,
+  LIGHTNESS_BLUR,
+  LIGHTNESS_BLUR_HELPERS,
+  MOVE,
+  MOVE_HELPERS,
+  SHARPEN,
+  SHARPEN_HELPERS,
+  SRGB8,
+} from '@/features/render-engine/webgl2/webgl2-step-shaders'
 
 /** One triangle that covers the whole target, from the vertex index alone, so no vertex buffer is needed. */
 const WEBGL2_VERTEX_SHADER = /* glsl */ `#version 300 es
@@ -25,12 +42,105 @@ vec4 unpremultiply(vec4 colour) {
   return clamp(vec4(colour.rgb / colour.a, colour.a), 0.0, 1.0);
 }
 
+/* Straight colour premultiplied as Sharp premultiplies before a resize: in whole 8-bit levels, cast down to a whole level, as libvips casts it back to 8 bits. */
+vec4 premultiplyLevels(vec4 colour) {
+  ivec4 levels = ivec4(floor(colour * 255.0 + 0.5));
+  return vec4(vec3(levels.rgb * levels.a / 255), float(levels.a)) / 255.0;
+}
+
 vec4 decode(vec4 colour, float premultiplied) {
-  return premultiplied > 0.5 ? colour : premultiply(colour);
+  return premultiplied > 0.5 ? colour : premultiplyLevels(colour);
+}
+
+/* Whole numbers below 2^64 as two 32-bit halves, high then low, so a product of two floats can be compared exactly. */
+uvec2 wideFrom(uint value) { return uvec2(0u, value); }
+
+uvec2 wideAdd(uvec2 a, uvec2 b) {
+  uint low = a.y + b.y;
+  return uvec2(a.x + b.x + (low < a.y ? 1u : 0u), low);
+}
+
+uvec2 wideShift(uvec2 a, uint by) {
+  if (by == 0u) return a;
+  if (by >= 32u) return uvec2(a.y << (by - 32u), 0u);
+  return uvec2((a.x << by) | (a.y >> (32u - by)), a.y << by);
+}
+
+/* The product of two whole numbers below 2^24. */
+uvec2 wideProduct(uint a, uint b) {
+  uint aHigh = a >> 12u;
+  uint aLow = a & 0xfffu;
+  uint bHigh = b >> 12u;
+  uint bLow = b & 0xfffu;
+  uvec2 middle = wideShift(wideFrom(aHigh * bLow + aLow * bHigh), 12u);
+  return wideAdd(wideAdd(wideShift(wideFrom(aHigh * bHigh), 24u), middle), wideFrom(aLow * bLow));
+}
+
+bool wideLess(uvec2 a, uvec2 b) { return a.x < b.x || (a.x == b.x && a.y < b.y); }
+
+uvec2 wideDistance(uvec2 a, uvec2 b) {
+  uvec2 big = wideLess(a, b) ? b : a;
+  uvec2 small = wideLess(a, b) ? a : b;
+  return uvec2(big.x - small.x - (big.y < small.y ? 1u : 0u), big.y - small.y);
+}
+
+uint significand(uint bits) { return (bits & 0x7fffffu) | 0x800000u; }
+int binaryScale(uint bits) { return int((bits >> 23u) & 0xffu) - 150; }
+
+/*
+ * A quotient as a 32-bit float rounded to nearest, ties to even, as IEEE
+ * division and libvips give it: a GPU's division may be a little out, so the
+ * floats either side of its answer are tried, each times the denominator
+ * compared exactly with the numerator. Both must be normal floats.
+ */
+float exactQuotient(float numerator, float denominator) {
+  if (numerator == 0.0) return 0.0;
+  uint n = floatBitsToUint(abs(numerator));
+  uint d = floatBitsToUint(abs(denominator));
+  uint guess = floatBitsToUint(abs(numerator) / abs(denominator));
+  int base = min(binaryScale(guess - 3u) + binaryScale(d), binaryScale(n));
+  uvec2 goal = wideShift(wideFrom(significand(n)), uint(binaryScale(n) - base));
+  uint best = guess;
+  uvec2 least = uvec2(0xffffffffu);
+  for (uint offset = 0u; offset < 7u; offset++) {
+    uint candidate = guess + offset - 3u;
+    uvec2 product = wideShift(wideProduct(significand(candidate), significand(d)), uint(binaryScale(candidate) + binaryScale(d) - base));
+    uvec2 error = wideDistance(product, goal);
+    bool tie = error == least && (candidate & 1u) == 0u;
+    if (wideLess(error, least) || tie) {
+      least = error;
+      best = candidate;
+    }
+  }
+  return sign(numerator) * sign(denominator) * uintBitsToFloat(best);
+}
+
+vec4 exactQuotient4(vec4 numerator, float denominator) {
+  return vec4(
+    exactQuotient(numerator.x, denominator),
+    exactQuotient(numerator.y, denominator),
+    exactQuotient(numerator.z, denominator),
+    exactQuotient(numerator.w, denominator)
+  );
+}
+
+/* 255 over alpha as libvips works it out to unpremultiply: a 32-bit float rounded to nearest. */
+float unpremultiplyFactor(float alpha) { return exactQuotient(255.0, alpha); }
+
+/*
+ * Premultiplied colour made straight as libvips makes it: in whole 8-bit
+ * levels, as libvips holds it, each colour level times its 32-bit float of
+ * 255 over alpha's, cast down to a whole level; no colour where alpha is 0.
+ */
+vec4 unpremultiplyLevels(vec4 colour) {
+  vec4 levels = floor(colour * 255.0 + 0.5);
+  if (levels.a <= 0.0) return vec4(0.0);
+  vec3 straight = min(floor(levels.rgb * unpremultiplyFactor(levels.a)), vec3(255.0));
+  return vec4(straight, levels.a) / 255.0;
 }
 
 vec4 encode(vec4 colour, float premultiplied) {
-  return premultiplied > 0.5 ? colour : unpremultiply(colour);
+  return premultiplied > 0.5 ? colour : unpremultiplyLevels(colour);
 }
 `
 
@@ -50,50 +160,82 @@ vec4 along(ivec2 here, int index, bool down, float premultiplied) {
 `
 
 const RESAMPLE_HELPERS = /* glsl */ `
-const float PI = 3.141592653589793;
-
-float lanczos3(float x) {
-  if (x == 0.0) return 1.0;
-  if (abs(x) >= 3.0) return 0.0;
-  float turn = PI * x;
-  return 3.0 * sin(turn) * sin(turn / 3.0) / (turn * turn);
+/* A number the lanczos mask keeps in two bytes, high then low, offset by 32768. */
+float maskNumber(vec2 pair) {
+  vec2 bytes = floor(pair * 255.0 + 0.5);
+  return bytes.x * 256.0 + bytes.y - 32768.0;
 }
 
-float catmullRom(float value) {
-  float x = abs(value);
-  if (x < 1.0) return 1.5 * x * x * x - 2.5 * x * x + 1.0;
-  if (x < 2.0) return -0.5 * x * x * x + 2.5 * x * x - 4.0 * x + 2.0;
-  return 0.0;
+/*
+ * One output pixel of a lanczos3 shrink as libvips' reduce makes it for an
+ * 8-bit picture: the whole-number weights of its column of the mask
+ * (lanczosMask) over whole levels, the sum rounded back to a whole level.
+ */
+vec4 reduced(ivec2 here, int column, bool down, float premultiplied) {
+  vec4 head = texelFetch(u_input1, ivec2(column, 0), 0);
+  int first = inputStart() + int(maskNumber(head.rg));
+  int count = int(maskNumber(head.ba));
+  vec4 sum = vec4(0.0);
+  for (int tap = 0; tap < count; tap++) {
+    vec4 pair = texelFetch(u_input1, ivec2(column, 1 + tap / 2), 0);
+    float weight = tap % 2 == 1 ? maskNumber(pair.ba) : maskNumber(pair.rg);
+    sum += weight * floor(along(here, first + tap, down, premultiplied) * 255.0 + 0.5);
+  }
+  return clamp(floor((sum + 2048.0) / 4096.0), 0.0, 255.0) / 255.0;
 }
 `
 
 const RESAMPLE = /* glsl */ `
   ivec2 here = ivec2(gl_FragCoord.xy);
   bool down = param(0) > 0.5;
-  float factor = param(1);
-  float premultiplied = param(2);
-  float place = float((down ? here.y : here.x) + outputStart());
+  colour = encode(reduced(here, down ? here.y : here.x, down, param(2)), param(3));
+`
+
+const ENLARGE_HELPERS = /* glsl */ `
+float catmullRom(float value) {
+  float x = abs(value);
+  if (x < 1.0) return 1.5 * x * x * x - 2.5 * x * x + 1.0;
+  if (x < 2.0) return -0.5 * x * x * x + 2.5 * x * x - 4.0 * x + 2.0;
+  return 0.0;
+}
+
+/* A sample point as libvips' affine takes it: to the 1/128 of a pixel, cut toward zero, then rounded to the 1/64 above the pixel it lies in. */
+float quantised(float place) {
+  float corner = floor(place);
+  float fine = trunc(place * 128.0) - corner * 128.0;
+  return corner + floor((fine + 1.0) / 2.0) / 64.0;
+}
+
+/* The four Catmull-Rom weights about a sample point, cut down to whole numbers out of 4096. */
+vec4 weights(float part) {
+  return trunc(vec4(catmullRom(1.0 + part), catmullRom(part), catmullRom(1.0 - part), catmullRom(2.0 - part)) * 4096.0);
+}
+
+/* The input picture's pixel in whole premultiplied levels, its edge repeated past it. */
+vec4 level(ivec2 at) {
+  ivec2 size = ivec2(int(round(param(8))), int(round(param(9))));
+  ivec2 inside = clamp(at, ivec2(0), size - ivec2(1)) - ivec2(int(round(param(6))), int(round(param(7))));
+  return floor(decode(texelFetch(u_input0, inside, 0), param(2)) * 255.0 + 0.5);
+}
+`
+
+const ENLARGE = /* glsl */ `
+  vec2 outputAt = vec2(ivec2(gl_FragCoord.xy) + ivec2(int(round(param(4))), int(round(param(5)))));
+  vec2 sampled = vec2(quantised(outputAt.x * param(0) - 0.5), quantised(outputAt.y * param(1) - 0.5));
+  vec2 corner = floor(sampled);
+  vec4 across = weights(sampled.x - corner.x);
+  vec4 down = weights(sampled.y - corner.y);
+  ivec2 first = ivec2(corner) - ivec2(1);
   vec4 sum = vec4(0.0);
-  float total = 0.0;
-  if (factor > 1.0) {
-    float centre = (place + 0.5) * factor - 0.5;
-    float reach = 3.0 * factor;
-    int last = int(floor(centre + reach));
-    for (int index = int(ceil(centre - reach)); index <= last; index++) {
-      float weight = lanczos3((float(index) - centre) / factor);
-      sum += weight * along(here, index, down, premultiplied);
-      total += weight;
+  for (int row = 0; row < 4; row++) {
+    vec4 line = vec4(0.0);
+    for (int column = 0; column < 4; column++) {
+      line += across[column] * level(first + ivec2(column, row));
     }
-  } else {
-    float centre = place * factor - 0.5;
-    int first = int(floor(centre)) - 1;
-    for (int index = first; index <= first + 3; index++) {
-      float weight = catmullRom(float(index) - centre);
-      sum += weight * along(here, index, down, premultiplied);
-      total += weight;
-    }
+    sum += down[row] * floor((line + 2048.0) / 4096.0);
   }
-  colour = encode(sum / total, param(3));
+  vec4 levels = clamp(floor((sum + 2048.0) / 4096.0), 0.0, 255.0);
+  colour = encode(levels / 255.0, param(3));
 `
 
 const BOX_SHRINK = /* glsl */ `
@@ -102,18 +244,51 @@ const BOX_SHRINK = /* glsl */ `
   int factor = int(param(1) + 0.5);
   float premultiplied = param(2);
   int first = ((down ? here.y : here.x) + outputStart()) * factor;
-  vec4 sum = vec4(0.0);
+  ivec4 sum = ivec4(0);
   for (int offset = 0; offset < factor; offset++) {
-    sum += along(here, first + offset, down, premultiplied);
+    sum += ivec4(floor(along(here, first + offset, down, premultiplied) * 255.0 + 0.5));
   }
-  colour = encode(sum / float(factor), param(3));
+  uvec4 amended = uvec4(sum + factor / 2);
+  /* libvips averages whole levels, a half rounded up, by multiplying with 2^24 over the factor cut to a whole number, which takes some exact averages one level low. */
+  uvec4 average = (amended * (16777216u / uint(factor))) >> 24u;
+  colour = encode(vec4(average) / 255.0, param(3));
 `
 
 const ROTATE_HELPERS = /* glsl */ `
-/* The input picture's pixel, see-through past its edges, read from the region of it the texture holds. */
-vec4 texel(ivec2 at) {
+/* Below a hundredth of a level of alpha, libvips' affine gives a pixel no colour. */
+const float LEAST_ALPHA = 0.01 / 255.0;
+
+/* Colour made straight as libvips' affine makes it: divided by alpha unless alpha is next to none, then each channel cast down to a whole level, so a pixel it writes see-through may keep a colour. */
+vec4 straightened(vec4 colour) {
+  if (colour.a < LEAST_ALPHA) return vec4(0.0);
+  vec4 straight = clamp(vec4(colour.rgb / colour.a, colour.a), 0.0, 1.0);
+  return floor(straight * 255.0 + 0.001) / 255.0;
+}
+
+vec4 background() {
+  return vec4(param(9), param(10), param(11), param(12));
+}
+
+/* Whether a pixel of the input picture lies past its edges. */
+bool outside(ivec2 at) {
   ivec2 size = ivec2(int(round(param(7))), int(round(param(8))));
-  if (at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= size.y) return vec4(0.0);
+  return at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= size.y;
+}
+
+/*
+ * The background where the picture reaches nowhere near, as libvips writes
+ * it: as it is, into colour it takes as premultiplied, so a see-through
+ * background comes out divided by its alpha, cast down to whole levels.
+ */
+vec4 unreached() {
+  vec4 levels = floor(background() * 255.0 + 0.5);
+  if (levels.a <= 0.0) return vec4(0.0);
+  return vec4(min(floor(levels.rgb * 255.0 / levels.a + 0.001), vec3(255.0)), levels.a) / 255.0;
+}
+
+/* The input picture's pixel, the background premultiplied past its edges, as libvips blends them, read from the region of it the texture holds. */
+vec4 texel(ivec2 at) {
+  if (outside(at)) return premultiply(background());
   ivec2 start = ivec2(int(round(param(5))), int(round(param(6))));
   return premultiply(texelFetch(u_input0, at - start, 0));
 }
@@ -128,13 +303,18 @@ const ROTATE = /* glsl */ `
   vec2 corner = floor(sampled);
   vec2 part = sampled - corner;
   ivec2 at = ivec2(corner);
-  vec4 top = mix(texel(at), texel(at + ivec2(1, 0)), part.x);
-  vec4 bottom = mix(texel(at + ivec2(0, 1)), texel(at + ivec2(1, 1)), part.x);
-  colour = unpremultiply(mix(top, bottom, part.y));
-  // A picture a resize left premultiplied in the same Sharp pipeline is
-  // premultiplied again by libvips' rotate, which takes it as straight, and
-  // so its colour is divided by alpha twice.
-  if (param(4) > 0.5) colour = unpremultiply(colour);
+  bool nowhere = outside(at) && outside(at + ivec2(1, 0)) && outside(at + ivec2(0, 1)) && outside(at + ivec2(1, 1));
+  if (nowhere) {
+    colour = unreached();
+  } else {
+    vec4 top = mix(texel(at), texel(at + ivec2(1, 0)), part.x);
+    vec4 bottom = mix(texel(at + ivec2(0, 1)), texel(at + ivec2(1, 1)), part.x);
+    colour = straightened(mix(top, bottom, part.y));
+    // A picture a resize left premultiplied in the same Sharp pipeline is
+    // premultiplied again by libvips' rotate, which takes it as straight, and
+    // so its colour is divided by alpha twice.
+    if (param(4) > 0.5) colour = unpremultiply(colour);
+  }
 `
 
 const COMPOSITE_HELPERS = /* glsl */ `
@@ -149,14 +329,9 @@ float blendChannel(int mode, float s, float b) {
     case 3: return b <= 0.5 ? 2.0 * s * b : 1.0 - 2.0 * (1.0 - s) * (1.0 - b);
     case 4: return min(s, b);
     case 5: return max(s, b);
-    case 6:
-      if (b == 0.0) return 0.0;
-      if (s >= 1.0) return 1.0;
-      return min(1.0, b / (1.0 - s));
-    case 7:
-      if (b >= 1.0) return 1.0;
-      if (s <= 0.0) return 0.0;
-      return 1.0 - min(1.0, (1.0 - b) / s);
+    /* Colour dodge and burn as libvips does them, by the source first: a full source dodges to full and an empty one burns to nothing, whatever is below. */
+    case 6: return s < 1.0 ? min(1.0, b / (1.0 - s)) : 1.0;
+    case 7: return s > 0.0 ? 1.0 - min(1.0, (1.0 - b) / s) : 0.0;
     case 8: return s <= 0.5 ? 2.0 * s * b : 1.0 - 2.0 * (1.0 - s) * (1.0 - b);
     case 9: {
       if (s <= 0.5) return b - (1.0 - 2.0 * s) * b * (1.0 - b);
@@ -628,9 +803,17 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
       helpers: ENCODING + WINDOW,
       body: BOX_SHRINK,
     }),
+    [RenderProgram.Enlarge]: fragment(RenderProgram.Enlarge, {
+      helpers: ENCODING + ENLARGE_HELPERS,
+      body: ENLARGE,
+    }),
     [RenderProgram.Rotate]: fragment(RenderProgram.Rotate, {
       helpers: ENCODING + ROTATE_HELPERS,
       body: ROTATE,
+    }),
+    [RenderProgram.Move]: fragment(RenderProgram.Move, {
+      helpers: MOVE_HELPERS,
+      body: MOVE,
     }),
     [RenderProgram.Composite]: fragment(RenderProgram.Composite, {
       helpers: COMPOSITE_HELPERS,
@@ -662,6 +845,30 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
       helpers: SMUDGE_DAB,
       body: SMUDGE_LAY,
     }),
+    [RenderProgram.Colour]: fragment(RenderProgram.Colour, {
+      helpers: SRGB8 + COLOUR_HELPERS,
+      body: COLOUR,
+    }),
+    [RenderProgram.Convolve]: fragment(RenderProgram.Convolve, {
+      helpers: ENCODING + CONVOLVE_HELPERS,
+      body: CONVOLVE,
+    }),
+    [RenderProgram.FixedConvolve]: fragment(RenderProgram.FixedConvolve, {
+      helpers: ENCODING + WINDOW + FIXED_CONVOLVE_HELPERS,
+      body: FIXED_CONVOLVE,
+    }),
+    [RenderProgram.Lightness]: fragment(RenderProgram.Lightness, {
+      helpers: ENCODING + SRGB8 + LABS,
+      body: LIGHTNESS,
+    }),
+    [RenderProgram.LightnessBlur]: fragment(RenderProgram.LightnessBlur, {
+      helpers: ENCODING + SRGB8 + LABS + LIGHTNESS_BLUR_HELPERS,
+      body: LIGHTNESS_BLUR,
+    }),
+    [RenderProgram.Sharpen]: fragment(RenderProgram.Sharpen, {
+      helpers: ENCODING + SRGB8 + LABS + SHARPEN_HELPERS,
+      body: SHARPEN,
+    }),
   }
 
 /** The vertex shader of each program: one triangle over the whole target, but a quad per instance for a program drawn once per instance. */
@@ -672,7 +879,9 @@ export const WEBGL2_VERTEX_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.Convert]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Resample]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.BoxShrink]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Enlarge]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Rotate]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Move]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Composite]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Dab]: DAB_VERTEX_SHADER,
   [RenderProgram.StrokeOpen]: WEBGL2_VERTEX_SHADER,
@@ -681,4 +890,10 @@ export const WEBGL2_VERTEX_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SmudgePickUp]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.SmudgeCarry]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.SmudgeLay]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Colour]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Convolve]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.FixedConvolve]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Lightness]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.LightnessBlur]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Sharpen]: WEBGL2_VERTEX_SHADER,
 }

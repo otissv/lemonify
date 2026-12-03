@@ -1,5 +1,9 @@
 import { nodeKey } from '@/features/render-engine/passes/node-key'
-import { clearRegion } from '@/features/render-engine/pictures/fill-picture'
+import {
+  filledRegion,
+  SEE_THROUGH,
+} from '@/features/render-engine/pictures/fill-picture'
+import type { FillColour } from '@/features/render-engine/pictures/fill-picture'
 import {
   areaName,
   checkArea,
@@ -15,6 +19,7 @@ import type { ColourEncoding } from '@/features/render-engine/programs'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { TextureSize } from '@/features/render-engine/renderer'
 import { isWholeTurn, radians, turnPoint } from '@/lib/angle'
+import { BYTE_MAX } from '@/lib/numbers'
 
 /** Below this, a cosine or sine is a quarter turn's zero, so a quarter turn samples whole pixels. */
 const ZERO_EPSILON = 1e-12
@@ -112,15 +117,32 @@ function sampledArea(
 }
 
 /**
- * A picture turned by `degrees`, clockwise, as Sharp's rotate with a
- * see-through background does (libvips): bilinear, premultiplied,
- * see-through past the edges, written straight. `encoding` says how the
- * input holds its colour. The picture itself for a whole turn.
+ * The background where a turned picture reaches nowhere near, as libvips
+ * writes it: as it is, into colour it takes as premultiplied, so a
+ * see-through background comes out divided by its alpha, cast down to whole
+ * levels (as the Rotate program's `unreached`).
+ */
+export function unreached(background: FillColour): FillColour {
+  const [r, g, b, alpha] = background.map((channel) =>
+    Math.round(channel * BYTE_MAX),
+  )
+  if (alpha === undefined || alpha <= 0) return SEE_THROUGH
+  const straight = (level: number | undefined): number =>
+    Math.min(Math.floor(((level ?? 0) * BYTE_MAX) / alpha), BYTE_MAX) / BYTE_MAX
+  return [straight(r), straight(g), straight(b), alpha / BYTE_MAX]
+}
+
+/**
+ * A picture turned by `degrees`, clockwise, as Sharp's rotate does
+ * (libvips): bilinear, premultiplied, `background` past the edges, written
+ * straight. `encoding` says how the input holds its colour. The picture
+ * itself for a whole turn.
  */
 export function rotatedPicture(
   input: LevelPicture,
   degrees: number,
   encoding: ColourEncoding,
+  background: FillColour,
 ): LevelPicture {
   if (isWholeTurn(degrees)) return input
   const turned = turn(input.drawn, degrees)
@@ -131,7 +153,7 @@ export function rotatedPicture(
       checkArea(turned.size, area)
       const start = { x: turned.left + area.left, y: turned.top + area.top }
       const reads = sampledArea(turned, start, area, input.drawn)
-      if (reads === undefined) return clearRegion(area)
+      if (reads === undefined) return filledRegion(area, unreached(background))
       const before = input.region(reads)
       const uniforms = [
         turned.cosine,
@@ -143,6 +165,7 @@ export function rotatedPicture(
         reads.top,
         input.drawn.width,
         input.drawn.height,
+        ...background,
       ]
       const key = nodeKey(
         before.drawn.key,

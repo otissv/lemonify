@@ -17,7 +17,6 @@ import {
   WorkerReplyType,
   WorkerRequestType,
   requestBitmaps,
-  requestTransfers,
 } from '@/features/render-engine/render-worker-protocol'
 import type {
   WorkerReply,
@@ -56,7 +55,8 @@ export interface RenderEngineClient {
   /**
    * Renders the targets and what they need that is not cached, and gives a
    * frame of each target to draw, by its key; the caller closes them. The
-   * request's images are moved to the worker, which closes their bitmaps.
+   * request's bitmaps are moved to the worker, which closes them; the pixels
+   * it carries are copied, and sent again if the worker asks for others.
    * An image sent without pixels is given by `supply` only when the worker
    * does not keep it already. The strokes of a strokes node are sent with
    * the first render that needs them, and again only if the worker asks.
@@ -82,7 +82,7 @@ function closeBitmaps(sources: Iterable<PixelSource>): void {
   }
 }
 
-/** The request with the given images' pixels, and none for the rest, whose pixels were moved with an earlier send. */
+/** The request with the pixels it carries and the given images' pixels, and none for its bitmaps, which were moved with an earlier send. */
 function withImages(
   request: RenderRequest,
   sources: ReadonlyMap<string, PixelSource>,
@@ -93,7 +93,9 @@ function withImages(
       nodes.push(node)
       continue
     }
-    const source = sources.get(node.key)
+    const source =
+      sources.get(node.key) ??
+      (node.source?.kind === PixelSourceKind.Pixels ? node.source : undefined)
     nodes.push(
       source === undefined
         ? { kind: node.kind, key: node.key }
@@ -122,6 +124,31 @@ function strokesKeys(request: RenderRequest): Set<string> {
     if (node.kind === RenderNodeKind.Strokes) keys.add(node.key)
   }
   return keys
+}
+
+/**
+ * What a send moves to the worker: every bitmap, which the worker closes,
+ * and the pixels of the images `supplied` gave. The pixels a request
+ * carries itself are copied, so they can be sent again when the worker asks
+ * for other images first.
+ */
+function movedSources(
+  request: RenderRequest,
+  supplied: ReadonlyMap<string, PixelSource>,
+): Transferable[] {
+  const moved = new Set<Transferable>()
+  for (const node of request.nodes) {
+    if (node.kind !== RenderNodeKind.Image || node.source === undefined)
+      continue
+    if (node.source.kind === PixelSourceKind.Bitmap) {
+      moved.add(node.source.bitmap)
+      continue
+    }
+    const { buffer } = node.source.pixels.data
+    if (supplied.has(node.key) && buffer instanceof ArrayBuffer)
+      moved.add(buffer)
+  }
+  return [...moved]
 }
 
 /** The keys of the strokes nodes whose strokes the worker was sent and drew, oldest first, so a render sends them again only if the worker asks. */
@@ -272,11 +299,12 @@ export function createRenderEngineClient(
       }
       const strokes = strokesKeys(request)
       let sent = withStrokes(request, (key) => !sentStrokes.has(key))
+      let supplied: ReadonlyMap<string, PixelSource> = new Map()
       for (let round = 1; ; round += 1) {
         const message = sent
         const reply = await ask(
           (id) => ({ type: WorkerRequestType.Render, id, request: message }),
-          requestTransfers(message),
+          movedSources(message, supplied),
         )
         if (reply.type === WorkerReplyType.Rendered) {
           sentStrokes.remember(strokes)
@@ -286,7 +314,7 @@ export function createRenderEngineClient(
         if (round >= SEND_ROUNDS) throw new UnsentNodesError(reply.keys)
         const asked = new Set(reply.keys)
         const images = reply.keys.filter((key) => !strokes.has(key))
-        const supplied =
+        supplied =
           images.length === 0
             ? new Map<string, PixelSource>()
             : await suppliedImages(images, supply)

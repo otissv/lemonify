@@ -185,6 +185,39 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
     expect(render.request.targets).toEqual([`${fill?.key}>copy>copy`])
   })
 
+  it('gives a step the picture before it at another level, so it can be drawn finer and shrunk (decision 26)', () => {
+    const levels: number[] = []
+    const finer: BrowserVersion = {
+      draw: (_step, input, context) => {
+        levels.push(input.drawn.width)
+        return context.before(0)
+      },
+    }
+    const render = engineRender(
+      enginePicture(
+        plan({
+          start: {
+            kind: BrowserStartKind.Canvas,
+            canvas: canvasOfSize(80, 60),
+          },
+          steps: [
+            stepOf(createSharpStep('flip', {})),
+            stepOf(createSharpStep('convolve', {}), finer),
+          ],
+        }),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+      ),
+      { level: 1, tiles: [{ level: 1, column: 0, row: 0 }] },
+    )
+
+    expect(levels).toContain(40)
+    expect(render.drawn).toEqual({ width: 80, height: 60 })
+    const [fill, flipped] = render.request.nodes
+    expect(fill).toMatchObject({ width: 80, height: 60 })
+    expect(flipped?.key).toBe(`${fill?.key}>copy`)
+  })
+
   it('refuses a start that is not the one the plan starts from', () => {
     expect(() =>
       engineRender(

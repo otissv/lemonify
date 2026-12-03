@@ -160,6 +160,41 @@ describe('the engine in its Web Worker, reading back', () => {
     expect((await client.readPixels('asked')).data).toEqual(PIXELS)
   })
 
+  it('draws an image the request carries as pixels when it has to ask for another', async () => {
+    const client = await started()
+    const supply = async () =>
+      new Map([
+        [
+          'tile',
+          {
+            kind: PixelSourceKind.Pixels,
+            pixels: { width: 2, height: 2, data: PIXELS.slice() },
+          },
+        ],
+      ])
+    const carried = PIXELS.slice()
+    const frames = await client.render(
+      {
+        nodes: [
+          { kind: RenderNodeKind.Image, key: 'tile' },
+          {
+            kind: RenderNodeKind.Image,
+            key: 'mask',
+            source: {
+              kind: PixelSourceKind.Pixels,
+              pixels: { width: 2, height: 2, data: carried },
+            },
+          },
+        ],
+        targets: ['tile', 'mask'],
+      },
+      supply,
+    )
+    closeAll(frames)
+    expect((await client.readPixels('mask')).data).toEqual(PIXELS)
+    expect((await client.readPixels('tile')).data).toEqual(PIXELS)
+  })
+
   it('passes on a refused request as an error', async () => {
     const client = await started()
     await expect(client.readPixels('never-rendered')).rejects.toThrow(

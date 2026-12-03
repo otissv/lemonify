@@ -54,6 +54,9 @@ function context(): DrawContext & { asked: Asked } {
       asked.pictures.push({ start, steps })
       return INNER
     },
+    before() {
+      throw new Error('A layer is drawn at the level of the picture.')
+    },
   }
 }
 

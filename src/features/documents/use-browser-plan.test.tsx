@@ -52,6 +52,8 @@ const EXTRACT = createSharpStep('extract', {
   width: 5,
   height: 5,
 })
+/** A step the browser has no version of, which the server draws (decision 5). */
+const MEDIAN = createSharpStep('median', { size: 3 })
 
 function planned(): BrowserPlanned | undefined {
   return useBrowserPictureStore.getState().browserPlans[DOCUMENT_ID]
@@ -101,14 +103,14 @@ describe('useBrowserPlanning', () => {
   })
 
   it('starts from the server through a step the browser cannot draw', async () => {
-    loadDocumentIntoEditor(documentView([EXTRACT]))
+    loadDocumentIntoEditor(documentView([MEDIAN]))
 
     renderHook(() => useBrowserPlanning(DOCUMENT_ID))
 
     await waitFor(() =>
       expect(planned()?.plan?.start).toMatchObject({
         kind: BrowserStartKind.Server,
-        throughStepId: EXTRACT.id,
+        throughStepId: MEDIAN.id,
       }),
     )
   })

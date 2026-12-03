@@ -12,7 +12,10 @@ import {
 } from '@/features/render-engine/browser-version'
 import type { StrokeVersion } from '@/features/render-engine/browser-version'
 import { nodeKey } from '@/features/render-engine/passes/node-key'
-import { clearRegion } from '@/features/render-engine/pictures/fill-picture'
+import {
+  clearRegion,
+  SEE_THROUGH,
+} from '@/features/render-engine/pictures/fill-picture'
 import {
   areaName,
   checkArea,
@@ -428,6 +431,7 @@ function turnedPainting(
     flat,
     settings.rotation,
     ColourEncoding.Straight,
+    SEE_THROUGH,
   )
   const middle = {
     x: box.left - surface.left + drawnImage.width / 2 - drawn.width / 2,

@@ -145,7 +145,7 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
     )
   })
 
-  it('keeps colour premultiplied by alpha in 8 bits and gives it back straight', async () => {
+  it('keeps colour premultiplied by alpha in 8 bits and gives it back straight, each cut down to a whole level as Sharp’s premultiply and unpremultiply do', async () => {
     const renderer = await start(engine)
     const input = upload(renderer, PICTURE)
     const premultiplied = renderer.createTexture(PICTURE)
@@ -164,13 +164,13 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
     })
     expect(Array.from((await renderer.readPixels(premultiplied)).data)).toEqual(
       [
-        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 5, 10, 15, 128, 1, 0, 0,
+        255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 5, 10, 15, 128, 0, 0, 0,
         1, 0, 0, 0, 0,
       ],
     )
     expect(Array.from((await renderer.readPixels(output)).data)).toEqual([
-      255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 10, 20, 30, 128, 255, 0,
-      0, 1, 0, 0, 0, 0,
+      255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 9, 19, 29, 128, 0, 0, 0,
+      1, 0, 0, 0, 0,
     ])
   })
 

@@ -82,22 +82,6 @@ export const WorkerReplySchema = z.discriminatedUnion('type', [
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>
 export type WorkerReply = z.infer<typeof WorkerReplySchema>
 
-/** The images of a request, moved to the worker rather than copied. */
-export function requestTransfers(request: RenderRequest): Transferable[] {
-  const transfers = new Set<Transferable>()
-  for (const node of request.nodes) {
-    if (node.kind !== RenderNodeKind.Image || node.source === undefined)
-      continue
-    if (node.source.kind === PixelSourceKind.Bitmap) {
-      transfers.add(node.source.bitmap)
-      continue
-    }
-    const { buffer } = node.source.pixels.data
-    if (buffer instanceof ArrayBuffer) transfers.add(buffer)
-  }
-  return [...transfers]
-}
-
 /** The bitmaps of a request, which the worker closes once the render is done. */
 export function requestBitmaps(request: RenderRequest): ImageBitmap[] {
   const bitmaps: ImageBitmap[] = []

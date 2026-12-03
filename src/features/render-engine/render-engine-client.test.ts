@@ -194,6 +194,55 @@ describe('the render engine client', () => {
     await expect(rendered).resolves.toEqual(new Map())
   })
 
+  it('copies the pixels a request carries rather than moving them, and sends them again with the images the worker asks for', async () => {
+    const { worker, client } = started()
+    const carried = solidPixels({ width: 1, height: 1 }, [9, 8, 7, 6])
+    const tile = solidPixels({ width: 1, height: 1 }, [1, 2, 3, 4])
+    const mask = {
+      kind: RenderNodeKind.Image,
+      key: 'mask',
+      source: { kind: PixelSourceKind.Pixels, pixels: carried },
+    } as const
+    const request: RenderRequest = {
+      nodes: [{ kind: RenderNodeKind.Image, key: 'tile' }, mask],
+      targets: ['tile', 'mask'],
+    }
+    const rendered = client.render(
+      request,
+      async () =>
+        new Map<string, PixelSource>([
+          ['tile', { kind: PixelSourceKind.Pixels, pixels: tile }],
+        ]),
+    )
+    expect(worker.posted.at(-1)?.transfer).toEqual([])
+    worker.reply({
+      type: WorkerReplyType.Missing,
+      id: requestId(worker.last),
+      keys: ['tile'],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const resent = worker.posted.at(-1)
+    expect(resent?.message).toMatchObject({
+      request: {
+        nodes: [
+          {
+            kind: RenderNodeKind.Image,
+            key: 'tile',
+            source: { kind: PixelSourceKind.Pixels, pixels: tile },
+          },
+          mask,
+        ],
+      },
+    })
+    expect(resent?.transfer).toEqual([tile.data.buffer])
+    worker.reply({
+      type: WorkerReplyType.Rendered,
+      id: requestId(worker.last),
+      frames: [],
+    })
+    await expect(rendered).resolves.toEqual(new Map())
+  })
+
   describe('strokes', () => {
     const PAINTED: RenderRequest = {
       nodes: [

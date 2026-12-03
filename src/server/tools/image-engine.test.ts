@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import sharp from 'sharp'
+import type { Sharp } from 'sharp'
 import type { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -544,6 +545,95 @@ describe('SharpImageEngine', () => {
       output: input,
     })
     expect((await sharp(input).metadata()).format).toBe('png')
+  })
+
+  describe('Sharp steps, each on its own in the order listed (decision 30 of the browser preview to-do)', () => {
+    const SIDE = 48
+
+    async function patterned(): Promise<string> {
+      const data = Buffer.alloc(SIDE * SIDE * 3)
+      for (let y = 0; y < SIDE; y += 1) {
+        for (let x = 0; x < SIDE; x += 1) {
+          const at = (y * SIDE + x) * 3
+          data[at] = (x * 5) % 256
+          data[at + 1] = (x ^ y) & 8 ? 230 : 20
+          data[at + 2] = (y * 5) % 256
+        }
+      }
+      const name = path.join(directory, 'patterned.png')
+      await sharp(data, { raw: { width: SIDE, height: SIDE, channels: 3 } })
+        .png()
+        .toFile(name)
+      return name
+    }
+
+    /** Each change made by Sharp on its own, the picture read back between them. */
+    async function oneByOne(
+      from: string,
+      changes: ReadonlyArray<(image: Sharp) => Sharp>,
+    ): Promise<Buffer> {
+      let bytes = await sharp(from).png().toBuffer()
+      for (const change of changes) {
+        bytes = await change(sharp(bytes)).png().toBuffer()
+      }
+      return sharp(bytes).ensureAlpha().raw().toBuffer()
+    }
+
+    async function rendered(
+      from: string,
+      steps: ReturnType<typeof createSharpStep>[],
+    ): Promise<Buffer> {
+      const output = path.join(directory, 'one-by-one.png')
+      await engine.render({
+        input: file(from),
+        steps,
+        target: { kind: EngineTargetKind.Intermediate },
+        output,
+      })
+      return sharp(output).ensureAlpha().raw().toBuffer()
+    }
+
+    it('negates and then tints when negate is listed first, though one Sharp pipeline tints first', async () => {
+      const from = await patterned()
+      const actual = await rendered(from, [
+        createSharpStep('negate', {}),
+        createSharpStep('tint', { colour: '#ff0000' }),
+      ])
+      expect(actual).toEqual(
+        await oneByOne(from, [
+          (image) => image.negate(),
+          (image) => image.tint('#ff0000'),
+        ]),
+      )
+    })
+
+    it('blurs twice when blur is listed twice, though one Sharp pipeline keeps only one', async () => {
+      const from = await patterned()
+      const actual = await rendered(from, [
+        createSharpStep('blur', { sigma: 2 }),
+        createSharpStep('blur', { sigma: 2 }),
+      ])
+      expect(actual).toEqual(
+        await oneByOne(from, [
+          (image) => image.blur(2),
+          (image) => image.blur(2),
+        ]),
+      )
+    })
+
+    it('blurs and then resizes when blur is listed first, though one Sharp pipeline resizes first', async () => {
+      const from = await patterned()
+      const actual = await rendered(from, [
+        createSharpStep('blur', { sigma: 3 }),
+        createSharpStep('resize', { width: 24, height: 24, fit: 'fill' }),
+      ])
+      expect(actual).toEqual(
+        await oneByOne(from, [
+          (image) => image.blur(3),
+          (image) => image.resize(24, 24, { fit: 'fill' }),
+        ]),
+      )
+    })
   })
 
   describe('blend on a step', () => {

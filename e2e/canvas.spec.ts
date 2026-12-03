@@ -64,8 +64,8 @@ test('the browser plans a blank document from its canvas, and a document it cann
     { timeout: RENDER_TIMEOUT },
   )
 
-  const documentId = manifest['blur-default']
-  if (documentId === undefined) throw new Error('No document for blur-default.')
+  const documentId = manifest['median-3']
+  if (documentId === undefined) throw new Error('No document for median-3.')
   await page.goto(`/documents/${documentId}`)
   await expect(page.locator(BROWSER_PLAN)).toHaveAttribute(
     'data-browser-plan',
