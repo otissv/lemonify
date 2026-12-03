@@ -4,8 +4,17 @@ import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiOutput, AiToolId, WorkerPool } from '@/features/ai/ai-tools'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
 import type { DocumentView, SourceSummary } from '@/features/documents/document'
-import { applyChange } from '@/features/pipeline/document-change'
-import type { DocumentChange } from '@/features/pipeline/document-change'
+import { planChange } from '@/features/pipeline/document-change'
+import type {
+  DocumentChange,
+  HistoryPatch,
+} from '@/features/pipeline/document-change'
+import {
+  EMPTY_EDIT_HISTORY,
+  canRedoIn,
+  canUndoIn,
+  recordedIn,
+} from '@/features/pipeline/edit-history'
 import { pipelineOf } from '@/test/pipelines'
 import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
@@ -80,8 +89,33 @@ export function documentView(
     revision: 0,
     canUndo: false,
     canRedo: false,
+    history: EMPTY_EDIT_HISTORY,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+}
+
+/** The Edit history entry the server records for adding `step` at `index` of the top of the pipeline. */
+export function addedStepEntry(
+  step: PipelineStep,
+  index: number,
+): HistoryPatch {
+  return {
+    forward: { type: 'add-step', step, index },
+    inverse: { type: 'remove-step', stepId: step.id },
+  }
+}
+
+/** A document's Edit history around its cursor and what it says it can do, nearest entries first. */
+export function withHistory(
+  undo: ReadonlyArray<HistoryPatch> = [],
+  redo: ReadonlyArray<HistoryPatch> = [],
+): Pick<DocumentView, 'canUndo' | 'canRedo' | 'history'> {
+  const history = { ...EMPTY_EDIT_HISTORY, undo, redo }
+  return {
+    canUndo: canUndoIn(history),
+    canRedo: canRedoIn(history),
+    history,
   }
 }
 
@@ -92,17 +126,23 @@ export function loadDocumentIntoEditor(view: DocumentView): void {
 
 /**
  * Makes `changeDocument` behave like the server: it applies the change to the
- * document it holds and answers with the new revision.
+ * document it holds, records it in the Edit history unless it changes nothing,
+ * and answers with the new revision.
  */
 export function echoChanges(changeDocument: Mock, start: DocumentView): void {
   let current = start
   changeDocument.mockImplementation(
     ({ data }: { data: { change: DocumentChange } }) => {
+      const planned = planChange(current.pipeline, data.change)
+      if (planned === null) return Promise.resolve(current)
+      const history = recordedIn(current.history, planned.patch)
       current = {
         ...current,
-        pipeline: applyChange(current.pipeline, data.change),
+        pipeline: planned.pipeline,
         revision: current.revision + 1,
-        canUndo: true,
+        canUndo: canUndoIn(history),
+        canRedo: false,
+        history,
       }
       return Promise.resolve(current)
     },

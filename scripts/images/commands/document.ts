@@ -118,7 +118,7 @@ export const documentShowCommand = defineAppCommand({
   name: 'document show',
   summary: 'Print a document with its pipeline',
   synopsis: '<id>',
-  help: 'Prints the document: its source, its pipeline of steps, its revision and whether it can undo or redo.',
+  help: 'Prints the document: its source, its pipeline of steps, its revision, whether it can undo or redo, and its Edit history entries either side of the cursor (history: undo and redo, nearest first, at most 20 each, with undoBeyond and redoBeyond saying whether there are more).',
   shape: { id },
   positionals: ['id'],
   async run({ app, actor, options }) {

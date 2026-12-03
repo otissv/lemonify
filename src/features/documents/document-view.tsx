@@ -54,6 +54,7 @@ export function DocumentView({
   if (!session || !preview) return <div className="size-full" />
 
   const { name } = preview.document
+
   const picture = shownPictureSource(preview, showOriginal)
   if (picture === undefined) {
     return (

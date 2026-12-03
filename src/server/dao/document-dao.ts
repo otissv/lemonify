@@ -101,6 +101,12 @@ export interface DocumentDao {
     documentId: string,
     position: number,
   ): Promise<HistoryEntryRecord | null>
+  /** The entries from position `from` up to but not including `to`, in order; positions it does not hold are left out. */
+  listEntries(
+    documentId: string,
+    from: number,
+    to: number,
+  ): Promise<HistoryEntryRecord[]>
   /** Documents whose Pipeline uses the Source, as its image, a layer or a second image. */
   listBySource(sourceId: string): Promise<DocumentRecord[]>
   /** The document's strokes from the first up to \`head\`, in the order they were painted; empty when it has no such stroke. */

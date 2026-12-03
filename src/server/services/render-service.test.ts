@@ -639,7 +639,7 @@ describe('server-only pictures as tiles (decision 36 of the browser preview to-d
     expect(done.result.tiles).toEqual([])
   })
 
-  it('queues a new Job when the pictures asked for change, cancelling the one asked for before', async () => {
+  it('queues a new Job for other pictures of the same revision, leaving the first to finish for the tab that asked for it', async () => {
     const document = await newDocument()
     const flip = createSharpStep('flip')
     await addStep(document.id, flip)
@@ -650,10 +650,31 @@ describe('server-only pictures as tiles (decision 36 of the browser preview to-d
       stepIds: [],
       tileStepIds: [flip.id],
     })
+    const allAgain = await t.app.renders.requestThumbnails(t.ann, document.id)
 
     expect(again.id).toBe(all.id)
     expect(fewer.id).not.toBe(all.id)
-    expect((await t.app.jobs.get(t.ann, all.id)).state).toBe(JobState.Cancelled)
+    expect(allAgain.id).toBe(all.id)
+    expect((await t.app.jobs.get(t.ann, all.id)).state).not.toBe(
+      JobState.Cancelled,
+    )
+    expect((await t.app.jobs.get(t.ann, fewer.id)).state).not.toBe(
+      JobState.Cancelled,
+    )
+  })
+
+  it('cancels the small pictures of an older revision when the document changed', async () => {
+    const document = await newDocument()
+    await addStep(document.id, createSharpStep('flip'))
+    const before = await t.app.renders.requestThumbnails(t.ann, document.id)
+
+    await addStep(document.id, createSharpStep('flop'))
+    const after = await t.app.renders.requestThumbnails(t.ann, document.id)
+
+    expect(after.id).not.toBe(before.id)
+    expect((await t.app.jobs.get(t.ann, before.id)).state).toBe(
+      JobState.Cancelled,
+    )
   })
 })
 

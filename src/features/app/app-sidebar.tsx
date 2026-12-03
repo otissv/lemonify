@@ -22,8 +22,13 @@ import {
   deleteWorkflow,
   renameWorkflow,
 } from '@/features/workflows/workflow-functions'
+import { workflowNameProblem } from '@/features/workflows/workflow'
 import type { WorkflowView } from '@/server/services/workflow-service'
 import { forgetItem } from '@/store/forget-item'
+import {
+  usePendingEditsStore,
+  useShownNames,
+} from '@/store/pending-edits-store'
 import { AddWorkflowDialog } from '@/features/workflows/add-workflow-dialog'
 import { WorkflowSidebarPreview } from '@/features/workflows/workflow-sidebar-preview'
 import { Button } from '@/components/ui/button'
@@ -130,6 +135,8 @@ function DocumentItem({
   )
   const setExpanded = useUiStore((state) => state.setItemExpanded)
   const confirmDocument = usePipelineStore((state) => state.confirmDocument)
+  const startRename = usePendingEditsStore((state) => state.startRename)
+  const endRename = usePendingEditsStore((state) => state.endRename)
   const [error, setError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [stepOver, setStepOver] = useState(false)
@@ -211,8 +218,11 @@ function DocumentItem({
     setRenaming(false)
   }
 
+  /** Shows the new name at once and saves it; a refused name goes back to the saved one (decision 10 of the browser preview to-do). */
   async function handleRename(name: string): Promise<void> {
     setRenaming(false)
+    setError(null)
+    startRename(document.id, name)
     try {
       await renameDocument({ data: { id: document.id, name } })
       const session = documentSession(usePipelineStore.getState(), document.id)
@@ -220,6 +230,8 @@ function DocumentItem({
       await router.invalidate()
     } catch (caught) {
       setError(errorMessage(caught, RENAME_FAILED))
+    } finally {
+      endRename(document.id, name)
     }
   }
 
@@ -366,6 +378,7 @@ function inOrder(
 
 function DocumentList({ query }: { query: string }): React.JSX.Element | null {
   const { documents: saved } = rootRoute.useLoaderData()
+  const named = useShownNames(saved)
   const { id: activeId } = useParams({ strict: false })
   const router = useRouter()
   const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(
@@ -379,7 +392,7 @@ function DocumentList({ query }: { query: string }): React.JSX.Element | null {
     setOrder(undefined)
   }, [saved])
 
-  const documents = inOrder(saved, order)
+  const documents = inOrder(named, order)
   if (documents.length === 0) return null
   const shown = filterByQuery(documents, query, (document) => [
     document.name,
@@ -504,6 +517,9 @@ function WorkflowItem({
   const navigate = useNavigate()
   const router = useRouter()
   const confirmWorkflow = usePipelineStore((state) => state.confirmWorkflow)
+  const workflows = useShownNames(rootRoute.useLoaderData().workflows)
+  const startRename = usePendingEditsStore((state) => state.startRename)
+  const endRename = usePendingEditsStore((state) => state.endRename)
   const expanded = useUiStore(
     (state) => state.expandedItems[workflow.id] ?? false,
   )
@@ -530,8 +546,21 @@ function WorkflowItem({
     setRenaming(false)
   }
 
+  /**
+   * Shows the new name at once and saves it; a refused name goes back to the
+   * saved one (decision 10 of the browser preview to-do). A name the browser
+   * can tell is not allowed (another workflow has it) is refused here.
+   */
   async function handleRename(name: string): Promise<void> {
     setRenaming(false)
+    const others = workflows.filter(({ id }) => id !== workflow.id)
+    const problem = workflowNameProblem(name, others)
+    if (problem !== null) {
+      setError(problem)
+      return
+    }
+    setError(null)
+    startRename(workflow.id, name)
     try {
       const renamed = await renameWorkflow({ data: { id: workflow.id, name } })
       if (workflowSession(usePipelineStore.getState(), workflow.id)) {
@@ -540,6 +569,8 @@ function WorkflowItem({
       await router.invalidate()
     } catch (caught) {
       setError(errorMessage(caught, WORKFLOW_RENAME_FAILED))
+    } finally {
+      endRename(workflow.id, name)
     }
   }
 
@@ -620,7 +651,7 @@ function WorkflowItem({
 }
 
 function WorkflowList({ query }: { query: string }): React.JSX.Element {
-  const { workflows } = rootRoute.useLoaderData()
+  const workflows = useShownNames(rootRoute.useLoaderData().workflows)
   const { id: activeId } = useParams({ strict: false })
 
   if (workflows.length === 0) {

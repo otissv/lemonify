@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
@@ -125,6 +125,48 @@ test('the Document tab changes the canvas, the picture follows, and undo brings 
   await expect
     .poll(() => shownSize(page), { timeout: RENDER_TIMEOUT })
     .toEqual([320, 200])
+})
+
+/**
+ * Undo shows at once (section 8 of the browser preview to-do): with every
+ * request to the server held, the canvas and the Document tab are back at the
+ * old size, and they stay there once the server has confirmed it.
+ */
+test('undo shows before the server answers, and the server then confirms it', async ({
+  page,
+}) => {
+  await newDocument(page, 'Undone at once')
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
+  await page.getByRole('tab', { name: 'Document' }).click()
+  await page.getByLabel('Width (px)').fill('400')
+  await page.getByRole('button', { name: 'Change canvas' }).click()
+  await expect
+    .poll(() => shownSize(page), { timeout: RENDER_TIMEOUT })
+    .toEqual([400, 200])
+  await page.waitForLoadState('networkidle')
+
+  const held: Route[] = []
+  let holding = true
+  await page.route('**/_serverFn/**', async (route) => {
+    if (holding) held.push(route)
+    else await route.continue()
+  })
+  await page.keyboard.press('Control+z')
+
+  await expect.poll(() => held.length).toBeGreaterThan(0)
+  await expect(page.getByLabel('Width (px)')).toHaveValue('320')
+  await expect
+    .poll(() => shownSize(page), { timeout: RENDER_TIMEOUT })
+    .toEqual([320, 200])
+
+  holding = false
+  for (const route of held.splice(0)) await route.continue()
+  await page.waitForLoadState('networkidle')
+  await page.reload()
+  await page.getByRole('tab', { name: 'Document' }).click()
+  await expect(page.getByLabel('Width (px)')).toHaveValue('320')
 })
 
 test('opening an image makes the canvas the size of that image, which a canvas change then keeps', async ({

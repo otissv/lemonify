@@ -1,3 +1,5 @@
+import type { HistoryPatch } from '@/features/pipeline/document-change'
+import type { EditHistory } from '@/features/pipeline/edit-history'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 
 export const MAX_DOCUMENT_NAME_LENGTH = 80
@@ -12,7 +14,7 @@ export type SourceSummary = {
   height: number
 }
 
-/** A Document as the editor works with it: its Pipeline and whether History can undo or redo. */
+/** A Document as the editor works with it: its Pipeline, whether History can undo or redo, and the entries either side of the cursor so the editor can show an undo or redo at once. */
 export type DocumentView = {
   id: string
   name: string
@@ -25,6 +27,7 @@ export type DocumentView = {
   revision: number
   canUndo: boolean
   canRedo: boolean
+  history: EditHistory<HistoryPatch>
   createdAt: string
   updatedAt: string
 }

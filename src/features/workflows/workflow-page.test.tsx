@@ -45,6 +45,11 @@ import {
 } from '@/features/pipeline/layer-kinds'
 import { redoEdit, undoEdit } from '@/features/pipeline/pipeline-sync'
 import {
+  canRedoIn,
+  canUndoIn,
+  editHistoryOf,
+} from '@/features/pipeline/edit-history'
+import {
   GROUP_HOLDS_NO_EMBEDDED,
   createEmbeddedDocumentStep,
   createGroupStep,
@@ -154,11 +159,16 @@ function serverDefinition(): WorkflowDefinition {
 }
 
 function serverView(): WorkflowView {
+  const history = editHistoryOf(
+    server.entries.map((patch, position) => ({ position, patch })),
+    server.cursor,
+  )
   return {
     ...server.workflow,
     revision: server.revision,
-    canUndo: server.cursor > 0,
-    canRedo: server.cursor < server.entries.length,
+    canUndo: canUndoIn(history),
+    canRedo: canRedoIn(history),
+    history,
     createdAt: NOW,
     updatedAt: NOW,
   }

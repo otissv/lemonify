@@ -15,6 +15,12 @@ import { canvasOfSize, canvasSchema } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 import {
+  canRedoIn,
+  canUndoIn,
+  editHistoryOf,
+  historyRange,
+} from '@/features/pipeline/edit-history'
+import {
   createImageLayerStep,
   isImageLayer,
   isLayerStep,
@@ -517,8 +523,9 @@ export class DocumentService {
     const { documents } = this.#deps
     const sources = await this.#openedSources(record.pipeline)
     const source = originalSource(record.pipeline, sources)
-    const undo = await documents.findEntry(record.id, record.historyCursor - 1)
-    const redo = await documents.findEntry(record.id, record.historyCursor)
+    const { from, to } = historyRange(record.historyCursor)
+    const entries = await documents.listEntries(record.id, from, to)
+    const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
@@ -526,8 +533,9 @@ export class DocumentService {
       sources,
       pipeline: record.pipeline,
       revision: record.revision,
-      canUndo: undo !== null,
-      canRedo: redo !== null,
+      canUndo: canUndoIn(history),
+      canRedo: canRedoIn(history),
+      history,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     }

@@ -161,6 +161,8 @@ test.describe('the small pictures of the steps', () => {
     test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium flags')
 
     test('are all the server’s', async ({ playwright }) => {
+      // A browser of its own starts first, then the wait for the server's pictures.
+      test.setTimeout(START_TIMEOUT * 2)
       await engineInChromium(
         playwright,
         CHROMIUM_NO_GPU_ARGS,

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { DocumentView } from '@/features/documents/document'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { MAX_HISTORY_ENTRIES } from '@/features/pipeline/document-change'
+import { HISTORY_WINDOW } from '@/features/pipeline/edit-history'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
@@ -375,6 +376,54 @@ describe('undo and redo', () => {
     const redoneAgain = await service.redo(ANN, created.id, 5)
     expect(blurIds(redoneAgain)).toEqual([STEP_A, STEP_B])
     expect(redoneAgain.canRedo).toBe(false)
+  })
+
+  it('sends the Edit history entries either side of the cursor, so the editor can undo and redo at once', async () => {
+    const created = await service.create(ANN, 'src-1')
+    expect(created.history).toEqual({
+      undo: [],
+      redo: [],
+      undoBeyond: false,
+      redoBeyond: false,
+    })
+    await service.change(ANN, created.id, 0, addBlur(STEP_A))
+    await service.change(ANN, created.id, 1, addBlur(STEP_B, 2))
+
+    const undone = await service.undo(ANN, created.id, 2)
+
+    expect(undone.history).toEqual({
+      undo: [
+        {
+          forward: addBlur(STEP_A),
+          inverse: { type: 'remove-step', stepId: STEP_A },
+        },
+      ],
+      redo: [
+        {
+          forward: addBlur(STEP_B, 2),
+          inverse: { type: 'remove-step', stepId: STEP_B },
+        },
+      ],
+      undoBeyond: false,
+      redoBeyond: false,
+    })
+  })
+
+  it('sends no more than the window of entries, saying there are more', async () => {
+    const created = await service.create(ANN, 'src-1')
+    let view = created
+    for (let index = 0; index <= HISTORY_WINDOW; index += 1) {
+      view = await service.change(
+        ANN,
+        created.id,
+        view.revision,
+        addBlur(`00000000-0000-4000-8000-${String(index).padStart(12, '0')}`),
+      )
+    }
+
+    expect(view.history.undo).toHaveLength(HISTORY_WINDOW)
+    expect(view.history.undoBeyond).toBe(true)
+    expect(view.canUndo).toBe(true)
   })
 
   it('says so when there is nothing to undo or redo', async () => {

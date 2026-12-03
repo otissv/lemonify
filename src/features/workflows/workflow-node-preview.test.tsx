@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { waitForJob } from '@/features/jobs/follow-job'
 import { requestWorkflowPreview } from '@/features/render/render-functions'
+import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
 import { createWorkflow } from '@/features/workflows/workflow'
 import { WorkflowNodePreview } from '@/features/workflows/workflow-node-preview'
 import { JobKind, JobState } from '@/server/jobs/job-types'
@@ -30,6 +31,7 @@ function openWorkflow(): void {
       revision: 3,
       canUndo: false,
       canRedo: false,
+      history: EMPTY_EDIT_HISTORY,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     },

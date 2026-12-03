@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeDocument } from '@/features/documents/document-functions'
 
 import { DocumentInfo } from '@/features/documents/document-info'
+import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
 import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
 import { AiToolId } from '@/features/ai/ai-tools'
@@ -143,6 +144,29 @@ describe('DocumentInfo', () => {
         currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)?.steps,
       ).toHaveLength(2)
       expect(changeDocument).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the canvas of an edit or an undo still waiting for the server, and the steps it counts', async () => {
+      const view = documentView([createSharpStep('blur')])
+      vi.mocked(changeDocument).mockReturnValue(new Promise(() => {}))
+      loadDocumentIntoEditor(view)
+      const user = userEvent.setup()
+      show()
+
+      await user.clear(screen.getByLabelText('Width (px)'))
+      await user.type(screen.getByLabelText('Width (px)'), '200')
+      await user.click(screen.getByRole('button', { name: 'Change canvas' }))
+      act(() => {
+        void applyEdit(DOCUMENT_ID, {
+          type: 'add-step',
+          step: createSharpStep('flip'),
+          index: 2,
+        })
+      })
+
+      expect(screen.getByLabelText('Width (px)')).toHaveValue('200')
+      expect(value('Canvas size')).toBe('200 × 10 px')
+      expect(value('Steps')).toBe('3')
     })
 
     it('shows the canvas again after an undo changes it elsewhere', () => {

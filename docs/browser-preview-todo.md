@@ -116,9 +116,19 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ## 8. Optimistic changes
 
-- [ ] Tests first: undo and redo show at once and are confirmed by the server, and one the server refuses is put right as an edit is now (decision 10); every other change the editor waits on the server for shows at once where the browser can know its result.
-- [ ] The history entries around the cursor sent with the document. Each already holds its forward and inverse change (`history_entries.patch`), so `shownPipeline` applies undo and redo itself instead of stopping at them.
-- [ ] Each remaining wait on the server found and made optimistic, or listed with why it cannot be (decision 10).
+- [x] Tests first: undo and redo show at once and are confirmed by the server, and one the server refuses is put right as an edit is now (decision 10); every other change the editor waits on the server for shows at once where the browser can know its result. Tests: `edit-history.test.ts`, `pipeline-session.test.ts`, `pipeline-sync.test.ts`, the `history` tests in `document-service.test.ts`, `workflow-service.test.ts` and both DAO contracts, `pending-edits-store.test.ts`, and the rename and key binding tests in `app-layout.test.tsx` and `shortcuts-dialog.test.tsx`.
+- [x] The history entries around the cursor sent with the document and the workflow (`history`, 20 each side, `src/features/pipeline/edit-history.ts`). Each already holds its forward and inverse change (`history_entries.patch`), so `shownPipeline` applies undo and redo itself, and stops only at one past the entries sent.
+- [x] Each remaining wait on the server found and made optimistic, or listed with why it cannot be (decision 10). Renaming a document or a workflow and saving key bindings now show at once (`src/store/pending-edits-store.ts`); a workflow name another workflow has is refused without asking the server. Moving a document in the list already showed at once. The waits that stay:
+
+| Wait                                                                                             | Why the browser cannot know its result                                                                                     |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Creating a document (from an image, blank, from a workflow) or a workflow (new, from a document) | The server gives the id, reads and decodes the image or the item it is made from, and checks the names and images it uses. |
+| Uploading an image                                                                               | The server decodes it, works out its size and type, and finds the same image already uploaded.                             |
+| Deleting a document or a workflow                                                                | The server refuses one that another document's or workflow's layer uses, which the browser does not know.                  |
+| Deleting images, AI results and unused results                                                   | The server refuses an image or result something still uses, and works out which results nothing uses.                      |
+| Converting a layer to, or inserting a workflow as, an embedded document layer                    | The server reads the used document or workflow and copies its painting strokes into this document.                         |
+| Copying a step to a document that is not open                                                    | The other document is read first; the copy itself is then an edit, shown at once.                                          |
+| Starting, stopping and deleting workflow runs; exports; AI steps                                 | They are jobs on the server's workers (AI steps are covered by decisions 6 to 8).                                          |
 
 ## 9. Workflows
 

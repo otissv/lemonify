@@ -546,9 +546,13 @@ describe('AppLayout', () => {
   })
 
   describe('workflows in the sidebar', () => {
-    async function showWorkflows(path = '/') {
+    async function showWorkflows(
+      path = '/',
+      others: ReadonlyArray<ReturnType<typeof workflowView>> = [],
+    ) {
       vi.mocked(listWorkflows).mockResolvedValue([
         workflowView('w1', 'Web sizes'),
+        ...others,
       ])
       const user = userEvent.setup()
       const rendered = await renderApp(path)
@@ -570,6 +574,39 @@ describe('AppLayout', () => {
       expect(renameWorkflow).toHaveBeenCalledWith({
         data: { id: 'w1', name: 'Resize' },
       })
+    })
+
+    it('shows the new name at once, before the server has answered', async () => {
+      vi.mocked(renameWorkflow).mockReturnValue(new Promise(() => {}))
+      const { user } = await showWorkflows()
+
+      await user.dblClick(
+        within(sidebar()).getByText('Web sizes', { selector: 'span' }),
+      )
+      await user.keyboard('Resize{Enter}')
+
+      expect(
+        await within(sidebar()).findByText('Resize', { selector: 'span' }),
+      ).toBeVisible()
+    })
+
+    it('refuses a name another workflow has without asking the server', async () => {
+      const { user } = await showWorkflows('/', [
+        workflowView('w2', 'Thumbnails'),
+      ])
+
+      await user.dblClick(
+        within(sidebar()).getByText('Web sizes', { selector: 'span' }),
+      )
+      await user.keyboard('thumbnails{Enter}')
+
+      expect(await within(sidebar()).findByRole('alert')).toHaveTextContent(
+        'A workflow with this name already exists.',
+      )
+      expect(renameWorkflow).not.toHaveBeenCalled()
+      expect(
+        within(sidebar()).getByText('Web sizes', { selector: 'span' }),
+      ).toBeVisible()
     })
 
     it('shows why a rename failed', async () => {
@@ -638,6 +675,19 @@ describe('AppLayout', () => {
           screen.queryByRole('textbox', { name: 'Document name' }),
         ).not.toBeInTheDocument()
       })
+    })
+
+    it('shows the new name at once, before the server has answered', async () => {
+      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(renameDocument).mockReturnValue(new Promise(() => {}))
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+
+      await user.dblClick(screen.getByText('one.png', { selector: 'span' }))
+      await user.keyboard('  Summer {Enter}')
+
+      expect(await screen.findByRole('link', { name: 'Summer' })).toBeVisible()
+      expect(screen.queryByRole('link', { name: 'one.png' })).toBeNull()
     })
 
     it('starts editing on F2, so the keyboard can rename too', async () => {

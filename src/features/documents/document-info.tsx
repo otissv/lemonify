@@ -76,14 +76,13 @@ function CanvasSection({
   )
 }
 
-/** What the document is, for the Document tab: its image, how many steps of each kind it has, and when it was made and changed. */
+/** What the document is, for the Document tab: its image, how many steps of each kind it has, and when it was made and changed, as shown, with the edits still on their way to the server. */
 export function DocumentInfo({
   documentId,
 }: DocumentInfoProps): React.JSX.Element | null {
   const preview = usePreview(documentId)
   if (!preview) return null
-  const { document } = preview
-  const { source, pipeline } = document
+  const { document, pipeline, source } = preview
   const { steps } = pipeline
   const details: Detail[] = [
     { term: 'Name', value: document.name },

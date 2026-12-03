@@ -183,6 +183,18 @@ export class MemoryDocumentDao implements DocumentDao {
     )
   }
 
+  async listEntries(
+    documentId: string,
+    from: number,
+    to: number,
+  ): Promise<HistoryEntryRecord[]> {
+    const listed: HistoryEntryRecord[] = []
+    for (const entry of this.#store.entries.get(documentId) ?? []) {
+      if (entry.position >= from && entry.position < to) listed.push(entry)
+    }
+    return listed.sort((a, b) => a.position - b.position)
+  }
+
   async listBySource(sourceId: string): Promise<DocumentRecord[]> {
     return [...this.#store.documents.values()]
       .filter(

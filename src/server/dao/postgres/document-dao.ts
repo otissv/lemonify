@@ -387,6 +387,19 @@ export class PostgresDocumentDao implements DocumentDao {
     return row === undefined ? null : toEntry(row)
   }
 
+  async listEntries(
+    documentId: string,
+    from: number,
+    to: number,
+  ): Promise<HistoryEntryRecord[]> {
+    const rows: EntryRow[] = await this.#database('history_entries')
+      .where({ document_id: documentId })
+      .andWhere('position', '>=', from)
+      .andWhere('position', '<', to)
+      .orderBy('position', 'asc')
+    return rows.map(toEntry)
+  }
+
   async listBySource(sourceId: string): Promise<DocumentRecord[]> {
     const rows: DocumentRow[] = await this.#database('documents')
       .whereIn(

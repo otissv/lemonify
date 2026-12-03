@@ -21,7 +21,17 @@ import {
   applyWorkflowChange,
   planWorkflowChange,
 } from '@/features/workflows/workflow-change'
-import type { WorkflowChange } from '@/features/workflows/workflow-change'
+import type {
+  WorkflowChange,
+  WorkflowHistoryPatch,
+} from '@/features/workflows/workflow-change'
+import {
+  canRedoIn,
+  canUndoIn,
+  editHistoryOf,
+  historyRange,
+} from '@/features/pipeline/edit-history'
+import type { EditHistory } from '@/features/pipeline/edit-history'
 
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { JobDao } from '../dao/job-dao.ts'
@@ -79,6 +89,8 @@ export type WorkflowView = WorkflowDefinition & {
   revision: number
   canUndo: boolean
   canRedo: boolean
+  /** The Edit history entries either side of the cursor, so the editor can show an undo or redo at once. */
+  history: EditHistory<WorkflowHistoryPatch>
   createdAt: string
   updatedAt: string
 }
@@ -522,16 +534,17 @@ export class WorkflowService {
   }
 
   async #workflowView(record: WorkflowRecord): Promise<WorkflowView> {
-    const { workflows } = this.#deps
-    const undo = await workflows.findEntry(record.id, record.historyCursor - 1)
-    const redo = await workflows.findEntry(record.id, record.historyCursor)
+    const { from, to } = historyRange(record.historyCursor)
+    const entries = await this.#deps.workflows.listEntries(record.id, from, to)
+    const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
       ...record.definition,
       revision: record.revision,
-      canUndo: undo !== null,
-      canRedo: redo !== null,
+      canUndo: canUndoIn(history),
+      canRedo: canRedoIn(history),
+      history,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     }

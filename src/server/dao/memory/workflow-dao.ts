@@ -145,6 +145,20 @@ export class MemoryWorkflowDao implements WorkflowDao {
     return found === undefined ? null : structuredClone(found)
   }
 
+  async listEntries(
+    workflowId: string,
+    from: number,
+    to: number,
+  ): Promise<WorkflowHistoryEntryRecord[]> {
+    const listed: WorkflowHistoryEntryRecord[] = []
+    for (const entry of this.#entries.get(workflowId) ?? []) {
+      if (entry.position >= from && entry.position < to) {
+        listed.push(structuredClone(entry))
+      }
+    }
+    return listed.sort((a, b) => a.position - b.position)
+  }
+
   async delete(id: string): Promise<void> {
     this.#workflows.delete(id)
     this.#entries.delete(id)

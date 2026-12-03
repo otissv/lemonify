@@ -879,6 +879,25 @@ describe('the Edit history of a workflow', () => {
     ).rejects.toBeInstanceOf(ValidationError)
   })
 
+  it('sends the Edit history entries either side of the cursor, so the editor can undo and redo at once', async () => {
+    const created = await t.app.workflows.create(t.ann, 'Flow')
+    const changed = await t.app.workflows.change(t.ann, created.id, 0, CHANGE)
+    const undone = await t.app.workflows.undo(
+      t.ann,
+      created.id,
+      changed.revision,
+    )
+
+    expect(changed.history.undo).toHaveLength(1)
+    expect(changed.history.undo[0]?.forward).toEqual(CHANGE)
+    expect(undone.history).toEqual({
+      undo: [],
+      redo: changed.history.undo,
+      undoBeyond: false,
+      redoBeyond: false,
+    })
+  })
+
   it('records nothing for a change that changes nothing', async () => {
     const created = await t.app.workflows.create(t.ann, 'Flow')
     const same = await t.app.workflows.change(t.ann, created.id, 0, {

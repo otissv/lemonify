@@ -44,6 +44,7 @@ import {
   sourceFileName,
   useLibraryStore,
 } from '@/store/library-store'
+import { useShownName } from '@/store/pending-edits-store'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
 import { findStep } from '@/features/pipeline/pipeline'
 import { stepLabel } from '@/features/workflows/workflow-steps'
@@ -149,12 +150,13 @@ export function WorkflowPage({
     if (sourcesStatus === SourcesStatus.Idle) void loadSources()
   }, [sourcesStatus, loadSources])
 
+  const name = useShownName(id, session?.confirmed.name ?? '')
   const workflow = useMemo<Workflow | undefined>(
     () =>
       session === undefined
         ? undefined
-        : { id, name: session.confirmed.name, ...shownWorkflow(session) },
-    [session, id],
+        : { id, name, ...shownWorkflow(session) },
+    [session, id, name],
   )
   const selection = useMemo<Selection>(() => {
     if (focus !== undefined) return { kind: focus }

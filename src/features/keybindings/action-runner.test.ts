@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
+
 import type { ImageOpener } from '@/features/app/image-opener'
 import {
   applyEdit,
@@ -25,6 +27,8 @@ import {
   DOCUMENT_ID,
   documentView,
   loadDocumentIntoEditor,
+  addedStepEntry,
+  withHistory,
 } from '@/test/document-fixtures'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
@@ -145,8 +149,7 @@ describe('edit actions', () => {
     expect(runAction('edit.redo', context())).toBe(false)
     loadDocumentIntoEditor({
       ...documentView([blur]),
-      canUndo: true,
-      canRedo: true,
+      ...withHistory([addedStepEntry(blur, 1)], [addedStepEntry(blur, 1)]),
     })
     expect(runAction('edit.undo', context())).toBe(true)
     expect(runAction('edit.redo', context())).toBe(true)
@@ -221,7 +224,16 @@ describe('actions on a workflow, which is a pipeline with an Edit history', () =
   const WORKFLOW_ID = 'w1'
 
   function openWorkflow(canUndo = false, canRedo = false): WorkflowView {
-    const view = { ...workflowView(WORKFLOW_ID), canUndo, canRedo }
+    const view = {
+      ...workflowView(WORKFLOW_ID),
+      canUndo,
+      canRedo,
+      history: {
+        ...EMPTY_EDIT_HISTORY,
+        undoBeyond: canUndo,
+        redoBeyond: canRedo,
+      },
+    }
     usePipelineStore.getState().confirmWorkflow(view, true)
     return view
   }

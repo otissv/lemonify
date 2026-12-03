@@ -312,6 +312,19 @@ export class PostgresWorkflowDao implements WorkflowDao {
     return row === undefined ? null : toEntry(row)
   }
 
+  async listEntries(
+    workflowId: string,
+    from: number,
+    to: number,
+  ): Promise<WorkflowHistoryEntryRecord[]> {
+    const rows: EntryRow[] = await this.#database('workflow_history')
+      .where({ workflow_id: workflowId })
+      .andWhere('position', '>=', from)
+      .andWhere('position', '<', to)
+      .orderBy('position', 'asc')
+    return rows.map(toEntry)
+  }
+
   async delete(id: string): Promise<void> {
     await this.#database('workflows').where({ id }).delete()
   }

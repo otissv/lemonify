@@ -206,6 +206,24 @@ export function workflowDaoContract(
       await close()
     })
 
+    it('lists the entries in a range of positions, in order', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow())
+      for (let revision = 0; revision < 3; revision += 1) {
+        await dao.applyChange(recorded({ expectedRevision: revision }))
+      }
+      const listed = await dao.listEntries('wf-1', -1, 2)
+      expect(listed.map(({ position }) => position)).toEqual([0, 1])
+      expect(listed[0]).toEqual({
+        workflowId: 'wf-1',
+        position: 0,
+        patch: PATCH,
+        createdAt: T1,
+      })
+      expect(await dao.listEntries('wf-1', 3, 9)).toEqual([])
+      await close()
+    })
+
     it('keeps only the newest entries', async () => {
       const { dao, close } = await prepare(create)
       await dao.insert(workflow())

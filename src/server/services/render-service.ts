@@ -219,9 +219,12 @@ export class RenderService {
    * Queues small pictures: one after each of `stepIds` (all of the steps when
    * none are given) and one before each of `beforeStepIds`, which is what the
    * step acts on, and keeps the picture through each of `tileStepIds` as
-   * tiles (decision 36 of the browser preview to-do). A newer request
-   * replaces older ones for the same Document; asking again for the same
-   * pictures at the same revision returns the Job already queued.
+   * tiles (decision 36 of the browser preview to-do). A request for a newer
+   * revision cancels the Jobs of older ones; asking again for the same
+   * pictures at the same revision returns the Job already queued. A Job for
+   * other pictures of the same revision is left to finish: another tab, or a
+   * tab drawing with another engine, waits for it, and cancelling it would
+   * leave that tab with none.
    */
   async requestThumbnails(
     actor: Actor,
@@ -242,6 +245,11 @@ export class RenderService {
         throw new ValidationError(NO_SUCH_STEP)
       }
     }
+    const asksTheSame = (payload: JobPayload): boolean =>
+      payload.kind === JobKind.Thumbnail &&
+      sameIds(ids, payload.stepIds) &&
+      sameIds(beforeIds, payload.beforeStepIds) &&
+      sameIds(tileIds, payload.tileStepIds)
     return this.#latestOnly(
       actor,
       document,
@@ -264,11 +272,10 @@ export class RenderService {
           documentId,
         },
       ],
+      asksTheSame,
       (payload) =>
         payload.kind === JobKind.Thumbnail &&
-        sameIds(ids, payload.stepIds) &&
-        sameIds(beforeIds, payload.beforeStepIds) &&
-        sameIds(tileIds, payload.tileStepIds),
+        (payload.revision !== document.revision || asksTheSame(payload)),
     )
   }
 

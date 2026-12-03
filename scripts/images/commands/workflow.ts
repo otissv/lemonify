@@ -259,7 +259,7 @@ export const workflowShowCommand = defineAppCommand({
   name: 'workflow show',
   summary: 'Print a workflow',
   synopsis: '<id>',
-  help: 'Prints the workflow: its canvas and steps, its source images and its Output settings.',
+  help: 'Prints the workflow: its canvas and steps, its source images, its Output settings, whether it can undo or redo, and its Edit history entries either side of the cursor (history: undo and redo, nearest first, at most 20 each, with undoBeyond and redoBeyond saying whether there are more).',
   shape: { id },
   positionals: ['id'],
   async run({ app, actor, options }) {

@@ -262,6 +262,37 @@ describe('the shortcuts dialog', () => {
     ).toBeDisabled()
   })
 
+  it('shows a new key at once, before the server has saved it, and uses it', async () => {
+    const user = userEvent.setup()
+    vi.mocked(saveKeybindings).mockReturnValue(new Promise(() => {}))
+    const dialog = await openDialog()
+
+    await user.click(
+      within(row(dialog, 'Undo')).getByRole('button', {
+        name: /Change the key/,
+      }),
+    )
+    press('KeyU', { altKey: true })
+
+    expect(await within(row(dialog, 'Undo')).findByText('Alt+U')).toBeVisible()
+    expect(within(row(dialog, 'Undo')).queryByText('Ctrl+Z')).toBeNull()
+  })
+
+  it('puts the keys back as they were when a save is refused', async () => {
+    const user = userEvent.setup()
+    vi.mocked(saveKeybindings).mockRejectedValue(new Error('Nope, not that.'))
+    const dialog = await openDialog()
+
+    await user.click(
+      within(row(dialog, 'Undo')).getByRole('button', {
+        name: /Remove the keys/,
+      }),
+    )
+
+    expect(await within(dialog).findByRole('alert')).toBeVisible()
+    expect(within(row(dialog, 'Undo')).getByText('Ctrl+Z')).toBeVisible()
+  })
+
   it('shows why a save was refused', async () => {
     const user = userEvent.setup()
     vi.mocked(saveKeybindings).mockRejectedValue(new Error('Nope, not that.'))

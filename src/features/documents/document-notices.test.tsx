@@ -17,7 +17,12 @@ import {
 } from '@/features/render/render-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  addedStepEntry,
+  withHistory,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
@@ -61,17 +66,17 @@ describe('DocumentNotices', () => {
     vi.mocked(getDocument).mockResolvedValue({
       ...documentView([BLUR]),
       revision: 1,
-      canUndo: true,
+      ...withHistory([addedStepEntry(BLUR, 1)]),
     })
     vi.mocked(undoDocument).mockResolvedValue({
       ...documentView(),
       revision: 2,
-      canRedo: true,
+      ...withHistory([], [addedStepEntry(BLUR, 1)]),
     })
     vi.mocked(redoDocument).mockResolvedValue({
       ...documentView([BLUR]),
       revision: 3,
-      canUndo: true,
+      ...withHistory([addedStepEntry(BLUR, 1)]),
     })
     const user = userEvent.setup()
     await renderApp(`/documents/${DOCUMENT_ID}`)

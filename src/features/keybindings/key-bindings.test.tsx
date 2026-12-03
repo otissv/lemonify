@@ -19,7 +19,12 @@ import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  addedStepEntry,
+  documentView,
+  withHistory,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
@@ -78,10 +83,11 @@ describe('key bindings', () => {
   })
 
   it('undo with the default key, taking the key from the browser', async () => {
+    const blur = createSharpStep('blur')
     vi.mocked(getDocument).mockResolvedValue({
-      ...documentView([createSharpStep('blur')]),
+      ...documentView([blur]),
       revision: 3,
-      canUndo: true,
+      ...withHistory([addedStepEntry(blur, 1)]),
     })
     vi.mocked(undoDocument).mockResolvedValue({
       ...documentView(),
@@ -108,9 +114,10 @@ describe('key bindings', () => {
   })
 
   it('does nothing while typing in a field', async () => {
+    const blur = createSharpStep('blur')
     vi.mocked(getDocument).mockResolvedValue({
-      ...documentView(),
-      canUndo: true,
+      ...documentView([blur]),
+      ...withHistory([addedStepEntry(blur, 1)]),
     })
     await openDocument()
     const search = await screen.findByRole('searchbox', {
@@ -154,10 +161,11 @@ describe('key bindings', () => {
         '2026-01-01T00:00:00.000Z',
       ),
     )
+    const blur = createSharpStep('blur')
     vi.mocked(getDocument).mockResolvedValue({
-      ...documentView(),
+      ...documentView([blur]),
       revision: 1,
-      canUndo: true,
+      ...withHistory([addedStepEntry(blur, 1)]),
     })
     vi.mocked(undoDocument).mockResolvedValue({
       ...documentView(),

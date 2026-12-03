@@ -12,6 +12,7 @@ import { originalSourceId } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { StepViewPart, stepViewOf } from '@/features/overlay/step-view'
 import type { StepView } from '@/features/overlay/step-view'
+import { usePendingEditsStore } from '@/store/pending-edits-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import { PreviewStatus } from '@/features/documents/document-render'
@@ -170,7 +171,7 @@ function engineRendered(
   }
 }
 
-/** What a document looks like after its pipeline, as whatever draws the canvas made it. Undefined until the document has loaded. */
+/** What a document looks like after its pipeline, as whatever draws the canvas made it, with a name being saved shown in place of the saved one. Undefined until the document has loaded. */
 export function usePreview(documentId: string): PipelinePreview | undefined {
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
@@ -184,6 +185,7 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
   )
   const status = useEngineStatus()
   const byServer = status === EngineStatus.Server
+  const pendingName = usePendingEditsStore((state) => state.names[documentId])
 
   return useMemo(() => {
     if (!session) return undefined
@@ -195,11 +197,14 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
       ? serverRendered(documentId, current)
       : engineRendered(engine, planned)
     return {
-      document: session.confirmed,
+      document:
+        pendingName === undefined
+          ? session.confirmed
+          : { ...session.confirmed, name: pendingName },
       pipeline,
       source,
       originalUrl: original,
       ...rendered,
     }
-  }, [session, current, engine, planned, byServer, documentId])
+  }, [session, current, engine, planned, byServer, documentId, pendingName])
 }

@@ -38,6 +38,8 @@ import {
   echoChanges,
   baseLayer,
   previewJob,
+  addedStepEntry,
+  withHistory,
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
@@ -644,17 +646,17 @@ describe('AppMenuBar', () => {
       vi.mocked(getDocument).mockResolvedValue({
         ...documentView([BLUR]),
         revision: 3,
-        canUndo: true,
+        ...withHistory([addedStepEntry(BLUR, 1)]),
       })
       vi.mocked(undoDocument).mockResolvedValue({
         ...documentView(),
         revision: 4,
-        canRedo: true,
+        ...withHistory([], [addedStepEntry(BLUR, 1)]),
       })
       vi.mocked(redoDocument).mockResolvedValue({
         ...documentView([BLUR]),
         revision: 5,
-        canUndo: true,
+        ...withHistory([addedStepEntry(BLUR, 1)]),
       })
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
