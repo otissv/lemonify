@@ -2,7 +2,10 @@ import type {
   DocumentSummary,
   DocumentView,
 } from '@/features/documents/document'
-import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
+import {
+  DocumentNameSchema,
+  MAX_DOCUMENT_NAME_LENGTH,
+} from '@/features/documents/document'
 import type { SourceSummary } from '@/features/documents/document'
 import {
   InvalidChangeError,
@@ -84,14 +87,13 @@ export type DocumentServiceDependencies = {
 }
 
 function cleanName(raw: string): string {
-  const name = raw.trim()
-  if (name === '') throw new ValidationError('Enter a name.')
-  if (name.length > MAX_DOCUMENT_NAME_LENGTH) {
+  const parsed = DocumentNameSchema.safeParse(raw)
+  if (!parsed.success) {
     throw new ValidationError(
-      `Use ${MAX_DOCUMENT_NAME_LENGTH} characters or fewer.`,
+      parsed.error.issues[0]?.message ?? 'Enter a name.',
     )
   }
-  return name
+  return parsed.data
 }
 
 function nameFromFile(fileName: string): string {

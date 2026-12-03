@@ -1,8 +1,20 @@
+import { z } from 'zod'
+
 import type { HistoryPatch } from '@/features/pipeline/document-change'
 import type { EditHistory } from '@/features/pipeline/edit-history'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 
 export const MAX_DOCUMENT_NAME_LENGTH = 80
+
+/** A document's name as the server keeps it: trimmed, not empty, and no longer than the limit. The name field keeps to the same rule, so a rename shows at once as it will be saved. */
+export const DocumentNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a name.')
+  .max(
+    MAX_DOCUMENT_NAME_LENGTH,
+    `Use ${MAX_DOCUMENT_NAME_LENGTH} characters or fewer.`,
+  )
 
 /** What the browser needs to know about a Source; the file itself is fetched by id. */
 export type SourceSummary = {

@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { Input } from '@/components/ui/input'
-import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
+import {
+  DocumentNameSchema,
+  MAX_DOCUMENT_NAME_LENGTH,
+} from '@/features/documents/document'
 
 interface DocumentNameInputProps {
   name: string
-  /** Called with the new name, trimmed, when it is a different, non-empty name. */
+  /** Called with the new name as it will be saved (`DocumentNameSchema`) when it is a different, allowed name. */
   onCommit: (name: string) => void
   /** Called when the edit ends with no change. */
   onCancel: () => void
@@ -29,8 +32,8 @@ export function DocumentNameInput({
   function finish(keep: boolean): void {
     if (finished.current) return
     finished.current = true
-    const next = text.trim()
-    if (keep && next !== '' && next !== name) onCommit(next)
+    const next = DocumentNameSchema.safeParse(text)
+    if (keep && next.success && next.data !== name) onCommit(next.data)
     else onCancel()
   }
 
