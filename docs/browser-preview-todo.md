@@ -139,4 +139,4 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ## 10. Documentation
 
-- [ ] [Architecture](architecture.md), the [layer pipeline](layer-pipeline.md) (where each step renders), [live updates](live-updates.md), and the glossary (browser engine, stand-in, server-only step).
+- [x] [Architecture](architecture.md), the [layer pipeline](layer-pipeline.md) (where each step renders), [live updates](live-updates.md), and the glossary (browser engine, stand-in, server-only step).
