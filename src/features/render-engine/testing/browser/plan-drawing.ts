@@ -19,6 +19,7 @@ import {
 } from '@/features/pipeline/plan/render-request'
 import type { LoadedStart } from '@/features/pipeline/plan/render-request'
 import { isSharpOpName } from '@/lib/images/sharp/ops'
+import type { LeveledPicture } from '@/features/render-engine/pictures/level-picture'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import type { ImageNode } from '@/features/render-engine/render-graph'
 import type { Pixels, Renderer } from '@/features/render-engine/renderer'
@@ -94,18 +95,16 @@ function browserSteps(
   return drawn
 }
 
-/**
- * Draws on the engine the steps the server draws for `sharpRender`, as the
- * canvas draws a plan: each test picture as its one tile, the picture at
- * `level`, region by region. Closes the tiles' bitmaps.
- */
-export async function drawRender(
-  renderer: Renderer,
+/** The steps the server draws for `sharpRender` as the browser plans them, at any level, and the one tile of each test picture they read, with its pixels. */
+export interface RenderPicture {
+  picture: LeveledPicture
+  tiles: ImageNode[]
+}
+
+export async function renderPicture(
   render: SharpRender,
-  level: number,
-  side: number,
   versions: BrowserVersions = BROWSER_VERSIONS,
-): Promise<Pixels> {
+): Promise<RenderPicture> {
   const images = new Map<string, TiledImageSource>()
   const tiles: ImageNode[] = []
   for (const name of picturesOf(render.input, render.steps)) {
@@ -130,6 +129,21 @@ export async function drawRender(
     startImage === undefined
       ? { kind: StartPictureKind.Canvas }
       : { kind: StartPictureKind.Image, image: startImage }
-  const picture = enginePicture(plan, start, images).at(level)
-  return drawInRegions(renderer, picture, tiles, side)
+  return { picture: enginePicture(plan, start, images), tiles }
+}
+
+/**
+ * Draws on the engine the steps the server draws for `sharpRender`, as the
+ * canvas draws a plan: each test picture as its one tile, the picture at
+ * `level`, region by region. Closes the tiles' bitmaps.
+ */
+export async function drawRender(
+  renderer: Renderer,
+  render: SharpRender,
+  level: number,
+  side: number,
+  versions: BrowserVersions = BROWSER_VERSIONS,
+): Promise<Pixels> {
+  const { picture, tiles } = await renderPicture(render, versions)
+  return drawInRegions(renderer, picture.at(level), tiles, side)
 }

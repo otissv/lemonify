@@ -18,6 +18,7 @@ import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { useLibraryStore } from '@/store/library-store'
 import { usePipelineStore } from '@/store/pipeline-store'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { resetStores } from '@/store/reset-stores'
 import { StepViewPart } from '@/features/overlay/step-view'
@@ -234,10 +235,11 @@ describe('refreshThumbnails', () => {
       job(JobKind.Thumbnail, JobState.Done, {
         kind: JobKind.Thumbnail,
         thumbnails,
+        tiles: [],
       }),
     )
 
-    await refreshThumbnails(DOCUMENT_ID, SIGNAL)
+    await refreshThumbnails(DOCUMENT_ID, undefined, SIGNAL)
 
     expect(requestThumbnails).toHaveBeenCalledWith({
       data: { documentId: DOCUMENT_ID, beforeStepIds: [extract.id] },
@@ -245,6 +247,42 @@ describe('refreshThumbnails', () => {
     expect(usePipelineStore.getState().thumbnails[DOCUMENT_ID]).toEqual(
       thumbnails,
     )
+  })
+
+  it('asks only for what the engine leaves to the server, and keeps the pictures as tiles it starts on (decisions 12 and 36)', async () => {
+    const median = createSharpStep('median')
+    loadDocumentIntoEditor(documentView([median, createSharpStep('flip')]))
+    vi.mocked(requestThumbnails).mockResolvedValue(
+      job(JobKind.Thumbnail, JobState.Waiting),
+    )
+    const thumbnails = [{ stepId: median.id, key: 'after' }]
+    const tiles = [
+      { stepId: median.id, key: 'k'.repeat(64), size: { width: 4, height: 3 } },
+    ]
+    vi.mocked(waitForJob).mockResolvedValue(
+      job(JobKind.Thumbnail, JobState.Done, {
+        kind: JobKind.Thumbnail,
+        thumbnails,
+        tiles,
+      }),
+    )
+    const ask = {
+      stepIds: [median.id],
+      beforeStepIds: [],
+      tileStepIds: [median.id],
+    }
+
+    await refreshThumbnails(DOCUMENT_ID, ask, SIGNAL)
+
+    expect(requestThumbnails).toHaveBeenCalledWith({
+      data: { documentId: DOCUMENT_ID, ...ask },
+    })
+    expect(usePipelineStore.getState().thumbnails[DOCUMENT_ID]).toEqual(
+      thumbnails,
+    )
+    expect(
+      useBrowserPictureStore.getState().thumbnailTiles[DOCUMENT_ID],
+    ).toEqual(tiles)
   })
 })
 

@@ -12,13 +12,13 @@ import { canvasOfSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { blendableOps } from '@/features/pipeline/step-blend'
+import { THUMBNAIL_MAX_SIZE } from '@/features/pipeline/step-thumbnails'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 
 import {
   EngineTargetKind,
   PREVIEW_MAX_SIZE,
   SharpImageEngine,
-  THUMBNAIL_MAX_SIZE,
 } from './image-engine.ts'
 import type { EngineBase } from './image-engine.ts'
 import { RenderError } from './render-error.ts'

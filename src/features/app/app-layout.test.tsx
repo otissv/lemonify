@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -151,6 +151,35 @@ describe('AppLayout', () => {
     await waitFor(() => {
       expect(useUiStore.getState().recentUpscaleModels).toEqual(['waifu'])
     })
+  })
+
+  it('puts the sidebar at the width kept in this browser without animating it there, and animates it again after', async () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ state: { sidebarWidth: 364 }, version: 0 }),
+    )
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frames.push(frame)
+      return frames.length
+    })
+    const wrapper = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')
+
+    await renderApp()
+    await waitFor(() => {
+      expect(wrapper()?.style.getPropertyValue('--sidebar-width')).toBe('364px')
+    })
+    expect(wrapper()).toHaveAttribute('data-settling')
+
+    act(() => {
+      for (const frame of frames.splice(0)) frame(0)
+    })
+    expect(wrapper()).toHaveAttribute('data-settling')
+    act(() => {
+      for (const frame of frames.splice(0)) frame(0)
+    })
+    expect(wrapper()).not.toHaveAttribute('data-settling')
   })
 
   it('follows a preference changed in another tab of this browser', async () => {

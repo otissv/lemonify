@@ -14,6 +14,7 @@ export const FILTER_CASES: ToolCase[] = [
   ]),
   testCase('median-3', [tool('median', { size: 3 })]),
   testCase('median-9', [tool('median', { size: 9 })]),
+  testCase('median-then-flip', [tool('median', { size: 3 }), tool('flip')]),
   testCase('blur-default', [tool('blur', {})]),
   testCase('blur-sigma-2', [tool('blur', { sigma: 2 })]),
   testCase('blur-sigma-8', [tool('blur', { sigma: 8 })]),

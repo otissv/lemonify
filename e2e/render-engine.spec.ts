@@ -14,10 +14,47 @@ const ENGINE = '[data-render-engine]'
 const RENDERED_PICTURE = '[data-slot="canvas"] img[src*="/renders/preview/"]'
 const START_TIMEOUT = 30_000
 
-async function openDocument(page: Page): Promise<void> {
-  const documentId = manifest['blur-default']
-  if (documentId === undefined) throw new Error('No document for blur-default.')
+/** A step the browser has no version of (median) under one it draws (flip), on the scene's image layer. */
+const SERVER_THEN_BROWSER = 'median-then-flip'
+const SERVER_THUMBNAIL = /\/renders\/thumbnail\//
+const ENGINE_THUMBNAIL = /^blob:/
+
+async function openDocument(page: Page, id = 'blur-default'): Promise<void> {
+  const documentId = manifest[id]
+  if (documentId === undefined) throw new Error(`No document for ${id}.`)
   await page.goto(`/documents/${documentId}`)
+}
+
+/** Opens the document's step list in the sidebar. */
+async function showSteps(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: `Show steps of ${name}` }).click()
+}
+
+/** The address of each small picture in the document's step list, the last step first, as the list shows them. */
+async function thumbnailSources(page: Page, name: string): Promise<string[]> {
+  const pictures = page
+    .getByRole('list', { name: `Steps of ${name}`, exact: true })
+    .locator('[data-slot="step-thumbnail"]')
+  const sources: string[] = []
+  for (const picture of await pictures.all()) {
+    sources.push((await picture.getAttribute('src')) ?? '')
+  }
+  return sources
+}
+
+/** Whether every small picture in the step list has loaded with pixels. */
+async function thumbnailsLoaded(page: Page, name: string): Promise<boolean> {
+  return page
+    .getByRole('list', { name: `Steps of ${name}`, exact: true })
+    .locator('[data-slot="step-thumbnail"]')
+    .evaluateAll((images) =>
+      images.every(
+        (image) =>
+          image instanceof HTMLImageElement &&
+          image.complete &&
+          image.naturalWidth > 0,
+      ),
+    )
 }
 
 /** The engine the editor picked, once it has picked one. */
@@ -37,6 +74,7 @@ async function engineInChromium(
   playwright: PlaywrightWorkerArgs['playwright'],
   args: ReadonlyArray<string>,
   check: (page: Page) => Promise<void>,
+  id?: string,
 ): Promise<void> {
   const browser = await playwright.chromium.launch({ args: [...args] })
   try {
@@ -45,7 +83,7 @@ async function engineInChromium(
       storageState: AUTH_FILE,
     })
     const page = await context.newPage()
-    await openDocument(page)
+    await openDocument(page, id)
     await check(page)
   } finally {
     await browser.close()
@@ -87,6 +125,60 @@ test.describe('the engine the editor picks', () => {
           timeout: START_TIMEOUT,
         })
       })
+    })
+  })
+})
+
+/**
+ * Each step's small picture in the step list comes from the engine as the
+ * canvas is drawn, at 96 px, and a step with no browser version keeps the
+ * server's, which the engine draws the steps after it on (decisions 12 and
+ * 36). With no engine, every small picture is the server's.
+ */
+test.describe('the small pictures of the steps', () => {
+  test('are drawn by the engine, but for a step with no browser version', async ({
+    page,
+  }) => {
+    await openDocument(page, SERVER_THEN_BROWSER)
+    expect(await pickedEngine(page)).not.toBe('server')
+    await showSteps(page, SERVER_THEN_BROWSER)
+
+    await expect
+      .poll(() => thumbnailSources(page, SERVER_THEN_BROWSER), {
+        timeout: START_TIMEOUT,
+      })
+      .toEqual([
+        expect.stringMatching(ENGINE_THUMBNAIL),
+        expect.stringMatching(SERVER_THUMBNAIL),
+        expect.stringMatching(ENGINE_THUMBNAIL),
+      ])
+    await expect
+      .poll(() => thumbnailsLoaded(page, SERVER_THEN_BROWSER))
+      .toBe(true)
+  })
+
+  test.describe('in Chromium with no GPU at all', () => {
+    test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium flags')
+
+    test('are all the server’s', async ({ playwright }) => {
+      await engineInChromium(
+        playwright,
+        CHROMIUM_NO_GPU_ARGS,
+        async (page) => {
+          expect(await pickedEngine(page)).toBe('server')
+          await showSteps(page, SERVER_THEN_BROWSER)
+          await expect
+            .poll(() => thumbnailSources(page, SERVER_THEN_BROWSER), {
+              timeout: START_TIMEOUT,
+            })
+            .toEqual([
+              expect.stringMatching(SERVER_THUMBNAIL),
+              expect.stringMatching(SERVER_THUMBNAIL),
+              expect.stringMatching(SERVER_THUMBNAIL),
+            ])
+        },
+        SERVER_THEN_BROWSER,
+      )
     })
   })
 })

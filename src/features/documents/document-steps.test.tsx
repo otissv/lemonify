@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { PreviewStatus } from '@/features/documents/document-render'
+import {
+  PreviewStatus,
+  ThumbnailFrom,
+} from '@/features/documents/document-render'
 import {
   changeDocument,
   getDocument,
@@ -29,6 +32,9 @@ import {
 import { layerAsEmbeddedFn } from '@/features/workflows/create-from-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { JobState } from '@/server/jobs/job-types'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useUiStore } from '@/store/ui-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import {
@@ -314,6 +320,44 @@ describe('DocumentSteps', () => {
         `/api/documents/${DOCUMENT_ID}/renders/thumbnail/abc`,
       )
     })
+  })
+
+  it('shows the small picture the engine drew while an engine draws the canvas, and the server’s for a step with no browser version (decisions 12 and 36)', async () => {
+    vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.WebGpu)
+    const median = createSharpStep('median', { size: 3 })
+    const user = userEvent.setup()
+    const list = await showSteps([BLUR, median], user)
+
+    usePipelineStore.getState().setThumbnails(DOCUMENT_ID, [
+      { stepId: BLUR.id, key: 'old-blur' },
+      { stepId: median.id, key: 'median' },
+    ])
+    useBrowserPictureStore.getState().setEngineThumbnails(DOCUMENT_ID, {
+      ask: { stepIds: [median.id], beforeStepIds: [], tileStepIds: [] },
+      thumbnails: [
+        {
+          stepId: BLUR.id,
+          from: ThumbnailFrom.Engine,
+          picture: {
+            key: 'k',
+            url: 'blob:blur',
+            size: { width: 10, height: 10 },
+          },
+        },
+        { stepId: median.id, from: ThumbnailFrom.Server },
+      ],
+    })
+
+    await waitFor(() => {
+      const sources = [
+        ...list.querySelectorAll('[data-slot="step-thumbnail"]'),
+      ].map((image) => image.getAttribute('src'))
+      expect(sources).toEqual([
+        `/api/documents/${DOCUMENT_ID}/renders/thumbnail/median`,
+        'blob:blur',
+      ])
+    })
+    vi.mocked(renderEngine.status).mockRestore()
   })
 
   describe('a step a tool draws on the picture for', () => {

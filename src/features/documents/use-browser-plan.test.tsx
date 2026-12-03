@@ -27,11 +27,13 @@ const HASH = 'a'.repeat(64)
 const { fetchInput } = vi.hoisted(() => ({ fetchInput: vi.fn() }))
 
 vi.mock('./browser-plan-inputs', async () => {
-  const { PlanInputCache: Cache } = await import(
+  const { PlanInputCache: Cache, browserLookups } = await import(
     '@/features/pipeline/plan/plan-input-cache'
   )
+  const cache = new Cache(fetchInput)
   return {
-    planInputCache: new Cache(fetchInput),
+    planInputCache: cache,
+    planLookups: browserLookups(cache),
     loadPlanInputs: vi.fn(),
   }
 })

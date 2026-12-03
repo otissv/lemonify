@@ -54,6 +54,8 @@ function installBrowserStubs(): void {
   defineIfMissing(Element.prototype, 'setPointerCapture', () => undefined)
   defineIfMissing(Element.prototype, 'releasePointerCapture', () => undefined)
   defineIfMissing(Element.prototype, 'scrollIntoView', () => undefined)
+  defineIfMissing(URL, 'createObjectURL', () => 'blob:test')
+  defineIfMissing(URL, 'revokeObjectURL', () => undefined)
 }
 
 if (typeof window !== 'undefined') installBrowserStubs()

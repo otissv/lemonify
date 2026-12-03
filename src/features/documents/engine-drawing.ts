@@ -57,7 +57,7 @@ export type StartSource =
     }
 
 /** The key an image a plan draws from is kept under by the engine: by where it is read, since a preview copy's address names its content. */
-function imageKey(path: string): string {
+export function imageKey(path: string): string {
   return `image:${path}`
 }
 
@@ -90,7 +90,7 @@ export function startSourceOf(
       return {
         kind: StartSourceKind.Tiled,
         picture: documentPictureUrl(documentId, key),
-        key: `server:${key}`,
+        key: serverPictureKey(key),
         size,
       }
     }
@@ -184,15 +184,20 @@ async function describeAll(
   return reading
 }
 
+/** The key the engine keeps the tiles of the server's picture with this render key under. */
+export function serverPictureKey(key: string): string {
+  return `server:${key}`
+}
+
 function closeSources(sources: Iterable<PixelSource>): void {
   for (const source of sources) {
     if (source.kind === PixelSourceKind.Bitmap) source.bitmap.close()
   }
 }
 
-/** Gives the engine the tiles it asks for, read at once; when one cannot be read, those that were are freed. */
-function supplyFrom(
-  reading: Reading,
+/** Gives the engine the tiles it asks for, read at once from the address of each picture by the key the engine keeps it under; when one cannot be read, those that were are freed. */
+export function supplyFrom(
+  addresses: ReadonlyMap<string, string>,
   pictures: PictureLoader,
   signal: AbortSignal,
 ): ImageSupply {
@@ -201,7 +206,7 @@ function supplyFrom(
     for (const key of keys) {
       const named = tileOfKey(key)
       const picture =
-        named === undefined ? undefined : reading.pictures.get(named.imageKey)
+        named === undefined ? undefined : addresses.get(named.imageKey)
       if (named === undefined || picture === undefined) continue
       reads.push(
         pictures
@@ -226,7 +231,7 @@ function frameTiles(render: EngineRender): FrameTiles {
   return { level: render.level, drawn: render.drawn, tiles: render.tiles }
 }
 
-function closeAll(bitmaps: Iterable<ImageBitmap>): void {
+export function closeAll(bitmaps: Iterable<ImageBitmap>): void {
   for (const bitmap of bitmaps) bitmap.close()
 }
 
@@ -304,7 +309,10 @@ export async function drawEnginePicture(
   const drawn =
     request === undefined
       ? new Map<string, ImageBitmap>()
-      : await client.render(request, supplyFrom(reading, pictures, signal))
+      : await client.render(
+          request,
+          supplyFrom(reading.pictures, pictures, signal),
+        )
   if (signal.aborted) {
     closeAll(drawn.values())
     return undefined

@@ -43,6 +43,7 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 | 33  | How far the full-size path goes      | Decided              | A step that cannot be drawn smaller is drawn at the finest level whose region fits 4,096 px a side, then shrunk: at full size to level 3, one level or more down further out. Decided 2026-12-02.                                                                                                                                                                       |
 | 34  | Strong sharpening                    | Decided              | The server draws `sharpen` when `m1` or `m2` is above 2 (decision 31). Decided 2026-12-03.                                                                                                                                                                                                                                                                              |
 | 35  | Worst pixel on see-through           | Decided              | At full size, decision 16's limit of no pixel more than 32/255 off counts colour multiplied by alpha, as decision 32 does zoomed out. The 99.5% share rule is unchanged. Decided 2026-12-03.                                                                                                                                                                            |
+| 36  | Thumbnails after a server-only step  | Decided              | The server's thumbnail job also keeps each server-only step's full-size picture as tiles, and the engine draws the thumbnails of the steps after it from those tiles, so every step with a browser version gets its thumbnail from the engine (decision 12). Decided 2026-12-03.                                                                                        |
 
 ## 1. The shared core and the two engines
 
@@ -70,10 +71,10 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 
 ## 4. The canvas on the engine
 
-- [x] Tests first: the canvas shows the engine's picture of the shown pipeline at once after a change, with no request to the server when the pipeline has no server-only step; zoom, pan, the navigator, **Show original**, the step views (the picture before or through a step) and the eyedropper work as before; "Rendering" shows while a server-only step is out of date (decision 5); the loading icon shows on the canvas while an AI step runs and the steps above it can still be changed (decision 6).
+- [x] Tests first (`document-view.engine.test.tsx`, `use-engine-preview.test.tsx`, and `viewport.spec.ts` on WebGPU): the canvas shows the engine's picture of the shown pipeline at once after a change, with no request to the server when the pipeline has no server-only step; zoom, pan, the navigator, **Show original**, the step views (the picture before or through a step) and the eyedropper work as before; "Rendering" shows while a server-only step is out of date (decision 5); the loading icon shows on the canvas while an AI step runs and the steps above it can still be changed (decision 6).
 - [x] The engine's canvas in place of the picture in `document-view.tsx`, with the eyedropper reading the engine's pixels.
 - [x] The fallback to today's server previews (decision 13), kept and tested.
-- [x] The parity check in the `tool-snapshots` Playwright spec: it renders each step with a browser version in each engine and browser of decision 15, and compares each with Sharp's full-size picture shrunk to the same size (decision 14), within the tolerance of decision 16 (decision 19). The WebGL 2 runs are in the `engine-snapshots` spec, which Firefox runs, so `tool-snapshots` runs in Chromium only.
+- [x] The parity check in the `tool-snapshots` Playwright spec: it renders each step with a browser version in each engine and browser of decision 15, and compares the picture at its own size with Sharp's full-size picture (decisions 26 and 27), within the tolerance of decision 16, the worst pixel judged by colour multiplied by alpha (decision 35) (decision 19). The WebGL 2 runs are in the `engine-snapshots` spec, which Firefox runs, so `tool-snapshots` runs in Chromium only.
 - [x] Previews, step thumbnails and workflow node pictures encoded as lossless WebP on the server, and the tool snapshots written again from them and checked by eye (decision 23).
 
 ## 5. Layers and painting in the engines
@@ -109,8 +110,9 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ## 7. Thumbnails
 
-- [ ] Tests first: each step's small picture comes from the engine as the canvas renders, at 96 px, and changes with the canvas; a step with no browser version keeps its server thumbnail (decision 12).
-- [ ] Thumbnails from the engine in the sidebar, the server's thumbnail jobs kept for server-only steps, the CLI and the fallback.
+- [x] Tests first: each step's small picture comes from the engine as the canvas renders, at 96 px, and changes with the canvas; a step with no browser version keeps its server thumbnail (decision 12); a step after a server-only step is drawn by the engine from that step's picture as tiles (decision 36).
+- [x] Thumbnails from the engine in the sidebar, the server's thumbnail jobs kept for server-only steps, the CLI and the fallback.
+- [x] The server's thumbnail job keeps each server-only step's full-size picture as tiles and names them in its result, for the engine to draw the thumbnails after it (decision 36).
 
 ## 8. Optimistic changes
 

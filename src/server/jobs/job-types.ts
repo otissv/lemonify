@@ -97,6 +97,8 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     stepIds: z.array(id),
     /** Steps to make a picture of what they act on for, apart from the pictures after `stepIds`. */
     beforeStepIds: z.array(id).optional(),
+    /** Steps the browser cannot draw, whose picture through them is kept at full size as tiles for the engine to draw the small pictures after them on (decision 36 of the browser preview to-do). */
+    tileStepIds: z.array(id).optional(),
   }),
   z.strictObject({
     kind: z.literal(JobKind.WorkflowThumbnail),
@@ -179,6 +181,14 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
         before: z.literal(true).optional(),
         /** The size of the picture in its own pixels, before it was made small; there with the key. */
         size: pictureSizeSchema.optional(),
+      }),
+    ),
+    /** The picture through each of `tileStepIds` kept as tiles, by its render key and size; one that could not be made is left out. */
+    tiles: z.array(
+      z.strictObject({
+        stepId: id,
+        key: z.string().min(1),
+        size: pictureSizeSchema,
       }),
     ),
   }),

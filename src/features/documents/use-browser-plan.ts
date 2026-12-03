@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   loadPlanInputs,
   planInputCache,
+  planLookups,
 } from '@/features/documents/browser-plan-inputs'
 import type { BrowserPlanned } from '@/features/documents/document-render'
 import { shownPicture } from '@/features/documents/shown-picture'
@@ -14,7 +15,6 @@ import type { Pipeline } from '@/features/pipeline/pipeline'
 import { shownPipeline } from '@/features/pipeline/pipeline-session'
 import { browserPlan } from '@/features/pipeline/plan/browser-plan'
 import type { PlannedPipeline } from '@/features/pipeline/plan/browser-plan'
-import { browserLookups } from '@/features/pipeline/plan/plan-input-cache'
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import { errorMessage } from '@/lib/error-message'
@@ -24,7 +24,7 @@ import { useUiStore } from '@/store/ui-store'
 
 const PLAN_FAILED = 'The picture could not be planned.'
 
-const LOOKUPS = browserLookups(planInputCache)
+const LOOKUPS = planLookups
 
 /** Gives the tab what the document plans from, in one request, each time it is opened. Planning goes on without it: what is missing is asked for one at a time. */
 function useInputsLoaded(documentId: string): boolean {
@@ -46,7 +46,7 @@ function useInputsLoaded(documentId: string): boolean {
 }
 
 /** Counts the times what the tab plans from changed, so plans made from it are made again. */
-function useInputsVersion(): number {
+export function useInputsVersion(): number {
   const [version, setVersion] = useState(0)
 
   useEffect(

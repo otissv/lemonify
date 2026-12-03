@@ -84,5 +84,7 @@ test('dragging the sidebar edge resizes it, the toolbar follows, and the width i
 
   await page.reload()
   await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
-  expect((await box(sidebar)).width).toBeCloseTo(after.width, 0)
+  await expect
+    .poll(async () => Math.round((await box(sidebar)).width))
+    .toBe(Math.round(after.width))
 })

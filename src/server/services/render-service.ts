@@ -1,8 +1,7 @@
 import type { Readable } from 'node:stream'
 
-import { PipelineStepKind, isContainerStep } from '@/features/pipeline/pipeline'
-import type { Pipeline } from '@/features/pipeline/pipeline'
 import { stepsBefore, stepsThrough } from '@/features/pipeline/step-input'
+import { thumbnailStepIds } from '@/features/pipeline/step-thumbnails'
 import { ExportSettingsSchema } from '@/features/export/export-settings'
 import type {
   ExportFormat,
@@ -48,16 +47,6 @@ import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 const MISSING_DOCUMENT = 'That image does not exist.'
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RENDER = 'That picture is not available. Request it again.'
-/** Every step that does work, and each embedded document layer, which has a picture of its own to show, at any depth. */
-function thumbnailStepIds(steps: Pipeline['steps']): string[] {
-  return steps.flatMap((step) => {
-    if (!isContainerStep(step)) return [step.id]
-    const inner = thumbnailStepIds(step.steps)
-    return step.kind === PipelineStepKind.EmbeddedDocument
-      ? [step.id, ...inner]
-      : inner
-  })
-}
 
 const ONE_STEP_VIEW =
   'Ask for the picture before a step or through it, not both.'
@@ -78,6 +67,20 @@ export type PreviewOptions = {
 export type ThumbnailOptions = {
   stepIds?: ReadonlyArray<string>
   beforeStepIds?: ReadonlyArray<string>
+  /** Steps whose picture through them to keep as tiles, for the browser engines to draw the small pictures after them on (decision 36 of the browser preview to-do). */
+  tileStepIds?: ReadonlyArray<string>
+}
+
+function sameIds(
+  asked: ReadonlyArray<string> | undefined,
+  queued: ReadonlyArray<string> | undefined,
+): boolean {
+  const left = asked ?? []
+  const right = queued ?? []
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  )
 }
 
 export type RenderServiceDependencies = {
@@ -215,7 +218,10 @@ export class RenderService {
   /**
    * Queues small pictures: one after each of `stepIds` (all of the steps when
    * none are given) and one before each of `beforeStepIds`, which is what the
-   * step acts on.
+   * step acts on, and keeps the picture through each of `tileStepIds` as
+   * tiles (decision 36 of the browser preview to-do). A newer request
+   * replaces older ones for the same Document; asking again for the same
+   * pictures at the same revision returns the Job already queued.
    */
   async requestThumbnails(
     actor: Actor,
@@ -225,26 +231,45 @@ export class RenderService {
     const document = await this.#owned(actor, documentId)
     const ids = options.stepIds ?? thumbnailStepIds(document.pipeline.steps)
     const beforeIds = options.beforeStepIds ?? []
+    const tileIds = options.tileStepIds ?? []
     for (const id of beforeIds) {
       if (stepsBefore(document.pipeline, id) === undefined) {
         throw new ValidationError(NO_SUCH_STEP)
       }
     }
-    return this.#latestOnly(actor, document, JobKind.Thumbnail, async () => [
-      {
-        kind: JobKind.Thumbnail,
-        payload: {
+    for (const id of tileIds) {
+      if (stepsThrough(document.pipeline, id) === undefined) {
+        throw new ValidationError(NO_SUCH_STEP)
+      }
+    }
+    return this.#latestOnly(
+      actor,
+      document,
+      JobKind.Thumbnail,
+      async () => [
+        {
           kind: JobKind.Thumbnail,
+          payload: {
+            kind: JobKind.Thumbnail,
+            documentId,
+            revision: document.revision,
+            stepIds: [...ids],
+            ...(beforeIds.length === 0
+              ? {}
+              : { beforeStepIds: [...beforeIds] }),
+            ...(tileIds.length === 0 ? {} : { tileStepIds: [...tileIds] }),
+          },
+          pool: WorkerPool.Cpu,
+          groupKey: documentId,
           documentId,
-          revision: document.revision,
-          stepIds: [...ids],
-          ...(beforeIds.length === 0 ? {} : { beforeStepIds: [...beforeIds] }),
         },
-        pool: WorkerPool.Cpu,
-        groupKey: documentId,
-        documentId,
-      },
-    ])
+      ],
+      (payload) =>
+        payload.kind === JobKind.Thumbnail &&
+        sameIds(ids, payload.stepIds) &&
+        sameIds(beforeIds, payload.beforeStepIds) &&
+        sameIds(tileIds, payload.tileStepIds),
+    )
   }
 
   /** Queues small pictures under each node of a workflow diagram, with `sourceId` (one of its input images) drawn in its input layer, or the last added. */

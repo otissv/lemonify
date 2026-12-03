@@ -9,6 +9,7 @@ import { ExportFormat } from '@/features/export/export-settings'
 import type { ExportSettings } from '@/features/export/export-settings'
 import { parseBackground } from '@/features/pipeline/canvas'
 import type { StepBlend } from '@/features/pipeline/step-blend'
+import { THUMBNAIL_MAX_SIZE } from '@/features/pipeline/step-thumbnails'
 import { applySharpOpsBlended } from '@/lib/images/sharp/blend-tint'
 import { toRgba } from '@/lib/images/sharp/pixel-ops'
 import {
@@ -51,8 +52,6 @@ const WHITE = '#ffffff'
 
 /** The longest side of a server preview, which the canvas shows when no browser engine starts (decision 13 of the browser preview to-do). */
 export const PREVIEW_MAX_SIZE = 2560
-/** Document step list: shown at 48 px; 96 px is enough at 2×. */
-export const THUMBNAIL_MAX_SIZE = 96
 /** Workflow diagram node: ~176 px content width at 2× (see `step-node.tsx`). */
 export const WORKFLOW_NODE_THUMBNAIL_MAX_SIZE = 384
 /**

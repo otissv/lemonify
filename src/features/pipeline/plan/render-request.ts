@@ -5,13 +5,16 @@ import type {
   BrowserStep,
 } from '@/features/pipeline/plan/browser-plan'
 import type { PlanBase } from '@/features/pipeline/plan/plan-steps'
+import { thumbnailSize } from '@/features/pipeline/step-thumbnails'
 import type { DrawContext } from '@/features/render-engine/browser-version'
 import { canvasPicture } from '@/features/render-engine/pictures/fill-picture'
+import { wholeArea } from '@/features/render-engine/pictures/level-picture'
 import type {
   Area,
   LeveledPicture,
   LevelPicture,
 } from '@/features/render-engine/pictures/level-picture'
+import { resizedPicture } from '@/features/render-engine/pictures/resized-picture'
 import { tiledImage } from '@/features/render-engine/pictures/tiled-image'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
@@ -20,7 +23,11 @@ import type {
   RenderRequest,
 } from '@/features/render-engine/render-graph'
 import type { TextureSize } from '@/features/render-engine/renderer'
-import { levelGrid, tileRegion } from '@/lib/images/tile-pyramid'
+import {
+  levelForDensity,
+  levelGrid,
+  tileRegion,
+} from '@/lib/images/tile-pyramid'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
 
 /** What the picture the engine draws starts from, once the browser knows it. */
@@ -206,9 +213,51 @@ export function engineRender(
   }
 }
 
+/**
+ * A step's small picture as the engine draws it (decision 12 of the browser
+ * preview to-do): the whole picture drawn at the coarsest level of its
+ * pyramid as sharp as `THUMBNAIL_MAX_SIZE` needs, then resized inside it
+ * as Sharp's resize does, as one target.
+ */
+export interface ThumbnailRender {
+  request: RenderRequest
+  /** The key of the node that draws it: the same key is the same picture. */
+  key: string
+  /** The size of what it shows, in full-size pixels. */
+  size: PictureSize
+  /** Its size as drawn: inside `THUMBNAIL_MAX_SIZE`. */
+  drawn: TextureSize
+}
+
+function sameSize(a: TextureSize, b: TextureSize): boolean {
+  return a.width === b.width && a.height === b.height
+}
+
+/** The picture made small: drawn at the coarsest level of its pyramid as sharp as `THUMBNAIL_MAX_SIZE` needs, then resized inside it as Sharp's resize does. */
+export function thumbnailPicture(leveled: LeveledPicture): LevelPicture {
+  const { size } = leveled
+  const small = thumbnailSize(size)
+  const density = Math.min(small.width / size.width, small.height / size.height)
+  const picture = leveled.at(levelForDensity(size, density))
+  return sameSize(picture.drawn, small)
+    ? picture
+    : resizedPicture(picture, small)
+}
+
+export function thumbnailRender(leveled: LeveledPicture): ThumbnailRender {
+  const picture = thumbnailPicture(leveled)
+  const region = picture.region(wholeArea(picture.drawn))
+  return {
+    request: { nodes: region.nodes, targets: [region.drawn.key] },
+    key: region.drawn.key,
+    size: leveled.size,
+    drawn: picture.drawn,
+  }
+}
+
 /** One request that draws what every render asks for, each node and target once; undefined when there is nothing to draw. */
 export function combinedRequest(
-  renders: ReadonlyArray<EngineRender>,
+  renders: ReadonlyArray<{ request: RenderRequest }>,
 ): RenderRequest | undefined {
   const graph = new GraphBuilder()
   const targets = new Set<string>()

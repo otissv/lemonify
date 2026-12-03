@@ -582,6 +582,81 @@ describe('thumbnails before a step', () => {
   })
 })
 
+describe('server-only pictures as tiles (decision 36 of the browser preview to-do)', () => {
+  it('keeps the picture through each asked-for step at full size as tiles, under the key the browser plans it by', async () => {
+    const document = await newDocument()
+    const first = createSharpStep('flip')
+    const second = createSharpStep('flop')
+    await addStep(document.id, first)
+    await addStep(document.id, second)
+
+    const done = await run(
+      await t.app.renders.requestThumbnails(t.ann, document.id, {
+        stepIds: [],
+        tileStepIds: [first.id],
+      }),
+    )
+    const tiles = await run(
+      await t.app.renders.requestPictureTiles(t.ann, document.id, {
+        throughStepId: first.id,
+      }),
+    )
+
+    if (done.result?.kind !== JobKind.Thumbnail) throw new Error('wrong result')
+    if (tiles.result?.kind !== JobKind.Preview) throw new Error('wrong result')
+    expect(done.result.thumbnails).toEqual([])
+    expect(done.result.tiles).toEqual([
+      { stepId: first.id, key: tiles.result.key, size: FAKE_PICTURE_SIZE },
+    ])
+  })
+
+  it('refuses a step the document does not have', async () => {
+    const document = await newDocument()
+    await addStep(document.id, createSharpStep('flip'))
+
+    await expect(
+      t.app.renders.requestThumbnails(t.ann, document.id, {
+        tileStepIds: ['missing'],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('leaves out a picture that cannot be made, and the Job still finishes', async () => {
+    const document = await newDocument()
+    const flip = createSharpStep('flip')
+    await addStep(document.id, flip)
+    t.imageEngine.failWith = new Error('boom')
+
+    const done = await run(
+      await t.app.renders.requestThumbnails(t.ann, document.id, {
+        stepIds: [],
+        tileStepIds: [flip.id],
+      }),
+    )
+
+    expect(done.state).toBe(JobState.Done)
+    if (done.result?.kind !== JobKind.Thumbnail) throw new Error('wrong result')
+    expect(done.result.tiles).toEqual([])
+  })
+
+  it('queues a new Job when the pictures asked for change, cancelling the one asked for before', async () => {
+    const document = await newDocument()
+    const flip = createSharpStep('flip')
+    await addStep(document.id, flip)
+
+    const all = await t.app.renders.requestThumbnails(t.ann, document.id)
+    const again = await t.app.renders.requestThumbnails(t.ann, document.id)
+    const fewer = await t.app.renders.requestThumbnails(t.ann, document.id, {
+      stepIds: [],
+      tileStepIds: [flip.id],
+    })
+
+    expect(again.id).toBe(all.id)
+    expect(fewer.id).not.toBe(all.id)
+    expect((await t.app.jobs.get(t.ann, all.id)).state).toBe(JobState.Cancelled)
+  })
+})
+
 describe('AI steps', () => {
   it('runs an AI step, keeps its output as a Result and uses it for the next preview', async () => {
     const document = await newDocument()

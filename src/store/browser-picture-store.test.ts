@@ -1,6 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PreviewStatus } from '@/features/documents/document-render'
+import {
+  PreviewStatus,
+  ThumbnailFrom,
+} from '@/features/documents/document-render'
+import type { EngineThumbnails } from '@/features/documents/document-render'
 import { testFrame } from '@/features/documents/testing/engine-frames'
 import {
   INITIAL_BROWSER_PICTURE_STATE,
@@ -145,5 +149,84 @@ describe('the pictures the browser draws, as the tab holds them', () => {
 
     store.forgetPictures('other')
     expect(useBrowserPictureStore.getState().liveStrokes.other).toBeUndefined()
+  })
+})
+
+const NO_ASK = { stepIds: [], beforeStepIds: [], tileStepIds: [] }
+
+function drawn(...urls: string[]): EngineThumbnails {
+  return {
+    ask: NO_ASK,
+    thumbnails: urls.map((url, index) => ({
+      stepId: `step-${index}`,
+      from: ThumbnailFrom.Engine,
+      picture: { key: url, url, size: { width: 10, height: 10 } },
+    })),
+  }
+}
+
+describe('the small pictures the engine draws, as the tab holds them (decision 12 of the browser preview to-do)', () => {
+  const revoke = vi.fn()
+
+  beforeEach(() => {
+    revoke.mockReset()
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(revoke)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('revokes the URL of each picture the new ones do not keep', () => {
+    const store = useBrowserPictureStore.getState()
+    store.setEngineThumbnails('doc', drawn('blob:a', 'blob:b'))
+
+    store.setEngineThumbnails('doc', drawn('blob:a', 'blob:c'))
+
+    expect(revoke.mock.calls).toEqual([['blob:b']])
+    expect(
+      useBrowserPictureStore.getState().engineThumbnails.doc?.thumbnails,
+    ).toHaveLength(2)
+  })
+
+  it('keeps the server’s pictures as tiles the engine draws on (decision 36)', () => {
+    const tiles = [{ stepId: 's', key: 'k', size: { width: 1, height: 1 } }]
+
+    useBrowserPictureStore.getState().setThumbnailTiles('doc', tiles)
+
+    expect(useBrowserPictureStore.getState().thumbnailTiles.doc).toEqual(tiles)
+  })
+
+  it('says which documents have their small pictures drawn by the engine, and frees them when the document’s canvas closes', () => {
+    const store = useBrowserPictureStore.getState()
+    store.openThumbnails('doc')
+    store.setEngineThumbnails('doc', drawn('blob:a'))
+    store.setThumbnailTiles('doc', [])
+    expect(useBrowserPictureStore.getState().thumbnailDocuments.doc).toBe(true)
+
+    store.closeThumbnails('doc')
+
+    expect(revoke.mock.calls).toEqual([['blob:a']])
+    const state = useBrowserPictureStore.getState()
+    expect(state.thumbnailDocuments.doc).toBeUndefined()
+    expect(state.engineThumbnails.doc).toBeUndefined()
+    expect(state.thumbnailTiles.doc).toBeUndefined()
+  })
+
+  it('revokes every URL of a document it forgets, and of every document when emptied', () => {
+    const store = useBrowserPictureStore.getState()
+    store.setEngineThumbnails('doc', drawn('blob:a'))
+    store.setEngineThumbnails('other', drawn('blob:b'))
+    store.setThumbnailTiles('doc', [])
+
+    store.forgetPictures('doc')
+    expect(revoke.mock.calls).toEqual([['blob:a']])
+    expect(
+      useBrowserPictureStore.getState().engineThumbnails.doc,
+    ).toBeUndefined()
+    expect(useBrowserPictureStore.getState().thumbnailTiles.doc).toBeUndefined()
+
+    store.forgetAllPictures()
+    expect(revoke.mock.calls).toEqual([['blob:a'], ['blob:b']])
   })
 })

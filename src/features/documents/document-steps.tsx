@@ -15,7 +15,6 @@ import type {
 } from '@/features/pipeline/pipeline'
 import { overlayToolFor } from '@/features/overlay/overlay-tools'
 import { StepViewPart } from '@/features/overlay/step-view'
-import { thumbnailImageUrl } from '@/features/documents/image-urls'
 import { useDocument } from '@/features/documents/use-document'
 import { GroupRow } from '@/features/documents/group-row'
 import { StepRow } from '@/features/documents/step-row'
@@ -33,7 +32,10 @@ import {
 } from '@/features/pipeline/pipeline-actions'
 import { pipelineStepTitle } from '@/features/pipeline/step-problems'
 import { usePreview } from '@/features/pipeline/use-preview'
-import { useStepThumbnails } from '@/features/pipeline/use-step-thumbnails'
+import {
+  useShownThumbnails,
+  useStepThumbnails,
+} from '@/features/pipeline/use-step-thumbnails'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 
@@ -60,7 +62,7 @@ export function DocumentSteps({
   const selectedId = useUiStore((state) => state.selectedSteps[documentId])
   const marked = useUiStore((state) => state.markedSteps[documentId])
   const collapsedGroups = useUiStore((state) => state.collapsedGroups)
-  const thumbnails = usePipelineStore((state) => state.thumbnails[documentId])
+  const thumbnails = useShownThumbnails(documentId)
   const run = usePipelineStore((state) => state.aiRuns[documentId])
   const selectStep = useUiStore((state) => state.selectStep)
   const stepView = useUiStore((state) => state.stepViews[documentId])
@@ -158,14 +160,10 @@ export function DocumentSteps({
 
   function picturesOf(step: LeafStep): StepPictureChoice | undefined {
     if (overlayToolFor(step) === undefined) return undefined
-    const before = thumbnails?.find(
-      ({ stepId, before }) => stepId === step.id && before === true,
-    )?.key
     return {
-      tool:
-        before === null || before === undefined
-          ? undefined
-          : thumbnailImageUrl(documentId, before),
+      tool: thumbnails.find(
+        ({ stepId, before }) => stepId === step.id && before === true,
+      )?.url,
       shown:
         selectedId === step.id ? (stepView ?? StepViewPart.Tool) : undefined,
       onShow: handleShow,
@@ -207,9 +205,9 @@ export function DocumentSteps({
     siblings: ReadonlyArray<PipelineStep>,
     parent: ContainerStep | undefined,
   ): React.JSX.Element {
-    const key = thumbnails?.find(
+    const thumbnail = thumbnails.find(
       ({ stepId, before }) => stepId === step.id && before !== true,
-    )?.key
+    )?.url
     const place: DropPlace = { index: position, parentId: parent?.id }
     return (
       <li
@@ -235,11 +233,7 @@ export function DocumentSteps({
           count={siblings.length}
           selected={selectedId === step.id}
           dragging={draggedId === step.id}
-          thumbnail={
-            key === null || key === undefined
-              ? undefined
-              : thumbnailImageUrl(documentId, key)
-          }
+          thumbnail={thumbnail}
           pictures={picturesOf(step)}
           names={names}
           menu={menuOf(step)}
@@ -267,9 +261,9 @@ export function DocumentSteps({
     parent: ContainerStep | undefined,
   ): React.JSX.Element {
     const collapsed = collapsedGroups[container.id] ?? false
-    const key = thumbnails?.find(
+    const thumbnail = thumbnails.find(
       ({ stepId, before }) => stepId === container.id && before !== true,
-    )?.key
+    )?.url
     const inside: DropPlace = {
       index: container.steps.length,
       parentId: container.id,
@@ -302,11 +296,7 @@ export function DocumentSteps({
           receiving={
             overParentId === container.id && draggedId !== container.id
           }
-          thumbnail={
-            key === null || key === undefined
-              ? undefined
-              : thumbnailImageUrl(documentId, key)
-          }
+          thumbnail={thumbnail}
           skipped={
             preview?.problems.find(({ stepId }) => stepId === container.id)
               ?.message

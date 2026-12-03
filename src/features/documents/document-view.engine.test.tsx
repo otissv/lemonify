@@ -10,7 +10,9 @@ import { PictureSourceKind } from '@/features/documents/picture-source'
 import { samplePicture } from '@/features/colour/sample-colour'
 import { useColourPickStore } from '@/features/colour/colour-pick'
 import { waitForJob } from '@/features/jobs/follow-job'
-import { createSharpStep } from '@/features/pipeline/pipeline'
+import { AiToolId } from '@/features/ai/ai-tools'
+import { StepViewPart } from '@/features/overlay/step-view'
+import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import { emptyPlanInputs } from '@/features/pipeline/plan/plan-inputs'
 import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
@@ -34,7 +36,8 @@ import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { resetStores } from '@/store/reset-stores'
-import { useUiStore } from '@/store/ui-store'
+import { usePipelineStore } from '@/store/pipeline-store'
+import { Tool, useUiStore } from '@/store/ui-store'
 import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
 import { pipelineOf } from '@/test/pipelines'
 import { renderApp } from '@/test/render-app'
@@ -88,6 +91,7 @@ vi.mock('@/features/colour/sample-colour', async (original) => ({
 }))
 
 const HASH = 'c'.repeat(64)
+
 /** The browser draws the source's layer, but not the median over it, which the server draws (decision 5). */
 const MEDIAN = createSharpStep('median', { size: 3 })
 const view = documentView([MEDIAN])
@@ -266,6 +270,104 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
       { x: 0.5, y: 0.25 },
     )
     expect(picked).toHaveBeenCalledWith({ r: 1, g: 2, b: 3, alpha: 1 })
+  })
+
+  it('shows the engine’s picture in the Navigator too', async () => {
+    await renderApp(`/documents/${DOCUMENT_ID}`)
+    await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
+
+    act(() => {
+      useUiStore.getState().setActiveTool(Tool.Navigator)
+    })
+
+    const navigator = await screen.findByRole('application', {
+      name: 'Navigator preview',
+    })
+    await waitFor(() =>
+      expect(
+        navigator.querySelector('[data-slot="picture-tile"]'),
+      ).not.toBeNull(),
+    )
+  })
+
+  it('draws the picture before a step a tool draws on, asking the server for no preview', async () => {
+    const extract = createSharpStep('extract', {
+      left: 0,
+      top: 0,
+      width: 4,
+      height: 4,
+    })
+    vi.mocked(getDocument).mockResolvedValue(documentView([extract]))
+    await renderApp(`/documents/${DOCUMENT_ID}`)
+    await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
+
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
+    })
+
+    await waitFor(() =>
+      expect(
+        useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.frame
+          ?.view,
+      ).toEqual({ stepId: extract.id, part: StepViewPart.Tool }),
+    )
+    expect(requestPreview).not.toHaveBeenCalled()
+  })
+
+  it('keeps drawing the steps above an AI step while it runs, with the loading icon, and redraws when one of them changes (decision 6)', async () => {
+    const ai = createAiStep({
+      tool: AiToolId.Upscale,
+      settings: { model: 'm', scale: 2, iterations: 1, tta: false },
+    })
+    const tint = createSharpStep('tint', { colour: '#ff0000' })
+    const running = documentView([ai, tint])
+    vi.mocked(getDocument).mockResolvedValue(running)
+    vi.mocked(getPlanInput).mockImplementation(async ({ data }) =>
+      data.kind === 'ai-result'
+        ? { ...inputs(), aiResults: { [data.key]: false } }
+        : inputs(),
+    )
+    await renderApp(`/documents/${DOCUMENT_ID}`)
+    act(() => {
+      usePipelineStore.getState().setAiRun(DOCUMENT_ID, {
+        jobId: 'ai-job',
+        stepId: ai.id,
+        state: JobState.Running,
+        progress: 0.5,
+      })
+    })
+    await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
+    expect(screen.getByText('The AI is generating…')).toBeInTheDocument()
+    const drawn = engine.render.mock.calls.length
+    const first =
+      useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.frame?.key
+
+    act(() => {
+      usePipelineStore.getState().confirmDocument(
+        {
+          ...running,
+          revision: 1,
+          pipeline: pipelineOf(
+            ...running.pipeline.steps.map((step) =>
+              step.id === tint.id
+                ? { ...tint, options: { colour: '#0000ff' } }
+                : step,
+            ),
+          ),
+        },
+        true,
+      )
+    })
+
+    await waitFor(() =>
+      expect(
+        useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.frame
+          ?.key,
+      ).not.toBe(first),
+    )
+    expect(engine.render.mock.calls.length).toBeGreaterThan(drawn)
+    expect(screen.getByText('The AI is generating…')).toBeInTheDocument()
+    expect(requestPreview).not.toHaveBeenCalled()
   })
 
   it('shows the original as uploaded while comparing', async () => {

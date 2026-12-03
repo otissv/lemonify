@@ -1,4 +1,7 @@
-import { PlanInputCache } from '@/features/pipeline/plan/plan-input-cache'
+import {
+  PlanInputCache,
+  browserLookups,
+} from '@/features/pipeline/plan/plan-input-cache'
 import { getPlanInput, getPlanInputs } from '@/features/render/render-functions'
 
 /**
@@ -9,6 +12,9 @@ import { getPlanInput, getPlanInputs } from '@/features/render/render-functions'
 export const planInputCache = new PlanInputCache((query) =>
   getPlanInput({ data: query }),
 )
+
+/** What the browser plans the canvas and the step thumbnails with, read from the tab's cache. */
+export const planLookups = browserLookups(planInputCache)
 
 /** Gives the tab everything planning the document reads, in one request, so it plans at once. */
 export async function loadPlanInputs(documentId: string): Promise<void> {

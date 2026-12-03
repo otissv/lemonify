@@ -1,4 +1,5 @@
 import { PreviewStatus } from '@/features/documents/document-render'
+import type { ServerThumbnailAsk } from '@/features/documents/document-render'
 import { toolStepIds } from '@/features/overlay/tool-steps'
 import {
   StepViewPart,
@@ -18,6 +19,7 @@ import { JobKind, JobState } from '@/server/jobs/job-types'
 import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useLibraryStore } from '@/store/library-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
@@ -111,16 +113,39 @@ function failPreview(documentId: string, error: string): void {
   })
 }
 
-/** Asks for small pictures after every step, and before each step a tool draws on; a step whose picture cannot be made is simply left without one. */
+/** What the server is asked for: what the engine leaves to it while one draws the canvas, or else a small picture after every step and before each step a tool draws on. */
+function thumbnailRequest(
+  documentId: string,
+  ask: ServerThumbnailAsk | undefined,
+): Parameters<typeof requestThumbnails>[0]['data'] {
+  if (ask !== undefined) {
+    return {
+      documentId,
+      stepIds: [...ask.stepIds],
+      beforeStepIds: [...ask.beforeStepIds],
+      tileStepIds: [...ask.tileStepIds],
+    }
+  }
+  const session = documentSession(usePipelineStore.getState(), documentId)
+  const beforeStepIds = session ? toolStepIds(session.confirmed.pipeline) : []
+  return { documentId, beforeStepIds }
+}
+
+/**
+ * Asks the server for small pictures and keeps them: those `ask` names while
+ * a browser engine draws the canvas, with the pictures as tiles the engine
+ * draws the rest on (decisions 12 and 36 of the browser preview to-do), or
+ * else every step's. A step whose picture cannot be made is simply left
+ * without one.
+ */
 export async function refreshThumbnails(
   documentId: string,
+  ask: ServerThumbnailAsk | undefined,
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    const session = documentSession(usePipelineStore.getState(), documentId)
-    const beforeStepIds = session ? toolStepIds(session.confirmed.pipeline) : []
     const queued = await requestThumbnails({
-      data: { documentId, beforeStepIds },
+      data: thumbnailRequest(documentId, ask),
     })
     const ended = await waitForJob(queued.id, signal)
     const result = ended?.result
@@ -128,6 +153,9 @@ export async function refreshThumbnails(
       return
     }
     usePipelineStore.getState().setThumbnails(documentId, result.thumbnails)
+    useBrowserPictureStore
+      .getState()
+      .setThumbnailTiles(documentId, result.tiles)
   } catch {
     if (signal.aborted) return
   }

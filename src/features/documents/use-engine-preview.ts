@@ -14,6 +14,7 @@ import { enginePictures } from '@/features/documents/picture-loader'
 import type { ScreenView } from '@/features/documents/screen-tiles'
 import { refreshServerPicture } from '@/features/documents/server-picture-sync'
 import { useBrowserPlanned } from '@/features/documents/use-browser-plan'
+import { useEngineThumbnails } from '@/features/documents/use-engine-thumbnails'
 import { useScreenView } from '@/features/documents/use-screen-view'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
@@ -161,8 +162,9 @@ function useEngineDrawing(
  * changes, the part on screen as sharp as the view shows it, and
  * the server is asked only for its part, the picture through the last step
  * the browser cannot draw. The strokes being drawn are drawn with it, as
- * they will be saved, each time they change. Nothing happens while the server previews draw
- * the canvas (decision 13) or no engine has started yet.
+ * they will be saved, each time they change, and the small pictures of the
+ * steps are drawn with it (section 7). Nothing happens while the server
+ * previews draw the canvas (decision 13) or no engine has started yet.
  */
 export function useEnginePreview(
   documentId: string,
@@ -177,4 +179,5 @@ export function useEnginePreview(
   const live = useBrowserPictureStore((state) => state.liveStrokes[documentId])
   useServerPictureLoading(documentId, drawing, planned)
   useEngineDrawing(documentId, drawing, planned, server, screen, live)
+  useEngineThumbnails(documentId, drawing)
 }

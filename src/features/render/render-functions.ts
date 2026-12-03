@@ -72,6 +72,7 @@ export const requestThumbnails = createServerFn({ method: 'POST' })
     DocumentSchema.extend({
       stepIds: z.array(z.string()).optional(),
       beforeStepIds: z.array(z.string()).optional(),
+      tileStepIds: z.array(z.string()).optional(),
     }),
   )
   .handler(async ({ context, data }): Promise<JobView> => {
@@ -79,6 +80,7 @@ export const requestThumbnails = createServerFn({ method: 'POST' })
     return app.renders.requestThumbnails(actor, data.documentId, {
       stepIds: data.stepIds,
       beforeStepIds: data.beforeStepIds,
+      tileStepIds: data.tileStepIds,
     })
   })
 

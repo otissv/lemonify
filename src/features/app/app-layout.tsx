@@ -1,5 +1,5 @@
 import { Outlet, useRouterState } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 import { AppSidebar } from '@/features/app/app-sidebar'
 import { ImageOpenerProvider } from '@/features/app/image-opener'
@@ -21,6 +21,41 @@ function sidebarWidthStyle(width: number): React.CSSProperties {
   return style
 }
 
+/**
+ * Reads the preferences kept in this browser when the shell opens, and again
+ * when another tab changes them. Gives false until the sidebar has been drawn
+ * once at the width they keep, so it is put there rather than animated there
+ * from the default width: the transition is turned back on a frame after
+ * that first frame.
+ */
+function usePreferencesSettled(): boolean {
+  const [settled, setSettled] = useState(false)
+
+  useEffect(() => {
+    let frame: number | undefined
+    let current = true
+    void useUiStore.persist.rehydrate().then(() => {
+      if (!current) return
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setSettled(true))
+      })
+    })
+    function handleStorage(event: StorageEvent): void {
+      if (event.key === PREFERENCES_STORAGE_KEY) {
+        void useUiStore.persist.rehydrate()
+      }
+    }
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      current = false
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      window.removeEventListener('storage', handleStorage)
+    }
+  }, [])
+
+  return settled
+}
+
 /** Pages that bring their own floating panel. */
 const PANEL_PATHS = ['/documents/', '/workflows/', '/library']
 
@@ -40,19 +75,7 @@ export function AppLayout(): React.JSX.Element {
   })
 
   useRealtime()
-
-  useEffect(() => {
-    void useUiStore.persist.rehydrate()
-    function handleStorage(event: StorageEvent): void {
-      if (event.key === PREFERENCES_STORAGE_KEY) {
-        void useUiStore.persist.rehydrate()
-      }
-    }
-    window.addEventListener('storage', handleStorage)
-    return () => {
-      window.removeEventListener('storage', handleStorage)
-    }
-  }, [])
+  const settled = usePreferencesSettled()
 
   return (
     <KeybindingsProvider>
@@ -62,7 +85,8 @@ export function AppLayout(): React.JSX.Element {
           onOpenChange={setSidebarOpen}
           style={sidebarWidthStyle(sidebarWidth)}
           data-resizing={sidebarResizing ? true : undefined}
-          className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none"
+          data-settling={settled ? undefined : true}
+          className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none data-settling:[&_[data-slot=sidebar-container]]:transition-none data-settling:[&_[data-slot=sidebar-gap]]:transition-none"
         >
           <SidebarInset className="h-svh">
             <main className="relative min-h-0 flex-1 overflow-hidden">

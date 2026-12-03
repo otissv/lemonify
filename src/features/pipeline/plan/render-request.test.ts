@@ -15,12 +15,14 @@ import {
   combinedRequest,
   engineRender,
   planImagePaths,
+  thumbnailRender,
 } from '@/features/pipeline/plan/render-request'
 import type { BrowserVersion } from '@/features/render-engine/browser-version'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import { RenderProgram } from '@/features/render-engine/programs'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
+import { TILE_SIZE } from '@/lib/images/tile-pyramid'
 
 const NO_IMAGES: ReadonlyMap<string, TiledImageSource> = new Map()
 const FIRST = { level: 0, column: 0, row: 0 }
@@ -413,5 +415,77 @@ describe('drawing only what the screen does not keep already', () => {
     const kept = new Set(whole.tiles.map(({ key }) => key))
 
     expect(combinedRequest([engineRender(picture, BOTH, kept)])).toBeUndefined()
+  })
+})
+
+describe('a step’s small picture drawn by the engine (decision 12 of the browser preview to-do)', () => {
+  it('is drawn inside 96 px, from the coarsest level of its pyramid as sharp as that, as one target', () => {
+    const picture = enginePicture(
+      plan({
+        start: {
+          kind: BrowserStartKind.Canvas,
+          canvas: canvasOfSize(4000, 3000),
+        },
+      }),
+      { kind: StartPictureKind.Canvas },
+      NO_IMAGES,
+    )
+
+    const render = thumbnailRender(picture)
+
+    expect(render.size).toEqual({ width: 4000, height: 3000 })
+    expect(render.drawn).toEqual({ width: 96, height: 72 })
+    expect(render.request.targets).toEqual([render.key])
+    const target = render.request.nodes.find(({ key }) => key === render.key)
+    expect(target).toMatchObject({ width: 96, height: 72 })
+    const widest = Math.max(
+      ...render.request.nodes.map((node) => ('width' in node ? node.width : 0)),
+    )
+    expect(widest).toBeLessThanOrEqual(TILE_SIZE)
+  })
+
+  it('is the picture itself at full size when it is small already', () => {
+    const picture = enginePicture(
+      plan({
+        start: { kind: BrowserStartKind.Canvas, canvas: canvasOfSize(40, 30) },
+      }),
+      { kind: StartPictureKind.Canvas },
+      NO_IMAGES,
+    )
+    const full = engineRender(picture, {
+      level: 0,
+      tiles: [FIRST],
+    })
+
+    const render = thumbnailRender(picture)
+
+    expect(render.drawn).toEqual({ width: 40, height: 30 })
+    expect(render.key).toBe(full.tiles[0]?.key)
+  })
+
+  it('is the same key for the same picture, so a picture drawn already is known', () => {
+    const steps: BrowserStep[] = [
+      {
+        stepId: 'copy',
+        step: createSharpStep('flip') as SharpStep,
+        version: COPY,
+      },
+    ]
+    const drawn = (): string =>
+      thumbnailRender(
+        enginePicture(
+          plan({
+            start: {
+              kind: BrowserStartKind.Canvas,
+              canvas: canvasOfSize(500, 500),
+            },
+            steps,
+          }),
+          { kind: StartPictureKind.Canvas },
+          NO_IMAGES,
+        ),
+      ).key
+
+    expect(drawn()).toBe(drawn())
   })
 })

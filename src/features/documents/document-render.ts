@@ -103,6 +103,58 @@ export type DocumentThumbnails = ReadonlyArray<{
   size?: PictureSize
 }>
 
+/** Who draws a step's small picture while a browser engine draws the canvas (decisions 12 and 36 of the browser preview to-do). */
+export enum ThumbnailFrom {
+  /** The engine, as the canvas is drawn. */
+  Engine = 'engine',
+  /** The server's thumbnail job: the step has no browser version. */
+  Server = 'server',
+  /** No one: the step is off, not set up, or has nothing to show. */
+  None = 'none',
+}
+
+/** One small picture: after a step, or of what it acts on when `before`. */
+export type ThumbnailId = {
+  stepId: string
+  before?: true
+}
+
+/** A small picture the engine drew, as the step list shows it. */
+export type DrawnThumbnail = {
+  /** Names what it shows: the same key is the same picture. */
+  key: string
+  /** An object URL of the picture, which whoever replaces it revokes. */
+  url: string
+  /** The size of what it shows in its own pixels, before it was made small. */
+  size: PictureSize
+}
+
+/** A step's small picture while a browser engine draws the canvas: who draws it, and the picture once there is one. */
+export type EngineThumbnail = ThumbnailId & {
+  from: ThumbnailFrom
+  picture?: DrawnThumbnail
+}
+
+/** What the server is asked for while a browser engine draws the canvas: the small pictures of the steps it has no browser version of, and the pictures through them as tiles (decision 36). */
+export type ServerThumbnailAsk = {
+  stepIds: ReadonlyArray<string>
+  beforeStepIds: ReadonlyArray<string>
+  tileStepIds: ReadonlyArray<string>
+}
+
+/** The small pictures of a document's steps while a browser engine draws its canvas, and what the server is asked for with them. */
+export type EngineThumbnails = {
+  ask: ServerThumbnailAsk
+  thumbnails: ReadonlyArray<EngineThumbnail>
+}
+
+/** The server's picture through a step at full size as tiles, which the engine draws the small pictures after it on (decision 36). */
+export type ThumbnailTiles = {
+  stepId: string
+  key: string
+  size: PictureSize
+}
+
 /** The AI step running for a document; the next pending ones follow it. */
 export type AiRun = {
   jobId: string | null
