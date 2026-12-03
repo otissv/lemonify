@@ -11,6 +11,7 @@ import {
   startSourceOf,
 } from '@/features/documents/engine-drawing'
 import { documentPictureUrl } from '@/features/documents/image-urls'
+import { LatestDraw } from '@/features/documents/latest-draw'
 import type { PictureAddress } from '@/features/documents/image-urls'
 import { enginePictures } from '@/features/documents/picture-loader'
 import type { ScreenView } from '@/features/documents/screen-tiles'
@@ -33,6 +34,9 @@ import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
 const DRAW_FAILED = 'The browser could not draw the picture.'
+
+/** One draw at a time for each document or workflow, the latest asked for (section 11 of the browser preview to-do). */
+const LATEST_DRAWS = new LatestDraw()
 
 /** Asks the server for its picture through a step and keeps it in the browser picture store, until `signal` aborts. */
 export type ServerPictureRefresh = (
@@ -127,20 +131,22 @@ export function useEngineDrawing(
       store.setEngineStatus(id, status.status, status.error)
       return
     }
-    const shown = store.enginePreviews[id]?.frame
     const controller = new AbortController()
-    drawEnginePicture(
-      {
-        plan,
-        view,
-        start,
-        ...(screen === undefined ? {} : { screen }),
-        ...(shown === undefined ? {} : { shown }),
-      },
-      client,
-      enginePictures,
-      controller.signal,
-    ).then(
+    LATEST_DRAWS.run(id, controller.signal, () => {
+      const shown = useBrowserPictureStore.getState().enginePreviews[id]?.frame
+      return drawEnginePicture(
+        {
+          plan,
+          view,
+          start,
+          ...(screen === undefined ? {} : { screen }),
+          ...(shown === undefined ? {} : { shown }),
+        },
+        client,
+        enginePictures,
+        controller.signal,
+      )
+    }).then(
       (frame) => {
         if (frame === undefined || controller.signal.aborted) return
         useBrowserPictureStore.getState().setEnginePreview(id, {

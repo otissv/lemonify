@@ -15,6 +15,7 @@ import type {
   Renderer,
   RendererTexture,
 } from '@/features/render-engine/renderer'
+import { countCanvasResizes } from '@/features/render-engine/testing/browser/canvas-resizes'
 import {
   enginesUnderTest,
   loseDevice,
@@ -80,6 +81,19 @@ function bitmapPixels(bitmap: ImageBitmap): Uint8Array {
   return new Uint8Array(
     context.getImageData(0, 0, bitmap.width, bitmap.height).data,
   )
+}
+
+const RED = [255, 0, 0, 255] as const
+const BLUE = [0, 0, 255, 255] as const
+
+function solid(
+  width: number,
+  height: number,
+  colour: readonly [number, number, number, number],
+): Pixels {
+  const data = new Uint8Array(width * height * 4)
+  for (let at = 0; at < data.length; at += 4) data.set(colour, at)
+  return { width, height, data }
 }
 
 const ENGINES = enginesUnderTest()
@@ -313,10 +327,48 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
   it('presents a picture as a frame of its size, upright', async () => {
     const renderer = await start(engine)
     const texture = upload(renderer, OPAQUE)
-    const frame = renderer.present(texture)
+    const frame = await renderer.present(texture)
     expect([frame.width, frame.height]).toEqual([3, 2])
     expect(bitmapPixels(frame)).toEqual(OPAQUE.data)
     frame.close()
+  })
+
+  it('presents pictures of different sizes one after another, each as its own frame', async () => {
+    const renderer = await start(engine)
+    const pictures = [solid(8, 6, RED), OPAQUE, solid(5, 7, BLUE)]
+    const textures = pictures.map((pixels) => upload(renderer, pixels))
+    const frames = await Promise.all(
+      textures.map((texture) => renderer.present(texture)),
+    )
+    for (const [index, frame] of frames.entries()) {
+      const pixels = pictures[index]
+      expect([frame.width, frame.height]).toEqual([
+        pixels?.width,
+        pixels?.height,
+      ])
+      expect(bitmapPixels(frame)).toEqual(pixels?.data)
+      frame.close()
+    }
+  })
+
+  it('does not resize its canvas for a picture no bigger than one it has presented (decision 38)', async () => {
+    const renderer = await start(engine)
+    const textures = [
+      solid(8, 8, RED),
+      OPAQUE,
+      solid(8, 8, BLUE),
+      solid(5, 7, RED),
+    ].map((pixels) => upload(renderer, pixels))
+    const [first, ...rest] = textures
+    if (first === undefined) throw new Error('No picture.')
+    ;(await renderer.present(first)).close()
+    const resizes = countCanvasResizes()
+    try {
+      for (const texture of rest) (await renderer.present(texture)).close()
+      expect(resizes.count).toBe(0)
+    } finally {
+      resizes.stop()
+    }
   })
 
   it('refuses a picture bigger than the GPU holds', async () => {

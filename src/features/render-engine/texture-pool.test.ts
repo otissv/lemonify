@@ -68,6 +68,25 @@ describe('the texture pool (decision 17, texture memory limit)', () => {
     expect(renderer.created).toBe(1)
   })
 
+  it('at its limit, reuses a picture the cache frees that is the size asked for, rather than destroying it and making another', () => {
+    const renderer = new FakeRenderer()
+    const pool = new TexturePool(renderer, BYTES * 2)
+    const cached = [pool.acquire(SIZE), pool.acquire(SIZE)]
+    const evictor = new CountingEvictor(() => {
+      const oldest = cached.shift()
+      if (oldest === undefined) return false
+      pool.release(oldest)
+      return true
+    })
+    pool.setEvictor(evictor)
+    const [first] = cached
+    expect(pool.acquire(SIZE)).toBe(first)
+    expect(evictor.calls).toBe(1)
+    expect(renderer.created).toBe(2)
+    expect(renderer.destroyed).toBe(0)
+    expect(pool.usedBytes).toBe(BYTES * 2)
+  })
+
   it('reuses a released texture of the same size instead of making one', () => {
     const renderer = new FakeRenderer()
     const pool = new TexturePool(renderer, BYTES * 4)

@@ -23,6 +23,10 @@ import type {
   TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
+import {
+  fitPresentCanvas,
+  presentedPart,
+} from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WEBGPU_SHADERS } from '@/features/render-engine/webgpu/webgpu-shaders'
 
@@ -229,9 +233,8 @@ export class WebGpuRenderer implements Renderer {
     }
   }
 
-  present(texture: RendererTexture): ImageBitmap {
-    this.canvas.width = texture.width
-    this.canvas.height = texture.height
+  present(texture: RendererTexture): Promise<ImageBitmap> {
+    fitPresentCanvas(this.canvas, texture)
     const target = this.context.getCurrentTexture().createView()
     this.#draw(
       {
@@ -242,9 +245,10 @@ export class WebGpuRenderer implements Renderer {
       },
       target,
       this.#canvasFormat,
+      texture,
     )
     this.#submit()
-    return this.canvas.transferToImageBitmap()
+    return presentedPart(this.canvas, texture, 0)
   }
 
   onLost(listener: () => void): () => void {
@@ -355,10 +359,12 @@ export class WebGpuRenderer implements Renderer {
     return buffer
   }
 
+  /** Draws a pass on `target`, over all of it, or over `viewport` from its top left corner when the target is bigger than the picture, as the canvas can be. */
   #draw(
     pass: PassDraw,
     target: GPUTextureView,
     format: GPUTextureFormat,
+    viewport?: TextureSize,
   ): void {
     const instances = passInstances(pass)
     const blend = pass.blend ?? PassBlend.Replace
@@ -385,6 +391,9 @@ export class WebGpuRenderer implements Renderer {
       ],
     })
     render.setPipeline(pipeline)
+    if (viewport !== undefined) {
+      render.setViewport(0, 0, viewport.width, viewport.height, 0, 1)
+    }
     if (entries.length > 0) {
       render.setBindGroup(
         0,

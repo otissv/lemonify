@@ -26,7 +26,11 @@ import {
   DAB_NUMBERS,
   StrokeDrawKind,
 } from '@/features/render-engine/stroke-draws'
-import type { LayDraw, SmudgeDraw } from '@/features/render-engine/stroke-draws'
+import type {
+  LayDraw,
+  SmudgeDraw,
+  StrokeDraw,
+} from '@/features/render-engine/stroke-draws'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
 /** A dab's pixels reach this far past its radius, where an edge pixel is partly covered. */
@@ -42,6 +46,59 @@ function laidDabs(stroke: Stroke): ReadonlyArray<Dab> {
   const dabs = dabsAlong(stroke.points, stroke.brush)
   LAID_DABS.set(stroke, dabs)
   return dabs
+}
+
+/** How many places one stroke's drawing is kept for: the screen's tiles at a level or two, while the view moves. */
+const PLACES_KEPT = 64
+
+/**
+ * What a stroke version works out for one stroke at one place, kept so a
+ * saved stroke is not worked out again on every pointer move: only the
+ * stroke being drawn changes. A stroke never changes, so it is the key; the
+ * oldest places a stroke was drawn at are let go first.
+ */
+class StrokeMemo<T> {
+  readonly #byStroke = new WeakMap<Stroke, Map<string, { value: T }>>()
+
+  get(stroke: Stroke, place: string, work: () => T): T {
+    let places = this.#byStroke.get(stroke)
+    if (places === undefined) {
+      places = new Map()
+      this.#byStroke.set(stroke, places)
+    }
+    const known = places.get(place)
+    if (known !== undefined) return known.value
+    const value = work()
+    places.set(place, { value })
+    for (const oldest of places.keys()) {
+      if (places.size <= PLACES_KEPT) break
+      places.delete(oldest)
+    }
+    return value
+  }
+}
+
+function boxName({ left, top, right, bottom }: Box): string {
+  return `${left},${top},${right},${bottom}`
+}
+
+function placeName({ scale, area, surface }: StrokePlace): string {
+  return `${scale.x}x${scale.y}|${boxName(area)}|${boxName(surface)}`
+}
+
+/** The version with what it draws, and the part a stroke works on, worked out once for each stroke and place. */
+function workedOutOnce(version: StrokeVersion): StrokeVersion {
+  const draws = new StrokeMemo<StrokeDraw | undefined>()
+  const areas = new StrokeMemo<Box | undefined>()
+  return {
+    ...version,
+    workArea: (stroke, scale, surface) =>
+      areas.get(stroke, `${scale.x}x${scale.y}|${boxName(surface)}`, () =>
+        version.workArea(stroke, scale, surface),
+      ),
+    draw: (stroke, place) =>
+      draws.get(stroke, placeName(place), () => version.draw(stroke, place)),
+  }
 }
 
 function colourOf(hex: string): [number, number, number] {
@@ -122,9 +179,9 @@ function layVersion(erase: boolean): StrokeVersion {
 }
 
 /** Paint laid over the layer as the server lays it, on the GPU (decision 24). */
-export const PAINT_VERSION: StrokeVersion = layVersion(false)
+export const PAINT_VERSION: StrokeVersion = workedOutOnce(layVersion(false))
 /** The eraser taking the layer's image and paint away as the server does, on the GPU. */
-export const ERASER_VERSION: StrokeVersion = layVersion(true)
+export const ERASER_VERSION: StrokeVersion = workedOutOnce(layVersion(true))
 
 function smudgeOf(stroke: Stroke): SmudgeStroke {
   if (stroke.tool !== 'smudge') {
@@ -190,7 +247,7 @@ function smudgeArea(placed: PlacedSmudge, surface: Box): Box | undefined {
  * (decision 24): its dabs on whole pixels of the painting, the colour it
  * carries kept in float, over the whole part it works on at once.
  */
-export const SMUDGE_VERSION: StrokeVersion = {
+export const SMUDGE_VERSION: StrokeVersion = workedOutOnce({
   growth: SurfaceGrowth.WhereItMeets,
   reach: StrokeReach.Along,
   box: strokeBox,
@@ -223,4 +280,4 @@ export const SMUDGE_VERSION: StrokeVersion = {
       dabs,
     }
   },
-}
+})

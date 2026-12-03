@@ -198,3 +198,37 @@ describe('the smudge version', () => {
     expect(SMUDGE_VERSION.workArea(still, SCALE, SURFACE)).toBeUndefined()
   })
 })
+
+describe('drawing a stroke again', () => {
+  const place = {
+    scale: SCALE,
+    area: { left: 0, top: 0, right: 100, bottom: 80 },
+    surface: { left: 0, top: 0, right: 200, bottom: 80 },
+  }
+
+  it.each([
+    ['paint', PAINT_VERSION, PAINT],
+    ['eraser', ERASER_VERSION, ERASER],
+    ['smudge', SMUDGE_VERSION, SMUDGE],
+  ] as const)(
+    'works a %s stroke out once for each place, since a saved stroke is drawn again on every pointer move',
+    (_tool, version, stroke) => {
+      const first = version.draw(stroke, place)
+      expect(first).toBeDefined()
+      expect(version.draw(stroke, { ...place })).toBe(first)
+      const elsewhere = version.draw(stroke, {
+        ...place,
+        area: { left: 10, top: 0, right: 110, bottom: 80 },
+      })
+      expect(elsewhere).not.toBe(first)
+      expect(elsewhere).toBeDefined()
+    },
+  )
+
+  it("works a smudge's area out once for each scale and surface", () => {
+    const area = SMUDGE_VERSION.workArea(SMUDGE, SCALE, place.surface)
+    expect(
+      SMUDGE_VERSION.workArea(SMUDGE, { ...SCALE }, { ...place.surface }),
+    ).toBe(area)
+  })
+})

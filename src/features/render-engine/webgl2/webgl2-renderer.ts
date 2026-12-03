@@ -23,6 +23,10 @@ import type {
   TextureSize,
 } from '@/features/render-engine/renderer'
 import { BYTES_PER_PIXEL } from '@/features/render-engine/render-engine-limits'
+import {
+  fitPresentCanvas,
+  presentedPart,
+} from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WebGl2Programs } from '@/features/render-engine/webgl2/webgl2-programs'
 
@@ -204,9 +208,9 @@ export class WebGl2Renderer implements Renderer {
     return { width: texture.width, height: texture.height, data }
   }
 
-  present(texture: RendererTexture): ImageBitmap {
-    this.canvas.width = texture.width
-    this.canvas.height = texture.height
+  /** The picture is drawn at the canvas framebuffer's bottom left, where its row 0 is, which is the canvas's left edge, as far down as the canvas is taller. */
+  present(texture: RendererTexture): Promise<ImageBitmap> {
+    fitPresentCanvas(this.canvas, texture)
     this.#draw(
       {
         program: RenderProgram.Present,
@@ -217,7 +221,11 @@ export class WebGl2Renderer implements Renderer {
       null,
       texture,
     )
-    return this.canvas.transferToImageBitmap()
+    return presentedPart(
+      this.canvas,
+      texture,
+      this.canvas.height - texture.height,
+    )
   }
 
   onLost(listener: () => void): () => void {

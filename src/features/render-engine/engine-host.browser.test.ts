@@ -13,7 +13,9 @@ import type {
   Renderer,
   RendererFactory,
 } from '@/features/render-engine/renderer'
+import { countCanvasResizes } from '@/features/render-engine/testing/browser/canvas-resizes'
 import {
+  enginesUnderTest,
   expectedEngine,
   loseDevice,
   waitFor,
@@ -137,3 +139,52 @@ describe(`picking an engine in ${server.browser}`, () => {
     expect(statuses.at(-1)).toBe(EngineStatus.Server)
   })
 })
+
+/** Fills of the sizes a screen's tiles come in: whole tiles, and the narrower and shorter ones at the picture's edges. */
+function tiles(revision: number): RenderRequest {
+  const sizes = [
+    [256, 256],
+    [256, 90],
+    [70, 256],
+    [70, 90],
+  ] as const
+  const nodes = sizes.map(([width, height], index) => ({
+    kind: RenderNodeKind.Pass,
+    key: `tile-${index}-${revision}`,
+    program: RenderProgram.Fill,
+    inputs: [],
+    uniforms: [0, 1, 0, 1],
+    width,
+    height,
+  }))
+  return { nodes, targets: nodes.map(({ key }) => key) }
+}
+
+describe.each(enginesUnderTest())(
+  'presenting on the $kind engine',
+  (engine) => {
+    it('renders tiles of different sizes again and again without resizing its canvas (decision 38)', async () => {
+      const { host } = makeHost([engine.factory])
+      await host.start()
+      closeFrames(await host.render(tiles(0)))
+      const resizes = countCanvasResizes()
+      try {
+        for (let revision = 1; revision <= 20; revision += 1) {
+          const frames = await host.render(tiles(revision))
+          expect(
+            [...frames.values()].map(({ width, height }) => [width, height]),
+          ).toEqual([
+            [256, 256],
+            [256, 90],
+            [70, 256],
+            [70, 90],
+          ])
+          closeFrames(frames)
+        }
+        expect(resizes.count).toBe(0)
+      } finally {
+        resizes.stop()
+      }
+    })
+  },
+)

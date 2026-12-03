@@ -134,7 +134,7 @@ export class FakeRenderer implements Renderer {
   /** The textures presented, in order. */
   readonly presented: RendererTexture[] = []
 
-  present(texture: RendererTexture): ImageBitmap {
+  async present(texture: RendererTexture): Promise<ImageBitmap> {
     this.#assertUsable()
     this.presented.push(texture)
     return new FakeFrame(texture.width, texture.height)

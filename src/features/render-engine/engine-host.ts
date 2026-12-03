@@ -23,6 +23,16 @@ export interface EngineHostOptions {
   textureMemoryLimit?: number
 }
 
+/** Closes the frames presented before a render failed, once each is made. */
+async function closeFrames(
+  presented: ReadonlyArray<readonly [string, Promise<ImageBitmap>]>,
+): Promise<void> {
+  const settled = await Promise.allSettled(presented.map(([, frame]) => frame))
+  for (const outcome of settled) {
+    if (outcome.status === 'fulfilled') outcome.value.close()
+  }
+}
+
 /** One running renderer with its textures. */
 interface Running {
   renderer: Renderer
@@ -65,24 +75,42 @@ export class EngineHost {
 
   /**
    * Renders the request's targets and hands each over as a frame drawn on the
-   * engine's canvas, by key, all in one go, so nothing drawn in between can
-   * free a target before it is presented.
+   * engine's canvas, by key. Every target is presented in one go, before
+   * anything else can draw and free one, and the frames are awaited after.
    */
   async render(
     request: RenderRequest,
   ): Promise<ReadonlyMap<string, ImageBitmap>> {
     const running = await this.#current()
-    const frames = new Map<string, ImageBitmap>()
+    const presented: Array<readonly [string, Promise<ImageBitmap>]> = []
     try {
-      const textures = executeRender(request, running)
-      for (const [key, texture] of textures) {
-        frames.set(key, running.renderer.present(texture))
+      for (const [key, texture] of executeRender(request, running)) {
+        presented.push([key, running.renderer.present(texture)])
       }
-      return frames
     } catch (error) {
-      for (const frame of frames.values()) frame.close()
+      await closeFrames(presented)
       throw this.#lostOr(running, error)
     }
+    return this.#framesOf(running, presented)
+  }
+
+  async #framesOf(
+    running: Running,
+    presented: ReadonlyArray<readonly [string, Promise<ImageBitmap>]>,
+  ): Promise<ReadonlyMap<string, ImageBitmap>> {
+    const settled = await Promise.allSettled(
+      presented.map(([, frame]) => frame),
+    )
+    const frames = new Map<string, ImageBitmap>()
+    for (const [index, outcome] of settled.entries()) {
+      const key = presented[index]?.[0]
+      if (outcome.status === 'fulfilled' && key !== undefined)
+        frames.set(key, outcome.value)
+    }
+    const failure = settled.find((outcome) => outcome.status === 'rejected')
+    if (failure === undefined) return frames
+    for (const frame of frames.values()) frame.close()
+    throw this.#lostOr(running, failure.reason)
   }
 
   async readPixels(key: string): Promise<Pixels> {

@@ -158,8 +158,8 @@ export interface Renderer {
   ): void
   /** The pixels of an 8-bit texture. */
   readPixels(texture: RendererTexture): Promise<Pixels>
-  /** Draws the texture on the engine's canvas, at its size, and hands the frame over. */
-  present(texture: RendererTexture): ImageBitmap
+  /** Draws the texture on the engine's canvas, which only grows (decision 38), and hands that part over as a frame of the texture's size. The canvas is read before this returns, so presents can follow one another without waiting. */
+  present(texture: RendererTexture): Promise<ImageBitmap>
   /** Called once when the device or context is lost without being destroyed. Returns the way to stop listening. */
   onLost(listener: () => void): () => void
   /** Frees the device or context and everything on it. It is not reported as a loss. */

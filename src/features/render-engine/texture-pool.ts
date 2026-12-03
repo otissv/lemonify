@@ -65,14 +65,7 @@ export class TexturePool {
     size: TextureSize,
     format: TextureFormat = TextureFormat.Rgba8,
   ): RendererTexture {
-    const at = this.#idle.findIndex(
-      (texture) =>
-        texture.width === size.width &&
-        texture.height === size.height &&
-        texture.format === format,
-    )
-    const [reused] = at === -1 ? [] : this.#idle.splice(at, 1)
-    return reused ?? this.#create(size, format)
+    return this.#takeIdle(size, format) ?? this.#create(size, format)
   }
 
   release(texture: RendererTexture): void {
@@ -87,6 +80,20 @@ export class TexturePool {
     this.#used = 0
   }
 
+  #takeIdle(
+    size: TextureSize,
+    format: TextureFormat,
+  ): RendererTexture | undefined {
+    const at = this.#idle.findIndex(
+      (texture) =>
+        texture.width === size.width &&
+        texture.height === size.height &&
+        texture.format === format,
+    )
+    const [reused] = at === -1 ? [] : this.#idle.splice(at, 1)
+    return reused
+  }
+
   #create(size: TextureSize, format: TextureFormat): RendererTexture {
     const bytes = textureBytes(size, format)
     if (bytes > this.limitBytes) {
@@ -94,14 +101,24 @@ export class TexturePool {
         `A ${size.width} × ${size.height} picture needs ${bytes} bytes of texture memory, more than the limit of ${this.limitBytes}.`,
       )
     }
-    this.#makeRoom(bytes)
+    const recycled = this.#makeRoom(bytes, size, format)
+    if (recycled !== undefined) return recycled
     const texture = this.allocator.createTexture(size, format)
     this.#live.add(texture)
     this.#used += bytes
     return texture
   }
 
-  #makeRoom(bytes: number): void {
+  /**
+   * Frees memory until `bytes` more fit, or until the cache frees a picture
+   * of the size and format asked for, which is handed back to be used as it
+   * is: making a texture again costs far more on some GPUs than reusing one.
+   */
+  #makeRoom(
+    bytes: number,
+    size: TextureSize,
+    format: TextureFormat,
+  ): RendererTexture | undefined {
     while (this.#used + bytes > this.limitBytes) {
       const oldest = this.#idle.shift()
       if (oldest !== undefined) {
@@ -113,7 +130,10 @@ export class TexturePool {
           `Rendering needs ${bytes} more bytes of texture memory, and the ${this.limitBytes} bytes allowed are all in use.`,
         )
       }
+      const freed = this.#takeIdle(size, format)
+      if (freed !== undefined) return freed
     }
+    return undefined
   }
 
   #destroy(texture: RendererTexture): void {
