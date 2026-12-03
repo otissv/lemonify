@@ -31,7 +31,6 @@ import type {
   PlanEngineStep,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
-import { PREVIEW_MAX_SIZE } from '@/features/pipeline/plan/preview-scale'
 import { pyramidBytes } from '@/lib/images/tile-pyramid'
 import { writePyramid } from './pyramid-file.ts'
 import { RenderError, plainReason } from './render-error.ts'
@@ -50,7 +49,8 @@ export type EngineStep = PlanEngineStep
 
 const WHITE = '#ffffff'
 
-export { PREVIEW_MAX_SIZE }
+/** The longest side of a server preview, which the canvas shows when no browser engine starts (decision 13 of the browser preview to-do). */
+export const PREVIEW_MAX_SIZE = 2560
 /** Document step list: shown at 48 px; 96 px is enough at 2×. */
 export const THUMBNAIL_MAX_SIZE = 96
 /** Workflow diagram node: ~176 px content width at 2× (see `step-node.tsx`). */

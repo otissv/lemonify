@@ -53,6 +53,13 @@ export const SHARP_OP_NAMES: readonly string[] = [
   ...OUTPUT_OPS,
 ]
 
+const OP_NAMES: ReadonlySet<string> = new Set(SHARP_OP_NAMES)
+
+/** Whether `op` names a Sharp operation. */
+export function isSharpOpName(op: string): op is SharpOp['op'] {
+  return OP_NAMES.has(op)
+}
+
 /**
  * Which ops a call applies: `pixels` are the ops that change the image,
  * `output` the ones that choose the format, metadata, tiles and timeout.

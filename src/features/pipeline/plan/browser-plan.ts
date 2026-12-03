@@ -20,7 +20,7 @@ import type {
   PlanEngineStep,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
-import { isSharpOpName } from '@/features/pipeline/plan/sharp-op-preview'
+import { isSharpOpName } from '@/lib/images/sharp/ops'
 import type {
   BrowserVersion,
   StrokeVersion,

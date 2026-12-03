@@ -171,8 +171,8 @@ export const sharpFill: BrowserCommand<[fill: SharpFill]> = async (
 
 /**
  * A layer put on a picture by the server's own layer compositor, and, when
- * `preview` is given, the result shrunk to that size as a server preview is
- * (decision 14).
+ * `preview` is given, the result shrunk to that size, as a view zoomed out
+ * is compared with it (decision 26).
  */
 export const sharpLayer: BrowserCommand<[layer: SharpLayer]> = async (
   context,

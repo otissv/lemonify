@@ -8,6 +8,7 @@ import { formatForFile } from './formats.ts'
 import {
   SHARP_OP_NAMES,
   applySharpOps,
+  isSharpOpName,
   opsFormat,
   sharpOpSchema,
 } from './ops.ts'
@@ -228,5 +229,15 @@ describe('formatForFile', () => {
     ['a.svg', undefined],
   ])('maps %s to %s', (file, format) => {
     expect(formatForFile(file)).toBe(format)
+  })
+})
+
+describe('isSharpOpName', () => {
+  it('knows every Sharp operation by its name, and nothing else', () => {
+    for (const name of SHARP_OP_NAMES) expect(isSharpOpName(name)).toBe(true)
+    expect(isSharpOpName('sharpen')).toBe(true)
+    expect(isSharpOpName('toString')).toBe(false)
+    expect(isSharpOpName('constructor')).toBe(false)
+    expect(isSharpOpName('emboss')).toBe(false)
   })
 })

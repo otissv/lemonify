@@ -18,7 +18,7 @@ import {
   StartPictureKind,
 } from '@/features/pipeline/plan/render-request'
 import type { LoadedStart } from '@/features/pipeline/plan/render-request'
-import { isSharpOpName } from '@/features/pipeline/plan/sharp-op-preview'
+import { isSharpOpName } from '@/lib/images/sharp/ops'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import type { ImageNode } from '@/features/render-engine/render-graph'
 import type { Pixels, Renderer } from '@/features/render-engine/renderer'
