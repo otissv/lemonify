@@ -1,0 +1,99 @@
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { z } from 'zod'
+
+import { BenchmarkEngine } from './engine-fps-options.ts'
+import { strokeStatsSchema } from './fps-stats.ts'
+
+/** One engine's run, as one line of the benchmark's log. */
+export const engineRunRecordSchema = z.object({
+  /** When the run finished, as an ISO date and time. */
+  at: z.iso.datetime(),
+  commit: z.string().min(1),
+  engine: z.enum([BenchmarkEngine.WebGl2, BenchmarkEngine.WebGpu]),
+  chromiumArgs: z.array(z.string()),
+  adapter: z.string(),
+  webglRenderer: z.string(),
+  animationFps: z.number().nonnegative(),
+  strokes: z.array(strokeStatsSchema),
+})
+
+export type EngineRunRecord = z.infer<typeof engineRunRecordSchema>
+
+export class BenchmarkLogError extends Error {
+  override readonly name = 'BenchmarkLogError'
+}
+
+/** Adds a run to the end of the log, making the log and its folder when there are none. */
+export async function appendRun(
+  logPath: string,
+  run: EngineRunRecord,
+): Promise<void> {
+  await mkdir(path.dirname(logPath), { recursive: true })
+  await appendFile(
+    logPath,
+    `${JSON.stringify(engineRunRecordSchema.parse(run))}\n`,
+  )
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+/** Every run in the log, oldest first. */
+export async function readRuns(logPath: string): Promise<EngineRunRecord[]> {
+  let text: string
+  try {
+    text = await readFile(logPath, 'utf8')
+  } catch (error) {
+    if (isMissing(error)) return []
+    throw error
+  }
+  const runs: EngineRunRecord[] = []
+  const lines = text.split('\n')
+  for (const [index, line] of lines.entries()) {
+    if (line.trim() === '') continue
+    const parsed = engineRunRecordSchema.safeParse(JSON.parse(line))
+    if (!parsed.success) {
+      throw new BenchmarkLogError(
+        `${logPath} line ${index + 1} is not a benchmark run: ${parsed.error.message}`,
+      )
+    }
+    runs.push(parsed.data)
+  }
+  return runs
+}
+
+function median(values: ReadonlyArray<number>): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  return sorted[sorted.length >> 1] ?? 0
+}
+
+function largest(values: ReadonlyArray<number>): number {
+  let most = 0
+  for (const value of values) if (value > most) most = value
+  return most
+}
+
+/** A few lines saying how the run went, for the console. */
+export function summarise(run: EngineRunRecord): string {
+  const fps: number[] = []
+  const strokeTimes: number[] = []
+  const settles: number[] = []
+  for (const stroke of run.strokes) {
+    fps.push(stroke.fps)
+    strokeTimes.push(stroke.strokeMs)
+    if (stroke.settleMs !== null) settles.push(stroke.settleMs)
+  }
+  return [
+    `${run.engine} on ${run.adapter} (WebGL: ${run.webglRenderer}), commit ${run.commit}, ${run.at}`,
+    `  strokes          ${run.strokes.length}`,
+    `  first stroke     ${fps[0] ?? 0} fps`,
+    `  last stroke      ${fps.at(-1) ?? 0} fps`,
+    `  median           ${median(fps)} fps`,
+    `  slowest stroke   ${largest(strokeTimes)} ms`,
+    `  longest settle   ${largest(settles)} ms`,
+    `  page animation   ${run.animationFps} fps`,
+  ].join('\n')
+}

@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "images": "node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts scripts/images/index.ts",
+    "bench:engine-fps": "node --env-file-if-exists=.env.test --disable-warning=ExperimentalWarning --experimental-transform-types scripts/benchmarks/engine-fps.ts",
     "e2e": "playwright test",
     "e2e:update": "playwright test --update-snapshots"
   },

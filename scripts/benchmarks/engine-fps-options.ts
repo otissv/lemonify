@@ -1,0 +1,79 @@
+import { parseArgs } from 'node:util'
+
+import { z } from 'zod'
+
+/** The browser engines the benchmark can start Chromium for. */
+export const BenchmarkEngine = { WebGl2: 'webgl2', WebGpu: 'webgpu' } as const
+export type BenchmarkEngine =
+  (typeof BenchmarkEngine)[keyof typeof BenchmarkEngine]
+
+const DEFAULT_STROKES = 30
+
+const optionsSchema = z.object({
+  engines: z.array(
+    z.enum([BenchmarkEngine.WebGl2, BenchmarkEngine.WebGpu], {
+      error: '--engine must be webgl2, webgpu or both',
+    }),
+  ),
+  strokes: z.coerce
+    .number({ error: '--strokes must be a number' })
+    .int('--strokes must be a whole number')
+    .positive('--strokes must be at least 1'),
+  url: z.url('--url must be a URL'),
+  executablePath: z.string().min(1, '--chromium must name the Chromium to run'),
+  headless: z.boolean(),
+  log: z.string().min(1, '--log must name the file to keep the runs in'),
+  email: z.email(
+    'LEMONIFY_BENCH_EMAIL must be the email of the account to sign in with',
+  ),
+  password: z
+    .string({
+      error: 'LEMONIFY_BENCH_PASSWORD must be the password of that account',
+    })
+    .min(1, 'LEMONIFY_BENCH_PASSWORD must not be empty'),
+})
+
+export type BenchmarkOptions = z.infer<typeof optionsSchema>
+
+export class BenchmarkOptionsError extends Error {
+  override readonly name = 'BenchmarkOptionsError'
+}
+
+function enginesFor(engine: string): string[] {
+  if (engine === 'both') return [BenchmarkEngine.WebGl2, BenchmarkEngine.WebGpu]
+  return [engine]
+}
+
+/** Reads the command line and the account to sign in with from the environment. */
+export function parseBenchmarkOptions(
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string | undefined>>,
+): BenchmarkOptions {
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      engine: { type: 'string', default: 'both' },
+      strokes: { type: 'string', default: String(DEFAULT_STROKES) },
+      url: { type: 'string', default: 'http://localhost:4000' },
+      chromium: { type: 'string', default: '/usr/bin/chromium' },
+      headless: { type: 'boolean', default: false },
+      log: { type: 'string', default: 'benchmarks/engine-fps.jsonl' },
+    },
+  })
+  const parsed = optionsSchema.safeParse({
+    engines: enginesFor(values.engine),
+    strokes: values.strokes,
+    url: values.url,
+    executablePath: values.chromium,
+    headless: values.headless,
+    log: values.log,
+    email: env.LEMONIFY_BENCH_EMAIL,
+    password: env.LEMONIFY_BENCH_PASSWORD,
+  })
+  if (!parsed.success) {
+    throw new BenchmarkOptionsError(
+      parsed.error.issues.map((issue) => issue.message).join('; '),
+    )
+  }
+  return parsed.data
+}
