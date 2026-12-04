@@ -1,4 +1,5 @@
-import type { Stroke } from '@/features/painting/stroke'
+import type { Stroke, StrokePoint } from '@/features/painting/stroke'
+import { growthOf } from '@/features/painting/stroke-growth'
 
 /** The layer's own size to the size it is drawn at. */
 export interface PaintScale {
@@ -42,18 +43,75 @@ export function intersectBoxes(a: Box, b: Box): Box | undefined {
   return { left, top, right, bottom }
 }
 
-/** The pixels a stroke can touch at `scale`: its path widened by the brush, kept inside its clip, on whole pixels. Undefined when that is nothing. */
-export function strokeBox(stroke: Stroke, scale: PaintScale): Box | undefined {
-  const radius = stroke.brush.size / 2
-  let path: Box | undefined
-  for (const [x, y] of stroke.points) {
-    path = uniteBoxes(path, {
+/** The box around the points from `from` up to, not including, `to`, each widened by `radius`, united with `box`. */
+function boxAround(
+  points: ReadonlyArray<StrokePoint>,
+  [from, to]: [from: number, to: number],
+  radius: number,
+  box: Box | undefined,
+): Box | undefined {
+  let around = box
+  for (let index = from; index < to; index += 1) {
+    const point = points[index]
+    if (point === undefined) continue
+    const [x, y] = point
+    around = uniteBoxes(around, {
       left: x - radius,
       top: y - radius,
       right: x + radius,
       bottom: y + radius,
     })
   }
+  return around
+}
+
+/** The box around the settled points of a stroke being drawn, kept from one move of the pen to the next. */
+interface SettledPath {
+  radius: number
+  count: number
+  /** The last of those points, as it was given. */
+  last: StrokePoint | undefined
+  box: Box | undefined
+}
+
+const SETTLED_PATHS = new WeakMap<object, SettledPath>()
+
+/**
+ * The box around a stroke's path, widened by its brush. For a stroke being
+ * drawn the box around its settled points is kept, so a move of the pen
+ * looks only at the points after them, however long the stroke is (decision
+ * 43 of the browser preview to-do); it is worked out from every point when
+ * the brush or the settled points are not the ones it was kept for.
+ */
+function pathBox(stroke: Stroke): Box | undefined {
+  const { points } = stroke
+  const radius = stroke.brush.size / 2
+  const growth = growthOf(stroke)
+  if (growth === undefined) {
+    return boxAround(points, [0, points.length], radius, undefined)
+  }
+  const settled = Math.min(Math.max(0, growth.settled), points.length)
+  const known = SETTLED_PATHS.get(growth.line)
+  const kept =
+    known !== undefined &&
+    known.radius === radius &&
+    known.count <= settled &&
+    points[known.count - 1] === known.last
+      ? known
+      : undefined
+  const box = boxAround(points, [kept?.count ?? 0, settled], radius, kept?.box)
+  SETTLED_PATHS.set(growth.line, {
+    radius,
+    count: settled,
+    last: points[settled - 1],
+    box,
+  })
+  return boxAround(points, [settled, points.length], radius, box)
+}
+
+/** The pixels a stroke can touch at `scale`: its path widened by the brush, kept inside its clip, on whole pixels. Undefined when that is nothing. */
+export function strokeBox(stroke: Stroke, scale: PaintScale): Box | undefined {
+  const path = pathBox(stroke)
   let clip: Box | undefined
   for (const [x, y] of stroke.clip) {
     clip = uniteBoxes(clip, { left: x, top: y, right: x, bottom: y })

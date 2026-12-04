@@ -1,5 +1,5 @@
-import { dabsAlong } from '@/features/painting/dabs'
-import type { Dab } from '@/features/painting/dabs'
+import { dabsAlong, GrowingDabs } from '@/features/painting/dabs'
+import type { GrownDabs } from '@/features/painting/dabs'
 import {
   FEWEST_SMUDGE_DABS,
   smudgeDabs,
@@ -13,6 +13,8 @@ import {
   uniteBoxes,
 } from '@/features/painting/stroke-geometry'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
+import { growthOf } from '@/features/painting/stroke-growth'
+import type { StrokeGrowth } from '@/features/painting/stroke-growth'
 import {
   StrokeReach,
   SurfaceGrowth,
@@ -31,25 +33,66 @@ import type {
   SmudgeDraw,
   StrokeDraw,
 } from '@/features/render-engine/stroke-draws'
+import { PlacedDabs } from '@/features/render-engine/versions/placed-dabs'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
-/** A dab's pixels reach this far past its radius, where an edge pixel is partly covered. */
-const EDGE_REACH = 1
 const HEX_RADIX = 16
-
-/** The dabs of each stroke, worked out once: a stroke never changes, and is drawn again on every region and every frame. */
-const LAID_DABS = new WeakMap<Stroke, ReadonlyArray<Dab>>()
-
-function laidDabs(stroke: Stroke): ReadonlyArray<Dab> {
-  const known = LAID_DABS.get(stroke)
-  if (known !== undefined) return known
-  const dabs = dabsAlong(stroke.points, stroke.brush)
-  LAID_DABS.set(stroke, dabs)
-  return dabs
-}
 
 /** How many places one stroke's drawing is kept for: the screen's tiles at a level or two, while the view moves. */
 const PLACES_KEPT = 64
+
+/**
+ * What is kept of a stroke being drawn from one move of the pen to the next
+ * (decision 43 of the browser preview to-do): the dabs along its settled
+ * points, and which of them reach each part of the painting it is drawn on.
+ */
+interface LineDabs {
+  size: number
+  spacing: number
+  dabs: GrowingDabs
+  /** By scale and part, the oldest drawn on first. */
+  places: Map<string, PlacedDabs>
+}
+
+const LINES = new WeakMap<object, LineDabs>()
+
+function lineOf(
+  { line }: StrokeGrowth,
+  { size, spacing }: Stroke['brush'],
+): LineDabs {
+  const known = LINES.get(line)
+  if (known?.size === size && known.spacing === spacing) return known
+  const made: LineDabs = {
+    size,
+    spacing,
+    dabs: new GrowingDabs({ size, spacing }),
+    places: new Map(),
+  }
+  LINES.set(line, made)
+  return made
+}
+
+/** The dabs along a stroke, and how many there were along its settled points when they were worked out: the list of a stroke being drawn goes on growing with the changes after it. */
+interface LaidDabs extends GrownDabs {
+  count: number
+}
+
+/** The dabs of each stroke, worked out once: a stroke never changes, and is drawn again on every region and every frame. */
+const LAID_DABS = new WeakMap<Stroke, LaidDabs>()
+
+/** The dabs along a stroke: for a stroke being drawn, those of its settled points as they were kept and those after them; for any other, all of them. */
+function laidDabs(stroke: Stroke): LaidDabs {
+  const known = LAID_DABS.get(stroke)
+  if (known !== undefined) return known
+  const growth = growthOf(stroke)
+  const dabs =
+    growth === undefined
+      ? { settled: dabsAlong(stroke.points, stroke.brush), rest: [] }
+      : lineOf(growth, stroke.brush).dabs.along(stroke.points, growth.settled)
+  const laid = { ...dabs, count: dabs.settled.length }
+  LAID_DABS.set(stroke, laid)
+  return laid
+}
 
 /**
  * What a stroke version works out for one stroke at one place, kept so a
@@ -125,27 +168,34 @@ function asIs(value: number): number {
   return value
 }
 
-/** The dabs of a paint or eraser stroke that reach the part drawn, where its SVG puts them (`stroke-svg.ts`), in that part's pixels. */
+/** The dabs of a paint or eraser stroke that reach the part drawn, in that part's pixels (`PlacedDabs`). A stroke being drawn places only the dabs it has not placed on the part before; a change of it drawn after a later change, whose dabs the kept list has by then, places all its own. */
 function dabsOver(
   stroke: Stroke,
-  place: StrokePlace,
+  { scale, area }: StrokePlace,
 ): Float32Array<ArrayBuffer> {
-  const { scale, area } = place
-  const width = area.right - area.left
-  const height = area.bottom - area.top
-  const numbers: number[] = []
-  for (const [x, y, radius] of laidDabs(stroke)) {
-    const centreX = svgRounded(x) * scale.x - area.left
-    const centreY = svgRounded(y) * scale.y - area.top
-    const radiusX = svgRounded(radius) * scale.x
-    const radiusY = svgRounded(radius) * scale.y
-    const reachX = radiusX + EDGE_REACH
-    const reachY = radiusY + EDGE_REACH
-    if (centreX + reachX < 0 || centreX - reachX > width) continue
-    if (centreY + reachY < 0 || centreY - reachY > height) continue
-    numbers.push(centreX, centreY, radiusX, radiusY)
+  const { settled, rest, count } = laidDabs(stroke)
+  const growth = growthOf(stroke)
+  if (growth === undefined) {
+    return new PlacedDabs(settled, { scale, area }).with(rest)
   }
-  return new Float32Array(numbers)
+  if (settled.length !== count) {
+    return new PlacedDabs(dabsAlong(stroke.points, stroke.brush), {
+      scale,
+      area,
+    }).with([])
+  }
+  const { places } = lineOf(growth, stroke.brush)
+  const name = `${scale.x}x${scale.y}|${boxName(area)}`
+  const known = places.get(name)
+  const placed =
+    known?.source === settled ? known : new PlacedDabs(settled, { scale, area })
+  places.delete(name)
+  places.set(name, placed)
+  for (const oldest of places.keys()) {
+    if (places.size <= PLACES_KEPT) break
+    places.delete(oldest)
+  }
+  return placed.with(rest)
 }
 
 function layVersion(erase: boolean): StrokeVersion {

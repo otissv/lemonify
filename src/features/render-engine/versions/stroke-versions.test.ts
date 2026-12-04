@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Stroke } from '@/features/painting/stroke'
+import type { Stroke, StrokePoint } from '@/features/painting/stroke'
+import { markGrowth } from '@/features/painting/stroke-growth'
 import {
   StrokeReach,
   SurfaceGrowth,
@@ -143,6 +144,148 @@ describe('the paint and eraser versions', () => {
       erase: true,
       colour: [0, 0, 0],
     })
+  })
+})
+
+describe('a paint stroke as it is drawn', () => {
+  const path: StrokePoint[] = Array.from({ length: 700 }, (_, index) => [
+    10 + ((index * 0.9) % 90),
+    10 + 60 * Math.abs(Math.sin(index / 40)),
+    0.6 + 0.4 * Math.sin(index / 23),
+  ])
+  const brush = { ...PAINT.brush, spacing: 25 }
+  const near = {
+    scale: SCALE,
+    area: { left: 0, top: 0, right: 100, bottom: 40 },
+    surface: { left: 0, top: 0, right: 200, bottom: 80 },
+  }
+  const far = {
+    scale: SCALE,
+    area: { left: 100, top: 30, right: 200, bottom: 80 },
+    surface: { left: 0, top: 0, right: 200, bottom: 80 },
+  }
+  const small = {
+    scale: { x: 0.25, y: 0.25 },
+    area: { left: 0, top: 0, right: 25, bottom: 20 },
+    surface: { left: 0, top: 0, right: 25, bottom: 20 },
+  }
+
+  function alone(count: number): Stroke {
+    return { ...PAINT, brush, points: path.slice(0, count) }
+  }
+
+  /** The stroke after `count` points, said to have grown on `line` with all but its last points settled. */
+  function grown(line: object, count: number): Stroke {
+    const stroke = alone(count)
+    markGrowth(stroke, { line, settled: Math.max(0, count - 30) })
+    return stroke
+  }
+
+  it('draws at every move, on every part, the dabs the same stroke draws on its own', () => {
+    const line = {}
+
+    for (let count = 1; count <= path.length; count += 1) {
+      const growing = grown(line, count)
+      for (const place of [near, far, small]) {
+        expect(PAINT_VERSION.draw(growing, place)).toEqual(
+          PAINT_VERSION.draw(alone(count), place),
+        )
+      }
+      expect(PAINT_VERSION.box(growing, SCALE)).toEqual(
+        PAINT_VERSION.box(alone(count), SCALE),
+      )
+    }
+  })
+
+  it('draws a part it reaches late with every dab that lies in it, and erases as it paints', () => {
+    const line = {}
+    const erasing = (count: number): Stroke => ({
+      ...ERASER,
+      brush,
+      points: path.slice(0, count),
+    })
+    for (let count = 1; count < 500; count += 1) {
+      const growing = erasing(count)
+      markGrowth(growing, { line, settled: Math.max(0, count - 30) })
+      ERASER_VERSION.draw(growing, near)
+    }
+    const growing = erasing(500)
+    markGrowth(growing, { line, settled: 470 })
+
+    expect(ERASER_VERSION.draw(growing, far)).toEqual(
+      ERASER_VERSION.draw(erasing(500), far),
+    )
+    expect(ERASER_VERSION.draw(growing, near)).toEqual(
+      ERASER_VERSION.draw(erasing(500), near),
+    )
+  })
+
+  it('draws a change after a later one has been drawn with the dabs of its own points', () => {
+    const line = {}
+    const earlier = grown(line, 300)
+    PAINT_VERSION.draw(earlier, near)
+    PAINT_VERSION.draw(grown(line, 500), near)
+    PAINT_VERSION.draw(grown(line, 500), far)
+
+    expect(PAINT_VERSION.draw(earlier, far)).toEqual(
+      PAINT_VERSION.draw(alone(300), far),
+    )
+    expect(PAINT_VERSION.draw(earlier, small)).toEqual(
+      PAINT_VERSION.draw(alone(300), small),
+    )
+    expect(PAINT_VERSION.box(earlier, SCALE)).toEqual(
+      PAINT_VERSION.box(alone(300), SCALE),
+    )
+    expect(PAINT_VERSION.draw(grown(line, 501), far)).toEqual(
+      PAINT_VERSION.draw(alone(501), far),
+    )
+  })
+
+  it('draws the whole stroke again when it has other points, or another brush, than it had', () => {
+    const line = {}
+    for (let count = 1; count < 400; count += 9) {
+      PAINT_VERSION.draw(grown(line, count), near)
+    }
+    const moved: Stroke = {
+      ...alone(400),
+      points: path.slice(0, 400).map(([x, y, p]): StrokePoint => [x + 3, y, p]),
+    }
+    const movedGrowing: Stroke = { ...moved }
+    markGrowth(movedGrowing, { line, settled: 395 })
+    const wider: Stroke = { ...alone(420), brush: { ...brush, size: 24 } }
+    const widerGrowing: Stroke = { ...wider }
+    markGrowth(widerGrowing, { line, settled: 400 })
+
+    expect(PAINT_VERSION.draw(movedGrowing, near)).toEqual(
+      PAINT_VERSION.draw(moved, near),
+    )
+    expect(PAINT_VERSION.draw(widerGrowing, near)).toEqual(
+      PAINT_VERSION.draw(wider, near),
+    )
+  })
+
+  it('draws each move of a long stroke in moments, however long the stroke is', () => {
+    const long: StrokePoint[] = Array.from({ length: 20_000 }, (_, index) => [
+      10 + ((index * 0.9) % 90),
+      10 + 60 * Math.abs(Math.sin(index / 400)),
+      1,
+    ])
+    const line = {}
+    const at = (count: number): Stroke => {
+      const stroke: Stroke = { ...PAINT, brush, points: long.slice(0, count) }
+      markGrowth(stroke, { line, settled: count - 30 })
+      return stroke
+    }
+    PAINT_VERSION.draw(at(19_000), near)
+    const started = performance.now()
+
+    for (let count = 19_001; count <= long.length; count += 1) {
+      const stroke = at(count)
+      PAINT_VERSION.box(stroke, SCALE)
+      PAINT_VERSION.draw(stroke, near)
+    }
+
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 })
 

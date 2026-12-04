@@ -3,8 +3,8 @@ import type { StrokePoint } from '@/features/painting/stroke'
 /** How far, in layer pixels, simplifying may move a stroke's path. */
 export const SIMPLIFY_TOLERANCE = 0.25
 
-/** The most points simplified together. Ramer-Douglas-Peucker takes time in proportion to the square of the points in the worst case, so a long stroke is simplified a window at a time, which keeps that to the window. */
-export const SIMPLIFY_WINDOW = 256
+/** The most points one straight part of the simplified path stands for. A part is decided once it ends, so this is the most of a stroke's last points that can still change as it grows. */
+export const SIMPLIFY_RUN = 64
 
 const COORDINATE_PLACES = 100
 const PRESSURE_PLACES = 1000
@@ -47,69 +47,143 @@ function distanceToSegment(
   )
 }
 
-/** Marks the points from `from` to `to` that the stroke's shape needs (Ramer-Douglas-Peucker, with an explicit stack so it cannot overflow the call stack). */
-function keepShape(
+/** Whether every point between `from` and `to` is within the tolerance of the straight part from one to the other. */
+function fits(
   points: ReadonlyArray<StrokePoint>,
   radius: number,
-  kept: Uint8Array,
   from: number,
   to: number,
-): void {
-  kept[from] = 1
-  kept[to] = 1
-  const spans: Array<[number, number]> = [[from, to]]
-  for (let span = spans.pop(); span !== undefined; span = spans.pop()) {
-    const [first, end] = span
-    const start = points[first]
-    const stop = points[end]
-    if (start === undefined || stop === undefined) continue
-    const a = spatial(start, radius)
-    const b = spatial(stop, radius)
-    let farthest = -1
-    let distance = SIMPLIFY_TOLERANCE
-    for (let index = first + 1; index < end; index += 1) {
-      const point = points[index]
-      if (point === undefined) continue
-      const away = distanceToSegment(spatial(point, radius), a, b)
-      if (away > distance) {
-        distance = away
-        farthest = index
-      }
+): boolean {
+  const start = points[from]
+  const stop = points[to]
+  if (start === undefined || stop === undefined) return false
+  const a = spatial(start, radius)
+  const b = spatial(stop, radius)
+  for (let index = from + 1; index < to; index += 1) {
+    const point = points[index]
+    if (point === undefined) continue
+    if (distanceToSegment(spatial(point, radius), a, b) > SIMPLIFY_TOLERANCE) {
+      return false
     }
-    if (farthest === -1) continue
-    kept[farthest] = 1
-    spans.push([first, farthest], [farthest, end])
   }
+  return true
 }
 
 /**
- * The stroke's points with those that add nothing to its shape dropped, a
- * window of `SIMPLIFY_WINDOW` points at a time, then packed to hundredths of
- * a pixel and thousandths of pressure. Pressure counts as the change of
- * radius it makes, so a point where the width changes is kept like a corner.
- * No point that is dropped is further than `SIMPLIFY_TOLERANCE` from the
- * path that is kept.
+ * Goes along the points from the kept point at `anchor`, keeping in
+ * `simplified` each point a straight part has to end at: the last one the
+ * part reaches with every point it passes within the tolerance, and no more
+ * than `SIMPLIFY_RUN` points on. A point is decided by the point after it,
+ * so it stops when that would be the one at `limit`, and gives the last
+ * point it kept.
  */
+function keepAlong(
+  simplified: StrokePoint[],
+  points: ReadonlyArray<StrokePoint>,
+  radius: number,
+  [anchor, limit]: [anchor: number, limit: number],
+): number {
+  let from = anchor
+  for (let end = from + 1; end + 1 < limit; end += 1) {
+    if (end + 1 - from <= SIMPLIFY_RUN && fits(points, radius, from, end + 1)) {
+      continue
+    }
+    const point = points[end]
+    if (point !== undefined) simplified.push(packed(point))
+    from = end
+  }
+  return from
+}
+
+/** A stroke's points simplified, and how many of the leading ones stay as they are, the very same points, however the stroke grows. */
+export interface SimplifiedPoints {
+  points: StrokePoint[]
+  settled: number
+}
+
+/**
+ * Simplifies a stroke's points as the stroke grows: the points that add
+ * nothing to its shape are dropped and the rest packed to hundredths of a
+ * pixel and thousandths of pressure. Pressure counts as the change of radius
+ * it makes, so a point where the width changes is kept like a corner. No
+ * point that is dropped is further than `SIMPLIFY_TOLERANCE` from the path
+ * that is kept.
+ *
+ * The points are decided in order, each by the ones up to the point after
+ * it and never by a later one. So the path kept so far stays as it is while
+ * the stroke grows, and a move of the pen looks only at the stroke's last
+ * points, at most `SIMPLIFY_RUN` of them, however long the stroke is
+ * (decision 43 of the browser preview to-do). What it gives is what
+ * simplifying all the points at once gives.
+ */
+export class GrowingSimplifier {
+  readonly #radius: number
+  /** The points kept for good, the last of them the one the path goes on from. */
+  #kept: StrokePoint[] = []
+  /** Where that last point is among the points given, and the point as it was given. */
+  #anchor = 0
+  #anchored: StrokePoint | undefined
+
+  constructor(brushSize: number) {
+    this.#radius = brushSize / 2
+  }
+
+  /**
+   * The points simplified. The first `settled` of `points` are the same at
+   * every later call, where there are more points after them or the ones
+   * after them have changed; when they are not, it starts again.
+   */
+  simplify(
+    points: ReadonlyArray<StrokePoint>,
+    settled: number,
+  ): SimplifiedPoints {
+    const upTo = Math.min(Math.max(0, settled), points.length)
+    if (this.#anchor >= upTo || points[this.#anchor] !== this.#anchored) {
+      this.#kept = []
+      this.#anchor = 0
+      this.#anchored = undefined
+    }
+    this.#settle(points, upTo)
+    return { points: this.#withRest(points), settled: this.#kept.length }
+  }
+
+  /** Keeps, for good, the points decided by points that will not change. */
+  #settle(points: ReadonlyArray<StrokePoint>, upTo: number): void {
+    const first = points[0]
+    if (first === undefined || upTo === 0) return
+    if (this.#anchored === undefined) {
+      this.#kept.push(packed(first))
+      this.#anchored = first
+    }
+    this.#anchor = keepAlong(this.#kept, points, this.#radius, [
+      this.#anchor,
+      upTo,
+    ])
+    this.#anchored = points[this.#anchor]
+  }
+
+  /** The points kept for good with those after them, which are decided at every call, the stroke's last point always among them. */
+  #withRest(points: ReadonlyArray<StrokePoint>): StrokePoint[] {
+    const simplified = [...this.#kept]
+    const first = points[0]
+    if (first === undefined) return simplified
+    if (this.#anchored === undefined) simplified.push(packed(first))
+    const from = keepAlong(simplified, points, this.#radius, [
+      this.#anchor,
+      points.length,
+    ])
+    const last = points.at(-1)
+    if (last !== undefined && from < points.length - 1) {
+      simplified.push(packed(last))
+    }
+    return simplified
+  }
+}
+
+/** The stroke's points simplified, all at once (`GrowingSimplifier`). */
 export function simplifyPoints(
   points: ReadonlyArray<StrokePoint>,
   brushSize: number,
 ): StrokePoint[] {
-  const radius = brushSize / 2
-  const last = points.length - 1
-  if (last < 2) return points.map(packed)
-  const kept = new Uint8Array(points.length)
-  for (let from = 0; from < last; from += SIMPLIFY_WINDOW) {
-    keepShape(
-      points,
-      radius,
-      kept,
-      from,
-      Math.min(from + SIMPLIFY_WINDOW, last),
-    )
-  }
-  const simplified: StrokePoint[] = []
-  for (const [index, point] of points.entries()) {
-    if (kept[index] === 1) simplified.push(packed(point))
-  }
-  return simplified
+  return new GrowingSimplifier(brushSize).simplify(points, points.length).points
 }

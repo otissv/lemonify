@@ -8,8 +8,13 @@ import {
   DEFAULT_SMUDGE_SETTINGS,
 } from './brush-settings'
 import { layerFrame } from './layer-space'
+import type { StrokeSettings } from './brush-settings'
+import { SIMPLIFY_RUN, simplifyPoints } from './simplify-stroke'
 import { MAX_STROKE_POINTS, StrokeSchema } from './stroke'
-import { finishedStroke, pointerPressure, strokePoint } from './stroke-builder'
+import type { StrokePoint } from './stroke'
+import { pointerPressure, StrokeDraft, strokePoint } from './stroke-builder'
+import { savedStroke } from './stroke-digest'
+import { growthOf } from './stroke-growth'
 
 const CANVAS = { width: 100, height: 80 }
 const FRAME = layerFrame(
@@ -18,6 +23,25 @@ const FRAME = layerFrame(
   { ...DEFAULT_LAYER_SETTINGS, x: 10 },
 )
 const ID = '00000000-0000-4000-8000-000000000001'
+const PAINT: StrokeSettings = { tool: 'paint', ...DEFAULT_BRUSH_SETTINGS }
+
+/** A draft that has been given the points, in order. */
+function draftOf(
+  settings: StrokeSettings,
+  points: ReadonlyArray<StrokePoint>,
+): StrokeDraft {
+  const draft = new StrokeDraft(ID, settings)
+  for (const point of points) draft.add(point)
+  return draft
+}
+
+function wavy(length: number): StrokePoint[] {
+  return Array.from({ length }, (_, index) => [
+    index * 0.7,
+    50 + 30 * Math.sin(index / 9) + 4 * Math.sin(index / 2),
+    0.6 + 0.4 * Math.sin(index / 23),
+  ])
+}
 
 describe('making a stroke from the pointer', () => {
   it("uses a pen's pressure only while the brush asks for it, and paints at full size with a mouse", () => {
@@ -52,16 +76,13 @@ describe('making a stroke from the pointer', () => {
   })
 
   it('makes a paint stroke the server accepts, cut to the canvas, from the brush as it is', () => {
-    const stroke = finishedStroke({
-      id: ID,
-      settings: { tool: 'paint', ...DEFAULT_BRUSH_SETTINGS, colour: '#123456' },
-      points: [
+    const stroke = draftOf(
+      { tool: 'paint', ...DEFAULT_BRUSH_SETTINGS, colour: '#123456' },
+      [
         [1, 2, 1],
         [3, 4, 1],
       ],
-      canvas: CANVAS,
-      frame: FRAME,
-    })
+    ).finished(CANVAS, FRAME)
 
     expect(StrokeSchema.parse(stroke)).toEqual(stroke)
     expect(stroke).toMatchObject({ tool: 'paint', colour: '#123456', id: ID })
@@ -69,26 +90,19 @@ describe('making a stroke from the pointer', () => {
   })
 
   it('makes an eraser stroke without a colour', () => {
-    const stroke = finishedStroke({
-      id: ID,
-      settings: { tool: 'eraser', ...DEFAULT_ERASER_SETTINGS },
-      points: [[1, 2, 1]],
-      canvas: CANVAS,
-      frame: FRAME,
-    })
+    const stroke = draftOf({ tool: 'eraser', ...DEFAULT_ERASER_SETTINGS }, [
+      [1, 2, 1],
+    ]).finished(CANVAS, FRAME)
 
     expect(stroke.tool).toBe('eraser')
     expect(stroke).not.toHaveProperty('colour')
   })
 
   it('makes a smudge stroke with its strength and only the shape it needs', () => {
-    const stroke = finishedStroke({
-      id: ID,
-      settings: { tool: 'smudge', ...DEFAULT_SMUDGE_SETTINGS, strength: 70 },
-      points: [[1, 2, 1]],
-      canvas: CANVAS,
-      frame: FRAME,
-    })
+    const stroke = draftOf(
+      { tool: 'smudge', ...DEFAULT_SMUDGE_SETTINGS, strength: 70 },
+      [[1, 2, 1]],
+    ).finished(CANVAS, FRAME)
 
     expect(StrokeSchema.parse(stroke)).toEqual(stroke)
     expect(stroke).toMatchObject({
@@ -107,24 +121,100 @@ describe('making a stroke from the pointer', () => {
   it('drops points that add nothing, and never sends more points than a stroke may have', () => {
     const straight = Array.from(
       { length: 50 },
-      (_, index): [number, number, number] => [index, 10, 1],
+      (_, index): StrokePoint => [index, 10, 1],
     )
     const wiggle = Array.from(
       { length: MAX_STROKE_POINTS * 2 },
-      (_, index): [number, number, number] => [index / 10, (index % 2) * 40, 1],
+      (_, index): StrokePoint => [index / 10, (index % 2) * 40, 1],
     )
-    const common = {
-      id: ID,
-      settings: { tool: 'paint' as const, ...DEFAULT_BRUSH_SETTINGS },
-      canvas: CANVAS,
-      frame: FRAME,
+
+    expect(
+      draftOf(PAINT, straight).finished(CANVAS, FRAME).points,
+    ).toHaveLength(2)
+    const long = draftOf(PAINT, wiggle)
+    expect(long.finished(CANVAS, FRAME).points).toHaveLength(MAX_STROKE_POINTS)
+    expect(long.add([1, 1, 1])).toBe(false)
+    expect(long.length).toBe(MAX_STROKE_POINTS * 2)
+  })
+})
+
+describe('a stroke as it is drawn', () => {
+  it('is at every move the stroke that would be sent and saved if the pen lifted then', () => {
+    const path = wavy(900)
+    const draft = new StrokeDraft(ID, PAINT)
+
+    for (const [index, point] of path.entries()) {
+      expect(draft.add(point)).toBe(true)
+      const finished = draft.finished(CANVAS, FRAME)
+      expect(finished.points).toEqual(
+        simplifyPoints(path.slice(0, index + 1), PAINT.size),
+      )
+      expect(draft.saved(CANVAS, FRAME)).toEqual(savedStroke(finished))
+      expect(draft.length).toBe(index + 1)
+    }
+  })
+
+  it('says how its saved stroke grew: one line for every move, and the leading points that stay, the very same ones', () => {
+    const path = wavy(2000)
+    const draft = draftOf(PAINT, path.slice(0, 1500))
+    const before = draft.saved(CANVAS, FRAME)
+    const settled = growthOf(before)?.settled ?? 0
+
+    expect(settled).toBeGreaterThan(0)
+    for (const point of path.slice(1500)) {
+      draft.add(point)
+      const after = draft.saved(CANVAS, FRAME)
+      const growth = growthOf(after)
+      expect(growth?.line).toBe(growthOf(before)?.line)
+      expect(growth?.settled).toBeGreaterThanOrEqual(settled)
+      expect(after.points[settled - 1]).toBe(before.points[settled - 1])
+      expect(after.points.length - (growth?.settled ?? 0)).toBeLessThanOrEqual(
+        2 * SIMPLIFY_RUN + 2,
+      )
+    }
+    expect(growthOf(draft.finished(CANVAS, FRAME))).toBeUndefined()
+  })
+
+  it('has another line than any other stroke', () => {
+    const one = draftOf(PAINT, wavy(600)).saved(CANVAS, FRAME)
+    const other = draftOf(PAINT, wavy(600)).saved(CANVAS, FRAME)
+
+    expect(growthOf(one)?.line).toBeDefined()
+    expect(growthOf(one)?.line).not.toBe(growthOf(other)?.line)
+  })
+
+  it('says nothing of how it grew once it has more points than may be sent, when the points sent are spread along it anew at every move', () => {
+    const wiggle = Array.from(
+      { length: MAX_STROKE_POINTS + 2000 },
+      (_, index): StrokePoint => [index / 10, (index % 2) * 40, 1],
+    )
+    const draft = draftOf(PAINT, wiggle.slice(0, MAX_STROKE_POINTS - 1))
+    expect(growthOf(draft.saved(CANVAS, FRAME))).toBeDefined()
+
+    for (const point of wiggle.slice(MAX_STROKE_POINTS - 1)) draft.add(point)
+    const finished = draft.finished(CANVAS, FRAME)
+    const saved = draft.saved(CANVAS, FRAME)
+
+    expect(finished.points).toHaveLength(MAX_STROKE_POINTS)
+    expect(saved).toEqual(savedStroke(finished))
+    expect(growthOf(saved)).toBeUndefined()
+    draft.add([5000, 5, 1])
+    expect(draft.saved(CANVAS, FRAME)).toEqual(
+      savedStroke(draft.finished(CANVAS, FRAME)),
+    )
+  })
+
+  it('takes each move of a long stroke in moments, however long the stroke is', () => {
+    const path = wavy(MAX_STROKE_POINTS)
+    const draft = draftOf(PAINT, path.slice(0, 15_000))
+    draft.saved(CANVAS, FRAME)
+    const started = performance.now()
+
+    for (const point of path.slice(15_000)) {
+      draft.add(point)
+      draft.saved(CANVAS, FRAME)
     }
 
-    expect(finishedStroke({ ...common, points: straight }).points).toHaveLength(
-      2,
-    )
-    expect(
-      finishedStroke({ ...common, points: wiggle }).points.length,
-    ).toBeLessThanOrEqual(MAX_STROKE_POINTS)
+    expect(performance.now() - started).toBeLessThan(1500)
   })
 })

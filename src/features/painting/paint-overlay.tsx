@@ -6,11 +6,9 @@ import type { StrokeSettings } from '@/features/painting/brush-settings'
 import { layerFrame } from '@/features/painting/layer-space'
 import type { LayerFrame, Vector } from '@/features/painting/layer-space'
 import { paintStroke } from '@/features/painting/painting-actions'
-import type { StrokePoint } from '@/features/painting/stroke'
-import { MAX_STROKE_POINTS } from '@/features/painting/stroke'
 import {
-  finishedStroke,
   pointerPressure,
+  StrokeDraft,
   strokePoint,
 } from '@/features/painting/stroke-builder'
 import { layerSettingsOf } from '@/features/pipeline/layer'
@@ -20,8 +18,6 @@ import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { PERCENT } from '@/lib/numbers'
 import { pictureSourceId } from '@/features/documents/picture-source'
-import { savedStroke } from '@/features/painting/stroke-digest'
-import type { Stroke } from '@/features/painting/stroke'
 import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
 import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { useUiStore } from '@/store/ui-store'
@@ -37,7 +33,8 @@ interface DrawnStroke {
   /** The id the stroke is saved with. */
   id: string
   canvasPoints: Vector[]
-  points: StrokePoint[]
+  /** The stroke as the pointer has given it, which makes the stroke to send and the one the engine draws. */
+  draft: StrokeDraft
   settings: StrokeSettings
   /** The stroke on its layer as it will be saved, for the engine to draw. */
   live: LiveStroke
@@ -248,21 +245,11 @@ function StrokeOverlay({
     return { x: share.x * canvas.width, y: share.y * canvas.height }
   }
 
-  function finished(stroke: Rough): Stroke {
-    return finishedStroke({
-      id: stroke.id,
-      settings: stroke.settings,
-      points: stroke.points,
-      canvas,
-      frame,
-    })
-  }
-
   function liveOf(stroke: Rough): LiveStroke {
     return {
       stepId,
-      stroke: savedStroke(finished(stroke)),
-      revision: stroke.points.length,
+      stroke: stroke.draft.saved(canvas, frame),
+      revision: stroke.draft.length,
     }
   }
 
@@ -270,13 +257,12 @@ function StrokeOverlay({
     stroke: Rough,
     event: React.PointerEvent<HTMLElement>,
   ): boolean {
-    if (stroke.points.length >= MAX_STROKE_POINTS * 2) return false
     const at = canvasPointOf(shareOf(event))
-    stroke.canvasPoints.push(at)
-    stroke.points.push(
+    const added = stroke.draft.add(
       strokePoint(at, pointerPressure(event, stroke.settings), frame),
     )
-    return true
+    if (added) stroke.canvasPoints.push(at)
+    return added
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLElement>): void {
@@ -284,10 +270,11 @@ function StrokeOverlay({
     event.stopPropagation()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
+    const id = crypto.randomUUID()
     const rough: Rough = {
-      id: crypto.randomUUID(),
+      id,
       canvasPoints: [],
-      points: [],
+      draft: new StrokeDraft(id, settings),
       settings,
     }
     addPoint(rough, event)
@@ -311,7 +298,11 @@ function StrokeOverlay({
     if (stroke === undefined) return
     event.stopPropagation()
     drawing.current = undefined
-    void paintStroke(documentId, stepId, finished(stroke)).then((saved) => {
+    void paintStroke(
+      documentId,
+      stepId,
+      stroke.draft.finished(canvas, frame),
+    ).then((saved) => {
       if (!saved)
         setLive((current) => current.filter(({ id }) => id !== stroke.id))
     })
