@@ -284,7 +284,7 @@ describe('WorkflowNodePreview while a browser engine draws (decision 37 of the b
     await waitFor(() =>
       expect(enginePreview()).toMatchObject({
         status: PreviewStatus.Ready,
-        frame: { size: { width: 40, height: 30 } },
+        shown: { size: { width: 40, height: 30 } },
       }),
     )
     await waitFor(() =>

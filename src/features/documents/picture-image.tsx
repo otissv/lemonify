@@ -20,7 +20,12 @@ export function PictureImage({
 }: PictureImageProps): React.JSX.Element {
   if (picture.kind === PictureSourceKind.Frame) {
     return (
-      <FrameImage frame={picture.frame} name={name} className={className} />
+      <FrameImage
+        of={picture.of}
+        shown={picture.shown}
+        name={name}
+        className={className}
+      />
     )
   }
   return (

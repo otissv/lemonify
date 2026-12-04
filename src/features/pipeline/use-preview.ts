@@ -150,19 +150,20 @@ function serverRendered(
   }
 }
 
-/** The browser engine's frame, and what the browser's plan says the pipeline waits for (section 4 of the browser preview to-do). */
+/** The browser engine's frame as the page lays it out, which stays the same while only what its tiles show changes (decision 41), and what the browser's plan says the pipeline waits for (section 4 of the browser preview to-do). */
 function engineRendered(
+  documentId: string,
   engine: EnginePreview | undefined,
   planned: BrowserPlanned | undefined,
 ): Rendered {
-  const frame = engine?.frame
+  const shown = engine?.shown
   return {
     picture:
-      frame === undefined
+      shown === undefined
         ? undefined
-        : { kind: PictureSourceKind.Frame, frame },
-    size: frame?.size,
-    view: frame?.view,
+        : { kind: PictureSourceKind.Frame, of: documentId, shown },
+    size: shown?.size,
+    view: shown?.view,
     status: engine?.status ?? PreviewStatus.Rendering,
     error: engine?.error,
     pending: planned?.pendingStepIds ?? [],
@@ -195,7 +196,7 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
       source === undefined ? undefined : sourceImageUrl(source.id)
     const rendered = byServer
       ? serverRendered(documentId, current)
-      : engineRendered(engine, planned)
+      : engineRendered(documentId, engine, planned)
     return {
       document:
         pendingName === undefined

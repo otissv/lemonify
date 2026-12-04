@@ -5,7 +5,9 @@ import {
   ThumbnailFrom,
 } from '@/features/documents/document-render'
 import type { EngineThumbnails } from '@/features/documents/document-render'
+import { shownFrameOf } from '@/features/documents/engine-frame'
 import { testFrame } from '@/features/documents/testing/engine-frames'
+import type { TestFrame } from '@/features/documents/testing/engine-frames'
 import {
   INITIAL_BROWSER_PICTURE_STATE,
   useBrowserPictureStore,
@@ -18,78 +20,152 @@ beforeEach(() => {
 })
 
 describe('the pictures the browser draws, as the tab holds them', () => {
+  const ready = (shown: TestFrame) => ({
+    status: PreviewStatus.Ready,
+    frame: shown,
+  })
+  const preview = () => useBrowserPictureStore.getState().enginePreviews.doc
+  const kept = () => useBrowserPictureStore.getState().engineFrames.doc
+
   it('frees the frame a new one replaces, and keeps the one it is given again', () => {
     const first = frame('a')
     const second = frame('b')
     const store = useBrowserPictureStore.getState()
 
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: first })
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: first })
+    store.setEnginePreview('doc', ready(first))
+    store.setEnginePreview('doc', ready(first))
     expect(first.bitmap.closed).toBe(false)
 
-    store.setEnginePreview('doc', {
-      status: PreviewStatus.Ready,
-      frame: second,
-    })
+    store.setEnginePreview('doc', ready(second))
     expect(first.bitmap.closed).toBe(true)
-    expect(useBrowserPictureStore.getState().enginePreviews.doc?.frame).toBe(
-      second,
-    )
+    expect(kept()).toBe(second)
   })
 
   it('keeps open the tiles the new frame still shows, and frees the rest', () => {
     const first = frame('a')
-    const kept = first.bitmap
+    const still = first.bitmap
     const second = {
       ...frame('b'),
       bitmaps: new Map([...first.bitmaps, ['b:other', frame('c').bitmap]]),
     }
     const store = useBrowserPictureStore.getState()
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: first })
+    store.setEnginePreview('doc', ready(first))
 
     store.setEnginePreview('doc', {
       status: PreviewStatus.Ready,
       frame: second,
     })
 
-    expect(kept.closed).toBe(false)
-    const third = frame('c')
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: third })
-    expect(kept.closed).toBe(true)
+    expect(still.closed).toBe(false)
+    store.setEnginePreview('doc', ready(frame('c')))
+    expect(still.closed).toBe(true)
+  })
+
+  it('says how the page lays the frame out, named by the picture it is', () => {
+    useBrowserPictureStore.getState().setEnginePreview('doc', ready(frame('a')))
+
+    expect(preview()).toEqual({
+      status: PreviewStatus.Ready,
+      shown: shownFrameOf(frame('a'), 'a'),
+    })
+  })
+
+  it('leaves what the page lays out the very same when only what the tiles show changed, as at each change of a stroke being drawn (decision 41 of the browser preview to-do)', () => {
+    const store = useBrowserPictureStore.getState()
+    store.setEnginePreview('doc', ready(frame('a')))
+    const before = preview()
+    const previews = useBrowserPictureStore.getState().enginePreviews
+    const grown = frame('a/live/1')
+
+    store.setEnginePreview('doc', { ...ready(grown), strokes: true })
+
+    expect(kept()).toBe(grown)
+    expect(preview()).toBe(before)
+    expect(useBrowserPictureStore.getState().enginePreviews).toBe(previews)
+    expect(preview()?.shown?.picture).toBe('a')
+  })
+
+  it('names the picture anew once a frame without strokes being drawn shows another', () => {
+    const store = useBrowserPictureStore.getState()
+    store.setEnginePreview('doc', ready(frame('a')))
+    store.setEnginePreview('doc', {
+      ...ready(frame('a/live/1')),
+      strokes: true,
+    })
+    const before = preview()
+
+    store.setEnginePreview('doc', ready(frame('b')))
+
+    expect(preview()).not.toBe(before)
+    expect(preview()?.shown?.picture).toBe('b')
+  })
+
+  it('names the picture by the frame when the first one shown has strokes being drawn on it', () => {
+    useBrowserPictureStore
+      .getState()
+      .setEnginePreview('doc', { ...ready(frame('a/live/1')), strokes: true })
+
+    expect(preview()?.shown?.picture).toBe('a/live/1')
+  })
+
+  it('lays the page out again when the picture is another size, or its status changes', () => {
+    const store = useBrowserPictureStore.getState()
+    store.setEnginePreview('doc', ready(frame('a')))
+    const before = preview()
+
+    store.setEnginePreview('doc', {
+      ...ready(frame('a/live/1', { width: 16, height: 8 })),
+      strokes: true,
+    })
+    const resized = preview()
+    expect(resized).not.toBe(before)
+    expect(resized?.shown?.size).toEqual({ width: 16, height: 8 })
+
+    store.setEnginePreview('doc', {
+      status: PreviewStatus.Rendering,
+      frame: frame('a/live/2', { width: 16, height: 8 }),
+      strokes: true,
+    })
+    expect(preview()).not.toBe(resized)
+    expect(preview()?.shown).toBe(resized?.shown)
+    expect(preview()?.status).toBe(PreviewStatus.Rendering)
   })
 
   it('keeps the frame while the next is drawn', () => {
     const shown = frame('a')
     const store = useBrowserPictureStore.getState()
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: shown })
+    store.setEnginePreview('doc', ready(shown))
+    const laidOut = preview()?.shown
 
     store.setEngineStatus('doc', PreviewStatus.Rendering)
 
-    expect(useBrowserPictureStore.getState().enginePreviews.doc).toEqual({
+    expect(preview()).toEqual({
       status: PreviewStatus.Rendering,
-      frame: shown,
+      shown: laidOut,
     })
+    expect(kept()).toBe(shown)
     expect(shown.bitmap.closed).toBe(false)
   })
 
   it('keeps the frame and says why when drawing failed', () => {
     const shown = frame('a')
     const store = useBrowserPictureStore.getState()
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: shown })
+    store.setEnginePreview('doc', ready(shown))
 
     store.setEngineStatus('doc', PreviewStatus.Failed, 'The GPU was lost.')
 
-    expect(useBrowserPictureStore.getState().enginePreviews.doc).toEqual({
+    expect(preview()).toEqual({
       status: PreviewStatus.Failed,
-      frame: shown,
+      shown: shownFrameOf(shown, 'a'),
       error: 'The GPU was lost.',
     })
+    expect(kept()).toBe(shown)
   })
 
   it('forgets everything of a document, freeing its frame', () => {
     const shown = frame('a')
     const store = useBrowserPictureStore.getState()
-    store.setEnginePreview('doc', { status: PreviewStatus.Ready, frame: shown })
+    store.setEnginePreview('doc', ready(shown))
     store.setServerPicture('doc', {
       status: PreviewStatus.Ready,
       throughStepId: 's',
@@ -100,20 +176,20 @@ describe('the pictures the browser draws, as the tab holds them', () => {
     store.forgetPictures('doc')
 
     expect(shown.bitmap.closed).toBe(true)
-    expect(useBrowserPictureStore.getState().enginePreviews.doc).toBeUndefined()
+    expect(preview()).toBeUndefined()
+    expect(kept()).toBeUndefined()
     expect(useBrowserPictureStore.getState().serverPictures.doc).toBeUndefined()
   })
 
   it('frees every frame when it is emptied', () => {
     const shown = frame('a')
-    useBrowserPictureStore
-      .getState()
-      .setEnginePreview('doc', { status: PreviewStatus.Ready, frame: shown })
+    useBrowserPictureStore.getState().setEnginePreview('doc', ready(shown))
 
     useBrowserPictureStore.getState().forgetAllPictures()
 
     expect(shown.bitmap.closed).toBe(true)
     expect(useBrowserPictureStore.getState().enginePreviews).toEqual({})
+    expect(useBrowserPictureStore.getState().engineFrames).toEqual({})
   })
 
   it('keeps the strokes being drawn on a document until they are taken away, or the document is forgotten', () => {

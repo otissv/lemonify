@@ -58,7 +58,9 @@ function pixels(value: string): number {
  * What the canvas shows now: a frame the browser engine drew in the render it
  * arrives, as it needs nothing loaded, so the overlay on it stays on and a
  * tool in use keeps what it holds; an image once it has loaded, the last
- * picture until then.
+ * picture until then. A frame arrives here only when its layout changes;
+ * what its tiles show they draw themselves (decision 41 of the browser
+ * preview to-do).
  */
 function shownNow(
   picture: PictureSource,
@@ -144,7 +146,7 @@ export function Canvas({
   const pixelRatio = usePixelRatio()
   const { viewport, frame, percent } = useViewport(id)
   const pictureFrame =
-    picture.kind === PictureSourceKind.Frame ? picture.frame : undefined
+    picture.kind === PictureSourceKind.Frame ? picture.shown : undefined
 
   useEffect(() => {
     if (size.width === 0 || size.height === 0) return
@@ -170,7 +172,7 @@ export function Canvas({
     if (picture.kind === PictureSourceKind.Frame) {
       setShown((current) =>
         current.picture.kind === PictureSourceKind.Frame &&
-        current.picture.frame === picture.frame &&
+        current.picture.shown === picture.shown &&
         current.width === width &&
         current.height === height
           ? current

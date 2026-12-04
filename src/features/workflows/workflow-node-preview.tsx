@@ -151,17 +151,17 @@ function EngineNodePreview({
   name,
 }: WorkflowNodePreviewProps): React.JSX.Element {
   const preview = useWorkflowEnginePreview(workflowId, nodeId, true)
-  const { frame } = preview
+  const { shown } = preview
   return (
     <NodePreviewView
       workflowId={workflowId}
       name={name}
       picture={
-        frame === undefined
+        shown === undefined
           ? undefined
           : {
-              source: { kind: PictureSourceKind.Frame, frame },
-              size: frame.size,
+              source: { kind: PictureSourceKind.Frame, of: workflowId, shown },
+              size: shown.size,
             }
       }
       preview={{

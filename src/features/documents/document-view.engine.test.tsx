@@ -263,8 +263,9 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     expect(samplePicture).toHaveBeenCalledWith(
       {
         kind: PictureSourceKind.Frame,
-        frame: expect.objectContaining({
-          key: `server:${plannedServerKey()}@0_0_0`,
+        of: DOCUMENT_ID,
+        shown: expect.objectContaining({
+          picture: `server:${plannedServerKey()}@0_0_0`,
         }),
       },
       { x: 0.5, y: 0.25 },
@@ -307,7 +308,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
 
     await waitFor(() =>
       expect(
-        useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.frame
+        useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.shown
           ?.view,
       ).toEqual({ stepId: extract.id, part: StepViewPart.Tool }),
     )
@@ -340,7 +341,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     expect(screen.getByText('The AI is generating…')).toBeInTheDocument()
     const drawn = engine.render.mock.calls.length
     const first =
-      useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.frame?.key
+      useBrowserPictureStore.getState().engineFrames[DOCUMENT_ID]?.key
 
     act(() => {
       usePipelineStore.getState().confirmDocument(
@@ -361,8 +362,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
 
     await waitFor(() =>
       expect(
-        useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]?.frame
-          ?.key,
+        useBrowserPictureStore.getState().engineFrames[DOCUMENT_ID]?.key,
       ).not.toBe(first),
     )
     expect(engine.render.mock.calls.length).toBeGreaterThan(drawn)

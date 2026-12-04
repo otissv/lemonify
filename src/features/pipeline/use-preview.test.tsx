@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PreviewStatus } from '@/features/documents/document-render'
 import type { EngineFrame } from '@/features/documents/document-render'
 import { previewImageUrl } from '@/features/documents/image-urls'
+import { shownFrameOf } from '@/features/documents/engine-frame'
 import { testFrame } from '@/features/documents/testing/engine-frames'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import { StepViewPart } from '@/features/overlay/step-view'
@@ -68,6 +69,34 @@ describe('usePreview', () => {
     })
   })
 
+  it('stays the very same, so nothing that reads it is drawn again, when the engine draws the next frame of the same picture (decision 41 of the browser preview to-do)', () => {
+    vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.WebGpu)
+    act(() => {
+      useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        frame: FRAME,
+      })
+    })
+    let renders = 0
+    const { result } = renderHook(() => {
+      renders += 1
+      return usePreview(DOCUMENT_ID)
+    })
+    const before = result.current
+    const drawn = renders
+
+    act(() => {
+      useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        frame: testFrame('next', FRAME.size, FRAME.view),
+        strokes: true,
+      })
+    })
+
+    expect(renders).toBe(drawn)
+    expect(result.current).toBe(before)
+  })
+
   it('shows the engine’s frame, and what the browser’s plan says the pipeline waits for, while an engine draws it', () => {
     vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.WebGpu)
     act(() => {
@@ -86,7 +115,11 @@ describe('usePreview', () => {
     const { result } = renderHook(() => usePreview(DOCUMENT_ID))
 
     expect(result.current).toMatchObject({
-      picture: { kind: PictureSourceKind.Frame, frame: FRAME },
+      picture: {
+        kind: PictureSourceKind.Frame,
+        of: DOCUMENT_ID,
+        shown: shownFrameOf(FRAME, FRAME.key),
+      },
       size: { width: 400, height: 300 },
       view: FRAME.view,
       status: PreviewStatus.Rendering,

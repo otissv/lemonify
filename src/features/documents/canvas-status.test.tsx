@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
+import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -16,7 +17,10 @@ import {
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import { PreviewStatus } from '@/features/documents/document-render'
-import { testFrame } from '@/features/documents/testing/engine-frames'
+import {
+  showFrame,
+  testFrame,
+} from '@/features/documents/testing/engine-frames'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
@@ -114,11 +118,9 @@ describe('what the canvas says about its picture', () => {
   })
 })
 
+/** A new frame of the document shown, as each drawing of a stroke hands one over. */
 function framePicture(): PictureSource {
-  return {
-    kind: PictureSourceKind.Frame,
-    frame: testFrame('k', { width: 40, height: 20 }),
-  }
+  return showFrame(DOCUMENT_ID, testFrame('k', { width: 40, height: 20 }), true)
 }
 
 describe('the frame rate badge', () => {
@@ -144,6 +146,27 @@ describe('the frame rate badge', () => {
       vi.advanceTimersByTime(250)
     })
     expect(screen.getByRole('status')).toHaveTextContent('4 fps · WebGPU')
+  })
+
+  it('counts the frames the engine draws as the store is given them, though React draws nothing again for one (decision 41 of the browser preview to-do)', () => {
+    const drawn = vi.fn()
+    render(
+      <Profiler id="badge" onRender={drawn}>
+        <FrameRateBadge picture={framePicture()} />
+      </Profiler>,
+    )
+    const renders = drawn.mock.calls.length
+
+    for (let index = 0; index < 5; index++) {
+      vi.advanceTimersByTime(20)
+      framePicture()
+    }
+    expect(drawn).toHaveBeenCalledTimes(renders)
+
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('6 fps · WebGPU')
   })
 
   it('does not count the same picture shown again', () => {

@@ -10,6 +10,7 @@ import {
   engineStatusOf,
   startSourceOf,
 } from '@/features/documents/engine-drawing'
+import type { StartSource } from '@/features/documents/engine-drawing'
 import { drawSteps, reportDrawTiming } from '@/features/documents/draw-timings'
 import type { DrawTiming } from '@/features/documents/draw-timings'
 import { documentPictureUrl } from '@/features/documents/image-urls'
@@ -97,10 +98,10 @@ function drawnPlan(
 }
 
 /**
- * Reports a timed draw once the page has put its picture on screen. React
- * draws the canvas again with the frame before the browser runs its next
- * task, so the time from handing the frame over until that task is what
- * showing it took.
+ * Reports a timed draw once the page has put its picture on screen. The
+ * tiles draw the frame, and React anything laid out anew for it, before the
+ * browser runs its next task, so the time from handing the frame over until
+ * that task is what showing it took.
  */
 function reportOnceShown(timing: DrawTiming, handed: number): void {
   setTimeout(() => {
@@ -114,6 +115,120 @@ interface DrawSession {
   controller: AbortController
 }
 
+/** What a canvas draws its picture from, as React last gave it. */
+interface DrawingInputs {
+  planned: BrowserPlanned
+  server: ServerPicture | undefined
+  screen: ScreenView | undefined
+  pictureUrl: PictureAddress
+}
+
+/** The signals that end a drawing: `kept` aborts when the canvas stops drawing the picture, `superseded` when a newer change of it is to be drawn. */
+interface DrawSignals {
+  kept: AbortSignal
+  superseded: AbortSignal
+}
+
+/** The plan to draw now, with the strokes being drawn on it, and where its picture starts; undefined, with the reason shown, when it cannot be drawn yet. */
+function drawable(
+  id: string,
+  { planned, server, pictureUrl }: DrawingInputs,
+):
+  | { plan: BrowserRenderPlan; start: StartSource; strokes: boolean }
+  | undefined {
+  const store = useBrowserPictureStore.getState()
+  if (planned.plan === undefined) {
+    store.setEngineStatus(
+      id,
+      PreviewStatus.Failed,
+      planned.error ?? DRAW_FAILED,
+    )
+    return undefined
+  }
+  const plan = drawnPlan(planned.plan, store.liveStrokes[id])
+  const start = startSourceOf(pictureUrl, plan, server)
+  if (start === undefined) {
+    const status = engineStatusOf(plan, server)
+    store.setEngineStatus(id, status.status, status.error)
+    return undefined
+  }
+  return { plan, start, strokes: plan !== planned.plan }
+}
+
+/**
+ * Draws the picture of `id` as it is now, with the strokes being drawn on
+ * it, and hands the frame to the browser picture store, which the tiles on
+ * the page draw it from. It waits for the draw running before it, and is
+ * never started if `superseded` aborts meanwhile.
+ */
+function drawPicture(
+  id: string,
+  inputs: DrawingInputs,
+  { kept, superseded }: DrawSignals,
+): void {
+  const client = renderEngine.client()
+  if (client === undefined) return
+  const drawn = drawable(id, inputs)
+  if (drawn === undefined) return
+  const { plan, start, strokes } = drawn
+  const { planned, server, screen } = inputs
+  const status = engineStatusOf(plan, server)
+  let timing: DrawTiming | undefined
+  const timed = useUiStore.getState().debug
+    ? (took: DrawTiming): void => {
+        timing = took
+      }
+    : undefined
+  LATEST_DRAWS.run(id, AbortSignal.any([superseded, kept]), () => {
+    const shown = useBrowserPictureStore.getState().engineFrames[id]
+    return drawEnginePicture(
+      {
+        plan,
+        view: planned.view,
+        start,
+        ...(screen === undefined ? {} : { screen }),
+        ...(shown === undefined ? {} : { shown }),
+      },
+      client,
+      enginePictures,
+      kept,
+      timed,
+    )
+  }).then(
+    (frame) => {
+      if (frame === undefined || kept.aborted) return
+      const handed = performance.now()
+      useBrowserPictureStore.getState().setEnginePreview(id, {
+        ...status,
+        frame,
+        ...(strokes ? { strokes } : {}),
+      })
+      if (timing !== undefined) reportOnceShown(timing, handed)
+    },
+    (error: unknown) => {
+      if (kept.aborted) return
+      useBrowserPictureStore
+        .getState()
+        .setEngineStatus(
+          id,
+          PreviewStatus.Failed,
+          errorMessage(error, DRAW_FAILED),
+        )
+    },
+  )
+}
+
+/** Calls `changed` each time the strokes being drawn on `id` change, until the returned function is called. */
+function followLiveStrokes(id: string, changed: () => void): () => void {
+  let last = useBrowserPictureStore.getState().liveStrokes[id]
+  return useBrowserPictureStore.subscribe((state) => {
+    const next = state.liveStrokes[id]
+    if (next === last) return
+    last = next
+    changed()
+  })
+}
+
 /**
  * Draws the plan with the engine for the view on screen and shows it,
  * keeping the last frame while it draws or when it fails. The tiles of the
@@ -121,6 +236,11 @@ interface DrawSession {
  * and a move of the view draws only the tiles newly on screen. The frame is
  * kept in the browser picture store under `id`, a document's or a
  * workflow's; `pictureUrl` says where the server's pictures of it are read.
+ *
+ * The strokes being drawn on the picture are read from the store and drawn
+ * with it each time they change, without React: a pen move reaches the
+ * engine straight from the store, and the frame it makes goes straight to
+ * the tiles on the page (decision 41 of the browser preview to-do).
  *
  * A change while a draw runs does not throw that draw away: it is shown when
  * it is done, and only the latest change waiting after it is drawn next.
@@ -138,7 +258,6 @@ export function useEngineDrawing(
   planned: BrowserPlanned | undefined,
   server: ServerPicture | undefined,
   screen: ScreenView | undefined,
-  live: ReadonlyArray<LiveStroke> | undefined,
   pictureUrl: PictureAddress,
 ): void {
   const session = useRef<DrawSession | undefined>(undefined)
@@ -156,73 +275,20 @@ export function useEngineDrawing(
     const current = session.current
     if (!drawing || planned === undefined || current?.id !== id) return
     const kept = current.controller.signal
-    const store = useBrowserPictureStore.getState()
-    const { view } = planned
-    if (planned.plan === undefined) {
-      store.setEngineStatus(
-        id,
-        PreviewStatus.Failed,
-        planned.error ?? DRAW_FAILED,
-      )
-      return
+    const inputs = { planned, server, screen, pictureUrl }
+    let superseded = new AbortController()
+    const draw = (): void => {
+      superseded.abort()
+      superseded = new AbortController()
+      drawPicture(id, inputs, { kept, superseded: superseded.signal })
     }
-    const client = renderEngine.client()
-    if (client === undefined) return
-    const plan = drawnPlan(planned.plan, live)
-    const status = engineStatusOf(plan, server)
-    const start = startSourceOf(pictureUrl, plan, server)
-    if (start === undefined) {
-      store.setEngineStatus(id, status.status, status.error)
-      return
-    }
-    const superseded = new AbortController()
-    const startable = AbortSignal.any([superseded.signal, kept])
-    let timing: DrawTiming | undefined
-    const timed = useUiStore.getState().debug
-      ? (took: DrawTiming): void => {
-          timing = took
-        }
-      : undefined
-    LATEST_DRAWS.run(id, startable, () => {
-      const shown = useBrowserPictureStore.getState().enginePreviews[id]?.frame
-      return drawEnginePicture(
-        {
-          plan,
-          view,
-          start,
-          ...(screen === undefined ? {} : { screen }),
-          ...(shown === undefined ? {} : { shown }),
-        },
-        client,
-        enginePictures,
-        kept,
-        timed,
-      )
-    }).then(
-      (frame) => {
-        if (frame === undefined || kept.aborted) return
-        const handed = performance.now()
-        useBrowserPictureStore.getState().setEnginePreview(id, {
-          ...status,
-          frame,
-        })
-        if (timing !== undefined) reportOnceShown(timing, handed)
-      },
-      (error: unknown) => {
-        if (kept.aborted) return
-        useBrowserPictureStore
-          .getState()
-          .setEngineStatus(
-            id,
-            PreviewStatus.Failed,
-            errorMessage(error, DRAW_FAILED),
-          )
-      },
-    )
+    draw()
+    const stop = followLiveStrokes(id, draw)
     return () => {
+      stop()
       superseded.abort()
     }
-  }, [id, drawing, planned, server, screen, live, pictureUrl])
+  }, [id, drawing, planned, server, screen, pictureUrl])
 }
 
 /**
@@ -246,7 +312,6 @@ export function useEnginePreview(
     (state) => state.serverPictures[documentId],
   )
   const screen = useScreenView(documentId)
-  const live = useBrowserPictureStore((state) => state.liveStrokes[documentId])
   const settled = usePipelineStore((state) => {
     const session = documentSession(state, documentId)
     return session !== undefined && session.pending.length === 0
@@ -261,14 +326,6 @@ export function useEnginePreview(
     [documentId],
   )
   useServerPictureLoading(documentId, drawing, settled, planned, refresh)
-  useEngineDrawing(
-    documentId,
-    drawing,
-    planned,
-    server,
-    screen,
-    live,
-    pictureUrl,
-  )
+  useEngineDrawing(documentId, drawing, planned, server, screen, pictureUrl)
   useEngineThumbnails(documentId, drawing)
 }

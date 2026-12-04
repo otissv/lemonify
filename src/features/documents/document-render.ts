@@ -61,6 +61,33 @@ export type EngineFrame = {
   view?: StepView
 }
 
+/** Where the tiles of one level of a picture are, without what each shows. */
+export type TilePlaces = {
+  level: number
+  /** The picture's size at that level. */
+  drawn: PictureSize
+  tiles: ReadonlyArray<Omit<DrawnTile, 'key'>>
+}
+
+/**
+ * What the page lays out to show a picture the browser engine drew: its
+ * size, where its tiles are and which step picture it is, and nothing of
+ * what the tiles show. It stays the very same from one drawing to the next
+ * while none of that changes, as while a stroke is drawn, so React draws
+ * nothing again for a new frame; the tiles draw each frame themselves
+ * (decision 41 of the browser preview to-do).
+ */
+export type ShownFrame = {
+  /** Names the picture without the strokes being drawn on it: the same name is the same picture, with more or less of a stroke on it. */
+  picture: string
+  /** The size of what it shows in its own pixels. */
+  size: PictureSize
+  overview: TilePlaces
+  detail?: TilePlaces
+  /** The step picture it is, or undefined when it is the whole document. */
+  view?: StepView
+}
+
 /** The browser's plan of the picture the canvas shows, and what the whole pipeline waits for (section 3 of the browser preview to-do). */
 export type BrowserPlanned = {
   /** Undefined until it is planned, or when it could not be. */
@@ -74,10 +101,19 @@ export type BrowserPlanned = {
   error?: string
 }
 
-/** What the browser engine shows for a document; the last frame stays while the next is drawn or fails. */
+/** What the browser engine shows for a document, as the page lays it out; the last frame stays while the next is drawn or fails. */
 export type EnginePreview = {
   status: PreviewStatus
-  frame?: EngineFrame
+  shown?: ShownFrame
+  error?: string
+}
+
+/** A frame the engine drew, handed over to be shown. */
+export type DrawnPreview = {
+  status: PreviewStatus
+  frame: EngineFrame
+  /** The frame has strokes being drawn on it, so it is the picture shown before with more of them, not a new picture. */
+  strokes?: true
   error?: string
 }
 

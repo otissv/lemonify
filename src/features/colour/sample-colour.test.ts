@@ -1,8 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { PictureSourceKind } from '@/features/documents/picture-source'
-import { testFrame } from '@/features/documents/testing/engine-frames'
+import {
+  showFrame,
+  testFrame,
+} from '@/features/documents/testing/engine-frames'
+import type { FramePicture } from '@/features/documents/testing/engine-frames'
 import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
+import {
+  INITIAL_BROWSER_PICTURE_STATE,
+  useBrowserPictureStore,
+} from '@/store/browser-picture-store'
 
 import { pixelAt, samplePicture } from './sample-colour'
 
@@ -26,16 +33,15 @@ describe('sampling the picture', () => {
 describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the browser preview to-do)', () => {
   const overview = testFrame('k', { width: 4, height: 2 })
   const bitmap = overview.bitmap
-  const frame = {
-    kind: PictureSourceKind.Frame,
-    frame: { ...overview, size: { width: 40, height: 20 } },
-  } as const
+  const whole = { ...overview, size: { width: 40, height: 20 } }
   /** The right half of the picture drawn at full size, in one tile of 20 by 20. */
   const sharp = new FakeFrame(20, 20)
-  const detailed = {
-    kind: PictureSourceKind.Frame,
-    frame: {
-      ...frame.frame,
+  /** The picture on screen with only the whole picture small drawn. */
+  const frame = (): FramePicture => showFrame('doc', whole)
+  /** The picture on screen with its right half drawn sharp too. */
+  const detailed = (): FramePicture =>
+    showFrame('doc', {
+      ...whole,
       detail: {
         level: 0,
         drawn: { width: 40, height: 20 },
@@ -48,8 +54,11 @@ describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the br
         ],
       },
       bitmaps: new Map([...overview.bitmaps, ['sharp', sharp]]),
-    },
-  } as const
+    })
+
+  beforeEach(() => {
+    useBrowserPictureStore.setState(INITIAL_BROWSER_PICTURE_STATE)
+  })
 
   function context(rgba: [number, number, number, number]) {
     return {
@@ -87,7 +96,7 @@ describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the br
     const drawn = context([10, 20, 30, 128])
     drawInto(drawn)
 
-    const colour = await samplePicture(frame, { x: 0.6, y: 0.9 })
+    const colour = await samplePicture(frame(), { x: 0.6, y: 0.9 })
 
     expect(drawn.drawImage).toHaveBeenCalledWith(bitmap, 2, 1, 1, 1, 0, 0, 1, 1)
     expect(colour).toEqual({ r: 10, g: 20, b: 30, alpha: 1 })
@@ -97,7 +106,7 @@ describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the br
     const drawn = context([10, 20, 30, 255])
     drawInto(drawn)
 
-    await samplePicture(detailed, { x: 0.6, y: 0.9 })
+    await samplePicture(detailed(), { x: 0.6, y: 0.9 })
 
     expect(drawn.drawImage).toHaveBeenCalledWith(sharp, 4, 18, 1, 1, 0, 0, 1, 1)
   })
@@ -106,7 +115,7 @@ describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the br
     const drawn = context([10, 20, 30, 255])
     drawInto(drawn)
 
-    await samplePicture(detailed, { x: 0.2, y: 0.9 })
+    await samplePicture(detailed(), { x: 0.2, y: 0.9 })
 
     expect(drawn.drawImage).toHaveBeenCalledWith(bitmap, 0, 1, 1, 1, 0, 0, 1, 1)
   })
@@ -114,6 +123,36 @@ describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the br
   it('gives nothing where the frame is see-through', async () => {
     drawInto(context([10, 20, 30, 0]))
 
-    expect(await samplePicture(frame, { x: 0.5, y: 0.5 })).toBeUndefined()
+    expect(await samplePicture(frame(), { x: 0.5, y: 0.5 })).toBeUndefined()
+  })
+
+  it('reads the frame on screen now, not the one the picture was laid out for (decision 41)', async () => {
+    const drawn = context([10, 20, 30, 255])
+    drawInto(drawn)
+    const picture = frame()
+    const next = testFrame('k/live/1', { width: 4, height: 2 })
+    showFrame('doc', { ...next, size: whole.size }, true)
+
+    await samplePicture(picture, { x: 0.6, y: 0.9 })
+
+    expect(drawn.drawImage).toHaveBeenCalledWith(
+      next.bitmap,
+      2,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+    )
+  })
+
+  it('gives nothing once the document has no frame', async () => {
+    drawInto(context([10, 20, 30, 255]))
+    const picture = frame()
+    useBrowserPictureStore.getState().forgetPictures('doc')
+
+    expect(await samplePicture(picture, { x: 0.5, y: 0.5 })).toBeUndefined()
   })
 })

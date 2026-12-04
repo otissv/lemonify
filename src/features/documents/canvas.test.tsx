@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { useEffect } from 'react'
+import { Profiler, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Canvas } from '@/features/documents/canvas'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
-import { testFrame } from '@/features/documents/testing/engine-frames'
+import {
+  showFrame,
+  testFrame,
+} from '@/features/documents/testing/engine-frames'
 import { percentOf } from '@/features/viewport/viewport'
 import type { Viewport } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
@@ -15,11 +18,9 @@ const ID = 'doc'
 const A: PictureSource = { kind: PictureSourceKind.Url, url: '/a.png' }
 const B: PictureSource = { kind: PictureSourceKind.Url, url: '/b.png' }
 
+/** A frame of the document as the engine drawing shows it. */
 function frameOf(key: string, width: number, height: number): PictureSource {
-  return {
-    kind: PictureSourceKind.Frame,
-    frame: testFrame(key, { width, height }),
-  }
+  return showFrame(ID, testFrame(key, { width, height }))
 }
 
 const toolUnmounted = vi.fn()
@@ -198,6 +199,36 @@ describe('Canvas with a frame the browser engine drew (section 4 of the browser 
     ).not.toBeNull()
   })
 
+  it('shows the next frame of the picture on the tiles it has, without React drawing the canvas again (decision 41)', () => {
+    const drawImage = vi.fn()
+    const getContext: () => unknown = () => ({ clearRect: vi.fn(), drawImage })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      getContext as HTMLCanvasElement['getContext'],
+    )
+    const drawn = vi.fn()
+    render(
+      <Profiler id="canvas" onRender={drawn}>
+        <Canvas
+          id={ID}
+          picture={frameOf('k1', 2000, 1000)}
+          name="a.png"
+          width={2000}
+          height={1000}
+        />
+      </Profiler>,
+    )
+    const renders = drawn.mock.calls.length
+    const tile = document.querySelector('[data-slot="picture-tile"]')
+    const next = testFrame('k1/live/1', { width: 2000, height: 1000 })
+    drawImage.mockClear()
+
+    showFrame(ID, next, true)
+
+    expect(drawImage.mock.calls).toEqual([[next.bitmap, 0, 0]])
+    expect(drawn).toHaveBeenCalledTimes(renders)
+    expect(document.querySelector('[data-slot="picture-tile"]')).toBe(tile)
+  })
+
   it('shows at once the tiles newly drawn of the picture it shows (decision 27)', () => {
     const first = frameOf('k1', 2000, 1000)
     const { rerender } = render(
@@ -229,7 +260,7 @@ describe('Canvas with a frame the browser engine drew (section 4 of the browser 
     rerender(
       <Canvas
         id={ID}
-        picture={{ kind: PictureSourceKind.Frame, frame: detail }}
+        picture={showFrame(ID, detail)}
         name="a.png"
         width={2000}
         height={1000}

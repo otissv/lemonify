@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { Profiler } from 'react'
 import type { RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -42,6 +43,24 @@ function renderOverlay(step: PipelineStep = LAYER): HTMLElement {
     </OverlayContext>,
   )
   return surfaceNamed('Paint on the layer')
+}
+
+/** The brush on the canvas, with every time React draws it counted by `drawn`. */
+function renderCounted(drawn: () => void): HTMLElement {
+  render(
+    <Profiler id="overlay" onRender={drawn}>
+      <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
+        <BrushOverlay documentId={DOCUMENT_ID} step={LAYER} />
+      </OverlayContext>
+    </Profiler>,
+  )
+  return surfaceNamed('Paint on the layer')
+}
+
+function brushRing(): SVGGElement {
+  const ring = document.querySelector<SVGGElement>('[data-slot="brush-cursor"]')
+  if (ring === null) throw new Error('No brush ring.')
+  return ring
 }
 
 function renderEraser(): HTMLElement {
@@ -258,6 +277,69 @@ describe('the brush and eraser on the canvas', () => {
     })
   })
 
+  it('shows a ring the size of the brush where the pointer is, and none before it comes or once it leaves', () => {
+    const { width, height } = VIEW.pipeline.canvas
+    const surface = renderOverlay()
+    expect(brushRing()).toHaveClass('hidden')
+
+    fireEvent.pointerMove(surface, pointer(150, 220))
+    expect(brushRing()).not.toHaveClass('hidden')
+    expect(brushRing()).toHaveAttribute(
+      'transform',
+      `translate(${0.5 * width} ${0.2 * height})`,
+    )
+
+    fireEvent.pointerLeave(surface)
+    expect(brushRing()).toHaveClass('hidden')
+  })
+
+  it('grows the rough line and moves the ring at each pen move without React drawing the overlay again (decision 41 of the browser preview to-do)', () => {
+    const { width, height } = VIEW.pipeline.canvas
+    const drawn = vi.fn()
+    const surface = renderCounted(drawn)
+    fireEvent.pointerDown(surface, pointer(110, 220))
+    const line = document.querySelector('path[data-tool="paint"]')
+    const start = `${0.1 * width} ${0.2 * height}`
+    expect(line).toHaveAttribute('d', `M${start} L${start}`)
+    const renders = drawn.mock.calls.length
+
+    fireEvent.pointerMove(surface, pointer(150, 220))
+    fireEvent.pointerMove(surface, pointer(190, 260))
+
+    expect(drawn).toHaveBeenCalledTimes(renders)
+    expect(document.querySelector('path[data-tool="paint"]')).toBe(line)
+    expect(line).toHaveAttribute(
+      'd',
+      `M${start} L${start} L${0.5 * width} ${0.2 * height} L${0.9 * width} ${0.6 * height}`,
+    )
+    expect(brushRing()).toHaveAttribute(
+      'transform',
+      `translate(${0.9 * width} ${0.6 * height})`,
+    )
+  })
+
+  it('draws the rough line whole when React draws the overlay again', () => {
+    const { width, height } = VIEW.pipeline.canvas
+    const surface = renderOverlay()
+    fireEvent.pointerDown(surface, pointer(110, 220))
+    fireEvent.pointerMove(surface, pointer(150, 220))
+    const grown = document
+      .querySelector('path[data-tool="paint"]')
+      ?.getAttribute('d')
+
+    act(() => {
+      useUiStore.getState().setBrush({ size: 9 })
+    })
+
+    expect(grown).toBe(
+      `M${0.1 * width} ${0.2 * height} L${0.1 * width} ${0.2 * height} L${0.5 * width} ${0.2 * height}`,
+    )
+    expect(document.querySelector('path[data-tool="paint"]')).toHaveAttribute(
+      'd',
+      grown,
+    )
+  })
+
   it('draws nothing on a step that is not an image layer', () => {
     render(
       <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
@@ -364,6 +446,28 @@ describe('the brush and eraser on the canvas', () => {
       rendered?.unmount()
 
       expect(liveStrokes()).toEqual([])
+    })
+
+    it('takes each pen move straight to the strokes the engine draws, without React drawing the overlay again (decision 41)', () => {
+      drawWithEngine()
+      const drawn = vi.fn()
+      const surface = renderCounted(drawn)
+      fireEvent.pointerDown(surface, pointer(110, 220))
+      const [first] = liveStrokes()
+      const renders = drawn.mock.calls.length
+
+      fireEvent.pointerMove(surface, pointer(150, 220))
+      const [second] = liveStrokes()
+      fireEvent.pointerMove(surface, pointer(190, 260))
+      const [third] = liveStrokes()
+
+      expect(drawn).toHaveBeenCalledTimes(renders)
+      expect(first?.stroke.points).toHaveLength(1)
+      expect(second?.stroke.points).toHaveLength(2)
+      expect(third?.stroke.points).toHaveLength(3)
+      expect(second?.revision).toBeGreaterThan(first?.revision ?? 0)
+      expect(third?.revision).toBeGreaterThan(second?.revision ?? 0)
+      expect(third?.stroke.id).toBe(first?.stroke.id)
     })
 
     it('draws no rough line where the engine draws the stroke', () => {

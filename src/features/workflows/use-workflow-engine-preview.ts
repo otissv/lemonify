@@ -4,7 +4,7 @@ import { planLookups } from '@/features/documents/browser-plan-inputs'
 import { PreviewStatus } from '@/features/documents/document-render'
 import type {
   BrowserPlanned,
-  EngineFrame,
+  ShownFrame,
 } from '@/features/documents/document-render'
 import { workflowPictureUrl } from '@/features/documents/image-urls'
 import type { PictureAddress } from '@/features/documents/image-urls'
@@ -33,7 +33,8 @@ export interface EngineNodePreview {
   /** The node's steps make no picture, such as when an image layer has no image. */
   none: boolean
   status: PreviewStatus
-  frame: EngineFrame | undefined
+  /** How the page lays out the frame drawn of it. */
+  shown: ShownFrame | undefined
   error: string | undefined
 }
 
@@ -130,7 +131,7 @@ export function useWorkflowEnginePreview(
   const server = useBrowserPictureStore(
     (state) => state.serverPictures[workflowId],
   )
-  const shown = useBrowserPictureStore(
+  const preview = useBrowserPictureStore(
     (state) => state.enginePreviews[workflowId],
   )
   const screen = useScreenView(workflowId)
@@ -144,21 +145,13 @@ export function useWorkflowEnginePreview(
     [workflowId],
   )
   useServerPictureLoading(workflowId, drawing, settled, planned, refresh)
-  useEngineDrawing(
-    workflowId,
-    drawing,
-    planned,
-    server,
-    screen,
-    undefined,
-    pictureUrl,
-  )
+  useEngineDrawing(workflowId, drawing, planned, server, screen, pictureUrl)
 
   const none = node !== undefined && planned === undefined
   return {
     none,
-    status: shown?.status ?? PreviewStatus.Rendering,
-    frame: none ? undefined : shown?.frame,
-    error: shown?.error,
+    status: preview?.status ?? PreviewStatus.Rendering,
+    shown: none ? undefined : preview?.shown,
+    error: preview?.error,
   }
 }

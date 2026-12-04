@@ -3,6 +3,7 @@ import type { EngineFrame } from '@/features/documents/document-render'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import type { Area } from '@/features/render-engine/pictures/level-picture'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 
 const OPAQUE_ENOUGH = 0
 
@@ -85,13 +86,14 @@ function tileUnder(
   return undefined
 }
 
-/** The colour shown at a point of a picture from either source: a frame the browser engine drew is read from its own pixels, in the sharpest tile drawn there. */
+/** The colour shown at a point of a picture from either source: a frame the browser engine drew is read from the pixels of the frame on screen, in the sharpest tile drawn there. */
 export async function samplePicture(
   picture: PictureSource,
   share: Share,
 ): Promise<Rgba | undefined> {
   if (picture.kind === PictureSourceKind.Url)
     return sampleColour(picture.url, share)
-  const under = tileUnder(picture.frame, share)
+  const frame = useBrowserPictureStore.getState().engineFrames[picture.of]
+  const under = frame === undefined ? undefined : tileUnder(frame, share)
   return under === undefined ? undefined : colourAt(under.bitmap, under.at)
 }

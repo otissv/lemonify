@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
 import { useOverlay } from '@/features/overlay/overlay-context'
+import {
+  BrushCursor,
+  hideCursor,
+  showCursorAt,
+} from '@/features/painting/brush-cursor'
 import type { StrokeSettings } from '@/features/painting/brush-settings'
 import { layerFrame } from '@/features/painting/layer-space'
 import type { LayerFrame, Vector } from '@/features/painting/layer-space'
 import { paintStroke } from '@/features/painting/painting-actions'
+import { growRoughLine, LiveStrokes } from '@/features/painting/rough-strokes'
 import {
   pointerPressure,
   StrokeDraft,
@@ -16,19 +22,18 @@ import { isImageLayer } from '@/features/pipeline/layer-kinds'
 import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
-import { PERCENT } from '@/lib/numbers'
 import { pictureSourceId } from '@/features/documents/picture-source'
 import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
 import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { useUiStore } from '@/store/ui-store'
 
-/** The size, in canvas pixels, of a square of the checkerboard the eraser's stroke shows while it is drawn, as the canvas shows what is transparent. */
-const ERASER_CHECK = 8
-/** How much the smudge's stroke shows while it is drawn: a faint light line, since it puts no colour of its own down. */
-const SMUDGE_LIVE_OPACITY = 0.35
-const SMUDGE_LIVE_COLOUR = '#ffffff'
-
-/** A stroke being drawn, or drawn and waiting for the picture that has it: where it went on the canvas, the tool's settings it went with, and the stroke as it will be saved. */
+/**
+ * A stroke being drawn, or drawn and waiting for the picture that has it:
+ * where it went on the canvas, the tool's settings it went with, and the
+ * stroke as it will be saved. It grows in place at each pen move, which
+ * React is not told of (decision 41 of the browser preview to-do): React
+ * knows only which strokes there are.
+ */
 interface DrawnStroke {
   /** The id the stroke is saved with. */
   id: string
@@ -42,115 +47,6 @@ interface DrawnStroke {
 
 /** A stroke as the pointer has drawn it so far. */
 type Rough = Omit<DrawnStroke, 'live'>
-
-function svgPath(points: ReadonlyArray<Vector>): string {
-  const [first, ...rest] = points
-  if (first === undefined) return ''
-  const moves = rest.map((point) => `L${point.x} ${point.y}`)
-  return `M${first.x} ${first.y} ${rest.length === 0 ? `L${first.x} ${first.y}` : moves.join(' ')}`
-}
-
-interface LiveStrokesProps {
-  strokes: ReadonlyArray<DrawnStroke>
-  scale: number
-}
-
-/** How a stroke being drawn looks: its colour for paint, a checkerboard, the look of what is see-through, for the eraser, and a faint light line for the smudge. */
-function liveLook(
-  settings: StrokeSettings,
-  checker: string,
-): { stroke: string; opacity: number } {
-  switch (settings.tool) {
-    case 'paint':
-      return { stroke: settings.colour, opacity: settings.opacity / PERCENT }
-    case 'eraser':
-      return { stroke: `url(#${checker})`, opacity: settings.opacity / PERCENT }
-    case 'smudge':
-      return { stroke: SMUDGE_LIVE_COLOUR, opacity: SMUDGE_LIVE_OPACITY }
-  }
-}
-
-/** The strokes drawn but not yet in the picture, as a rough line of the brush's width, each as its tool looks. */
-function LiveStrokes({ strokes, scale }: LiveStrokesProps): React.JSX.Element {
-  const checker = `eraser-${useId().replace(/[^\w-]/g, '')}`
-  return (
-    <>
-      <defs>
-        <pattern
-          id={checker}
-          width={ERASER_CHECK * 2}
-          height={ERASER_CHECK * 2}
-          patternUnits="userSpaceOnUse"
-        >
-          <rect
-            width={ERASER_CHECK * 2}
-            height={ERASER_CHECK * 2}
-            fill="#ffffff"
-          />
-          <rect width={ERASER_CHECK} height={ERASER_CHECK} fill="#d4d4d8" />
-          <rect
-            x={ERASER_CHECK}
-            y={ERASER_CHECK}
-            width={ERASER_CHECK}
-            height={ERASER_CHECK}
-            fill="#d4d4d8"
-          />
-        </pattern>
-      </defs>
-      {strokes.map((stroke) => {
-        const look = liveLook(stroke.settings, checker)
-        return (
-          <path
-            key={stroke.id}
-            d={svgPath(stroke.canvasPoints)}
-            fill="none"
-            stroke={look.stroke}
-            data-tool={stroke.settings.tool}
-            strokeOpacity={look.opacity}
-            strokeWidth={stroke.settings.size * scale}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )
-      })}
-    </>
-  )
-}
-
-interface BrushCursorProps {
-  at: Vector | undefined
-  radius: number
-}
-
-/** A ring the size of the brush where the pointer is, light and dark so it shows on any picture. */
-function BrushCursor({
-  at,
-  radius,
-}: BrushCursorProps): React.JSX.Element | null {
-  if (at === undefined) return null
-  return (
-    <g pointerEvents="none">
-      <circle
-        cx={at.x}
-        cy={at.y}
-        r={radius}
-        fill="none"
-        stroke="black"
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle
-        cx={at.x}
-        cy={at.y}
-        r={radius}
-        fill="none"
-        stroke="white"
-        strokeWidth={1}
-        vectorEffect="non-scaling-stroke"
-      />
-    </g>
-  )
-}
 
 /** The frame of the layer being painted: where its image is, or undefined when its image is not known. */
 function useLayerFrame(
@@ -181,6 +77,10 @@ interface StrokeOverlayProps extends LayerToolOverlayProps {
  * A stroke tool on the canvas (decisions 18 and 26 of the painting to-do): a
  * stroke runs from the pen going down to it lifting and is saved then, as
  * one change on the selected image layer's painting; Escape drops it first.
+ * A pen move changes no React state (decision 41 of the browser preview
+ * to-do): the stroke grows in place, goes straight to the browser picture
+ * store for the engine to draw, and the brush's ring and the rough line are
+ * moved on the page directly.
  * The picture is taken
  * to be the canvas the layer is drawn on, so a point is placed by its share
  * of the picture. It knows nothing of the tool beyond the settings it is given.
@@ -197,9 +97,10 @@ function StrokeOverlay({
   const { size } = useOverlay()
   const preview = usePreview(documentId)
   const [live, setLive] = useState<ReadonlyArray<DrawnStroke>>([])
-  const [hover, setHover] = useState<Vector | undefined>(undefined)
   const drawing = useRef<DrawnStroke | undefined>(undefined)
-  const engineDraws = useEngineStrokes(documentId, live, setLive)
+  const roughLines = useRef<SVGSVGElement>(null)
+  const cursor = useRef<SVGGElement>(null)
+  const engine = useEngineStrokes(documentId, live, setLive)
   const pictureId =
     preview?.picture === undefined
       ? undefined
@@ -255,9 +156,9 @@ function StrokeOverlay({
 
   function addPoint(
     stroke: Rough,
+    at: Vector,
     event: React.PointerEvent<HTMLElement>,
   ): boolean {
-    const at = canvasPointOf(shareOf(event))
     const added = stroke.draft.add(
       strokePoint(at, pointerPressure(event, stroke.settings), frame),
     )
@@ -277,20 +178,22 @@ function StrokeOverlay({
       draft: new StrokeDraft(id, settings),
       settings,
     }
-    addPoint(rough, event)
+    addPoint(rough, canvasPointOf(shareOf(event)), event)
     const stroke: DrawnStroke = { ...rough, live: liveOf(rough) }
     drawing.current = stroke
     setLive((current) => [...current, stroke])
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLElement>): void {
-    setHover(canvasPointOf(shareOf(event)))
+    const at = canvasPointOf(shareOf(event))
+    showCursorAt(cursor.current, at)
     const stroke = drawing.current
     if (stroke === undefined) return
     event.stopPropagation()
-    if (!addPoint(stroke, event)) return
+    if (!addPoint(stroke, at, event)) return
     stroke.live = liveOf(stroke)
-    setLive((current) => [...current.slice(0, -1), { ...stroke }])
+    growRoughLine(roughLines.current, stroke.id, at)
+    engine.changed()
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLElement>): void {
@@ -309,7 +212,7 @@ function StrokeOverlay({
   }
 
   function handlePointerLeave(): void {
-    setHover(undefined)
+    hideCursor(cursor.current)
   }
 
   const scale = (frame.scale.x + frame.scale.y) / 2
@@ -328,6 +231,7 @@ function StrokeOverlay({
       onPointerLeave={handlePointerLeave}
     >
       <svg
+        ref={roughLines}
         aria-hidden="true"
         className="absolute inset-0 size-full overflow-visible"
         viewBox={`0 0 ${canvas.width} ${canvas.height}`}
@@ -335,8 +239,8 @@ function StrokeOverlay({
         width={size.width}
         height={size.height}
       >
-        {engineDraws ? null : <LiveStrokes strokes={live} scale={scale} />}
-        <BrushCursor at={hover} radius={(settings.size / 2) * scale} />
+        {engine.draws ? null : <LiveStrokes strokes={live} scale={scale} />}
+        <BrushCursor ref={cursor} radius={(settings.size / 2) * scale} />
       </svg>
     </div>
   )

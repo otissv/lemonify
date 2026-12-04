@@ -14,7 +14,7 @@ export const DrawStep = {
   Draw: 'draw',
   /** The GPU finishing those passes, and the frames read back from the engine's canvas. */
   ReadBack: 'read-back',
-  /** The page putting the frames on screen: React drawing the canvas again with them. */
+  /** The page putting the frames on screen: each tile drawing its frame, and React laying out anything that changed with them. */
   Show: 'show',
 } as const
 

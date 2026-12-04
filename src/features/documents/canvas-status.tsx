@@ -2,6 +2,7 @@ import { RiLoader4Line } from '@remixicon/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { PreviewStatus } from '@/features/documents/document-render'
+import type { EngineFrame } from '@/features/documents/document-render'
 import {
   DRAW_STEPS,
   DrawStep,
@@ -15,6 +16,7 @@ import { usePreview } from '@/features/pipeline/use-preview'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 
 const BADGE =
@@ -89,26 +91,45 @@ const ENGINE_NAMES: Readonly<Record<EngineStatus, string>> = {
   [EngineStatus.Server]: 'Server',
 }
 
-/** What makes a picture a new one on screen: a frame the engine drew, or the address of an image. */
-function shownIdentity(picture: PictureSource): object | string {
-  return picture.kind === PictureSourceKind.Frame ? picture.frame : picture.url
+/** Notes each new frame the engine draws of `of`, from the one the store has now on, until the returned function is called. */
+function countFrames(of: string, meter: FrameRateMeter): () => void {
+  let counted: EngineFrame | undefined
+  const count = (): void => {
+    const frame = useBrowserPictureStore.getState().engineFrames[of]
+    if (frame === undefined || frame === counted) return
+    counted = frame
+    meter.record(performance.now())
+  }
+  count()
+  return useBrowserPictureStore.subscribe(count)
 }
 
-/** Counts each new picture the canvas is given, and reads the rate a few times a second, so it falls when nothing changes. */
+/**
+ * Counts each new picture the canvas shows, and reads the rate a few times a
+ * second, so it falls when nothing changes. An image is a new picture when
+ * its address is; the engine's frames are counted as the store is given
+ * them, since React draws nothing again for one (decision 41 of the browser
+ * preview to-do).
+ */
 function useFrameRate(picture: PictureSource): number {
   const meter = useRef(new FrameRateMeter())
   const [rate, setRate] = useState(0)
-  const shown = shownIdentity(picture)
-
-  const lastShown = useRef<object | string | undefined>(undefined)
+  const url = picture.kind === PictureSourceKind.Url ? picture.url : undefined
+  const of = picture.kind === PictureSourceKind.Frame ? picture.of : undefined
 
   useEffect(() => {
-    if (lastShown.current === shown) return
-    lastShown.current = shown
+    if (url === undefined) return
     const now = performance.now()
     meter.current.record(now)
     setRate(meter.current.rate(now))
-  })
+  }, [url])
+
+  useEffect(() => {
+    if (of === undefined) return
+    const stop = countFrames(of, meter.current)
+    setRate(meter.current.rate(performance.now()))
+    return stop
+  }, [of])
 
   useEffect(() => {
     const timer = setInterval(() => {

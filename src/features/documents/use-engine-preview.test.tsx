@@ -2,7 +2,10 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PreviewStatus } from '@/features/documents/document-render'
-import type { BrowserPlanned } from '@/features/documents/document-render'
+import type {
+  BrowserPlanned,
+  EngineFrame,
+} from '@/features/documents/document-render'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { refreshServerPicture } from '@/features/documents/server-picture-sync'
@@ -121,8 +124,19 @@ function setPlan(plan: BrowserPlanned): void {
   })
 }
 
-function shown() {
-  return useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]
+/** What the engine shows of the document: its status, and the frame the tiles draw. */
+function shown():
+  | { status: PreviewStatus; frame?: EngineFrame; error?: string }
+  | undefined {
+  const state = useBrowserPictureStore.getState()
+  const preview = state.enginePreviews[DOCUMENT_ID]
+  const frame = state.engineFrames[DOCUMENT_ID]
+  if (preview === undefined) return undefined
+  return {
+    status: preview.status,
+    ...(frame === undefined ? {} : { frame }),
+    ...(preview.error === undefined ? {} : { error: preview.error }),
+  }
 }
 
 beforeEach(() => {
@@ -451,6 +465,37 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       })
       await waitFor(() => expect(new Set(strokesKeys()).size).toBe(2))
     })
+
+    it('draws each change of it straight from the store, and shows each frame, without React drawing anything again (decision 41)', async () => {
+      setPlan(PAINTING)
+      let renders = 0
+      renderHook(() => {
+        renders += 1
+        useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu)
+      })
+      await waitFor(() => expect(shown()?.frame).toBeDefined())
+      const laidOut =
+        useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]
+      const saved = shown()?.frame
+      const before = renders
+
+      for (const revision of [1, 2]) {
+        useBrowserPictureStore
+          .getState()
+          .setLiveStrokes(DOCUMENT_ID, [
+            { stepId: LAYER_ID, stroke: STROKE, revision },
+          ])
+        await waitFor(() => expect(new Set(strokesKeys()).size).toBe(revision))
+      }
+      await waitFor(() => expect(engine.render).toHaveBeenCalledTimes(3))
+      await waitFor(() => expect(shown()?.frame?.key).not.toBe(saved?.key))
+
+      expect(renders).toBe(before)
+      const now = useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]
+      expect(now).toBe(laidOut)
+      expect(now?.shown?.picture).toBe(saved?.key)
+    })
+
     it('shows a frame the engine has drawn even when the stroke changed while it drew, then draws only the latest change', async () => {
       setPlan(PAINTING)
       renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
@@ -477,7 +522,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       }
       const framesShown: unknown[][] = []
       const unsubscribe = useBrowserPictureStore.subscribe((state) => {
-        const frame = state.enginePreviews[DOCUMENT_ID]?.frame
+        const frame = state.engineFrames[DOCUMENT_ID]
         if (frame !== undefined) framesShown.push([...frame.bitmaps.values()])
       })
       live(1)
