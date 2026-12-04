@@ -2,6 +2,7 @@ import { Outlet, useRouterState } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 
 import { AppSidebar } from '@/features/app/app-sidebar'
+import { useDebugFromAddress } from '@/features/app/debug-flag'
 import { ImageOpenerProvider } from '@/features/app/image-opener'
 import { CreateFromDialog } from '@/features/create-from/create-from-dialog'
 import { NewDocumentDialog } from '@/features/documents/new-document-dialog'
@@ -76,6 +77,7 @@ export function AppLayout(): React.JSX.Element {
 
   useRealtime()
   const settled = usePreferencesSettled()
+  useDebugFromAddress(settled)
 
   return (
     <KeybindingsProvider>

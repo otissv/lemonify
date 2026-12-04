@@ -77,6 +77,10 @@ async (page) => {
 
 The columns are: `fps`, frames during the stroke divided by the stroke's time; the median and longest gap between frames during the stroke; `settle`, the time from the last move to the last frame; and the stroke's own time. A stroke of 160 animation frames takes about 2.7 s at 60 Hz, so a longer stroke time means the main thread could not keep up with its own animation frames.
 
+### Seeing it on screen
+
+With `?debug=true` in the page address, the canvas shows a badge in its bottom left corner with how many pictures it showed in the last second and which engine drew them, for example `8 fps · WebGPU`. It counts each new picture the canvas is given, the same thing this benchmark counts, so the figure while painting matches the benchmark's. `?debug=false` hides it; either is kept in this browser until changed.
+
 ### Running it
 
 `scripts/benchmarks/engine-fps.ts` runs this benchmark for both engines. It keeps its own log, `benchmarks/engine-fps.jsonl`, adding one line for each engine's run with the date and time, the commit, Chromium's flags, the WebGPU adapter, the WebGL renderer and every stroke's figures, and then prints a summary of the run it just did: the first, last and median frame rate, the slowest stroke and the longest settle. Runs 1 and 2 below were recorded by hand before the script existed; later runs are in the log, not on this page. It starts `/usr/bin/chromium` once per engine, with no flags for WebGL 2 and with the WebGPU flags of Run 2 for WebGPU, and stops with an error when the editor starts a different engine from the one asked for. It signs in with the account in `LEMONIFY_BENCH_EMAIL` and `LEMONIFY_BENCH_PASSWORD`, taken from the environment, which `pnpm bench:engine-fps` fills from `.env.test` when that file exists, signing up first when the account does not exist, and makes a new document for each engine. The window is 1720×1325 and visible by default, because a headless Chromium may not use the GPU.

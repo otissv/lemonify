@@ -105,6 +105,8 @@ interface UiStateData {
   eraser: EraserSettings
   /** The smudge's settings, apart from the other tools'. Kept in this browser. */
   smudge: SmudgeSettings
+  /** Whether the screen shows debugging information, such as the canvas's frame rate. Set from the page address with `debug=true` or `debug=false`, and kept in this browser. */
+  debug: boolean
   /** Documents and workflows whose steps are listed in the sidebar. */
   expandedItems: Keyed<boolean>
   /** The step whose options are shown, by document or workflow. */
@@ -163,6 +165,7 @@ interface UiStateActions {
   setEraser: (changes: Partial<EraserSettings>) => void
   /** Changes some of the smudge's settings; they must be valid. */
   setSmudge: (changes: Partial<SmudgeSettings>) => void
+  setDebug: (debug: boolean) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
   setViewport: (documentId: string, viewport: Viewport) => void
@@ -209,6 +212,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   brush: DEFAULT_BRUSH_SETTINGS,
   eraser: DEFAULT_ERASER_SETTINGS,
   smudge: DEFAULT_SMUDGE_SETTINGS,
+  debug: false,
   visitTrail: [],
   expandedItems: {},
   selectedSteps: {},
@@ -248,6 +252,7 @@ type StoredPreferences = Pick<
   | 'brush'
   | 'eraser'
   | 'smudge'
+  | 'debug'
 >
 
 /** The stored preferences merged into the state, with a stored sidebar width that is out of range brought back into it. */
@@ -265,6 +270,7 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     brush: storedBrushSettings(stored.brush),
     eraser: storedEraserSettings(stored.eraser),
     smudge: storedSmudgeSettings(stored.smudge),
+    debug: stored.debug === true,
   }
 }
 
@@ -389,6 +395,9 @@ export const useUiStore = create<UiState>()(
           smudge: SmudgeSettingsSchema.parse({ ...smudge, ...changes }),
         }))
       },
+      setDebug: (debug) => {
+        set({ debug })
+      },
       setOverlayGuide: (overlayGuide) => {
         set({ overlayGuide })
       },
@@ -507,6 +516,7 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        debug,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
@@ -514,6 +524,7 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        debug,
       }),
       merge: mergePreferences,
       skipHydration: true,

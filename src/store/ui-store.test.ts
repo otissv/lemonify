@@ -145,7 +145,35 @@ describe('useUiStore', () => {
         brush: DEFAULT_BRUSH_SETTINGS,
         eraser: DEFAULT_ERASER_SETTINGS,
         smudge: DEFAULT_SMUDGE_SETTINGS,
+        debug: false,
       })
+    })
+  })
+
+  describe('debugging', () => {
+    it('is off at first, and kept in this browser once turned on or off', async () => {
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().debug).toBe(false)
+
+      useUiStore.getState().setDebug(true)
+      expect(useUiStore.getState().debug).toBe(true)
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({ debug: true })
+
+      useUiStore.getState().setDebug(false)
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().debug).toBe(false)
+    })
+
+    it('is read back off when what is stored is not true or false', async () => {
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({ state: { debug: 'yes' }, version: 0 }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().debug).toBe(false)
     })
   })
 

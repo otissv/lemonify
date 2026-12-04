@@ -1,11 +1,14 @@
 import { act, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   AiGeneratingBadge,
   CanvasBadges,
+  FrameRateBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
+import { PictureSourceKind } from '@/features/documents/picture-source'
+import type { PictureSource } from '@/features/documents/picture-source'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { testFrame } from '@/features/documents/testing/engine-frames'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
@@ -102,5 +105,70 @@ describe('what the canvas says about its picture', () => {
       })
     })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+
+function framePicture(): PictureSource {
+  return {
+    kind: PictureSourceKind.Frame,
+    frame: testFrame('k', { width: 40, height: 20 }),
+  }
+}
+
+describe('the frame rate badge', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['setInterval', 'clearInterval', 'performance'],
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('says how many pictures the canvas showed in the last second, and what drew them', () => {
+    const view = render(<FrameRateBadge picture={framePicture()} />)
+    expect(screen.getByRole('status')).toHaveTextContent('1 fps · WebGPU')
+
+    for (let index = 0; index < 3; index++) {
+      vi.advanceTimersByTime(100)
+      view.rerender(<FrameRateBadge picture={framePicture()} />)
+    }
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('4 fps · WebGPU')
+  })
+
+  it('does not count the same picture shown again', () => {
+    const picture = framePicture()
+    const view = render(<FrameRateBadge picture={picture} />)
+    view.rerender(<FrameRateBadge picture={{ ...picture }} />)
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('1 fps')
+  })
+
+  it('falls to nothing once the canvas stops changing', () => {
+    render(<FrameRateBadge picture={framePicture()} />)
+    act(() => {
+      vi.advanceTimersByTime(1500)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('0 fps · WebGPU')
+  })
+
+  it('names the WebGL 2 engine, and the server when no engine draws', () => {
+    vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.WebGl2)
+    const view = render(<FrameRateBadge picture={framePicture()} />)
+    expect(screen.getByRole('status')).toHaveTextContent('WebGL 2')
+
+    vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.Server)
+    view.rerender(
+      <FrameRateBadge
+        picture={{ kind: PictureSourceKind.Url, url: '/p.png' }}
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Server')
   })
 })

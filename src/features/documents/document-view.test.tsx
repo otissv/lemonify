@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -7,7 +7,7 @@ import {
 } from '@/features/documents/document-functions'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { JobKind } from '@/server/jobs/job-types'
-import { useUiStore } from '@/store/ui-store'
+import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 import {
   requestPreview,
   requestThumbnails,
@@ -144,5 +144,47 @@ describe('DocumentView', () => {
     const source = documentView().source
     const canvas = document.querySelector<HTMLElement>('[data-slot="canvas"]')
     expect(canvas?.style.width).toBe(`${source?.width}px`)
+  })
+
+  describe('debugging', () => {
+    function frameRateBadge(): Element | null {
+      return document.querySelector('[data-slot="frame-rate-badge"]')
+    }
+
+    it('shows the frame rate over the canvas once the address says debug=true, and keeps it on in this browser', async () => {
+      await renderApp(`/documents/${DOCUMENT_ID}?debug=true`)
+      await screen.findByRole('img', { name: 'one.png' })
+
+      await waitFor(() => {
+        expect(frameRateBadge()).toHaveTextContent(/\d+ fps/)
+      })
+      expect(useUiStore.getState().debug).toBe(true)
+      expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).toContain(
+        '"debug":true',
+      )
+    })
+
+    it('hides it again once the address says debug=false', async () => {
+      const { router } = await renderApp(`/documents/${DOCUMENT_ID}?debug=true`)
+      await waitFor(() => {
+        expect(frameRateBadge()).not.toBeNull()
+      })
+
+      await act(async () => {
+        await router.navigate({ href: `/documents/${DOCUMENT_ID}?debug=false` })
+      })
+
+      await waitFor(() => {
+        expect(frameRateBadge()).toBeNull()
+      })
+      expect(useUiStore.getState().debug).toBe(false)
+    })
+
+    it('does not show it while debugging is off', async () => {
+      await renderApp(`/documents/${DOCUMENT_ID}`)
+      await screen.findByRole('img', { name: 'one.png' })
+
+      expect(frameRateBadge()).toBeNull()
+    })
   })
 })

@@ -7,6 +7,7 @@ import { useDocument } from '@/features/documents/use-document'
 import {
   AiGeneratingBadge,
   CanvasBadges,
+  FrameRateBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
 import { shownPictureSource } from '@/features/documents/use-shown-picture'
@@ -38,6 +39,7 @@ export function DocumentView({
   layerTools,
 }: DocumentViewProps): React.JSX.Element {
   const showOriginal = useUiStore((state) => state.showOriginal[id] ?? false)
+  const debug = useUiStore((state) => state.debug)
   const { session, loadError } = useDocument(id)
   const preview = usePreview(id)
 
@@ -85,6 +87,7 @@ export function DocumentView({
       <CanvasBadges>
         <RenderingBadge documentId={id} />
         <AiGeneratingBadge documentId={id} />
+        {debug ? <FrameRateBadge picture={picture} /> : null}
       </CanvasBadges>
     </div>
   )

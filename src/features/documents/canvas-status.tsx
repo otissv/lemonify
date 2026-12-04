@@ -1,7 +1,13 @@
 import { RiLoader4Line } from '@remixicon/react'
+import { useEffect, useRef, useState } from 'react'
 
 import { PreviewStatus } from '@/features/documents/document-render'
+import { FrameRateMeter } from '@/features/documents/frame-rate'
+import { PictureSourceKind } from '@/features/documents/picture-source'
+import type { PictureSource } from '@/features/documents/picture-source'
 import { usePreview } from '@/features/pipeline/use-preview'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
 import { usePipelineStore } from '@/store/pipeline-store'
 
@@ -63,6 +69,71 @@ export function AiGeneratingBadge({
     <p role="status" data-slot="ai-generating-badge" className={BADGE}>
       <RiLoader4Line aria-hidden="true" className="size-4 animate-spin" />
       The AI is generating…
+    </p>
+  )
+}
+
+/** How often the frame rate badge reads its meter again. */
+const FRAME_RATE_REFRESH_MS = 250
+
+const ENGINE_NAMES: Readonly<Record<EngineStatus, string>> = {
+  [EngineStatus.Starting]: 'Starting',
+  [EngineStatus.WebGpu]: 'WebGPU',
+  [EngineStatus.WebGl2]: 'WebGL 2',
+  [EngineStatus.Server]: 'Server',
+}
+
+/** What makes a picture a new one on screen: a frame the engine drew, or the address of an image. */
+function shownIdentity(picture: PictureSource): object | string {
+  return picture.kind === PictureSourceKind.Frame ? picture.frame : picture.url
+}
+
+/** Counts each new picture the canvas is given, and reads the rate a few times a second, so it falls when nothing changes. */
+function useFrameRate(picture: PictureSource): number {
+  const meter = useRef(new FrameRateMeter())
+  const [rate, setRate] = useState(0)
+  const shown = shownIdentity(picture)
+
+  const lastShown = useRef<object | string | undefined>(undefined)
+
+  useEffect(() => {
+    if (lastShown.current === shown) return
+    lastShown.current = shown
+    const now = performance.now()
+    meter.current.record(now)
+    setRate(meter.current.rate(now))
+  })
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRate(meter.current.rate(performance.now()))
+    }, FRAME_RATE_REFRESH_MS)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [])
+
+  return rate
+}
+
+interface FrameRateBadgeProps {
+  /** The picture the canvas shows; each new one counts as a frame. */
+  picture: PictureSource
+}
+
+/** While debugging: how many pictures the canvas showed in the last second, and what drew them. */
+export function FrameRateBadge({
+  picture,
+}: FrameRateBadgeProps): React.JSX.Element {
+  const rate = useFrameRate(picture)
+  const engine = useEngineStatus()
+  return (
+    <p
+      role="status"
+      data-slot="frame-rate-badge"
+      className={`${BADGE} tabular-nums`}
+    >
+      {rate} fps · {ENGINE_NAMES[engine]}
     </p>
   )
 }
