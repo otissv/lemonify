@@ -11,8 +11,9 @@ function record(overrides: Partial<EngineRunRecord> = {}): EngineRunRecord {
   return {
     at: '2026-12-04T10:00:00.000Z',
     commit: '87414b0',
+    browser: 'chromium',
     engine: 'webgpu',
-    chromiumArgs: ['--enable-unsafe-webgpu'],
+    browserArgs: ['--enable-unsafe-webgpu'],
     adapter: 'intel gen-12lp',
     webglRenderer: 'ANGLE (Intel)',
     animationFps: 62,
@@ -93,7 +94,7 @@ describe('the benchmark log', () => {
 describe('summarise', () => {
   it('gives the engine, the GPU, the first and last frame rates, the median and the slowest stroke', () => {
     const text = summarise(record())
-    expect(text).toContain('webgpu')
+    expect(text).toContain('chromium webgpu')
     expect(text).toContain('intel gen-12lp')
     expect(text).toContain('87414b0')
     expect(text).toMatch(/first stroke\s+56 fps/)
@@ -106,6 +107,12 @@ describe('summarise', () => {
     expect(text).toMatch(/gate\s+FAILED, needs 58.9 fps/)
     expect(text).toContain('stroke 2: 36 fps')
     expect(text).toContain('spread drag, worst second: 8 fps')
+  })
+
+  it('names Firefox in its summary', () => {
+    expect(
+      summarise(record({ browser: 'firefox', engine: 'webgl2' })),
+    ).toContain('firefox webgl2')
   })
 
   it('says the gate passed when nothing fell below it', () => {

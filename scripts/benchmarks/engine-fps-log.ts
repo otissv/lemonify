@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { z } from 'zod'
 
-import { BenchmarkEngine } from './engine-fps-options.ts'
+import { BenchmarkBrowser, BenchmarkEngine } from './engine-fps-options.ts'
 import { gateResultSchema } from './benchmark-gate.ts'
 import { dragStatsSchema, strokeStatsSchema } from './fps-stats.ts'
 import type { DragStats } from './fps-stats.ts'
@@ -13,8 +13,10 @@ export const engineRunRecordSchema = z.object({
   /** When the run finished, as an ISO date and time. */
   at: z.iso.datetime(),
   commit: z.string().min(1),
+  browser: z.enum([BenchmarkBrowser.Chromium, BenchmarkBrowser.Firefox]),
   engine: z.enum([BenchmarkEngine.WebGl2, BenchmarkEngine.WebGpu]),
-  chromiumArgs: z.array(z.string()),
+  /** The flags the browser was started with, or for Firefox the preferences it was given. */
+  browserArgs: z.array(z.string()),
   adapter: z.string(),
   webglRenderer: z.string(),
   animationFps: z.number().nonnegative(),
@@ -108,7 +110,7 @@ export function summarise(run: EngineRunRecord): string {
     if (stroke.settleMs !== null) settles.push(stroke.settleMs)
   }
   return [
-    `${run.engine} on ${run.adapter} (WebGL: ${run.webglRenderer}), commit ${run.commit}, ${run.at}`,
+    `${run.browser} ${run.engine} on ${run.adapter} (WebGL: ${run.webglRenderer}), commit ${run.commit}, ${run.at}`,
     `  strokes          ${run.strokes.length}`,
     `  first stroke     ${fps[0] ?? 0} fps`,
     `  last stroke      ${fps.at(-1) ?? 0} fps`,

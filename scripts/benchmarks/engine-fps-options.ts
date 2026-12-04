@@ -2,7 +2,15 @@ import { parseArgs } from 'node:util'
 
 import { z } from 'zod'
 
-/** The browser engines the benchmark can start Chromium for. */
+/** The browsers the benchmark can start. */
+export const BenchmarkBrowser = {
+  Chromium: 'chromium',
+  Firefox: 'firefox',
+} as const
+export type BenchmarkBrowser =
+  (typeof BenchmarkBrowser)[keyof typeof BenchmarkBrowser]
+
+/** The browser engines the benchmark can ask a browser to run. */
 export const BenchmarkEngine = { WebGl2: 'webgl2', WebGpu: 'webgpu' } as const
 export type BenchmarkEngine =
   (typeof BenchmarkEngine)[keyof typeof BenchmarkEngine]
@@ -11,6 +19,11 @@ const DEFAULT_STROKES = 30
 const DEFAULT_DRAG_SECONDS = 30
 
 const optionsSchema = z.object({
+  browsers: z.array(
+    z.enum([BenchmarkBrowser.Chromium, BenchmarkBrowser.Firefox], {
+      error: '--browser must be chromium, firefox or both',
+    }),
+  ),
   engines: z.array(
     z.enum([BenchmarkEngine.WebGl2, BenchmarkEngine.WebGpu], {
       error: '--engine must be webgl2, webgpu or both',
@@ -24,7 +37,7 @@ const optionsSchema = z.object({
     .number({ error: '--drag-seconds must be a number of seconds' })
     .positive('--drag-seconds must be more than 0'),
   url: z.url('--url must be a URL'),
-  executablePath: z.string().min(1, '--chromium must name the Chromium to run'),
+  chromiumPath: z.string().min(1, '--chromium must name the Chromium to run'),
   headless: z.boolean(),
   log: z.string().min(1, '--log must name the file to keep the runs in'),
   email: z.email(
@@ -43,6 +56,12 @@ export class BenchmarkOptionsError extends Error {
   override readonly name = 'BenchmarkOptionsError'
 }
 
+function browsersFor(browser: string): string[] {
+  if (browser === 'both')
+    return [BenchmarkBrowser.Chromium, BenchmarkBrowser.Firefox]
+  return [browser]
+}
+
 function enginesFor(engine: string): string[] {
   if (engine === 'both') return [BenchmarkEngine.WebGl2, BenchmarkEngine.WebGpu]
   return [engine]
@@ -56,6 +75,7 @@ export function parseBenchmarkOptions(
   const { values } = parseArgs({
     args: [...args],
     options: {
+      browser: { type: 'string', default: 'both' },
       engine: { type: 'string', default: 'both' },
       strokes: { type: 'string', default: String(DEFAULT_STROKES) },
       'drag-seconds': { type: 'string', default: String(DEFAULT_DRAG_SECONDS) },
@@ -66,11 +86,12 @@ export function parseBenchmarkOptions(
     },
   })
   const parsed = optionsSchema.safeParse({
+    browsers: browsersFor(values.browser),
     engines: enginesFor(values.engine),
     strokes: values.strokes,
     dragSeconds: values['drag-seconds'],
     url: values.url,
-    executablePath: values.chromium,
+    chromiumPath: values.chromium,
     headless: values.headless,
     log: values.log,
     email: env.LEMONIFY_BENCH_EMAIL,

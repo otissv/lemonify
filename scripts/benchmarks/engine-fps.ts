@@ -7,14 +7,21 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { chromium } from '@playwright/test'
+import { chromium, firefox } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 
 import {
+  BenchmarkBrowser,
   BenchmarkEngine,
   BenchmarkOptionsError,
   parseBenchmarkOptions,
 } from './engine-fps-options.ts'
+import {
+  BenchmarkTargetError,
+  benchmarkTargets,
+  drawsOnGpu,
+} from './benchmark-targets.ts'
+import type { BenchmarkTarget } from './benchmark-targets.ts'
 import type { BenchmarkOptions } from './engine-fps-options.ts'
 import { appendRun, summarise } from './engine-fps-log.ts'
 import type { EngineRunRecord } from './engine-fps-log.ts'
@@ -47,6 +54,20 @@ const ENGINE_ARGS: Readonly<Record<BenchmarkEngine, ReadonlyArray<string>>> = {
   ],
 }
 
+/**
+ * Firefox's preferences: draw on the GPU whatever its block list says, name
+ * the real WebGL renderer instead of a generic one so the GPU check can read
+ * it, and leave WebGPU off, as Firefox on Linux has it, so the editor runs
+ * WebGL 2.
+ */
+const FIREFOX_PREFS: Readonly<Record<string, boolean>> = {
+  'webgl.force-enabled': true,
+  'gfx.webrender.all': true,
+  'layers.acceleration.force-enabled': true,
+  'webgl.sanitize-unmasked-renderer': false,
+  'dom.webgpu.enabled': false,
+}
+
 const VIEWPORT = { width: 1720, height: 1325 }
 const PICTURE = { width: 2400, height: 1600 }
 const CANVAS_QUIET_MS = 1000
@@ -57,6 +78,7 @@ class BenchmarkError extends Error {
 }
 
 interface EngineRun {
+  browser: BenchmarkBrowser
   engine: BenchmarkEngine
   adapter: string
   webglRenderer: string
@@ -80,7 +102,12 @@ function watchCanvasAndWorker(): void {
     if (args[0] instanceof ImageBitmap) bench.draws.push(performance.now())
     Reflect.apply(draw, this, args)
   }
-  const handler = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')
+  let owner: object | null = Worker.prototype
+  let handler: PropertyDescriptor | undefined
+  while (owner !== null && handler === undefined) {
+    handler = Object.getOwnPropertyDescriptor(owner, 'onmessage')
+    if (handler === undefined) owner = Object.getPrototypeOf(owner)
+  }
   if (handler?.set === undefined || handler.get === undefined) return
   const { get, set } = handler
   Object.defineProperty(Worker.prototype, 'onmessage', {
@@ -185,7 +212,7 @@ async function waitForEngine(
   const status = await started.jsonValue()
   if (status !== engine) {
     throw new BenchmarkError(
-      `Chromium was started for ${engine}, but the editor started ${String(status)}.`,
+      `The browser was started for ${engine}, but the editor started ${String(status)}.`,
     )
   }
 }
@@ -250,43 +277,42 @@ async function describeGpu(
 }
 
 /** Saves what the page showed when a run failed, and says where, so the failure can be seen. */
-async function saveFailureScreenshot(
-  page: Page,
-  engine: BenchmarkEngine,
-): Promise<void> {
+async function saveFailureScreenshot(page: Page, label: string): Promise<void> {
   const file = path.join(
     tmpdir(),
-    `engine-fps-${engine}-failure-${Date.now()}.png`,
+    `engine-fps-${label.replace(' ', '-')}-failure-${Date.now()}.png`,
   )
   try {
     await page.screenshot({ path: file, fullPage: true })
-    process.stderr.write(`The page when the ${engine} run failed: ${file}\n`)
+    process.stderr.write(`The page when the ${label} run failed: ${file}\n`)
   } catch (error) {
     process.stderr.write(
-      `Could not save a screenshot of the failed ${engine} run: ${String(error)}\n`,
+      `Could not save a screenshot of the failed ${label} run: ${String(error)}\n`,
     )
   }
 }
 
 async function measureDrag(
   page: Page,
-  engine: BenchmarkEngine,
+  label: string,
   shape: DragShape,
   seconds: number,
 ): Promise<DragStats> {
-  process.stderr.write(`${engine} ${shape} drag of ${seconds} s…\n`)
+  process.stderr.write(`${label} ${shape} drag of ${seconds} s…\n`)
   const drag = await paintDrag(page, shape, seconds)
   process.stderr.write(
-    `${engine} ${shape} drag: ${drag.fps} fps, worst second ${drag.worstSecondFps} fps\n`,
+    `${label} ${shape} drag: ${drag.fps} fps, worst second ${drag.worstSecondFps} fps\n`,
   )
   return drag
 }
 
 async function runEngine(
   browser: Browser,
-  engine: BenchmarkEngine,
+  target: BenchmarkTarget,
   options: BenchmarkOptions,
 ): Promise<EngineRun> {
+  const { engine } = target
+  const label = targetLabel(target)
   const context = await browser.newContext({ viewport: VIEWPORT })
   let failurePage: Page | undefined
   try {
@@ -294,37 +320,42 @@ async function runEngine(
     const page = await context.newPage()
     failurePage = page
     await signIn(page, options)
-    const name = `engine-fps-${engine}-${Date.now()}`
+    const name = `engine-fps-${target.browser}-${engine}-${Date.now()}`
     await openNewDocument(page, options, name)
     await waitForEngine(page, engine)
     await chooseBrush(page, name)
     const gpu = await describeGpu(page)
+    if (!drawsOnGpu(gpu.webglRenderer)) {
+      throw new BenchmarkError(
+        `${label} does not draw on the GPU: its WebGL renderer is "${gpu.webglRenderer}".`,
+      )
+    }
     const strokes: StrokeStats[] = []
     for (let stroke = 0; stroke < options.strokes; stroke++) {
       const stats = await paintStroke(page, stroke)
       strokes.push(stats)
       process.stderr.write(
-        `${engine} stroke ${stroke + 1}/${options.strokes}: ${stats.fps} fps\n`,
+        `${label} stroke ${stroke + 1}/${options.strokes}: ${stats.fps} fps\n`,
       )
     }
     const drags: Drags = {
       spread: await measureDrag(
         page,
-        engine,
+        label,
         DragShape.Spread,
         options.dragSeconds,
       ),
       scribble: await measureDrag(
         page,
-        engine,
+        label,
         DragShape.Scribble,
         options.dragSeconds,
       ),
     }
-    return { engine, ...gpu, strokes, drags }
+    return { ...target, ...gpu, strokes, drags }
   } catch (error) {
     if (failurePage !== undefined)
-      await saveFailureScreenshot(failurePage, engine)
+      await saveFailureScreenshot(failurePage, label)
     throw error
   } finally {
     await context.close()
@@ -337,30 +368,55 @@ function currentCommit(): string {
   }).trim()
 }
 
+function targetLabel(target: BenchmarkTarget): string {
+  return `${target.browser} ${target.engine}`
+}
+
+/** Starts the browser for a target, and gives what it was started with, for the log. */
+async function launchTarget(
+  target: BenchmarkTarget,
+  options: BenchmarkOptions,
+): Promise<{ browser: Browser; browserArgs: string[] }> {
+  if (target.browser === BenchmarkBrowser.Firefox) {
+    const browser = await firefox.launch({
+      headless: options.headless,
+      firefoxUserPrefs: { ...FIREFOX_PREFS },
+    })
+    const browserArgs: string[] = []
+    for (const [name, value] of Object.entries(FIREFOX_PREFS)) {
+      browserArgs.push(`${name}=${String(value)}`)
+    }
+    return { browser, browserArgs }
+  }
+  const browserArgs = [...ENGINE_ARGS[target.engine]]
+  const browser = await chromium.launch({
+    executablePath: options.chromiumPath,
+    headless: options.headless,
+    args: browserArgs,
+  })
+  return { browser, browserArgs }
+}
+
 async function main(): Promise<void> {
   const options = parseBenchmarkOptions(process.argv.slice(2), process.env)
+  const targets = benchmarkTargets(options.browsers, options.engines)
   const commit = currentCommit()
   const summaries: string[] = []
-  const failedEngines: BenchmarkEngine[] = []
-  for (const engine of options.engines) {
-    const chromiumArgs = [...ENGINE_ARGS[engine]]
-    const browser = await chromium.launch({
-      executablePath: options.executablePath,
-      headless: options.headless,
-      args: chromiumArgs,
-    })
+  const failed: string[] = []
+  for (const target of targets) {
+    const { browser, browserArgs } = await launchTarget(target, options)
     try {
-      const run = await runEngine(browser, engine, options)
+      const run = await runEngine(browser, target, options)
       const record: EngineRunRecord = {
         at: new Date().toISOString(),
         commit,
-        chromiumArgs,
+        browserArgs,
         ...run,
         gate: checkGate(run),
       }
       await appendRun(options.log, record)
       summaries.push(summarise(record))
-      if (record.gate.failures.length > 0) failedEngines.push(engine)
+      if (record.gate.failures.length > 0) failed.push(targetLabel(target))
     } finally {
       await browser.close()
     }
@@ -368,16 +424,18 @@ async function main(): Promise<void> {
   process.stdout.write(
     `${summaries.join('\n\n')}\n\nLogged to ${options.log}\n`,
   )
-  if (failedEngines.length > 0) {
+  if (failed.length > 0) {
     throw new BenchmarkError(
-      `The frame rate gate failed for ${failedEngines.join(' and ')}: painting did not keep up with the screen.`,
+      `The frame rate gate failed for ${failed.join(', ')}: painting did not keep up with the screen.`,
     )
   }
 }
 
 main().catch((error: unknown) => {
   const known =
-    error instanceof BenchmarkOptionsError || error instanceof BenchmarkError
+    error instanceof BenchmarkOptionsError ||
+    error instanceof BenchmarkTargetError ||
+    error instanceof BenchmarkError
   process.stderr.write(
     `${known || !(error instanceof Error) ? String(error instanceof Error ? error.message : error) : error.stack}\n`,
   )

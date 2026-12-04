@@ -8,13 +8,14 @@ const CREDENTIALS = {
 }
 
 describe('parseBenchmarkOptions', () => {
-  it('runs both engines with 30 strokes on the dev server by default', () => {
+  it('runs both browsers and both engines with 30 strokes on the dev server by default', () => {
     expect(parseBenchmarkOptions([], CREDENTIALS)).toEqual({
+      browsers: ['chromium', 'firefox'],
       engines: ['webgl2', 'webgpu'],
       strokes: 30,
       dragSeconds: 30,
       url: 'http://localhost:4000',
-      executablePath: '/usr/bin/chromium',
+      chromiumPath: '/usr/bin/chromium',
       headless: false,
       log: 'benchmarks/engine-fps.jsonl',
       email: 'a@example.com',
@@ -22,9 +23,11 @@ describe('parseBenchmarkOptions', () => {
     })
   })
 
-  it('takes one engine, a stroke count, a drag length, a URL, headless and a log', () => {
+  it('takes one engine, a stroke count, one browser, a drag length, a URL, headless and a log', () => {
     const options = parseBenchmarkOptions(
       [
+        '--browser',
+        'chromium',
         '--engine',
         'webgpu',
         '--strokes',
@@ -40,6 +43,7 @@ describe('parseBenchmarkOptions', () => {
       CREDENTIALS,
     )
     expect(options).toMatchObject({
+      browsers: ['chromium'],
       engines: ['webgpu'],
       strokes: 5,
       dragSeconds: 12.5,
@@ -47,6 +51,12 @@ describe('parseBenchmarkOptions', () => {
       headless: true,
       log: 'elsewhere.jsonl',
     })
+  })
+
+  it('refuses an unknown browser, naming the option', () => {
+    expect(() =>
+      parseBenchmarkOptions(['--browser', 'safari'], CREDENTIALS),
+    ).toThrow(/--browser/)
   })
 
   it('refuses an unknown engine, naming the option', () => {
