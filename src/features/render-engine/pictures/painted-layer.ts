@@ -274,6 +274,7 @@ class PaintingDrawing {
     box: Box,
     last: PaintStroke,
     draws: ReadonlyArray<StrokeDraw>,
+    surface: Box,
   ): DrawnRegion {
     const { width, height } = under.drawn
     const key = nodeKey(
@@ -282,6 +283,7 @@ class PaintingDrawing {
       last.digest,
       `${this.scale.x}x${this.scale.y}`,
       areaName(areaOf(box)),
+      areaName(areaOf(surface)),
     )
     return {
       nodes: [
@@ -299,20 +301,30 @@ class PaintingDrawing {
     }
   }
 
+  /**
+   * The strokes of a run that paint inside `box`, on the painting before
+   * them. The region is named by the last of them, not the last of the run,
+   * so a stroke that paints elsewhere leaves the region's name, and what the
+   * engine kept of it, as they were: while a stroke is drawn, only the
+   * regions it reaches are drawn again. The run's surface is in the name,
+   * since every stroke of the run is drawn within it.
+   */
   #laid(count: number, stage: LocalStage, box: Box): DrawnRegion {
     const under = this.after(count - 1, box)
     const draws: StrokeDraw[] = []
-    for (const { stroke, version } of stage.strokes) {
+    let last: PaintStroke | undefined
+    for (const { stroke, version, digest } of stage.strokes) {
       const draw = version.draw(stroke, {
         scale: this.scale,
         area: box,
         surface: stage.surface,
       })
-      if (draw !== undefined) draws.push(draw)
+      if (draw === undefined) continue
+      draws.push(draw)
+      last = { stroke, digest }
     }
-    const last = stage.strokes.at(-1)
-    if (draws.length === 0 || last === undefined) return under
-    return this.#strokes(under, box, last, draws)
+    if (last === undefined) return under
+    return this.#strokes(under, box, last, draws, stage.surface)
   }
 
   #carried(count: number, stage: AlongStage, box: Box): DrawnRegion {
@@ -327,7 +339,7 @@ class PaintingDrawing {
     const smudged =
       draw === undefined
         ? worked
-        : this.#strokes(worked, stage.work, stage.stroke, [draw])
+        : this.#strokes(worked, stage.work, stage.stroke, [draw], stage.surface)
     const part = cropped(stage.work, smudged, over)
     if (sameBox(over, box)) return part
     return patched(box, this.after(count - 1, box), part, over)

@@ -47,6 +47,7 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 | 37  | Workflow pictures after server-only  | Decided              | The server's workflow preview and workflow thumbnail jobs keep each server-only step's picture as tiles, with the chosen input image drawn in, and the engine draws every later node's picture and small picture on those tiles, as documents do (decisions 5 and 36). Decided 2026-12-03.                                                                              |
 | 38  | Presenting without resizing          | Decided              | An engine's `present` does not resize its canvas for each picture. The canvas keeps the largest size it has needed, each picture is drawn in its top left corner, and only that part is handed over as the `ImageBitmap` (`createImageBitmap(canvas, 0, 0, width, height)`), so the frame each `present` returns is unchanged. Decided 2026-12-03.                      |
 | 39  | Texture limit on every GPU           | Decided              | The texture memory limit stays at 512 MB on every GPU (decision 17); it does not depend on the GPU. Decided 2026-12-03.                                                                                                                                                                                                                                                 |
+| 40  | Drawing only what a stroke changes   | Decided              | The engines keep a checkpoint group's float picture after its saved strokes, and the dab texture of the stroke being drawn, between frames; each frame adds only the new dabs and lays the stroke once, so the picture while drawing is exactly what will be saved (section 12). |
 
 ## 1. The shared core and the two engines
 
@@ -152,3 +153,21 @@ Profiled in Chromium on WebGL 2 (Intel UHD 770; this Chromium has no WebGPU adap
 - [x] Tests that the tools keep up: the engine host renders screen tiles of different sizes again and again without resizing its canvas (`engine-host.browser.test.ts`); the canvas draws one picture at a time and only the latest asked for (`latest-draw.test.ts`); a stroke version works a saved stroke out once for each place (`stroke-versions.test.ts`); a full texture pool reuses a picture the cache frees that is the size asked for (`texture-pool.test.ts`). Timing is checked in the browser rather than in a test, as the test machine is never idle.
 - [x] Profile a long painting session again in the browser after the fix. Fixing `present` alone left rounds of 5–12 s, which the profile put down to three more causes, each fixed with its test above: the worker drew every pointer move in turn, the main thread worked every saved stroke's dabs out again for every tile on each move, and the full texture pool destroyed and made textures again on each render. After all four, on about 90 strokes, paint, eraser and smudge render in a median of 2 to 16 ms, the slowest in 636 ms, and the picture is final about 0.55 s after the pen lifts, the time the stroke takes to save. The texture memory limit stays as it is (decision 39).
 - [x] The [architecture](architecture.md) says how the engines keep up with a pen.
+
+## 12. Painting at the screen's rate
+
+Measured on 2026-12-04 with `pnpm bench:engine-fps` and instrumented runs on the Intel UHD 770 ([benchmarks](benchmarks.md)). Firefox WebGL 2 painted at about 2 fps, with the first 160-move stroke taking 153 s. Three causes were found:
+
+1. Each pointer move threw away the frame being drawn, even after the engine had drawn it, so no frame reached the screen while a draw took longer than one move.
+2. A region's key named the last stroke of its checkpoint group, so every tile with any painting was drawn again at every move, not only the tiles the stroke reaches.
+3. Every frame draws again every dab of the stroke being drawn and of the saved strokes in its checkpoint group, on each tile it touches. The dab shader matches cairo's coverage pixel by pixel, so in Chromium the GPU time of a render rose from 14 ms on the first stroke to 70–80 ms by the sixth, and a long drag slows as it grows. Firefox adds about 1–2 ms for each pass and about 5 ms for each frame it reads back from the GPU, so it is hit hardest.
+
+- [x] Tests first: a frame the engine has drawn is shown even when the stroke changed while it drew, and only the latest change waiting after it is drawn next; a frame still drawing when the canvas closes is dropped (`use-engine-preview.test.tsx`).
+- [x] A change no longer throws away the draw running (`use-engine-preview.ts`). Firefox's first stroke went from 0 to about 25 fps.
+- [x] Tests first: a region keeps its key when a later stroke of its group paints elsewhere (`painted-layer.test.ts`).
+- [x] A region is named by the last stroke of its group that paints in it, and by the group's surface (`painted-layer.ts`). Firefox draws 2 targets a render instead of 3 to 5.
+- [ ] A before run of `pnpm bench:engine-fps` on all three targets, logged, ahead of the decision 40 change.
+- [ ] Tests first: the saved strokes' float picture and the live stroke's dabs are kept between frames, each frame draws only the new dabs, and the picture equals drawing the whole group, in both engines.
+- [ ] Decision 40 in both engines.
+- [ ] An after run of `pnpm bench:engine-fps`, compared with the before run.
+- [ ] `pnpm bench:engine-fps` passes its gate on all three targets.

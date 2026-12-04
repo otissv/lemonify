@@ -383,5 +383,84 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       })
       await waitFor(() => expect(new Set(strokesKeys()).size).toBe(2))
     })
+    it('shows a frame the engine has drawn even when the stroke changed while it drew, then draws only the latest change', async () => {
+      setPlan(PAINTING)
+      renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+      await waitFor(() => expect(shown()?.frame).toBeDefined())
+
+      const drawn = new FakeFrame(1, 1)
+      let finish: (() => void) | undefined
+      engine.render.mockImplementationOnce(
+        (request: RenderRequest) =>
+          new Promise<ReadonlyMap<string, ImageBitmap>>((resolve) => {
+            finish = () => {
+              resolve(new Map(request.targets.map((key) => [key, drawn])))
+            }
+          }),
+      )
+      const live = (revision: number) => {
+        act(() => {
+          useBrowserPictureStore
+            .getState()
+            .setLiveStrokes(DOCUMENT_ID, [
+              { stepId: LAYER_ID, stroke: STROKE, revision },
+            ])
+        })
+      }
+      const framesShown: unknown[][] = []
+      const unsubscribe = useBrowserPictureStore.subscribe((state) => {
+        const frame = state.enginePreviews[DOCUMENT_ID]?.frame
+        if (frame !== undefined) framesShown.push([...frame.bitmaps.values()])
+      })
+      live(1)
+      await waitFor(() => expect(finish).toBeDefined())
+      live(2)
+      live(3)
+
+      await act(async () => {
+        finish?.()
+      })
+      await waitFor(() => expect(new Set(strokesKeys()).size).toBe(2))
+      unsubscribe()
+
+      expect(framesShown.some((bitmaps) => bitmaps.includes(drawn))).toBe(true)
+      expect(engine.render).toHaveBeenCalledTimes(3)
+    })
+
+    it('drops a frame still drawing when the canvas closes', async () => {
+      setPlan(PAINTING)
+      const view = renderHook(() =>
+        useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      )
+      await waitFor(() => expect(shown()?.frame).toBeDefined())
+      const before = shown()?.frame
+
+      const drawn = new FakeFrame(1, 1)
+      let finish: (() => void) | undefined
+      engine.render.mockImplementationOnce(
+        (request: RenderRequest) =>
+          new Promise<ReadonlyMap<string, ImageBitmap>>((resolve) => {
+            finish = () => {
+              resolve(new Map(request.targets.map((key) => [key, drawn])))
+            }
+          }),
+      )
+      act(() => {
+        useBrowserPictureStore
+          .getState()
+          .setLiveStrokes(DOCUMENT_ID, [
+            { stepId: LAYER_ID, stroke: STROKE, revision: 1 },
+          ])
+      })
+      await waitFor(() => expect(finish).toBeDefined())
+
+      view.unmount()
+      await act(async () => {
+        finish?.()
+      })
+
+      expect(shown()?.frame).toBe(before)
+      expect(drawn.width).toBe(0)
+    })
   })
 })

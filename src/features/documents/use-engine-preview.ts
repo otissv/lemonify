@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import { PreviewStatus } from '@/features/documents/document-render'
 import type {
@@ -93,6 +93,12 @@ function drawnPlan(
   return withLiveStrokes(plan, live) ?? plan
 }
 
+/** The picture a canvas is drawing, and the signal that drops its draws once it stops. */
+interface DrawSession {
+  id: string
+  controller: AbortController
+}
+
 /**
  * Draws the plan with the engine for the view on screen and shows it,
  * keeping the last frame while it draws or when it fails. The tiles of the
@@ -100,6 +106,13 @@ function drawnPlan(
  * and a move of the view draws only the tiles newly on screen. The frame is
  * kept in the browser picture store under `id`, a document's or a
  * workflow's; `pictureUrl` says where the server's pictures of it are read.
+ *
+ * A change while a draw runs does not throw that draw away: it is shown when
+ * it is done, and only the latest change waiting after it is drawn next.
+ * Throwing it away left the canvas without a new picture for as long as the
+ * pen moved whenever a draw took longer than one pointer move. A draw is
+ * dropped only when the canvas stops drawing this picture: it closes, shows
+ * another document or workflow, or the engine stops.
  */
 export function useEngineDrawing(
   id: string,
@@ -110,8 +123,21 @@ export function useEngineDrawing(
   live: ReadonlyArray<LiveStroke> | undefined,
   pictureUrl: PictureAddress,
 ): void {
+  const session = useRef<DrawSession | undefined>(undefined)
+
   useEffect(() => {
-    if (!drawing || planned === undefined) return
+    if (!drawing) return
+    const controller = new AbortController()
+    session.current = { id, controller }
+    return () => {
+      controller.abort()
+    }
+  }, [id, drawing])
+
+  useEffect(() => {
+    const current = session.current
+    if (!drawing || planned === undefined || current?.id !== id) return
+    const kept = current.controller.signal
     const store = useBrowserPictureStore.getState()
     const { view } = planned
     if (planned.plan === undefined) {
@@ -131,8 +157,9 @@ export function useEngineDrawing(
       store.setEngineStatus(id, status.status, status.error)
       return
     }
-    const controller = new AbortController()
-    LATEST_DRAWS.run(id, controller.signal, () => {
+    const superseded = new AbortController()
+    const startable = AbortSignal.any([superseded.signal, kept])
+    LATEST_DRAWS.run(id, startable, () => {
       const shown = useBrowserPictureStore.getState().enginePreviews[id]?.frame
       return drawEnginePicture(
         {
@@ -144,18 +171,18 @@ export function useEngineDrawing(
         },
         client,
         enginePictures,
-        controller.signal,
+        kept,
       )
     }).then(
       (frame) => {
-        if (frame === undefined || controller.signal.aborted) return
+        if (frame === undefined || kept.aborted) return
         useBrowserPictureStore.getState().setEnginePreview(id, {
           ...status,
           frame,
         })
       },
       (error: unknown) => {
-        if (controller.signal.aborted) return
+        if (kept.aborted) return
         useBrowserPictureStore
           .getState()
           .setEngineStatus(
@@ -166,7 +193,7 @@ export function useEngineDrawing(
       },
     )
     return () => {
-      controller.abort()
+      superseded.abort()
     }
   }, [id, drawing, planned, server, screen, live, pictureUrl])
 }

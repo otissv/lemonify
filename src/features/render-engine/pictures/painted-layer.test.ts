@@ -129,6 +129,43 @@ describe('a painted layer as the engines draw it', () => {
     expect(last?.draws).toHaveLength(2)
   })
 
+  it('keeps the key of a region a later stroke of its group does not reach, so only the regions it paints are drawn again', () => {
+    const picture = (strokes: ReadonlyArray<PaintedStroke>) =>
+      paintedLayer(CANVAS, IMAGE, strokes, SETTINGS, 0)
+    const top = (strokes: ReadonlyArray<PaintedStroke>) => {
+      const drawn = picture(strokes)
+      return strokesNodes(
+        drawn.region({
+          left: 0,
+          top: 60,
+          width: drawn.drawn.width,
+          height: 50,
+        }),
+      )
+    }
+    const bottom = (strokes: ReadonlyArray<PaintedStroke>) => {
+      const drawn = picture(strokes)
+      return strokesNodes(
+        drawn.region({
+          left: 0,
+          top: 185,
+          width: drawn.drawn.width,
+          height: 50,
+        }),
+      )
+    }
+    const first = paint(1, 90)
+    const later = paint(2, 210)
+
+    expect(top([first, later]).map((node) => node.key)).toEqual(
+      top([first]).map((node) => node.key),
+    )
+    expect(top([first, later])[0]?.draws).toHaveLength(1)
+    expect(bottom([first, later]).map((node) => node.key)).not.toEqual(
+      bottom([first]).map((node) => node.key),
+    )
+  })
+
   it('names a group by everything painted up to it', () => {
     const [one] = strokesNodes(whole([paint(1)]))
     const [other] = strokesNodes(whole([{ ...paint(1), digest: 'another' }]))
