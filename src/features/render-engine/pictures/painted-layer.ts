@@ -308,40 +308,48 @@ class PaintingDrawing {
     }
   }
 
-  /** The strokes before a run's last, laid on the painting before them and left unrounded for the last to be laid on. */
+  /**
+   * The strokes before a run's last, each laid on what the one before it
+   * left and left unrounded, a node each, for the last to be laid on. What
+   * the strokes up to any one of them left is named by them alone, so it is
+   * kept when a stroke is added after it: the next stroke lays only the one
+   * before it, not every stroke of its group again, which stalled the start
+   * of a stroke for longer the more strokes its group had.
+   */
   #unrounded(
     under: DrawnRegion,
     box: Box,
     before: ReadonlyArray<LaidStroke>,
     surface: Box,
   ): DrawnRegion {
-    const last = before.at(-1)
-    if (last === undefined) return under
     const { width, height } = under.drawn
-    const key = nodeKey(
-      under.drawn.key,
-      RenderNodeKind.Strokes,
-      'unrounded',
-      last.stroke.digest,
+    const place = [
       this.#scaleName(),
       areaName(areaOf(box)),
       areaName(areaOf(surface)),
-    )
-    return {
-      nodes: [
-        ...under.nodes,
-        {
-          kind: RenderNodeKind.Strokes,
-          key,
-          input: under.drawn.key,
-          width,
-          height,
-          unrounded: true,
-          draws: before.map(({ draw }) => draw),
-        },
-      ],
-      drawn: { key, width, height },
+    ]
+    const nodes = [...under.nodes]
+    let held = under.drawn.key
+    for (const { stroke, draw } of before) {
+      const key = nodeKey(
+        held,
+        RenderNodeKind.Strokes,
+        'unrounded',
+        stroke.digest,
+        ...place,
+      )
+      nodes.push({
+        kind: RenderNodeKind.Strokes,
+        key,
+        input: held,
+        width,
+        height,
+        unrounded: true,
+        draws: [draw],
+      })
+      held = key
     }
+    return { nodes, drawn: { key: held, width, height } }
   }
 
   /** The last stroke of a run laid on the ones before it and rounded, in a series named by the stroke, the place and the scale, so each change of a stroke being drawn draws only its new dabs. */
@@ -383,8 +391,9 @@ class PaintingDrawing {
 
   /**
    * The strokes of a run that paint inside `box`, on the painting before
-   * them: all but the last left unrounded in one node, which stays the same
-   * while the last changes, and the last laid on them (decision 40). The
+   * them: all but the last left unrounded, each on the one before it, which
+   * stay the same while the last changes, and the last laid on them
+   * (decision 40). The
    * region is named by the last of them, not the last of the run, so a
    * stroke that paints elsewhere leaves the region's name, and what the
    * engine kept of it, as they were: while a stroke is drawn, only the

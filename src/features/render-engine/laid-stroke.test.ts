@@ -69,11 +69,15 @@ function lay(
   }
 }
 
-function unrounded(draws: ReadonlyArray<StrokeDraw>): RenderNode {
+function unrounded(
+  draws: ReadonlyArray<StrokeDraw>,
+  key = 'held',
+  input = 'image',
+): RenderNode {
   return {
     kind: RenderNodeKind.Strokes,
-    key: 'held',
-    input: 'image',
+    key,
+    input,
     ...SIZE,
     unrounded: true,
     draws,
@@ -170,6 +174,65 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
     ])
     expect(drawn?.format).toBe(TextureFormat.Rgba32Float)
     expect(resources.renderer.passes.at(-1)?.output).toBe(drawn)
+  })
+
+  it('lays an unrounded stroke on the unrounded strokes before it as they are, without opening them or laying them again', () => {
+    const resources = setUp()
+    const first = unrounded([lay(FIRST_DAB)])
+    executeRender({ nodes: [IMAGE, first], targets: ['held'] }, resources)
+    const held = resources.cache.get('held')
+    const from = resources.renderer.passes.length
+
+    const drawn = executeRender(
+      {
+        nodes: [IMAGE, first, unrounded([lay(SECOND_DAB)], 'next', 'held')],
+        targets: ['next'],
+      },
+      resources,
+    ).get('next')
+
+    expect(programs(resources.renderer, from)).toEqual([
+      RenderProgram.Fill,
+      RenderProgram.Dab,
+      RenderProgram.LayStroke,
+    ])
+    const layOn = resources.renderer.passes.at(-1)
+    expect(layOn?.inputs[0]).toBe(held)
+    expect(layOn?.output).toBe(drawn)
+    expect(drawn?.format).toBe(TextureFormat.Rgba32Float)
+    expect(resources.cache.get('held')).toBe(held)
+  })
+
+  it('never draws on the unrounded picture it is given, however many strokes it lays on it', () => {
+    const resources = setUp()
+    executeRender(
+      { nodes: [IMAGE, unrounded([lay(FIRST_DAB)])], targets: ['held'] },
+      resources,
+    )
+    const held = resources.cache.get('held')
+    const from = resources.renderer.passes.length
+
+    executeRender(
+      {
+        nodes: [
+          IMAGE,
+          unrounded([lay(FIRST_DAB)]),
+          unrounded(
+            [lay(SECOND_DAB), lay(THIRD_DAB), lay(FIRST_DAB)],
+            'next',
+            'held',
+          ),
+        ],
+        targets: ['next'],
+      },
+      resources,
+    )
+
+    const outputs = resources.renderer.passes
+      .slice(from)
+      .map((pass) => pass.output)
+    expect(outputs).toHaveLength(9)
+    expect(outputs).not.toContain(held)
   })
 
   it('refuses to leave a smudge unrounded, since a smudge is not laid in a run', () => {

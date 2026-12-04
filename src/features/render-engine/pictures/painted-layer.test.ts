@@ -123,17 +123,38 @@ describe('a painted layer as the engines draw it', () => {
     )
   })
 
-  it('draws the strokes of a group before its last unrounded in one node, and lays the last on them', () => {
+  it('lays each stroke of a group before its last unrounded on the one before it, a node each, and lays the last on them', () => {
     const region = whole([paint(1), paint(2, 160), paint(3, 170)])
-    const [held, ...more] = strokesNodes(region)
+    const [first, second, ...more] = strokesNodes(region)
     const [last, ...others] = laidNodes(region)
     expect(more).toEqual([])
     expect(others).toEqual([])
-    expect(held?.unrounded).toBe(true)
-    expect(held?.draws).toHaveLength(2)
-    expect(last?.input).toBe(held?.key)
+    expect(first?.unrounded).toBe(true)
+    expect(first?.draws).toHaveLength(1)
+    expect(second?.unrounded).toBe(true)
+    expect(second?.draws).toHaveLength(1)
+    expect(second?.input).toBe(first?.key)
+    expect(last?.input).toBe(second?.key)
     expect(last?.draw).toBeDefined()
     expect(IMAGE.levels).toContain(0)
+  })
+
+  it('keeps what the strokes before left when a stroke is added, so a new stroke lays only the one before it, however many its group has', () => {
+    const strokes = Array.from({ length: CHECKPOINT_EVERY }, (_, index) =>
+      paint(index, 100 + index * 5),
+    )
+    for (let count = 2; count < CHECKPOINT_EVERY; count += 1) {
+      const before = strokesNodes(whole(strokes.slice(0, count)))
+      const after = strokesNodes(whole(strokes.slice(0, count + 1)))
+      const added = after.at(-1)
+
+      expect(before).toHaveLength(count - 1)
+      expect(after.slice(0, -1).map((node) => node.key)).toEqual(
+        before.map((node) => node.key),
+      )
+      expect(added?.input).toBe(before.at(-1)?.key)
+      expect(added?.draws).toHaveLength(1)
+    }
   })
 
   it('lays a stroke alone in its group straight on the picture under it', () => {
@@ -147,10 +168,10 @@ describe('a painted layer as the engines draw it', () => {
       paint(index, 100 + index * 5),
     )
     const region = whole(strokes)
-    const [held] = strokesNodes(region)
+    const held = strokesNodes(region)
     const [first, second] = laidNodes(region)
-    expect(held?.draws).toHaveLength(CHECKPOINT_EVERY - 1)
-    expect(first?.input).toBe(held?.key)
+    expect(held).toHaveLength(CHECKPOINT_EVERY - 1)
+    expect(first?.input).toBe(held.at(-1)?.key)
     expect(second?.input).toBe(first?.key)
   })
 

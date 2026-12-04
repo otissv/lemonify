@@ -117,8 +117,9 @@ export function opened(
 
 /**
  * Lays each stroke of the run in turn on `held`, in float colour, between
- * borrowed textures, the last into `output` when one is given. Gives the
- * texture holding the run laid.
+ * borrowed textures, the last into `output` when one is given. `held` is
+ * only read, never drawn on, since it may be a picture the cache keeps.
+ * Gives the texture holding the run laid.
  */
 function layEach(
   run: ReadonlyArray<LayDraw>,
@@ -139,7 +140,7 @@ function layEach(
     clearDabs(dabs, renderer)
     drawDabs(draw, dabs, renderer)
     layDabs(draw, under, dabs, target, renderer)
-    spare = under
+    if (under !== held) spare = under
     under = target
   }
   return under
@@ -310,8 +311,10 @@ function drawInOrder(
  * Draws a strokes node: its input copied into `output`, then each stroke on
  * it in order, runs of paint and eraser strokes together and each smudge on
  * its own, with textures borrowed from the pool and given back. An
- * unrounded node lays its run on its input into `output`, a float texture,
- * and leaves it unrounded for a `Laid` stroke to finish.
+ * unrounded node lays its run on its input (opened first when it is an
+ * 8-bit picture, as it is when the strokes before left it unrounded
+ * already) into `output`, a float texture, and leaves it unrounded for the
+ * next stroke to be laid on.
  */
 export function drawStrokes(
   node: StrokesNode,
@@ -328,7 +331,11 @@ export function drawStrokes(
   try {
     if (node.unrounded === true) {
       const run = unroundedRun(node, node.draws)
-      layEach(run, opened(input, tools), tools, output)
+      const held =
+        input.format === TextureFormat.Rgba32Float
+          ? input
+          : opened(input, tools)
+      layEach(run, held, tools, output)
       return
     }
     renderer.copyRegion(
