@@ -18,8 +18,10 @@ import {
 import type { BenchmarkOptions } from './engine-fps-options.ts'
 import { appendRun, summarise } from './engine-fps-log.ts'
 import type { EngineRunRecord } from './engine-fps-log.ts'
-import { FRAME_JOIN_MS, framesFrom, strokeStats } from './fps-stats.ts'
-import type { StrokeStats } from './fps-stats.ts'
+import { checkGate } from './benchmark-gate.ts'
+import type { Drags } from './benchmark-gate.ts'
+import type { DragStats, StrokeStats } from './fps-stats.ts'
+import { DragShape, paintDrag, paintStroke } from './paint-on-page.ts'
 
 declare global {
   interface Window {
@@ -47,8 +49,6 @@ const ENGINE_ARGS: Readonly<Record<BenchmarkEngine, ReadonlyArray<string>>> = {
 
 const VIEWPORT = { width: 1720, height: 1325 }
 const PICTURE = { width: 2400, height: 1600 }
-const STROKE_MOVES = 160
-const SETTLE_WAIT_MS = 1500
 const CANVAS_QUIET_MS = 1000
 const ENGINE_START_TIMEOUT_MS = 30_000
 
@@ -62,6 +62,7 @@ interface EngineRun {
   webglRenderer: string
   animationFps: number
   strokes: StrokeStats[]
+  drags: Drags
 }
 
 /** Counts the canvas's ImageBitmap draws and records the render worker's status, before the app loads. */
@@ -216,62 +217,6 @@ async function waitForCanvasIdle(page: Page): Promise<void> {
   )
 }
 
-/** One stroke of synthetic pointer moves, one per animation frame, left of the floating tools panel. */
-async function paintStroke(page: Page, stroke: number): Promise<StrokeStats> {
-  const timing = await page.evaluate(
-    async ({ stroke, moves, settleWaitMs }) => {
-      const bench = window.__engineBench
-      if (bench === undefined)
-        throw new Error('The benchmark init script did not run.')
-      bench.draws = []
-      const startX = 100
-      const y0 = 300 + (stroke % 20) * 35
-      const target = document.elementFromPoint(startX, y0)
-      if (target === null)
-        throw new Error(`Nothing on the page at ${startX}, ${y0} to paint on.`)
-      const send = (type: string, x: number, y: number): void => {
-        target.dispatchEvent(
-          new PointerEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            pointerId: 1,
-            pointerType: 'mouse',
-            isPrimary: true,
-            clientX: x,
-            clientY: y,
-            buttons: type === 'pointerup' ? 0 : 1,
-            button: 0,
-            pressure: type === 'pointerup' ? 0 : 0.5,
-          }),
-        )
-      }
-      send('pointerdown', startX, y0)
-      const start = performance.now()
-      await new Promise<void>((done) => {
-        let move = 0
-        const next = (): void => {
-          move++
-          send('pointermove', startX + move * 5, y0 + Math.sin(move / 8) * 25)
-          if (move < moves) requestAnimationFrame(next)
-          else done()
-        }
-        requestAnimationFrame(next)
-      })
-      const end = performance.now()
-      send('pointerup', startX + moves * 5, y0)
-      await new Promise((resolve) => setTimeout(resolve, settleWaitMs))
-      return { draws: bench.draws, start, end }
-    },
-    { stroke, moves: STROKE_MOVES, settleWaitMs: SETTLE_WAIT_MS },
-  )
-  return strokeStats({
-    frames: framesFrom(timing.draws, FRAME_JOIN_MS),
-    start: timing.start,
-    end: timing.end,
-  })
-}
-
 async function describeGpu(
   page: Page,
 ): Promise<{ adapter: string; webglRenderer: string; animationFps: number }> {
@@ -323,6 +268,20 @@ async function saveFailureScreenshot(
   }
 }
 
+async function measureDrag(
+  page: Page,
+  engine: BenchmarkEngine,
+  shape: DragShape,
+  seconds: number,
+): Promise<DragStats> {
+  process.stderr.write(`${engine} ${shape} drag of ${seconds} s…\n`)
+  const drag = await paintDrag(page, shape, seconds)
+  process.stderr.write(
+    `${engine} ${shape} drag: ${drag.fps} fps, worst second ${drag.worstSecondFps} fps\n`,
+  )
+  return drag
+}
+
 async function runEngine(
   browser: Browser,
   engine: BenchmarkEngine,
@@ -339,6 +298,7 @@ async function runEngine(
     await openNewDocument(page, options, name)
     await waitForEngine(page, engine)
     await chooseBrush(page, name)
+    const gpu = await describeGpu(page)
     const strokes: StrokeStats[] = []
     for (let stroke = 0; stroke < options.strokes; stroke++) {
       const stats = await paintStroke(page, stroke)
@@ -347,7 +307,21 @@ async function runEngine(
         `${engine} stroke ${stroke + 1}/${options.strokes}: ${stats.fps} fps\n`,
       )
     }
-    return { engine, ...(await describeGpu(page)), strokes }
+    const drags: Drags = {
+      spread: await measureDrag(
+        page,
+        engine,
+        DragShape.Spread,
+        options.dragSeconds,
+      ),
+      scribble: await measureDrag(
+        page,
+        engine,
+        DragShape.Scribble,
+        options.dragSeconds,
+      ),
+    }
+    return { engine, ...gpu, strokes, drags }
   } catch (error) {
     if (failurePage !== undefined)
       await saveFailureScreenshot(failurePage, engine)
@@ -367,6 +341,7 @@ async function main(): Promise<void> {
   const options = parseBenchmarkOptions(process.argv.slice(2), process.env)
   const commit = currentCommit()
   const summaries: string[] = []
+  const failedEngines: BenchmarkEngine[] = []
   for (const engine of options.engines) {
     const chromiumArgs = [...ENGINE_ARGS[engine]]
     const browser = await chromium.launch({
@@ -381,9 +356,11 @@ async function main(): Promise<void> {
         commit,
         chromiumArgs,
         ...run,
+        gate: checkGate(run),
       }
       await appendRun(options.log, record)
       summaries.push(summarise(record))
+      if (record.gate.failures.length > 0) failedEngines.push(engine)
     } finally {
       await browser.close()
     }
@@ -391,6 +368,11 @@ async function main(): Promise<void> {
   process.stdout.write(
     `${summaries.join('\n\n')}\n\nLogged to ${options.log}\n`,
   )
+  if (failedEngines.length > 0) {
+    throw new BenchmarkError(
+      `The frame rate gate failed for ${failedEngines.join(' and ')}: painting did not keep up with the screen.`,
+    )
+  }
 }
 
 main().catch((error: unknown) => {

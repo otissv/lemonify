@@ -12,6 +12,7 @@ describe('parseBenchmarkOptions', () => {
     expect(parseBenchmarkOptions([], CREDENTIALS)).toEqual({
       engines: ['webgl2', 'webgpu'],
       strokes: 30,
+      dragSeconds: 30,
       url: 'http://localhost:4000',
       executablePath: '/usr/bin/chromium',
       headless: false,
@@ -21,13 +22,15 @@ describe('parseBenchmarkOptions', () => {
     })
   })
 
-  it('takes one engine, a stroke count, a URL, headless and JSON output', () => {
+  it('takes one engine, a stroke count, a drag length, a URL, headless and a log', () => {
     const options = parseBenchmarkOptions(
       [
         '--engine',
         'webgpu',
         '--strokes',
         '5',
+        '--drag-seconds',
+        '12.5',
         '--url',
         'http://localhost:5000',
         '--headless',
@@ -39,6 +42,7 @@ describe('parseBenchmarkOptions', () => {
     expect(options).toMatchObject({
       engines: ['webgpu'],
       strokes: 5,
+      dragSeconds: 12.5,
       url: 'http://localhost:5000',
       headless: true,
       log: 'elsewhere.jsonl',
@@ -55,6 +59,15 @@ describe('parseBenchmarkOptions', () => {
     expect(() =>
       parseBenchmarkOptions(['--strokes', '0'], CREDENTIALS),
     ).toThrow(/--strokes/)
+  })
+
+  it('refuses a drag that is not a positive number of seconds', () => {
+    expect(() =>
+      parseBenchmarkOptions(['--drag-seconds', '0'], CREDENTIALS),
+    ).toThrow(/--drag-seconds/)
+    expect(() =>
+      parseBenchmarkOptions(['--drag-seconds', 'long'], CREDENTIALS),
+    ).toThrow(/--drag-seconds/)
   })
 
   it('refuses to run without the account to sign in with', () => {

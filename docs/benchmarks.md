@@ -89,7 +89,11 @@ With `?debug=true` in the page address, the canvas shows a badge in its bottom l
 env LEMONIFY_BENCH_EMAIL=… LEMONIFY_BENCH_PASSWORD=… pnpm bench:engine-fps
 ```
 
-The options are `--engine webgl2|webgpu|both` (default `both`), `--strokes <n>` (default 30), `--url <url>` (default `http://localhost:4000`), `--chromium <path>`, `--headless` and `--log <path>` (default `benchmarks/engine-fps.jsonl`). Progress for each stroke goes to stderr.
+After the strokes it paints two long drags, each for `--drag-seconds` (default 30), since a long continuous stroke can slow down on its own and the slowdown may show only after some seconds. The spread drag goes back and forth across the picture and down it; the scribble goes round and round over one patch about 200 px wide, crossing its own paint. A first look on WebGL 2 found the spread drag far slower than the scribble (5.8 against 29.6 fps over 8 seconds), so the cost grows with how much of the picture a stroke covers; the scribble is gated as well so that a fix for the spread drag cannot make scribbling worse.
+
+The run passes its gate only when painting keeps up with the screen: every short stroke, and each drag as a whole and in its worst single second, must reach at least 95% of the page's own animation frame rate, measured before painting starts. That is 120 fps on a 120 Hz screen and about 59 on a 60 Hz one; the browser shows at most one picture per refresh, so no fixed figure higher than the screen's rate can be met. The worst second is the fewest frames in any one second of a drag, looked at every tenth of a second, so a slow patch shows even when the rest of it keeps up. Each engine's run is logged with the gate's figure and everything that fell below it, the summary lists them, and when either engine fails the command exits with an error.
+
+The options are `--engine webgl2|webgpu|both` (default `both`), `--strokes <n>` (default 30), `--drag-seconds <s>` (default 30), `--url <url>` (default `http://localhost:4000`), `--chromium <path>`, `--headless` and `--log <path>` (default `benchmarks/engine-fps.jsonl`). Progress for each stroke goes to stderr.
 
 ### Run 1: 2026-12-04, WebGL 2, commit 87414b0
 

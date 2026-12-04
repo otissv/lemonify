@@ -27,6 +27,28 @@ function record(overrides: Partial<EngineRunRecord> = {}): EngineRunRecord {
         settleMs: null,
       },
     ],
+    drags: {
+      spread: {
+        strokeMs: 30000,
+        fps: 41.2,
+        medianGapMs: 22,
+        maxGapMs: 310,
+        settleMs: 95,
+        worstSecondFps: 8,
+      },
+      scribble: {
+        strokeMs: 30000,
+        fps: 29.6,
+        medianGapMs: 34,
+        maxGapMs: 120,
+        settleMs: 60,
+        worstSecondFps: 17,
+      },
+    },
+    gate: {
+      minimumFps: 58.9,
+      failures: ['stroke 2: 36 fps', 'spread drag, worst second: 8 fps'],
+    },
     ...overrides,
   }
 }
@@ -79,5 +101,15 @@ describe('summarise', () => {
     expect(text).toMatch(/median\s+36 fps/)
     expect(text).toMatch(/slowest stroke\s+7300 ms/)
     expect(text).toMatch(/longest settle\s+51 ms/)
+    expect(text).toMatch(/spread drag\s+30 s, 41.2 fps, worst second 8 fps/)
+    expect(text).toMatch(/scribble drag\s+30 s, 29.6 fps, worst second 17 fps/)
+    expect(text).toMatch(/gate\s+FAILED, needs 58.9 fps/)
+    expect(text).toContain('stroke 2: 36 fps')
+    expect(text).toContain('spread drag, worst second: 8 fps')
+  })
+
+  it('says the gate passed when nothing fell below it', () => {
+    const text = summarise(record({ gate: { minimumFps: 58.9, failures: [] } }))
+    expect(text).toMatch(/gate\s+passed, needs 58.9 fps/)
   })
 })

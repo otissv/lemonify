@@ -4,7 +4,9 @@ import path from 'node:path'
 import { z } from 'zod'
 
 import { BenchmarkEngine } from './engine-fps-options.ts'
-import { strokeStatsSchema } from './fps-stats.ts'
+import { gateResultSchema } from './benchmark-gate.ts'
+import { dragStatsSchema, strokeStatsSchema } from './fps-stats.ts'
+import type { DragStats } from './fps-stats.ts'
 
 /** One engine's run, as one line of the benchmark's log. */
 export const engineRunRecordSchema = z.object({
@@ -17,6 +19,9 @@ export const engineRunRecordSchema = z.object({
   webglRenderer: z.string(),
   animationFps: z.number().nonnegative(),
   strokes: z.array(strokeStatsSchema),
+  /** The long drags after the strokes: one across the picture, one scribbling over a small patch. */
+  drags: z.object({ spread: dragStatsSchema, scribble: dragStatsSchema }),
+  gate: gateResultSchema,
 })
 
 export type EngineRunRecord = z.infer<typeof engineRunRecordSchema>
@@ -76,6 +81,22 @@ function largest(values: ReadonlyArray<number>): number {
   return most
 }
 
+const MS_PER_SECOND = 1000
+
+function dragLine(label: string, drag: DragStats): string {
+  return `  ${label} ${Math.round(drag.strokeMs / MS_PER_SECOND)} s, ${drag.fps} fps, worst second ${drag.worstSecondFps} fps`
+}
+
+function gateLines(run: EngineRunRecord): string[] {
+  const { minimumFps, failures } = run.gate
+  if (failures.length === 0)
+    return [`  gate             passed, needs ${minimumFps} fps`]
+  return [
+    `  gate             FAILED, needs ${minimumFps} fps`,
+    ...failures.map((failure) => `    ${failure}`),
+  ]
+}
+
 /** A few lines saying how the run went, for the console. */
 export function summarise(run: EngineRunRecord): string {
   const fps: number[] = []
@@ -95,5 +116,8 @@ export function summarise(run: EngineRunRecord): string {
     `  slowest stroke   ${largest(strokeTimes)} ms`,
     `  longest settle   ${largest(settles)} ms`,
     `  page animation   ${run.animationFps} fps`,
+    dragLine('spread drag     ', run.drags.spread),
+    dragLine('scribble drag   ', run.drags.scribble),
+    ...gateLines(run),
   ].join('\n')
 }

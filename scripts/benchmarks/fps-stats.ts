@@ -29,6 +29,13 @@ export const strokeStatsSchema = z.object({
 
 export type StrokeStats = z.infer<typeof strokeStatsSchema>
 
+/** The long drag's figures: a stroke's, and the fewest frames in any one second of it. */
+export const dragStatsSchema = strokeStatsSchema.extend({
+  worstSecondFps: z.number().nonnegative(),
+})
+
+export type DragStats = z.infer<typeof dragStatsSchema>
+
 const MS_PER_SECOND = 1000
 const FPS_DECIMALS = 10
 
@@ -71,4 +78,42 @@ export function strokeStats({ frames, start, end }: StrokeTiming): StrokeStats {
     maxGapMs: Math.round(gaps.at(-1) ?? 0),
     settleMs: lastFrame === undefined ? null : Math.round(lastFrame - end),
   }
+}
+
+/** How often the worst second is looked for along a drag. */
+const WORST_SECOND_STEP_MS = 100
+
+function framesBetween(
+  frames: ReadonlyArray<number>,
+  from: number,
+  to: number,
+): number {
+  let count = 0
+  for (const time of frames) if (time >= from && time < to) count++
+  return count
+}
+
+/**
+ * The fewest frames shown in any second of the stroke, looked at every
+ * tenth of a second along it, so a slow patch shows even when the rest of
+ * the stroke keeps up. A stroke shorter than a second gives its own rate.
+ */
+export function worstSecondFps({ frames, start, end }: StrokeTiming): number {
+  const strokeMs = end - start
+  if (strokeMs < MS_PER_SECOND) {
+    const during = framesBetween(frames, start, end + 1)
+    return (
+      Math.round((during / (strokeMs / MS_PER_SECOND)) * FPS_DECIMALS) /
+      FPS_DECIMALS
+    )
+  }
+  let worst = Number.POSITIVE_INFINITY
+  for (
+    let from = start;
+    from + MS_PER_SECOND <= end;
+    from += WORST_SECOND_STEP_MS
+  ) {
+    worst = Math.min(worst, framesBetween(frames, from, from + MS_PER_SECOND))
+  }
+  return worst
 }

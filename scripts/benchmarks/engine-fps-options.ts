@@ -8,6 +8,7 @@ export type BenchmarkEngine =
   (typeof BenchmarkEngine)[keyof typeof BenchmarkEngine]
 
 const DEFAULT_STROKES = 30
+const DEFAULT_DRAG_SECONDS = 30
 
 const optionsSchema = z.object({
   engines: z.array(
@@ -19,6 +20,9 @@ const optionsSchema = z.object({
     .number({ error: '--strokes must be a number' })
     .int('--strokes must be a whole number')
     .positive('--strokes must be at least 1'),
+  dragSeconds: z.coerce
+    .number({ error: '--drag-seconds must be a number of seconds' })
+    .positive('--drag-seconds must be more than 0'),
   url: z.url('--url must be a URL'),
   executablePath: z.string().min(1, '--chromium must name the Chromium to run'),
   headless: z.boolean(),
@@ -54,6 +58,7 @@ export function parseBenchmarkOptions(
     options: {
       engine: { type: 'string', default: 'both' },
       strokes: { type: 'string', default: String(DEFAULT_STROKES) },
+      'drag-seconds': { type: 'string', default: String(DEFAULT_DRAG_SECONDS) },
       url: { type: 'string', default: 'http://localhost:4000' },
       chromium: { type: 'string', default: '/usr/bin/chromium' },
       headless: { type: 'boolean', default: false },
@@ -63,6 +68,7 @@ export function parseBenchmarkOptions(
   const parsed = optionsSchema.safeParse({
     engines: enginesFor(values.engine),
     strokes: values.strokes,
+    dragSeconds: values['drag-seconds'],
     url: values.url,
     executablePath: values.chromium,
     headless: values.headless,

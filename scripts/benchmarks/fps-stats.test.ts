@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { framesFrom, strokeStats } from './fps-stats.ts'
+import { framesFrom, strokeStats, worstSecondFps } from './fps-stats.ts'
 
 describe('framesFrom', () => {
   it('counts draws less than the join time apart as one frame', () => {
@@ -40,5 +40,28 @@ describe('strokeStats', () => {
       maxGapMs: 0,
       settleMs: null,
     })
+  })
+})
+
+describe('worstSecondFps', () => {
+  function everyTenMs(from: number, to: number): number[] {
+    const times: number[] = []
+    for (let time = from; time < to; time += 10) times.push(time)
+    return times
+  }
+
+  it('gives the fewest frames shown in any second of the drag', () => {
+    const frames = [...everyTenMs(0, 1000), ...everyTenMs(1500, 3000)]
+    expect(worstSecondFps({ frames, start: 0, end: 3000 })).toBe(50)
+  })
+
+  it('gives the whole drag’s rate when the drag is shorter than a second', () => {
+    expect(
+      worstSecondFps({ frames: everyTenMs(0, 500), start: 0, end: 500 }),
+    ).toBe(100)
+  })
+
+  it('gives none when nothing was drawn', () => {
+    expect(worstSecondFps({ frames: [], start: 0, end: 3000 })).toBe(0)
   })
 })
