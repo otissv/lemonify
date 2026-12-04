@@ -2,6 +2,7 @@ import {
   UnsentNodesError,
   RenderPlanError,
 } from '@/features/render-engine/render-engine-errors'
+import { ChangePictures } from '@/features/render-engine/change-pictures'
 import { KeptDabs } from '@/features/render-engine/kept-dabs'
 import { nodeKey } from '@/features/render-engine/passes/node-key'
 import { RenderCache } from '@/features/render-engine/render-cache'
@@ -43,6 +44,8 @@ export interface RenderResources {
   cache: RenderCache
   /** The dabs of the strokes being drawn, kept between their changes (decision 40). */
   dabs: KeptDabs
+  /** The pictures of the latest change of each stroke being drawn, freed once the next is drawn. */
+  changes: ChangePictures
 }
 
 /** A renderer's textures: the pool, with `textureMemoryLimit` bytes when given, the cache that frees its pictures for room, and the dabs kept of the strokes being drawn. */
@@ -53,7 +56,13 @@ export function createRenderResources(
   const pool = new TexturePool(renderer, textureMemoryLimit)
   const cache = new RenderCache(pool)
   pool.setEvictor(cache)
-  return { renderer, pool, cache, dabs: new KeptDabs() }
+  return {
+    renderer,
+    pool,
+    cache,
+    dabs: new KeptDabs(),
+    changes: new ChangePictures(),
+  }
 }
 
 /** One pin per read still to come, so a picture of this render can be freed as soon as nothing left reads it. */
@@ -222,7 +231,8 @@ function pinReads(
  * stays pinned while a pass still to run reads it, and every target until
  * all are drawn; after that it may be freed for room. An image or strokes it
  * needs but does not keep must come with their pixels or draws, or nothing is
- * drawn and the ones missing are named. Returns each target's texture by its key, which
+ * drawn and the ones missing are named. Once all is drawn, the pictures the
+ * change before of a stroke being drawn left are freed (`ChangePictures`). Returns each target's texture by its key, which
  * stays in the cache; whoever uses them does so before anything else is
  * drawn.
  */
@@ -255,6 +265,7 @@ export function executeRender(
       }
       targets.set(key, texture)
     }
+    resources.changes.drawn(request, resources.cache)
     return targets
   } finally {
     pins.releaseAll()

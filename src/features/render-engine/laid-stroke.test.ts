@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { ChangePictures } from '@/features/render-engine/change-pictures'
 import { KeptDabs } from '@/features/render-engine/kept-dabs'
 import { RenderProgram } from '@/features/render-engine/programs'
 import { RenderCache } from '@/features/render-engine/render-cache'
@@ -34,7 +35,13 @@ function setUp(): RenderResources & { renderer: FakeRenderer } {
   const pool = new TexturePool(renderer, 1024 * 1024)
   const cache = new RenderCache(pool)
   pool.setEvictor(cache)
-  return { renderer, pool, cache, dabs: new KeptDabs() }
+  return {
+    renderer,
+    pool,
+    cache,
+    dabs: new KeptDabs(),
+    changes: new ChangePictures(),
+  }
 }
 
 const IMAGE: RenderNode = {
@@ -101,6 +108,46 @@ function layRevision(
   )
   return programs(resources.renderer, from)
 }
+
+describe('the changes of a stroke being drawn', () => {
+  it('leave no picture behind: once a change is drawn the one before it is freed, and its textures are used again', () => {
+    const resources = setUp()
+    const over = (revision: number): RenderNode => ({
+      kind: RenderNodeKind.Pass,
+      key: `over-${revision}`,
+      program: RenderProgram.Copy,
+      inputs: [`stroke-${revision}`],
+      uniforms: [],
+      ...SIZE,
+    })
+    const drawChange = (revision: number): void => {
+      const dabs = [...FIRST_DAB, ...SECOND_DAB, revision % 3, 0, 1, 1]
+      executeRender(
+        {
+          nodes: [
+            IMAGE,
+            laid(`stroke-${revision}`, 'image', lay(dabs)),
+            over(revision),
+          ],
+          targets: [`over-${revision}`],
+        },
+        resources,
+      )
+    }
+    for (let revision = 1; revision <= 3; revision += 1) drawChange(revision)
+    const created = resources.renderer.created
+    const used = resources.pool.usedBytes
+
+    for (let revision = 4; revision <= 60; revision += 1) drawChange(revision)
+
+    expect(resources.cache.has('stroke-59')).toBe(false)
+    expect(resources.cache.has('over-59')).toBe(false)
+    expect(resources.cache.has('over-60')).toBe(true)
+    expect(resources.renderer.created).toBe(created)
+    expect(resources.renderer.destroyed).toBe(0)
+    expect(resources.pool.usedBytes).toBe(used)
+  })
+})
 
 describe('a stroke laid on the strokes before it, kept unrounded (decision 40)', () => {
   it('leaves a run of strokes unrounded in float colour, for a stroke to be laid on it', () => {
@@ -316,7 +363,7 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
     ).toThrow(RenderPlanError)
   })
 
-  it('makes only its picture and the dabs it keeps, borrowing the rest and giving it back', () => {
+  it('makes no texture once two changes are drawn: its picture takes the one the change before last left, and the rest is borrowed and given back', () => {
     const resources = setUp()
     layRevision(resources, 'first', lay(FIRST_DAB))
     layRevision(resources, 'second', lay([...FIRST_DAB, ...SECOND_DAB]))
@@ -326,6 +373,6 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
       'third',
       lay([...FIRST_DAB, ...SECOND_DAB, ...THIRD_DAB]),
     )
-    expect(resources.renderer.created).toBe(made + 1)
+    expect(resources.renderer.created).toBe(made)
   })
 })
