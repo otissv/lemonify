@@ -69,7 +69,14 @@ function client() {
     return frames
   })
   return {
-    engine: { start: vi.fn(), stop: vi.fn(), render, readPixels: vi.fn() },
+    engine: {
+      start: vi.fn(),
+      stop: vi.fn(),
+      render,
+      readPixels: vi.fn(),
+      show: vi.fn(),
+      hide: vi.fn(),
+    },
     render,
     drawn,
     supplied,

@@ -25,6 +25,7 @@ import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import {
@@ -167,6 +168,32 @@ describe('the frame rate badge', () => {
       vi.advanceTimersByTime(250)
     })
     expect(screen.getByRole('status')).toHaveTextContent('6 fps · WebGPU')
+  })
+
+  it('counts the frames the engine draws on its own canvas for the document shown, which hand the store no frame (decision 41)', () => {
+    render(<FrameRateBadge picture={framePicture()} />)
+    const drew = (of: string): void => {
+      vi.advanceTimersByTime(20)
+      useEngineSurfaceStore.getState().drew({
+        of,
+        layout: {
+          key: 'whole',
+          level: 0,
+          drawn: { width: 40, height: 20 },
+          area: { left: 0, top: 0, width: 40, height: 20 },
+        },
+        view: undefined,
+        keys: new Set(['k']),
+      })
+    }
+
+    for (let index = 0; index < 4; index++) drew(DOCUMENT_ID)
+    drew('another-document')
+    act(() => {
+      vi.advanceTimersByTime(250)
+    })
+
+    expect(screen.getByRole('status')).toHaveTextContent('5 fps · WebGPU')
   })
 
   it('does not count the same picture shown again', () => {

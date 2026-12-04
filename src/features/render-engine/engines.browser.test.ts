@@ -54,8 +54,11 @@ afterEach(() => {
   renderers = []
 })
 
-async function start(engine: (typeof ENGINES)[number]): Promise<Renderer> {
-  const renderer = await startRenderer(engine)
+async function start(
+  engine: (typeof ENGINES)[number],
+  canvas?: OffscreenCanvas,
+): Promise<Renderer> {
+  const renderer = await startRenderer(engine, canvas)
   renderers.push(renderer)
   return renderer
 }
@@ -407,6 +410,116 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
     } finally {
       resizes.stop()
     }
+  })
+
+  describe('showing pictures on a canvas it is given, as the page’s is (decision 41)', () => {
+    /** The pixels of the canvas's top left corner, as the page would show them. */
+    async function shownPixels(
+      canvas: OffscreenCanvas,
+      width: number,
+      height: number,
+    ): Promise<Uint8Array> {
+      const bitmap = await createImageBitmap(canvas, 0, 0, width, height)
+      try {
+        return bitmapPixels(bitmap)
+      } finally {
+        bitmap.close()
+      }
+    }
+
+    function pixelAt(
+      pixels: Uint8Array,
+      width: number,
+      x: number,
+      y: number,
+    ): number[] {
+      const at = (y * width + x) * 4
+      return [...pixels.subarray(at, at + 4)]
+    }
+
+    it('draws each picture at its place from the top left corner, upright, and nothing else', async () => {
+      const canvas = new OffscreenCanvas(1, 1)
+      const renderer = await start(engine, canvas)
+      const size = renderer.show({ width: 8, height: 4 }, [
+        { texture: upload(renderer, OPAQUE), left: 0, top: 0 },
+        { texture: upload(renderer, solid(2, 2, BLUE)), left: 5, top: 2 },
+      ])
+      expect(size).toEqual({ width: canvas.width, height: canvas.height })
+      expect(size).toEqual({
+        width: PRESENT_ROOM_SIDE,
+        height: PRESENT_ROOM_SIDE,
+      })
+      const pixels = await shownPixels(canvas, 8, 4)
+      for (let y = 0; y < OPAQUE.height; y += 1) {
+        for (let x = 0; x < OPAQUE.width; x += 1) {
+          expect(pixelAt(pixels, 8, x, y)).toEqual(
+            pixelAt(OPAQUE.data, OPAQUE.width, x, y),
+          )
+        }
+      }
+      expect(pixelAt(pixels, 8, 5, 2)).toEqual([...BLUE])
+      expect(pixelAt(pixels, 8, 6, 3)).toEqual([...BLUE])
+      expect(pixelAt(pixels, 8, 4, 0)).toEqual([0, 0, 0, 0])
+      expect(pixelAt(pixels, 8, 4, 3)).toEqual([0, 0, 0, 0])
+    })
+
+    it('shows only what it is asked to after a present drew on the same canvas, without resizing it', async () => {
+      const canvas = new OffscreenCanvas(1, 1)
+      const renderer = await start(engine, canvas)
+      const blue = upload(renderer, solid(2, 2, BLUE))
+      const red = upload(renderer, solid(8, 8, RED))
+      renderer.show({ width: 4, height: 4 }, [
+        { texture: blue, left: 1, top: 1 },
+      ])
+      const resizes = countCanvasResizes()
+      try {
+        const presented = renderer.present([red])
+        renderer.show({ width: 4, height: 4 }, [
+          { texture: blue, left: 1, top: 1 },
+        ])
+        const pixels = await shownPixels(canvas, 8, 8)
+        const [frame] = await presented
+        if (frame === undefined) throw new Error('No frame.')
+        expect(bitmapPixels(frame)).toEqual(solid(8, 8, RED).data)
+        frame.close()
+        expect(pixelAt(pixels, 8, 1, 1)).toEqual([...BLUE])
+        expect(pixelAt(pixels, 8, 2, 2)).toEqual([...BLUE])
+        expect(pixelAt(pixels, 8, 0, 0)).toEqual([0, 0, 0, 0])
+        expect(pixelAt(pixels, 8, 5, 5)).toEqual([0, 0, 0, 0])
+        expect(resizes.count).toBe(0)
+      } finally {
+        resizes.stop()
+      }
+    })
+
+    it('grows its canvas for a surface bigger than it, and never shrinks it', async () => {
+      const canvas = new OffscreenCanvas(1, 1)
+      const renderer = await start(engine, canvas)
+      const blue = upload(renderer, solid(2, 2, BLUE))
+      const wide = PRESENT_ROOM_SIDE + 16
+      expect(
+        renderer.show({ width: wide, height: 4 }, [
+          { texture: blue, left: wide - 2, top: 0 },
+        ]),
+      ).toEqual({ width: wide, height: PRESENT_ROOM_SIDE })
+      const pixels = await shownPixels(canvas, wide, 2)
+      expect(pixelAt(pixels, wide, wide - 1, 1)).toEqual([...BLUE])
+      expect(
+        renderer.show({ width: 4, height: 4 }, [
+          { texture: blue, left: 0, top: 0 },
+        ]),
+      ).toEqual({ width: wide, height: PRESENT_ROOM_SIDE })
+    })
+
+    it('refuses a surface bigger than the GPU holds', async () => {
+      const renderer = await start(engine, new OffscreenCanvas(1, 1))
+      const blue = upload(renderer, solid(2, 2, BLUE))
+      expect(() =>
+        renderer.show({ width: renderer.maxTextureSize + 1, height: 4 }, [
+          { texture: blue, left: 0, top: 0 },
+        ]),
+      ).toThrow(TextureSizeError)
+    })
   })
 
   it('refuses a picture bigger than the GPU holds', async () => {

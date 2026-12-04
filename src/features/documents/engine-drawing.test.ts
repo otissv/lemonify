@@ -107,6 +107,8 @@ function client() {
     stop: vi.fn(),
     render,
     readPixels: vi.fn(),
+    show: vi.fn(),
+    hide: vi.fn(),
     supplied,
     drawn,
   }

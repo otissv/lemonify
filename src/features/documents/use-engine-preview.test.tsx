@@ -9,6 +9,7 @@ import type {
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { refreshServerPicture } from '@/features/documents/server-picture-sync'
+import { SURFACE_REFRESH_MS } from '@/features/documents/surface-showing'
 import { useEnginePreview } from '@/features/documents/use-engine-preview'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
@@ -33,6 +34,7 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import type { Stroke } from '@/features/painting/stroke'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
@@ -67,6 +69,8 @@ const engine = {
   stop: vi.fn(),
   render: vi.fn(),
   readPixels: vi.fn(),
+  show: vi.fn(),
+  hide: vi.fn(),
 }
 
 /** Draws each target as a fake frame, asking for every image it is sent without pixels. */
@@ -575,5 +579,220 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       expect(shown()?.frame).toBe(before)
       expect(drawn.width).toBe(0)
     })
+  })
+})
+
+describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the browser preview to-do)', () => {
+  const LAYER_ID = 'layer-1'
+  const PAINTING: BrowserPlanned = {
+    ...CANVAS,
+    plan: {
+      ...(CANVAS.plan as BrowserRenderPlan),
+      steps: [
+        {
+          stepId: LAYER_ID,
+          step: { kind: 'layer', ...DEFAULT_LAYER_SETTINGS },
+          version: IMAGE_LAYER_VERSION,
+        },
+      ],
+    },
+  }
+  const STROKE: Stroke = {
+    tool: 'paint',
+    id: '00000000-0000-4000-8000-000000000001',
+    colour: '#ff0000',
+    brush: { size: 6, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+    points: [
+      [10, 10, 1],
+      [30, 20, 1],
+    ],
+    clip: [
+      [0, 0],
+      [40, 0],
+      [40, 30],
+      [0, 30],
+    ],
+  }
+
+  function surface() {
+    return useEngineSurfaceStore.getState()
+  }
+
+  function paint(revision: number): void {
+    act(() => {
+      useBrowserPictureStore
+        .getState()
+        .setLiveStrokes(DOCUMENT_ID, [
+          { stepId: LAYER_ID, stroke: STROKE, revision },
+        ])
+    })
+  }
+
+  /** The document's canvas open on the page with an engine's canvas to take, and its first picture drawn on that canvas. */
+  async function onCanvas(): Promise<{ unmount: () => void }> {
+    setPlan(PAINTING)
+    const hook = renderHook(() =>
+      useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+    )
+    await waitFor(() => expect(shown()?.frame).toBeDefined())
+    act(() => {
+      surface().claim(DOCUMENT_ID)
+    })
+    await waitFor(() => expect(surface().visible).toBe(true))
+    return hook
+  }
+
+  beforeEach(() => {
+    HTMLCanvasElement.prototype.transferControlToOffscreen = vi.fn(
+      () => ({}) as OffscreenCanvas,
+    )
+    surface().take()
+    engine.show.mockImplementation(async () => true)
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(
+      HTMLCanvasElement.prototype,
+      'transferControlToOffscreen',
+    )
+  })
+
+  it('draws the tiles on top on the canvas once the first frame is shown and the canvas is the document’s, then shows the canvas', async () => {
+    await onCanvas()
+
+    const frame = shown()?.frame
+    expect(engine.render).toHaveBeenCalledTimes(1)
+    expect(engine.show).toHaveBeenCalledTimes(1)
+    const [request, placed] = engine.show.mock.calls[0] ?? []
+    expect(request.targets).toEqual([frame?.key])
+    expect(placed).toEqual({
+      width: 40,
+      height: 30,
+      places: [{ key: frame?.key, left: 0, top: 0 }],
+    })
+    expect(surface().showing).toMatchObject({
+      of: DOCUMENT_ID,
+      keys: new Set([frame?.key]),
+    })
+  })
+
+  it('draws each change straight on the canvas with nothing read back, and the tiles again only once the picture rests', async () => {
+    await onCanvas()
+    const first = shown()?.frame
+
+    paint(1)
+    await waitFor(() => expect(engine.show).toHaveBeenCalledTimes(2))
+    paint(2)
+    await waitFor(() => expect(engine.show).toHaveBeenCalledTimes(3))
+
+    expect(engine.render).toHaveBeenCalledTimes(1)
+    expect(shown()?.frame).toBe(first)
+    expect(surface().frames).toBe(3)
+    expect(surface().visible).toBe(true)
+
+    await waitFor(() => expect(engine.render).toHaveBeenCalledTimes(2), {
+      timeout: SURFACE_REFRESH_MS * 4,
+    })
+    await waitFor(() => expect(shown()?.frame).not.toBe(first))
+    expect([...(shown()?.frame?.bitmaps.keys() ?? [])]).toEqual([
+      ...(surface().showing?.keys ?? []),
+    ])
+    expect(engine.show).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps drawing tiles while the canvas is not the document’s to take', async () => {
+    setPlan(PAINTING)
+    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    await waitFor(() => expect(shown()?.frame).toBeDefined())
+    act(() => {
+      surface().claim('another-document')
+    })
+
+    paint(1)
+
+    await waitFor(() => expect(engine.render).toHaveBeenCalledTimes(2))
+    expect(engine.show).not.toHaveBeenCalled()
+  })
+
+  it('draws tiles when the view moves, then lays the canvas out for the new view', async () => {
+    setPlan(SERVER)
+    act(() => {
+      useBrowserPictureStore.getState().setServerPicture(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        throughStepId: 'step-2',
+        key: SERVER_KEY,
+        size: LARGE,
+      })
+    })
+    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    await waitFor(() => expect(shown()?.frame).toBeDefined())
+    act(() => {
+      surface().claim(DOCUMENT_ID)
+    })
+    await waitFor(() => expect(surface().visible).toBe(true))
+    const whole = surface().showing?.layout.key
+
+    act(() => {
+      useUiStore.getState().setViewFrame(DOCUMENT_ID, {
+        viewWidth: 800,
+        viewHeight: 600,
+        pictureWidth: LARGE.width,
+        pictureHeight: LARGE.height,
+        pixelRatio: 1,
+      })
+      useUiStore
+        .getState()
+        .setViewport(DOCUMENT_ID, { zoom: 1, x: 0.5, y: 0.5 })
+    })
+
+    await waitFor(() => expect(shown()?.frame?.detail).toBeDefined())
+    await waitFor(() => expect(surface().showing?.layout.key).not.toBe(whole))
+    expect(surface().showing?.layout.level).toBe(0)
+    await waitFor(() => expect(surface().visible).toBe(true))
+  })
+
+  it('draws tiles, and does not ask again, when the engine cannot show the canvas', async () => {
+    engine.show.mockImplementation(async () => false)
+    setPlan(PAINTING)
+    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    await waitFor(() => expect(shown()?.frame).toBeDefined())
+    act(() => {
+      surface().claim(DOCUMENT_ID)
+    })
+    await waitFor(() => expect(surface().refused).toBeDefined())
+
+    paint(1)
+    await waitFor(() => expect(engine.render).toHaveBeenCalledTimes(2))
+    paint(2)
+    await waitFor(() => expect(engine.render).toHaveBeenCalledTimes(3))
+
+    expect(engine.show).toHaveBeenCalledTimes(1)
+    expect(surface().visible).toBe(false)
+  })
+
+  it('clears the canvas when the document’s place on the page closes, or its canvas stops being drawn', async () => {
+    await onCanvas()
+    act(() => {
+      surface().release(DOCUMENT_ID)
+    })
+    expect(engine.hide).toHaveBeenCalledTimes(1)
+    expect(surface().showing).toBeUndefined()
+
+    act(() => {
+      surface().claim(DOCUMENT_ID)
+    })
+    await waitFor(() => expect(surface().showing).toBeDefined())
+    const hook = renderHook(() => undefined)
+    hook.unmount()
+    expect(engine.hide).toHaveBeenCalledTimes(1)
+  })
+
+  it('clears the canvas when the document’s canvas closes', async () => {
+    const hook = await onCanvas()
+
+    hook.unmount()
+
+    expect(engine.hide).toHaveBeenCalledTimes(1)
+    expect(surface().showing).toBeUndefined()
   })
 })

@@ -17,6 +17,7 @@ import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 
 const BADGE =
@@ -91,7 +92,7 @@ const ENGINE_NAMES: Readonly<Record<EngineStatus, string>> = {
   [EngineStatus.Server]: 'Server',
 }
 
-/** Notes each new frame the engine draws of `of`, from the one the store has now on, until the returned function is called. */
+/** Notes each new frame the engine draws of `of`, as tiles from the one the store has now on, and on its own canvas on the page, until the returned function is called. */
 function countFrames(of: string, meter: FrameRateMeter): () => void {
   let counted: EngineFrame | undefined
   const count = (): void => {
@@ -101,7 +102,17 @@ function countFrames(of: string, meter: FrameRateMeter): () => void {
     meter.record(performance.now())
   }
   count()
-  return useBrowserPictureStore.subscribe(count)
+  const stopTiles = useBrowserPictureStore.subscribe(count)
+  let shown = useEngineSurfaceStore.getState().frames
+  const stopSurface = useEngineSurfaceStore.subscribe(({ frames, showing }) => {
+    if (frames === shown) return
+    shown = frames
+    if (showing?.of === of) meter.record(performance.now())
+  })
+  return () => {
+    stopTiles()
+    stopSurface()
+  }
 }
 
 /**

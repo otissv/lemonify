@@ -7,15 +7,18 @@ import {
   TextureFormat,
 } from '@/features/render-engine/renderer'
 import type {
+  CanvasSource,
   PassDraw,
   PixelSource,
   Pixels,
   Renderer,
   RendererFactory,
   RendererTexture,
+  ShownPicture,
   TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
+import { presentRoom } from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 
 const CHANNELS = 4
@@ -42,7 +45,8 @@ export class FakeFrame implements ImageBitmap {
  * passes of the other programs, leaving their output as it was (those are
  * checked against Sharp in the engines themselves). It hands over a
  * FakeFrame for each picture it presents, and counts what it makes and
- * frees, so a test can tell that nothing is left behind.
+ * frees, so a test can tell that nothing is left behind. It records what
+ * it is asked to show on its canvas, which it has none of.
  */
 export class FakeRenderer implements Renderer {
   readonly maxTextureSize: number
@@ -144,6 +148,19 @@ export class FakeRenderer implements Renderer {
     )
   }
 
+  /** What each show put on the canvas, in order. */
+  readonly showCalls: Array<{ size: TextureSize; pictures: ShownPicture[] }> =
+    []
+  /** The size of its canvas, which only grows, as an engine's does. */
+  canvas: TextureSize = { width: 1, height: 1 }
+
+  show(size: TextureSize, pictures: ReadonlyArray<ShownPicture>): TextureSize {
+    this.#assertUsable()
+    this.canvas = presentRoom([size], this.canvas, this.maxTextureSize)
+    this.showCalls.push({ size, pictures: [...pictures] })
+    return this.canvas
+  }
+
   onLost(listener: () => void): () => void {
     this.#lostListeners.add(listener)
     return () => {
@@ -217,11 +234,15 @@ export class FakeRendererFactory implements RendererFactory {
     this.remaining = remaining
   }
 
-  async create(): Promise<Renderer | undefined> {
+  /** Whether each renderer made was given the page's canvas, in order. */
+  readonly onPage: boolean[] = []
+
+  async create(canvas?: CanvasSource): Promise<Renderer | undefined> {
     if (this.remaining !== undefined) {
       if (this.remaining <= 0) return undefined
       this.remaining -= 1
     }
+    this.onPage.push((await canvas?.()) !== undefined)
     const renderer = new FakeRenderer(this.kind)
     this.made.push(renderer)
     return renderer

@@ -3,6 +3,10 @@ import {
   useColourPickStore,
 } from '@/features/colour/colour-pick'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import {
+  INITIAL_ENGINE_SURFACE_STATE,
+  useEngineSurfaceStore,
+} from '@/store/engine-surface-store'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   INITIAL_PENDING_EDITS_STATE,
@@ -24,4 +28,5 @@ export function resetStores(): void {
   useUploadStore.setState(INITIAL_UPLOAD_STATE)
   useColourPickStore.setState(INITIAL_COLOUR_PICK_STATE)
   useBrowserPictureStore.getState().forgetAllPictures()
+  useEngineSurfaceStore.setState(INITIAL_ENGINE_SURFACE_STATE)
 }

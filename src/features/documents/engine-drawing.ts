@@ -8,7 +8,7 @@ import type { DrawTiming } from '@/features/documents/draw-timings'
 import type { PictureAddress } from '@/features/documents/image-urls'
 import type { PictureLoader } from '@/features/documents/picture-loader'
 import { engineViews } from '@/features/documents/screen-tiles'
-import type { ScreenView } from '@/features/documents/screen-tiles'
+import type { EngineViews, ScreenView } from '@/features/documents/screen-tiles'
 import type { StepView } from '@/features/overlay/step-view'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
@@ -29,7 +29,9 @@ import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-i
 import type {
   ImageSupply,
   RenderEngineClient,
+  RenderTiming,
 } from '@/features/render-engine/render-engine-client'
+import type { LeveledPicture } from '@/features/render-engine/pictures/level-picture'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 import type { PixelSource } from '@/features/render-engine/renderer'
@@ -135,7 +137,7 @@ export interface DrawInput {
 }
 
 /** What the drawing reads from: the start and the images its steps draw from, each by its size, and where each image's tiles are read. */
-interface Reading {
+export interface Reading {
   start: LoadedStart
   images: Map<string, TiledImageSource>
   /** The address of each image's tiles, by the key the engine keeps them under. */
@@ -278,6 +280,82 @@ function frameOf(
   }
 }
 
+/** A picture read and planned, ready to be drawn for the screen. */
+export interface Planned {
+  reading: Reading
+  picture: LeveledPicture
+  views: EngineViews
+  /** When reading began, the sizes were read, and the picture was planned. */
+  began: number
+  sized: number
+}
+
+/** Reads the sizes a plan draws from and plans its picture and the views of it the screen shows; undefined once `signal` says it is no longer wanted. */
+export async function planned(
+  input: DrawInput,
+  pictures: PictureLoader,
+  signal: AbortSignal,
+): Promise<Planned | undefined> {
+  const began = performance.now()
+  const reading = await describeAll(input, pictures, signal)
+  if (signal.aborted) return undefined
+  const sized = performance.now()
+  const picture = enginePicture(input.plan, reading.start, reading.images)
+  const views = engineViews(picture.size, input.screen)
+  return { reading, picture, views, began, sized }
+}
+
+/** Tells `timed` how long a drawing took, once the engine says how long its render did. */
+export function renderTimed(
+  { began, sized }: Planned,
+  timed: ((timing: DrawTiming) => void) | undefined,
+): ((render: RenderTiming) => void) | undefined {
+  if (timed === undefined) return undefined
+  const done = performance.now()
+  return (render) => {
+    timed({ sizesMs: sized - began, planMs: done - sized, render })
+  }
+}
+
+/** Draws the planned picture as a frame of tiles: the whole picture small and the tiles on screen, those the shown frame has kept. */
+export async function drawTiles(
+  input: DrawInput,
+  plan: Planned,
+  client: RenderEngineClient,
+  pictures: PictureLoader,
+  signal: AbortSignal,
+  timed?: (timing: DrawTiming) => void,
+): Promise<EngineFrame | undefined> {
+  const { picture, views, reading } = plan
+  const kept = new Set(input.shown?.bitmaps.keys())
+  const overview = engineRender(picture, views.overview, kept)
+  const detail =
+    views.detail === undefined
+      ? undefined
+      : engineRender(picture, views.detail, kept)
+  const request = combinedRequest(
+    detail === undefined ? [overview] : [overview, detail],
+  )
+  const drawn =
+    request === undefined
+      ? new Map<string, ImageBitmap>()
+      : await client.render(
+          request,
+          supplyFrom(reading.pictures, pictures, signal),
+          renderTimed(plan, timed),
+        )
+  if (signal.aborted) {
+    closeAll(drawn.values())
+    return undefined
+  }
+  try {
+    return frameOf(input, overview, detail, drawn)
+  } catch (error) {
+    closeAll(drawn.values())
+    throw error
+  }
+}
+
 /**
  * Draws a plan with the browser engine (sections 4 and 5.1 of the browser
  * preview to-do): learns the size of what it starts from and of every image
@@ -296,46 +374,7 @@ export async function drawEnginePicture(
   signal: AbortSignal,
   timed?: (timing: DrawTiming) => void,
 ): Promise<EngineFrame | undefined> {
-  const began = performance.now()
-  const reading = await describeAll(input, pictures, signal)
-  if (signal.aborted) return undefined
-  const sized = performance.now()
-  const picture = enginePicture(input.plan, reading.start, reading.images)
-  const views = engineViews(picture.size, input.screen)
-  const kept = new Set(input.shown?.bitmaps.keys())
-  const overview = engineRender(picture, views.overview, kept)
-  const detail =
-    views.detail === undefined
-      ? undefined
-      : engineRender(picture, views.detail, kept)
-  const request = combinedRequest(
-    detail === undefined ? [overview] : [overview, detail],
-  )
-  const planned = performance.now()
-  const drawn =
-    request === undefined
-      ? new Map<string, ImageBitmap>()
-      : await client.render(
-          request,
-          supplyFrom(reading.pictures, pictures, signal),
-          timed === undefined
-            ? undefined
-            : (render) => {
-                timed({
-                  sizesMs: sized - began,
-                  planMs: planned - sized,
-                  render,
-                })
-              },
-        )
-  if (signal.aborted) {
-    closeAll(drawn.values())
-    return undefined
-  }
-  try {
-    return frameOf(input, overview, detail, drawn)
-  } catch (error) {
-    closeAll(drawn.values())
-    throw error
-  }
+  const plan = await planned(input, pictures, signal)
+  if (plan === undefined) return undefined
+  return drawTiles(input, plan, client, pictures, signal, timed)
 }

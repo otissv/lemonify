@@ -45,10 +45,14 @@ export function expectedEngine(): RenderEngineKind {
   return first.kind
 }
 
+/** Starts the engine, on `canvas` when one is given, as on a canvas of the page. */
 export async function startRenderer(
   engine: EngineUnderTest,
+  canvas?: OffscreenCanvas,
 ): Promise<Renderer> {
-  const renderer = await engine.factory.create()
+  const renderer = await engine.factory.create(
+    canvas === undefined ? undefined : async () => canvas,
+  )
   if (renderer === undefined) {
     throw new Error(`${engine.kind} did not start in ${server.browser}.`)
   }

@@ -5,6 +5,7 @@ import type {
   TilePlaces,
 } from '@/features/documents/document-render'
 import { tileBitmap } from '@/features/documents/engine-frame'
+import { tilesLayout } from '@/features/documents/surface-layout'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import type { Area } from '@/features/render-engine/pictures/level-picture'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
@@ -103,15 +104,38 @@ function TileCanvas({
   )
 }
 
+/** The whole box but the part of it these tiles cover, as a clip path: the box's outline, then the tiles' the other way round. */
+function allBut(tiles: TilePlaces): string {
+  const { area, drawn } = tilesLayout(tiles)
+  const left = share(area.left, drawn.width)
+  const top = share(area.top, drawn.height)
+  const right = share(area.left + area.width, drawn.width)
+  const bottom = share(area.top + area.height, drawn.height)
+  return `polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, ${left} ${top}, ${left} ${bottom}, ${right} ${bottom}, ${right} ${top}, ${left} ${top})`
+}
+
 interface TileLayerProps {
   of: string
   places: TilePlaces
+  /** Whether the layer is out of sight, since something over it shows its picture. */
+  hidden?: boolean
+  /** Tiles over it whose part of the picture it does not show. */
+  under?: TilePlaces
 }
 
 /** The tiles of one level, each over its part of the picture, each known by where it is in the level, so a tile keeps its canvas from one picture to the next. */
-function TileLayer({ of, places }: TileLayerProps): React.JSX.Element {
+function TileLayer({
+  of,
+  places,
+  hidden = false,
+  under,
+}: TileLayerProps): React.JSX.Element {
   return (
-    <>
+    <div
+      data-slot="picture-tiles"
+      className={cn('absolute inset-0', hidden && 'invisible')}
+      style={under === undefined ? undefined : { clipPath: allBut(under) }}
+    >
       {places.tiles.map(({ tile, area }) => (
         <TileCanvas
           key={`${tile.level}/${tile.column}/${tile.row}`}
@@ -121,7 +145,7 @@ function TileLayer({ of, places }: TileLayerProps): React.JSX.Element {
           drawn={places.drawn}
         />
       ))}
-    </>
+    </div>
   )
 }
 
@@ -133,6 +157,16 @@ interface FrameImageProps {
   /** What the picture is, for assistive technology. */
   name: string
   className?: string
+  /**
+   * Whether something laid over the picture shows its tiles on top itself,
+   * as the engine's own canvas does (`engine-surface.tsx`). Those tiles are
+   * then out of sight, and so is that part of the whole picture small, so
+   * nothing of an older frame shows through where the picture is
+   * see-through.
+   */
+  covered?: boolean
+  /** What lies over the tiles. */
+  children?: React.ReactNode
 }
 
 /**
@@ -149,7 +183,10 @@ export function FrameImage({
   shown,
   name,
   className,
+  covered = false,
+  children,
 }: FrameImageProps): React.JSX.Element {
+  const { overview, detail } = shown
   return (
     <div
       role="img"
@@ -158,10 +195,16 @@ export function FrameImage({
       data-picture-key={shown.picture}
       className={cn('relative overflow-hidden select-none', className)}
     >
-      <TileLayer of={of} places={shown.overview} />
-      {shown.detail === undefined ? null : (
-        <TileLayer of={of} places={shown.detail} />
+      <TileLayer
+        of={of}
+        places={overview}
+        hidden={covered && detail === undefined}
+        under={covered ? detail : undefined}
+      />
+      {detail === undefined ? null : (
+        <TileLayer of={of} places={detail} hidden={covered} />
       )}
+      {children}
     </div>
   )
 }

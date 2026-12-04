@@ -11,7 +11,12 @@ import type {
   RenderRequest,
 } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
-import type { PixelSource, Pixels } from '@/features/render-engine/renderer'
+import type {
+  PixelSource,
+  Pixels,
+  TextureSize,
+} from '@/features/render-engine/renderer'
+import type { Surface } from '@/features/render-engine/surface'
 import {
   WorkerReplySchema,
   WorkerReplyType,
@@ -36,6 +41,10 @@ export interface RenderEngineClientOptions {
   /** Starts the render worker, or gives undefined where the browser has no workers. */
   createWorker: () => WorkerLike | undefined
   onStatus: (status: EngineStatus) => void
+  /** Gives a canvas of the page for the engine about to start to draw on, moved to the worker; undefined where the page has none to give. */
+  pageCanvas?: () => OffscreenCanvas | undefined
+  /** Told how big the canvas on the page is, in its own pixels, whenever the engine made it another size. */
+  onSurfaceCanvas?: (size: TextureSize) => void
 }
 
 /** The pixels of the images a render asks for, by key; the caller of the render hands them over, and the worker closes their bitmaps. */
@@ -73,6 +82,23 @@ export interface RenderEngineClient {
     supply?: ImageSupply,
     timed?: (timing: RenderTiming) => void,
   ): Promise<ReadonlyMap<string, ImageBitmap>>
+  /**
+   * Renders what a surface's pictures need, as `render` does, and shows
+   * the surface on the engine's canvas on the page, with no frame read back
+   * (decision 41 of the browser preview to-do). The request's targets are
+   * the pictures to render; the surface's other pictures are ones the
+   * surface shown before has. Gives whether the page's canvas shows it:
+   * false when the engine has no canvas on the page, or the surface is
+   * bigger than the GPU holds.
+   */
+  show(
+    request: RenderRequest,
+    surface: Surface,
+    supply?: ImageSupply,
+    timed?: (timing: RenderTiming) => void,
+  ): Promise<boolean>
+  /** Shows nothing on the page's canvas any more. */
+  hide(): void
   readPixels(key: string): Promise<Pixels>
 }
 
@@ -82,7 +108,27 @@ export function createRenderWorker(): WorkerLike | undefined {
   return new RenderWorker({ name: 'render-engine' })
 }
 
-type Answer = Exclude<WorkerReply, { type: typeof WorkerReplyType.Status }>
+/** What the worker says of its own accord, answering no request. */
+type Notice = Extract<
+  WorkerReply,
+  {
+    type:
+      | typeof WorkerReplyType.Status
+      | typeof WorkerReplyType.CanvasNeeded
+      | typeof WorkerReplyType.SurfaceCanvas
+  }
+>
+
+type Answer = Exclude<WorkerReply, Notice>
+
+/** The answer that ends a drawing: frames, or whether the page's canvas shows it. */
+type Drawn = Extract<
+  Answer,
+  { type: typeof WorkerReplyType.Rendered | typeof WorkerReplyType.Shown }
+>
+
+/** The message that asks the worker to draw `request`, under `id`. */
+type DrawMessage = (id: number, request: RenderRequest) => WorkerRequest
 
 function closeBitmaps(sources: Iterable<PixelSource>): void {
   for (const source of sources) {
@@ -250,14 +296,35 @@ export function createRenderEngineClient(
     failAll(reason)
   }
 
+  /** Takes what the worker said of its own accord; false for an answer to a request. */
+  function noticed(reply: WorkerReply): reply is Notice {
+    switch (reply.type) {
+      case WorkerReplyType.Status:
+        report(reply.status)
+        return true
+      case WorkerReplyType.SurfaceCanvas:
+        options.onSurfaceCanvas?.(reply.size)
+        return true
+      case WorkerReplyType.CanvasNeeded: {
+        const canvas = options.pageCanvas?.()
+        worker?.postMessage(
+          canvas === undefined
+            ? { type: WorkerRequestType.Canvas, id: reply.id }
+            : { type: WorkerRequestType.Canvas, id: reply.id, canvas },
+          canvas === undefined ? [] : [canvas],
+        )
+        return true
+      }
+      default:
+        return false
+    }
+  }
+
   function handleReply(data: unknown): void {
     const parsed = WorkerReplySchema.safeParse(data)
     if (!parsed.success) return
     const reply = parsed.data
-    if (reply.type === WorkerReplyType.Status) {
-      report(reply.status)
-      return
-    }
+    if (noticed(reply)) return
     const entry = waiting.get(reply.id)
     if (entry === undefined) {
       closeFrames(reply)
@@ -294,6 +361,50 @@ export function createRenderEngineClient(
     })
   }
 
+  /**
+   * Has the worker draw a request, sending what it asks for until it has
+   * drawn it: the images it does not keep, from `supply`, and the strokes
+   * it was not sent. Gives the answer that ends the drawing.
+   */
+  async function drawn(
+    request: RenderRequest,
+    supply: ImageSupply | undefined,
+    message: DrawMessage,
+  ): Promise<Drawn> {
+    if (worker === undefined || unavailable) {
+      for (const bitmap of requestBitmaps(request)) bitmap.close()
+    }
+    const strokes = strokesKeys(request)
+    let sent = withStrokes(request, (key) => !sentStrokes.has(key))
+    let supplied: ReadonlyMap<string, PixelSource> = new Map()
+    for (let round = 1; ; round += 1) {
+      const sending = sent
+      const reply = await ask(
+        (id) => message(id, sending),
+        movedSources(sending, supplied),
+      )
+      if (
+        reply.type === WorkerReplyType.Rendered ||
+        reply.type === WorkerReplyType.Shown
+      ) {
+        sentStrokes.remember(strokes)
+        return reply
+      }
+      if (reply.type !== WorkerReplyType.Missing) throw unexpected(reply)
+      if (round >= SEND_ROUNDS) throw new UnsentNodesError(reply.keys)
+      const asked = new Set(reply.keys)
+      const images = reply.keys.filter((key) => !strokes.has(key))
+      supplied =
+        images.length === 0
+          ? new Map<string, PixelSource>()
+          : await suppliedImages(images, supply)
+      sent = withStrokes(
+        withImages(request, supplied),
+        (key) => asked.has(key) || !sentStrokes.has(key),
+      )
+    }
+  }
+
   return {
     start() {
       if (worker !== undefined || unavailable) return
@@ -319,36 +430,32 @@ export function createRenderEngineClient(
     },
     async render(request, supply, timed) {
       const began = performance.now()
-      if (worker === undefined || unavailable) {
-        for (const bitmap of requestBitmaps(request)) bitmap.close()
+      const reply = await drawn(request, supply, (id, sent) => ({
+        type: WorkerRequestType.Render,
+        id,
+        request: sent,
+      }))
+      if (reply.type !== WorkerReplyType.Rendered) throw unexpected(reply)
+      timed?.({ ...reply.timing, totalMs: performance.now() - began })
+      return new Map(reply.frames.map(({ key, frame }) => [key, frame]))
+    },
+    async show(request, surface, supply, timed) {
+      const began = performance.now()
+      const reply = await drawn(request, supply, (id, sent) => ({
+        type: WorkerRequestType.Show,
+        id,
+        request: sent,
+        surface,
+      }))
+      if (reply.type !== WorkerReplyType.Shown) throw unexpected(reply)
+      if (reply.shown) {
+        timed?.({ ...reply.timing, totalMs: performance.now() - began })
       }
-      const strokes = strokesKeys(request)
-      let sent = withStrokes(request, (key) => !sentStrokes.has(key))
-      let supplied: ReadonlyMap<string, PixelSource> = new Map()
-      for (let round = 1; ; round += 1) {
-        const message = sent
-        const reply = await ask(
-          (id) => ({ type: WorkerRequestType.Render, id, request: message }),
-          movedSources(message, supplied),
-        )
-        if (reply.type === WorkerReplyType.Rendered) {
-          sentStrokes.remember(strokes)
-          timed?.({ ...reply.timing, totalMs: performance.now() - began })
-          return new Map(reply.frames.map(({ key, frame }) => [key, frame]))
-        }
-        if (reply.type !== WorkerReplyType.Missing) throw unexpected(reply)
-        if (round >= SEND_ROUNDS) throw new UnsentNodesError(reply.keys)
-        const asked = new Set(reply.keys)
-        const images = reply.keys.filter((key) => !strokes.has(key))
-        supplied =
-          images.length === 0
-            ? new Map<string, PixelSource>()
-            : await suppliedImages(images, supply)
-        sent = withStrokes(
-          withImages(request, supplied),
-          (key) => asked.has(key) || !sentStrokes.has(key),
-        )
-      }
+      return reply.shown
+    },
+    hide() {
+      if (unavailable) return
+      worker?.postMessage({ type: WorkerRequestType.Hide }, [])
     },
     async readPixels(key) {
       const reply = await ask((id) => ({

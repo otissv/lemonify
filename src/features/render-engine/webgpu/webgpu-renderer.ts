@@ -14,16 +14,21 @@ import {
   TextureFormat,
 } from '@/features/render-engine/renderer'
 import type {
+  CanvasSource,
   PassDraw,
   PixelSource,
   Pixels,
   Renderer,
   RendererFactory,
   RendererTexture,
+  ShownPicture,
   TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
-import { presentInBatches } from '@/features/render-engine/present-canvas'
+import {
+  fitShownCanvas,
+  presentInBatches,
+} from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WEBGPU_SHADERS } from '@/features/render-engine/webgpu/webgpu-shaders'
 
@@ -242,27 +247,52 @@ export class WebGpuRenderer implements Renderer {
         for (const place of batch.places) {
           const texture = textures[place.index]
           if (texture === undefined) continue
-          this.#draw(
-            {
-              program: RenderProgram.Present,
-              inputs: [texture],
-              uniforms: [place.left, place.top],
-              output: texture,
-              region: {
-                left: place.left,
-                top: place.top,
-                width: texture.width,
-                height: texture.height,
-              },
-            },
-            target,
-            this.#canvasFormat,
-            canvas,
-          )
+          this.#presentAt({ texture, ...place }, target, canvas)
         }
         this.#submit()
       },
       () => 0,
+    )
+  }
+
+  /** The canvas is cleared first, since a present before it in the same task drew on the same texture. */
+  show(size: TextureSize, pictures: ReadonlyArray<ShownPicture>): TextureSize {
+    const canvas = fitShownCanvas(this.canvas, size, this.maxTextureSize)
+    const target = this.context.getCurrentTexture().createView()
+    this.#commands()
+      .beginRenderPass({
+        colorAttachments: [
+          {
+            view: target,
+            loadOp: 'clear',
+            storeOp: 'store',
+            clearValue: [0, 0, 0, 0],
+          },
+        ],
+      })
+      .end()
+    for (const picture of pictures) this.#presentAt(picture, target, canvas)
+    this.#submit()
+    return canvas
+  }
+
+  /** Draws a picture on the canvas at its place from the top left corner, keeping what the rest of the canvas holds. */
+  #presentAt(
+    { texture, left, top }: ShownPicture,
+    target: GPUTextureView,
+    canvas: TextureSize,
+  ): void {
+    this.#draw(
+      {
+        program: RenderProgram.Present,
+        inputs: [texture],
+        uniforms: [left, top],
+        output: texture,
+        region: { left, top, width: texture.width, height: texture.height },
+      },
+      target,
+      this.#canvasFormat,
+      canvas,
     )
   }
 
@@ -432,15 +462,17 @@ export class WebGpuRenderer implements Renderer {
   }
 }
 
-/** Makes the WebGPU engine where the browser has an adapter and gives a device; undefined otherwise. */
-async function createWebGpuRenderer(): Promise<Renderer | undefined> {
+/** Makes the WebGPU engine where the browser has an adapter and gives a device, on the page's canvas when it has one; undefined otherwise. */
+async function createWebGpuRenderer(
+  source?: CanvasSource,
+): Promise<Renderer | undefined> {
   if (typeof navigator === 'undefined' || navigator.gpu === undefined)
     return undefined
   if (typeof OffscreenCanvas === 'undefined') return undefined
   const adapter = await navigator.gpu.requestAdapter()
   if (adapter === null) return undefined
   const device = await adapter.requestDevice()
-  const canvas = new OffscreenCanvas(1, 1)
+  const canvas = (await source?.()) ?? new OffscreenCanvas(1, 1)
   const context = canvas.getContext('webgpu')
   if (context === null) {
     device.destroy()

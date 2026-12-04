@@ -31,6 +31,46 @@ const FILL: RenderRequest = {
   targets: ['fill'],
 }
 
+/** Stands for a canvas of the page, which the fake renderer never draws on. */
+const PAGE_CANVAS = {} as OffscreenCanvas
+
+const TALL: RenderRequest = {
+  nodes: [
+    {
+      kind: RenderNodeKind.Pass,
+      key: 'tall',
+      program: RenderProgram.Fill,
+      inputs: [],
+      uniforms: [0, 0, 1, 1],
+      width: 1,
+      height: 3,
+    },
+  ],
+  targets: ['tall'],
+}
+
+/** A host whose engines are given a canvas of the page, and the sizes it says that canvas has. */
+function pageHost(factory: FakeRendererFactory): {
+  engine: EngineHost
+  canvasSizes: Array<{ width: number; height: number }>
+  asked: () => number
+} {
+  const canvasSizes: Array<{ width: number; height: number }> = []
+  let asked = 0
+  const engine = new EngineHost({
+    factories: [factory],
+    onStatus: () => undefined,
+    pageCanvas: async () => {
+      asked += 1
+      return PAGE_CANVAS
+    },
+    onSurfaceCanvas: (size) => {
+      canvasSizes.push(size)
+    },
+  })
+  return { engine, canvasSizes, asked: () => asked }
+}
+
 function host(...factories: FakeRendererFactory[]): {
   engine: EngineHost
   statuses: EngineStatus[]
@@ -249,5 +289,148 @@ describe('a lost GPU device or context', () => {
     renderer.lose()
     await settle()
     expect(webGpu.made).toHaveLength(1)
+  })
+})
+
+describe('showing pictures on the page’s canvas (decision 41 of the browser preview to-do)', () => {
+  const FILL_AT = { key: 'fill', left: 0, top: 0 }
+
+  it('renders the surface’s pictures and shows them on the canvas, reading nothing back', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = pageHost(factory)
+    const shown = await engine.show(FILL, {
+      width: 2,
+      height: 1,
+      places: [FILL_AT],
+    })
+    expect(shown).toBe(true)
+    expect(factory.last.presentCalls).toEqual([])
+    expect(factory.last.showCalls).toEqual([
+      {
+        size: { width: 2, height: 1 },
+        pictures: [
+          { texture: expect.objectContaining({ width: 2 }), left: 0, top: 0 },
+        ],
+      },
+    ])
+  })
+
+  it('renders and shows nothing when its engine has no canvas of the page', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = host(factory)
+    const shown = await engine.show(FILL, {
+      width: 2,
+      height: 1,
+      places: [FILL_AT],
+    })
+    expect(shown).toBe(false)
+    expect(factory.onPage).toEqual([false])
+    expect(factory.last.showCalls).toEqual([])
+    expect(factory.last.passes).toEqual([])
+  })
+
+  it('asks for a canvas of the page for each engine it starts, a lost one too', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGpu)
+    const { engine, asked } = pageHost(factory)
+    await engine.start()
+    expect(asked()).toBe(1)
+    factory.last.lose()
+    await engine.start()
+    expect(asked()).toBe(2)
+    expect(factory.onPage).toEqual([true, true])
+  })
+
+  it('draws the surface on the canvas again after a render was presented on it', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = pageHost(factory)
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] })
+    await engine.render(TALL)
+    const [first, again, ...more] = factory.last.showCalls
+    expect(more).toEqual([])
+    expect(again).toEqual(first)
+  })
+
+  it('keeps the pictures a surface shows, so the next surface can show one without it being rendered again', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = pageHost(factory)
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] })
+    const passes = factory.last.passes.length
+    const shown = await engine.show(TALL, {
+      width: 3,
+      height: 3,
+      places: [FILL_AT, { key: 'tall', left: 2, top: 0 }],
+    })
+    expect(shown).toBe(true)
+    expect(factory.last.passes).toHaveLength(passes + 1)
+    expect(factory.last.showCalls.at(-1)?.pictures).toHaveLength(2)
+  })
+
+  it('refuses a surface with a picture it has not rendered, and keeps showing the one before', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = pageHost(factory)
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] })
+    await expect(
+      engine.show(TALL, {
+        width: 2,
+        height: 1,
+        places: [{ key: 'missing', left: 0, top: 0 }],
+      }),
+    ).rejects.toThrow(RenderPlanError)
+    await engine.render(TALL)
+    expect(factory.last.showCalls.at(-1)).toMatchObject({
+      size: { width: 2, height: 1 },
+      pictures: [{ left: 0, top: 0 }],
+    })
+  })
+
+  it('says how big its canvas is when it shows a surface, and again only when that changes', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine, canvasSizes } = pageHost(factory)
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] })
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] })
+    expect(canvasSizes).toEqual([factory.last.canvas])
+    await engine.show(FILL, { width: 2000, height: 1, places: [FILL_AT] })
+    expect(canvasSizes).toHaveLength(2)
+    expect(canvasSizes[1]?.width).toBe(2000)
+  })
+
+  it('shows nothing, clearing the canvas, for a surface bigger than the GPU holds', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = pageHost(factory)
+    await engine.start()
+    const { maxTextureSize } = factory.last
+    const shown = await engine.show(FILL, {
+      width: maxTextureSize + 1,
+      height: 1,
+      places: [FILL_AT],
+    })
+    expect(shown).toBe(false)
+    expect(factory.last.showCalls.at(-1)?.pictures).toEqual([])
+    await engine.render(TALL)
+    expect(factory.last.showCalls).toHaveLength(1)
+  })
+
+  it('clears the canvas and lets its pictures go when told to hide', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = pageHost(factory)
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] })
+    engine.hide()
+    expect(factory.last.showCalls.at(-1)?.pictures).toEqual([])
+    await engine.render(TALL)
+    expect(factory.last.showCalls).toHaveLength(2)
+    engine.hide()
+    expect(factory.last.showCalls).toHaveLength(2)
+  })
+
+  it('says how long showing took, when asked', async () => {
+    const { engine } = pageHost(
+      new FakeRendererFactory(RenderEngineKind.WebGl2),
+    )
+    const timed = vi.fn()
+    await engine.show(FILL, { width: 2, height: 1, places: [FILL_AT] }, timed)
+    expect(timed).toHaveBeenCalledWith({
+      drawMs: expect.any(Number),
+      presentMs: expect.any(Number),
+    })
   })
 })

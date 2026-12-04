@@ -250,6 +250,7 @@ export function Canvas({
               pixelated && '[image-rendering:pixelated]',
             )}
             onLoad={handleLoad}
+            engineCanvas
           />
           {shownId === pictureId && displayed.loaded && overlay}
         </div>

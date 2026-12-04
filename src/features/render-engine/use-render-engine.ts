@@ -6,12 +6,25 @@ import {
   createRenderWorker,
 } from '@/features/render-engine/render-engine-client'
 import { createRenderEngineSession } from '@/features/render-engine/render-engine-session'
+import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 
-/** This tab's browser engine. */
+/**
+ * This tab's browser engine. Each engine it starts is given a canvas of the
+ * page to draw on, so it can show pictures there without reading them back
+ * (decision 41 of the browser preview to-do); that canvas shows nothing
+ * once no engine runs.
+ */
 export const renderEngine = createRenderEngineSession((report) =>
   createRenderEngineClient({
     createWorker: createRenderWorker,
-    onStatus: report,
+    onStatus: (status) => {
+      if (!drawsInBrowser(status)) useEngineSurfaceStore.getState().reset()
+      report(status)
+    },
+    pageCanvas: () => useEngineSurfaceStore.getState().take(),
+    onSurfaceCanvas: (size) => {
+      useEngineSurfaceStore.getState().setCanvasSize(size)
+    },
   }),
 )
 

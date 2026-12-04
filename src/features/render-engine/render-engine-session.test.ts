@@ -21,6 +21,10 @@ class FakeClient implements RenderEngineClient {
   readPixels(): never {
     throw new Error('not used')
   }
+  show(): never {
+    throw new Error('not used')
+  }
+  hide(): void {}
   frame(): never {
     throw new Error('not used')
   }

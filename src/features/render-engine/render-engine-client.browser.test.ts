@@ -83,6 +83,95 @@ describe('the engine in its Web Worker, rendering', () => {
   })
 })
 
+describe('the engine in its Web Worker, on a canvas of the page (decision 41)', () => {
+  const BLUE_FILL = {
+    kind: RenderNodeKind.Pass,
+    key: 'blue',
+    program: RenderProgram.Fill,
+    inputs: [],
+    uniforms: [0, 0, 1, 1],
+    width: 2,
+    height: 2,
+  }
+  const SURFACE = {
+    width: 4,
+    height: 4,
+    places: [{ key: 'blue', left: 1, top: 1 }],
+  }
+
+  /** The pixel the page's canvas shows at a place, as the page would draw it. */
+  function shownAt(element: HTMLCanvasElement, x: number, y: number): number[] {
+    const copy = document.createElement('canvas')
+    copy.width = 1
+    copy.height = 1
+    const context = copy.getContext('2d')
+    if (context === null) throw new Error('No 2D context.')
+    context.drawImage(element, x, y, 1, 1, 0, 0, 1, 1)
+    return [...context.getImageData(0, 0, 1, 1).data]
+  }
+
+  async function startedOnPage(): Promise<{
+    client: RenderEngineClient
+    element: HTMLCanvasElement
+    sizes: Array<{ width: number; height: number }>
+  }> {
+    const element = document.createElement('canvas')
+    document.body.append(element)
+    const statuses: EngineStatus[] = []
+    const sizes: Array<{ width: number; height: number }> = []
+    const client = createRenderEngineClient({
+      createWorker: createRenderWorker,
+      onStatus: (status) => {
+        statuses.push(status)
+      },
+      pageCanvas: () => element.transferControlToOffscreen(),
+      onSurfaceCanvas: (size) => {
+        sizes.push(size)
+      },
+    })
+    clients.push(client)
+    client.start()
+    await waitFor(() => statuses.at(-1) !== EngineStatus.Starting, 15_000)
+    expect(statuses.at(-1)).toBe(expectedEngine())
+    return { client, element, sizes }
+  }
+
+  it('shows a surface on the page’s canvas with no frame read back, keeps it through a render, and clears it when hidden', async () => {
+    const { client, element, sizes } = await startedOnPage()
+    try {
+      const request = { nodes: [BLUE_FILL], targets: ['blue'] }
+      expect(await client.show(request, SURFACE)).toBe(true)
+      expect(sizes).toHaveLength(1)
+      await waitFor(() => shownAt(element, 2, 2)[2] === 255)
+      expect(shownAt(element, 1, 1)).toEqual([0, 0, 255, 255])
+      expect(shownAt(element, 0, 0)).toEqual([0, 0, 0, 0])
+      expect(shownAt(element, 3, 3)).toEqual([0, 0, 0, 0])
+
+      const frames = await client.render({
+        nodes: [{ ...BLUE_FILL, key: 'red', uniforms: [1, 0, 0, 1], width: 8 }],
+        targets: ['red'],
+      })
+      closeAll(frames)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      expect(shownAt(element, 1, 1)).toEqual([0, 0, 255, 255])
+      expect(shownAt(element, 0, 0)).toEqual([0, 0, 0, 0])
+
+      client.hide()
+      await waitFor(() => shownAt(element, 1, 1)[3] === 0)
+    } finally {
+      element.remove()
+    }
+  })
+
+  it('shows nothing when the page gave it no canvas', async () => {
+    const client = await started()
+    expect(
+      await client.show({ nodes: [BLUE_FILL], targets: ['blue'] }, SURFACE),
+    ).toBe(false)
+  })
+})
+
 describe('the engine in its Web Worker, reading back', () => {
   it('renders an image sent as pixels and reads it back', async () => {
     const client = await started()

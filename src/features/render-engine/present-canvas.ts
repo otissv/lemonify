@@ -105,6 +105,20 @@ export function fitPresentCanvas(
   if (canvas.height < size.height) canvas.height = size.height
 }
 
+/**
+ * Grows an engine's canvas to show a surface of `size` on the page: as big
+ * as the surface and as the room presents are read in, so a present between
+ * two frames of the surface does not resize it. Gives the canvas's size.
+ */
+export function fitShownCanvas(
+  canvas: OffscreenCanvas,
+  size: TextureSize,
+  maxSide: number,
+): TextureSize {
+  fitPresentCanvas(canvas, presentRoom([size], canvas, maxSide))
+  return { width: canvas.width, height: canvas.height }
+}
+
 function closeAll(
   frames: ReadonlyArray<PromiseSettledResult<ImageBitmap>>,
 ): void {

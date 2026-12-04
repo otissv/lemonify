@@ -13,20 +13,21 @@ import {
   TextureFormat,
 } from '@/features/render-engine/renderer'
 import type {
+  CanvasSource,
   PassDraw,
   PixelSource,
   Pixels,
   Renderer,
   RendererFactory,
   RendererTexture,
+  ShownPicture,
   TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
 import { BYTES_PER_PIXEL } from '@/features/render-engine/render-engine-limits'
-import { presentInBatches } from '@/features/render-engine/present-canvas'
-import type {
-  PresentBatch,
-  PresentPlace,
+import {
+  fitShownCanvas,
+  presentInBatches,
 } from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WebGl2Programs } from '@/features/render-engine/webgl2/webgl2-programs'
@@ -218,27 +219,43 @@ export class WebGl2Renderer implements Renderer {
       (batch) => {
         for (const place of batch.places) {
           const texture = textures[place.index]
-          if (texture !== undefined) this.#presentAt(texture, place, batch)
+          if (texture !== undefined)
+            this.#presentAt(texture, place.left, place.top, batch.height)
         }
       },
       (batch) => this.canvas.height - batch.height,
     )
   }
 
+  /** The canvas framebuffer's top row is its last, so a surface's top left corner is as far up it as the canvas is high. */
+  show(size: TextureSize, pictures: ReadonlyArray<ShownPicture>): TextureSize {
+    const canvas = fitShownCanvas(this.canvas, size, this.maxTextureSize)
+    const gl = this.context
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+    for (const { texture, left, top } of pictures) {
+      this.#presentAt(texture, left, top, canvas.height)
+    }
+    return canvas
+  }
+
+  /** Draws a picture on the canvas, `left` and `top` pixels from the top left corner of an area whose bottom is the canvas framebuffer's first row and which is `height` high. */
   #presentAt(
     texture: RendererTexture,
-    place: PresentPlace,
-    batch: PresentBatch,
+    left: number,
+    top: number,
+    height: number,
   ): void {
-    const bottom = batch.height - place.top - texture.height
+    const bottom = height - top - texture.height
     this.#draw(
       {
         program: RenderProgram.Present,
         inputs: [texture],
-        uniforms: [place.left, bottom],
+        uniforms: [left, bottom],
         output: texture,
         region: {
-          left: place.left,
+          left,
           top: bottom,
           width: texture.width,
           height: texture.height,
@@ -382,10 +399,12 @@ export class WebGl2Renderer implements Renderer {
   }
 }
 
-/** Makes the WebGL 2 engine where the browser gives a WebGL 2 context on an OffscreenCanvas; undefined otherwise. */
-async function createWebGl2Renderer(): Promise<Renderer | undefined> {
+/** Makes the WebGL 2 engine where the browser gives a WebGL 2 context on an OffscreenCanvas, the page's when it has one; undefined otherwise. */
+async function createWebGl2Renderer(
+  source?: CanvasSource,
+): Promise<Renderer | undefined> {
   if (typeof OffscreenCanvas === 'undefined') return undefined
-  const canvas = new OffscreenCanvas(1, 1)
+  const canvas = (await source?.()) ?? new OffscreenCanvas(1, 1)
   const context = canvas.getContext('webgl2', CONTEXT_ATTRIBUTES)
   if (context === null) return undefined
   return new WebGl2Renderer(canvas, context)

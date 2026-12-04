@@ -211,6 +211,8 @@ const engine = {
   stop: vi.fn(),
   render: vi.fn(),
   readPixels: vi.fn(),
+  show: vi.fn(),
+  hide: vi.fn(),
 }
 
 function openWorkflowWith(steps: ReadonlyArray<PipelineStep>): void {

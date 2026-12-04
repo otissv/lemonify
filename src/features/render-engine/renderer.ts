@@ -130,6 +130,21 @@ export function checkSameFormat(
   }
 }
 
+/** A texture shown on the engine's canvas, its top left corner `left` and `top` pixels from the canvas's. */
+export interface ShownPicture {
+  texture: RendererTexture
+  left: number
+  top: number
+}
+
+/**
+ * Gives the canvas an engine draws on when the page has one for it, moved
+ * to where the engine runs; undefined when it has none, and the engine
+ * makes its own. It is asked only once the engine is about to take the
+ * canvas, since a canvas serves one engine only.
+ */
+export type CanvasSource = () => Promise<OffscreenCanvas | undefined>
+
 /**
  * What each engine implements, and all the core knows of one: textures, one
  * pass of a program, reading pixels back and presenting a picture. Each
@@ -166,6 +181,15 @@ export interface Renderer {
    * can follow one another without waiting.
    */
   present(textures: ReadonlyArray<RendererTexture>): Promise<ImageBitmap[]>
+  /**
+   * Draws the pictures on the engine's canvas for the page to show, each at
+   * its place from the canvas's top left corner, and nothing else: the rest
+   * of the canvas is see-through. The canvas is grown to hold a surface of
+   * `size` and the room presents are read in, so a present after it does
+   * not resize it, and is never shrunk (decision 38). Gives the canvas's
+   * size. A TextureSizeError when `size` is more than the GPU holds.
+   */
+  show(size: TextureSize, pictures: ReadonlyArray<ShownPicture>): TextureSize
   /** Called once when the device or context is lost without being destroyed. Returns the way to stop listening. */
   onLost(listener: () => void): () => void
   /** Frees the device or context and everything on it. It is not reported as a loss. */
@@ -175,5 +199,6 @@ export interface Renderer {
 /** Makes one engine's renderer, or undefined where that engine does not start. */
 export interface RendererFactory {
   readonly kind: RenderEngineKind
-  create(): Promise<Renderer | undefined>
+  /** The engine draws on the canvas `canvas` gives, or on one of its own. */
+  create(canvas?: CanvasSource): Promise<Renderer | undefined>
 }

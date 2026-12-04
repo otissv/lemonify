@@ -532,4 +532,145 @@ describe('the render engine client', () => {
     expect(worker.terminated).toBe(true)
     await expect(read).rejects.toThrow(EngineUnavailableError)
   })
+
+  describe('the engine’s canvas on the page (decision 41 of the browser preview to-do)', () => {
+    const SURFACE = {
+      width: 1,
+      height: 1,
+      places: [{ key: 'fill', left: 0, top: 0 }],
+    }
+    /** Stands for a canvas of the page moved to the worker. */
+    const PAGE_CANVAS = {} as OffscreenCanvas
+
+    function withPage(canvas: OffscreenCanvas | undefined): {
+      worker: FakeWorker
+      client: ReturnType<typeof createRenderEngineClient>
+      sizes: Array<{ width: number; height: number }>
+    } {
+      const worker = new FakeWorker()
+      const sizes: Array<{ width: number; height: number }> = []
+      const client = createRenderEngineClient({
+        createWorker: () => worker,
+        onStatus: () => undefined,
+        pageCanvas: () => canvas,
+        onSurfaceCanvas: (size) => {
+          sizes.push(size)
+        },
+      })
+      client.start()
+      return { worker, client, sizes }
+    }
+
+    it('gives the worker a canvas of the page when an engine asks for one, moving it', () => {
+      const { worker } = withPage(PAGE_CANVAS)
+      worker.reply({ type: WorkerReplyType.CanvasNeeded, id: 4 })
+      expect(worker.posted.at(-1)).toEqual({
+        message: { type: WorkerRequestType.Canvas, id: 4, canvas: PAGE_CANVAS },
+        transfer: [PAGE_CANVAS],
+      })
+    })
+
+    it('answers that it has none when the page has no canvas to give', () => {
+      const { worker } = withPage(undefined)
+      worker.reply({ type: WorkerReplyType.CanvasNeeded, id: 0 })
+      expect(worker.posted.at(-1)).toEqual({
+        message: { type: WorkerRequestType.Canvas, id: 0 },
+        transfer: [],
+      })
+      const bare = started()
+      bare.worker.reply({ type: WorkerReplyType.CanvasNeeded, id: 1 })
+      expect(bare.worker.last).toEqual({
+        type: WorkerRequestType.Canvas,
+        id: 1,
+      })
+    })
+
+    it('passes on how big the worker says the canvas is', () => {
+      const { worker, sizes } = withPage(PAGE_CANVAS)
+      worker.reply({
+        type: WorkerReplyType.SurfaceCanvas,
+        size: { width: 1024, height: 2048 },
+      })
+      expect(sizes).toEqual([{ width: 1024, height: 2048 }])
+    })
+
+    it('sends a surface to show and answers whether the page’s canvas shows it, with no frames', async () => {
+      const { worker, client } = started()
+      const timed = vi.fn()
+      const shown = client.show(REQUEST, SURFACE, undefined, timed)
+      const message = worker.last
+      expect(message).toMatchObject({
+        type: WorkerRequestType.Show,
+        request: REQUEST,
+        surface: SURFACE,
+      })
+      worker.reply({
+        type: WorkerReplyType.Shown,
+        id: requestId(message),
+        shown: true,
+        timing: TIMING,
+      })
+      await expect(shown).resolves.toBe(true)
+      expect(timed).toHaveBeenCalledWith({
+        ...TIMING,
+        totalMs: expect.any(Number),
+      })
+    })
+
+    it('answers false, timing nothing, when the worker shows nothing', async () => {
+      const { worker, client } = started()
+      const timed = vi.fn()
+      const shown = client.show(REQUEST, SURFACE, undefined, timed)
+      worker.reply({
+        type: WorkerReplyType.Shown,
+        id: requestId(worker.last),
+        shown: false,
+        timing: TIMING,
+      })
+      await expect(shown).resolves.toBe(false)
+      expect(timed).not.toHaveBeenCalled()
+    })
+
+    it('sends the images the worker asks for with the surface again', async () => {
+      const { worker, client } = started()
+      const request: RenderRequest = {
+        nodes: [{ kind: RenderNodeKind.Image, key: 'photo' }],
+        targets: ['photo'],
+      }
+      const source: PixelSource = {
+        kind: PixelSourceKind.Pixels,
+        pixels: solidPixels({ width: 1, height: 1 }, [1, 2, 3, 255]),
+      }
+      const shown = client.show(
+        request,
+        { ...SURFACE, places: [{ key: 'photo', left: 0, top: 0 }] },
+        async () => new Map([['photo', source]]),
+      )
+      worker.reply({
+        type: WorkerReplyType.Missing,
+        id: requestId(worker.last),
+        keys: ['photo'],
+      })
+      await vi.waitFor(() => {
+        expect(worker.posted).toHaveLength(3)
+      })
+      expect(worker.last).toMatchObject({
+        type: WorkerRequestType.Show,
+        request: { nodes: [{ key: 'photo', source }] },
+      })
+      worker.reply({
+        type: WorkerReplyType.Shown,
+        id: requestId(worker.last),
+        shown: true,
+        timing: TIMING,
+      })
+      await expect(shown).resolves.toBe(true)
+    })
+
+    it('tells the worker to show nothing any more', () => {
+      const { worker, client } = started()
+      client.hide()
+      expect(worker.last).toEqual({ type: WorkerRequestType.Hide })
+    })
+  })
 })

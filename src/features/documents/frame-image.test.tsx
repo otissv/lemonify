@@ -257,3 +257,64 @@ describe('the next frame of a picture on screen (decision 41 of the browser prev
     expect(drawImage).not.toHaveBeenCalled()
   })
 })
+
+describe('a picture something over it shows the tiles on top of (decision 41 of the browser preview to-do)', () => {
+  function layers(): HTMLElement[] {
+    return [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="picture-tiles"]'),
+    ]
+  }
+
+  it('shows every tile, with nothing cut out, while nothing covers it', () => {
+    const { of, shown } = showFrame('doc', FRAME)
+
+    render(<FrameImage of={of} shown={shown} name="cat.png" />)
+
+    const [overview, detail] = layers()
+    expect(overview).not.toHaveClass('invisible')
+    expect(detail).not.toHaveClass('invisible')
+    expect(overview?.style.clipPath).toBe('')
+  })
+
+  it('keeps the tiles on top out of sight, and the whole picture small where they lie, so no older frame shows through', () => {
+    const { of, shown } = showFrame('doc', {
+      ...FRAME,
+      detail: FRAME.detail && {
+        ...FRAME.detail,
+        tiles: FRAME.detail.tiles.slice(1),
+      },
+    })
+
+    render(<FrameImage of={of} shown={shown} name="cat.png" covered />)
+
+    const [overview, detail] = layers()
+    expect(detail).toHaveClass('invisible')
+    expect(overview).not.toHaveClass('invisible')
+    expect(overview?.style.clipPath).toBe(
+      'polygon(evenodd, 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 51.2% 0%, 51.2% 100%, 100% 100%, 100% 0%, 51.2% 0%)',
+    )
+  })
+
+  it('keeps the whole picture small out of sight when it is the tile on top', () => {
+    const { detail: _detail, ...whole } = FRAME
+    const { of, shown } = showFrame('doc', whole)
+
+    render(<FrameImage of={of} shown={shown} name="cat.png" covered />)
+
+    expect(layers()).toHaveLength(1)
+    expect(layers()[0]).toHaveClass('invisible')
+  })
+
+  it('lays what it is given over its tiles', () => {
+    const { of, shown } = showFrame('doc', FRAME)
+
+    render(
+      <FrameImage of={of} shown={shown} name="cat.png">
+        <span data-testid="over" />
+      </FrameImage>,
+    )
+
+    const picture = screen.getByRole('img', { name: 'cat.png' })
+    expect(picture.lastElementChild).toBe(screen.getByTestId('over'))
+  })
+})

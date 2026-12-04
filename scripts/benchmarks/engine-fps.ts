@@ -32,7 +32,7 @@ import { DragShape, paintDrag, paintStroke } from './paint-on-page.ts'
 
 declare global {
   interface Window {
-    /** Set by the benchmark's init script: when the canvas drew each ImageBitmap, and the render worker's last status. */
+    /** Set by the benchmark's init script: when each picture reached the canvas, and the render worker's last status. */
     __engineBench?: { draws: number[]; status: string | undefined }
   }
 }
@@ -87,21 +87,44 @@ interface EngineRun {
   drags: Drags
 }
 
-/** Counts the canvas's ImageBitmap draws and records the render worker's status, before the app loads. */
+/**
+ * Notes when each picture reaches the document's canvas, and records the
+ * render worker's status, before the app loads. A picture reaches the canvas
+ * in one of two ways (docs/layer-pipeline.md): a tile draws an ImageBitmap
+ * read back from the engine, or the engine draws on its own canvas on the
+ * page, which then says so by counting up its `data-frame` attribute. Only
+ * what the canvas shows counts: not a tile out of sight under the engine's
+ * canvas, nor that canvas while it is out of sight, nor a picture drawn
+ * anywhere else, such as a step's small picture.
+ */
 function watchCanvasAndWorker(): void {
   const bench = {
     draws: [] as number[],
     status: undefined as string | undefined,
   }
   window.__engineBench = bench
+  const shownOnCanvas = (element: Element): boolean =>
+    element.closest('[data-slot="canvas"]') !== null &&
+    element.checkVisibility({ visibilityProperty: true })
   const draw = CanvasRenderingContext2D.prototype.drawImage
   CanvasRenderingContext2D.prototype.drawImage = function (
     this: CanvasRenderingContext2D,
     ...args: unknown[]
   ): void {
-    if (args[0] instanceof ImageBitmap) bench.draws.push(performance.now())
+    if (args[0] instanceof ImageBitmap && shownOnCanvas(this.canvas))
+      bench.draws.push(performance.now())
     Reflect.apply(draw, this, args)
   }
+  new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      if (target instanceof Element && shownOnCanvas(target))
+        bench.draws.push(performance.now())
+    }
+  }).observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-frame'],
+  })
   let owner: object | null = Worker.prototype
   let handler: PropertyDescriptor | undefined
   while (owner !== null && handler === undefined) {
