@@ -180,7 +180,8 @@ fn fragmentMain() -> @location(0) vec4f {
 const PRESENT = /* wgsl */ `
 @fragment
 fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
-  let colour = textureLoad(input0, vec2i(position.xy), 0);
+  let corner = vec2i(i32(param(0u)), i32(param(1u)));
+  let colour = textureLoad(input0, vec2i(position.xy) - corner, 0);
   return vec4f(colour.rgb * colour.a, colour.a);
 }
 `

@@ -4,9 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AiGeneratingBadge,
   CanvasBadges,
+  DrawTimingBadge,
   FrameRateBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
+import {
+  DrawStep,
+  drawTimings,
+  reportDrawTiming,
+} from '@/features/documents/draw-timings'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import { PreviewStatus } from '@/features/documents/document-render'
@@ -170,5 +176,40 @@ describe('the frame rate badge', () => {
       />,
     )
     expect(screen.getByRole('status')).toHaveTextContent('Server')
+  })
+})
+
+describe('the draw timing badge', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    drawTimings.clear()
+  })
+
+  it('shows nothing until a draw has been timed', () => {
+    render(<DrawTimingBadge />)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('says how long each step of the latest draws took on average, in whole milliseconds', () => {
+    render(<DrawTimingBadge />)
+    act(() => {
+      reportDrawTiming({
+        [DrawStep.Sizes]: 0.2,
+        [DrawStep.Plan]: 2.4,
+        [DrawStep.Send]: 18,
+        [DrawStep.Check]: 3,
+        [DrawStep.Draw]: 4,
+        [DrawStep.ReadBack]: 5.6,
+        [DrawStep.Show]: 6,
+      })
+      vi.advanceTimersByTime(250)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'sizes 0 · plan 2 · send 18 · check 3 · draw 4 · read back 6 · show 6 ms',
+    )
   })
 })

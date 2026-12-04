@@ -37,6 +37,20 @@ export class RenderCache implements TextureEvictor {
     this.#entries.set(key, texture)
   }
 
+  /** Takes a picture out of the cache to be drawn on again, handing it to the caller rather than the pool; nothing when it is absent or a render still reads it. */
+  take(key: string): RendererTexture | undefined {
+    const texture = this.#entries.get(key)
+    if (texture === undefined || this.#pins.has(key)) return undefined
+    this.#entries.delete(key)
+    return texture
+  }
+
+  /** Frees a picture no one will ask for again, unless a render still reads it. */
+  free(key: string): void {
+    const texture = this.take(key)
+    if (texture !== undefined) this.pool.release(texture)
+  }
+
   /** Keeps these pictures until the returned function is called; calling it again does nothing. */
   pin(keys: Iterable<string>): () => void {
     const pinned = [...keys]

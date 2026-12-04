@@ -62,6 +62,9 @@ class FakeWorker implements WorkerLike {
   }
 }
 
+/** What the worker says its part of a render took. */
+const TIMING = { checkMs: 1, drawMs: 2, presentMs: 3 }
+
 const REQUEST: RenderRequest = {
   nodes: [
     {
@@ -142,8 +145,40 @@ describe('the render engine client', () => {
       type: WorkerReplyType.Rendered,
       id: requestId(message),
       frames: [{ key: 'fill', frame }],
+      timing: TIMING,
     })
     await expect(rendered).resolves.toEqual(new Map([['fill', frame]]))
+  })
+
+  it('says how long a render took in all and what the worker says its part took, when asked', async () => {
+    const { worker, client } = started()
+    const timed = vi.fn()
+    const rendered = client.render(REQUEST, undefined, timed)
+    worker.reply({
+      type: WorkerReplyType.Rendered,
+      id: requestId(worker.last),
+      frames: [],
+      timing: TIMING,
+    })
+    await rendered
+    expect(timed).toHaveBeenCalledTimes(1)
+    expect(timed).toHaveBeenCalledWith({
+      ...TIMING,
+      totalMs: expect.any(Number),
+    })
+  })
+
+  it('takes no answer that does not say how long the render took', async () => {
+    const { worker, client } = started()
+    const settled = vi.fn()
+    void client.render(REQUEST).then(settled, settled)
+    worker.reply({
+      type: WorkerReplyType.Rendered,
+      id: requestId(worker.last),
+      frames: [],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).not.toHaveBeenCalled()
   })
 
   it('sends the images the worker asks for with the request again, moving their pixels', async () => {
@@ -190,6 +225,7 @@ describe('the render engine client', () => {
       type: WorkerReplyType.Rendered,
       id: requestId(worker.last),
       frames: [],
+      timing: TIMING,
     })
     await expect(rendered).resolves.toEqual(new Map())
   })
@@ -239,6 +275,7 @@ describe('the render engine client', () => {
       type: WorkerReplyType.Rendered,
       id: requestId(worker.last),
       frames: [],
+      timing: TIMING,
     })
     await expect(rendered).resolves.toEqual(new Map())
   })
@@ -287,6 +324,7 @@ describe('the render engine client', () => {
         type: WorkerReplyType.Rendered,
         id: requestId(worker.last),
         frames: [],
+        timing: TIMING,
       })
       await rendered
     }
@@ -317,6 +355,49 @@ describe('the render engine client', () => {
       expect(supply).not.toHaveBeenCalled()
       expect(sentStrokes(worker)).toHaveLength(1)
       await drawn(worker, rendered)
+    })
+
+    it('sends the stroke of a laid node until the worker drew it, then leaves it out', async () => {
+      const { worker, client } = started()
+      const [image, strokes] = PAINTED.nodes
+      const draw =
+        strokes?.kind === RenderNodeKind.Strokes
+          ? strokes.draws?.[0]
+          : undefined
+      if (image === undefined || draw?.kind !== StrokeDrawKind.Lay) {
+        throw new Error('No stroke to lay.')
+      }
+      const laid: RenderRequest = {
+        nodes: [
+          image,
+          {
+            kind: RenderNodeKind.Laid,
+            key: 'painted',
+            input: 'image',
+            width: 1,
+            height: 1,
+            series: 'stroke',
+            draw,
+          },
+        ],
+        targets: ['painted'],
+      }
+      const sentDraw = (): unknown => {
+        const { message } = worker.posted.at(-1) ?? {}
+        if (message?.type !== WorkerRequestType.Render) {
+          throw new Error('No render sent.')
+        }
+        const node = message.request.nodes.find(
+          (each) => each.key === 'painted',
+        )
+        return node?.kind === RenderNodeKind.Laid ? node.draw : undefined
+      }
+      const first = client.render(laid)
+      expect(sentDraw()).toEqual(draw)
+      await drawn(worker, first)
+      const second = client.render(laid)
+      expect(sentDraw()).toBeUndefined()
+      await drawn(worker, second)
     })
 
     it('keeps sending the strokes of a render the worker did not draw', async () => {
@@ -421,6 +502,7 @@ describe('the render engine client', () => {
       type: WorkerReplyType.Rendered,
       id: 9999,
       frames: [{ key: 'fill', frame: unasked }],
+      timing: TIMING,
     })
     expect(unasked.closed).toBe(true)
     expect(statuses).toEqual([EngineStatus.Starting])

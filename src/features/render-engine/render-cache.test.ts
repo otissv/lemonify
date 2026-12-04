@@ -80,6 +80,39 @@ describe('the render cache by plan key', () => {
     expect(renderer.textures.size).toBe(2)
   })
 
+  it('takes a picture out to be drawn on again, without handing it to the pool', () => {
+    const { renderer, pool, cache } = setUp()
+    const texture = pool.acquire(SIZE)
+    cache.put('a', texture)
+    expect(cache.take('a')).toBe(texture)
+    expect(cache.has('a')).toBe(false)
+    expect(pool.acquire(SIZE)).not.toBe(texture)
+    expect(renderer.created).toBe(2)
+  })
+
+  it('takes out nothing it does not have, or that a render still reads', () => {
+    const { pool, cache } = setUp()
+    expect(cache.take('a')).toBeUndefined()
+    cache.put('a', pool.acquire(SIZE))
+    const unpin = cache.pin(['a'])
+    expect(cache.take('a')).toBeUndefined()
+    unpin()
+    expect(cache.take('a')).toBeDefined()
+  })
+
+  it('frees a picture it is told to, handing it to the pool, unless a render still reads it', () => {
+    const { pool, cache } = setUp()
+    const texture = pool.acquire(SIZE)
+    cache.put('a', texture)
+    const unpin = cache.pin(['a'])
+    cache.free('a')
+    expect(cache.has('a')).toBe(true)
+    unpin()
+    cache.free('a')
+    expect(cache.has('a')).toBe(false)
+    expect(pool.acquire(SIZE)).toBe(texture)
+  })
+
   it('empties into the pool when cleared', () => {
     const { pool, cache } = setUp()
     const texture = pool.acquire(SIZE)

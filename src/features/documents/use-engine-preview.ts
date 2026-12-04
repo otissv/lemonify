@@ -10,6 +10,8 @@ import {
   engineStatusOf,
   startSourceOf,
 } from '@/features/documents/engine-drawing'
+import { drawSteps, reportDrawTiming } from '@/features/documents/draw-timings'
+import type { DrawTiming } from '@/features/documents/draw-timings'
 import { documentPictureUrl } from '@/features/documents/image-urls'
 import { LatestDraw } from '@/features/documents/latest-draw'
 import type { PictureAddress } from '@/features/documents/image-urls'
@@ -32,6 +34,7 @@ import {
 import { errorMessage } from '@/lib/error-message'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
+import { useUiStore } from '@/store/ui-store'
 
 const DRAW_FAILED = 'The browser could not draw the picture.'
 
@@ -93,6 +96,18 @@ function drawnPlan(
   return withLiveStrokes(plan, live) ?? plan
 }
 
+/**
+ * Reports a timed draw once the page has put its picture on screen. React
+ * draws the canvas again with the frame before the browser runs its next
+ * task, so the time from handing the frame over until that task is what
+ * showing it took.
+ */
+function reportOnceShown(timing: DrawTiming, handed: number): void {
+  setTimeout(() => {
+    reportDrawTiming(drawSteps(timing, performance.now() - handed))
+  }, 0)
+}
+
 /** The picture a canvas is drawing, and the signal that drops its draws once it stops. */
 interface DrawSession {
   id: string
@@ -113,6 +128,9 @@ interface DrawSession {
  * pen moved whenever a draw took longer than one pointer move. A draw is
  * dropped only when the canvas stops drawing this picture: it closes, shows
  * another document or workflow, or the engine stops.
+ *
+ * While debugging (`?debug=true`) each draw is timed step by step and
+ * reported once its picture is shown (`draw-timings.ts`).
  */
 export function useEngineDrawing(
   id: string,
@@ -159,6 +177,12 @@ export function useEngineDrawing(
     }
     const superseded = new AbortController()
     const startable = AbortSignal.any([superseded.signal, kept])
+    let timing: DrawTiming | undefined
+    const timed = useUiStore.getState().debug
+      ? (took: DrawTiming): void => {
+          timing = took
+        }
+      : undefined
     LATEST_DRAWS.run(id, startable, () => {
       const shown = useBrowserPictureStore.getState().enginePreviews[id]?.frame
       return drawEnginePicture(
@@ -172,14 +196,17 @@ export function useEngineDrawing(
         client,
         enginePictures,
         kept,
+        timed,
       )
     }).then(
       (frame) => {
         if (frame === undefined || kept.aborted) return
+        const handed = performance.now()
         useBrowserPictureStore.getState().setEnginePreview(id, {
           ...status,
           frame,
         })
+        if (timing !== undefined) reportOnceShown(timing, handed)
       },
       (error: unknown) => {
         if (kept.aborted) return

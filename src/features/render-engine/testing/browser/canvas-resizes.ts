@@ -50,3 +50,41 @@ export function countCanvasResizes(): CanvasResizes {
     },
   }
 }
+
+export interface CanvasSizes {
+  /** The longest each side of any OffscreenCanvas was set to since watching began. */
+  readonly largest: { width: number; height: number }
+  stop(): void
+}
+
+/**
+ * Watches how big any OffscreenCanvas in this page is made until stopped.
+ * Firefox reads a canvas back in a time that grows with the whole canvas,
+ * whatever part is read (section 12 of the browser preview to-do), so tests
+ * check that presenting grows it no bigger than one picture needs.
+ */
+export function watchCanvasSizes(): CanvasSizes {
+  const originals = SIDES.map((side) => [side, sideOf(side)] as const)
+  const largest = { width: 0, height: 0 }
+  for (const [side, original] of originals) {
+    const { set } = original
+    if (set === undefined) continue
+    Object.defineProperty(OffscreenCanvas.prototype, side, {
+      ...original,
+      set(this: OffscreenCanvas, length: number) {
+        largest[side] = Math.max(largest[side], length)
+        set.call(this, length)
+      },
+    })
+  }
+  return {
+    get largest(): { width: number; height: number } {
+      return { ...largest }
+    },
+    stop(): void {
+      for (const [side, original] of originals) {
+        Object.defineProperty(OffscreenCanvas.prototype, side, original)
+      }
+    },
+  }
+}

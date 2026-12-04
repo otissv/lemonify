@@ -5,7 +5,10 @@ import {
   RenderProgram,
 } from '@/features/render-engine/programs'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
-import { StrokeDrawSchema } from '@/features/render-engine/stroke-draws'
+import {
+  LayDrawSchema,
+  StrokeDrawSchema,
+} from '@/features/render-engine/stroke-draws'
 import {
   PixelSourceSchema,
   TextureRegionSchema,
@@ -21,6 +24,8 @@ export const RenderNodeKind = {
   Mosaic: 'mosaic',
   /** A picture with strokes drawn on it, one after another, as a painted layer's surface is drawn. */
   Strokes: 'strokes',
+  /** One paint or eraser stroke laid on the strokes before it, then rounded to 8 bits, its dabs kept for its next change (decision 40). */
+  Laid: 'laid',
 } as const
 
 const KeySchema = z.string().min(1)
@@ -67,6 +72,19 @@ export const StrokesNodeSchema = TextureSizeSchema.extend({
   input: KeySchema,
   /** The strokes, in order; absent when the sender gives them only if the engine asks (`UnsentNodesError`), since it keeps what they drew. */
   draws: z.array(StrokeDrawSchema).min(1).readonly().optional(),
+  /** Leaves the picture in float colour, unrounded, for a `Laid` stroke to finish; paint and eraser strokes only. */
+  unrounded: z.literal(true).optional(),
+})
+
+export const LaidNodeSchema = TextureSizeSchema.extend({
+  kind: z.literal(RenderNodeKind.Laid),
+  key: KeySchema,
+  /** The key of the picture it is laid on, this one's size: an unrounded `Strokes` node, or an 8-bit picture. */
+  input: KeySchema,
+  /** Names the stroke at this place and scale across its changes; a change whose dabs start with the ones kept for it draws only the rest. */
+  series: KeySchema,
+  /** The stroke; absent when the sender gives it only if the engine asks (`UnsentNodesError`), since it keeps what it drew. */
+  draw: LayDrawSchema.optional(),
 })
 
 export const RenderNodeSchema = z.discriminatedUnion('kind', [
@@ -74,6 +92,7 @@ export const RenderNodeSchema = z.discriminatedUnion('kind', [
   PassNodeSchema,
   MosaicNodeSchema,
   StrokesNodeSchema,
+  LaidNodeSchema,
 ])
 
 /** The pictures a render may need, each by the plan key of what it shows, and the ones it is for, such as the tiles on screen. */
@@ -87,6 +106,7 @@ export type PassNode = z.infer<typeof PassNodeSchema>
 export type MosaicPiece = z.infer<typeof MosaicPieceSchema>
 export type MosaicNode = z.infer<typeof MosaicNodeSchema>
 export type StrokesNode = z.infer<typeof StrokesNodeSchema>
+export type LaidNode = z.infer<typeof LaidNodeSchema>
 export type RenderNode = z.infer<typeof RenderNodeSchema>
 export type RenderRequest = z.infer<typeof RenderRequestSchema>
 
@@ -160,6 +180,7 @@ export function readsOf(node: RenderNode): ReadonlyArray<string> {
     case RenderNodeKind.Mosaic:
       return node.pieces.map((piece) => piece.input)
     case RenderNodeKind.Strokes:
+    case RenderNodeKind.Laid:
       return [node.input]
   }
 }

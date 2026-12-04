@@ -22,7 +22,10 @@ import type { PictureSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
-import type { ImageSupply } from '@/features/render-engine/render-engine-client'
+import type {
+  ImageSupply,
+  RenderTiming,
+} from '@/features/render-engine/render-engine-client'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
@@ -58,6 +61,14 @@ const SERVER_PLAN = plan({
 })
 const SERVER_PICTURE = documentPictureUrl('doc', SERVER_KEY)
 
+/** What the fake engine says a render took. */
+const RENDER_TIMING: RenderTiming = {
+  totalMs: 20,
+  checkMs: 1,
+  drawMs: 2,
+  presentMs: 3,
+}
+
 /** The keys of the images a request sends without pixels, which a worker that keeps none asks for. */
 function imageKeys(request: RenderRequest): string[] {
   const keys: string[] = []
@@ -72,18 +83,25 @@ function imageKeys(request: RenderRequest): string[] {
 function client() {
   const supplied: Array<ReadonlyMap<string, unknown>> = []
   const drawn: FakeFrame[] = []
-  const render = vi.fn(async (request: RenderRequest, supply?: ImageSupply) => {
-    const keys = imageKeys(request)
-    if (keys.length > 0 && supply !== undefined)
-      supplied.push(await supply(keys))
-    const frames = new Map<string, ImageBitmap>()
-    for (const target of request.targets) {
-      const frame = new FakeFrame(1, 1)
-      drawn.push(frame)
-      frames.set(target, frame)
-    }
-    return frames
-  })
+  const render = vi.fn(
+    async (
+      request: RenderRequest,
+      supply?: ImageSupply,
+      timed?: (timing: RenderTiming) => void,
+    ) => {
+      const keys = imageKeys(request)
+      if (keys.length > 0 && supply !== undefined)
+        supplied.push(await supply(keys))
+      const frames = new Map<string, ImageBitmap>()
+      for (const target of request.targets) {
+        const frame = new FakeFrame(1, 1)
+        drawn.push(frame)
+        frames.set(target, frame)
+      }
+      timed?.(RENDER_TIMING)
+      return frames
+    },
+  )
   return {
     start: vi.fn(),
     stop: vi.fn(),
@@ -421,6 +439,53 @@ describe('drawing the engine picture in tiles (section 5.1 of the browser previe
     for (const [key, bitmap] of frame?.bitmaps ?? []) {
       expect(bitmap).toBe(shown?.bitmaps.get(key))
     }
+  })
+
+  it('says how long reading the sizes, planning and the render took, when asked', async () => {
+    const engine = client()
+    const timed = vi.fn()
+
+    await drawEnginePicture(
+      {
+        plan: CANVAS_PLAN,
+        view: undefined,
+        start: { kind: StartSourceKind.Canvas },
+      },
+      engine,
+      pictures().loader,
+      new AbortController().signal,
+      timed,
+    )
+
+    expect(timed).toHaveBeenCalledTimes(1)
+    expect(timed).toHaveBeenCalledWith({
+      sizesMs: expect.any(Number),
+      planMs: expect.any(Number),
+      render: RENDER_TIMING,
+    })
+  })
+
+  it('times nothing for a draw that renders nothing, or when not asked', async () => {
+    const engine = client()
+    const input: DrawInput = {
+      plan: CANVAS_PLAN,
+      view: undefined,
+      start: { kind: StartSourceKind.Canvas },
+    }
+    const shown = await draw(input, engine)
+    expect(engine.render.mock.calls[0]?.[2]).toBeUndefined()
+    const timed = vi.fn()
+
+    await drawEnginePicture(
+      { ...input, shown },
+      engine,
+      pictures().loader,
+      new AbortController().signal,
+      timed,
+    )
+
+    expect(engine.render).toHaveBeenCalledTimes(1)
+    expect(timed).not.toHaveBeenCalled()
   })
 
   it('draws only the tiles newly on screen', async () => {

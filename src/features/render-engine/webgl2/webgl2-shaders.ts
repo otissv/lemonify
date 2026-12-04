@@ -786,7 +786,8 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
     [RenderProgram.Present]: fragment(RenderProgram.Present, {
       body: `
   ivec2 size = textureSize(u_input0, 0);
-  ivec2 at = ivec2(int(gl_FragCoord.x), size.y - 1 - int(gl_FragCoord.y));
+  ivec2 from = ivec2(gl_FragCoord.xy) - ivec2(int(param(0)), int(param(1)));
+  ivec2 at = ivec2(from.x, size.y - 1 - from.y);
   vec4 texel = texelFetch(u_input0, at, 0);
   colour = vec4(texel.rgb * texel.a, texel.a);
 `,

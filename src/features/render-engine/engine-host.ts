@@ -1,20 +1,22 @@
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import type { RenderEngineKind } from '@/features/render-engine/engine-kind'
-import { RenderCache } from '@/features/render-engine/render-cache'
 import { ENGINE_LOSS_LIMIT } from '@/features/render-engine/render-engine-limits'
 import {
   EngineLostError,
   EngineUnavailableError,
   RenderPlanError,
 } from '@/features/render-engine/render-engine-errors'
-import { executeRender } from '@/features/render-engine/render-executor'
+import {
+  createRenderResources,
+  executeRender,
+} from '@/features/render-engine/render-executor'
+import type { RenderResources } from '@/features/render-engine/render-executor'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
 import type {
   Pixels,
   Renderer,
   RendererFactory,
 } from '@/features/render-engine/renderer'
-import { TexturePool } from '@/features/render-engine/texture-pool'
 
 export interface EngineHostOptions {
   /** The engines to try, in order (decision 1). */
@@ -23,21 +25,14 @@ export interface EngineHostOptions {
   textureMemoryLimit?: number
 }
 
-/** Closes the frames presented before a render failed, once each is made. */
-async function closeFrames(
-  presented: ReadonlyArray<readonly [string, Promise<ImageBitmap>]>,
-): Promise<void> {
-  const settled = await Promise.allSettled(presented.map(([, frame]) => frame))
-  for (const outcome of settled) {
-    if (outcome.status === 'fulfilled') outcome.value.close()
-  }
+/** How long the two parts of a render took, in milliseconds: giving the GPU its passes, and presenting the targets, which waits for the GPU and reads the frames back. */
+export interface HostTiming {
+  drawMs: number
+  presentMs: number
 }
 
 /** One running renderer with its textures. */
-interface Running {
-  renderer: Renderer
-  pool: TexturePool
-  cache: RenderCache
+interface Running extends RenderResources {
   stopListening: () => void
   lost: boolean
 }
@@ -76,41 +71,34 @@ export class EngineHost {
   /**
    * Renders the request's targets and hands each over as a frame drawn on the
    * engine's canvas, by key. Every target is presented in one go, before
-   * anything else can draw and free one, and the frames are awaited after.
+   * anything else can draw and free one, so the canvas is read back once for
+   * them all, and the frames are awaited after. `timed` is told how long
+   * the render took, once it is done.
    */
   async render(
     request: RenderRequest,
+    timed?: (timing: HostTiming) => void,
   ): Promise<ReadonlyMap<string, ImageBitmap>> {
     const running = await this.#current()
-    const presented: Array<readonly [string, Promise<ImageBitmap>]> = []
+    let keys: string[]
+    let frames: ImageBitmap[]
+    const began = performance.now()
+    let drawn = began
     try {
-      for (const [key, texture] of executeRender(request, running)) {
-        presented.push([key, running.renderer.present(texture)])
-      }
+      const textures = executeRender(request, running)
+      keys = [...textures.keys()]
+      drawn = performance.now()
+      frames = await running.renderer.present([...textures.values()])
     } catch (error) {
-      await closeFrames(presented)
       throw this.#lostOr(running, error)
     }
-    return this.#framesOf(running, presented)
-  }
-
-  async #framesOf(
-    running: Running,
-    presented: ReadonlyArray<readonly [string, Promise<ImageBitmap>]>,
-  ): Promise<ReadonlyMap<string, ImageBitmap>> {
-    const settled = await Promise.allSettled(
-      presented.map(([, frame]) => frame),
-    )
-    const frames = new Map<string, ImageBitmap>()
-    for (const [index, outcome] of settled.entries()) {
-      const key = presented[index]?.[0]
-      if (outcome.status === 'fulfilled' && key !== undefined)
-        frames.set(key, outcome.value)
+    timed?.({ drawMs: drawn - began, presentMs: performance.now() - drawn })
+    const byKey = new Map<string, ImageBitmap>()
+    for (const [index, key] of keys.entries()) {
+      const frame = frames[index]
+      if (frame !== undefined) byKey.set(key, frame)
     }
-    const failure = settled.find((outcome) => outcome.status === 'rejected')
-    if (failure === undefined) return frames
-    for (const frame of frames.values()) frame.close()
-    throw this.#lostOr(running, failure.reason)
+    return byKey
   }
 
   async readPixels(key: string): Promise<Pixels> {
@@ -170,13 +158,8 @@ export class EngineHost {
   }
 
   #run(renderer: Renderer, index: number): void {
-    const pool = new TexturePool(renderer, this.options.textureMemoryLimit)
-    const cache = new RenderCache(pool)
-    pool.setEvictor(cache)
     const running: Running = {
-      renderer,
-      pool,
-      cache,
+      ...createRenderResources(renderer, this.options.textureMemoryLimit),
       lost: false,
       stopListening: () => undefined,
     }

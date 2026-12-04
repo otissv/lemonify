@@ -11,7 +11,15 @@ import { canvasOfSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
-import type { ImageSupply } from '@/features/render-engine/render-engine-client'
+import {
+  DRAW_TIMING_EVENT,
+  DrawStep,
+  drawTimings,
+} from '@/features/documents/draw-timings'
+import type {
+  ImageSupply,
+  RenderTiming,
+} from '@/features/render-engine/render-engine-client'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
@@ -43,6 +51,14 @@ const SERVER_KEY = 'a'.repeat(64)
 const OLD_KEY = 'b'.repeat(64)
 const LARGE = { width: 2000, height: 1500 }
 
+/** What the fake engine says a render took. */
+const RENDER_TIMING: RenderTiming = {
+  totalMs: 20,
+  checkMs: 1,
+  drawMs: 2,
+  presentMs: 3,
+}
+
 const engine = {
   start: vi.fn(),
   stop: vi.fn(),
@@ -54,12 +70,14 @@ const engine = {
 async function drawTargets(
   request: RenderRequest,
   supply?: ImageSupply,
+  timed?: (timing: RenderTiming) => void,
 ): Promise<ReadonlyMap<string, ImageBitmap>> {
   const images: string[] = []
   for (const node of request.nodes) {
     if (node.kind === RenderNodeKind.Image) images.push(node.key)
   }
   if (images.length > 0) closeSupplied(await supply?.(images))
+  timed?.(RENDER_TIMING)
   return new Map(request.targets.map((key) => [key, new FakeFrame(1, 1)]))
 }
 
@@ -120,6 +138,51 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.resetAllMocks()
+  drawTimings.clear()
+})
+
+describe('how long drawing the canvas takes, while debugging', () => {
+  it('reports the steps of each draw once its picture is on screen', async () => {
+    const heard = vi.fn()
+    const listen = (event: Event): void => {
+      if (event instanceof CustomEvent) heard(event.detail)
+    }
+    window.addEventListener(DRAW_TIMING_EVENT, listen)
+    act(() => {
+      useUiStore.getState().setDebug(true)
+    })
+    setPlan(CANVAS)
+
+    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+
+    try {
+      await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    } finally {
+      window.removeEventListener(DRAW_TIMING_EVENT, listen)
+    }
+    expect(shown()?.frame).toBeDefined()
+    expect(heard).toHaveBeenCalledWith({
+      [DrawStep.Sizes]: expect.any(Number),
+      [DrawStep.Plan]: expect.any(Number),
+      [DrawStep.Send]: 14,
+      [DrawStep.Check]: 1,
+      [DrawStep.Draw]: 2,
+      [DrawStep.ReadBack]: 3,
+      [DrawStep.Show]: expect.any(Number),
+    })
+    expect(drawTimings.averages()).toBeDefined()
+  })
+
+  it('times nothing when not debugging', async () => {
+    setPlan(CANVAS)
+
+    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+
+    await waitFor(() => expect(shown()?.frame).toBeDefined())
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(engine.render.mock.calls[0]?.[2]).toBeUndefined()
+    expect(drawTimings.averages()).toBeUndefined()
+  })
 })
 
 describe('the picture the browser engine shows (sections 4 and 5.1 of the browser preview to-do)', () => {
@@ -347,13 +410,18 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       ],
     }
 
+    /** The keys of the nodes that draw strokes, in every render asked for. */
     function strokesKeys(): string[] {
       const keys: string[] = []
       for (const [request] of engine.render.mock.calls as Array<
         [RenderRequest]
       >) {
         for (const node of request.nodes) {
-          if (node.kind === RenderNodeKind.Strokes) keys.push(node.key)
+          if (
+            node.kind === RenderNodeKind.Strokes ||
+            node.kind === RenderNodeKind.Laid
+          )
+            keys.push(node.key)
         }
       }
       return keys

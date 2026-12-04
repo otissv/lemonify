@@ -23,10 +23,7 @@ import type {
   TextureRegion,
   TextureSize,
 } from '@/features/render-engine/renderer'
-import {
-  fitPresentCanvas,
-  presentedPart,
-} from '@/features/render-engine/present-canvas'
+import { presentInBatches } from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WEBGPU_SHADERS } from '@/features/render-engine/webgpu/webgpu-shaders'
 
@@ -233,22 +230,40 @@ export class WebGpuRenderer implements Renderer {
     }
   }
 
-  present(texture: RendererTexture): Promise<ImageBitmap> {
-    fitPresentCanvas(this.canvas, texture)
-    const target = this.context.getCurrentTexture().createView()
-    this.#draw(
-      {
-        program: RenderProgram.Present,
-        inputs: [texture],
-        uniforms: [],
-        output: texture,
+  /** Each batch is drawn at the canvas's top left corner. */
+  present(textures: ReadonlyArray<RendererTexture>): Promise<ImageBitmap[]> {
+    return presentInBatches(
+      this.canvas,
+      textures,
+      this.maxTextureSize,
+      (batch) => {
+        const target = this.context.getCurrentTexture().createView()
+        const canvas = { width: this.canvas.width, height: this.canvas.height }
+        for (const place of batch.places) {
+          const texture = textures[place.index]
+          if (texture === undefined) continue
+          this.#draw(
+            {
+              program: RenderProgram.Present,
+              inputs: [texture],
+              uniforms: [place.left, place.top],
+              output: texture,
+              region: {
+                left: place.left,
+                top: place.top,
+                width: texture.width,
+                height: texture.height,
+              },
+            },
+            target,
+            this.#canvasFormat,
+            canvas,
+          )
+        }
+        this.#submit()
       },
-      target,
-      this.#canvasFormat,
-      texture,
+      () => 0,
     )
-    this.#submit()
-    return presentedPart(this.canvas, texture, 0)
   }
 
   onLost(listener: () => void): () => void {

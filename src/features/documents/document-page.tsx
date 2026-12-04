@@ -4,17 +4,12 @@ import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
 import { DocumentView } from '@/features/documents/document-view'
 import { DocumentNotices } from '@/features/documents/document-notices'
-import {
-  useBrowserPlanned,
-  useBrowserPlanning,
-} from '@/features/documents/use-browser-plan'
+import { DocumentDrawing } from '@/features/documents/document-drawing'
+import { useBrowserPlanned } from '@/features/documents/use-browser-plan'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { MenuPanel } from '@/features/app/menu-panel'
-import { usePreviewLoading } from '@/features/pipeline/use-preview'
-import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useRenderEngine } from '@/features/render-engine/use-render-engine'
-import { useEnginePreview } from '@/features/documents/use-engine-preview'
 import { ToolsPanel } from '@/features/tools/tools-panel'
 import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
 import { SidebarToggle } from '@/features/app/sidebar-toggle'
@@ -38,9 +33,6 @@ export function DocumentPage({
   )
   const visitDocument = useUiStore((state) => state.visitItem)
   const engine = useRenderEngine()
-  usePreviewLoading(id, engine === EngineStatus.Server)
-  useEnginePreview(id, engine)
-  useBrowserPlanning(id)
   const plan = useBrowserPlanned(id)?.plan
 
   useEffect(() => {
@@ -57,6 +49,7 @@ export function DocumentPage({
         data-slot="tools-panel-bounds"
         className="relative h-full min-w-0 flex-1"
       >
+        <DocumentDrawing id={id} engine={engine} />
         <DocumentView id={id} layerTools={LAYER_TOOLS} />
         <KeyBindings
           page={Page.Document}

@@ -131,13 +131,17 @@ export class FakeRenderer implements Renderer {
     }
   }
 
-  /** The textures presented, in order. */
-  readonly presented: RendererTexture[] = []
+  /** The textures of each present, in order. */
+  readonly presentCalls: RendererTexture[][] = []
 
-  async present(texture: RendererTexture): Promise<ImageBitmap> {
+  async present(
+    textures: ReadonlyArray<RendererTexture>,
+  ): Promise<ImageBitmap[]> {
     this.#assertUsable()
-    this.presented.push(texture)
-    return new FakeFrame(texture.width, texture.height)
+    this.presentCalls.push([...textures])
+    return textures.map(
+      (texture) => new FakeFrame(texture.width, texture.height),
+    )
   }
 
   onLost(listener: () => void): () => void {

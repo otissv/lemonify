@@ -23,9 +23,10 @@ import type {
   TextureSize,
 } from '@/features/render-engine/renderer'
 import { BYTES_PER_PIXEL } from '@/features/render-engine/render-engine-limits'
-import {
-  fitPresentCanvas,
-  presentedPart,
+import { presentInBatches } from '@/features/render-engine/present-canvas'
+import type {
+  PresentBatch,
+  PresentPlace,
 } from '@/features/render-engine/present-canvas'
 import { checkTextureSize } from '@/features/render-engine/texture-size'
 import { WebGl2Programs } from '@/features/render-engine/webgl2/webgl2-programs'
@@ -208,23 +209,43 @@ export class WebGl2Renderer implements Renderer {
     return { width: texture.width, height: texture.height, data }
   }
 
-  /** The picture is drawn at the canvas framebuffer's bottom left, where its row 0 is, which is the canvas's left edge, as far down as the canvas is taller. */
-  present(texture: RendererTexture): Promise<ImageBitmap> {
-    fitPresentCanvas(this.canvas, texture)
+  /** Each batch is drawn at the canvas framebuffer's bottom left, where its row 0 is, which is the canvas's left edge, as far down as the canvas is taller than the batch. */
+  present(textures: ReadonlyArray<RendererTexture>): Promise<ImageBitmap[]> {
+    return presentInBatches(
+      this.canvas,
+      textures,
+      this.maxTextureSize,
+      (batch) => {
+        for (const place of batch.places) {
+          const texture = textures[place.index]
+          if (texture !== undefined) this.#presentAt(texture, place, batch)
+        }
+      },
+      (batch) => this.canvas.height - batch.height,
+    )
+  }
+
+  #presentAt(
+    texture: RendererTexture,
+    place: PresentPlace,
+    batch: PresentBatch,
+  ): void {
+    const bottom = batch.height - place.top - texture.height
     this.#draw(
       {
         program: RenderProgram.Present,
         inputs: [texture],
-        uniforms: [],
+        uniforms: [place.left, bottom],
         output: texture,
+        region: {
+          left: place.left,
+          top: bottom,
+          width: texture.width,
+          height: texture.height,
+        },
       },
       null,
-      texture,
-    )
-    return presentedPart(
-      this.canvas,
-      texture,
-      this.canvas.height - texture.height,
+      { width: this.canvas.width, height: this.canvas.height },
     )
   }
 

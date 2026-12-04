@@ -2,7 +2,9 @@ import {
   UnsentNodesError,
   RenderPlanError,
 } from '@/features/render-engine/render-engine-errors'
-import type { RenderCache } from '@/features/render-engine/render-cache'
+import { KeptDabs } from '@/features/render-engine/kept-dabs'
+import { nodeKey } from '@/features/render-engine/passes/node-key'
+import { RenderCache } from '@/features/render-engine/render-cache'
 import {
   RenderNodeKind,
   planPasses,
@@ -10,13 +12,17 @@ import {
 } from '@/features/render-engine/render-graph'
 import type {
   ImageNode,
+  LaidNode,
   MosaicNode,
   PassNode,
   RenderNode,
   RenderRequest,
   StrokesNode,
 } from '@/features/render-engine/render-graph'
-import { PixelSourceKind } from '@/features/render-engine/renderer'
+import {
+  PixelSourceKind,
+  TextureFormat,
+} from '@/features/render-engine/renderer'
 import type {
   PixelSource,
   Renderer,
@@ -27,13 +33,27 @@ import {
   checkPixels,
   checkTextureSize,
 } from '@/features/render-engine/texture-size'
+import { drawLaid } from '@/features/render-engine/laid-stroke'
 import { drawStrokes } from '@/features/render-engine/stroke-drawing'
-import type { TexturePool } from '@/features/render-engine/texture-pool'
+import { TexturePool } from '@/features/render-engine/texture-pool'
 
 export interface RenderResources {
   renderer: Renderer
   pool: TexturePool
   cache: RenderCache
+  /** The dabs of the strokes being drawn, kept between their changes (decision 40). */
+  dabs: KeptDabs
+}
+
+/** A renderer's textures: the pool, with `textureMemoryLimit` bytes when given, the cache that frees its pictures for room, and the dabs kept of the strokes being drawn. */
+export function createRenderResources(
+  renderer: Renderer,
+  textureMemoryLimit?: number,
+): RenderResources {
+  const pool = new TexturePool(renderer, textureMemoryLimit)
+  const cache = new RenderCache(pool)
+  pool.setEvictor(cache)
+  return { renderer, pool, cache, dabs: new KeptDabs() }
 }
 
 /** One pin per read still to come, so a picture of this render can be freed as soon as nothing left reads it. */
@@ -74,9 +94,10 @@ function drawInto(
   size: TextureSize,
   resources: RenderResources,
   draw: (texture: RendererTexture) => void,
+  format: TextureFormat = TextureFormat.Rgba8,
 ): void {
   checkTextureSize(size, resources.renderer.maxTextureSize)
-  const texture = resources.pool.acquire(size)
+  const texture = resources.pool.acquire(size, format)
   try {
     draw(texture)
   } catch (error) {
@@ -99,6 +120,7 @@ function drawImage(
 function isUnsent(node: RenderNode): boolean {
   if (node.kind === RenderNodeKind.Image) return node.source === undefined
   if (node.kind === RenderNodeKind.Strokes) return node.draws === undefined
+  if (node.kind === RenderNodeKind.Laid) return node.draw === undefined
   return false
 }
 
@@ -160,8 +182,26 @@ function drawPass(node: PassNode, resources: RenderResources): void {
 
 function drawStrokesNode(node: StrokesNode, resources: RenderResources): void {
   const input = readTexture(node.key, node.input, resources)
+  drawInto(
+    node.key,
+    node,
+    resources,
+    (output) => {
+      drawStrokes(node, input, output, resources.renderer, resources.pool)
+    },
+    node.unrounded === true ? TextureFormat.Rgba32Float : TextureFormat.Rgba8,
+  )
+}
+
+function drawLaidNode(node: LaidNode, resources: RenderResources): void {
+  const input = readTexture(node.key, node.input, resources)
+  const keeping = {
+    kept: resources.dabs,
+    cache: resources.cache,
+    key: nodeKey(node.key, 'dabs'),
+  }
   drawInto(node.key, node, resources, (output) => {
-    drawStrokes(node, input, output, resources.renderer, resources.pool)
+    drawLaid(node, input, output, keeping, resources.renderer, resources.pool)
   })
 }
 
@@ -203,6 +243,7 @@ export function executeRender(
       if (node.kind === RenderNodeKind.Mosaic) drawMosaic(node, resources)
       else if (node.kind === RenderNodeKind.Strokes)
         drawStrokesNode(node, resources)
+      else if (node.kind === RenderNodeKind.Laid) drawLaidNode(node, resources)
       else drawPass(node, resources)
       for (const input of readsOf(node)) pins.readDone(input)
     }

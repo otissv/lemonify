@@ -198,6 +198,23 @@ describe('planPasses: the passes a pipeline needs, worked out once for both engi
     expect(keys(request)).toEqual(['a', 'b', 'm'])
   })
 
+  it('puts a laid stroke after the picture it is laid on', () => {
+    const request: RenderRequest = {
+      nodes: [
+        {
+          kind: RenderNodeKind.Laid,
+          key: 'laid',
+          input: 'a',
+          series: 'stroke',
+          ...SIZE,
+        },
+        image('a'),
+      ],
+      targets: ['laid'],
+    }
+    expect(keys(request)).toEqual(['a', 'laid'])
+  })
+
   it('refuses a mosaic whose pieces leave a gap, overlap, or reach past it', () => {
     const piece = (left: number, width: number) => ({
       input: 'a',

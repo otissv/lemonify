@@ -4,6 +4,7 @@ import type {
   FrameTiles,
   ServerPicture,
 } from '@/features/documents/document-render'
+import type { DrawTiming } from '@/features/documents/draw-timings'
 import type { PictureAddress } from '@/features/documents/image-urls'
 import type { PictureLoader } from '@/features/documents/picture-loader'
 import { engineViews } from '@/features/documents/screen-tiles'
@@ -285,16 +286,20 @@ function frameOf(
  * one render. Tiles the shown frame has already are kept, not drawn again,
  * and tiles of the images are read only when the engine asks for them. Gives
  * undefined, having freed what it drew, when `signal` says the picture is no
- * longer wanted.
+ * longer wanted. `timed` is told how long reading the sizes, planning and the
+ * render took, when the engine rendered anything.
  */
 export async function drawEnginePicture(
   input: DrawInput,
   client: RenderEngineClient,
   pictures: PictureLoader,
   signal: AbortSignal,
+  timed?: (timing: DrawTiming) => void,
 ): Promise<EngineFrame | undefined> {
+  const began = performance.now()
   const reading = await describeAll(input, pictures, signal)
   if (signal.aborted) return undefined
+  const sized = performance.now()
   const picture = enginePicture(input.plan, reading.start, reading.images)
   const views = engineViews(picture.size, input.screen)
   const kept = new Set(input.shown?.bitmaps.keys())
@@ -306,12 +311,22 @@ export async function drawEnginePicture(
   const request = combinedRequest(
     detail === undefined ? [overview] : [overview, detail],
   )
+  const planned = performance.now()
   const drawn =
     request === undefined
       ? new Map<string, ImageBitmap>()
       : await client.render(
           request,
           supplyFrom(reading.pictures, pictures, signal),
+          timed === undefined
+            ? undefined
+            : (render) => {
+                timed({
+                  sizesMs: sized - began,
+                  planMs: planned - sized,
+                  render,
+                })
+              },
         )
   if (signal.aborted) {
     closeAll(drawn.values())

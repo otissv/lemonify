@@ -119,6 +119,35 @@ describe('a picture the browser engine drew, in tiles (decision 27 of the browse
     expect(drawImage).toHaveBeenCalledWith(RIGHT, 0, 0)
   })
 
+  it('keeps the canvas of each tile and draws the next picture on it, since making a canvas for every picture drawn takes longer than drawing it', () => {
+    const view = render(<FrameImage frame={FRAME} name="cat.png" />)
+    const before = tiles()
+    const nextLeft = new FakeFrame(512, 500)
+    const widths = vi.spyOn(HTMLCanvasElement.prototype, 'width', 'set')
+
+    view.rerender(
+      <FrameImage
+        frame={{
+          ...FRAME,
+          key: 'overview-2',
+          detail: FRAME.detail && {
+            ...FRAME.detail,
+            tiles: FRAME.detail.tiles.map((tile) =>
+              tile.key === 'left' ? { ...tile, key: 'left-2' } : tile,
+            ),
+          },
+          bitmaps: new Map([...FRAME.bitmaps, ['left-2', nextLeft]]),
+        }}
+        name="cat.png"
+      />,
+    )
+
+    expect(tiles()).toEqual(before)
+    expect(drawImage).toHaveBeenCalledWith(nextLeft, 0, 0)
+    expect(widths).not.toHaveBeenCalled()
+    widths.mockRestore()
+  })
+
   it('does not draw a tile whose frame a newer picture freed', () => {
     const freed = new FakeFrame(512, 500)
     freed.close()

@@ -39,7 +39,8 @@ function failed(id: number, error: unknown): void {
   reply({ type: WorkerReplyType.Failed, id, error: { name, message } })
 }
 
-async function answer(message: WorkerRequest): Promise<void> {
+/** Answers a request the worker began reading at `received`, in `performance.now()` milliseconds. */
+async function answer(message: WorkerRequest, received: number): Promise<void> {
   switch (message.type) {
     case WorkerRequestType.Start:
       await host.start()
@@ -49,11 +50,20 @@ async function answer(message: WorkerRequest): Promise<void> {
       return
     case WorkerRequestType.Render: {
       try {
-        const rendered = await host.render(message.request)
+        const timing = {
+          checkMs: performance.now() - received,
+          drawMs: 0,
+          presentMs: 0,
+        }
+        const rendered = await host.render(message.request, (took) => {
+          timing.drawMs = took.drawMs
+          timing.presentMs = took.presentMs
+        })
         const frames = [...rendered].map(([key, frame]) => ({ key, frame }))
-        reply({ type: WorkerReplyType.Rendered, id: message.id, frames }, [
-          ...rendered.values(),
-        ])
+        reply(
+          { type: WorkerReplyType.Rendered, id: message.id, frames, timing },
+          [...rendered.values()],
+        )
       } catch (error) {
         if (!(error instanceof UnsentNodesError)) throw error
         reply({
@@ -102,13 +112,14 @@ function refuse(data: unknown): void {
 }
 
 self.addEventListener('message', (event: MessageEvent<unknown>) => {
+  const received = performance.now()
   const parsed = WorkerRequestSchema.safeParse(event.data)
   if (!parsed.success) {
     refuse(event.data)
     return
   }
   const message = parsed.data
-  answer(message).catch((error: unknown) => {
+  answer(message, received).catch((error: unknown) => {
     if ('id' in message) failed(message.id, error)
   })
 })

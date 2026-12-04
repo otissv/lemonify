@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { KeptDabs } from '@/features/render-engine/kept-dabs'
 import { RenderCache } from '@/features/render-engine/render-cache'
 import { executeRender } from '@/features/render-engine/render-executor'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
@@ -34,12 +35,13 @@ function setUp(limitBytes = 1024 * 1024): {
   renderer: FakeRenderer
   pool: TexturePool
   cache: RenderCache
+  dabs: KeptDabs
 } {
   const renderer = new FakeRenderer()
   const pool = new TexturePool(renderer, limitBytes)
   const cache = new RenderCache(pool)
   pool.setEvictor(cache)
-  return { renderer, pool, cache }
+  return { renderer, pool, cache, dabs: new KeptDabs() }
 }
 
 const RED = solidPixels(SIZE, [255, 0, 0, 128])
@@ -74,14 +76,17 @@ const NODES: ReadonlyArray<RenderNode> = [
 
 describe('executeRender', () => {
   it('names the images it needs and was not sent, before drawing anything', () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const nodes: RenderNode[] = [
       { kind: RenderNodeKind.Image, key: 'image' },
       ...NODES.slice(1),
     ]
     let thrown: unknown
     try {
-      executeRender({ nodes, targets: ['copy'] }, { renderer, pool, cache })
+      executeRender(
+        { nodes, targets: ['copy'] },
+        { renderer, pool, cache, dabs },
+      )
     } catch (error) {
       thrown = error
     }
@@ -92,10 +97,10 @@ describe('executeRender', () => {
   })
 
   it('needs no image it was not sent when it keeps that picture already', () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     executeRender(
       { nodes: NODES, targets: ['image'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     const nodes: RenderNode[] = [
       { kind: RenderNodeKind.Image, key: 'image' },
@@ -103,16 +108,16 @@ describe('executeRender', () => {
     ]
     const target = drawOne(
       { nodes, targets: ['copy'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect(target).toMatchObject(SIZE)
   })
 
   it('uploads, runs the passes and keeps each picture by its key', async () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const target = drawOne(
       { nodes: NODES, targets: ['copy'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect(target).toMatchObject(SIZE)
     expect(cache.get('copy')).toBe(target)
@@ -121,23 +126,23 @@ describe('executeRender', () => {
   })
 
   it('runs no pass for a picture already cached', () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     executeRender(
       { nodes: NODES, targets: ['copy'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     const before = renderer.passes.length
     const created = renderer.created
     executeRender(
       { nodes: NODES, targets: ['copy'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect(renderer.passes.length).toBe(before)
     expect(renderer.created).toBe(created)
   })
 
   it('draws a pass at its own size with its uniforms', async () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const target = drawOne(
       {
         nodes: [
@@ -153,7 +158,7 @@ describe('executeRender', () => {
         ],
         targets: ['fill'],
       },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect(target).toMatchObject({ width: 4, height: 1 })
     expect(Array.from((await renderer.readPixels(target)).data)).toEqual([
@@ -163,7 +168,7 @@ describe('executeRender', () => {
 
   it('frees a picture of this render once nothing left in it reads it', async () => {
     const textureBytes = SIZE.width * SIZE.height * 4
-    const { renderer, pool, cache } = setUp(textureBytes * 2)
+    const { renderer, pool, cache, dabs } = setUp(textureBytes * 2)
     const chain: RenderNode[] = [...NODES]
     for (const [key, input] of [
       ['second', 'copy'],
@@ -180,7 +185,7 @@ describe('executeRender', () => {
     }
     const target = drawOne(
       { nodes: chain, targets: ['third'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect(renderer.textures.size).toBe(2)
     expect(cache.has('second')).toBe(true)
@@ -190,11 +195,11 @@ describe('executeRender', () => {
 
   it('refuses a render that needs more memory at once than the limit, and leaves the cache usable', () => {
     const textureBytes = SIZE.width * SIZE.height * 4
-    const { renderer, pool, cache } = setUp(textureBytes)
+    const { renderer, pool, cache, dabs } = setUp(textureBytes)
     expect(() =>
       executeRender(
         { nodes: NODES, targets: ['copy'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       ),
     ).toThrow(TextureMemoryError)
     expect(cache.evictLeastRecent()).toBe(true)
@@ -203,10 +208,10 @@ describe('executeRender', () => {
 
   it('frees older pictures to make room for a new render', () => {
     const textureBytes = SIZE.width * SIZE.height * 4
-    const { renderer, pool, cache } = setUp(textureBytes * 2)
+    const { renderer, pool, cache, dabs } = setUp(textureBytes * 2)
     executeRender(
       { nodes: NODES, targets: ['copy'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     const other: RenderNode = {
       kind: RenderNodeKind.Pass,
@@ -218,7 +223,7 @@ describe('executeRender', () => {
     }
     executeRender(
       { nodes: [other], targets: ['other'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect(cache.has('image')).toBe(false)
     expect(cache.has('copy')).toBe(true)
@@ -227,7 +232,7 @@ describe('executeRender', () => {
   })
 
   it('refuses an image whose pixels do not match its size', () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const broken: RenderNode = {
       kind: RenderNodeKind.Image,
       key: 'image',
@@ -239,7 +244,7 @@ describe('executeRender', () => {
     expect(() =>
       executeRender(
         { nodes: [broken], targets: ['image'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       ),
     ).toThrow(/2 × 2 picture needs 16 bytes, not 4/)
     expect(renderer.textures.size).toBe(0)
@@ -249,6 +254,7 @@ describe('executeRender', () => {
     const renderer = new FakeRenderer(undefined, 4)
     const pool = new TexturePool(renderer, 1024 * 1024)
     const cache = new RenderCache(pool)
+    const dabs = new KeptDabs()
     const big: RenderNode = {
       kind: RenderNodeKind.Pass,
       key: 'big',
@@ -261,20 +267,20 @@ describe('executeRender', () => {
     expect(() =>
       executeRender(
         { nodes: [big], targets: ['big'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       ),
     ).toThrow(TextureSizeError)
   })
 
   it('hands a texture back when its pass fails, and keeps nothing for that key', () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     renderer.runPass = () => {
       throw new Error('driver error')
     }
     expect(() =>
       executeRender(
         { nodes: NODES, targets: ['copy'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       ),
     ).toThrow('driver error')
     expect(cache.has('copy')).toBe(false)
@@ -284,7 +290,7 @@ describe('executeRender', () => {
   })
 
   it('puts a mosaic together by copying each piece where it goes', async () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const left = solidPixels({ width: 2, height: 2 }, [255, 0, 0, 255])
     const right = solidPixels({ width: 3, height: 2 }, [0, 0, 255, 255])
     const nodes: RenderNode[] = [
@@ -320,7 +326,7 @@ describe('executeRender', () => {
 
     const target = drawOne(
       { nodes, targets: ['mosaic'] },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
 
     expect(Array.from((await renderer.readPixels(target)).data)).toEqual([
@@ -329,7 +335,7 @@ describe('executeRender', () => {
   })
 
   it('refuses a mosaic piece that reaches past the picture it is cut from', () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const nodes: RenderNode[] = [
       NODES[0] as RenderNode,
       {
@@ -347,12 +353,15 @@ describe('executeRender', () => {
       },
     ]
     expect(() =>
-      executeRender({ nodes, targets: ['mosaic'] }, { renderer, pool, cache }),
+      executeRender(
+        { nodes, targets: ['mosaic'] },
+        { renderer, pool, cache, dabs },
+      ),
     ).toThrow(RenderPlanError)
   })
 
   it('draws every target of a request, what they share once, and gives each by its key', async () => {
-    const { renderer, pool, cache } = setUp()
+    const { renderer, pool, cache, dabs } = setUp()
     const fill = (key: string, width: number): RenderNode => ({
       kind: RenderNodeKind.Pass,
       key,
@@ -367,7 +376,7 @@ describe('executeRender', () => {
         nodes: [fill('wide', 3), fill('narrow', 1)],
         targets: ['wide', 'narrow', 'wide'],
       },
-      { renderer, pool, cache },
+      { renderer, pool, cache, dabs },
     )
     expect([...drawn.keys()]).toEqual(['wide', 'narrow'])
     expect(drawn.get('wide')).toMatchObject({ width: 3, height: 1 })
@@ -414,7 +423,7 @@ describe('executeRender', () => {
     }
 
     it('names the strokes it needs and was not sent, with the images, before drawing anything', () => {
-      const { renderer, pool, cache } = setUp()
+      const { renderer, pool, cache, dabs } = setUp()
       const nodes: RenderNode[] = [
         { kind: RenderNodeKind.Image, key: 'image' },
         ...painted().slice(1),
@@ -422,31 +431,31 @@ describe('executeRender', () => {
       expect(() =>
         executeRender(
           { nodes, targets: ['painted'] },
-          { renderer, pool, cache },
+          { renderer, pool, cache, dabs },
         ),
       ).toThrow(expect.objectContaining({ keys: ['image', 'painted'] }))
       expect(renderer.created).toBe(0)
     })
 
     it('needs no strokes it was not sent when it keeps what they drew', () => {
-      const { renderer, pool, cache } = setUp()
+      const { renderer, pool, cache, dabs } = setUp()
       executeRender(
         { nodes: painted([lay(false)]), targets: ['painted'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       )
       expect(
         drawOne(
           { nodes: painted(), targets: ['painted'] },
-          { renderer, pool, cache },
+          { renderer, pool, cache, dabs },
         ),
       ).toMatchObject(SIZE)
     })
 
     it('lays a run of paint and eraser strokes one after another, unrounded between them, on a copy of its input', async () => {
-      const { renderer, pool, cache } = setUp()
+      const { renderer, pool, cache, dabs } = setUp()
       const target = drawOne(
         { nodes: painted([lay(false), lay(true)]), targets: ['painted'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       )
       expect(renderer.passes.map((pass) => pass.program)).toEqual([
         RenderProgram.StrokeOpen,
@@ -475,10 +484,10 @@ describe('executeRender', () => {
     })
 
     it('smudges one dab after another, the first picking the colour up, each later one laid only where it reaches', () => {
-      const { renderer, pool, cache } = setUp()
+      const { renderer, pool, cache, dabs } = setUp()
       drawOne(
         { nodes: painted([SMUDGE]), targets: ['painted'] },
-        { renderer, pool, cache },
+        { renderer, pool, cache, dabs },
       )
       expect(renderer.passes.map((pass) => pass.program)).toEqual([
         RenderProgram.SmudgePickUp,
@@ -517,26 +526,29 @@ describe('executeRender', () => {
     })
 
     it('gives back the textures it borrows for the strokes, so the next strokes use them again', () => {
-      const { renderer, pool, cache } = setUp()
+      const { renderer, pool, cache, dabs } = setUp()
       const nodes = painted([lay(false), SMUDGE])
-      drawOne({ nodes, targets: ['painted'] }, { renderer, pool, cache })
+      drawOne({ nodes, targets: ['painted'] }, { renderer, pool, cache, dabs })
       const made = renderer.created
       const again = nodes.map((node) =>
         node.kind === RenderNodeKind.Strokes ? { ...node, key: 'again' } : node,
       )
-      drawOne({ nodes: again, targets: ['again'] }, { renderer, pool, cache })
+      drawOne(
+        { nodes: again, targets: ['again'] },
+        { renderer, pool, cache, dabs },
+      )
       expect(renderer.created).toBe(made + 1)
     })
 
     it('refuses strokes on a picture of another size', () => {
-      const { renderer, pool, cache } = setUp()
+      const { renderer, pool, cache, dabs } = setUp()
       const nodes = painted([lay(false)]).map((node) =>
         node.kind === RenderNodeKind.Strokes ? { ...node, width: 2 } : node,
       )
       expect(() =>
         executeRender(
           { nodes, targets: ['painted'] },
-          { renderer, pool, cache },
+          { renderer, pool, cache, dabs },
         ),
       ).toThrow(RenderPlanError)
     })

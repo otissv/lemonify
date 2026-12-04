@@ -1,6 +1,9 @@
 import { RenderProgram } from '@/features/render-engine/programs'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
-import type { StrokesNode } from '@/features/render-engine/render-graph'
+import type {
+  LaidNode,
+  StrokesNode,
+} from '@/features/render-engine/render-graph'
 import { PassBlend, TextureFormat } from '@/features/render-engine/renderer'
 import type {
   Renderer,
@@ -12,13 +15,17 @@ import {
   DAB_NUMBERS,
   StrokeDrawKind,
 } from '@/features/render-engine/stroke-draws'
-import type { LayDraw, SmudgeDraw } from '@/features/render-engine/stroke-draws'
+import type {
+  LayDraw,
+  SmudgeDraw,
+  StrokeDraw,
+} from '@/features/render-engine/stroke-draws'
 import type { TexturePool } from '@/features/render-engine/texture-pool'
 
 const SEE_THROUGH = [0, 0, 0, 0]
 
 /** Textures a stroke node borrows from the pool while it draws, all given back when it is done. */
-class Borrowed {
+export class Borrowed {
   readonly #textures: RendererTexture[] = []
 
   constructor(private readonly pool: TexturePool) {}
@@ -34,9 +41,108 @@ class Borrowed {
   }
 }
 
-interface StrokeTools {
+export interface StrokeTools {
   renderer: Renderer
   borrowed: Borrowed
+}
+
+export function clearDabs(dabs: RendererTexture, renderer: Renderer): void {
+  renderer.runPass({
+    program: RenderProgram.Fill,
+    inputs: [],
+    uniforms: SEE_THROUGH,
+    output: dabs,
+  })
+}
+
+/** Draws a stroke's dabs `from` up to `to` (all that are left when absent) over what `dabs` holds, as `Dab` blends each over the last. */
+export function drawDabs(
+  draw: LayDraw,
+  dabs: RendererTexture,
+  renderer: Renderer,
+  from = 0,
+  to?: number,
+): void {
+  const instances = draw.dabs.slice(
+    from * DAB_NUMBERS,
+    to === undefined ? undefined : to * DAB_NUMBERS,
+  )
+  if (instances.length === 0) return
+  renderer.runPass({
+    program: RenderProgram.Dab,
+    inputs: [],
+    uniforms: [
+      dabs.width,
+      dabs.height,
+      ...draw.colour,
+      draw.hardness,
+      draw.flow,
+      ...draw.clip,
+    ],
+    output: dabs,
+    blend: PassBlend.Over,
+    instances,
+  })
+}
+
+export function layDabs(
+  draw: LayDraw,
+  held: RendererTexture,
+  dabs: RendererTexture,
+  output: RendererTexture,
+  renderer: Renderer,
+): void {
+  renderer.runPass({
+    program: RenderProgram.LayStroke,
+    inputs: [held, dabs],
+    uniforms: [draw.opacity, draw.erase ? 1 : 0],
+    output,
+  })
+}
+
+/** The picture opened in float colour, as `LayStroke` reads it. */
+export function opened(
+  picture: RendererTexture,
+  tools: StrokeTools,
+): RendererTexture {
+  const held = tools.borrowed.take(picture, TextureFormat.Rgba32Float)
+  tools.renderer.runPass({
+    program: RenderProgram.StrokeOpen,
+    inputs: [picture],
+    uniforms: [],
+    output: held,
+  })
+  return held
+}
+
+/**
+ * Lays each stroke of the run in turn on `held`, in float colour, between
+ * borrowed textures, the last into `output` when one is given. Gives the
+ * texture holding the run laid.
+ */
+function layEach(
+  run: ReadonlyArray<LayDraw>,
+  held: RendererTexture,
+  tools: StrokeTools,
+  output?: RendererTexture,
+): RendererTexture {
+  const { renderer, borrowed } = tools
+  const dabs = borrowed.take(held, TextureFormat.Rgba8)
+  let under = held
+  let spare: RendererTexture | undefined
+  for (const [index, draw] of run.entries()) {
+    const last = index === run.length - 1
+    const target =
+      last && output !== undefined
+        ? output
+        : (spare ?? borrowed.take(held, TextureFormat.Rgba32Float))
+    clearDabs(dabs, renderer)
+    drawDabs(draw, dabs, renderer)
+    layDabs(draw, under, dabs, target, renderer)
+    spare = under
+    under = target
+  }
+  return under
 }
 
 /**
@@ -48,50 +154,12 @@ interface StrokeTools {
 function layRun(
   run: ReadonlyArray<LayDraw>,
   picture: RendererTexture,
-  { renderer, borrowed }: StrokeTools,
+  tools: StrokeTools,
 ): void {
-  let held = borrowed.take(picture, TextureFormat.Rgba32Float)
-  let next = borrowed.take(picture, TextureFormat.Rgba32Float)
-  const dabs = borrowed.take(picture, TextureFormat.Rgba8)
-  renderer.runPass({
-    program: RenderProgram.StrokeOpen,
-    inputs: [picture],
-    uniforms: [],
-    output: held,
-  })
-  for (const draw of run) {
-    renderer.runPass({
-      program: RenderProgram.Fill,
-      inputs: [],
-      uniforms: SEE_THROUGH,
-      output: dabs,
-    })
-    renderer.runPass({
-      program: RenderProgram.Dab,
-      inputs: [],
-      uniforms: [
-        picture.width,
-        picture.height,
-        ...draw.colour,
-        draw.hardness,
-        draw.flow,
-        ...draw.clip,
-      ],
-      output: dabs,
-      blend: PassBlend.Over,
-      instances: draw.dabs,
-    })
-    renderer.runPass({
-      program: RenderProgram.LayStroke,
-      inputs: [held, dabs],
-      uniforms: [draw.opacity, draw.erase ? 1 : 0],
-      output: next,
-    })
-    ;[held, next] = [next, held]
-  }
-  renderer.runPass({
+  const laid = layEach(run, opened(picture, tools), tools)
+  tools.renderer.runPass({
     program: RenderProgram.StrokeClose,
-    inputs: [held],
+    inputs: [laid],
     uniforms: [],
     output: picture,
   })
@@ -188,10 +256,62 @@ function smudgeOn(
   }
 }
 
+export function checkSize(
+  node: StrokesNode | LaidNode,
+  input: RendererTexture,
+  output: RendererTexture,
+): void {
+  const fits = (texture: RendererTexture): boolean =>
+    texture.width === node.width && texture.height === node.height
+  if (!fits(input) || !fits(output)) {
+    throw new RenderPlanError(
+      `"${node.key}" is not the size of "${node.input}", which it draws on.`,
+    )
+  }
+}
+
+/** The strokes of a node to be left unrounded: paint and eraser strokes only, since a smudge is not laid in a run. */
+function unroundedRun(
+  node: StrokesNode,
+  draws: ReadonlyArray<StrokeDraw>,
+): LayDraw[] {
+  const run: LayDraw[] = []
+  for (const draw of draws) {
+    if (draw.kind !== StrokeDrawKind.Lay) {
+      throw new RenderPlanError(
+        `"${node.key}" leaves a smudge unrounded; only paint and eraser strokes can be.`,
+      )
+    }
+    run.push(draw)
+  }
+  return run
+}
+
+/** Draws the node's strokes in order on `output`, which holds its input: runs of paint and eraser strokes together and each smudge on its own. */
+function drawInOrder(
+  draws: ReadonlyArray<StrokeDraw>,
+  output: RendererTexture,
+  tools: StrokeTools,
+): void {
+  let run: LayDraw[] = []
+  for (const draw of draws) {
+    if (draw.kind === StrokeDrawKind.Lay) {
+      run.push(draw)
+      continue
+    }
+    if (run.length > 0) layRun(run, output, tools)
+    run = []
+    smudgeOn(draw, output, tools)
+  }
+  if (run.length > 0) layRun(run, output, tools)
+}
+
 /**
  * Draws a strokes node: its input copied into `output`, then each stroke on
  * it in order, runs of paint and eraser strokes together and each smudge on
- * its own, with textures borrowed from the pool and given back.
+ * its own, with textures borrowed from the pool and given back. An
+ * unrounded node lays its run on its input into `output`, a float texture,
+ * and leaves it unrounded for a `Laid` stroke to finish.
  */
 export function drawStrokes(
   node: StrokesNode,
@@ -203,30 +323,21 @@ export function drawStrokes(
   if (node.draws === undefined) {
     throw new RenderPlanError(`"${node.key}" came without its strokes.`)
   }
-  if (input.width !== node.width || input.height !== node.height) {
-    throw new RenderPlanError(
-      `"${node.key}" is not the size of "${node.input}", which it draws on.`,
-    )
-  }
+  checkSize(node, input, output)
   const tools = { renderer, borrowed: new Borrowed(pool) }
   try {
+    if (node.unrounded === true) {
+      const run = unroundedRun(node, node.draws)
+      layEach(run, opened(input, tools), tools, output)
+      return
+    }
     renderer.copyRegion(
       input,
       { left: 0, top: 0, width: input.width, height: input.height },
       output,
       { left: 0, top: 0 },
     )
-    let run: LayDraw[] = []
-    for (const draw of node.draws) {
-      if (draw.kind === StrokeDrawKind.Lay) {
-        run.push(draw)
-        continue
-      }
-      if (run.length > 0) layRun(run, output, tools)
-      run = []
-      smudgeOn(draw, output, tools)
-    }
-    if (run.length > 0) layRun(run, output, tools)
+    drawInOrder(node.draws, output, tools)
   } finally {
     tools.borrowed.giveBack()
   }

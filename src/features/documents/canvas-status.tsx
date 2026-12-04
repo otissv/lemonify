@@ -2,6 +2,12 @@ import { RiLoader4Line } from '@remixicon/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { PreviewStatus } from '@/features/documents/document-render'
+import {
+  DRAW_STEPS,
+  DrawStep,
+  drawTimings,
+} from '@/features/documents/draw-timings'
+import type { DrawSteps } from '@/features/documents/draw-timings'
 import { FrameRateMeter } from '@/features/documents/frame-rate'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
@@ -134,6 +140,50 @@ export function FrameRateBadge({
       className={`${BADGE} tabular-nums`}
     >
       {rate} fps · {ENGINE_NAMES[engine]}
+    </p>
+  )
+}
+
+const DRAW_STEP_NAMES: Readonly<Record<DrawStep, string>> = {
+  [DrawStep.Sizes]: 'sizes',
+  [DrawStep.Plan]: 'plan',
+  [DrawStep.Send]: 'send',
+  [DrawStep.Check]: 'check',
+  [DrawStep.Draw]: 'draw',
+  [DrawStep.ReadBack]: 'read back',
+  [DrawStep.Show]: 'show',
+}
+
+/** Reads the averages of the draws timed a few times a second. */
+function useDrawTimings(): DrawSteps | undefined {
+  const [averages, setAverages] = useState(() => drawTimings.averages())
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setAverages(drawTimings.averages())
+    }, FRAME_RATE_REFRESH_MS)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [])
+
+  return averages
+}
+
+/** While debugging: how long each step of drawing the canvas took, in milliseconds, on average over the latest draws (`draw-timings.ts`). Nothing until a draw has been timed. */
+export function DrawTimingBadge(): React.JSX.Element | null {
+  const averages = useDrawTimings()
+  if (averages === undefined) return null
+  const steps = DRAW_STEPS.map(
+    (step) => `${DRAW_STEP_NAMES[step]} ${Math.round(averages[step])}`,
+  )
+  return (
+    <p
+      role="status"
+      data-slot="draw-timing-badge"
+      className={`${BADGE} tabular-nums`}
+    >
+      {steps.join(' · ')} ms
     </p>
   )
 }

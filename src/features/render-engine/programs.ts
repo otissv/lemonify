@@ -13,7 +13,7 @@ export const RenderProgram = {
   Copy: 'copy',
   /** One colour everywhere, from four uniforms: red, green, blue and alpha, each 0 to 1. */
   Fill: 'fill',
-  /** A picture with its alpha premultiplied, as a canvas shows it. Only an engine's present uses it. */
+  /** A picture with its alpha premultiplied, as a canvas shows it, its top left corner at the output's pixel given by two uniforms (x, y, in the output's own pixels). Only an engine's present uses it. */
   Present: 'present',
   /** A picture moved between straight and premultiplied colour. Uniforms: the input's encoding, the output's. */
   Convert: 'convert',
@@ -221,7 +221,7 @@ const SMUDGE_DAB_UNIFORMS = 20
 export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.Copy]: { inputs: 1, uniforms: 0 },
   [RenderProgram.Fill]: { inputs: 0, uniforms: 4 },
-  [RenderProgram.Present]: { inputs: 1, uniforms: 0 },
+  [RenderProgram.Present]: { inputs: 1, uniforms: 2 },
   [RenderProgram.Convert]: { inputs: 1, uniforms: 2 },
   [RenderProgram.Resample]: { inputs: 2, uniforms: ONE_SIDED_UNIFORMS },
   [RenderProgram.BoxShrink]: { inputs: 1, uniforms: ONE_SIDED_UNIFORMS },

@@ -4,6 +4,7 @@ import {
   RenderEngineError,
   TextureSizeError,
 } from '@/features/render-engine/render-engine-errors'
+import { PRESENT_ROOM_SIDE } from '@/features/render-engine/present-canvas'
 import { RenderProgram } from '@/features/render-engine/programs'
 import {
   PassBlend,
@@ -15,7 +16,11 @@ import type {
   Renderer,
   RendererTexture,
 } from '@/features/render-engine/renderer'
-import { countCanvasResizes } from '@/features/render-engine/testing/browser/canvas-resizes'
+import { countCanvasReads } from '@/features/render-engine/testing/browser/canvas-reads'
+import {
+  countCanvasResizes,
+  watchCanvasSizes,
+} from '@/features/render-engine/testing/browser/canvas-resizes'
 import {
   enginesUnderTest,
   loseDevice,
@@ -327,19 +332,25 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
   it('presents a picture as a frame of its size, upright', async () => {
     const renderer = await start(engine)
     const texture = upload(renderer, OPAQUE)
-    const frame = await renderer.present(texture)
+    const [frame] = await renderer.present([texture])
+    if (frame === undefined) throw new Error('No frame.')
     expect([frame.width, frame.height]).toEqual([3, 2])
     expect(bitmapPixels(frame)).toEqual(OPAQUE.data)
     frame.close()
   })
 
-  it('presents pictures of different sizes one after another, each as its own frame', async () => {
+  it('presents the pictures of a render together, each as its own frame, reading its canvas back once', async () => {
     const renderer = await start(engine)
-    const pictures = [solid(8, 6, RED), OPAQUE, solid(5, 7, BLUE)]
+    const pictures = [OPAQUE, solid(5, 7, BLUE), solid(8, 6, RED)]
     const textures = pictures.map((pixels) => upload(renderer, pixels))
-    const frames = await Promise.all(
-      textures.map((texture) => renderer.present(texture)),
-    )
+    const reads = countCanvasReads()
+    let frames: ImageBitmap[]
+    try {
+      frames = await renderer.present(textures)
+      expect(reads.count).toBe(1)
+    } finally {
+      reads.stop()
+    }
     for (const [index, frame] of frames.entries()) {
       const pixels = pictures[index]
       expect([frame.width, frame.height]).toEqual([
@@ -347,6 +358,31 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
         pixels?.height,
       ])
       expect(bitmapPixels(frame)).toEqual(pixels?.data)
+      frame.close()
+    }
+  })
+
+  it('reads more pictures than its room holds a room at a time, never growing its canvas past the room', async () => {
+    const renderer = await start(engine)
+    const colours = [RED, BLUE, RED, BLUE, RED]
+    const pictures = colours.map((colour) => solid(512, 512, colour))
+    const textures = pictures.map((pixels) => upload(renderer, pixels))
+    const reads = countCanvasReads()
+    const sizes = watchCanvasSizes()
+    let frames: ImageBitmap[]
+    try {
+      frames = await renderer.present(textures)
+      expect(reads.count).toBe(2)
+      expect(sizes.largest).toEqual({
+        width: PRESENT_ROOM_SIDE,
+        height: PRESENT_ROOM_SIDE,
+      })
+    } finally {
+      reads.stop()
+      sizes.stop()
+    }
+    for (const [index, frame] of frames.entries()) {
+      expect(bitmapPixels(frame)).toEqual(pictures[index]?.data)
       frame.close()
     }
   })
@@ -361,10 +397,12 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
     ].map((pixels) => upload(renderer, pixels))
     const [first, ...rest] = textures
     if (first === undefined) throw new Error('No picture.')
-    ;(await renderer.present(first)).close()
+    for (const frame of await renderer.present([first])) frame.close()
     const resizes = countCanvasResizes()
     try {
-      for (const texture of rest) (await renderer.present(texture)).close()
+      for (const texture of rest) {
+        for (const frame of await renderer.present([texture])) frame.close()
+      }
       expect(resizes.count).toBe(0)
     } finally {
       resizes.stop()

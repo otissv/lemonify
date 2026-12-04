@@ -9,9 +9,12 @@ import {
   tiledImage,
   tileKey,
 } from '@/features/render-engine/pictures/tiled-image'
-import { RenderCache } from '@/features/render-engine/render-cache'
 import { BYTES_PER_PIXEL } from '@/features/render-engine/render-engine-limits'
-import { executeRender } from '@/features/render-engine/render-executor'
+import {
+  createRenderResources,
+  executeRender,
+} from '@/features/render-engine/render-executor'
+import type { RenderResources } from '@/features/render-engine/render-executor'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type {
   ImageNode,
@@ -23,7 +26,6 @@ import type {
   SharpPicture,
   SharpPixels,
 } from '@/features/render-engine/testing/sharp-picture'
-import { TexturePool } from '@/features/render-engine/texture-pool'
 import { pyramidLevels } from '@/lib/images/tile-pyramid'
 
 function fromBase64(encoded: string): Uint8Array<ArrayBuffer> {
@@ -97,17 +99,15 @@ function withSources(
 /**
  * Draws the picture on the engine region by region, as the canvas draws its
  * tiles, each region a render of its own on one cache as the render worker
- * keeps, and puts the regions together. Closes the images' bitmaps.
+ * keeps (`resources`, new ones unless given), and puts the regions together. Closes the images' bitmaps.
  */
 export async function drawInRegions(
   renderer: Renderer,
   picture: LevelPicture,
   images: ReadonlyArray<ImageNode>,
   side: number,
+  resources: RenderResources = createRenderResources(renderer),
 ): Promise<Pixels> {
-  const pool = new TexturePool(renderer)
-  const cache = new RenderCache(pool)
-  pool.setEvictor(cache)
   const byKey = new Map(images.map((image) => [image.key, image]))
   const { width, height } = picture.drawn
   const data = new Uint8Array(width * height * BYTES_PER_PIXEL)
@@ -126,7 +126,7 @@ export async function drawInRegions(
             nodes: withSources(region.nodes, byKey),
             targets: [region.drawn.key],
           },
-          { renderer, pool, cache },
+          resources,
         ).get(region.drawn.key)
         if (texture === undefined) throw new Error('The region was not drawn.')
         const pixels = await renderer.readPixels(texture)

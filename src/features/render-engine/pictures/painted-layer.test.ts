@@ -8,7 +8,10 @@ import type { PaintedStroke } from '@/features/render-engine/pictures/painted-la
 import { wholeArea } from '@/features/render-engine/pictures/level-picture'
 import type { DrawnRegion } from '@/features/render-engine/pictures/level-picture'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
-import type { StrokesNode } from '@/features/render-engine/render-graph'
+import type {
+  LaidNode,
+  StrokesNode,
+} from '@/features/render-engine/render-graph'
 import {
   recordingLeveledPicture,
   recordingPicture,
@@ -84,6 +87,24 @@ function strokesNodes(region: DrawnRegion): StrokesNode[] {
   return [...found.values()]
 }
 
+function laidNodes(region: DrawnRegion): LaidNode[] {
+  const found = new Map<string, LaidNode>()
+  for (const node of region.nodes) {
+    if (node.kind === RenderNodeKind.Laid) found.set(node.key, node)
+  }
+  return [...found.values()]
+}
+
+/** The stroke drawn further, inside the image so the surface stays as it was: more points, under a new digest, as each change of the stroke being drawn is. */
+function drawnFurther(painted: PaintedStroke): PaintedStroke {
+  const { stroke } = painted
+  return {
+    ...painted,
+    stroke: { ...stroke, points: [...stroke.points, [250, 170, 1]] },
+    digest: `${painted.digest}/further`,
+  }
+}
+
 function whole(
   strokes: ReadonlyArray<PaintedStroke>,
   image = IMAGE,
@@ -102,20 +123,34 @@ describe('a painted layer as the engines draw it', () => {
     )
   })
 
-  it('draws a group of strokes in one node, on its image sized as the base', () => {
-    const [node, ...more] = strokesNodes(whole([paint(1), paint(2, 160)]))
+  it('draws the strokes of a group before its last unrounded in one node, and lays the last on them', () => {
+    const region = whole([paint(1), paint(2, 160), paint(3, 170)])
+    const [held, ...more] = strokesNodes(region)
+    const [last, ...others] = laidNodes(region)
     expect(more).toEqual([])
-    expect(node?.draws).toHaveLength(2)
+    expect(others).toEqual([])
+    expect(held?.unrounded).toBe(true)
+    expect(held?.draws).toHaveLength(2)
+    expect(last?.input).toBe(held?.key)
+    expect(last?.draw).toBeDefined()
     expect(IMAGE.levels).toContain(0)
   })
 
-  it('draws each group of strokes in a node of its own, on the one before it, so each is kept as a checkpoint', () => {
+  it('lays a stroke alone in its group straight on the picture under it', () => {
+    const region = whole([paint(1)])
+    expect(strokesNodes(region)).toEqual([])
+    expect(laidNodes(region)).toHaveLength(1)
+  })
+
+  it('draws each group of strokes on the one before it, so each is kept as a checkpoint', () => {
     const strokes = Array.from({ length: CHECKPOINT_EVERY + 1 }, (_, index) =>
       paint(index, 100 + index * 5),
     )
-    const [first, second] = strokesNodes(whole(strokes))
-    expect(first?.draws).toHaveLength(CHECKPOINT_EVERY)
-    expect(second?.draws).toHaveLength(1)
+    const region = whole(strokes)
+    const [held] = strokesNodes(region)
+    const [first, second] = laidNodes(region)
+    expect(held?.draws).toHaveLength(CHECKPOINT_EVERY - 1)
+    expect(first?.input).toBe(held?.key)
     expect(second?.input).toBe(first?.key)
   })
 
@@ -123,52 +158,57 @@ describe('a painted layer as the engines draw it', () => {
     const strokes = Array.from({ length: CHECKPOINT_EVERY + 2 }, (_, index) =>
       paint(index, 100 + index * 5),
     )
-    const [before] = strokesNodes(whole(strokes.slice(0, CHECKPOINT_EVERY + 1)))
-    const [after, last] = strokesNodes(whole(strokes))
+    const [before] = laidNodes(whole(strokes.slice(0, CHECKPOINT_EVERY + 1)))
+    const region = whole(strokes)
+    const [after, last] = laidNodes(region)
     expect(after?.key).toBe(before?.key)
-    expect(last?.draws).toHaveLength(2)
+    expect(strokesNodes(region).at(-1)?.draws).toHaveLength(1)
+    expect(last?.input).toBe(strokesNodes(region).at(-1)?.key)
+  })
+
+  it('keeps the unrounded strokes before the last while the last is drawn further, so only the last is laid again, in the same series', () => {
+    const before = whole([paint(1), paint(2, 160)])
+    const after = whole([paint(1), drawnFurther(paint(2, 160))])
+    expect(strokesNodes(after).map((node) => node.key)).toEqual(
+      strokesNodes(before).map((node) => node.key),
+    )
+    const [was] = laidNodes(before)
+    const [now] = laidNodes(after)
+    expect(now?.key).not.toBe(was?.key)
+    expect(now?.series).toBe(was?.series)
+  })
+
+  it('puts each stroke in a series of its own, so no stroke draws on the dabs of another', () => {
+    const [one] = laidNodes(whole([paint(1)]))
+    const [other] = laidNodes(whole([paint(2)]))
+    expect(other?.series).not.toBe(one?.series)
   })
 
   it('keeps the key of a region a later stroke of its group does not reach, so only the regions it paints are drawn again', () => {
     const picture = (strokes: ReadonlyArray<PaintedStroke>) =>
       paintedLayer(CANVAS, IMAGE, strokes, SETTINGS, 0)
-    const top = (strokes: ReadonlyArray<PaintedStroke>) => {
+    const band = (strokes: ReadonlyArray<PaintedStroke>, top: number) => {
       const drawn = picture(strokes)
-      return strokesNodes(
-        drawn.region({
-          left: 0,
-          top: 60,
-          width: drawn.drawn.width,
-          height: 50,
-        }),
-      )
-    }
-    const bottom = (strokes: ReadonlyArray<PaintedStroke>) => {
-      const drawn = picture(strokes)
-      return strokesNodes(
-        drawn.region({
-          left: 0,
-          top: 185,
-          width: drawn.drawn.width,
-          height: 50,
-        }),
-      )
+      return drawn.region({
+        left: 0,
+        top,
+        width: drawn.drawn.width,
+        height: 50,
+      })
     }
     const first = paint(1, 90)
     const later = paint(2, 210)
 
-    expect(top([first, later]).map((node) => node.key)).toEqual(
-      top([first]).map((node) => node.key),
-    )
-    expect(top([first, later])[0]?.draws).toHaveLength(1)
-    expect(bottom([first, later]).map((node) => node.key)).not.toEqual(
-      bottom([first]).map((node) => node.key),
+    expect(band([first, later], 60).drawn.key).toBe(band([first], 60).drawn.key)
+    expect(strokesNodes(band([first, later], 60))).toEqual([])
+    expect(band([first, later], 185).drawn.key).not.toBe(
+      band([first], 185).drawn.key,
     )
   })
 
   it('names a group by everything painted up to it', () => {
-    const [one] = strokesNodes(whole([paint(1)]))
-    const [other] = strokesNodes(whole([{ ...paint(1), digest: 'another' }]))
+    const [one] = laidNodes(whole([paint(1)]))
+    const [other] = laidNodes(whole([{ ...paint(1), digest: 'another' }]))
     expect(other?.key).not.toBe(one?.key)
   })
 
@@ -204,8 +244,6 @@ describe('a painted layer as the engines draw it', () => {
   it('draws the painting of an empty layer on a see-through surface as big as its paint', () => {
     const picture = paintedLayer(CANVAS, undefined, [paint(1)], SETTINGS, 0)
     expect(picture).not.toBe(CANVAS)
-    expect(strokesNodes(picture.region(wholeArea(picture.drawn)))).toHaveLength(
-      1,
-    )
+    expect(laidNodes(picture.region(wholeArea(picture.drawn)))).toHaveLength(1)
   })
 })

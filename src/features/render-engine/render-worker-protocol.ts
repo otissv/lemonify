@@ -34,6 +34,18 @@ const FrameSchema = z.custom<ImageBitmap>(
   'Not an ImageBitmap.',
 )
 
+const MillisecondsSchema = z.number().nonnegative()
+
+/** How long the worker's part of a render took, in milliseconds. */
+export const WorkerTimingSchema = z.object({
+  /** Reading and checking the request it was sent. */
+  checkMs: MillisecondsSchema,
+  /** Giving the GPU every pass of the pictures not kept already. */
+  drawMs: MillisecondsSchema,
+  /** Presenting the targets: the GPU finishing those passes, and the frames read back from its canvas. */
+  presentMs: MillisecondsSchema,
+})
+
 /** What the editor asks of the render worker. */
 export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal(WorkerRequestType.Start) }),
@@ -61,6 +73,7 @@ export const WorkerReplySchema = z.discriminatedUnion('type', [
     id: IdSchema,
     /** A frame of each target, by its key, moved to the editor. */
     frames: z.array(z.object({ key: z.string(), frame: FrameSchema })),
+    timing: WorkerTimingSchema,
   }),
   z.object({
     type: z.literal(WorkerReplyType.Pixels),
@@ -81,6 +94,7 @@ export const WorkerReplySchema = z.discriminatedUnion('type', [
 
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>
 export type WorkerReply = z.infer<typeof WorkerReplySchema>
+export type WorkerTiming = z.infer<typeof WorkerTimingSchema>
 
 /** The bitmaps of a request, which the worker closes once the render is done. */
 export function requestBitmaps(request: RenderRequest): ImageBitmap[] {

@@ -7,6 +7,7 @@ import { useDocument } from '@/features/documents/use-document'
 import {
   AiGeneratingBadge,
   CanvasBadges,
+  DrawTimingBadge,
   FrameRateBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
@@ -88,6 +89,7 @@ export function DocumentView({
         <RenderingBadge documentId={id} />
         <AiGeneratingBadge documentId={id} />
         {debug ? <FrameRateBadge picture={picture} /> : null}
+        {debug ? <DrawTimingBadge /> : null}
       </CanvasBadges>
     </div>
   )

@@ -27,7 +27,12 @@ interface TileCanvasProps {
   drawn: PictureSize
 }
 
-/** One tile, on a canvas element of its own resolution, placed over its part of the picture's box. */
+/**
+ * One tile, on a canvas element of its own resolution, placed over its part
+ * of the picture's box. The element is kept while the tile is on screen and
+ * each new picture of the tile drawn on it; it is sized again only when the
+ * picture's size changes, since sizing a canvas makes its pixels again.
+ */
 function TileCanvas({
   bitmap,
   area,
@@ -38,8 +43,8 @@ function TileCanvas({
   useLayoutEffect(() => {
     const element = ref.current
     if (element === null || bitmap === undefined || isClosed(bitmap)) return
-    element.width = bitmap.width
-    element.height = bitmap.height
+    if (element.width !== bitmap.width) element.width = bitmap.width
+    if (element.height !== bitmap.height) element.height = bitmap.height
     const context = element.getContext('2d')
     if (context === null) return
     context.clearRect(0, 0, bitmap.width, bitmap.height)
@@ -66,13 +71,13 @@ interface TileLayerProps {
   bitmaps: ReadonlyMap<string, ImageBitmap>
 }
 
-/** The tiles of one level, each over its part of the picture. */
+/** The tiles of one level, each over its part of the picture, each known by where it is in the level, so a tile keeps its canvas from one picture to the next. */
 function TileLayer({ tiles, bitmaps }: TileLayerProps): React.JSX.Element {
   return (
     <>
-      {tiles.tiles.map(({ key, area }) => (
+      {tiles.tiles.map(({ key, tile, area }) => (
         <TileCanvas
-          key={key}
+          key={`${tile.level}/${tile.column}/${tile.row}`}
           bitmap={bitmaps.get(key)}
           area={area}
           drawn={tiles.drawn}

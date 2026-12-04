@@ -39,7 +39,8 @@ import { ColourEncoding } from '@/features/render-engine/programs'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { MosaicPiece } from '@/features/render-engine/render-graph'
-import type { StrokeDraw } from '@/features/render-engine/stroke-draws'
+import { StrokeDrawKind } from '@/features/render-engine/stroke-draws'
+import type { LayDraw, StrokeDraw } from '@/features/render-engine/stroke-draws'
 import { isWholeTurn, turnPoint } from '@/lib/angle'
 
 /** A stroke of the painting, with the version the engines draw its tool with. */
@@ -63,6 +64,12 @@ interface AlongStage {
 }
 
 type Stage = LocalStage | AlongStage
+
+/** A stroke of a run as the engines lay it on a region. */
+interface LaidStroke {
+  stroke: PaintStroke
+  draw: LayDraw
+}
 
 /** The painting's stages, and how far it reaches once every stroke is drawn: the image's box, grown by the strokes as the server grows its raster. */
 interface Stages {
@@ -281,7 +288,7 @@ class PaintingDrawing {
       under.drawn.key,
       RenderNodeKind.Strokes,
       last.digest,
-      `${this.scale.x}x${this.scale.y}`,
+      this.#scaleName(),
       areaName(areaOf(box)),
       areaName(areaOf(surface)),
     )
@@ -301,18 +308,92 @@ class PaintingDrawing {
     }
   }
 
+  /** The strokes before a run's last, laid on the painting before them and left unrounded for the last to be laid on. */
+  #unrounded(
+    under: DrawnRegion,
+    box: Box,
+    before: ReadonlyArray<LaidStroke>,
+    surface: Box,
+  ): DrawnRegion {
+    const last = before.at(-1)
+    if (last === undefined) return under
+    const { width, height } = under.drawn
+    const key = nodeKey(
+      under.drawn.key,
+      RenderNodeKind.Strokes,
+      'unrounded',
+      last.stroke.digest,
+      this.#scaleName(),
+      areaName(areaOf(box)),
+      areaName(areaOf(surface)),
+    )
+    return {
+      nodes: [
+        ...under.nodes,
+        {
+          kind: RenderNodeKind.Strokes,
+          key,
+          input: under.drawn.key,
+          width,
+          height,
+          unrounded: true,
+          draws: before.map(({ draw }) => draw),
+        },
+      ],
+      drawn: { key, width, height },
+    }
+  }
+
+  /** The last stroke of a run laid on the ones before it and rounded, in a series named by the stroke, the place and the scale, so each change of a stroke being drawn draws only its new dabs. */
+  #laidLast(
+    held: DrawnRegion,
+    box: Box,
+    last: LaidStroke,
+    surface: Box,
+  ): DrawnRegion {
+    const { width, height } = held.drawn
+    const place = [this.#scaleName(), areaName(areaOf(box))]
+    const key = nodeKey(
+      held.drawn.key,
+      RenderNodeKind.Laid,
+      last.stroke.digest,
+      ...place,
+      areaName(areaOf(surface)),
+    )
+    return {
+      nodes: [
+        ...held.nodes,
+        {
+          kind: RenderNodeKind.Laid,
+          key,
+          input: held.drawn.key,
+          width,
+          height,
+          series: nodeKey(RenderNodeKind.Laid, last.stroke.stroke.id, ...place),
+          draw: last.draw,
+        },
+      ],
+      drawn: { key, width, height },
+    }
+  }
+
+  #scaleName(): string {
+    return `${this.scale.x}x${this.scale.y}`
+  }
+
   /**
    * The strokes of a run that paint inside `box`, on the painting before
-   * them. The region is named by the last of them, not the last of the run,
-   * so a stroke that paints elsewhere leaves the region's name, and what the
+   * them: all but the last left unrounded in one node, which stays the same
+   * while the last changes, and the last laid on them (decision 40). The
+   * region is named by the last of them, not the last of the run, so a
+   * stroke that paints elsewhere leaves the region's name, and what the
    * engine kept of it, as they were: while a stroke is drawn, only the
    * regions it reaches are drawn again. The run's surface is in the name,
    * since every stroke of the run is drawn within it.
    */
   #laid(count: number, stage: LocalStage, box: Box): DrawnRegion {
     const under = this.after(count - 1, box)
-    const draws: StrokeDraw[] = []
-    let last: PaintStroke | undefined
+    const laid: LaidStroke[] = []
     for (const { stroke, version, digest } of stage.strokes) {
       const draw = version.draw(stroke, {
         scale: this.scale,
@@ -320,11 +401,15 @@ class PaintingDrawing {
         surface: stage.surface,
       })
       if (draw === undefined) continue
-      draws.push(draw)
-      last = { stroke, digest }
+      if (draw.kind !== StrokeDrawKind.Lay) {
+        throw new RenderPlanError('A stroke drawn in a run is not laid.')
+      }
+      laid.push({ stroke: { stroke, digest }, draw })
     }
+    const last = laid.at(-1)
     if (last === undefined) return under
-    return this.#strokes(under, box, last, draws, stage.surface)
+    const held = this.#unrounded(under, box, laid.slice(0, -1), stage.surface)
+    return this.#laidLast(held, box, last, stage.surface)
   }
 
   #carried(count: number, stage: AlongStage, box: Box): DrawnRegion {

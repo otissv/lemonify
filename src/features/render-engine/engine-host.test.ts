@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { EngineHost } from '@/features/render-engine/engine-host'
 import {
@@ -107,6 +107,33 @@ describe('rendering on the picked engine', () => {
     })
     const pixels = await engine.readPixels('fill')
     expect(Array.from(pixels.data)).toEqual([255, 0, 0, 255, 255, 0, 0, 255])
+  })
+
+  it('presents every target of a render together, so the canvas is read back once, and gives each frame by its key', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = host(factory)
+    const [fill] = FILL.nodes
+    if (fill?.kind !== RenderNodeKind.Pass) throw new Error('No pass.')
+    const frames = await engine.render({
+      nodes: [fill, { ...fill, key: 'tall', width: 1, height: 3 }],
+      targets: ['fill', 'tall'],
+    })
+    expect(factory.made[0]?.presentCalls.map((call) => call.length)).toEqual([
+      2,
+    ])
+    expect(frames.get('fill')).toMatchObject({ width: 2, height: 1 })
+    expect(frames.get('tall')).toMatchObject({ width: 1, height: 3 })
+  })
+
+  it('says how long a render took to draw and to present, when asked', async () => {
+    const { engine } = host(new FakeRendererFactory(RenderEngineKind.WebGl2))
+    const timed = vi.fn()
+    await engine.render(FILL, timed)
+    expect(timed).toHaveBeenCalledTimes(1)
+    expect(timed).toHaveBeenCalledWith({
+      drawMs: expect.any(Number),
+      presentMs: expect.any(Number),
+    })
   })
 
   it('refuses to read a picture it has not rendered', async () => {

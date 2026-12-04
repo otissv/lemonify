@@ -21,6 +21,7 @@ import {
 import type {
   WorkerReply,
   WorkerRequest,
+  WorkerTiming,
 } from '@/features/render-engine/render-worker-protocol'
 
 /** The part of a Worker the client uses, so it can be tested without one. */
@@ -48,6 +49,11 @@ const SEND_ROUNDS = 3
 /** The most strokes nodes the client remembers sending, the oldest forgotten first: forgetting one only sends its strokes again. */
 const REMEMBERED_STROKES = 4096
 
+/** How long a render took: the worker's part, and all of it from when it was asked for until its frames came back, in milliseconds. */
+export interface RenderTiming extends WorkerTiming {
+  totalMs: number
+}
+
 /** The editor's side of the render worker. */
 export interface RenderEngineClient {
   start(): void
@@ -60,10 +66,12 @@ export interface RenderEngineClient {
    * An image sent without pixels is given by `supply` only when the worker
    * does not keep it already. The strokes of a strokes node are sent with
    * the first render that needs them, and again only if the worker asks.
+   * `timed` is told how long the render took, once it is done.
    */
   render(
     request: RenderRequest,
     supply?: ImageSupply,
+    timed?: (timing: RenderTiming) => void,
   ): Promise<ReadonlyMap<string, ImageBitmap>>
   readPixels(key: string): Promise<Pixels>
 }
@@ -105,23 +113,39 @@ function withImages(
   return { nodes, targets: request.targets }
 }
 
+/** The node without its strokes, for a node that has them. */
+function withoutStrokes(node: RenderNode): RenderNode {
+  if (node.kind === RenderNodeKind.Strokes) {
+    const { draws: _draws, ...unsent } = node
+    return unsent
+  }
+  if (node.kind === RenderNodeKind.Laid) {
+    const { draw: _draw, ...unsent } = node
+    return unsent
+  }
+  return node
+}
+
 /** The request with the strokes of the nodes `send` names, and none for the rest, which the worker keeps what they drew of. */
 function withStrokes(
   request: RenderRequest,
   send: (key: string) => boolean,
 ): RenderRequest {
-  const nodes = request.nodes.map((node): RenderNode => {
-    if (node.kind !== RenderNodeKind.Strokes || send(node.key)) return node
-    const { draws: _draws, ...unsent } = node
-    return unsent
-  })
+  const nodes = request.nodes.map((node) =>
+    send(node.key) ? node : withoutStrokes(node),
+  )
   return { nodes, targets: request.targets }
 }
 
+/** The keys of the nodes that carry strokes: strokes and laid nodes. */
 function strokesKeys(request: RenderRequest): Set<string> {
   const keys = new Set<string>()
   for (const node of request.nodes) {
-    if (node.kind === RenderNodeKind.Strokes) keys.add(node.key)
+    if (
+      node.kind === RenderNodeKind.Strokes ||
+      node.kind === RenderNodeKind.Laid
+    )
+      keys.add(node.key)
   }
   return keys
 }
@@ -293,7 +317,8 @@ export function createRenderEngineClient(
       worker?.postMessage({ type: WorkerRequestType.Stop }, [])
       shutDown('The browser engine was stopped.')
     },
-    async render(request, supply) {
+    async render(request, supply, timed) {
+      const began = performance.now()
       if (worker === undefined || unavailable) {
         for (const bitmap of requestBitmaps(request)) bitmap.close()
       }
@@ -308,6 +333,7 @@ export function createRenderEngineClient(
         )
         if (reply.type === WorkerReplyType.Rendered) {
           sentStrokes.remember(strokes)
+          timed?.({ ...reply.timing, totalMs: performance.now() - began })
           return new Map(reply.frames.map(({ key, frame }) => [key, frame]))
         }
         if (reply.type !== WorkerReplyType.Missing) throw unexpected(reply)
