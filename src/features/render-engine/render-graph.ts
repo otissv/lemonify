@@ -85,6 +85,8 @@ export const LaidNodeSchema = TextureSizeSchema.extend({
   series: KeySchema,
   /** The stroke; absent when the sender gives it only if the engine asks (`UnsentNodesError`), since it keeps what it drew. */
   draw: LayDrawSchema.optional(),
+  /** How many of the stroke's first settled dabs were left out of `draw`, since the engine keeps those of the series' last change it drew (decision 43); an engine that does not keep as many asks for the stroke whole. */
+  heldDabs: z.number().int().positive().optional(),
 })
 
 export const RenderNodeSchema = z.discriminatedUnion('kind', [

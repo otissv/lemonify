@@ -15,6 +15,16 @@ export const BenchmarkEngine = { WebGl2: 'webgl2', WebGpu: 'webgpu' } as const
 export type BenchmarkEngine =
   (typeof BenchmarkEngine)[keyof typeof BenchmarkEngine]
 
+/** The parts of a run: the short strokes, then the two long drags. */
+export const BenchmarkPart = {
+  Strokes: 'strokes',
+  Spread: 'spread',
+  Scribble: 'scribble',
+} as const
+export type BenchmarkPart = (typeof BenchmarkPart)[keyof typeof BenchmarkPart]
+
+const ALL_PARTS: ReadonlyArray<BenchmarkPart> = Object.values(BenchmarkPart)
+
 const DEFAULT_STROKES = 30
 const DEFAULT_DRAG_SECONDS = 30
 
@@ -29,6 +39,13 @@ const optionsSchema = z.object({
       error: '--engine must be webgl2, webgpu or both',
     }),
   ),
+  parts: z
+    .array(
+      z.enum(ALL_PARTS, {
+        error: '--run must name strokes, spread or scribble, comma separated',
+      }),
+    )
+    .min(1, '--run must name at least one part'),
   strokes: z.coerce
     .number({ error: '--strokes must be a number' })
     .int('--strokes must be a whole number')
@@ -67,6 +84,14 @@ function enginesFor(engine: string): string[] {
   return [engine]
 }
 
+/** The parts named, each once, in the order a run paints them. */
+function partsFor(run: string): string[] {
+  const named = new Set(run.split(',').map((part) => part.trim()))
+  const parts: string[] = []
+  for (const part of ALL_PARTS) if (named.delete(part)) parts.push(part)
+  return [...parts, ...named]
+}
+
 /** Reads the command line and the account to sign in with from the environment. */
 export function parseBenchmarkOptions(
   args: ReadonlyArray<string>,
@@ -77,6 +102,7 @@ export function parseBenchmarkOptions(
     options: {
       browser: { type: 'string', default: 'both' },
       engine: { type: 'string', default: 'both' },
+      run: { type: 'string', default: ALL_PARTS.join(',') },
       strokes: { type: 'string', default: String(DEFAULT_STROKES) },
       'drag-seconds': { type: 'string', default: String(DEFAULT_DRAG_SECONDS) },
       url: { type: 'string', default: 'http://localhost:4000' },
@@ -88,6 +114,7 @@ export function parseBenchmarkOptions(
   const parsed = optionsSchema.safeParse({
     browsers: browsersFor(values.browser),
     engines: enginesFor(values.engine),
+    parts: partsFor(values.run),
     strokes: values.strokes,
     dragSeconds: values['drag-seconds'],
     url: values.url,

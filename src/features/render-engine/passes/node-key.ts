@@ -17,6 +17,15 @@ class Cyrb128 {
     this.#h4 = this.#h1 ^ Math.imul(this.#h4 ^ code, 2716044179)
   }
 
+  copy(): Cyrb128 {
+    const copied = new Cyrb128()
+    copied.#h1 = this.#h1
+    copied.#h2 = this.#h2
+    copied.#h3 = this.#h3
+    copied.#h4 = this.#h4
+    return copied
+  }
+
   name(): string {
     let h1 = Math.imul(this.#h3 ^ (this.#h1 >>> 18), 597399067)
     let h2 = Math.imul(this.#h4 ^ (this.#h2 >>> 22), 2869860233)
@@ -52,19 +61,39 @@ export function nodeKey(...parts: ReadonlyArray<string>): string {
 }
 
 /**
+ * The name of a list of numbers that grows, worked out as numbers are added,
+ * so a long list that gains a few numbers is not read again from the start:
+ * `name` gives what `numbersKey` gives for all the numbers added so far.
+ */
+export class NumbersKey {
+  readonly #hash = new Cyrb128()
+  #count = 0
+
+  add(numbers: Float32Array<ArrayBuffer>): void {
+    const bits = new Uint32Array(
+      numbers.buffer,
+      numbers.byteOffset,
+      numbers.length,
+    )
+    for (let at = 0; at < bits.length; at += 1) this.#hash.take(bits[at] ?? 0)
+    this.#count += bits.length
+  }
+
+  name(): string {
+    const hash = this.#hash.copy()
+    hash.take(this.#count)
+    return hash.name()
+  }
+}
+
+/**
  * The name of a list of numbers, for a part of a node's key that is too
  * many numbers to write out, such as the dabs of a stroke: the same numbers
  * in the same order always give the same name, by their bits, and how many
  * there are is part of it.
  */
 export function numbersKey(numbers: Float32Array<ArrayBuffer>): string {
-  const hash = new Cyrb128()
-  const bits = new Uint32Array(
-    numbers.buffer,
-    numbers.byteOffset,
-    numbers.length,
-  )
-  hash.take(bits.length)
-  for (let at = 0; at < bits.length; at += 1) hash.take(bits[at] ?? 0)
-  return hash.name()
+  const key = new NumbersKey()
+  key.add(numbers)
+  return key.name()
 }

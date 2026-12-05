@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Stroke } from '@/features/painting/stroke'
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+import { markGrowth } from '@/features/painting/stroke-growth'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { paintedLayer } from '@/features/render-engine/pictures/painted-layer'
 import type { PaintedStroke } from '@/features/render-engine/pictures/painted-layer'
@@ -188,8 +189,14 @@ describe('a painted layer as the engines draw it', () => {
   })
 
   it('keeps the unrounded strokes before the last while the last is drawn further, so only the last is laid again, in the same series', () => {
-    const before = whole([paint(1), paint(2, 160)])
-    const after = whole([paint(1), drawnFurther(paint(2, 160))])
+    const line = {}
+    const drawing = paint(2, 160)
+    const further = drawnFurther(drawing)
+    const settled = drawing.stroke.points.length
+    markGrowth(drawing.stroke, { line, settled })
+    markGrowth(further.stroke, { line, settled })
+    const before = whole([paint(1), drawing])
+    const after = whole([paint(1), further])
     expect(strokesNodes(after).map((node) => node.key)).toEqual(
       strokesNodes(before).map((node) => node.key),
     )
@@ -197,6 +204,12 @@ describe('a painted layer as the engines draw it', () => {
     const [now] = laidNodes(after)
     expect(now?.key).not.toBe(was?.key)
     expect(now?.series).toBe(was?.series)
+  })
+
+  it('puts a stroke that is not being drawn in a series of its own, so a change of it is never sent without dabs it may not start with', () => {
+    const [was] = laidNodes(whole([paint(1), paint(2, 160)]))
+    const [now] = laidNodes(whole([paint(1), drawnFurther(paint(2, 160))]))
+    expect(now?.series).not.toBe(was?.series)
   })
 
   it('puts each stroke in a series of its own, so no stroke draws on the dabs of another', () => {

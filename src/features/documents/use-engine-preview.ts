@@ -227,7 +227,7 @@ async function drawPicture(
     const drawn = await LATEST_DRAWS.run(
       id,
       AbortSignal.any([superseded, kept]),
-      () => {
+      (sent) => {
         const shown = useBrowserPictureStore.getState().engineFrames[id]
         return drawOnScreen(
           {
@@ -242,6 +242,7 @@ async function drawPicture(
           enginePictures,
           kept,
           timed,
+          sent,
         )
       },
     )

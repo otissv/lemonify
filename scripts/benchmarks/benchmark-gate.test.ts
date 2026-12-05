@@ -12,9 +12,18 @@ const STROKE = {
 const DRAG = { ...STROKE, strokeMs: 30000, worstSecondFps: 59 }
 
 describe('minimumFps', () => {
-  it('asks for 95% of the screen’s own frame rate', () => {
+  it('asks for 95% of the screen’s refresh rate', () => {
     expect(minimumFps(120)).toBe(114)
-    expect(minimumFps(62)).toBe(58.9)
+    expect(minimumFps(60)).toBe(57)
+  })
+
+  it('takes the refresh rate nearest the measured animation rate, which wobbles from run to run', () => {
+    expect(minimumFps(61)).toBe(57)
+    expect(minimumFps(63)).toBe(57)
+    expect(minimumFps(58.4)).toBe(57)
+    expect(minimumFps(118)).toBe(114)
+    expect(minimumFps(146)).toBe(136.8)
+    expect(minimumFps(74)).toBe(71.3)
   })
 })
 
@@ -25,7 +34,7 @@ describe('checkGate', () => {
     expect(
       checkGate({ animationFps: 62, strokes: [STROKE, STROKE], drags: DRAGS }),
     ).toEqual({
-      minimumFps: 58.9,
+      minimumFps: 57,
       failures: [],
     })
   })
@@ -56,6 +65,16 @@ describe('checkGate', () => {
       'spread drag: 20 fps',
       'spread drag, worst second: 8 fps',
     ])
+  })
+
+  it('checks only the parts a run painted', () => {
+    expect(
+      checkGate({
+        animationFps: 62,
+        strokes: [],
+        drags: { scribble: { ...DRAG, worstSecondFps: 55 } },
+      }).failures,
+    ).toEqual(['scribble drag, worst second: 55 fps'])
   })
 
   it('fails a scribble that slows down, even when the spread drag keeps up', () => {

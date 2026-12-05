@@ -21,8 +21,11 @@ export const engineRunRecordSchema = z.object({
   webglRenderer: z.string(),
   animationFps: z.number().nonnegative(),
   strokes: z.array(strokeStatsSchema),
-  /** The long drags after the strokes: one across the picture, one scribbling over a small patch. */
-  drags: z.object({ spread: dragStatsSchema, scribble: dragStatsSchema }),
+  /** The long drags after the strokes: one across the picture, one scribbling over a small patch; a run asked for only some parts (`--run`) has only those. */
+  drags: z.object({
+    spread: dragStatsSchema.optional(),
+    scribble: dragStatsSchema.optional(),
+  }),
   gate: gateResultSchema,
 })
 
@@ -85,6 +88,11 @@ function largest(values: ReadonlyArray<number>): number {
 
 const MS_PER_SECOND = 1000
 
+function dragLines(label: string, drag: DragStats | undefined): string[] {
+  if (drag === undefined) return []
+  return [dragLine(label, drag)]
+}
+
 function dragLine(label: string, drag: DragStats): string {
   return `  ${label} ${Math.round(drag.strokeMs / MS_PER_SECOND)} s, ${drag.fps} fps, worst second ${drag.worstSecondFps} fps`
 }
@@ -109,17 +117,23 @@ export function summarise(run: EngineRunRecord): string {
     strokeTimes.push(stroke.strokeMs)
     if (stroke.settleMs !== null) settles.push(stroke.settleMs)
   }
+  const strokeLines =
+    run.strokes.length === 0
+      ? []
+      : [
+          `  strokes          ${run.strokes.length}`,
+          `  first stroke     ${fps[0] ?? 0} fps`,
+          `  last stroke      ${fps.at(-1) ?? 0} fps`,
+          `  median           ${median(fps)} fps`,
+          `  slowest stroke   ${largest(strokeTimes)} ms`,
+          `  longest settle   ${largest(settles)} ms`,
+        ]
   return [
     `${run.browser} ${run.engine} on ${run.adapter} (WebGL: ${run.webglRenderer}), commit ${run.commit}, ${run.at}`,
-    `  strokes          ${run.strokes.length}`,
-    `  first stroke     ${fps[0] ?? 0} fps`,
-    `  last stroke      ${fps.at(-1) ?? 0} fps`,
-    `  median           ${median(fps)} fps`,
-    `  slowest stroke   ${largest(strokeTimes)} ms`,
-    `  longest settle   ${largest(settles)} ms`,
+    ...strokeLines,
     `  page animation   ${run.animationFps} fps`,
-    dragLine('spread drag     ', run.drags.spread),
-    dragLine('scribble drag   ', run.drags.scribble),
+    ...dragLines('spread drag     ', run.drags.spread),
+    ...dragLines('scribble drag   ', run.drags.scribble),
     ...gateLines(run),
   ].join('\n')
 }

@@ -31,8 +31,10 @@ export const LayDrawSchema = z.object({
   flow: ShareSchema,
   opacity: ShareSchema,
   clip: ClipSchema,
-  /** Each dab's middle and radii, in the picture's pixels. */
+  /** Each dab's middle and radii, in the picture's pixels: for a stroke being drawn, the dabs that stay as they are in every later change of it, else all of them. */
   dabs: NumbersSchema,
+  /** For a stroke being drawn, the dabs after those, which a later change may move: drawn for this change only. */
+  rest: NumbersSchema.optional(),
 })
 
 const WholeSchema = z.number().int()
@@ -65,3 +67,26 @@ export const StrokeDrawSchema = z.discriminatedUnion('kind', [
 export type LayDraw = z.infer<typeof LayDrawSchema>
 export type SmudgeDraw = z.infer<typeof SmudgeDrawSchema>
 export type StrokeDraw = z.infer<typeof StrokeDrawSchema>
+
+/** How many dabs a paint or eraser stroke has: its settled ones and the rest after them. */
+export function dabCount(draw: LayDraw): number {
+  return (draw.dabs.length + (draw.rest?.length ?? 0)) / DAB_NUMBERS
+}
+
+/** The numbers of a paint or eraser stroke's dabs from `from` up to `to`, its settled ones and the rest after them taken as one list. */
+export function dabsBetween(
+  draw: LayDraw,
+  from: number,
+  to: number = dabCount(draw),
+): Float32Array<ArrayBuffer> {
+  const start = from * DAB_NUMBERS
+  const end = to * DAB_NUMBERS
+  const settled = draw.dabs.length
+  const rest = draw.rest ?? new Float32Array(0)
+  if (end <= settled) return draw.dabs.slice(start, end)
+  if (start >= settled) return rest.slice(start - settled, end - settled)
+  const numbers = new Float32Array(end - start)
+  numbers.set(draw.dabs.subarray(start))
+  numbers.set(rest.subarray(0, end - settled), settled - start)
+  return numbers
+}

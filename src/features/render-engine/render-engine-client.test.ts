@@ -150,6 +150,37 @@ describe('the render engine client', () => {
     await expect(rendered).resolves.toEqual(new Map([['fill', frame]]))
   })
 
+  it('says once it has sent a render or a surface to the worker, before the answer comes', async () => {
+    const { worker, client } = started()
+    const sent = vi.fn()
+    const rendered = client.render(REQUEST, undefined, undefined, sent)
+    expect(sent).toHaveBeenCalledTimes(1)
+    worker.reply({
+      type: WorkerReplyType.Rendered,
+      id: requestId(worker.last),
+      frames: [],
+      timing: TIMING,
+    })
+    await rendered
+    const shownSent = vi.fn()
+    const shown = client.show(
+      REQUEST,
+      { width: 1, height: 1, places: [{ key: 'fill', left: 0, top: 0 }] },
+      undefined,
+      undefined,
+      shownSent,
+    )
+    expect(shownSent).toHaveBeenCalledTimes(1)
+    worker.reply({
+      type: WorkerReplyType.Shown,
+      id: requestId(worker.last),
+      shown: true,
+      timing: TIMING,
+    })
+    await shown
+    expect(sent).toHaveBeenCalledTimes(1)
+  })
+
   it('says how long a render took in all and what the worker says its part took, when asked', async () => {
     const { worker, client } = started()
     const timed = vi.fn()
@@ -398,6 +429,117 @@ describe('the render engine client', () => {
       const second = client.render(laid)
       expect(sentDraw()).toBeUndefined()
       await drawn(worker, second)
+    })
+
+    describe('the settled dabs of a stroke being drawn (decision 43)', () => {
+      function laidChange(
+        key: string,
+        dabs: ReadonlyArray<number>,
+        rest: ReadonlyArray<number> = [],
+      ): RenderRequest {
+        return {
+          nodes: [
+            { kind: RenderNodeKind.Image, key: 'image' },
+            {
+              kind: RenderNodeKind.Laid,
+              key,
+              input: 'image',
+              width: 1,
+              height: 1,
+              series: 'stroke',
+              draw: {
+                kind: StrokeDrawKind.Lay,
+                erase: false,
+                colour: [1, 0, 0],
+                hardness: 1,
+                flow: 1,
+                opacity: 1,
+                clip: [0, 0, 1, 0, 1, 1, 0, 1],
+                dabs: new Float32Array(dabs),
+                ...(rest.length === 0 ? {} : { rest: new Float32Array(rest) }),
+              },
+            },
+          ],
+          targets: [key],
+        }
+      }
+
+      function sentLaid(worker: FakeWorker, key: string): unknown {
+        const { message } = worker.posted.at(-1) ?? {}
+        if (message?.type !== WorkerRequestType.Render) {
+          throw new Error('No render sent.')
+        }
+        const node = message.request.nodes.find((each) => each.key === key)
+        if (node?.kind !== RenderNodeKind.Laid) return undefined
+        return {
+          heldDabs: node.heldDabs,
+          dabs: [...(node.draw?.dabs ?? [])],
+          rest: [...(node.draw?.rest ?? [])],
+        }
+      }
+
+      it('sends a change without the settled dabs the worker drew of its series before, saying how many it left out', async () => {
+        const { worker, client } = started()
+        await drawn(worker, client.render(laidChange('one', [1, 1, 1, 1])))
+        const second = client.render(
+          laidChange('two', [1, 1, 1, 1, 2, 2, 1, 1], [3, 3, 1, 1]),
+        )
+        expect(sentLaid(worker, 'two')).toEqual({
+          heldDabs: 1,
+          dabs: [2, 2, 1, 1],
+          rest: [3, 3, 1, 1],
+        })
+        await drawn(worker, second)
+        const third = client.render(
+          laidChange('three', [1, 1, 1, 1, 2, 2, 1, 1, 3, 3, 1, 1]),
+        )
+        expect(sentLaid(worker, 'three')).toEqual({
+          heldDabs: 2,
+          dabs: [3, 3, 1, 1],
+          rest: [],
+        })
+        await drawn(worker, third)
+      })
+
+      it('sends all of a change’s settled dabs when the worker asks for it', async () => {
+        const { worker, client } = started()
+        await drawn(worker, client.render(laidChange('one', [1, 1, 1, 1])))
+        const second = client.render(
+          laidChange('two', [1, 1, 1, 1, 2, 2, 1, 1]),
+        )
+        worker.reply({
+          type: WorkerReplyType.Missing,
+          id: requestId(worker.last),
+          keys: ['two'],
+        })
+        await vi.waitFor(() => {
+          expect(sentLaid(worker, 'two')).toEqual({
+            heldDabs: undefined,
+            dabs: [1, 1, 1, 1, 2, 2, 1, 1],
+            rest: [],
+          })
+        })
+        await drawn(worker, second)
+      })
+
+      it('sends all the settled dabs of a series whose last change the worker did not draw', async () => {
+        const { worker, client } = started()
+        const first = client.render(laidChange('one', [1, 1, 1, 1]))
+        worker.reply({
+          type: WorkerReplyType.Failed,
+          id: requestId(worker.last),
+          error: { name: 'RenderEngineError', message: 'No.' },
+        })
+        await expect(first).rejects.toThrow(RenderEngineError)
+        const second = client.render(
+          laidChange('two', [1, 1, 1, 1, 2, 2, 1, 1]),
+        )
+        expect(sentLaid(worker, 'two')).toMatchObject({
+          heldDabs: undefined,
+          dabs: [1, 1, 1, 1, 2, 2, 1, 1],
+        })
+        await drawn(worker, second)
+      })
     })
 
     it('keeps sending the strokes of a render the worker did not draw', async () => {

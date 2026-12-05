@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { nodeKey, numbersKey } from '@/features/render-engine/passes/node-key'
+import {
+  nodeKey,
+  NumbersKey,
+  numbersKey,
+} from '@/features/render-engine/passes/node-key'
 
 describe('nodeKey', () => {
   it('names the same parts the same way every time, in 32 hex digits', () => {
@@ -42,5 +46,19 @@ describe('numbersKey', () => {
       numbersKey(new Float32Array([0])),
     ])
     expect(keys.size).toBe(7)
+  })
+})
+
+describe('NumbersKey', () => {
+  it('names numbers added a few at a time as numbersKey names them all at once, at every point along the way', () => {
+    const all = new Float32Array([1, 2.5, -3, 4, 5, 6])
+    const growing = new NumbersKey()
+    expect(growing.name()).toBe(numbersKey(new Float32Array([])))
+    growing.add(all.subarray(0, 2))
+    expect(growing.name()).toBe(numbersKey(all.slice(0, 2)))
+    growing.add(all.subarray(2, 3))
+    growing.add(all.subarray(3))
+    expect(growing.name()).toBe(numbersKey(all))
+    expect(growing.name()).toBe(numbersKey(all))
   })
 })

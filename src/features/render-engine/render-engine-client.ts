@@ -16,6 +16,7 @@ import type {
   Pixels,
   TextureSize,
 } from '@/features/render-engine/renderer'
+import { DAB_NUMBERS } from '@/features/render-engine/stroke-draws'
 import type { Surface } from '@/features/render-engine/surface'
 import {
   WorkerReplySchema,
@@ -81,6 +82,8 @@ export interface RenderEngineClient {
     request: RenderRequest,
     supply?: ImageSupply,
     timed?: (timing: RenderTiming) => void,
+    /** Told once the request is sent to the worker, before its answer comes; a request the worker asks to have sent again with what it lacks is not told of again. */
+    sent?: () => void,
   ): Promise<ReadonlyMap<string, ImageBitmap>>
   /**
    * Renders what a surface's pictures need, as `render` does, and shows
@@ -96,6 +99,8 @@ export interface RenderEngineClient {
     surface: Surface,
     supply?: ImageSupply,
     timed?: (timing: RenderTiming) => void,
+    /** Told once the request is sent to the worker, as `render` tells it. */
+    sent?: () => void,
   ): Promise<boolean>
   /** Shows nothing on the page's canvas any more. */
   hide(): void
@@ -221,6 +226,58 @@ function movedSources(
   return [...moved]
 }
 
+/** How many series of laid strokes the client remembers the worker's settled dabs of; the oldest is forgotten past it. */
+const HELD_SERIES = 64
+
+/**
+ * How many settled dabs the worker drew of each series of laid strokes, by
+ * the last change of it that it drew, so the next change is sent without
+ * them (decision 43): a stroke being drawn then sends only its new dabs at
+ * each move of the pen, not every dab of the part under it again. The
+ * worker asks for a change whole when it no longer keeps them.
+ */
+class HeldDabs {
+  readonly #bySeries = new Map<string, number>()
+
+  /** The request with each laid stroke sent without the settled dabs the worker has of its series, but those `whole` names. */
+  without(
+    request: RenderRequest,
+    whole: (key: string) => boolean,
+  ): RenderRequest {
+    const nodes = request.nodes.map((node) => {
+      if (node.kind !== RenderNodeKind.Laid || node.draw === undefined) {
+        return node
+      }
+      const held = this.#bySeries.get(node.series) ?? 0
+      const settled = node.draw.dabs.length / DAB_NUMBERS
+      if (held === 0 || held > settled || whole(node.key)) return node
+      const dabs = node.draw.dabs.slice(held * DAB_NUMBERS)
+      return { ...node, heldDabs: held, draw: { ...node.draw, dabs } }
+    })
+    return { nodes, targets: request.targets }
+  }
+
+  /** Remembers the settled dabs of each laid stroke the worker drew of `request`, those `sent` carried strokes for. */
+  drew(request: RenderRequest, sent: RenderRequest): void {
+    const carried = new Set<string>()
+    for (const node of sent.nodes) {
+      if (node.kind === RenderNodeKind.Laid && node.draw !== undefined) {
+        carried.add(node.key)
+      }
+    }
+    for (const node of request.nodes) {
+      if (node.kind !== RenderNodeKind.Laid || node.draw === undefined) continue
+      if (!carried.has(node.key)) continue
+      this.#bySeries.delete(node.series)
+      this.#bySeries.set(node.series, node.draw.dabs.length / DAB_NUMBERS)
+    }
+    for (const oldest of this.#bySeries.keys()) {
+      if (this.#bySeries.size <= HELD_SERIES) break
+      this.#bySeries.delete(oldest)
+    }
+  }
+}
+
 /** The keys of the strokes nodes whose strokes the worker was sent and drew, oldest first, so a render sends them again only if the worker asks. */
 class SentStrokes {
   readonly #keys = new Set<string>()
@@ -276,6 +333,7 @@ export function createRenderEngineClient(
   let nextId = 0
   const waiting = new Map<number, Waiting>()
   const sentStrokes = new SentStrokes()
+  const heldDabs = new HeldDabs()
 
   function report(status: EngineStatus): void {
     if (status === reported) return
@@ -370,24 +428,31 @@ export function createRenderEngineClient(
     request: RenderRequest,
     supply: ImageSupply | undefined,
     message: DrawMessage,
+    onSent: (() => void) | undefined,
   ): Promise<Drawn> {
     if (worker === undefined || unavailable) {
       for (const bitmap of requestBitmaps(request)) bitmap.close()
     }
     const strokes = strokesKeys(request)
-    let sent = withStrokes(request, (key) => !sentStrokes.has(key))
+    let sent = heldDabs.without(
+      withStrokes(request, (key) => !sentStrokes.has(key)),
+      () => false,
+    )
     let supplied: ReadonlyMap<string, PixelSource> = new Map()
     for (let round = 1; ; round += 1) {
       const sending = sent
-      const reply = await ask(
+      const answered = ask(
         (id) => message(id, sending),
         movedSources(sending, supplied),
       )
+      if (round === 1) onSent?.()
+      const reply = await answered
       if (
         reply.type === WorkerReplyType.Rendered ||
         reply.type === WorkerReplyType.Shown
       ) {
         sentStrokes.remember(strokes)
+        heldDabs.drew(request, sending)
         return reply
       }
       if (reply.type !== WorkerReplyType.Missing) throw unexpected(reply)
@@ -398,9 +463,12 @@ export function createRenderEngineClient(
         images.length === 0
           ? new Map<string, PixelSource>()
           : await suppliedImages(images, supply)
-      sent = withStrokes(
-        withImages(request, supplied),
-        (key) => asked.has(key) || !sentStrokes.has(key),
+      sent = heldDabs.without(
+        withStrokes(
+          withImages(request, supplied),
+          (key) => asked.has(key) || !sentStrokes.has(key),
+        ),
+        (key) => asked.has(key),
       )
     }
   }
@@ -428,25 +496,35 @@ export function createRenderEngineClient(
       worker?.postMessage({ type: WorkerRequestType.Stop }, [])
       shutDown('The browser engine was stopped.')
     },
-    async render(request, supply, timed) {
+    async render(request, supply, timed, sent) {
       const began = performance.now()
-      const reply = await drawn(request, supply, (id, sent) => ({
-        type: WorkerRequestType.Render,
-        id,
-        request: sent,
-      }))
+      const reply = await drawn(
+        request,
+        supply,
+        (id, sending) => ({
+          type: WorkerRequestType.Render,
+          id,
+          request: sending,
+        }),
+        sent,
+      )
       if (reply.type !== WorkerReplyType.Rendered) throw unexpected(reply)
       timed?.({ ...reply.timing, totalMs: performance.now() - began })
       return new Map(reply.frames.map(({ key, frame }) => [key, frame]))
     },
-    async show(request, surface, supply, timed) {
+    async show(request, surface, supply, timed, sent) {
       const began = performance.now()
-      const reply = await drawn(request, supply, (id, sent) => ({
-        type: WorkerRequestType.Show,
-        id,
-        request: sent,
-        surface,
-      }))
+      const reply = await drawn(
+        request,
+        supply,
+        (id, sending) => ({
+          type: WorkerRequestType.Show,
+          id,
+          request: sending,
+          surface,
+        }),
+        sent,
+      )
       if (reply.type !== WorkerReplyType.Shown) throw unexpected(reply)
       if (reply.shown) {
         timed?.({ ...reply.timing, totalMs: performance.now() - began })

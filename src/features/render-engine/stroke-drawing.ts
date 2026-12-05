@@ -13,6 +13,7 @@ import type {
 } from '@/features/render-engine/renderer'
 import {
   DAB_NUMBERS,
+  dabsBetween,
   StrokeDrawKind,
 } from '@/features/render-engine/stroke-draws'
 import type {
@@ -63,10 +64,7 @@ export function drawDabs(
   from = 0,
   to?: number,
 ): void {
-  const instances = draw.dabs.slice(
-    from * DAB_NUMBERS,
-    to === undefined ? undefined : to * DAB_NUMBERS,
-  )
+  const instances = dabsBetween(draw, from, to)
   if (instances.length === 0) return
   renderer.runPass({
     program: RenderProgram.Dab,

@@ -1,5 +1,5 @@
 import { dabsAlong, GrowingDabs } from '@/features/painting/dabs'
-import type { GrownDabs } from '@/features/painting/dabs'
+import type { Dab, GrownDabs } from '@/features/painting/dabs'
 import {
   FEWEST_SMUDGE_DABS,
   smudgeDabs,
@@ -34,6 +34,7 @@ import type {
   StrokeDraw,
 } from '@/features/render-engine/stroke-draws'
 import { PlacedDabs } from '@/features/render-engine/versions/placed-dabs'
+import type { DabPlace } from '@/features/render-engine/versions/placed-dabs'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
 const HEX_RADIX = 16
@@ -168,21 +169,29 @@ function asIs(value: number): number {
   return value
 }
 
-/** The dabs of a paint or eraser stroke that reach the part drawn, in that part's pixels (`PlacedDabs`). A stroke being drawn places only the dabs it has not placed on the part before; a change of it drawn after a later change, whose dabs the kept list has by then, places all its own. */
-function dabsOver(
-  stroke: Stroke,
-  { scale, area }: StrokePlace,
-): Float32Array<ArrayBuffer> {
+/** The dabs of a stroke that reach a part: those that stay in every later change of a stroke being drawn, or all of them for any other, and the rest after them. */
+interface DabsOver {
+  dabs: Float32Array<ArrayBuffer>
+  rest: Float32Array<ArrayBuffer>
+}
+
+/** Every dab of a stroke that reaches the part, placed once into numbers of their own size. */
+function allOver(dabs: ReadonlyArray<Dab>, place: DabPlace): DabsOver {
+  return {
+    dabs: new PlacedDabs(dabs, place).settled().slice(),
+    rest: new Float32Array(0),
+  }
+}
+
+/** The dabs of a paint or eraser stroke that reach the part drawn, in that part's pixels (`PlacedDabs`). A stroke being drawn places only the dabs it has not placed on the part before, and keeps its settled ones apart from the rest after them, for a change to be sent without the settled ones the engine has (decision 43); a change of it drawn after a later change, whose dabs the kept list has by then, places all its own. */
+function dabsOver(stroke: Stroke, { scale, area }: StrokePlace): DabsOver {
   const { settled, rest, count } = laidDabs(stroke)
   const growth = growthOf(stroke)
   if (growth === undefined) {
-    return new PlacedDabs(settled, { scale, area }).with(rest)
+    return allOver([...settled, ...rest], { scale, area })
   }
   if (settled.length !== count) {
-    return new PlacedDabs(dabsAlong(stroke.points, stroke.brush), {
-      scale,
-      area,
-    }).with([])
+    return allOver(dabsAlong(stroke.points, stroke.brush), { scale, area })
   }
   const { places } = lineOf(growth, stroke.brush)
   const name = `${scale.x}x${scale.y}|${boxName(area)}`
@@ -195,7 +204,7 @@ function dabsOver(
     if (places.size <= PLACES_KEPT) break
     places.delete(oldest)
   }
-  return placed.with(rest)
+  return { dabs: placed.settled(), rest: placed.rest(rest) }
 }
 
 function layVersion(erase: boolean): StrokeVersion {
@@ -211,8 +220,8 @@ function layVersion(erase: boolean): StrokeVersion {
       if (stroke.tool === 'smudge') {
         throw new RenderPlanError(`A ${stroke.tool} stroke is not laid down.`)
       }
-      const dabs = dabsOver(stroke, place)
-      if (dabs.length === 0) return undefined
+      const { dabs, rest } = dabsOver(stroke, place)
+      if (dabs.length === 0 && rest.length === 0) return undefined
       const { hardness, flow, opacity } = stroke.brush
       return {
         kind: StrokeDrawKind.Lay,
@@ -223,6 +232,7 @@ function layVersion(erase: boolean): StrokeVersion {
         opacity: opacity / PERCENT,
         clip: clipIn(stroke, place.scale, place.area, svgRounded),
         dabs,
+        ...(rest.length === 0 ? {} : { rest }),
       }
     },
   }

@@ -126,6 +126,22 @@ function drawImage(
   })
 }
 
+/** The plan with each laid stroke sent without its first settled dabs given them back from the ones kept of its series (decision 43), or without its stroke when they are not kept, for it to be asked for whole. */
+function filledIn(
+  plan: ReadonlyArray<RenderNode>,
+  dabs: KeptDabs,
+): RenderNode[] {
+  return plan.map((node) => {
+    if (node.kind !== RenderNodeKind.Laid || node.heldDabs === undefined) {
+      return node
+    }
+    const { heldDabs, draw, ...rest } = node
+    const whole =
+      draw === undefined ? undefined : dabs.filled(node.series, draw, heldDabs)
+    return whole === undefined ? rest : { ...rest, draw: whole }
+  })
+}
+
 function isUnsent(node: RenderNode): boolean {
   if (node.kind === RenderNodeKind.Image) return node.source === undefined
   if (node.kind === RenderNodeKind.Strokes) return node.draws === undefined
@@ -240,7 +256,10 @@ export function executeRender(
   request: RenderRequest,
   resources: RenderResources,
 ): ReadonlyMap<string, RendererTexture> {
-  const plan = planPasses(request, (key) => resources.cache.has(key))
+  const plan = filledIn(
+    planPasses(request, (key) => resources.cache.has(key)),
+    resources.dabs,
+  )
   checkSent(plan)
   const pins = new ReadPins(resources.cache)
   pinReads(plan, request.targets, pins)

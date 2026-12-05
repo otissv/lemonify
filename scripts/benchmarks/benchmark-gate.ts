@@ -19,10 +19,10 @@ export const gateResultSchema = z.object({
 
 export type GateResult = z.infer<typeof gateResultSchema>
 
-/** The long drags the benchmark paints: one across the picture, one over a small patch. */
+/** The long drags the benchmark painted: one across the picture, one over a small patch; a run asked for only some parts has only those. */
 export interface Drags {
-  spread: DragStats
-  scribble: DragStats
+  spread?: DragStats
+  scribble?: DragStats
 }
 
 interface GateInput {
@@ -31,17 +31,35 @@ interface GateInput {
   drags: Drags
 }
 
-/** The frame rate the gate asks for on a screen that refreshes `animationFps` times a second. */
+/** The refresh rates screens are made with, in hertz. */
+const REFRESH_RATES = [50, 60, 75, 90, 100, 120, 144, 165, 240] as const
+
+/** The screen's refresh rate: the made rate nearest the page's measured animation rate, which reads a few frames high or low from run to run. */
+export function refreshRate(animationFps: number): number {
+  let nearest: number = REFRESH_RATES[0]
+  for (const rate of REFRESH_RATES) {
+    if (Math.abs(rate - animationFps) < Math.abs(nearest - animationFps)) {
+      nearest = rate
+    }
+  }
+  return nearest
+}
+
+/** The frame rate the gate asks for on a screen whose animation runs `animationFps` times a second. */
 export function minimumFps(animationFps: number): number {
-  return Math.round(animationFps * GATE_SHARE * FPS_DECIMALS) / FPS_DECIMALS
+  return (
+    Math.round(refreshRate(animationFps) * GATE_SHARE * FPS_DECIMALS) /
+    FPS_DECIMALS
+  )
 }
 
 function dragFailures(
   name: string,
-  drag: DragStats,
+  drag: DragStats | undefined,
   minimum: number,
 ): string[] {
   const failures: string[] = []
+  if (drag === undefined) return failures
   if (drag.fps < minimum) failures.push(`${name} drag: ${drag.fps} fps`)
   if (drag.worstSecondFps < minimum) {
     failures.push(`${name} drag, worst second: ${drag.worstSecondFps} fps`)
@@ -49,7 +67,7 @@ function dragFailures(
   return failures
 }
 
-/** Checks each stroke, and each drag with its worst second, against the gate. */
+/** Checks each stroke, and each drag with its worst second, against the gate: whichever of them the run painted. */
 export function checkGate({
   animationFps,
   strokes,

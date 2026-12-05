@@ -22,7 +22,7 @@ import {
   opened,
 } from '@/features/render-engine/stroke-drawing'
 import type { StrokeTools } from '@/features/render-engine/stroke-drawing'
-import { DAB_NUMBERS } from '@/features/render-engine/stroke-draws'
+import { dabCount } from '@/features/render-engine/stroke-draws'
 import type { LayDraw } from '@/features/render-engine/stroke-draws'
 import type { TexturePool } from '@/features/render-engine/texture-pool'
 
@@ -62,7 +62,7 @@ function allDabs(
   size: TextureSize,
   { renderer, borrowed }: StrokeTools,
 ): RendererTexture {
-  const count = draw.dabs.length / DAB_NUMBERS
+  const count = dabCount(draw)
   if (held !== undefined && held.count === count) return held.texture
   const dabs = borrowed.take(size, TextureFormat.Rgba8)
   if (held === undefined) clearDabs(dabs, renderer)

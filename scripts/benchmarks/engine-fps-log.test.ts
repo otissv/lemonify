@@ -78,6 +78,15 @@ describe('the benchmark log', () => {
     ])
   })
 
+  it('keeps a run of some parts as it was painted', async () => {
+    const scribbleOnly = record({
+      strokes: [],
+      drags: { scribble: record().drags.scribble },
+    })
+    await appendRun(log, scribbleOnly)
+    expect(await readRuns(log)).toEqual([scribbleOnly])
+  })
+
   it('reads no runs when there is no log yet', async () => {
     expect(await readRuns(log)).toEqual([])
   })
@@ -113,6 +122,17 @@ describe('summarise', () => {
     expect(
       summarise(record({ browser: 'firefox', engine: 'webgl2' })),
     ).toContain('firefox webgl2')
+  })
+
+  it('says only what a run of some parts painted', () => {
+    const scribbleOnly = record({
+      strokes: [],
+      drags: { scribble: record().drags.scribble },
+      gate: { minimumFps: 58.9, failures: ['scribble drag: 29.6 fps'] },
+    })
+    const text = summarise(scribbleOnly)
+    expect(text).toMatch(/scribble drag\s+30 s, 29.6 fps, worst second 17 fps/)
+    expect(text).not.toMatch(/spread drag|first stroke|median/)
   })
 
   it('says the gate passed when nothing fell below it', () => {

@@ -65,6 +65,7 @@ async function drawSurface(
   pictures: PictureLoader,
   signal: AbortSignal,
   timed?: (timing: DrawTiming) => void,
+  sent?: () => void,
 ): Promise<ReadonlySet<string> | undefined> {
   const { picture, views, reading } = plan
   const held =
@@ -77,6 +78,7 @@ async function drawSurface(
     surfaceOf(layout, top.tiles),
     supplyFrom(reading.pictures, pictures, signal),
     renderTimed(plan, timed),
+    sent,
   )
   return shown ? keys : undefined
 }
@@ -101,7 +103,10 @@ function goesOnSurface(
  * screen while the picture changes and its layout does not, as while a
  * stroke is drawn. The whole picture small is not drawn then; the tiles the
  * page keeps are drawn again once the changes stop. Gives undefined when
- * `signal` says the picture is no longer wanted.
+ * `signal` says the picture is no longer wanted. `sent` is told once a
+ * drawing on the engine's canvas has sent the engine its request, so the
+ * next can be worked out before this one is answered; a drawing of tiles
+ * never tells it, since its frame keeps the tiles of the frame shown.
  */
 export async function drawOnScreen(
   input: DrawInput,
@@ -110,6 +115,7 @@ export async function drawOnScreen(
   pictures: PictureLoader,
   signal: AbortSignal,
   timed?: (timing: DrawTiming) => void,
+  sent?: () => void,
 ): Promise<ScreenDrawn | undefined> {
   const plan = await planned(input, pictures, signal)
   if (plan === undefined) return undefined
@@ -126,6 +132,7 @@ export async function drawOnScreen(
     pictures,
     signal,
     timed,
+    sent,
   )
   if (signal.aborted) return undefined
   return keys === undefined

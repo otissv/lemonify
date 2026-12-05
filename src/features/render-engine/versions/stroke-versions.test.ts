@@ -6,7 +6,11 @@ import {
   StrokeReach,
   SurfaceGrowth,
 } from '@/features/render-engine/browser-version'
-import { StrokeDrawKind } from '@/features/render-engine/stroke-draws'
+import {
+  dabsBetween,
+  StrokeDrawKind,
+} from '@/features/render-engine/stroke-draws'
+import type { StrokeDraw } from '@/features/render-engine/stroke-draws'
 import {
   ERASER_VERSION,
   PAINT_VERSION,
@@ -53,6 +57,13 @@ const SMUDGE: Stroke = {
 }
 
 const SCALE = { x: 2, y: 1 }
+
+/** A draw with its settled dabs and the rest after them as one list, as a stroke drawn on its own carries them. */
+function joined(draw: StrokeDraw | undefined): StrokeDraw | undefined {
+  if (draw?.kind !== StrokeDrawKind.Lay) return draw
+  const { rest: _rest, ...settled } = draw
+  return { ...settled, dabs: dabsBetween(draw, 0) }
+}
 
 describe('the paint and eraser versions', () => {
   it('grow the painting for paint, never for the eraser, and draw each region on its own', () => {
@@ -187,7 +198,7 @@ describe('a paint stroke as it is drawn', () => {
     for (let count = 1; count <= path.length; count += 1) {
       const growing = grown(line, count)
       for (const place of [near, far, small]) {
-        expect(PAINT_VERSION.draw(growing, place)).toEqual(
+        expect(joined(PAINT_VERSION.draw(growing, place))).toEqual(
           PAINT_VERSION.draw(alone(count), place),
         )
       }
@@ -212,10 +223,10 @@ describe('a paint stroke as it is drawn', () => {
     const growing = erasing(500)
     markGrowth(growing, { line, settled: 470 })
 
-    expect(ERASER_VERSION.draw(growing, far)).toEqual(
+    expect(joined(ERASER_VERSION.draw(growing, far))).toEqual(
       ERASER_VERSION.draw(erasing(500), far),
     )
-    expect(ERASER_VERSION.draw(growing, near)).toEqual(
+    expect(joined(ERASER_VERSION.draw(growing, near))).toEqual(
       ERASER_VERSION.draw(erasing(500), near),
     )
   })
@@ -227,16 +238,16 @@ describe('a paint stroke as it is drawn', () => {
     PAINT_VERSION.draw(grown(line, 500), near)
     PAINT_VERSION.draw(grown(line, 500), far)
 
-    expect(PAINT_VERSION.draw(earlier, far)).toEqual(
+    expect(joined(PAINT_VERSION.draw(earlier, far))).toEqual(
       PAINT_VERSION.draw(alone(300), far),
     )
-    expect(PAINT_VERSION.draw(earlier, small)).toEqual(
+    expect(joined(PAINT_VERSION.draw(earlier, small))).toEqual(
       PAINT_VERSION.draw(alone(300), small),
     )
     expect(PAINT_VERSION.box(earlier, SCALE)).toEqual(
       PAINT_VERSION.box(alone(300), SCALE),
     )
-    expect(PAINT_VERSION.draw(grown(line, 501), far)).toEqual(
+    expect(joined(PAINT_VERSION.draw(grown(line, 501), far))).toEqual(
       PAINT_VERSION.draw(alone(501), far),
     )
   })
@@ -256,10 +267,10 @@ describe('a paint stroke as it is drawn', () => {
     const widerGrowing: Stroke = { ...wider }
     markGrowth(widerGrowing, { line, settled: 400 })
 
-    expect(PAINT_VERSION.draw(movedGrowing, near)).toEqual(
+    expect(joined(PAINT_VERSION.draw(movedGrowing, near))).toEqual(
       PAINT_VERSION.draw(moved, near),
     )
-    expect(PAINT_VERSION.draw(widerGrowing, near)).toEqual(
+    expect(joined(PAINT_VERSION.draw(widerGrowing, near))).toEqual(
       PAINT_VERSION.draw(wider, near),
     )
   })

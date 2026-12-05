@@ -56,6 +56,7 @@ const IMAGE: RenderNode = {
 function lay(
   dabs: ReadonlyArray<number>,
   colour: LayDraw['colour'] = [1, 0, 0],
+  rest: ReadonlyArray<number> = [],
 ): LayDraw {
   return {
     kind: StrokeDrawKind.Lay,
@@ -66,8 +67,11 @@ function lay(
     opacity: 1,
     clip: EVERYWHERE,
     dabs: new Float32Array(dabs),
+    ...(rest.length === 0 ? {} : { rest: new Float32Array(rest) }),
   }
 }
+
+const RED: LayDraw['colour'] = [1, 0, 0]
 
 function unrounded(
   draws: ReadonlyArray<StrokeDraw>,
@@ -84,7 +88,12 @@ function unrounded(
   }
 }
 
-function laid(key: string, input: string, draw?: LayDraw): RenderNode {
+function laid(
+  key: string,
+  input: string,
+  draw?: LayDraw,
+  heldDabs?: number,
+): RenderNode {
   return {
     kind: RenderNodeKind.Laid,
     key,
@@ -92,6 +101,7 @@ function laid(key: string, input: string, draw?: LayDraw): RenderNode {
     ...SIZE,
     series: 'stroke',
     ...(draw === undefined ? {} : { draw }),
+    ...(heldDabs === undefined ? {} : { heldDabs }),
   }
 }
 
@@ -125,12 +135,17 @@ describe('the changes of a stroke being drawn', () => {
       ...SIZE,
     })
     const drawChange = (revision: number): void => {
-      const dabs = [...FIRST_DAB, ...SECOND_DAB, revision % 3, 0, 1, 1]
+      const draw = lay([...FIRST_DAB, ...SECOND_DAB], RED, [
+        revision % 3,
+        0,
+        1,
+        1,
+      ])
       executeRender(
         {
           nodes: [
             IMAGE,
-            laid(`stroke-${revision}`, 'image', lay(dabs)),
+            laid(`stroke-${revision}`, 'image', draw),
             over(revision),
           ],
           targets: [`over-${revision}`],
@@ -303,10 +318,10 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
     expect(resources.renderer.created).toBe(made + 1)
   })
 
-  it('keeps the dabs two changes share, drawing on them only the ones that settled since, and the rest on a copy', () => {
+  it('keeps the settled dabs, drawing on them only the ones that settled since, and the rest on a copy', () => {
     const resources = setUp()
     layRevision(resources, 'first', lay(FIRST_DAB))
-    layRevision(resources, 'second', lay([...FIRST_DAB, ...SECOND_DAB]))
+    layRevision(resources, 'second', lay(FIRST_DAB, RED, SECOND_DAB))
     const kept = [...resources.renderer.passes]
       .reverse()
       .find(
@@ -320,7 +335,7 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
       layRevision(
         resources,
         'third',
-        lay([...FIRST_DAB, ...SECOND_DAB, ...THIRD_DAB]),
+        lay([...FIRST_DAB, ...SECOND_DAB], RED, THIRD_DAB),
       ),
     ).toEqual([
       RenderProgram.StrokeOpen,
@@ -348,19 +363,54 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
     ])
   })
 
-  it('draws every dab again when the dabs it kept are not where a change starts', () => {
+  it('draws the settled dabs again when a change settles fewer than it kept', () => {
     const resources = setUp()
     layRevision(resources, 'first', lay(FIRST_DAB))
     layRevision(resources, 'second', lay([...FIRST_DAB, ...SECOND_DAB]))
-    const passes = layRevision(
+    const from = resources.renderer.passes.length
+    expect(
+      layRevision(resources, 'third', lay(FIRST_DAB, RED, THIRD_DAB)),
+    ).toContain(RenderProgram.Fill)
+    const dabs = resources.renderer.passes
+      .slice(from)
+      .filter((pass) => pass.program === RenderProgram.Dab)
+    expect(dabs.map((pass) => pass.instances)).toEqual([
+      new Float32Array(FIRST_DAB),
+      new Float32Array(THIRD_DAB),
+    ])
+  })
+
+  it('draws a change sent without its settled dabs with the ones it keeps of the series', () => {
+    const resources = setUp()
+    layRevision(resources, 'first', lay(FIRST_DAB))
+    const from = resources.renderer.passes.length
+    executeRender(
+      {
+        nodes: [IMAGE, laid('second', 'image', lay(SECOND_DAB), 1)],
+        targets: ['second'],
+      },
       resources,
-      'third',
-      lay([...SECOND_DAB, ...FIRST_DAB]),
     )
-    expect(passes).toContain(RenderProgram.Fill)
-    expect(resources.renderer.passes.at(-3)?.instances).toEqual(
-      new Float32Array([...SECOND_DAB, ...FIRST_DAB]),
-    )
+    const dabs = resources.renderer.passes
+      .slice(from)
+      .filter((pass) => pass.program === RenderProgram.Dab)
+    expect(dabs.map((pass) => pass.instances)).toEqual([
+      new Float32Array([...FIRST_DAB, ...SECOND_DAB]),
+    ])
+  })
+
+  it('names a laid stroke sent without settled dabs it does not keep, before drawing anything', () => {
+    const resources = setUp()
+    expect(() =>
+      executeRender(
+        {
+          nodes: [IMAGE, laid('laid', 'image', lay(SECOND_DAB), 1)],
+          targets: ['laid'],
+        },
+        resources,
+      ),
+    ).toThrow(new UnsentNodesError(['laid']))
+    expect(resources.renderer.created).toBe(0)
   })
 
   it('draws every dab again for a stroke drawn another way', () => {
@@ -385,7 +435,7 @@ describe('a stroke laid on the strokes before it, kept unrounded (decision 40)',
     layRevision(
       resources,
       'third',
-      lay([...FIRST_DAB, ...SECOND_DAB, ...THIRD_DAB]),
+      lay([...FIRST_DAB, ...SECOND_DAB], RED, THIRD_DAB),
     )
     const dabs = resources.renderer.passes
       .slice(from)

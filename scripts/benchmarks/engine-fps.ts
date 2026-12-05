@@ -13,6 +13,7 @@ import type { Browser, Page } from '@playwright/test'
 import {
   BenchmarkBrowser,
   BenchmarkEngine,
+  BenchmarkPart,
   BenchmarkOptionsError,
   parseBenchmarkOptions,
 } from './engine-fps-options.ts'
@@ -353,27 +354,32 @@ async function runEngine(
         `${label} does not draw on the GPU: its WebGL renderer is "${gpu.webglRenderer}".`,
       )
     }
+    const runs = (part: BenchmarkPart): boolean => options.parts.includes(part)
     const strokes: StrokeStats[] = []
-    for (let stroke = 0; stroke < options.strokes; stroke++) {
+    const strokeCount = runs(BenchmarkPart.Strokes) ? options.strokes : 0
+    for (let stroke = 0; stroke < strokeCount; stroke++) {
       const stats = await paintStroke(page, stroke)
       strokes.push(stats)
       process.stderr.write(
         `${label} stroke ${stroke + 1}/${options.strokes}: ${stats.fps} fps\n`,
       )
     }
-    const drags: Drags = {
-      spread: await measureDrag(
+    const drags: Drags = {}
+    if (runs(BenchmarkPart.Spread)) {
+      drags.spread = await measureDrag(
         page,
         label,
         DragShape.Spread,
         options.dragSeconds,
-      ),
-      scribble: await measureDrag(
+      )
+    }
+    if (runs(BenchmarkPart.Scribble)) {
+      drags.scribble = await measureDrag(
         page,
         label,
         DragShape.Scribble,
         options.dragSeconds,
-      ),
+      )
     }
     return { ...target, ...gpu, strokes, drags }
   } catch (error) {

@@ -12,6 +12,7 @@ describe('parseBenchmarkOptions', () => {
     expect(parseBenchmarkOptions([], CREDENTIALS)).toEqual({
       browsers: ['chromium', 'firefox'],
       engines: ['webgl2', 'webgpu'],
+      parts: ['strokes', 'spread', 'scribble'],
       strokes: 30,
       dragSeconds: 30,
       url: 'http://localhost:4000',
@@ -51,6 +52,27 @@ describe('parseBenchmarkOptions', () => {
       headless: true,
       log: 'elsewhere.jsonl',
     })
+  })
+
+  it('runs only the parts named with --run, in the order a run paints them', () => {
+    expect(
+      parseBenchmarkOptions(['--run', 'scribble'], CREDENTIALS).parts,
+    ).toEqual(['scribble'])
+    expect(
+      parseBenchmarkOptions(
+        ['--run', 'scribble, strokes,scribble'],
+        CREDENTIALS,
+      ).parts,
+    ).toEqual(['strokes', 'scribble'])
+  })
+
+  it('refuses a part it does not know, or none, naming the option', () => {
+    expect(() =>
+      parseBenchmarkOptions(['--run', 'scribble,zigzag'], CREDENTIALS),
+    ).toThrow(/--run/)
+    expect(() => parseBenchmarkOptions(['--run', ''], CREDENTIALS)).toThrow(
+      /--run/,
+    )
   })
 
   it('refuses an unknown browser, naming the option', () => {

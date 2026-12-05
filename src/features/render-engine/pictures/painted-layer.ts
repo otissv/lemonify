@@ -41,6 +41,10 @@ import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { MosaicPiece } from '@/features/render-engine/render-graph'
 import { StrokeDrawKind } from '@/features/render-engine/stroke-draws'
 import type { LayDraw, StrokeDraw } from '@/features/render-engine/stroke-draws'
+import {
+  dabsLine,
+  dabsName,
+} from '@/features/render-engine/versions/placed-dabs'
 import { isWholeTurn, turnPoint } from '@/lib/angle'
 
 /** A stroke of the painting, with the version the engines draw its tool with. */
@@ -138,7 +142,8 @@ function drawName(draw: LayDraw): string {
     String(draw.flow),
     String(draw.opacity),
     draw.clip.join(','),
-    numbersKey(draw.dabs),
+    dabsName(draw.dabs),
+    draw.rest === undefined ? '' : numbersKey(draw.rest),
   )
 }
 
@@ -400,7 +405,12 @@ class PaintingDrawing {
           input: held.drawn.key,
           width,
           height,
-          series: nodeKey(RenderNodeKind.Laid, last.stroke.stroke.id, ...place),
+          series: nodeKey(
+            RenderNodeKind.Laid,
+            last.stroke.stroke.id,
+            dabsLine(last.draw.dabs),
+            ...place,
+          ),
           draw: last.draw,
         },
       ],
