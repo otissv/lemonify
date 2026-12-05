@@ -14,6 +14,10 @@ import {
   SHARP_GEOMETRY_VERSIONS,
 } from '@/features/render-engine/versions/sharp/geometry-versions'
 import {
+  CLONE_VERSION,
+  HEAL_VERSION,
+} from '@/features/render-engine/versions/sampled-versions'
+import {
   ERASER_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
@@ -81,6 +85,8 @@ export const BROWSER_VERSIONS: BrowserVersions = {
     paint: PAINT_VERSION,
     eraser: ERASER_VERSION,
     smudge: SMUDGE_VERSION,
+    clone: CLONE_VERSION,
+    heal: HEAL_VERSION,
   },
   aiStandIn: AI_STAND_IN_VERSION,
 }

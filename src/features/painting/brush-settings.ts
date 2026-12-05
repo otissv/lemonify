@@ -1,9 +1,12 @@
 import { z } from 'zod'
 
+import type { Vector } from '@/features/painting/layer-space'
+import { DEFAULT_SAMPLING } from '@/features/painting/sampled-strokes'
 import {
   BrushSchema,
   SmudgeBrushSchema,
   SmudgeStrokeSchema,
+  STROKE_SAMPLINGS,
   StrokeColourSchema,
 } from '@/features/painting/stroke'
 import type { Brush, SmudgeBrush } from '@/features/painting/stroke'
@@ -47,11 +50,20 @@ export const SmudgeSettingsSchema = z.strictObject({
 
 export type SmudgeSettings = z.output<typeof SmudgeSettingsSchema>
 
-/** A tool's settings with the kind of stroke it makes, as a stroke being drawn takes them. */
+/** The clone's and the heal's settings (decisions 30, 31 and 33): a full brush, whether the source stays aligned from one stroke to the next, and what they sample. Each tool keeps its own. */
+export const SampledSettingsSchema = StrokeToolSettingsSchema.extend({
+  aligned: z.boolean(),
+  sampling: z.enum(STROKE_SAMPLINGS),
+})
+
+export type SampledSettings = z.output<typeof SampledSettingsSchema>
+
+/** A tool's settings with the kind of stroke it makes, as a stroke being drawn takes them; a clone or heal also takes the offset it was started with. */
 export type StrokeSettings =
   | ({ tool: 'paint' } & BrushSettings)
   | ({ tool: 'eraser' } & EraserSettings)
   | ({ tool: 'smudge' } & SmudgeSettings)
+  | ({ tool: 'clone' | 'heal'; offset: Vector } & SampledSettings)
 
 const DEFAULT_STROKE_TOOL_SETTINGS: Readonly<StrokeToolSettings> = {
   pressure: true,
@@ -77,6 +89,18 @@ export const DEFAULT_SMUDGE_SETTINGS: Readonly<SmudgeSettings> = {
   hardness: 50,
   spacing: 10,
   strength: 50,
+}
+
+export const DEFAULT_CLONE_SETTINGS: Readonly<SampledSettings> = {
+  ...DEFAULT_STROKE_TOOL_SETTINGS,
+  aligned: true,
+  sampling: DEFAULT_SAMPLING,
+}
+
+export const DEFAULT_HEAL_SETTINGS: Readonly<SampledSettings> = {
+  ...DEFAULT_STROKE_TOOL_SETTINGS,
+  aligned: true,
+  sampling: DEFAULT_SAMPLING,
 }
 
 /** Settings read back from this browser, each field checked on its own: one that is missing or not valid is its default, and anything else is dropped. */
@@ -121,6 +145,26 @@ export function storedSmudgeSettings(stored: unknown): SmudgeSettings {
     SmudgeSettingsSchema,
     SmudgeSettingsSchema.shape,
     DEFAULT_SMUDGE_SETTINGS,
+    stored,
+  )
+}
+
+/** The clone settings read back from this browser. */
+export function storedCloneSettings(stored: unknown): SampledSettings {
+  return storedSettings(
+    SampledSettingsSchema,
+    SampledSettingsSchema.shape,
+    DEFAULT_CLONE_SETTINGS,
+    stored,
+  )
+}
+
+/** The heal settings read back from this browser. */
+export function storedHealSettings(stored: unknown): SampledSettings {
+  return storedSettings(
+    SampledSettingsSchema,
+    SampledSettingsSchema.shape,
+    DEFAULT_HEAL_SETTINGS,
     stored,
   )
 }

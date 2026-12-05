@@ -8,7 +8,9 @@ import {
 } from '../../../src/features/painting/layer-space.ts'
 import { ONLY_IMAGE_LAYERS_PAINT } from '../../../src/features/painting/painting.ts'
 import {
+  CloneStrokeSchema,
   EraserStrokeSchema,
+  HealStrokeSchema,
   PaintStrokeSchema,
   SmudgeStrokeSchema,
   StrokeClipSchema,
@@ -39,6 +41,8 @@ const GivenStrokeSchema = z.discriminatedUnion('tool', [
   PaintStrokeSchema.extend(optionalParts),
   EraserStrokeSchema.extend(optionalParts),
   SmudgeStrokeSchema.extend(optionalParts),
+  CloneStrokeSchema.extend(optionalParts),
+  HealStrokeSchema.extend(optionalParts),
 ])
 type GivenStroke = z.output<typeof GivenStrokeSchema>
 
@@ -74,7 +78,8 @@ function completed(given: GivenStroke, clip: Stroke['clip']): Stroke {
 
 export const documentStepPaintCommand = defineAppCommand({
   name: 'document step paint',
-  summary: "Paint, erase or smudge strokes on an image layer's painting",
+  summary:
+    "Paint, erase, smudge, clone or heal strokes on an image layer's painting",
   synopsis: '<documentId> <stepId> --strokes <json> [--preview <path>]',
   help: `Adds strokes to an image layer's painting, in order, each as its own
 change that 'document undo' takes back, as the brush on the website does. The
@@ -86,7 +91,16 @@ pixels; hardness 0 to 100; opacity, flow 1 to 100; spacing 1 to 200 (% of the
 size). A smudge drags the colour under its start along its path, taking only
 the layer's own pixels:
   {"tool": "smudge", "strength": 50, "brush": {"size", "hardness", "spacing"}, "points": [...]}
-with strength 1 to 100 (how far it drags) and no colour, opacity or flow. Points are in the layer's own coordinates, which are the canvas's while
+with strength 1 to 100 (how far it drags) and no colour, opacity or flow. A
+clone copies the layer's own pixels from "offset" away, under the brush, and a
+heal copies the same way, then blends the copy into the pixels around the stroke
+with no seam:
+  {"tool": "clone", "brush": {...}, "offset": [dx, dy], "sampling": "before", "points": [...]}
+or the same with "tool": "heal". The source of each point is the point plus the
+offset, in the layer's coordinates; past the layer's edge it is transparent.
+"sampling" is "before" (the layer as it was before the stroke) or "live" (the
+layer as the stroke paints it, so the stroke can copy what it has just put down).
+Points are in the layer's own coordinates, which are the canvas's while
 the layer is at scale 100, unturned and not moved; pressure is 0 to 1.
 A stroke may also give "id" (a UUID) and "clip" (four [x, y] corners it is cut
 to); left out, a new id is made and the stroke is cut to the canvas as the

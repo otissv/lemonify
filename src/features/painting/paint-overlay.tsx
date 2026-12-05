@@ -8,7 +8,11 @@ import {
   showCursorAt,
 } from '@/features/painting/brush-cursor'
 import type { StrokeSettings } from '@/features/painting/brush-settings'
-import { layerFrame } from '@/features/painting/layer-space'
+import {
+  canvasToLayer,
+  layerFrame,
+  layerToCanvas,
+} from '@/features/painting/layer-space'
 import type { LayerFrame, Vector } from '@/features/painting/layer-space'
 import { paintStroke } from '@/features/painting/painting-actions'
 import { growRoughLine, LiveStrokes } from '@/features/painting/rough-strokes'
@@ -22,6 +26,11 @@ import { isImageLayer } from '@/features/pipeline/layer-kinds'
 import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
+import {
+  hideCrosshair,
+  showCrosshairAt,
+  SourceCrosshair,
+} from '@/features/painting/source-crosshair'
 import { pictureSourceId } from '@/features/documents/picture-source'
 import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
 import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
@@ -64,9 +73,32 @@ function useLayerFrame(
   return { frame: layerFrame(canvas, image, layerSettingsOf(layer)), canvas }
 }
 
+/**
+ * What a tool that copies from a source adds to the overlay (decision 29 of
+ * the painting to-do): a press that sets the source instead of drawing, the
+ * settings each stroke starts with, and where its crosshair shows. Points
+ * are in the layer's own coordinates.
+ */
+export interface StrokeSource {
+  /** Whether this press sets the source rather than drawing. */
+  picks(event: { altKey: boolean }): boolean
+  pick(at: Vector): void
+  /** The settings of a stroke starting at `start`; undefined when it cannot start yet. */
+  startAt(start: Vector): StrokeSettings | undefined
+  /** Where the crosshair shows for the pointer at `at`, with the stroke being drawn if there is one; undefined when it is hidden. */
+  crosshairAt(
+    at: Vector,
+    drawing: StrokeSettings | undefined,
+  ): Vector | undefined
+  /** What is said when a stroke cannot start yet. */
+  notReady: string
+}
+
 interface StrokeOverlayProps extends LayerToolOverlayProps {
   /** The tool's settings, with the kind of stroke it makes. */
   settings: StrokeSettings
+  /** For a tool that copies from a source: how it picks it and where it shows. */
+  source?: StrokeSource
   /** What the drawing surface is called, for assistive technology. */
   label: string
   /** How to use the surface. */
@@ -85,10 +117,11 @@ interface StrokeOverlayProps extends LayerToolOverlayProps {
  * to be the canvas the layer is drawn on, so a point is placed by its share
  * of the picture. It knows nothing of the tool beyond the settings it is given.
  */
-function StrokeOverlay({
+export function StrokeOverlay({
   documentId,
   step,
   settings,
+  source,
   label,
   description,
 }: StrokeOverlayProps): React.JSX.Element | null {
@@ -100,6 +133,8 @@ function StrokeOverlay({
   const drawing = useRef<DrawnStroke | undefined>(undefined)
   const roughLines = useRef<SVGSVGElement>(null)
   const cursor = useRef<SVGGElement>(null)
+  const crosshair = useRef<SVGGElement>(null)
+  const [notice, setNotice] = useState('')
   const engine = useEngineStrokes(documentId, live, setLive)
   const pictureId =
     preview?.picture === undefined
@@ -166,27 +201,52 @@ function StrokeOverlay({
     return added
   }
 
+  function placeCrosshair(at: Vector): void {
+    const shown = source?.crosshairAt(
+      canvasToLayer(at, frame),
+      drawing.current?.settings,
+    )
+    if (shown === undefined) hideCrosshair(crosshair.current)
+    else showCrosshairAt(crosshair.current, layerToCanvas(shown, frame))
+  }
+
   function handlePointerDown(event: React.PointerEvent<HTMLElement>): void {
     if (event.button !== 0 || !event.isPrimary) return
     event.stopPropagation()
     event.preventDefault()
+    const at = canvasPointOf(shareOf(event))
+    const start = canvasToLayer(at, frame)
+    if (source?.picks(event)) {
+      source.pick(start)
+      setNotice('')
+      return
+    }
+    const strokeSettings =
+      source === undefined ? settings : source.startAt(start)
+    if (strokeSettings === undefined) {
+      setNotice(source?.notReady ?? '')
+      return
+    }
+    setNotice('')
     event.currentTarget.setPointerCapture(event.pointerId)
     const id = crypto.randomUUID()
     const rough: Rough = {
       id,
       canvasPoints: [],
-      draft: new StrokeDraft(id, settings),
-      settings,
+      draft: new StrokeDraft(id, strokeSettings),
+      settings: strokeSettings,
     }
-    addPoint(rough, canvasPointOf(shareOf(event)), event)
+    addPoint(rough, at, event)
     const stroke: DrawnStroke = { ...rough, live: liveOf(rough) }
     drawing.current = stroke
     setLive((current) => [...current, stroke])
+    placeCrosshair(at)
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLElement>): void {
     const at = canvasPointOf(shareOf(event))
     showCursorAt(cursor.current, at)
+    placeCrosshair(at)
     const stroke = drawing.current
     if (stroke === undefined) return
     event.stopPropagation()
@@ -201,6 +261,7 @@ function StrokeOverlay({
     if (stroke === undefined) return
     event.stopPropagation()
     drawing.current = undefined
+    placeCrosshair(canvasPointOf(shareOf(event)))
     void paintStroke(
       documentId,
       stepId,
@@ -213,6 +274,7 @@ function StrokeOverlay({
 
   function handlePointerLeave(): void {
     hideCursor(cursor.current)
+    if (drawing.current === undefined) hideCrosshair(crosshair.current)
   }
 
   const scale = (frame.scale.x + frame.scale.y) / 2
@@ -241,7 +303,13 @@ function StrokeOverlay({
       >
         {engine.draws ? null : <LiveStrokes strokes={live} scale={scale} />}
         <BrushCursor ref={cursor} radius={(settings.size / 2) * scale} />
+        {source === undefined ? null : <SourceCrosshair ref={crosshair} />}
       </svg>
+      {source === undefined ? null : (
+        <p role="status" className="sr-only">
+          {notice}
+        </p>
+      )}
     </div>
   )
 }

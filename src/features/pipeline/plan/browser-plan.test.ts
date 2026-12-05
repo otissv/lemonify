@@ -30,6 +30,10 @@ import type {
   StrokeVersion,
 } from '@/features/render-engine/browser-version'
 import {
+  CLONE_VERSION,
+  HEAL_VERSION,
+} from '@/features/render-engine/versions/sampled-versions'
+import {
   ERASER_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
@@ -360,6 +364,8 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
         paint: PAINT_VERSION,
         eraser: ERASER_VERSION,
         smudge: SMUDGE_VERSION,
+        clone: CLONE_VERSION,
+        heal: HEAL_VERSION,
       })
     })
   })

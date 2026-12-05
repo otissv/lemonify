@@ -2,9 +2,9 @@ import { dabsAlong, GrowingDabs } from '@/features/painting/dabs'
 import type { Dab, GrownDabs } from '@/features/painting/dabs'
 import {
   FEWEST_SMUDGE_DABS,
-  smudgeDabs,
-  smudgeRadii,
-} from '@/features/painting/smudge-dabs'
+  workedDabs,
+  brushRadii,
+} from '@/features/painting/worked-dabs'
 import type { SmudgeStroke, Stroke } from '@/features/painting/stroke'
 import {
   intersectBoxes,
@@ -131,7 +131,7 @@ function placeName({ scale, area, surface }: StrokePlace): string {
 }
 
 /** The version with what it draws, and the part a stroke works on, worked out once for each stroke and place. */
-function workedOutOnce(version: StrokeVersion): StrokeVersion {
+export function workedOutOnce(version: StrokeVersion): StrokeVersion {
   const draws = new StrokeMemo<StrokeDraw | undefined>()
   const areas = new StrokeMemo<Box | undefined>()
   return {
@@ -152,7 +152,7 @@ function colourOf(hex: string): [number, number, number] {
 }
 
 /** The clip's corners in the pixels of the part drawn, from `left` and `top`, each made by `round` first. */
-function clipIn(
+export function clipIn(
   stroke: Stroke,
   scale: PaintScale,
   area: Box,
@@ -165,18 +165,18 @@ function clipIn(
   return corners
 }
 
-function asIs(value: number): number {
+export function asIs(value: number): number {
   return value
 }
 
 /** The dabs of a stroke that reach a part: those that stay in every later change of a stroke being drawn, or all of them for any other, and the rest after them. */
-interface DabsOver {
+export interface DabsOver {
   dabs: Float32Array<ArrayBuffer>
   rest: Float32Array<ArrayBuffer>
 }
 
 /** Every dab of a stroke that reaches the part, placed once into numbers of their own size. */
-function allOver(dabs: ReadonlyArray<Dab>, place: DabPlace): DabsOver {
+export function allOver(dabs: ReadonlyArray<Dab>, place: DabPlace): DabsOver {
   return {
     dabs: new PlacedDabs(dabs, place).settled().slice(),
     rest: new Float32Array(0),
@@ -217,7 +217,7 @@ function layVersion(erase: boolean): StrokeVersion {
       return box === undefined ? undefined : intersectBoxes(box, surface)
     },
     draw(stroke, place): LayDraw | undefined {
-      if (stroke.tool === 'smudge') {
+      if (stroke.tool !== 'paint' && stroke.tool !== 'eraser') {
         throw new RenderPlanError(`A ${stroke.tool} stroke is not laid down.`)
       }
       const { dabs, rest } = dabsOver(stroke, place)
@@ -262,8 +262,8 @@ function placedSmudge(
   scale: PaintScale,
   surface: Box,
 ): PlacedSmudge {
-  const [fullX, fullY] = smudgeRadii(stroke, scale)
-  const dabs = smudgeDabs(stroke, scale).map(
+  const [fullX, fullY] = brushRadii(stroke, scale)
+  const dabs = workedDabs(stroke, scale).map(
     ([x, y, radius]) =>
       [
         Math.round(x * scale.x - surface.left) + surface.left,

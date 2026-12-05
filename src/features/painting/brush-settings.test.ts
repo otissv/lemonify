@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_BRUSH_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_CLONE_SETTINGS,
+  DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
   storedBrushSettings,
+  storedCloneSettings,
+  storedHealSettings,
   storedEraserSettings,
   storedSmudgeSettings,
   strokeBrush,
 } from './brush-settings'
+import { DEFAULT_SAMPLING } from './sampled-strokes'
 
 describe('brush and eraser settings', () => {
   it('are the defaults when nothing was kept', () => {
@@ -54,6 +59,28 @@ describe('brush and eraser settings', () => {
     expect(
       storedSmudgeSettings({ strength: 90, opacity: 40, size: -1 }),
     ).toEqual({ ...DEFAULT_SMUDGE_SETTINGS, strength: 90 })
+  })
+
+  it('give the clone and the heal a full brush, aligned on, and the sampling the constant starts on (decisions 30 and 31)', () => {
+    for (const defaults of [DEFAULT_CLONE_SETTINGS, DEFAULT_HEAL_SETTINGS]) {
+      expect(defaults).toMatchObject({
+        aligned: true,
+        sampling: DEFAULT_SAMPLING,
+        opacity: 100,
+        flow: 100,
+      })
+      expect(defaults).not.toHaveProperty('colour')
+    }
+    expect(
+      storedCloneSettings({ aligned: false, sampling: 'live', size: -3 }),
+    ).toEqual({
+      ...DEFAULT_CLONE_SETTINGS,
+      aligned: false,
+      sampling: 'live',
+    })
+    expect(storedHealSettings({ sampling: 'after' })).toEqual(
+      DEFAULT_HEAL_SETTINGS,
+    )
   })
 
   it("give a stroke only the tool's shape", () => {

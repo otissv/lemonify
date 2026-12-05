@@ -737,6 +737,211 @@ const SMUDGE_LAY = /* glsl */ `
   colour = vec4(byteOf(mixed.r * unshare), byteOf(mixed.g * unshare), byteOf(mixed.b * unshare), byteOf(alpha)) / 255.0;
 `
 
+/** What clone and heal share, as `clone.ts` and `heal.ts` work it out: 8-bit straight colour read premultiplied, 0 to 255, and written back in whole levels. */
+const SAMPLED_HELPERS = /* glsl */ `
+vec4 premultiplied(vec4 texel) {
+  vec4 bytes = floor(texel * 255.0 + 0.5);
+  return vec4(bytes.rgb * (bytes.a / 255.0), bytes.a);
+}
+
+bool within(ivec2 at, ivec2 size) {
+  return at.x >= 0 && at.y >= 0 && at.x < size.x && at.y < size.y;
+}
+
+float byteOf(float value) {
+  return clamp(floor(value + 0.5), 0.0, 255.0);
+}
+
+vec4 written(vec4 mixed) {
+  if (mixed.a < 0.5) return vec4(0.0);
+  float unshare = 255.0 / min(mixed.a, 255.0);
+  return vec4(byteOf(mixed.r * unshare), byteOf(mixed.g * unshare), byteOf(mixed.b * unshare), byteOf(mixed.a)) / 255.0;
+}
+
+/* How much the stroke's dabs, faded by its opacity as LayStroke fades them, cover a pixel, from 0 to 1. */
+float strokeCover(vec4 dabs, float opacity) {
+  return nearestLevel(dabs.a * nearestLevel(opacity));
+}
+`
+
+/** One dab of a live clone at a pixel: how much it covers, by the falloff, the flow and the clip, as `cloneLive` works it out. */
+const CLONE_DAB = /* glsl */ `
+vec2 cloneClipCorner(int index) {
+  int at = 9 + (index % 4) * 2;
+  return vec2(param(at), param(at + 1));
+}
+
+bool insideCloneClip(vec2 point) {
+  bool crossings = false;
+  for (int index = 0; index < 4; index++) {
+    vec2 a = cloneClipCorner(index);
+    vec2 b = cloneClipCorner(index + 3);
+    if ((a.y > point.y) != (b.y > point.y) && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+      crossings = !crossings;
+    }
+  }
+  return crossings;
+}
+
+float cloneFalloff(float squared, float hard) {
+  if (squared >= 1.0) return 0.0;
+  if (squared <= hard * hard) return 1.0;
+  return (1.0 - sqrt(squared)) / (1.0 - hard);
+}
+
+/* The coverage after a dab, rounded to a whole 8-bit level, as it is kept. */
+float coveredAfter(float before, float cover) {
+  return floor((before + cover * (1.0 - before)) * 255.0 + 0.5) / 255.0;
+}
+
+float dabCover(ivec2 here) {
+  vec2 point = vec2(here) + 0.5;
+  vec2 fromMiddle = (point - vec2(param(0), param(1))) / vec2(param(2), param(3));
+  float cover = cloneFalloff(dot(fromMiddle, fromMiddle), param(4)) * param(5);
+  if (cover <= 0.0 || !insideCloneClip(point)) return 0.0;
+  return cover;
+}
+`
+
+const CLONE_MIX = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 picture = texelFetch(u_input0, here, 0);
+  float cover = strokeCover(texelFetch(u_input1, here, 0), param(0));
+  if (cover <= 0.0) {
+    colour = picture;
+    return;
+  }
+  ivec2 sourceAt = here + ivec2(int(round(param(1))), int(round(param(2))));
+  vec4 source = within(sourceAt, textureSize(u_input0, 0)) ? premultiplied(texelFetch(u_input0, sourceAt, 0)) : vec4(0.0);
+  vec4 under = premultiplied(picture);
+  colour = written(under + (source - under) * cover);
+`
+
+const CLONE_LIVE_LAY = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 picture = texelFetch(u_input0, here, 0);
+  float cover = dabCover(here);
+  float opacity = param(6);
+  float before = texelFetch(u_input1, here, 0).r;
+  float left = 1.0 - opacity * before;
+  float after = coveredAfter(before, cover);
+  if (cover <= 0.0 || after == before || left <= 1e-6) {
+    colour = picture;
+    return;
+  }
+  float share = opacity * (after - before) / left;
+  ivec2 sourceAt = here + ivec2(int(round(param(7))), int(round(param(8))));
+  vec4 source = within(sourceAt, textureSize(u_input0, 0)) ? premultiplied(texelFetch(u_input0, sourceAt, 0)) : vec4(0.0);
+  vec4 under = premultiplied(picture);
+  colour = written(under + (source - under) * share);
+`
+
+const CLONE_LIVE_COVER = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 covered = texelFetch(u_input0, here, 0);
+  float cover = dabCover(here);
+  colour = cover <= 0.0 ? covered : vec4(coveredAfter(covered.r, cover), 0.0, 0.0, 0.0);
+`
+
+const HEAL_SEED = /* glsl */ `
+  ivec2 origin = ivec2(int(round(param(4))), int(round(param(5))));
+  int step = int(round(param(6)));
+  ivec2 size = ivec2(int(round(param(7))), int(round(param(8))));
+  ivec2 offset = ivec2(int(round(param(2))), int(round(param(3))));
+  ivec2 first = ivec2(gl_FragCoord.xy) * step;
+  float count = 0.0;
+  vec4 sum = vec4(0.0);
+  for (int dy = 0; dy < step; dy++) {
+    for (int dx = 0; dx < step; dx++) {
+      ivec2 at = first + ivec2(dx, dy);
+      if (at.x >= size.x || at.y >= size.y) continue;
+      ivec2 here = origin + at;
+      if (strokeCover(texelFetch(u_input2, here, 0), param(1)) > 0.0) continue;
+      ivec2 sourceAt = here + offset;
+      vec4 source = within(sourceAt, textureSize(u_input1, 0)) ? premultiplied(texelFetch(u_input1, sourceAt, 0)) : vec4(0.0);
+      sum += premultiplied(texelFetch(u_input0, here, 0)) - source;
+      count += 1.0;
+    }
+  }
+  if (param(0) > 0.5) {
+    colour = vec4(count / float(step * step), 0.0, 0.0, 0.0);
+    return;
+  }
+  colour = count > 0.0 ? sum / count : vec4(0.0);
+`
+
+const HEAL_PULL = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  ivec2 size = textureSize(u_input0, 0);
+  float weight = 0.0;
+  vec4 sum = vec4(0.0);
+  for (int corner = 0; corner < 4; corner++) {
+    ivec2 at = here * 2 + ivec2(corner % 2, corner / 2);
+    if (at.x >= size.x || at.y >= size.y) continue;
+    float share = texelFetch(u_input1, at, 0).r;
+    weight += share;
+    sum += texelFetch(u_input0, at, 0) * share;
+  }
+  if (param(0) > 0.5) {
+    colour = vec4(weight / 4.0, 0.0, 0.0, 0.0);
+    return;
+  }
+  colour = weight > 0.0 ? sum / weight : vec4(0.0);
+`
+
+const HEAL_PUSH = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  float share = texelFetch(u_input1, here, 0).r;
+  colour = texelFetch(u_input0, here, 0) * share + texelFetch(u_input2, here / 2, 0) * (1.0 - share);
+`
+
+const HEAL_RELAX = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  ivec2 last = textureSize(u_input2, 0) - 1;
+  float share = texelFetch(u_input1, here, 0).r;
+  vec4 mean = (
+    texelFetch(u_input2, ivec2(max(here.x - 1, 0), here.y), 0) +
+    texelFetch(u_input2, ivec2(min(here.x + 1, last.x), here.y), 0) +
+    texelFetch(u_input2, ivec2(here.x, max(here.y - 1, 0)), 0) +
+    texelFetch(u_input2, ivec2(here.x, min(here.y + 1, last.y)), 0)
+  ) / 4.0;
+  colour = texelFetch(u_input0, here, 0) * share + mean * (1.0 - share);
+`
+
+/** The heal's answer at a pixel of its area, read bilinearly from its grid of step by step blocks, the grid's edge repeated past it, as `heal.ts` reads it. */
+const HEAL_ANSWER = /* glsl */ `
+vec4 answerAt(ivec2 pixel, float step) {
+  vec2 last = vec2(textureSize(u_input4, 0) - 1);
+  vec2 at = clamp((vec2(pixel) + 0.5) / step - 0.5, vec2(0.0), last);
+  ivec2 low = ivec2(floor(at));
+  ivec2 high = min(low + 1, ivec2(last));
+  vec2 share = at - vec2(low);
+  vec4 top = mix(texelFetch(u_input4, low, 0), texelFetch(u_input4, ivec2(high.x, low.y), 0), share.x);
+  vec4 bottom = mix(texelFetch(u_input4, ivec2(low.x, high.y), 0), texelFetch(u_input4, high, 0), share.x);
+  return mix(top, bottom, share.y);
+}
+`
+
+const HEAL_FINISH = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 picture = texelFetch(u_input0, here, 0);
+  float cover = strokeCover(texelFetch(u_input3, here, 0), param(0));
+  if (cover <= 0.0) {
+    colour = picture;
+    return;
+  }
+  ivec2 sourceAt = here + ivec2(int(round(param(1))), int(round(param(2))));
+  bool cloned = param(5) > 0.5 && texelFetch(u_input2, here, 0).r > 0.0;
+  vec4 source = cloned
+    ? premultiplied(texelFetch(u_input1, here, 0))
+    : within(sourceAt, textureSize(u_input1, 0)) ? premultiplied(texelFetch(u_input1, sourceAt, 0)) : vec4(0.0);
+  vec4 filled = answerAt(here - ivec2(int(round(param(3))), int(round(param(4)))), param(6));
+  float alpha = clamp(source.a + filled.a, 0.0, 255.0);
+  vec4 healed = vec4(clamp(source.rgb + filled.rgb, vec3(0.0), vec3(alpha)), alpha);
+  vec4 under = premultiplied(picture);
+  colour = written(under + (healed - under) * cover);
+`
+
 interface Fragment {
   helpers?: string
   body: string
@@ -846,6 +1051,35 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
       helpers: SMUDGE_DAB,
       body: SMUDGE_LAY,
     }),
+    [RenderProgram.CloneMix]: fragment(RenderProgram.CloneMix, {
+      helpers: STROKE_LEVELS + SAMPLED_HELPERS,
+      body: CLONE_MIX,
+    }),
+    [RenderProgram.CloneLiveLay]: fragment(RenderProgram.CloneLiveLay, {
+      helpers: STROKE_LEVELS + SAMPLED_HELPERS + CLONE_DAB,
+      body: CLONE_LIVE_LAY,
+    }),
+    [RenderProgram.CloneLiveCover]: fragment(RenderProgram.CloneLiveCover, {
+      helpers: CLONE_DAB,
+      body: CLONE_LIVE_COVER,
+    }),
+    [RenderProgram.HealSeed]: fragment(RenderProgram.HealSeed, {
+      helpers: STROKE_LEVELS + SAMPLED_HELPERS,
+      body: HEAL_SEED,
+    }),
+    [RenderProgram.HealPull]: fragment(RenderProgram.HealPull, {
+      body: HEAL_PULL,
+    }),
+    [RenderProgram.HealPush]: fragment(RenderProgram.HealPush, {
+      body: HEAL_PUSH,
+    }),
+    [RenderProgram.HealRelax]: fragment(RenderProgram.HealRelax, {
+      body: HEAL_RELAX,
+    }),
+    [RenderProgram.HealFinish]: fragment(RenderProgram.HealFinish, {
+      helpers: STROKE_LEVELS + SAMPLED_HELPERS + HEAL_ANSWER,
+      body: HEAL_FINISH,
+    }),
     [RenderProgram.Colour]: fragment(RenderProgram.Colour, {
       helpers: SRGB8 + COLOUR_HELPERS,
       body: COLOUR,
@@ -891,6 +1125,14 @@ export const WEBGL2_VERTEX_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SmudgePickUp]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.SmudgeCarry]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.SmudgeLay]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.CloneMix]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.CloneLiveLay]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.CloneLiveCover]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.HealSeed]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.HealPull]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.HealPush]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.HealRelax]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.HealFinish]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Colour]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Convolve]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.FixedConvolve]: WEBGL2_VERTEX_SHADER,

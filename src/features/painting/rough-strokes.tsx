@@ -45,7 +45,7 @@ interface LiveStrokesProps {
   scale: number
 }
 
-/** How a stroke being drawn looks: its colour for paint, a checkerboard, the look of what is see-through, for the eraser, and a faint light line for the smudge. */
+/** How a stroke being drawn looks: its colour for paint, a checkerboard, the look of what is see-through, for the eraser, and a faint light line for the smudge, the clone and the heal, which move colour already there. */
 function liveLook(
   settings: StrokeSettings,
   checker: string,
@@ -56,6 +56,8 @@ function liveLook(
     case 'eraser':
       return { stroke: `url(#${checker})`, opacity: settings.opacity / PERCENT }
     case 'smudge':
+    case 'clone':
+    case 'heal':
       return { stroke: SMUDGE_LIVE_COLOUR, opacity: SMUDGE_LIVE_OPACITY }
   }
 }

@@ -151,6 +151,21 @@ export class StrokeDraft {
           brush: smudgeBrush(settings),
           ...common,
         }
+      case 'clone':
+      case 'heal': {
+        const sampled = {
+          brush: strokeBrush(settings),
+          offset: [settings.offset.x, settings.offset.y] satisfies [
+            number,
+            number,
+          ],
+          sampling: settings.sampling,
+          ...common,
+        }
+        return settings.tool === 'clone'
+          ? { tool: 'clone', ...sampled }
+          : { tool: 'heal', ...sampled }
+      }
     }
   }
 }

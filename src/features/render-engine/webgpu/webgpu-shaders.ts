@@ -825,6 +825,232 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `
 
+/** What clone and heal share, as `clone.ts` and `heal.ts` work it out: 8-bit straight colour read premultiplied, 0 to 255, and written back in whole levels. */
+const SAMPLED_HELPERS = /* wgsl */ `
+fn premultiplied(texel: vec4f) -> vec4f {
+  let bytes = floor(texel * 255.0 + vec4f(0.5));
+  return vec4f(bytes.rgb * (bytes.a / 255.0), bytes.a);
+}
+
+fn within(at: vec2i, size: vec2u) -> bool {
+  return at.x >= 0 && at.y >= 0 && at.x < i32(size.x) && at.y < i32(size.y);
+}
+
+fn byteOf(value: f32) -> f32 {
+  return clamp(floor(value + 0.5), 0.0, 255.0);
+}
+
+fn written(mixed: vec4f) -> vec4f {
+  if (mixed.a < 0.5) { return vec4f(0.0); }
+  let unshare = 255.0 / min(mixed.a, 255.0);
+  return vec4f(byteOf(mixed.r * unshare), byteOf(mixed.g * unshare), byteOf(mixed.b * unshare), byteOf(mixed.a)) / 255.0;
+}
+
+/** How much the stroke's dabs, faded by its opacity as LayStroke fades them, cover a pixel, from 0 to 1. */
+fn strokeCover(dabs: vec4f, opacity: f32) -> f32 {
+  return nearestLevel(dabs.a * nearestLevel(opacity));
+}
+
+fn offsetOf(first: u32) -> vec2i {
+  return vec2i(i32(round(param(first))), i32(round(param(first + 1u))));
+}
+`
+
+/** One dab of a live clone at a pixel: how much it covers, by the falloff, the flow and the clip, as `cloneLive` works it out. */
+const CLONE_DAB = /* wgsl */ `
+fn cloneClipCorner(index: u32) -> vec2f {
+  let at = 9u + (index % 4u) * 2u;
+  return vec2f(param(at), param(at + 1u));
+}
+
+fn insideCloneClip(point: vec2f) -> bool {
+  var crossings = false;
+  for (var index = 0u; index < 4u; index++) {
+    let a = cloneClipCorner(index);
+    let b = cloneClipCorner(index + 3u);
+    if ((a.y > point.y) != (b.y > point.y) && point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) {
+      crossings = !crossings;
+    }
+  }
+  return crossings;
+}
+
+fn cloneFalloff(squared: f32, hard: f32) -> f32 {
+  if (squared >= 1.0) { return 0.0; }
+  if (squared <= hard * hard) { return 1.0; }
+  return (1.0 - sqrt(squared)) / (1.0 - hard);
+}
+
+/** The coverage after a dab, rounded to a whole 8-bit level, as it is kept. */
+fn coveredAfter(before: f32, cover: f32) -> f32 {
+  return floor((before + cover * (1.0 - before)) * 255.0 + 0.5) / 255.0;
+}
+
+fn dabCover(here: vec2i) -> f32 {
+  let point = vec2f(here) + vec2f(0.5);
+  let fromMiddle = (point - vec2f(param(0u), param(1u))) / vec2f(param(2u), param(3u));
+  let cover = cloneFalloff(dot(fromMiddle, fromMiddle), param(4u)) * param(5u);
+  if (cover <= 0.0 || !insideCloneClip(point)) { return 0.0; }
+  return cover;
+}
+`
+
+const CLONE_MIX = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let picture = textureLoad(input0, here, 0);
+  let cover = strokeCover(textureLoad(input1, here, 0), param(0u));
+  if (cover <= 0.0) { return picture; }
+  let sourceAt = here + offsetOf(1u);
+  var source = vec4f(0.0);
+  if (within(sourceAt, textureDimensions(input0))) { source = premultiplied(textureLoad(input0, sourceAt, 0)); }
+  let under = premultiplied(picture);
+  return written(under + (source - under) * cover);
+}
+`
+
+const CLONE_LIVE_LAY = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let picture = textureLoad(input0, here, 0);
+  let cover = dabCover(here);
+  let opacity = param(6u);
+  let before = textureLoad(input1, here, 0).r;
+  let left = 1.0 - opacity * before;
+  let after = coveredAfter(before, cover);
+  if (cover <= 0.0 || after == before || left <= 1e-6) { return picture; }
+  let share = opacity * (after - before) / left;
+  let sourceAt = here + offsetOf(7u);
+  var source = vec4f(0.0);
+  if (within(sourceAt, textureDimensions(input0))) { source = premultiplied(textureLoad(input0, sourceAt, 0)); }
+  let under = premultiplied(picture);
+  return written(under + (source - under) * share);
+}
+`
+
+const CLONE_LIVE_COVER = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let covered = textureLoad(input0, here, 0);
+  let cover = dabCover(here);
+  if (cover <= 0.0) { return covered; }
+  return vec4f(coveredAfter(covered.r, cover), 0.0, 0.0, 0.0);
+}
+`
+
+const HEAL_SEED = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let origin = offsetOf(4u);
+  let step = i32(round(param(6u)));
+  let size = offsetOf(7u);
+  let offset = offsetOf(2u);
+  let first = vec2i(position.xy) * step;
+  var count = 0.0;
+  var sum = vec4f(0.0);
+  for (var dy = 0; dy < step; dy++) {
+    for (var dx = 0; dx < step; dx++) {
+      let at = first + vec2i(dx, dy);
+      if (at.x >= size.x || at.y >= size.y) { continue; }
+      let here = origin + at;
+      if (strokeCover(textureLoad(input2, here, 0), param(1u)) > 0.0) { continue; }
+      let sourceAt = here + offset;
+      var source = vec4f(0.0);
+      if (within(sourceAt, textureDimensions(input1))) { source = premultiplied(textureLoad(input1, sourceAt, 0)); }
+      sum += premultiplied(textureLoad(input0, here, 0)) - source;
+      count += 1.0;
+    }
+  }
+  if (param(0u) > 0.5) { return vec4f(count / f32(step * step), 0.0, 0.0, 0.0); }
+  if (count <= 0.0) { return vec4f(0.0); }
+  return sum / count;
+}
+`
+
+const HEAL_PULL = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let size = vec2i(textureDimensions(input0));
+  var weight = 0.0;
+  var sum = vec4f(0.0);
+  for (var corner = 0; corner < 4; corner++) {
+    let at = here * 2 + vec2i(corner % 2, corner / 2);
+    if (at.x >= size.x || at.y >= size.y) { continue; }
+    let share = textureLoad(input1, at, 0).r;
+    weight += share;
+    sum += textureLoad(input0, at, 0) * share;
+  }
+  if (param(0u) > 0.5) { return vec4f(weight / 4.0, 0.0, 0.0, 0.0); }
+  if (weight <= 0.0) { return vec4f(0.0); }
+  return sum / weight;
+}
+`
+
+const HEAL_PUSH = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let share = textureLoad(input1, here, 0).r;
+  return textureLoad(input0, here, 0) * share + textureLoad(input2, here / 2, 0) * (1.0 - share);
+}
+`
+
+const HEAL_RELAX = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let last = vec2i(textureDimensions(input2)) - vec2i(1);
+  let share = textureLoad(input1, here, 0).r;
+  let mean = (
+    textureLoad(input2, vec2i(max(here.x - 1, 0), here.y), 0) +
+    textureLoad(input2, vec2i(min(here.x + 1, last.x), here.y), 0) +
+    textureLoad(input2, vec2i(here.x, max(here.y - 1, 0)), 0) +
+    textureLoad(input2, vec2i(here.x, min(here.y + 1, last.y)), 0)
+  ) / 4.0;
+  return textureLoad(input0, here, 0) * share + mean * (1.0 - share);
+}
+`
+
+/** The heal's answer at a pixel of its area, read bilinearly from its grid of step by step blocks, the grid's edge repeated past it, as `heal.ts` reads it. */
+const HEAL_ANSWER = /* wgsl */ `
+fn answerAt(pixel: vec2i, step: f32) -> vec4f {
+  let last = vec2f(textureDimensions(input4)) - vec2f(1.0);
+  let at = clamp((vec2f(pixel) + vec2f(0.5)) / step - vec2f(0.5), vec2f(0.0), last);
+  let low = vec2i(floor(at));
+  let high = min(low + vec2i(1), vec2i(last));
+  let share = at - vec2f(low);
+  let top = mix(textureLoad(input4, low, 0), textureLoad(input4, vec2i(high.x, low.y), 0), share.x);
+  let bottom = mix(textureLoad(input4, vec2i(low.x, high.y), 0), textureLoad(input4, high, 0), share.x);
+  return mix(top, bottom, share.y);
+}
+`
+
+const HEAL_FINISH = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let picture = textureLoad(input0, here, 0);
+  let cover = strokeCover(textureLoad(input3, here, 0), param(0u));
+  if (cover <= 0.0) { return picture; }
+  let sourceAt = here + offsetOf(1u);
+  var source = vec4f(0.0);
+  if (param(5u) > 0.5 && textureLoad(input2, here, 0).r > 0.0) {
+    source = premultiplied(textureLoad(input1, here, 0));
+  } else if (within(sourceAt, textureDimensions(input1))) {
+    source = premultiplied(textureLoad(input1, sourceAt, 0));
+  }
+  let filled = answerAt(here - offsetOf(3u), param(6u));
+  let alpha = clamp(source.a + filled.a, 0.0, 255.0);
+  let healed = vec4f(clamp(source.rgb + filled.rgb, vec3f(0.0), vec3f(alpha)), alpha);
+  let under = premultiplied(picture);
+  return written(under + (healed - under) * cover);
+}
+`
+
 const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.Copy]: COPY,
   [RenderProgram.Fill]: FILL,
@@ -843,6 +1069,16 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SmudgePickUp]: SMUDGE_PICK_UP,
   [RenderProgram.SmudgeCarry]: SMUDGE_HELPERS + SMUDGE_DAB + SMUDGE_CARRY,
   [RenderProgram.SmudgeLay]: SMUDGE_HELPERS + SMUDGE_DAB + SMUDGE_LAY,
+  [RenderProgram.CloneMix]: STROKE_LEVELS + SAMPLED_HELPERS + CLONE_MIX,
+  [RenderProgram.CloneLiveLay]:
+    STROKE_LEVELS + SAMPLED_HELPERS + CLONE_DAB + CLONE_LIVE_LAY,
+  [RenderProgram.CloneLiveCover]: CLONE_DAB + CLONE_LIVE_COVER,
+  [RenderProgram.HealSeed]: STROKE_LEVELS + SAMPLED_HELPERS + HEAL_SEED,
+  [RenderProgram.HealPull]: HEAL_PULL,
+  [RenderProgram.HealPush]: HEAL_PUSH,
+  [RenderProgram.HealRelax]: HEAL_RELAX,
+  [RenderProgram.HealFinish]:
+    STROKE_LEVELS + SAMPLED_HELPERS + HEAL_ANSWER + HEAL_FINISH,
   [RenderProgram.Colour]: SRGB8 + COLOUR,
   [RenderProgram.Convolve]: ENCODING + CONVOLVE,
   [RenderProgram.FixedConvolve]: ENCODING + WINDOW + FIXED_CONVOLVE,
@@ -876,6 +1112,14 @@ export const WEBGPU_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SmudgePickUp]: shader(RenderProgram.SmudgePickUp),
   [RenderProgram.SmudgeCarry]: shader(RenderProgram.SmudgeCarry),
   [RenderProgram.SmudgeLay]: shader(RenderProgram.SmudgeLay),
+  [RenderProgram.CloneMix]: shader(RenderProgram.CloneMix),
+  [RenderProgram.CloneLiveLay]: shader(RenderProgram.CloneLiveLay),
+  [RenderProgram.CloneLiveCover]: shader(RenderProgram.CloneLiveCover),
+  [RenderProgram.HealSeed]: shader(RenderProgram.HealSeed),
+  [RenderProgram.HealPull]: shader(RenderProgram.HealPull),
+  [RenderProgram.HealPush]: shader(RenderProgram.HealPush),
+  [RenderProgram.HealRelax]: shader(RenderProgram.HealRelax),
+  [RenderProgram.HealFinish]: shader(RenderProgram.HealFinish),
   [RenderProgram.Colour]: shader(RenderProgram.Colour),
   [RenderProgram.Convolve]: shader(RenderProgram.Convolve),
   [RenderProgram.FixedConvolve]: shader(RenderProgram.FixedConvolve),

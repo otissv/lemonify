@@ -4,12 +4,16 @@ import sharp from 'sharp'
 import type { Blend, OverlayOptions } from 'sharp'
 
 import type { SmudgeStroke } from '@/features/painting/stroke'
+import { shiftedBox, sourceOffset } from '@/features/painting/sampled-strokes'
+import type { SampledStroke } from '@/features/painting/sampled-strokes'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
 import { strokeBox } from '@/features/painting/stroke-geometry'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 
+import { clone } from './clone.ts'
+import { heal } from './heal.ts'
 import { grown } from './paint-raster.ts'
 import type { PaintRaster } from './paint-raster.ts'
 import { CHANNELS } from './raw-pixels.ts'
@@ -107,18 +111,40 @@ function smudgeOnto(
   const box = strokeBox(stroke, scale)
   if (raster === undefined || box === undefined || !overlaps(box, raster))
     return { raster, owned }
-  let target = grown(raster, box)
-  if (target === raster && !owned) {
-    target = {
-      ...raster,
-      image: { ...raster.image, data: Buffer.from(raster.image.data) },
-    }
-  }
+  const larger = grown(raster, box)
+  const target = ownRaster(larger, owned || larger !== raster)
   smudge(target, stroke, scale)
   return { raster: target, owned: true }
 }
 
-/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a smudge on the pixels as they are when it comes. */
+/** The raster as a drawing may change it in place: copied first when it is not this drawing's own. */
+function ownRaster(raster: PaintRaster, owned: boolean): PaintRaster {
+  if (owned) return raster
+  return {
+    ...raster,
+    image: { ...raster.image, data: Buffer.from(raster.image.data) },
+  }
+}
+
+/** Clones or heals the raster. It grows to the stroke's box when its source is on the raster, since then it has pixels to copy there; otherwise it copies only transparency onto what the raster already covers. Nothing to copy where nothing is painted. */
+async function sampleOnto(
+  { raster, owned }: Drawn,
+  stroke: SampledStroke,
+  scale: PaintScale,
+): Promise<Drawn> {
+  const box = strokeBox(stroke, scale)
+  if (raster === undefined || box === undefined) return { raster, owned }
+  const source = shiftedBox(box, sourceOffset(stroke, scale))
+  const copies = overlaps(source, raster)
+  if (!copies && !overlaps(box, raster)) return { raster, owned }
+  const larger = copies ? grown(raster, box) : raster
+  const target = ownRaster(larger, owned || larger !== raster)
+  if (stroke.tool === 'clone') await clone(target, stroke, scale)
+  else await heal(target, stroke, scale)
+  return { raster: target, owned: true }
+}
+
+/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a smudge, clone or heal on the pixels as they are when it comes. */
 async function drawGroup(
   raster: PaintRaster | undefined,
   group: ReadonlyArray<PaintStroke>,
@@ -127,13 +153,16 @@ async function drawGroup(
   let drawn: Drawn = { raster, owned: false }
   let run: LaidStroke[] = []
   for (const { stroke } of group) {
-    if (stroke.tool !== 'smudge') {
+    if (stroke.tool === 'paint' || stroke.tool === 'eraser') {
       run.push(stroke)
       continue
     }
     if (run.length > 0) drawn = await layDown(drawn, run, scale)
     run = []
-    drawn = smudgeOnto(drawn, stroke, scale)
+    drawn =
+      stroke.tool === 'smudge'
+        ? smudgeOnto(drawn, stroke, scale)
+        : await sampleOnto(drawn, stroke, scale)
   }
   if (run.length > 0) drawn = await layDown(drawn, run, scale)
   return drawn.raster

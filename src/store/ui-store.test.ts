@@ -25,8 +25,11 @@ import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_BRUSH_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_CLONE_SETTINGS,
+  DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
 } from '@/features/painting/brush-settings'
+import { chosenSource } from '@/features/painting/clone-source'
 
 const StoredPreferencesSchema = z.object({
   state: z.record(z.string(), z.unknown()),
@@ -145,6 +148,8 @@ describe('useUiStore', () => {
         brush: DEFAULT_BRUSH_SETTINGS,
         eraser: DEFAULT_ERASER_SETTINGS,
         smudge: DEFAULT_SMUDGE_SETTINGS,
+        clone: DEFAULT_CLONE_SETTINGS,
+        heal: DEFAULT_HEAL_SETTINGS,
         debug: false,
       })
     })
@@ -237,6 +242,49 @@ describe('useUiStore', () => {
     it('refuses a setting that is not valid', () => {
       expect(() => useUiStore.getState().setSmudge({ strength: 0 })).toThrow()
       expect(useUiStore.getState().smudge).toEqual(DEFAULT_SMUDGE_SETTINGS)
+    })
+  })
+
+  describe('the clone and the heal', () => {
+    it("each have settings of their own, kept in this browser apart from the other tools' (decision 33)", async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setClone({ aligned: false, size: 40 })
+      useUiStore.getState().setHeal({ sampling: 'live' })
+
+      expect(useUiStore.getState().clone).toEqual({
+        ...DEFAULT_CLONE_SETTINGS,
+        aligned: false,
+        size: 40,
+      })
+      expect(useUiStore.getState().heal).toEqual({
+        ...DEFAULT_HEAL_SETTINGS,
+        sampling: 'live',
+      })
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        clone: { aligned: false, size: 40 },
+        heal: { sampling: 'live' },
+      })
+      expect(() => useUiStore.getState().setHeal({ opacity: 0 })).toThrow()
+    })
+
+    it('each keep their own source, which is not saved, and set it once picked with "Set source"', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().pickSourceFor('clone')
+      expect(useUiStore.getState().pickingSource).toBe('clone')
+
+      const source = chosenSource(FIRST, { x: 3, y: 4 })
+      useUiStore.getState().setSource('clone', source)
+
+      expect(useUiStore.getState().pickingSource).toBeUndefined()
+      expect(useUiStore.getState().sources).toEqual({ clone: source })
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).not.toHaveProperty('sources')
+      expect(stored.state).not.toHaveProperty('pickingSource')
     })
   })
 

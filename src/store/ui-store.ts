@@ -4,17 +4,25 @@ import {
   DEFAULT_ERASER_SETTINGS,
   EraserSettingsSchema,
   DEFAULT_BRUSH_SETTINGS,
+  DEFAULT_CLONE_SETTINGS,
+  DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
+  SampledSettingsSchema,
   SmudgeSettingsSchema,
   storedBrushSettings,
+  storedCloneSettings,
   storedEraserSettings,
+  storedHealSettings,
   storedSmudgeSettings,
 } from '@/features/painting/brush-settings'
 import type {
   BrushSettings,
   EraserSettings,
+  SampledSettings,
   SmudgeSettings,
 } from '@/features/painting/brush-settings'
+import type { CloneSource } from '@/features/painting/clone-source'
+import type { SampledTool } from '@/features/painting/sampled-strokes'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -105,6 +113,14 @@ interface UiStateData {
   eraser: EraserSettings
   /** The smudge's settings, apart from the other tools'. Kept in this browser. */
   smudge: SmudgeSettings
+  /** The clone's settings, apart from the other tools'. Kept in this browser. */
+  clone: SampledSettings
+  /** The heal's settings, apart from the other tools'. Kept in this browser. */
+  heal: SampledSettings
+  /** Where the clone and the heal each copy from, once set. Not saved. */
+  sources: Readonly<Partial<Record<SampledTool, CloneSource>>>
+  /** The tool whose "Set source" was pressed, whose next press on the canvas sets its source rather than drawing; undefined when none. Not saved. */
+  pickingSource: SampledTool | undefined
   /** Whether the screen shows debugging information, such as the canvas's frame rate. Set from the page address with `debug=true` or `debug=false`, and kept in this browser. */
   debug: boolean
   /** Documents and workflows whose steps are listed in the sidebar. */
@@ -165,6 +181,14 @@ interface UiStateActions {
   setEraser: (changes: Partial<EraserSettings>) => void
   /** Changes some of the smudge's settings; they must be valid. */
   setSmudge: (changes: Partial<SmudgeSettings>) => void
+  /** Changes some of the clone's settings; they must be valid. */
+  setClone: (changes: Partial<SampledSettings>) => void
+  /** Changes some of the heal's settings; they must be valid. */
+  setHeal: (changes: Partial<SampledSettings>) => void
+  /** Sets where a tool copies from, or forgets it when undefined, and ends picking it. */
+  setSource: (tool: SampledTool, source: CloneSource | undefined) => void
+  /** Has the tool's next press on the canvas set its source; undefined stops picking. */
+  pickSourceFor: (tool: SampledTool | undefined) => void
   setDebug: (debug: boolean) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
@@ -212,6 +236,10 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   brush: DEFAULT_BRUSH_SETTINGS,
   eraser: DEFAULT_ERASER_SETTINGS,
   smudge: DEFAULT_SMUDGE_SETTINGS,
+  clone: DEFAULT_CLONE_SETTINGS,
+  heal: DEFAULT_HEAL_SETTINGS,
+  sources: {},
+  pickingSource: undefined,
   debug: false,
   visitTrail: [],
   expandedItems: {},
@@ -252,6 +280,8 @@ type StoredPreferences = Pick<
   | 'brush'
   | 'eraser'
   | 'smudge'
+  | 'clone'
+  | 'heal'
   | 'debug'
 >
 
@@ -270,6 +300,8 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     brush: storedBrushSettings(stored.brush),
     eraser: storedEraserSettings(stored.eraser),
     smudge: storedSmudgeSettings(stored.smudge),
+    clone: storedCloneSettings(stored.clone),
+    heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
   }
 }
@@ -395,6 +427,25 @@ export const useUiStore = create<UiState>()(
           smudge: SmudgeSettingsSchema.parse({ ...smudge, ...changes }),
         }))
       },
+      setClone: (changes) => {
+        set(({ clone }) => ({
+          clone: SampledSettingsSchema.parse({ ...clone, ...changes }),
+        }))
+      },
+      setHeal: (changes) => {
+        set(({ heal }) => ({
+          heal: SampledSettingsSchema.parse({ ...heal, ...changes }),
+        }))
+      },
+      setSource: (tool, source) => {
+        set(({ sources }) => ({
+          sources: { ...sources, [tool]: source },
+          pickingSource: undefined,
+        }))
+      },
+      pickSourceFor: (pickingSource) => {
+        set({ pickingSource })
+      },
       setDebug: (debug) => {
         set({ debug })
       },
@@ -516,6 +567,8 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        clone,
+        heal,
         debug,
       }): StoredPreferences => ({
         recentUpscaleModels,
@@ -524,6 +577,8 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        clone,
+        heal,
         debug,
       }),
       merge: mergePreferences,

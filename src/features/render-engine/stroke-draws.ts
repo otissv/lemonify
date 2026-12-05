@@ -20,6 +20,10 @@ export const StrokeDrawKind = {
   Lay: 'lay',
   /** Colour dragged along the path, one dab after another (`smudge.ts`). */
   Smudge: 'smudge',
+  /** The layer's own pixels copied from the offset under the brush (`clone.ts`). */
+  Clone: 'clone',
+  /** Copied like a clone, then blended into the pixels round it with no seam (`heal.ts`). */
+  Heal: 'heal',
 } as const
 
 export const LayDrawSchema = z.object({
@@ -58,14 +62,59 @@ export const SmudgeDrawSchema = z.object({
   dabs: NumbersSchema,
 })
 
+const BoxSchema = z.object({
+  left: WholeSchema,
+  top: WholeSchema,
+  right: WholeSchema,
+  bottom: WholeSchema,
+})
+
+const sampled = {
+  /** Copies the picture as it was before the stroke, or as the stroke paints it, dab by dab. */
+  live: z.boolean(),
+  /** From each pixel to the one it copies, in whole pixels. */
+  offset: z.tuple([WholeSchema, WholeSchema]),
+  hardness: ShareSchema,
+  flow: ShareSchema,
+  opacity: ShareSchema,
+  /** The clip as `Dab` covers it, as for paint. */
+  clip: ClipSchema,
+  /** The clip as each dab of a live copy tests it. */
+  liveClip: ClipSchema,
+  /** The pixels the brush can change, on the painting. */
+  box: BoxSchema,
+  /** The stroke's dabs as `Dab` draws them, for how much it covers each pixel. */
+  cover: NumbersSchema,
+  /** The dabs a live copy is worked out with, one after another: middle and radii. */
+  dabs: NumbersSchema,
+}
+
+export const CloneDrawSchema = z.object({
+  kind: z.literal(StrokeDrawKind.Clone),
+  ...sampled,
+})
+
+export const HealDrawSchema = z.object({
+  kind: z.literal(StrokeDrawKind.Heal),
+  ...sampled,
+  /** The pixels the solve works over: the box with a margin, on the painting. */
+  area: BoxSchema,
+  /** How many pixels each way one pixel of the solve stands for (`healSolveStep`). */
+  step: WholeSchema.positive(),
+})
+
 /** One stroke as the engine draws it on a picture, in that picture's pixels. */
 export const StrokeDrawSchema = z.discriminatedUnion('kind', [
   LayDrawSchema,
   SmudgeDrawSchema,
+  CloneDrawSchema,
+  HealDrawSchema,
 ])
 
 export type LayDraw = z.infer<typeof LayDrawSchema>
 export type SmudgeDraw = z.infer<typeof SmudgeDrawSchema>
+export type CloneDraw = z.infer<typeof CloneDrawSchema>
+export type HealDraw = z.infer<typeof HealDrawSchema>
 export type StrokeDraw = z.infer<typeof StrokeDrawSchema>
 
 /** How many dabs a paint or eraser stroke has: its settled ones and the rest after them. */

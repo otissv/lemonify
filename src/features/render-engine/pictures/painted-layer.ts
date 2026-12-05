@@ -93,7 +93,15 @@ function grownBy(
   if (version.growth === SurfaceGrowth.Always) {
     return { surface: uniteBoxes(surface, box), acts: true }
   }
-  if (surface === undefined || intersectBoxes(box, surface) === undefined) {
+  if (surface === undefined) return { surface, acts: false }
+  if (version.growth === SurfaceGrowth.WhereItCopiesFrom) {
+    const source = version.source(stroke, scale)
+    if (source !== undefined && intersectBoxes(source, surface) !== undefined) {
+      return { surface: uniteBoxes(surface, box), acts: true }
+    }
+    return { surface, acts: intersectBoxes(box, surface) !== undefined }
+  }
+  if (intersectBoxes(box, surface) === undefined) {
     return { surface, acts: false }
   }
   return { surface: uniteBoxes(surface, box), acts: true }

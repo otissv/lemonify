@@ -121,6 +121,40 @@ describe('painting through the CLI', () => {
     expect(await pixel(out, 50, 40)).toEqual([221, 51, 51, 255])
   })
 
+  it.each(['clone', 'heal'] as const)(
+    'copies with a %s stroke given as JSON, from its offset, sampling as it says',
+    async (tool) => {
+      const { documentId, layerId } = await paintedDocument()
+      const copyDown = {
+        tool,
+        brush: { size: 6, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+        offset: [0, -20],
+        sampling: tool === 'clone' ? 'before' : 'live',
+        points: [
+          [20, 30, 1],
+          [40, 30, 1],
+        ],
+      }
+
+      const copied = await cli<Doc>(
+        'document',
+        'step',
+        'paint',
+        documentId,
+        layerId,
+        '--strokes',
+        JSON.stringify([GREEN_LINE, copyDown]),
+      )
+
+      expect(copied.document.pipeline.steps[0]?.painting?.count).toBe(2)
+      const out = await exported(documentId, `${tool}.png`)
+      const [red = 0, green = 0] = await pixel(out, 30, 30)
+      expect(green).toBeGreaterThan(150)
+      expect(red).toBeLessThan(120)
+      expect(await pixel(out, 50, 40)).toEqual([221, 51, 51, 255])
+    },
+  )
+
   it('clears the painting, giving back the image as it was, as one change', async () => {
     const { documentId, layerId } = await paintedDocument()
     await cli(

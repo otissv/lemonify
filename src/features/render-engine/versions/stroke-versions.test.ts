@@ -12,6 +12,10 @@ import {
 } from '@/features/render-engine/stroke-draws'
 import type { StrokeDraw } from '@/features/render-engine/stroke-draws'
 import {
+  CLONE_VERSION,
+  HEAL_VERSION,
+} from '@/features/render-engine/versions/sampled-versions'
+import {
   ERASER_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
@@ -55,6 +59,21 @@ const SMUDGE: Stroke = {
   ],
   clip: CLIP,
 }
+
+const CLONE: Stroke = {
+  tool: 'clone',
+  id: '00000000-0000-4000-8000-000000000004',
+  brush: { size: 10, hardness: 50, opacity: 60, flow: 40, spacing: 100 },
+  offset: [-7.4, 3],
+  sampling: 'before',
+  points: [
+    [20, 20, 1],
+    [30, 20, 1],
+  ],
+  clip: CLIP,
+}
+
+const HEAL: Stroke = { ...CLONE, tool: 'heal', sampling: 'live' }
 
 const SCALE = { x: 2, y: 1 }
 
@@ -353,6 +372,82 @@ describe('the smudge version', () => {
   })
 })
 
+describe('the clone and heal versions', () => {
+  const SURFACE = { left: 0, top: 0, right: 200, bottom: 80 }
+  const AREA = { left: 14, top: 14, right: 71, bottom: 29 }
+
+  it.each([
+    ['clone', CLONE_VERSION, CLONE],
+    ['heal', HEAL_VERSION, HEAL],
+  ] as const)(
+    'grow the painting where the %s copies from, and draw over the whole part it works on',
+    (_tool, version, stroke) => {
+      expect(version).toMatchObject({
+        growth: SurfaceGrowth.WhereItCopiesFrom,
+        reach: StrokeReach.Along,
+      })
+      expect(
+        version.growth === SurfaceGrowth.WhereItCopiesFrom &&
+          version.source(stroke, SCALE),
+      ).toEqual({ left: 15, top: 18, right: 55, bottom: 28 })
+    },
+  )
+
+  it('work on what the brush covers and its source, a pixel round both, on the painting', () => {
+    expect(CLONE_VERSION.workArea(CLONE, SCALE, SURFACE)).toEqual(AREA)
+    expect(
+      CLONE_VERSION.workArea(CLONE, SCALE, {
+        left: 20,
+        top: 0,
+        right: 200,
+        bottom: 80,
+      }),
+    ).toEqual({ ...AREA, left: 20 })
+  })
+
+  it('copy at the offset in whole pixels, with the brush as shares, in the pixels of the part drawn', () => {
+    const draw = CLONE_VERSION.draw(CLONE, {
+      scale: SCALE,
+      area: AREA,
+      surface: SURFACE,
+    })
+    expect(draw).toMatchObject({
+      kind: StrokeDrawKind.Clone,
+      live: false,
+      offset: [-15, 3],
+      hardness: 0.5,
+      flow: 0.4,
+      opacity: 0.6,
+      box: { left: 16, top: 1, right: 56, bottom: 11 },
+      clip: [-14, -14, 186, -14, 186, 66, -14, 66],
+      liveClip: [-14, -14, 186, -14, 186, 66, -14, 66],
+    })
+    expect(Array.from(draw?.dabs ?? [])).toEqual([26, 6, 10, 5, 46, 6, 10, 5])
+    expect(
+      draw?.kind === StrokeDrawKind.Clone && draw.cover.length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('heal over the brush box with a margin, sampling live when the stroke does', () => {
+    const draw = HEAL_VERSION.draw(HEAL, {
+      scale: SCALE,
+      area: AREA,
+      surface: SURFACE,
+    })
+    expect(draw).toMatchObject({
+      kind: StrokeDrawKind.Heal,
+      live: true,
+      area: { left: 15, top: 0, right: 57, bottom: 12 },
+      step: 1,
+    })
+  })
+
+  it('copy nothing when the brush misses the painting', () => {
+    const away: Stroke = { ...CLONE, points: [[500, 500, 1]] }
+    expect(CLONE_VERSION.workArea(away, SCALE, SURFACE)).toBeUndefined()
+  })
+})
+
 describe('drawing a stroke again', () => {
   const place = {
     scale: SCALE,
@@ -364,6 +459,8 @@ describe('drawing a stroke again', () => {
     ['paint', PAINT_VERSION, PAINT],
     ['eraser', ERASER_VERSION, ERASER],
     ['smudge', SMUDGE_VERSION, SMUDGE],
+    ['clone', CLONE_VERSION, CLONE],
+    ['heal', HEAL_VERSION, HEAL],
   ] as const)(
     'works a %s stroke out once for each place, since a saved stroke is drawn again on every pointer move',
     (_tool, version, stroke) => {

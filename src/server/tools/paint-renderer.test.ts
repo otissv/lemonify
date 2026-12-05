@@ -47,6 +47,23 @@ function smear(id: number, points: Stroke['points'], strength = 80): Stroke {
   }
 }
 
+function sample(
+  id: number,
+  tool: 'clone' | 'heal',
+  points: Stroke['points'],
+  offset: [number, number],
+): Stroke {
+  return {
+    id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
+    tool,
+    brush: { size: 6, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+    offset,
+    sampling: 'before',
+    points,
+    clip: WIDE,
+  }
+}
+
 function eraser(id: number, points: Stroke['points']): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
@@ -428,6 +445,70 @@ describe('renderPainting', () => {
     expect(
       resumed?.image.data.equals(replayed?.image.data ?? Buffer.alloc(0)),
     ).toBe(true)
+  })
+
+  it('clones what is painted so far, in the order the strokes were made', async () => {
+    const raster = await renderPainting(
+      chain([
+        paint(1, LINE),
+        sample(
+          2,
+          'clone',
+          [
+            [35, 40, 1],
+            [40, 40, 1],
+          ],
+          [0, -20],
+        ),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 37, 40)).toEqual([255, 0, 0, 255])
+    expect(pixel(raster, 37, 30)).toEqual([0, 0, 0, 0])
+  })
+
+  it.each(['clone', 'heal'] as const)(
+    '%s copies the base past its edge and leaves the base as it was: a clone keeps the colour, a heal takes the transparency round it',
+    async (tool) => {
+      const base = solidRaster(40, 40, [0, 0, 255, 255], 0, 0)
+      const before = Buffer.from(base.image.data)
+
+      const raster = await renderPainting(
+        chain([
+          sample(
+            1,
+            tool,
+            [
+              [50, 20, 1],
+              [52, 20, 1],
+            ],
+            [-40, 0],
+          ),
+        ]),
+        { x: 1, y: 1 },
+        { base },
+      )
+
+      const [, , blue = 0, alpha = 0] = pixel(raster, 51, 20)
+      if (tool === 'clone') {
+        expect(blue).toBeGreaterThan(200)
+        expect(alpha).toBeGreaterThan(200)
+      } else {
+        expect(raster?.left).toBeLessThanOrEqual(47)
+        expect(alpha).toBeLessThan(40)
+      }
+      expect(base.image.data.equals(before)).toBe(true)
+    },
+  )
+
+  it('copies nothing where nothing is painted', async () => {
+    expect(
+      await renderPainting(chain([sample(1, 'clone', LINE, [5, 5])]), {
+        x: 1,
+        y: 1,
+      }),
+    ).toBeUndefined()
   })
 
   it('is undefined when nothing is painted', async () => {

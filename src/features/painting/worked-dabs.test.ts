@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  MAX_SMUDGE_WORK,
-  smudgeDabs,
-  smudgeRadii,
-} from '@/features/painting/smudge-dabs'
+  MAX_DAB_WORK,
+  workedDabs,
+  brushRadii,
+} from '@/features/painting/worked-dabs'
 import type { SmudgeStroke } from '@/features/painting/stroke'
 
 const WIDE: SmudgeStroke['clip'] = [
@@ -31,14 +31,14 @@ function stroke(changes: Partial<SmudgeStroke>): SmudgeStroke {
 
 describe('the dabs of a smudge', () => {
   it('are the brush spaced along the path, as for any stroke', () => {
-    const dabs = smudgeDabs(stroke({}), { x: 1, y: 1 })
+    const dabs = workedDabs(stroke({}), { x: 1, y: 1 })
 
     expect(dabs).toHaveLength(101)
     expect(dabs[1]).toEqual([1, 0, 5])
   })
 
   it('reach as far as the brush at the scale it is drawn at', () => {
-    expect(smudgeRadii(stroke({}), { x: 2, y: 0.5 })).toEqual([10, 2.5])
+    expect(brushRadii(stroke({}), { x: 2, y: 0.5 })).toEqual([10, 2.5])
   })
 
   it('never do more than a set amount of work, however large the brush and long the stroke', () => {
@@ -52,9 +52,9 @@ describe('the dabs of a smudge', () => {
     const scale = { x: 1, y: 1 }
     const radius = 2000 / 2
     const area = Math.PI * radius * radius
-    const count = smudgeDabs(huge, scale).length
+    const count = workedDabs(huge, scale).length
 
-    expect(count * area).toBeLessThanOrEqual(MAX_SMUDGE_WORK * 1.01)
+    expect(count * area).toBeLessThanOrEqual(MAX_DAB_WORK * 1.01)
     expect(count).toBeGreaterThanOrEqual(2)
   })
 })

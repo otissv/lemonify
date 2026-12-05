@@ -132,6 +132,58 @@ export const RenderProgram = {
   SmudgeCarry: 'smudge-carry',
   SmudgeLay: 'smudge-lay',
   /**
+   * A clone sampling the picture as it was before the stroke
+   * (`clone.ts`): input 0 is the picture, input 1 the stroke's dabs as
+   * `Dab` draws them in white. Each pixel moves toward the pixel at the
+   * offset, premultiplied, by how much the dabs, faded by the opacity as
+   * `LayStroke` fades them, cover it; transparent past the picture's
+   * edge. Uniforms: the opacity (0 to 1), the offset (x, y, whole pixels).
+   */
+  CloneMix: 'clone-mix',
+  /**
+   * One dab of a clone sampling the picture as the stroke paints it
+   * (`cloneLive` in `clone.ts`): input 0 is the picture, input 1 how much
+   * the dabs before have covered each pixel, in whole 8-bit levels in red
+   * (as `CloneLiveCover` keeps it). `CloneLiveLay` writes the picture with
+   * the dab copied on, in whole 8-bit levels; `CloneLiveCover` writes the
+   * coverage after the dab, rounded to a whole level, from input 0 alone. Uniforms: the dab's middle (x, y) and radii (across,
+   * down), the hardness, flow and opacity (0 to 1), the offset (x, y, whole
+   * pixels) and the clip's four corners (x, y each).
+   */
+  CloneLiveLay: 'clone-live-lay',
+  CloneLiveCover: 'clone-live-cover',
+  /**
+   * The first level of a heal's solve (`heal.ts`), over its area: input 0
+   * is the picture, input 1 the picture it copies from, input 2 the dabs as
+   * `CloneMix` reads them. Where the dabs do not cover, the picture less
+   * its source at the offset, premultiplied, 0 to 255, is known. Each output
+   * pixel stands for a block of step by step pixels of the area: the average
+   * of the known differences in it, known by the share of it that is.
+   * Uniforms: 0 to write that average (0 where none is known) or 1 to write
+   * the share known (in red), the opacity, the offset (x, y), where the
+   * area's top left pixel is in the picture (left, top), the step, and the
+   * area's size (width, height).
+   */
+  HealSeed: 'heal-seed',
+  /** The next coarser level of a heal's solve (`solveMembrane`): input 0 the values, input 1 how much of each is known. Uniforms: 0 to write the average of each 2 by 2 block's known values, 1 to write a quarter of what is known of the block, in red. */
+  HealPull: 'heal-pull',
+  /** A level's first answer: its known values, its unknown parts from the coarser answer (input 2) at the pixel above. Inputs 0 and 1 are the level's values and what is known. */
+  HealPush: 'heal-push',
+  /** One pass of the solve: each pixel's unknown part the mean of its four neighbours in the answer (input 2), a pixel past the edge counting as itself. Inputs 0 and 1 as for `HealPush`. */
+  HealRelax: 'heal-relax',
+  /**
+   * A heal laid on the picture: input 0 is the picture, input 1 the picture
+   * it copies from, input 2 how much a live clone covered (read only when
+   * sampling live), input 3 the dabs, input 4 the solve's answer over the
+   * area. Under the dabs, the copy with the answer added, held to a colour,
+   * laid by how much the dabs cover; written in whole 8-bit levels.
+   * The answer is read bilinearly from its grid of step by step blocks.
+   * Uniforms: the opacity, the offset (x, y), the area's top left pixel in
+   * the picture (left, top), 1 when sampling live, so the copy is the live
+   * clone where it covered, or 0, and the step.
+   */
+  HealFinish: 'heal-finish',
+  /**
    * A Sharp colour step pixel by pixel, as libvips computes it on 8-bit
    * sRGB (`ColourOperation`): straight colour in and out. Uniforms: the
    * operation, then its numbers (see `ColourOperation`).
@@ -222,6 +274,9 @@ export const COLOUR_UNIFORMS = 10
 /** The uniforms of one smudge dab, as `SmudgeCarry` and `SmudgeLay` take them. */
 const SMUDGE_DAB_UNIFORMS = 20
 
+/** The uniforms of one live clone dab, as `CloneLiveLay` and `CloneLiveCover` take them. */
+export const CLONE_DAB_UNIFORMS = 17
+
 export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.Copy]: { inputs: 1, uniforms: 0 },
   [RenderProgram.Fill]: { inputs: 0, uniforms: 4 },
@@ -244,6 +299,14 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
     float: true,
   },
   [RenderProgram.SmudgeLay]: { inputs: 2, uniforms: SMUDGE_DAB_UNIFORMS },
+  [RenderProgram.CloneMix]: { inputs: 2, uniforms: 3 },
+  [RenderProgram.CloneLiveLay]: { inputs: 2, uniforms: CLONE_DAB_UNIFORMS },
+  [RenderProgram.CloneLiveCover]: { inputs: 1, uniforms: CLONE_DAB_UNIFORMS },
+  [RenderProgram.HealSeed]: { inputs: 3, uniforms: 9, float: true },
+  [RenderProgram.HealPull]: { inputs: 2, uniforms: 1, float: true },
+  [RenderProgram.HealPush]: { inputs: 3, uniforms: 0, float: true },
+  [RenderProgram.HealRelax]: { inputs: 3, uniforms: 0, float: true },
+  [RenderProgram.HealFinish]: { inputs: 5, uniforms: 7 },
   [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
   [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },
   [RenderProgram.FixedConvolve]: {

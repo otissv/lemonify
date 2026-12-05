@@ -7,6 +7,7 @@ import type {
   SmudgeBrush,
   Stroke,
   StrokePoint,
+  StrokeSampling,
 } from '@/features/painting/stroke'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
@@ -60,6 +61,13 @@ type StrokeShape =
       tool: 'smudge'
       strength: number
       brush: SmudgeBrush
+      points: StrokePoint[]
+    }
+  | {
+      tool: 'clone' | 'heal'
+      brush: Brush
+      offset: [number, number]
+      sampling: StrokeSampling
       points: StrokePoint[]
     }
 
@@ -145,7 +153,15 @@ function manyStrokes(): StrokeShape[] {
       0.6,
       1,
     )
-    if (index % 5 === 4) {
+    if (index === 6 || index === 13) {
+      strokes.push({
+        tool: index === 6 ? 'clone' : 'heal',
+        brush: { ...HARD, size: 16, hardness: 50, flow: 80 },
+        offset: [-20, 15],
+        sampling: index === 6 ? 'live' : 'before',
+        points: across,
+      })
+    } else if (index % 5 === 4) {
       strokes.push({
         tool: 'smudge',
         strength: 70,
@@ -171,7 +187,90 @@ function manyStrokes(): StrokeShape[] {
   return strokes
 }
 
+/** A clone or heal along a path across the image, copying from `offset` away. */
+function sampledStroke(
+  tool: 'clone' | 'heal',
+  sampling: StrokeSampling,
+  brush: Brush,
+  offset: [number, number],
+): StrokeShape {
+  return {
+    tool,
+    brush,
+    offset,
+    sampling,
+    points: path([
+      [150, 90],
+      [190, 120],
+      [230, 110],
+    ]),
+  }
+}
+
+const SOFT_SAMPLE: Brush = {
+  size: 26,
+  hardness: 40,
+  opacity: 80,
+  flow: 70,
+  spacing: 10,
+}
+
+const SAMPLED_CASES: ReadonlyArray<PaintedCase> = (
+  [
+    ['clone', 'before'],
+    ['clone', 'live'],
+    ['heal', 'before'],
+    ['heal', 'live'],
+  ] as const
+).flatMap(([tool, sampling]) => [
+  {
+    name: `${tool}s from the layer as ${sampling === 'before' ? 'it was' : 'it paints it'}, soft`,
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
+      sampledStroke(tool, sampling, SOFT_SAMPLE, [-45.3, 12]),
+    ],
+  },
+  {
+    name: `${tool}s close to its own path, sampling ${sampling}, hard`,
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [sampledStroke(tool, sampling, HARD, [-9, 0])],
+  },
+  {
+    name: `${tool}s from past its image, which grows the layer, sampling ${sampling}`,
+    image: SharpPicture.Overlay,
+    settings: { fit: 'original' },
+    strokes: [sampledStroke(tool, sampling, SOFT_SAMPLE, [90, 40])],
+  },
+])
+
+/** Heals whose area is larger than the solve takes, so it is solved on a coarser grid (`healSolveStep`). */
+const LARGE_HEAL_CASES: ReadonlyArray<PaintedCase> = (
+  ['before', 'live'] as const
+).map((sampling) => ({
+  name: `heals with a brush larger than the solve's grid, sampling ${sampling}`,
+  image: SharpPicture.Overlay,
+  settings: {},
+  strokes: [
+    { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
+    {
+      tool: 'heal',
+      brush: { ...SOFT_SAMPLE, size: 220 },
+      offset: [30, 10],
+      sampling,
+      points: path([
+        [110, 120],
+        [210, 125],
+      ]),
+    },
+  ],
+}))
+
 const PAINTED_CASES: ReadonlyArray<PaintedCase> = [
+  ...SAMPLED_CASES,
+  ...LARGE_HEAL_CASES,
   {
     name: 'paints with a hard brush',
     image: SharpPicture.Overlay,

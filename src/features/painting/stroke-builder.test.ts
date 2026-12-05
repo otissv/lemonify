@@ -5,6 +5,8 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   DEFAULT_BRUSH_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_CLONE_SETTINGS,
+  DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
 } from './brush-settings'
 import { layerFrame } from './layer-space'
@@ -117,6 +119,32 @@ describe('making a stroke from the pointer', () => {
     expect(stroke).not.toHaveProperty('colour')
     expect(stroke.brush).not.toHaveProperty('opacity')
   })
+
+  it.each([
+    ['clone', DEFAULT_CLONE_SETTINGS],
+    ['heal', DEFAULT_HEAL_SETTINGS],
+  ] as const)(
+    'makes a %s stroke with the offset it was started with, what it samples, and the full brush',
+    (tool, defaults) => {
+      const stroke = draftOf(
+        { tool, ...defaults, sampling: 'live', offset: { x: -12.5, y: 4 } },
+        [[1, 2, 1]],
+      ).finished(CANVAS, FRAME)
+
+      expect(StrokeSchema.parse(stroke)).toEqual(stroke)
+      expect(stroke).toMatchObject({
+        tool,
+        offset: [-12.5, 4],
+        sampling: 'live',
+        brush: {
+          size: defaults.size,
+          opacity: defaults.opacity,
+          flow: defaults.flow,
+        },
+      })
+      expect(stroke).not.toHaveProperty('aligned')
+    },
+  )
 
   it('drops points that add nothing, and never sends more points than a stroke may have', () => {
     const straight = Array.from(

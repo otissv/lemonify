@@ -21,41 +21,13 @@ import type {
   SmudgeDraw,
   StrokeDraw,
 } from '@/features/render-engine/stroke-draws'
+import { cloneOn, healOn } from '@/features/render-engine/sampled-drawing'
+import {
+  Borrowed,
+  clearDabs,
+} from '@/features/render-engine/stroke-drawing-tools'
+import type { StrokeTools } from '@/features/render-engine/stroke-drawing-tools'
 import type { TexturePool } from '@/features/render-engine/texture-pool'
-
-const SEE_THROUGH = [0, 0, 0, 0]
-
-/** Textures a stroke node borrows from the pool while it draws, all given back when it is done. */
-export class Borrowed {
-  readonly #textures: RendererTexture[] = []
-
-  constructor(private readonly pool: TexturePool) {}
-
-  take(size: TextureSize, format: TextureFormat): RendererTexture {
-    const texture = this.pool.acquire(size, format)
-    this.#textures.push(texture)
-    return texture
-  }
-
-  giveBack(): void {
-    for (const texture of this.#textures.splice(0)) this.pool.release(texture)
-  }
-}
-
-export interface StrokeTools {
-  renderer: Renderer
-  borrowed: Borrowed
-}
-
-export function clearDabs(dabs: RendererTexture, renderer: Renderer): void {
-  renderer.runPass({
-    program: RenderProgram.Fill,
-    inputs: [],
-    uniforms: SEE_THROUGH,
-    output: dabs,
-  })
-}
-
 /** Draws a stroke's dabs `from` up to `to` (all that are left when absent) over what `dabs` holds, as `Dab` blends each over the last. */
 export function drawDabs(
   draw: LayDraw,
@@ -269,7 +241,7 @@ export function checkSize(
   }
 }
 
-/** The strokes of a node to be left unrounded: paint and eraser strokes only, since a smudge is not laid in a run. */
+/** The strokes of a node to be left unrounded: paint and eraser strokes only, since a smudge, clone or heal is not laid in a run. */
 function unroundedRun(
   node: StrokesNode,
   draws: ReadonlyArray<StrokeDraw>,
@@ -286,7 +258,7 @@ function unroundedRun(
   return run
 }
 
-/** Draws the node's strokes in order on `output`, which holds its input: runs of paint and eraser strokes together and each smudge on its own. */
+/** Draws the node's strokes in order on `output`, which holds its input: runs of paint and eraser strokes together and each smudge, clone or heal on its own. */
 function drawInOrder(
   draws: ReadonlyArray<StrokeDraw>,
   output: RendererTexture,
@@ -300,7 +272,9 @@ function drawInOrder(
     }
     if (run.length > 0) layRun(run, output, tools)
     run = []
-    smudgeOn(draw, output, tools)
+    if (draw.kind === StrokeDrawKind.Smudge) smudgeOn(draw, output, tools)
+    else if (draw.kind === StrokeDrawKind.Clone) cloneOn(draw, output, tools)
+    else healOn(draw, output, tools)
   }
   if (run.length > 0) layRun(run, output, tools)
 }

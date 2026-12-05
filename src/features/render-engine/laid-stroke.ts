@@ -14,14 +14,16 @@ import type {
   TextureSize,
 } from '@/features/render-engine/renderer'
 import {
-  Borrowed,
   checkSize,
-  clearDabs,
   drawDabs,
   layDabs,
   opened,
 } from '@/features/render-engine/stroke-drawing'
-import type { StrokeTools } from '@/features/render-engine/stroke-drawing'
+import {
+  Borrowed,
+  clearDabs,
+} from '@/features/render-engine/stroke-drawing-tools'
+import type { StrokeTools } from '@/features/render-engine/stroke-drawing-tools'
 import { dabCount } from '@/features/render-engine/stroke-draws'
 import type { LayDraw } from '@/features/render-engine/stroke-draws'
 import type { TexturePool } from '@/features/render-engine/texture-pool'

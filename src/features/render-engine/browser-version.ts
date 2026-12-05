@@ -52,6 +52,8 @@ export const SurfaceGrowth = {
   WhereItMeets: 'where-it-meets',
   /** Never grows it, as the eraser does. */
   Never: 'never',
+  /** Grows it to cover the stroke when what the stroke copies from (`source`) meets what is painted, as a clone or heal does; a stroke whose source is off the painting copies only transparency onto what the painting covers. */
+  WhereItCopiesFrom: 'where-it-copies-from',
 } as const
 
 export type SurfaceGrowth = (typeof SurfaceGrowth)[keyof typeof SurfaceGrowth]
@@ -81,8 +83,23 @@ export interface StrokePlace {
  * one is drawn by the server, so moving a tool between the GPU and the
  * server is adding or removing its entry (decision 25).
  */
-export interface StrokeVersion {
-  readonly growth: SurfaceGrowth
+export type StrokeVersion = StrokeVersionBase &
+  (
+    | {
+        readonly growth: Exclude<
+          SurfaceGrowth,
+          typeof SurfaceGrowth.WhereItCopiesFrom
+        >
+      }
+    | {
+        readonly growth: typeof SurfaceGrowth.WhereItCopiesFrom
+        /** The pixels the stroke copies from at `scale`; undefined when none. */
+        source(stroke: Stroke, scale: PaintScale): Box | undefined
+      }
+  )
+
+/** What every stroke version says, whatever way it grows the painting. */
+interface StrokeVersionBase {
   readonly reach: StrokeReach
   /** The pixels the stroke can change at `scale`; undefined when none. */
   box(stroke: Stroke, scale: PaintScale): Box | undefined

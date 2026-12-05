@@ -8,8 +8,14 @@ export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 5000
 export const MAX_BRUSH_SPACING = 200
 
-/** The tools a stroke can be made with. Clone and heal come later (painting to-do, section 4). */
-export const STROKE_TOOLS = ['paint', 'eraser', 'smudge'] as const
+/** The tools a stroke can be made with. */
+export const STROKE_TOOLS = [
+  'paint',
+  'eraser',
+  'smudge',
+  'clone',
+  'heal',
+] as const
 export type StrokeTool = (typeof STROKE_TOOLS)[number]
 
 const coordinate = z
@@ -99,11 +105,44 @@ export const SmudgeStrokeSchema = z.strictObject({
 })
 export type SmudgeStroke = z.output<typeof SmudgeStrokeSchema>
 
+/** What a clone or heal stroke copies from (decision 31 of the painting to-do): the layer as it was before the stroke, or the layer as the stroke paints it, so a dab can copy what an earlier dab of the same stroke put down. */
+export const STROKE_SAMPLINGS = ['before', 'live'] as const
+export type StrokeSampling = (typeof STROKE_SAMPLINGS)[number]
+
+const offsetCoordinate = z
+  .number()
+  .min(-2 * MAX_STROKE_COORDINATE)
+  .max(2 * MAX_STROKE_COORDINATE)
+
+const sampled = {
+  brush: BrushSchema,
+  /** From each point of the stroke to the point it copies, in the layer's own coordinates (decision 30): the source is the point plus the offset. */
+  offset: z.tuple([offsetCoordinate, offsetCoordinate]),
+  sampling: z.enum(STROKE_SAMPLINGS),
+  ...common,
+}
+
+/** Copies the layer's own pixels from the source, at the offset, under the brush (decisions 29 to 31). */
+export const CloneStrokeSchema = z.strictObject({
+  tool: z.literal('clone'),
+  ...sampled,
+})
+export type CloneStroke = z.output<typeof CloneStrokeSchema>
+
+/** Copies like a clone, then blends what it copied into the pixels around it with no seam (decision 32). */
+export const HealStrokeSchema = z.strictObject({
+  tool: z.literal('heal'),
+  ...sampled,
+})
+export type HealStroke = z.output<typeof HealStrokeSchema>
+
 /** One continuous brush movement, from the moment the pen goes down to when it lifts. */
 export const StrokeSchema = z.discriminatedUnion('tool', [
   PaintStrokeSchema,
   EraserStrokeSchema,
   SmudgeStrokeSchema,
+  CloneStrokeSchema,
+  HealStrokeSchema,
 ])
 export type Stroke = z.output<typeof StrokeSchema>
 
