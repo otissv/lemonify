@@ -160,6 +160,10 @@ export class WebGl2Renderer implements Renderer {
     this.#draw(pass, this.#framebuffer(pass.output), pass.output)
   }
 
+  prepare(program: RenderProgram): void {
+    this.#programs.get(program)
+  }
+
   copyRegion(
     from: RendererTexture,
     region: TextureRegion,

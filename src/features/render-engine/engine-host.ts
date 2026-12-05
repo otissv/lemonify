@@ -1,5 +1,6 @@
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import type { RenderEngineKind } from '@/features/render-engine/engine-kind'
+import { RenderProgram } from '@/features/render-engine/programs'
 import { ENGINE_LOSS_LIMIT } from '@/features/render-engine/render-engine-limits'
 import {
   EngineLostError,
@@ -70,6 +71,12 @@ async function tryCreate(
   } catch {
     return undefined
   }
+}
+
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0)
+  })
 }
 
 function closeFrames(frames: ReadonlyArray<ImageBitmap>): void {
@@ -298,10 +305,31 @@ export class EngineHost {
       }
       this.#run(renderer, at, onPage)
       this.options.onStatus(renderer.kind)
+      void this.#prepare(renderer)
       return renderer.kind
     }
     if (!this.#stopped) this.options.onStatus(EngineStatus.Server)
     return EngineStatus.Server
+  }
+
+  /**
+   * Readies every program on a renderer just started, one a task, so
+   * renders asked for meanwhile are not held up, and no pass later waits
+   * for its shader to be compiled. It stops once the renderer is no longer
+   * the one running. A program that cannot be readied is left to the pass
+   * that needs it, which fails saying why.
+   */
+  async #prepare(renderer: Renderer): Promise<void> {
+    for (const program of Object.values(RenderProgram)) {
+      await nextTask()
+      const running = this.#running
+      if (running?.renderer !== renderer || running.lost) return
+      try {
+        renderer.prepare(program)
+      } catch {
+        return
+      }
+    }
   }
 
   #run(renderer: Renderer, index: number, onPage: boolean): void {

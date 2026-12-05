@@ -79,6 +79,14 @@ function instanceFormat(floats: number): GPUVertexFormat {
   }
 }
 
+function pipelineId(
+  program: RenderProgram,
+  format: GPUTextureFormat,
+  blend: PassBlend,
+): string {
+  return `${program}:${format}:${blend}`
+}
+
 function alignedRow(width: number): number {
   return Math.ceil((width * BYTES_PER_PIXEL) / ROW_ALIGNMENT) * ROW_ALIGNMENT
 }
@@ -326,14 +334,12 @@ export class WebGpuRenderer implements Renderer {
     return found
   }
 
-  #pipeline(
+  /** What makes the pipeline that draws a program into a target of a format, with a blend. */
+  #pipelineOf(
     program: RenderProgram,
     format: GPUTextureFormat,
     blend: PassBlend,
-  ): GPURenderPipeline {
-    const id = `${program}:${format}:${blend}`
-    const cached = this.#pipelines.get(id)
-    if (cached !== undefined) return cached
+  ): GPURenderPipelineDescriptor {
     const module = this.device.createShaderModule({
       code: WEBGPU_SHADERS[program],
     })
@@ -356,14 +362,57 @@ export class WebGpuRenderer implements Renderer {
               ],
             },
           ]
-    const pipeline = this.device.createRenderPipeline({
+    return {
       layout: 'auto',
       vertex: { module, entryPoint: 'vertexMain', buffers },
       fragment: { module, entryPoint: 'fragmentMain', targets: [target] },
       primitive: { topology: 'triangle-list' },
-    })
+    }
+  }
+
+  #pipeline(
+    program: RenderProgram,
+    format: GPUTextureFormat,
+    blend: PassBlend,
+  ): GPURenderPipeline {
+    const id = pipelineId(program, format, blend)
+    const cached = this.#pipelines.get(id)
+    if (cached !== undefined) return cached
+    const pipeline = this.device.createRenderPipeline(
+      this.#pipelineOf(program, format, blend),
+    )
     this.#pipelines.set(id, pipeline)
     return pipeline
+  }
+
+  /**
+   * The pipeline is made off the worker's thread, for the target and blend
+   * the program's layout says it is drawn with. One that cannot be made is
+   * left to the pass that needs it, which makes it again and says why it
+   * failed; so is one a pass asked for before this one was ready.
+   */
+  prepare(program: RenderProgram): void {
+    const layout = PROGRAM_LAYOUTS[program]
+    const format =
+      program === RenderProgram.Present
+        ? this.#canvasFormat
+        : GPU_FORMATS[
+            layout.float === true
+              ? TextureFormat.Rgba32Float
+              : TextureFormat.Rgba8
+          ]
+    const blend = layout.over === true ? PassBlend.Over : PassBlend.Replace
+    const id = pipelineId(program, format, blend)
+    if (this.#pipelines.has(id)) return
+    this.device
+      .createRenderPipelineAsync(this.#pipelineOf(program, format, blend))
+      .then(
+        (pipeline) => {
+          if (!this.#destroyed && !this.#pipelines.has(id))
+            this.#pipelines.set(id, pipeline)
+        },
+        () => undefined,
+      )
   }
 
   /** The encoder the next commands go in. */

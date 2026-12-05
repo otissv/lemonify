@@ -164,6 +164,13 @@ export interface Renderer {
   destroyTexture(texture: RendererTexture): void
   upload(texture: RendererTexture, source: PixelSource): void
   runPass(pass: PassDraw): void
+  /**
+   * Readies a program before its first pass, as its layout says it is drawn
+   * (`PROGRAM_LAYOUTS`), so that pass does not wait for its shader to be
+   * compiled: that took the first frame of the first stroke half a second
+   * in a browser that had not compiled it before.
+   */
+  prepare(program: RenderProgram): void
   /** Copies part of one texture into another of the same format, its top left corner at `at`. */
   copyRegion(
     from: RendererTexture,

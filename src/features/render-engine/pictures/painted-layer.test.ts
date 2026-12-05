@@ -229,8 +229,35 @@ describe('a painted layer as the engines draw it', () => {
 
   it('names a group by everything painted up to it', () => {
     const [one] = laidNodes(whole([paint(1)]))
-    const [other] = laidNodes(whole([{ ...paint(1), digest: 'another' }]))
+    const [other] = laidNodes(whole([paint(1, 155)]))
+    const [recoloured] = laidNodes(
+      whole([
+        {
+          ...paint(1),
+          stroke: { ...paint(1).stroke, colour: '#00ff00' } as Stroke,
+        },
+      ]),
+    )
     expect(other?.key).not.toBe(one?.key)
+    expect(recoloured?.key).not.toBe(one?.key)
+  })
+
+  it('names a region by what its last stroke draws in it, so a stroke being drawn leaves the regions its new dabs do not reach as they were, and only the region under the pen is drawn again', () => {
+    const part = (strokes: ReadonlyArray<PaintedStroke>, left: number) =>
+      paintedLayer(CANVAS, IMAGE, strokes, SETTINGS, 0).region({
+        left,
+        top: 60,
+        width: 100,
+        height: 120,
+      })
+    const stroke = paint(1, 90)
+    const further = drawnFurther(stroke)
+
+    expect(laidNodes(part([stroke], 100))).toHaveLength(1)
+    expect(part([further], 100).drawn.key).toBe(part([stroke], 100).drawn.key)
+    expect(part([further], 200).drawn.key).not.toBe(
+      part([stroke], 200).drawn.key,
+    )
   })
 
   it('smudges the whole part it works on once, each region taking its part of it', () => {

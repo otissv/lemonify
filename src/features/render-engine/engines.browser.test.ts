@@ -522,6 +522,27 @@ describe.each(ENGINES)('the $kind engine', (engine) => {
     })
   })
 
+  it('readies every program before its first pass, and draws with each as before', async () => {
+    const renderer = await start(engine)
+    for (const program of Object.values(RenderProgram)) {
+      renderer.prepare(program)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    const picture = upload(renderer, OPAQUE)
+    const copy = renderer.createTexture(OPAQUE)
+    renderer.runPass({
+      program: RenderProgram.Copy,
+      inputs: [picture],
+      uniforms: [],
+      output: copy,
+    })
+    expect(await renderer.readPixels(copy)).toEqual(OPAQUE)
+    const [frame] = await renderer.present([copy])
+    if (frame === undefined) throw new Error('No frame.')
+    expect(bitmapPixels(frame)).toEqual(OPAQUE.data)
+    frame.close()
+  })
+
   it('refuses a picture bigger than the GPU holds', async () => {
     const renderer = await start(engine)
     expect(() =>

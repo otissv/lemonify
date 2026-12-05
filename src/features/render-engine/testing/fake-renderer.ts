@@ -148,6 +148,14 @@ export class FakeRenderer implements Renderer {
     )
   }
 
+  /** The programs it was told to ready, in order. */
+  readonly prepared: RenderProgram[] = []
+
+  prepare(program: RenderProgram): void {
+    this.#assertUsable()
+    this.prepared.push(program)
+  }
+
   /** What each show put on the canvas, in order. */
   readonly showCalls: Array<{ size: TextureSize; pictures: ShownPicture[] }> =
     []

@@ -428,6 +428,14 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       ],
     }
 
+    /** The stroke as far as it is drawn at a change of it: each change adds a point, as a move of the pen does. */
+    function strokeAt(revision: number): Stroke {
+      return {
+        ...STROKE,
+        points: [...STROKE.points, [30, 20 + revision * 2, 1]],
+      }
+    }
+
     /** The keys of the nodes that draw strokes, in every render asked for. */
     function strokesKeys(): string[] {
       const keys: string[] = []
@@ -455,7 +463,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         useBrowserPictureStore
           .getState()
           .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: STROKE, revision: 1 },
+            { stepId: LAYER_ID, stroke: strokeAt(1), revision: 1 },
           ])
       })
       await waitFor(() => expect(strokesKeys()).toHaveLength(1))
@@ -464,7 +472,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         useBrowserPictureStore
           .getState()
           .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: STROKE, revision: 2 },
+            { stepId: LAYER_ID, stroke: strokeAt(2), revision: 2 },
           ])
       })
       await waitFor(() => expect(new Set(strokesKeys()).size).toBe(2))
@@ -487,7 +495,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         useBrowserPictureStore
           .getState()
           .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: STROKE, revision },
+            { stepId: LAYER_ID, stroke: strokeAt(revision), revision },
           ])
         await waitFor(() => expect(new Set(strokesKeys()).size).toBe(revision))
       }
@@ -520,7 +528,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
           useBrowserPictureStore
             .getState()
             .setLiveStrokes(DOCUMENT_ID, [
-              { stepId: LAYER_ID, stroke: STROKE, revision },
+              { stepId: LAYER_ID, stroke: strokeAt(revision), revision },
             ])
         })
       }
@@ -566,7 +574,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         useBrowserPictureStore
           .getState()
           .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: STROKE, revision: 1 },
+            { stepId: LAYER_ID, stroke: strokeAt(1), revision: 1 },
           ])
       })
       await waitFor(() => expect(finish).toBeDefined())
@@ -597,6 +605,14 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
       ],
     },
   }
+
+  /** The stroke as far as it is drawn at a change of it: each change adds a point, as a move of the pen does. */
+  function strokeAt(revision: number): Stroke {
+    return {
+      ...STROKE,
+      points: [...STROKE.points, [30, 20 + revision * 2, 1]],
+    }
+  }
   const STROKE: Stroke = {
     tool: 'paint',
     id: '00000000-0000-4000-8000-000000000001',
@@ -623,7 +639,7 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
       useBrowserPictureStore
         .getState()
         .setLiveStrokes(DOCUMENT_ID, [
-          { stepId: LAYER_ID, stroke: STROKE, revision },
+          { stepId: LAYER_ID, stroke: strokeAt(revision), revision },
         ])
     })
   }

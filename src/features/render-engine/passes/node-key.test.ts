@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { nodeKey } from '@/features/render-engine/passes/node-key'
+import { nodeKey, numbersKey } from '@/features/render-engine/passes/node-key'
 
 describe('nodeKey', () => {
   it('names the same parts the same way every time, in 32 hex digits', () => {
@@ -19,5 +19,28 @@ describe('nodeKey', () => {
       nodeKey('picture', 'resize:10x20'),
     ])
     expect(keys.size).toBe(6)
+  })
+})
+
+describe('numbersKey', () => {
+  it('names the same numbers the same way every time, in 32 hex digits, whatever array holds them', () => {
+    const key = numbersKey(new Float32Array([1, 2.5, -3]))
+    expect(key).toMatch(/^[0-9a-f]{32}$/)
+    expect(numbersKey(new Float32Array([1, 2.5, -3]))).toBe(key)
+    const within = new Float32Array([9, 1, 2.5, -3, 9]).buffer
+    expect(numbersKey(new Float32Array(within, 4, 3))).toBe(key)
+  })
+
+  it('names different numbers differently: another value, another order, or more of them', () => {
+    const keys = new Set([
+      numbersKey(new Float32Array([1, 2.5, -3])),
+      numbersKey(new Float32Array([1, 2.5, -3.0000002])),
+      numbersKey(new Float32Array([2.5, 1, -3])),
+      numbersKey(new Float32Array([1, 2.5, -3, 0])),
+      numbersKey(new Float32Array([1, 2.5])),
+      numbersKey(new Float32Array([])),
+      numbersKey(new Float32Array([0])),
+    ])
+    expect(keys.size).toBe(7)
   })
 })

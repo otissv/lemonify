@@ -200,6 +200,10 @@ export interface ProgramLayout {
   uniforms: number
   /** For a program drawn once per instance, how many numbers each instance has. */
   instance?: number
+  /** Whether it is written to a float texture, as its description says, rather than an 8-bit one. */
+  float?: true
+  /** Whether it is drawn over what its output holds (`PassBlend.Over`), rather than in its place. */
+  over?: true
 }
 
 /**
@@ -229,12 +233,16 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.Rotate]: { inputs: 1, uniforms: 13 },
   [RenderProgram.Move]: { inputs: 1, uniforms: 16 },
   [RenderProgram.Composite]: { inputs: 2, uniforms: 4 },
-  [RenderProgram.Dab]: { inputs: 0, uniforms: 15, instance: 4 },
-  [RenderProgram.StrokeOpen]: { inputs: 1, uniforms: 0 },
-  [RenderProgram.LayStroke]: { inputs: 2, uniforms: 2 },
+  [RenderProgram.Dab]: { inputs: 0, uniforms: 15, instance: 4, over: true },
+  [RenderProgram.StrokeOpen]: { inputs: 1, uniforms: 0, float: true },
+  [RenderProgram.LayStroke]: { inputs: 2, uniforms: 2, float: true },
   [RenderProgram.StrokeClose]: { inputs: 1, uniforms: 0 },
-  [RenderProgram.SmudgePickUp]: { inputs: 1, uniforms: 8 },
-  [RenderProgram.SmudgeCarry]: { inputs: 2, uniforms: SMUDGE_DAB_UNIFORMS },
+  [RenderProgram.SmudgePickUp]: { inputs: 1, uniforms: 8, float: true },
+  [RenderProgram.SmudgeCarry]: {
+    inputs: 2,
+    uniforms: SMUDGE_DAB_UNIFORMS,
+    float: true,
+  },
   [RenderProgram.SmudgeLay]: { inputs: 2, uniforms: SMUDGE_DAB_UNIFORMS },
   [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
   [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },

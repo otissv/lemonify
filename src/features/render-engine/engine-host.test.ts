@@ -434,3 +434,44 @@ describe('showing pictures on the page’s canvas (decision 41 of the browser pr
     })
   })
 })
+
+describe('readying the programs of an engine just started', () => {
+  it('readies every program, one a task, so no pass later waits for its shader', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = host(factory)
+    await engine.start()
+    expect(factory.last.prepared).toEqual([])
+
+    await vi.waitFor(() => {
+      expect(factory.last.prepared).toEqual(Object.values(RenderProgram))
+    })
+  })
+
+  it('renders what is asked for meanwhile', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = host(factory)
+    await engine.start()
+
+    const frames = await engine.render(FILL)
+
+    expect(frames.get('fill')).toBeDefined()
+    expect(factory.last.prepared.length).toBeLessThan(
+      Object.values(RenderProgram).length,
+    )
+  })
+
+  it('stops once the engine is stopped or lost, and readies the programs of the one made in its place', async () => {
+    const factory = new FakeRendererFactory(RenderEngineKind.WebGl2)
+    const { engine } = host(factory)
+    await engine.start()
+    const [first] = factory.made
+    factory.last.lose()
+    await engine.start()
+
+    await vi.waitFor(() => {
+      expect(factory.last.prepared).toEqual(Object.values(RenderProgram))
+    })
+    expect(first?.prepared).toEqual([])
+    expect(factory.made).toHaveLength(2)
+  })
+})

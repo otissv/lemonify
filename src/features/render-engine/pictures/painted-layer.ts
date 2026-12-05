@@ -11,7 +11,7 @@ import {
   SurfaceGrowth,
 } from '@/features/render-engine/browser-version'
 import type { StrokeVersion } from '@/features/render-engine/browser-version'
-import { nodeKey } from '@/features/render-engine/passes/node-key'
+import { nodeKey, numbersKey } from '@/features/render-engine/passes/node-key'
 import {
   clearRegion,
   SEE_THROUGH,
@@ -127,6 +127,19 @@ function stagesOf(
   }
   flush()
   return { stages, surface }
+}
+
+/** Names what a stroke lays on a region: its dabs there and how they are put on. The same name is the same paint on the same pixels. */
+function drawName(draw: LayDraw): string {
+  return nodeKey(
+    draw.erase ? 'erase' : 'paint',
+    draw.colour.join(','),
+    String(draw.hardness),
+    String(draw.flow),
+    String(draw.opacity),
+    draw.clip.join(','),
+    numbersKey(draw.dabs),
+  )
 }
 
 function boxOf(area: Area): Box {
@@ -352,7 +365,17 @@ class PaintingDrawing {
     return { nodes, drawn: { key: held, width, height } }
   }
 
-  /** The last stroke of a run laid on the ones before it and rounded, in a series named by the stroke, the place and the scale, so each change of a stroke being drawn draws only its new dabs. */
+  /**
+   * The last stroke of a run laid on the ones before it and rounded, in a
+   * series named by the stroke, the place and the scale, so each change of
+   * a stroke being drawn draws only its new dabs. The region is named by
+   * what the stroke draws in it, not by the whole stroke: a stroke being
+   * drawn changes at every move of the pen, but only the regions under the
+   * pen get new dabs, so the others keep their name and the picture the
+   * engine has of them. Naming them by the stroke had every region a long
+   * stroke had crossed laid and sent again at each move, twelve of them
+   * late in a stroke down the picture.
+   */
   #laidLast(
     held: DrawnRegion,
     box: Box,
@@ -364,7 +387,7 @@ class PaintingDrawing {
     const key = nodeKey(
       held.drawn.key,
       RenderNodeKind.Laid,
-      last.stroke.digest,
+      drawName(last.draw),
       ...place,
       areaName(areaOf(surface)),
     )
