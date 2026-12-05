@@ -11,6 +11,7 @@ import {
 } from '@/features/documents/testing/engine-frames'
 import { percentOf } from '@/features/viewport/viewport'
 import type { Viewport } from '@/features/viewport/viewport'
+import { useCursorStore } from '@/store/cursor-store'
 import { useUiStore } from '@/store/ui-store'
 import { resetStores } from '@/store/reset-stores'
 
@@ -532,5 +533,70 @@ describe('Canvas overlay', () => {
     )
 
     expect(screen.queryByTestId('tool')).not.toBeInTheDocument()
+  })
+})
+
+describe('Canvas cursor (agent painting decision 2)', () => {
+  /** The picture's box on the screen, as zoom and pan have placed it. */
+  function placeCanvasBox(): void {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+      function measure(this: HTMLElement) {
+        if (this.dataset.slot === 'canvas-window') return box(1000, 800)
+        if (this.dataset.slot === 'canvas')
+          return DOMRect.fromRect({ x: 100, y: 50, width: 500, height: 250 })
+        return box(0, 0)
+      },
+    )
+  }
+
+  it('says where the pointer is on the picture, as a share of it, whatever the zoom and pan', () => {
+    show()
+    placeCanvasBox()
+
+    fireEvent.pointerMove(canvasBox(), { clientX: 225, clientY: 100 })
+
+    expect(useCursorStore.getState().cursor).toEqual({
+      of: ID,
+      share: { x: 0.25, y: 0.2 },
+    })
+  })
+
+  it('says so while a tool on the picture keeps the pointer move to itself', () => {
+    render(
+      <Canvas
+        id={ID}
+        picture={A}
+        name="a.png"
+        width={2000}
+        height={1000}
+        overlay={
+          <div
+            data-testid="tool"
+            onPointerMove={(event) => {
+              event.stopPropagation()
+            }}
+          />
+        }
+      />,
+    )
+    fireEvent.load(screen.getByRole('img', { name: 'a.png' }))
+    placeCanvasBox()
+
+    fireEvent.pointerMove(screen.getByTestId('tool'), {
+      clientX: 600,
+      clientY: 300,
+    })
+
+    expect(useCursorStore.getState().cursor?.share).toEqual({ x: 1, y: 1 })
+  })
+
+  it('forgets the pointer when it leaves the picture', () => {
+    show()
+    placeCanvasBox()
+    fireEvent.pointerMove(canvasBox(), { clientX: 225, clientY: 100 })
+
+    fireEvent.pointerLeave(canvasBox())
+
+    expect(useCursorStore.getState().cursor).toBeUndefined()
   })
 })

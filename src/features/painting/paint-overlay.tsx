@@ -10,6 +10,7 @@ import {
 import type { StrokeSettings } from '@/features/painting/brush-settings'
 import {
   canvasToLayer,
+  findLayerImage,
   layerFrame,
   layerToCanvas,
 } from '@/features/painting/layer-space'
@@ -65,12 +66,12 @@ function useLayerFrame(
   const preview = usePreview(documentId)
   if (preview === undefined || layer === undefined) return undefined
   const canvas = preview.pipeline.canvas
-  const image =
-    layer.sourceId === undefined
-      ? undefined
-      : preview.document.sources.find(({ id }) => id === layer.sourceId)
-  if (layer.sourceId !== undefined && image === undefined) return undefined
-  return { frame: layerFrame(canvas, image, layerSettingsOf(layer)), canvas }
+  const found = findLayerImage(preview.document.sources, layer.sourceId)
+  if (!found.found) return undefined
+  return {
+    frame: layerFrame(canvas, found.image, layerSettingsOf(layer)),
+    canvas,
+  }
 }
 
 /**

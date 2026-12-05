@@ -123,6 +123,7 @@ describe('COMMANDS', () => {
       'document step run',
       'document step paint',
       'document step clear-painting',
+      'document step coordinates',
       'ai tools',
       'ai catalogue',
       'export',

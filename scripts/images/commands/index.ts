@@ -38,6 +38,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import { jobCancelCommand, jobListCommand, jobShowCommand } from './job.ts'
@@ -126,6 +127,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepRunCommand,
   documentStepPaintCommand,
   documentStepClearPaintingCommand,
+  documentStepCoordinatesCommand,
   aiToolsCommand,
   aiCatalogueCommand,
   exportCommand,

@@ -45,6 +45,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import {
@@ -150,7 +151,7 @@ export const DOCUMENT_COMMANDS = {
   createBlank: [documentCreateCommand],
   createFromPipeline: [documentImportCommand],
   list: [documentListCommand],
-  get: [documentShowCommand],
+  get: [documentShowCommand, documentStepCoordinatesCommand],
   rename: [documentRenameCommand],
   move: [documentMoveCommand],
   delete: [documentDeleteCommand],

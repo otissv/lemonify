@@ -4,8 +4,10 @@ import { z } from 'zod'
 
 import {
   canvasClip,
+  findLayerImage,
   layerFrame,
 } from '../../../src/features/painting/layer-space.ts'
+import type { Size } from '../../../src/features/pipeline/layer-geometry.ts'
 import { ONLY_IMAGE_LAYERS_PAINT } from '../../../src/features/painting/painting.ts'
 import {
   CloneStrokeSchema,
@@ -51,21 +53,29 @@ const StrokesSchema = z.union([
   z.array(GivenStrokeSchema).min(1, 'Give at least one stroke.'),
 ])
 
-function imageLayer(current: DocumentView, stepId: string): ImageLayerStep {
+/** The image layer `stepId` of the document, refusing any other step. */
+export function imageLayer(
+  current: DocumentView,
+  stepId: string,
+): ImageLayerStep {
   const step = requireStep(current, stepId)
   if (!isImageLayer(step)) throw new ValidationError(ONLY_IMAGE_LAYERS_PAINT)
   return step
 }
 
+/** The image an image layer is drawn from, or undefined for an empty layer; refused when its source is gone. */
+export function layerImage(
+  current: DocumentView,
+  layer: ImageLayerStep,
+): Size | undefined {
+  const found = findLayerImage(current.sources, layer.sourceId)
+  if (!found.found) throw new ValidationError(IMAGE_GONE)
+  return found.image
+}
+
 /** The canvas's corners in the layer's coordinates, as the website cuts a stroke made now. */
 function clipNow(current: DocumentView, layer: ImageLayerStep): Stroke['clip'] {
-  const image =
-    layer.sourceId === undefined
-      ? undefined
-      : current.sources.find(({ id }) => id === layer.sourceId)
-  if (layer.sourceId !== undefined && image === undefined) {
-    throw new ValidationError(IMAGE_GONE)
-  }
+  const image = layerImage(current, layer)
   const { canvas } = current.pipeline
   return StrokeClipSchema.parse(
     canvasClip(canvas, layerFrame(canvas, image, layerSettingsOf(layer))),

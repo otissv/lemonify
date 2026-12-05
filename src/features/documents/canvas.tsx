@@ -18,6 +18,7 @@ import { useViewport } from '@/features/viewport/use-viewport'
 import { useViewportGestures } from '@/features/viewport/use-viewport-gestures'
 import { pictureTransform, visibleRect } from '@/features/viewport/viewport'
 import { cn } from '@/lib/utils'
+import { useCursorStore } from '@/store/cursor-store'
 import { useUiStore } from '@/store/ui-store'
 
 interface CanvasProps {
@@ -203,6 +204,27 @@ export function Canvas({
     height,
   ])
 
+  const moveCursor = useCursorStore((state) => state.moveTo)
+  const leaveCursor = useCursorStore((state) => state.leave)
+
+  const handleCursorMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>): void => {
+      const rect = event.currentTarget.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+      moveCursor(id, {
+        x: (event.clientX - rect.left) / rect.width,
+        y: (event.clientY - rect.top) / rect.height,
+      })
+    },
+    [id, moveCursor],
+  )
+
+  const handleCursorLeave = useCallback((): void => {
+    leaveCursor(id)
+  }, [id, leaveCursor])
+
+  useEffect(() => () => leaveCursor(id), [id, leaveCursor])
+
   const handleLoad = useCallback((): void => {
     setShown((current) => ({ ...current, loaded: true }))
   }, [])
@@ -241,6 +263,8 @@ export function Canvas({
             height: displayed.height,
             transform,
           }}
+          onPointerMoveCapture={handleCursorMove}
+          onPointerLeave={handleCursorLeave}
         >
           <PictureImage
             picture={displayed.picture}

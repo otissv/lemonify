@@ -20,6 +20,8 @@ export interface Vector {
 export interface LayerFrame {
   /** The middle of the layer's image in its own coordinates. */
   centre: Vector
+  /** The image at scale 100, unturned: the layer's own surface. */
+  natural: Size
   /** How much bigger the layer is drawn than in its own coordinates, across and down. */
   scale: Vector
   rotation: number
@@ -66,6 +68,7 @@ export function layerFrame(
       x: corner.left + natural.width / 2,
       y: corner.top + natural.height / 2,
     },
+    natural,
     scale: { x: drawn.width / natural.width, y: drawn.height / natural.height },
     rotation: settings.rotation,
     drawn,
@@ -108,21 +111,105 @@ export function canvasToLayer(point: Vector, frame: LayerFrame): Vector {
   }
 }
 
+/** The corners of a rectangle, clockwise from its top left. */
+function cornersOf(left: number, top: number, size: Size): Vector[] {
+  const right = left + size.width
+  const bottom = top + size.height
+  return [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ]
+}
+
+/** A point with no negative zero, which prints as -0. */
+function tidy(point: Vector): Vector {
+  return { x: point.x + 0, y: point.y + 0 }
+}
+
+/** The canvas's corners, clockwise from the top left, in the layer's own coordinates. */
+function canvasCornersInLayer(canvas: Size, frame: LayerFrame): Vector[] {
+  const corners: Vector[] = []
+  for (const corner of cornersOf(0, 0, canvas)) {
+    corners.push(tidy(canvasToLayer(corner, frame)))
+  }
+  return corners
+}
+
 /** The canvas's corners, clockwise from the top left, in the layer's own coordinates: what a stroke made now is cut to (decision 3). */
 export function canvasClip(
   canvas: Size,
   frame: LayerFrame,
 ): Array<[number, number]> {
-  const corners: Vector[] = [
-    { x: 0, y: 0 },
-    { x: canvas.width, y: 0 },
-    { x: canvas.width, y: canvas.height },
-    { x: 0, y: canvas.height },
-  ]
   const clip: Array<[number, number]> = []
-  for (const corner of corners) {
-    const at = canvasToLayer(corner, frame)
-    clip.push([at.x + 0, at.y + 0])
+  for (const corner of canvasCornersInLayer(canvas, frame)) {
+    clip.push([corner.x, corner.y])
   }
   return clip
+}
+
+/** The settings that place a layer on the canvas. */
+export type LayerPlacement = Pick<
+  LayerSettings,
+  'anchor' | 'fit' | 'x' | 'y' | 'scale' | 'rotation'
+>
+
+/**
+ * Everything needed to turn a canvas point into a point of a layer's own
+ * coordinates and back, as `document step coordinates` prints it (decision 1
+ * of the agent painting to-do).
+ */
+export interface LayerCoordinates {
+  canvas: Size
+  placement: LayerPlacement
+  /** The layer's own surface (its image at scale 100, or the canvas for an empty layer) placed on the canvas: its corners in canvas coordinates, clockwise from its own top left. */
+  layerCorners: Vector[]
+  /** The canvas's corners in the layer's own coordinates, clockwise from the canvas's top left: what a stroke is cut to. */
+  canvasCorners: Vector[]
+}
+
+/** The coordinates of a layer whose image is `image` on `canvas`; an empty layer (no image) is a blank surface the size of the canvas. */
+export function layerCoordinates(
+  canvas: Size,
+  image: Size | undefined,
+  settings: LayerSettings,
+): LayerCoordinates {
+  const frame = layerFrame(canvas, image, settings)
+  const own = cornersOf(
+    frame.centre.x - frame.natural.width / 2,
+    frame.centre.y - frame.natural.height / 2,
+    frame.natural,
+  )
+  const layerCorners: Vector[] = []
+  for (const corner of own)
+    layerCorners.push(tidy(layerToCanvas(corner, frame)))
+  const { anchor, fit, x, y, scale, rotation } = settings
+  return {
+    canvas: { width: canvas.width, height: canvas.height },
+    placement: { anchor, fit, x, y, scale, rotation },
+    layerCorners,
+    canvasCorners: canvasCornersInLayer(canvas, frame),
+  }
+}
+
+/** A picture a layer can be drawn from, by its id and size. */
+export interface SizedSource extends Size {
+  id: string
+}
+
+/** The image a layer is drawn from: none for an empty layer, or not found when its source is gone. */
+export type LayerImage =
+  | { found: true; image: Size | undefined }
+  | { found: false }
+
+/** Looks up the image of the layer showing `sourceId` among a document's sources. */
+export function findLayerImage(
+  sources: ReadonlyArray<SizedSource>,
+  sourceId: string | undefined,
+): LayerImage {
+  if (sourceId === undefined) return { found: true, image: undefined }
+  const source = sources.find(({ id }) => id === sourceId)
+  if (source === undefined) return { found: false }
+  return { found: true, image: { width: source.width, height: source.height } }
 }
