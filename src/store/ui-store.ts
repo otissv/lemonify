@@ -7,20 +7,26 @@ import {
   DEFAULT_CLONE_SETTINGS,
   DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
+  DEFAULT_SHAPE_TOOL_SETTINGS,
   SampledSettingsSchema,
   SmudgeSettingsSchema,
+  ShapeSettingsSchema,
   storedBrushSettings,
   storedCloneSettings,
   storedEraserSettings,
   storedHealSettings,
   storedSmudgeSettings,
+  storedShapeToolSettings,
 } from '@/features/painting/brush-settings'
 import type {
   BrushSettings,
   EraserSettings,
   SampledSettings,
   SmudgeSettings,
+  ShapeSettings,
+  ShapeToolSettings,
 } from '@/features/painting/brush-settings'
+import type { ShapeKind } from '@/features/painting/shapes'
 import type { CloneSource } from '@/features/painting/clone-source'
 import type { SampledTool } from '@/features/painting/sampled-strokes'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
@@ -113,6 +119,12 @@ interface UiStateData {
   eraser: EraserSettings
   /** The smudge's settings, apart from the other tools'. Kept in this browser. */
   smudge: SmudgeSettings
+  /** Each shape tool's settings, apart from the other tools'. Kept in this browser. */
+  shapes: ShapeToolSettings
+  /** The tool picked from each layer tool group last, by group id, which its toolbar button shows. Not saved. */
+  toolGroupChoices: Readonly<Record<string, string>>
+  /** The layer tool group whose menu of tools is open; undefined when none is. Not saved. */
+  openToolGroup: string | undefined
   /** The clone's settings, apart from the other tools'. Kept in this browser. */
   clone: SampledSettings
   /** The heal's settings, apart from the other tools'. Kept in this browser. */
@@ -181,6 +193,12 @@ interface UiStateActions {
   setEraser: (changes: Partial<EraserSettings>) => void
   /** Changes some of the smudge's settings; they must be valid. */
   setSmudge: (changes: Partial<SmudgeSettings>) => void
+  /** Changes some of a shape tool's settings; they must be valid. */
+  setShape: (kind: ShapeKind, changes: Partial<ShapeSettings>) => void
+  /** Remembers the tool picked from a layer tool group, which its button then shows. */
+  chooseInToolGroup: (groupId: string, toolId: string) => void
+  /** Opens a layer tool group's menu, or closes it when undefined. */
+  setOpenToolGroup: (groupId: string | undefined) => void
   /** Changes some of the clone's settings; they must be valid. */
   setClone: (changes: Partial<SampledSettings>) => void
   /** Changes some of the heal's settings; they must be valid. */
@@ -236,6 +254,9 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   brush: DEFAULT_BRUSH_SETTINGS,
   eraser: DEFAULT_ERASER_SETTINGS,
   smudge: DEFAULT_SMUDGE_SETTINGS,
+  shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
+  toolGroupChoices: {},
+  openToolGroup: undefined,
   clone: DEFAULT_CLONE_SETTINGS,
   heal: DEFAULT_HEAL_SETTINGS,
   sources: {},
@@ -280,6 +301,7 @@ type StoredPreferences = Pick<
   | 'brush'
   | 'eraser'
   | 'smudge'
+  | 'shapes'
   | 'clone'
   | 'heal'
   | 'debug'
@@ -300,6 +322,7 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     brush: storedBrushSettings(stored.brush),
     eraser: storedEraserSettings(stored.eraser),
     smudge: storedSmudgeSettings(stored.smudge),
+    shapes: storedShapeToolSettings(stored.shapes),
     clone: storedCloneSettings(stored.clone),
     heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
@@ -421,6 +444,22 @@ export const useUiStore = create<UiState>()(
         set(({ eraser }) => ({
           eraser: EraserSettingsSchema.parse({ ...eraser, ...changes }),
         }))
+      },
+      setShape: (kind, changes) => {
+        set(({ shapes }) => ({
+          shapes: {
+            ...shapes,
+            [kind]: ShapeSettingsSchema.parse({ ...shapes[kind], ...changes }),
+          },
+        }))
+      },
+      chooseInToolGroup: (groupId, toolId) => {
+        set(({ toolGroupChoices }) => ({
+          toolGroupChoices: { ...toolGroupChoices, [groupId]: toolId },
+        }))
+      },
+      setOpenToolGroup: (openToolGroup) => {
+        set({ openToolGroup })
       },
       setSmudge: (changes) => {
         set(({ smudge }) => ({
@@ -567,6 +606,7 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        shapes,
         clone,
         heal,
         debug,
@@ -577,6 +617,7 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        shapes,
         clone,
         heal,
         debug,

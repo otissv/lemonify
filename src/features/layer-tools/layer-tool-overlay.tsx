@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 
 import { layerToolById } from '@/features/layer-tools/layer-tool'
-import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
+import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { OverlayContext } from '@/features/overlay/overlay-context'
 import { findStep } from '@/features/pipeline/pipeline'
 import { usePreview } from '@/features/pipeline/use-preview'
@@ -10,7 +10,7 @@ import { useUiStore } from '@/store/ui-store'
 
 interface LayerToolOverlayProps {
   documentId: string
-  tools: ReadonlyArray<LayerToolDefinition>
+  tools: ReadonlyArray<LayerToolEntry>
 }
 
 /**

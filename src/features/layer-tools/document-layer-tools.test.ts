@@ -1,20 +1,80 @@
 import { describe, expect, it } from 'vitest'
 
+import { isLayerToolGroup } from '@/features/layer-tools/layer-tool'
+import {
+  LAYER_TOOL_GROUPS,
+  SINGLE_LAYER_TOOLS,
+} from '@/features/layer-tools/layer-tool-groups'
 import { BRUSH_TOOL } from '@/features/painting/brush-tool'
 import { ERASER_TOOL } from '@/features/painting/eraser-tool'
 import { CLONE_TOOL, HEAL_TOOL } from '@/features/painting/sampled-tools'
+import {
+  CURVE_TOOL,
+  ELLIPSE_TOOL,
+  LINE_TOOL,
+  POLYLINE_TOOL,
+  RECTANGLE_TOOL,
+  SHAPE_TOOLS,
+} from '@/features/painting/shape-tool'
 import { SMUDGE_TOOL } from '@/features/painting/smudge-tool'
 
 import { LAYER_TOOLS } from './document-layer-tools'
 
 describe("a document's layer tools", () => {
-  it('are the brush, the eraser, the smudge, the clone, then the heal', () => {
+  it('are the brush, the eraser, the smudge, the clone, the heal, then the shape tools', () => {
     expect(LAYER_TOOLS).toEqual([
       BRUSH_TOOL,
       ERASER_TOOL,
       SMUDGE_TOOL,
       CLONE_TOOL,
       HEAL_TOOL,
+      SHAPE_TOOLS,
     ])
+  })
+
+  it('group a tool for each shape (agent painting decision 8)', () => {
+    expect(SHAPE_TOOLS).toMatchObject({ id: 'shapes', label: 'Shape tools' })
+    expect(SHAPE_TOOLS.tools).toEqual([
+      RECTANGLE_TOOL,
+      ELLIPSE_TOOL,
+      LINE_TOOL,
+      POLYLINE_TOOL,
+      CURVE_TOOL,
+    ])
+    expect(SHAPE_TOOLS.tools.map((tool) => [tool.id, tool.label])).toEqual([
+      ['rectangle', 'Rectangle'],
+      ['ellipse', 'Ellipse'],
+      ['line', 'Line'],
+      ['polyline', 'Polyline'],
+      ['curve', 'Curve'],
+    ])
+  })
+
+  it('name every group the keybindings list, and no other', () => {
+    const groups = []
+    for (const entry of LAYER_TOOLS) {
+      if (isLayerToolGroup(entry))
+        groups.push({ id: entry.id, label: entry.label })
+    }
+    expect(groups).toEqual(LAYER_TOOL_GROUPS)
+  })
+
+  it('name every tool outside a group the keybindings list, and no other', () => {
+    const singles = []
+    for (const entry of LAYER_TOOLS) {
+      if (!isLayerToolGroup(entry))
+        singles.push({ id: entry.id, label: entry.label })
+    }
+    expect(singles).toEqual(SINGLE_LAYER_TOOLS)
+  })
+
+  it('give every tool an id of its own', () => {
+    const ids = new Set<string>()
+    for (const entry of LAYER_TOOLS) {
+      for (const tool of isLayerToolGroup(entry) ? entry.tools : [entry]) {
+        expect(ids.has(tool.id), tool.id).toBe(false)
+        ids.add(tool.id)
+      }
+    }
   })
 })

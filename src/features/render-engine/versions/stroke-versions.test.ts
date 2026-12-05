@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { fillPixels } from '@/features/painting/fill-coverage'
 
-import type { Stroke, StrokePoint } from '@/features/painting/stroke'
+import type {
+  BrushStroke,
+  Stroke,
+  StrokePoint,
+} from '@/features/painting/stroke'
 import { markGrowth } from '@/features/painting/stroke-growth'
 import {
   StrokeReach,
@@ -17,6 +22,7 @@ import {
 } from '@/features/render-engine/versions/sampled-versions'
 import {
   ERASER_VERSION,
+  FILL_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
@@ -28,7 +34,7 @@ const CLIP: Stroke['clip'] = [
   [0, 80],
 ]
 
-const PAINT: Stroke = {
+const PAINT: BrushStroke = {
   tool: 'paint',
   id: '00000000-0000-4000-8000-000000000001',
   colour: '#ff8000',
@@ -40,7 +46,7 @@ const PAINT: Stroke = {
   clip: CLIP,
 }
 
-const ERASER: Stroke = {
+const ERASER: BrushStroke = {
   tool: 'eraser',
   id: '00000000-0000-4000-8000-000000000002',
   brush: PAINT.brush,
@@ -48,7 +54,7 @@ const ERASER: Stroke = {
   clip: CLIP,
 }
 
-const SMUDGE: Stroke = {
+const SMUDGE: BrushStroke = {
   tool: 'smudge',
   id: '00000000-0000-4000-8000-000000000003',
   strength: 75,
@@ -60,7 +66,7 @@ const SMUDGE: Stroke = {
   clip: CLIP,
 }
 
-const CLONE: Stroke = {
+const CLONE: BrushStroke = {
   tool: 'clone',
   id: '00000000-0000-4000-8000-000000000004',
   brush: { size: 10, hardness: 50, opacity: 60, flow: 40, spacing: 100 },
@@ -73,7 +79,7 @@ const CLONE: Stroke = {
   clip: CLIP,
 }
 
-const HEAL: Stroke = { ...CLONE, tool: 'heal', sampling: 'live' }
+const HEAL: BrushStroke = { ...CLONE, tool: 'heal', sampling: 'live' }
 
 const SCALE = { x: 2, y: 1 }
 
@@ -82,6 +88,12 @@ function joined(draw: StrokeDraw | undefined): StrokeDraw | undefined {
   if (draw?.kind !== StrokeDrawKind.Lay) return draw
   const { rest: _rest, ...settled } = draw
   return { ...settled, dabs: dabsBetween(draw, 0) }
+}
+
+/** A draw's dabs: none for a fill, which has none, or for no draw. */
+function dabsOf(draw: StrokeDraw | undefined): Float32Array {
+  if (draw === undefined || draw.kind === 'fill') return new Float32Array(0)
+  return draw.dabs
 }
 
 describe('the paint and eraser versions', () => {
@@ -128,7 +140,7 @@ describe('the paint and eraser versions', () => {
       opacity: 0.6,
       clip: [-4, -10, 196, -10, 196, 70, -4, 70],
     })
-    expect(Array.from(draw?.dabs ?? [])).toEqual(
+    expect(Array.from(dabsOf(draw))).toEqual(
       [
         10.12 * 2 - 4,
         10,
@@ -152,7 +164,7 @@ describe('the paint and eraser versions', () => {
       area: { left: 50, top: 0, right: 80, bottom: 40 },
       surface: { left: 0, top: 0, right: 200, bottom: 80 },
     }
-    expect(Array.from(PAINT_VERSION.draw(PAINT, place)?.dabs ?? [])).toEqual(
+    expect(Array.from(dabsOf(PAINT_VERSION.draw(PAINT, place)))).toEqual(
       [20.12 * 2 - 50, 20, 10, 5, 30.12 * 2 - 50, 20, 10, 5].map(Math.fround),
     )
     expect(
@@ -200,7 +212,7 @@ describe('a paint stroke as it is drawn', () => {
     surface: { left: 0, top: 0, right: 25, bottom: 20 },
   }
 
-  function alone(count: number): Stroke {
+  function alone(count: number): BrushStroke {
     return { ...PAINT, brush, points: path.slice(0, count) }
   }
 
@@ -276,14 +288,14 @@ describe('a paint stroke as it is drawn', () => {
     for (let count = 1; count < 400; count += 9) {
       PAINT_VERSION.draw(grown(line, count), near)
     }
-    const moved: Stroke = {
+    const moved: BrushStroke = {
       ...alone(400),
       points: path.slice(0, 400).map(([x, y, p]): StrokePoint => [x + 3, y, p]),
     }
-    const movedGrowing: Stroke = { ...moved }
+    const movedGrowing: BrushStroke = { ...moved }
     markGrowth(movedGrowing, { line, settled: 395 })
-    const wider: Stroke = { ...alone(420), brush: { ...brush, size: 24 } }
-    const widerGrowing: Stroke = { ...wider }
+    const wider: BrushStroke = { ...alone(420), brush: { ...brush, size: 24 } }
+    const widerGrowing: BrushStroke = { ...wider }
     markGrowth(widerGrowing, { line, settled: 400 })
 
     expect(joined(PAINT_VERSION.draw(movedGrowing, near))).toEqual(
@@ -302,7 +314,11 @@ describe('a paint stroke as it is drawn', () => {
     ])
     const line = {}
     const at = (count: number): Stroke => {
-      const stroke: Stroke = { ...PAINT, brush, points: long.slice(0, count) }
+      const stroke: BrushStroke = {
+        ...PAINT,
+        brush,
+        points: long.slice(0, count),
+      }
       markGrowth(stroke, { line, settled: count - 30 })
       return stroke
     }
@@ -361,13 +377,13 @@ describe('the smudge version', () => {
       painting: { left: -14, top: -13, right: 79, bottom: 45 },
       clip: [-11, -15, 189, -15, 189, 65, -11, 65],
     })
-    expect(Array.from(draw?.dabs ?? []).slice(0, 8)).toEqual([
+    expect(Array.from(dabsOf(draw)).slice(0, 8)).toEqual([
       10, 5, 10, 5, 30, 5, 10, 5,
     ])
   })
 
   it('does nothing with fewer than two dabs', () => {
-    const still: Stroke = { ...SMUDGE, points: [[10, 20, 1]] }
+    const still: BrushStroke = { ...SMUDGE, points: [[10, 20, 1]] }
     expect(SMUDGE_VERSION.workArea(still, SCALE, SURFACE)).toBeUndefined()
   })
 })
@@ -422,7 +438,7 @@ describe('the clone and heal versions', () => {
       clip: [-14, -14, 186, -14, 186, 66, -14, 66],
       liveClip: [-14, -14, 186, -14, 186, 66, -14, 66],
     })
-    expect(Array.from(draw?.dabs ?? [])).toEqual([26, 6, 10, 5, 46, 6, 10, 5])
+    expect(Array.from(dabsOf(draw))).toEqual([26, 6, 10, 5, 46, 6, 10, 5])
     expect(
       draw?.kind === StrokeDrawKind.Clone && draw.cover.length,
     ).toBeGreaterThan(0)
@@ -443,7 +459,7 @@ describe('the clone and heal versions', () => {
   })
 
   it('copy nothing when the brush misses the painting', () => {
-    const away: Stroke = { ...CLONE, points: [[500, 500, 1]] }
+    const away: BrushStroke = { ...CLONE, points: [[500, 500, 1]] }
     expect(CLONE_VERSION.workArea(away, SCALE, SURFACE)).toBeUndefined()
   })
 })
@@ -481,5 +497,66 @@ describe('drawing a stroke again', () => {
     expect(
       SMUDGE_VERSION.workArea(SMUDGE, { ...SCALE }, { ...place.surface }),
     ).toBe(area)
+  })
+})
+
+describe('FILL_VERSION (agent painting decision 4)', () => {
+  const FILL: Stroke = {
+    id: '00000000-0000-4000-8000-000000000009',
+    tool: 'fill',
+    colour: '#ff8000',
+    opacity: 60,
+    outline: [
+      [10, 10],
+      [30, 10],
+      [30, 30],
+      [10, 30],
+    ],
+    clip: [
+      [0, 0],
+      [200, 0],
+      [200, 80],
+      [0, 80],
+    ],
+  }
+  const scale = { x: 1, y: 1 }
+
+  it('grows the painting to cover it, and is drawn on its own over the part it works on', () => {
+    expect(FILL_VERSION.growth).toBe('always')
+    expect(FILL_VERSION.reach).toBe('whole')
+    expect(FILL_VERSION.box(FILL, scale)).toEqual({
+      left: 10,
+      top: 10,
+      right: 30,
+      bottom: 30,
+    })
+    expect(
+      FILL_VERSION.workArea(FILL, scale, {
+        left: 0,
+        top: 0,
+        right: 20,
+        bottom: 80,
+      }),
+    ).toEqual({ left: 10, top: 10, right: 20, bottom: 30 })
+  })
+
+  it('draws the pixels the server lays, over the part drawn, with its opacity', () => {
+    const area = { left: 5, top: 5, right: 35, bottom: 35 }
+
+    const draw = FILL_VERSION.draw(FILL, { scale, area, surface: area })
+
+    expect(draw).toEqual({
+      kind: 'fill',
+      opacity: 0.6,
+      pixels: fillPixels(FILL, scale, area),
+    })
+  })
+
+  it('draws nothing on a part it does not cover', () => {
+    const area = { left: 100, top: 0, right: 120, bottom: 20 }
+
+    expect(
+      FILL_VERSION.draw(FILL, { scale, area, surface: area }),
+    ).toBeUndefined()
   })
 })

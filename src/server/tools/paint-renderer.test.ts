@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import type { Stroke } from '@/features/painting/stroke'
+import type { BrushStroke, Stroke } from '@/features/painting/stroke'
 import { storedStroke } from '../painting/stroke-records.ts'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
@@ -22,7 +22,7 @@ const WIDE: Stroke['clip'] = [
 
 function paint(
   id: number,
-  points: Stroke['points'],
+  points: BrushStroke['points'],
   overrides: Partial<Extract<Stroke, { tool: 'paint' }>> = {},
 ): Stroke {
   return {
@@ -36,7 +36,11 @@ function paint(
   }
 }
 
-function smear(id: number, points: Stroke['points'], strength = 80): Stroke {
+function smear(
+  id: number,
+  points: BrushStroke['points'],
+  strength = 80,
+): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
     tool: 'smudge',
@@ -50,7 +54,7 @@ function smear(id: number, points: Stroke['points'], strength = 80): Stroke {
 function sample(
   id: number,
   tool: 'clone' | 'heal',
-  points: Stroke['points'],
+  points: BrushStroke['points'],
   offset: [number, number],
 ): Stroke {
   return {
@@ -64,7 +68,7 @@ function sample(
   }
 }
 
-function eraser(id: number, points: Stroke['points']): Stroke {
+function eraser(id: number, points: BrushStroke['points']): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
     tool: 'eraser',
@@ -111,7 +115,7 @@ function solidRaster(
   return { image: { data, width, height }, left, top }
 }
 
-const LINE: Stroke['points'] = [
+const LINE: BrushStroke['points'] = [
   [10, 20, 1],
   [60, 20, 1],
 ]
@@ -139,6 +143,139 @@ class MemoryCheckpoints implements PaintCheckpoints {
   }
 }
 
+function fillOf(
+  id: number,
+  outline: Extract<Stroke, { tool: 'fill' }>['outline'],
+  opacity = 100,
+  clip: Stroke['clip'] = WIDE,
+): Stroke {
+  return {
+    id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
+    tool: 'fill',
+    colour: '#00ff00',
+    opacity,
+    outline,
+    clip,
+  }
+}
+
+const SQUARE: Extract<Stroke, { tool: 'fill' }>['outline'] = [
+  [20, 10],
+  [40, 10],
+  [40, 30],
+  [20, 30],
+]
+
+describe('renderPainting with fills (agent painting decision 4)', () => {
+  it('fills inside the outline with the colour, and nothing outside', async () => {
+    const raster = await renderPainting(chain([fillOf(1, SQUARE)]), {
+      x: 1,
+      y: 1,
+    })
+
+    expect(pixel(raster, 30, 20)).toEqual([0, 255, 0, 255])
+    expect(pixel(raster, 45, 20)).toEqual([0, 0, 0, 0])
+    expect(pixel(raster, 30, 35)).toEqual([0, 0, 0, 0])
+  })
+
+  it('fades the fill by its opacity', async () => {
+    const raster = await renderPainting(chain([fillOf(1, SQUARE, 50)]), {
+      x: 1,
+      y: 1,
+    })
+
+    expect(pixel(raster, 30, 20)).toEqual([0, 255, 0, 128])
+  })
+
+  it("cuts the fill to the stroke's clip", async () => {
+    const half: Stroke['clip'] = [
+      [0, 0],
+      [30, 0],
+      [30, 100],
+      [0, 100],
+    ]
+    const raster = await renderPainting(chain([fillOf(1, SQUARE, 100, half)]), {
+      x: 1,
+      y: 1,
+    })
+
+    expect(pixel(raster, 25, 20)).toEqual([0, 255, 0, 255])
+    expect(pixel(raster, 35, 20)).toEqual([0, 0, 0, 0])
+  })
+
+  it('lays fills and brush strokes in the order they were made', async () => {
+    const raster = await renderPainting(
+      chain([
+        paint(1, [
+          [10, 20, 1],
+          [60, 20, 1],
+        ]),
+        fillOf(2, SQUARE),
+        eraser(3, [
+          [30, 12, 1],
+          [30, 28, 1],
+        ]),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 12, 20)).toEqual([255, 0, 0, 255])
+    expect(pixel(raster, 25, 20)).toEqual([0, 255, 0, 255])
+    expect(pixel(raster, 30, 20)[3]).toBe(0)
+  })
+
+  it('gives the same picture from a checkpoint as from replaying every stroke, with fills among them', async () => {
+    const strokes = chain(
+      Array.from({ length: CHECKPOINT_EVERY * 2 + 3 }, (_, index) =>
+        index % 3 === 1
+          ? fillOf(
+              index,
+              [
+                [index, index],
+                [index + 30, index + 2],
+                [index + 10, index + 25],
+              ],
+              70,
+            )
+          : paint(index, [
+              [0, index * 2, 1],
+              [80, index * 2 + 5, 0.4],
+            ]),
+      ),
+    )
+    const checkpoints = new MemoryCheckpoints()
+
+    const replayed = await renderPainting(strokes, { x: 1.5, y: 1.5 })
+    await renderPainting(
+      strokes.slice(0, CHECKPOINT_EVERY * 2),
+      { x: 1.5, y: 1.5 },
+      { checkpoints },
+    )
+    expect(checkpoints.saved.size).toBe(2)
+    const resumed = await renderPainting(
+      strokes,
+      { x: 1.5, y: 1.5 },
+      { checkpoints },
+    )
+
+    expect(resumed?.left).toBe(replayed?.left)
+    expect(resumed?.image.width).toBe(replayed?.image.width)
+    expect(
+      resumed?.image.data.equals(replayed?.image.data ?? Buffer.alloc(0)),
+    ).toBe(true)
+  })
+
+  it("draws the fill at the layer's scale", async () => {
+    const raster = await renderPainting(chain([fillOf(1, SQUARE)]), {
+      x: 2,
+      y: 2,
+    })
+
+    expect(pixel(raster, 60, 40)).toEqual([0, 255, 0, 255])
+    expect(pixel(raster, 30, 20)).toEqual([0, 0, 0, 0])
+  })
+})
+
 describe('renderPainting', () => {
   it('lays colour along the path, and nothing elsewhere', async () => {
     const raster = await renderPainting(chain([paint(1, LINE)]), { x: 1, y: 1 })
@@ -165,7 +302,7 @@ describe('renderPainting', () => {
   })
 
   it('paints over an earlier eraser stroke: strokes act in the order they were made', async () => {
-    const across: Stroke['points'] = [
+    const across: BrushStroke['points'] = [
       [35, 10, 1],
       [35, 30, 1],
     ]
@@ -198,7 +335,7 @@ describe('renderPainting', () => {
   })
 
   it("never covers more than the stroke's opacity, however often it crosses itself", async () => {
-    const back: Stroke['points'] = [
+    const back: BrushStroke['points'] = [
       [10, 20, 1],
       [60, 20, 1],
       [10, 20, 1],

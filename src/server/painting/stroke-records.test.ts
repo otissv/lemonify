@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Stroke } from '@/features/painting/stroke'
+import { brushStroke } from '@/test/strokes'
 import {
   paintingHeads,
   reachableStrokeIds,
@@ -37,7 +38,7 @@ describe('storedStroke', () => {
     const second = storedStroke(stroke(B), first)
 
     expect(first).toMatchObject({ id: A, parentId: null, position: 1 })
-    expect(first.stroke.points).toEqual([
+    expect(brushStroke(first.stroke).points).toEqual([
       [0, 0, 1],
       [29, 58, 1],
     ])

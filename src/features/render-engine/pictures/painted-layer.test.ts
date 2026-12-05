@@ -17,6 +17,7 @@ import {
   recordingLeveledPicture,
   recordingPicture,
 } from '@/features/render-engine/testing/recording-picture'
+import { brushStroke } from '@/test/strokes'
 import {
   ERASER_VERSION,
   PAINT_VERSION,
@@ -98,7 +99,7 @@ function laidNodes(region: DrawnRegion): LaidNode[] {
 
 /** The stroke drawn further, inside the image so the surface stays as it was: more points, under a new digest, as each change of the stroke being drawn is. */
 function drawnFurther(painted: PaintedStroke): PaintedStroke {
-  const { stroke } = painted
+  const stroke = brushStroke(painted.stroke)
   return {
     ...painted,
     stroke: { ...stroke, points: [...stroke.points, [250, 170, 1]] },
@@ -192,7 +193,7 @@ describe('a painted layer as the engines draw it', () => {
     const line = {}
     const drawing = paint(2, 160)
     const further = drawnFurther(drawing)
-    const settled = drawing.stroke.points.length
+    const settled = brushStroke(drawing.stroke).points.length
     markGrowth(drawing.stroke, { line, settled })
     markGrowth(further.stroke, { line, settled })
     const before = whole([paint(1), drawing])

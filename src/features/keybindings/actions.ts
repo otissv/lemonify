@@ -1,5 +1,12 @@
 import { AI_TOOLS, AI_TOOL_IDS } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
+import {
+  LAYER_TOOL_GROUPS,
+  SINGLE_LAYER_TOOLS,
+  nextInGroupActionId,
+  pickGroupActionId,
+  pickToolActionId,
+} from '@/features/layer-tools/layer-tool-groups'
 import type { ToolChoice } from '@/features/tools/tool-catalogue'
 import { SHARP_OP_GROUPS, opLabel } from '@/features/workflows/sharp-op-fields'
 
@@ -33,6 +40,7 @@ const STEP = 'Step'
 const VIEW = 'View'
 const PANELS = 'Panels'
 const HELP = 'Help'
+const LAYER_TOOLS = 'Layer tools'
 
 const EVERYWHERE: ReadonlyArray<Page> = [
   Page.Home,
@@ -178,9 +186,37 @@ function toolActions(): ActionDefinition[] {
   return tools
 }
 
+/** Picking each layer tool, and for each group the tool its button shows and the next one (agent painting decisions 9 to 11). */
+function layerToolActions(): ActionDefinition[] {
+  const actions: ActionDefinition[] = []
+  for (const tool of SINGLE_LAYER_TOOLS) {
+    actions.push(
+      action(pickToolActionId(tool.id), tool.label, LAYER_TOOLS, DOCUMENT_ONLY),
+    )
+  }
+  for (const group of LAYER_TOOL_GROUPS) {
+    actions.push(
+      action(
+        pickGroupActionId(group.id),
+        group.label,
+        LAYER_TOOLS,
+        DOCUMENT_ONLY,
+      ),
+      action(
+        nextInGroupActionId(group.id),
+        `Next of the ${group.label}`,
+        LAYER_TOOLS,
+        DOCUMENT_ONLY,
+      ),
+    )
+  }
+  return actions
+}
+
 /** Every action keys can be bound to, in the order they are listed. */
 export const ACTIONS: ReadonlyArray<ActionDefinition> = [
   ...STATIC_ACTIONS,
+  ...layerToolActions(),
   ...toolActions(),
 ]
 

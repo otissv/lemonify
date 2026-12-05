@@ -7,6 +7,12 @@ const NumbersSchema = z.custom<Float32Array<ArrayBuffer>>(
   'Not numbers in an ArrayBuffer.',
 )
 
+/** Bytes sent as they are: a fill's pixels. */
+const BytesSchema = z.custom<Uint8Array<ArrayBuffer>>(
+  (value) => value instanceof Uint8Array && value.buffer instanceof ArrayBuffer,
+  'Not bytes in an ArrayBuffer.',
+)
+
 /** Numbers of a dab's instance, as `RenderProgram.Dab` and the smudge programs read them: its middle (x, y) and radii (across, down). */
 export const DAB_NUMBERS = 4
 
@@ -24,6 +30,8 @@ export const StrokeDrawKind = {
   Clone: 'clone',
   /** Copied like a clone, then blended into the pixels round it with no seam (`heal.ts`). */
   Heal: 'heal',
+  /** A closed shape filled with one colour, its pixels worked out once in `fill-coverage.ts` for the server and the engines alike, then put on as paint is. */
+  Fill: 'fill',
 } as const
 
 export const LayDrawSchema = z.object({
@@ -103,18 +111,27 @@ export const HealDrawSchema = z.object({
   step: WholeSchema.positive(),
 })
 
+export const FillDrawSchema = z.object({
+  kind: z.literal(StrokeDrawKind.Fill),
+  opacity: ShareSchema,
+  /** The fill over the whole picture it is drawn on, as `fillPixels` gives it: RGBA rows, premultiplied, before the opacity. */
+  pixels: BytesSchema,
+})
+
 /** One stroke as the engine draws it on a picture, in that picture's pixels. */
 export const StrokeDrawSchema = z.discriminatedUnion('kind', [
   LayDrawSchema,
   SmudgeDrawSchema,
   CloneDrawSchema,
   HealDrawSchema,
+  FillDrawSchema,
 ])
 
 export type LayDraw = z.infer<typeof LayDrawSchema>
 export type SmudgeDraw = z.infer<typeof SmudgeDrawSchema>
 export type CloneDraw = z.infer<typeof CloneDrawSchema>
 export type HealDraw = z.infer<typeof HealDrawSchema>
+export type FillDraw = z.infer<typeof FillDrawSchema>
 export type StrokeDraw = z.infer<typeof StrokeDrawSchema>
 
 /** How many dabs a paint or eraser stroke has: its settled ones and the rest after them. */

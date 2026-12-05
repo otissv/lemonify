@@ -228,4 +228,192 @@ describe('painting through the CLI', () => {
       ),
     ).rejects.toThrow('Painting is on the image layers only.')
   })
+
+  it('paints the outline of a shape given with --shape, as the stroke of its points would be', async () => {
+    const { documentId, layerId } = await paintedDocument()
+    const shape = { kind: 'line', from: [4, 10], to: [60, 10] }
+
+    await cli(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--shape',
+      JSON.stringify({
+        tool: 'paint',
+        colour: '#00ff00',
+        brush: GREEN_LINE.brush,
+        shape,
+      }),
+    )
+    const byShape = await exported(documentId, 'by-shape.png')
+    await cli('document', 'undo', documentId)
+    await cli(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--strokes',
+      JSON.stringify(GREEN_LINE),
+    )
+    const byPoints = await exported(documentId, 'by-points.png')
+
+    for (const [x, y] of [
+      [10, 10],
+      [32, 10],
+      [32, 30],
+    ]) {
+      expect(await pixel(byShape, x, y)).toEqual(await pixel(byPoints, x, y))
+    }
+  })
+
+  it('fills a closed shape given with --shape as one change, which undo takes back', async () => {
+    const { documentId, layerId } = await paintedDocument()
+
+    const filled = await cli<Doc>(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--shape',
+      JSON.stringify([
+        {
+          tool: 'fill',
+          colour: '#0000ff',
+          opacity: 100,
+          shape: { kind: 'rectangle', from: [10, 10], to: [30, 30] },
+        },
+        {
+          tool: 'fill',
+          colour: '#00ff00',
+          opacity: 100,
+          shape: { kind: 'ellipse', centre: [48, 24], radii: [6, 6] },
+        },
+      ]),
+    )
+
+    expect(filled.document.pipeline.steps[0]?.painting?.count).toBe(2)
+    const out = await exported(documentId, 'filled.png')
+    expect(await pixel(out, 20, 20)).toEqual([0, 0, 255, 255])
+    expect(await pixel(out, 48, 24)).toEqual([0, 255, 0, 255])
+    expect(await pixel(out, 5, 5)).toEqual([221, 51, 51, 255])
+    await cli('document', 'undo', documentId)
+    expect(
+      await pixel(await exported(documentId, 'one-fill.png'), 48, 24),
+    ).toEqual([221, 51, 51, 255])
+  })
+
+  it('cuts a shape past the canvas edge off, as any stroke is', async () => {
+    const { documentId, layerId } = await paintedDocument()
+
+    await cli(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--shape',
+      JSON.stringify({
+        tool: 'fill',
+        colour: '#0000ff',
+        opacity: 100,
+        shape: { kind: 'rectangle', from: [50, 30], to: [200, 200] },
+      }),
+    )
+    await cli(
+      'document',
+      'step',
+      'set',
+      documentId,
+      layerId,
+      '--settings',
+      JSON.stringify({ x: -20 }),
+    )
+
+    const out = await exported(documentId, 'cut.png')
+    expect(await pixel(out, 40, 40)).toEqual([0, 0, 255, 255])
+    expect((await pixel(out, 50, 40))[3]).toBe(0)
+  })
+
+  it('refuses to fill a shape that is not closed, naming the field, and paints nothing', async () => {
+    const { documentId, layerId } = await paintedDocument()
+
+    await expect(
+      cli(
+        'document',
+        'step',
+        'paint',
+        documentId,
+        layerId,
+        '--shape',
+        JSON.stringify({
+          tool: 'fill',
+          colour: '#0000ff',
+          opacity: 100,
+          shape: { kind: 'line', from: [0, 0], to: [9, 9] },
+        }),
+      ),
+    ).rejects.toThrow(
+      /shape: Only a rectangle, an ellipse or a closed polyline can be filled\./,
+    )
+    const shown = await cli<Doc>('document', 'show', documentId)
+    expect(shown.document.pipeline.steps[0]).not.toHaveProperty('painting')
+  })
+
+  it('takes strokes or shapes, not both and not neither', async () => {
+    const { documentId, layerId } = await paintedDocument()
+    const shape = {
+      tool: 'fill',
+      colour: '#0000ff',
+      opacity: 100,
+      shape: { kind: 'rectangle', from: [0, 0], to: [9, 9] },
+    }
+
+    await expect(
+      cli(
+        'document',
+        'step',
+        'paint',
+        documentId,
+        layerId,
+        '--strokes',
+        JSON.stringify(GREEN_LINE),
+        '--shape',
+        JSON.stringify(shape),
+      ),
+    ).rejects.toThrow('Give --strokes or --shape, not both.')
+    await expect(
+      cli('document', 'step', 'paint', documentId, layerId),
+    ).rejects.toThrow('Give --strokes or --shape.')
+  })
+
+  it('paints a fill given as a stroke with --strokes', async () => {
+    const { documentId, layerId } = await paintedDocument()
+
+    await cli(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--strokes',
+      JSON.stringify({
+        tool: 'fill',
+        colour: '#0000ff',
+        opacity: 100,
+        outline: [
+          [10, 10],
+          [30, 10],
+          [20, 30],
+        ],
+      }),
+    )
+
+    expect(await pixel(await exported(documentId, 'tri.png'), 20, 15)).toEqual([
+      0, 0, 255, 255,
+    ])
+  })
 })

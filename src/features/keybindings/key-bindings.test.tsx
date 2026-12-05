@@ -130,6 +130,17 @@ describe('key bindings', () => {
     expect(undoDocument).not.toHaveBeenCalled()
   })
 
+  it('picks a layer tool with its Photoshop letter (agent painting decision 11)', async () => {
+    vi.mocked(getDocument).mockResolvedValue(documentView())
+    await openDocument()
+
+    press('KeyB')
+
+    await waitFor(() => {
+      expect(useUiStore.getState().layerTool).toBe('brush')
+    })
+  })
+
   it('shows a panel with its key', async () => {
     vi.mocked(getDocument).mockResolvedValue(documentView())
     await openDocument()
@@ -141,11 +152,17 @@ describe('key bindings', () => {
     })
   })
 
-  it('adds the tool whose key is pressed after the selected step', async () => {
+  it('adds the tool whose key the User bound, after the selected step', async () => {
+    vi.mocked(getKeybindings).mockResolvedValue(
+      keybindingsView(
+        { version: 1, bindings: { 'tool.sharp.blur': ['alt+shift+b'] } },
+        '2026-01-01T00:00:00.000Z',
+      ),
+    )
     vi.mocked(getDocument).mockResolvedValue(documentView())
     await openDocument()
 
-    press('KeyB')
+    press('KeyB', { altKey: true, shiftKey: true })
 
     await waitFor(() => {
       const steps =

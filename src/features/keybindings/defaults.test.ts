@@ -35,8 +35,25 @@ describe('the default key bindings', () => {
     expect(DEFAULT_KEYBINDINGS.bindings['file.newDocument']).toEqual(['alt+n'])
   })
 
-  it('bind undo, redo and the tools the app had keys for before', () => {
+  it('bind undo and redo', () => {
     expect(DEFAULT_KEYBINDINGS.bindings['edit.undo']).toEqual(['mod+z'])
     expect(DEFAULT_KEYBINDINGS.bindings['edit.redo']).toContain('mod+shift+z')
+  })
+
+  it("bind the layer tools to Photoshop's letters, Smudge to none yet (agent painting decisions 10 and 11)", () => {
+    const { bindings } = DEFAULT_KEYBINDINGS
+    expect(bindings['layer.brush']).toEqual(['b'])
+    expect(bindings['layer.eraser']).toEqual(['e'])
+    expect(bindings['layer.clone']).toEqual(['s'])
+    expect(bindings['layer.heal']).toEqual(['j'])
+    expect(bindings['layer.shapes']).toEqual(['u'])
+    expect(bindings['layer.shapes.next']).toEqual(['shift+u'])
+    expect(bindings['layer.smudge']).toBeUndefined()
+  })
+
+  it('give the actions that add a step or an AI tool no key', () => {
+    for (const id of Object.keys(DEFAULT_KEYBINDINGS.bindings)) {
+      expect(id.startsWith('tool.'), id).toBe(false)
+    }
   })
 })

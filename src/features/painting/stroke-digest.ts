@@ -1,10 +1,12 @@
 import { simplifyPoints } from '@/features/painting/simplify-stroke'
+import { isBrushStroke } from '@/features/painting/stroke'
 import type { Stroke } from '@/features/painting/stroke'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import { sha256Hex } from '@/lib/sha256'
 
-/** The stroke as it is saved: its points simplified for its brush size. */
+/** The stroke as it is saved: a brush stroke's points simplified for its brush size; a fill as it is. */
 export function savedStroke(stroke: Stroke): Stroke {
+  if (!isBrushStroke(stroke)) return stroke
   return { ...stroke, points: simplifyPoints(stroke.points, stroke.brush.size) }
 }
 

@@ -36,6 +36,14 @@ import { addTool } from '@/features/tools/add-tool'
 import { PAN_STEPS, panDistance } from '@/features/viewport/pan-step'
 import { viewportActionsFor } from '@/features/viewport/use-viewport'
 import { CANVAS_SELECTION } from '@/features/workflows/workflow-selection'
+import { LAYER_TOOLS } from '@/features/layer-tools/document-layer-tools'
+import {
+  layerToolGroupById,
+  nextToolOf,
+  shownToolOf,
+} from '@/features/layer-tools/layer-tool'
+import { layerToolActionOf } from '@/features/layer-tools/layer-tool-groups'
+import type { LayerToolAction } from '@/features/layer-tools/layer-tool-groups'
 import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
 import {
   currentPipeline,
@@ -219,6 +227,7 @@ export function canRunAction(id: string, context: ActionContext): boolean {
       return true
   }
   if (documentId === undefined) return false
+  if (layerToolActionOf(id) !== undefined) return true
   const now = snapshot(documentId)
   if (definition.tool !== undefined) {
     if (!now.hasSession) return false
@@ -431,6 +440,25 @@ function runDocumentAction(
   if (panel !== undefined) store.setActiveTool(panel)
 }
 
+/** Picks a layer tool, keeping it picked when it already is, as a tool key does in any image editor; a group's next key moves its button on first. */
+function runLayerToolAction(layerToolAction: LayerToolAction): void {
+  const store = useUiStore.getState()
+  if (layerToolAction.kind === 'tool') {
+    store.pickLayerTool(layerToolAction.toolId)
+    return
+  }
+  const group = layerToolGroupById(LAYER_TOOLS, layerToolAction.groupId)
+  if (group === undefined) return
+  const chosen = store.toolGroupChoices[group.id]
+  if (layerToolAction.kind === 'group') {
+    store.pickLayerTool(shownToolOf(group, chosen).id)
+    return
+  }
+  const next = nextToolOf(group, chosen)
+  store.chooseInToolGroup(group.id, next.id)
+  store.pickLayerTool(next.id)
+}
+
 /** Does the action if it can be done now. Returns whether it was, so the key press is only taken from the browser when it did something. */
 export function runAction(id: string, context: ActionContext): boolean {
   if (!canRunAction(id, context)) return false
@@ -470,6 +498,11 @@ export function runAction(id: string, context: ActionContext): boolean {
   if (definition.tool !== undefined) {
     const problem = addTool(documentId, definition.tool, catalogues ?? [])
     if (problem !== undefined) store.setLiveNotice(problem)
+    return true
+  }
+  const layerToolAction = layerToolActionOf(id)
+  if (layerToolAction !== undefined) {
+    runLayerToolAction(layerToolAction)
     return true
   }
   const now = snapshot(documentId)

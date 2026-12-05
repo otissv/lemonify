@@ -31,7 +31,7 @@ import type { PixelSource } from '@/features/render-engine/renderer'
 import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
 import { IMAGE_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import type { Stroke } from '@/features/painting/stroke'
+import type { BrushStroke } from '@/features/painting/stroke'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
@@ -411,7 +411,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         ],
       },
     }
-    const STROKE: Stroke = {
+    const STROKE: BrushStroke = {
       tool: 'paint',
       id: '00000000-0000-4000-8000-000000000001',
       colour: '#ff0000',
@@ -429,7 +429,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
     }
 
     /** The stroke as far as it is drawn at a change of it: each change adds a point, as a move of the pen does. */
-    function strokeAt(revision: number): Stroke {
+    function strokeAt(revision: number): BrushStroke {
       return {
         ...STROKE,
         points: [...STROKE.points, [30, 20 + revision * 2, 1]],
@@ -607,13 +607,13 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
   }
 
   /** The stroke as far as it is drawn at a change of it: each change adds a point, as a move of the pen does. */
-  function strokeAt(revision: number): Stroke {
+  function strokeAt(revision: number): BrushStroke {
     return {
       ...STROKE,
       points: [...STROKE.points, [30, 20 + revision * 2, 1]],
     }
   }
-  const STROKE: Stroke = {
+  const STROKE: BrushStroke = {
     tool: 'paint',
     id: '00000000-0000-4000-8000-000000000001',
     colour: '#ff0000',

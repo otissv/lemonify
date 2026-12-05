@@ -206,3 +206,66 @@ test("the smudge drags the house's red into the sky beside it, and Clear paintin
   await page.getByRole('button', { name: 'Clear painting' }).click()
   await expectPicture(picture, before)
 })
+
+test('the Rectangle tool fills a dragged rectangle with its colour (black at first), as one change undo takes back', async ({
+  page,
+}) => {
+  await brushOnImageLayer(page)
+  const picture = page.locator(SHOWN_PICTURE)
+  const before = await pictureIdentity(picture)
+  await page
+    .getByRole('toolbar', { name: 'Layer tools' })
+    .getByRole('button', { name: 'Rectangle' })
+    .click()
+  await page.getByRole('switch', { name: 'Fill' }).click()
+  const surface = page.getByRole('application', {
+    name: 'Draw a shape on the layer',
+  })
+  const area = await surface.boundingBox()
+  if (area === null) throw new Error('Not on screen.')
+
+  await page.mouse.move(area.x + area.width * 0.3, area.y + area.height * 0.3)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.7, area.y + area.height * 0.7, {
+    steps: 5,
+  })
+  await page.mouse.up()
+  await expectNewPicture(picture, before)
+
+  await expect.poll(() => shownPixelAt(page, 0.5, 0.5)).toEqual([0, 0, 0, 255])
+  expect(await shownPixelAt(page, 0.1, 0.1)).not.toEqual([0, 0, 0, 255])
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await page.getByRole('menuitem', { name: 'Undo' }).click()
+  await expectPicture(picture, before)
+})
+
+test('the shape tools share one toolbar button whose menu, opened with a right-click, picks another, which the button then shows', async ({
+  page,
+}) => {
+  await brushOnImageLayer(page)
+  const toolbar = page.getByRole('toolbar', { name: 'Layer tools' })
+
+  await toolbar.getByRole('button', { name: 'Rectangle' }).click({
+    button: 'right',
+  })
+  const menu = page.getByRole('menu', { name: 'Shape tools' })
+  const items = menu.getByRole('menuitemradio')
+  await expect(items).toHaveCount(5)
+  for (const [index, name] of [
+    'Rectangle',
+    'Ellipse',
+    'Line',
+    'Polyline',
+    'Curve',
+  ].entries()) {
+    await expect(items.nth(index)).toHaveAccessibleName(name)
+    await expect(items.nth(index)).toHaveText(`${name}U`)
+  }
+  await menu.getByRole('menuitemradio', { name: 'Ellipse' }).click()
+
+  await expect(menu).toBeHidden()
+  const ellipse = toolbar.getByRole('button', { name: 'Ellipse' })
+  await expect(ellipse).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('heading', { name: 'Ellipse' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Rectangle' })).toHaveCount(0)
+})

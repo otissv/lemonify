@@ -46,20 +46,11 @@
     "panel.document": ["alt+5"],
     "panel.navigator": ["alt+6"],
     "help.shortcuts": ["shift+slash"],
-    "tool.sharp.resize": ["r"],
-    "tool.sharp.extract": ["c"],
-    "tool.sharp.rotate": ["shift+r"],
-    "tool.sharp.flip": ["v"],
-    "tool.sharp.flop": ["shift+v"],
-    "tool.sharp.blur": ["b"],
-    "tool.sharp.sharpen": ["s"],
-    "tool.sharp.modulate": ["m"],
-    "tool.sharp.gamma": ["g"],
-    "tool.sharp.threshold": ["t"],
-    "tool.sharp.negate": ["n"],
-    "tool.sharp.tint": ["shift+t"],
-    "tool.sharp.opacity": ["o"],
-    "tool.sharp.greyscale": ["shift+g"],
-    "tool.ai.upscale": ["u"]
+    "layer.brush": ["b"],
+    "layer.eraser": ["e"],
+    "layer.clone": ["s"],
+    "layer.heal": ["j"],
+    "layer.shapes": ["u"],
+    "layer.shapes.next": ["shift+u"]
   }
 }

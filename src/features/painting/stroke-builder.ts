@@ -11,7 +11,11 @@ import {
   MAX_STROKE_COORDINATE,
   MAX_STROKE_POINTS,
 } from '@/features/painting/stroke'
-import type { Stroke, StrokePoint } from '@/features/painting/stroke'
+import type {
+  BrushStroke,
+  Stroke,
+  StrokePoint,
+} from '@/features/painting/stroke'
 import { markGrowth } from '@/features/painting/stroke-growth'
 import type { Size } from '@/features/pipeline/layer-geometry'
 
@@ -55,7 +59,7 @@ function spread(points: ReadonlyArray<StrokePoint>): StrokePoint[] {
 }
 
 /** The canvas's corners in the layer's coordinates, which a stroke made now is cut to. */
-function clipNow(canvas: Size, frame: LayerFrame): Stroke['clip'] {
+export function clipNow(canvas: Size, frame: LayerFrame): Stroke['clip'] {
   const [a, b, c, d] = canvasClip(canvas, frame)
   if (
     a === undefined ||
@@ -110,12 +114,12 @@ export class StrokeDraft {
   }
 
   /** The stroke to send once the pen lifts: its points simplified, the tool's settings as they are now, cut to the canvas (decision 3 of the painting to-do). */
-  finished(canvas: Size, frame: LayerFrame): Stroke {
+  finished(canvas: Size, frame: LayerFrame): BrushStroke {
     return this.#stroke(this.#sentPoints().points, canvas, frame)
   }
 
   /** The stroke as it will be saved if the pen lifts now: the stroke to send, simplified as saving simplifies it (`savedStroke`). */
-  saved(canvas: Size, frame: LayerFrame): Stroke {
+  saved(canvas: Size, frame: LayerFrame): BrushStroke {
     const sent = this.#sentPoints()
     const { points, settled } = this.#saved.simplify(sent.points, sent.settled)
     const stroke = this.#stroke(points, canvas, frame)
@@ -131,7 +135,7 @@ export class StrokeDraft {
     return { points: spread(simplified.points), settled: 0 }
   }
 
-  #stroke(points: StrokePoint[], canvas: Size, frame: LayerFrame): Stroke {
+  #stroke(points: StrokePoint[], canvas: Size, frame: LayerFrame): BrushStroke {
     const { settings } = this
     const common = { id: this.id, points, clip: clipNow(canvas, frame) }
     switch (settings.tool) {

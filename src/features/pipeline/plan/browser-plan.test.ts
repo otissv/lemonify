@@ -35,6 +35,7 @@ import {
 } from '@/features/render-engine/versions/sampled-versions'
 import {
   ERASER_VERSION,
+  FILL_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
@@ -366,6 +367,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
         smudge: SMUDGE_VERSION,
         clone: CLONE_VERSION,
         heal: HEAL_VERSION,
+        fill: FILL_VERSION,
       })
     })
   })

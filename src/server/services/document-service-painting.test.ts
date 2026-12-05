@@ -8,7 +8,7 @@ import {
   createEmbeddedDocumentStep,
   findStep,
 } from '@/features/pipeline/pipeline'
-import type { Stroke } from '@/features/painting/stroke'
+import type { BrushStroke } from '@/features/painting/stroke'
 import { pipelineOf } from '@/test/pipelines'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
@@ -17,6 +17,7 @@ import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import { LimitError, NotFoundError, ValidationError } from '../errors'
 import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
 import { DocumentService } from './document-service'
+import { brushStroke } from '@/test/strokes'
 import { UsedItems } from './used-items'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -29,7 +30,7 @@ function strokeId(n: number): string {
   return `00000000-0000-4000-8000-${n.toString().padStart(12, '0')}`
 }
 
-function stroke(n: number, points = 40): Stroke {
+function stroke(n: number, points = 40): BrushStroke {
   return {
     id: strokeId(n),
     tool: 'paint',
@@ -111,7 +112,7 @@ describe('painting a document', () => {
       [strokeId(1), null, 1],
       [strokeId(2), strokeId(1), 2],
     ])
-    expect(chain[0]?.stroke.points).toEqual([
+    expect(brushStroke(chain[0]?.stroke).points).toEqual([
       [0, 1, 1],
       [39, 1, 1],
     ])

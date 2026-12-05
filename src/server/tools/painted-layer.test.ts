@@ -6,7 +6,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { Stroke } from '@/features/painting/stroke'
+import type { BrushStroke, Stroke } from '@/features/painting/stroke'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 
 import { storedStroke } from '../painting/stroke-records.ts'
@@ -27,7 +27,7 @@ const CANVAS: Stroke['clip'] = [
   [0, 20],
 ]
 /** Across the middle of the canvas, from well left of a 10 × 10 image in the middle to well right of it. */
-const ACROSS: Stroke['points'] = [
+const ACROSS: BrushStroke['points'] = [
   [2, 10, 1],
   [18, 10, 1],
 ]
@@ -57,7 +57,7 @@ async function imageFile(width: number, height: number): Promise<string> {
   return file
 }
 
-function paint(id: number, points: Stroke['points'], size = 2): Stroke {
+function paint(id: number, points: BrushStroke['points'], size = 2): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
     tool: 'paint',
@@ -68,7 +68,7 @@ function paint(id: number, points: Stroke['points'], size = 2): Stroke {
   }
 }
 
-function smear(id: number, points: Stroke['points']): Stroke {
+function smear(id: number, points: BrushStroke['points']): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
     tool: 'smudge',
@@ -79,7 +79,7 @@ function smear(id: number, points: Stroke['points']): Stroke {
   }
 }
 
-function eraser(id: number, points: Stroke['points']): Stroke {
+function eraser(id: number, points: BrushStroke['points']): Stroke {
   return {
     id: `00000000-0000-4000-8000-${id.toString().padStart(12, '0')}`,
     tool: 'eraser',
@@ -211,7 +211,7 @@ describe('a painted image layer', () => {
   })
 
   it("erases the layer's image and paint alike, showing what is under the layer", async () => {
-    const down: Stroke['points'] = [
+    const down: BrushStroke['points'] = [
       [10, 2, 1],
       [10, 18, 1],
     ]
@@ -268,7 +268,7 @@ describe('a painted image layer', () => {
   })
 
   it("smudges the layer's own image, never what is under the layer", async () => {
-    const across: Stroke['points'] = [
+    const across: BrushStroke['points'] = [
       [12, 10, 1],
       [18, 10, 1],
     ]

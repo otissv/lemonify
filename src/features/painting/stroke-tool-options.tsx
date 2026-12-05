@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useCallback, useId } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -9,6 +9,7 @@ import { useSelectedStep } from '@/features/layer-tools/use-selected-step'
 import type { StrokeToolSettings } from '@/features/painting/brush-settings'
 import { clearPainting } from '@/features/painting/painting-actions'
 import { MAX_BRUSH_SPACING, MIN_BRUSH_SIZE } from '@/features/painting/stroke'
+import type { Brush } from '@/features/painting/stroke'
 import { isImageLayer } from '@/features/pipeline/layer-kinds'
 import { PERCENT } from '@/lib/numbers'
 
@@ -139,35 +140,66 @@ interface PressureSwitchProps {
   onChange: (changes: Pick<StrokeToolSettings, 'pressure'>) => void
 }
 
+interface ToolSwitchProps {
+  label: string
+  checked: boolean
+  disabled?: boolean
+  onCheckedChange: (checked: boolean) => void
+}
+
+/** A tool setting that is on or off, with its label. */
+export function ToolSwitch({
+  label,
+  checked,
+  disabled = false,
+  onCheckedChange,
+}: ToolSwitchProps): React.JSX.Element {
+  const id = useId()
+
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+      />
+    </div>
+  )
+}
+
 /** Whether a pen pressing lightly draws a narrower line. */
 export function PressureSwitch({
   checked,
   onChange,
 }: PressureSwitchProps): React.JSX.Element {
-  const id = useId()
-
-  function handleCheckedChange(next: boolean): void {
-    onChange({ pressure: next })
-  }
+  const handleCheckedChange = useCallback(
+    (next: boolean): void => {
+      onChange({ pressure: next })
+    },
+    [onChange],
+  )
 
   return (
-    <div className="flex items-center justify-between gap-2">
-      <Label htmlFor={id}>Pen pressure changes the size</Label>
-      <Switch id={id} checked={checked} onCheckedChange={handleCheckedChange} />
-    </div>
+    <ToolSwitch
+      label="Pen pressure changes the size"
+      checked={checked}
+      onCheckedChange={handleCheckedChange}
+    />
   )
 }
 
-interface StrokeShapeSettingsProps {
-  settings: StrokeToolSettings
-  onChange: ChangeSettings
+interface BrushSlidersProps {
+  settings: Brush
+  onChange: (changes: Partial<Brush>) => void
 }
 
-/** A stroke tool's shape: size, hardness, opacity, flow, spacing and pen pressure. */
-export function StrokeShapeSettings({
+/** A brush's shape: size, hardness, opacity, flow and spacing. */
+export function BrushSliders({
   settings,
   onChange,
-}: StrokeShapeSettingsProps): React.JSX.Element {
+}: BrushSlidersProps): React.JSX.Element {
   return (
     <>
       <SizeSlider value={settings.size} onChange={onChange} />
@@ -191,6 +223,23 @@ export function StrokeShapeSettings({
         onChange={onChange}
       />
       <SpacingSlider value={settings.spacing} onChange={onChange} />
+    </>
+  )
+}
+
+interface StrokeShapeSettingsProps {
+  settings: StrokeToolSettings
+  onChange: ChangeSettings
+}
+
+/** A stroke tool's shape: its brush and pen pressure. */
+export function StrokeShapeSettings({
+  settings,
+  onChange,
+}: StrokeShapeSettingsProps): React.JSX.Element {
+  return (
+    <>
+      <BrushSliders settings={settings} onChange={onChange} />
       <PressureSwitch checked={settings.pressure} onChange={onChange} />
     </>
   )

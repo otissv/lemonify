@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { commands } from 'vitest/browser'
 
 import { canvasClip, layerFrame } from '@/features/painting/layer-space'
+import { shapeCorners } from '@/features/painting/shapes'
 import type {
   Brush,
   SmudgeBrush,
@@ -69,6 +70,12 @@ type StrokeShape =
       offset: [number, number]
       sampling: StrokeSampling
       points: StrokePoint[]
+    }
+  | {
+      tool: 'fill'
+      colour: string
+      opacity: number
+      outline: Array<[number, number]>
     }
 
 interface PaintedCase {
@@ -268,7 +275,77 @@ const LARGE_HEAL_CASES: ReadonlyArray<PaintedCase> = (
   ],
 }))
 
+/** Fills of closed shapes (decision 4 of the agent painting to-do), on their own and between brush strokes, on a placed layer. */
+const FILL_CASES: ReadonlyArray<PaintedCase> = [
+  {
+    name: 'fills an ellipse',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      {
+        tool: 'fill',
+        colour: '#3498db',
+        opacity: 100,
+        outline: shapeCorners({
+          kind: 'ellipse',
+          centre: [160, 120],
+          radii: [70, 40],
+        }),
+      },
+    ],
+  },
+  {
+    name: 'fills a closed polyline that crosses itself, faded, on a turned layer moved past the canvas edge',
+    image: SharpPicture.Overlay,
+    settings: { rotation: 25, x: 30, y: -20 },
+    strokes: [
+      {
+        tool: 'fill',
+        colour: '#9b59b6',
+        opacity: 70,
+        outline: shapeCorners({
+          kind: 'polyline',
+          closed: true,
+          points: [
+            [20, 20],
+            [150, 110],
+            [150, 20],
+            [20, 110],
+          ],
+        }),
+      },
+    ],
+  },
+  {
+    name: 'fills between brush strokes, in the order they were made',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
+      {
+        tool: 'fill',
+        colour: '#f1c40f',
+        opacity: 85,
+        outline: shapeCorners({
+          kind: 'rectangle',
+          from: [120, 90],
+          to: [230, 170],
+        }),
+      },
+      {
+        tool: 'eraser',
+        brush: { ...HARD, size: 16 },
+        points: path([
+          [100, 130],
+          [260, 130],
+        ]),
+      },
+    ],
+  },
+]
+
 const PAINTED_CASES: ReadonlyArray<PaintedCase> = [
+  ...FILL_CASES,
   ...SAMPLED_CASES,
   ...LARGE_HEAL_CASES,
   {

@@ -1,10 +1,19 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { RiBrushLine, RiDragMoveLine } from '@remixicon/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  RiBrushLine,
+  RiCircleLine,
+  RiDragMoveLine,
+  RiSquareLine,
+} from '@remixicon/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
-import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
+import type {
+  LayerToolDefinition,
+  LayerToolEntry,
+  LayerToolGroupDefinition,
+} from '@/features/layer-tools/layer-tool'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
   DOCUMENT_ID,
@@ -179,5 +188,220 @@ describe('DocumentLayerToolbar', () => {
     ).toHaveAttribute('aria-disabled', 'true')
     expect(button('Base only')).toHaveAttribute('aria-pressed', 'true')
     expect(useUiStore.getState().layerTool).toBe('base-only')
+  })
+})
+
+const SQUARE: LayerToolDefinition = {
+  ...ANY_LAYER,
+  id: 'square',
+  label: 'Square',
+  Icon: RiSquareLine,
+}
+const ROUND: LayerToolDefinition = {
+  ...ANY_LAYER,
+  id: 'round',
+  label: 'Round',
+  Icon: RiCircleLine,
+}
+const FIGURES: LayerToolGroupDefinition = {
+  id: 'figures',
+  label: 'Figures',
+  tools: [SQUARE, ROUND],
+}
+const GROUPED: ReadonlyArray<LayerToolEntry> = [ANY_LAYER, FIGURES]
+
+function renderGrouped(): void {
+  render(<DocumentLayerToolbar documentId={DOCUMENT_ID} tools={GROUPED} />)
+}
+
+function groupButton(): HTMLElement {
+  return within(toolbar()).getByRole('button', { name: /^(Square|Round)$/ })
+}
+
+describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', () => {
+  beforeEach(() => {
+    resetStores()
+    loadDocumentIntoEditor(documentView([BLUR]))
+    useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is one button showing its first tool, saying it has a menu, with a corner triangle', () => {
+    renderGrouped()
+
+    const buttons = within(toolbar()).getAllByRole('button')
+    expect(buttons.map((each) => each.getAttribute('aria-label'))).toEqual([
+      'Any layer',
+      'Square',
+    ])
+    expect(groupButton()).toHaveAttribute('aria-haspopup', 'menu')
+    expect(groupButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      groupButton().querySelector('[data-slot="tool-group-corner"]'),
+    ).not.toBeNull()
+  })
+
+  it('picks the tool it shows when clicked, and puts it down when clicked again', async () => {
+    const user = userEvent.setup()
+    renderGrouped()
+
+    await user.click(groupButton())
+    expect(useUiStore.getState().layerTool).toBe('square')
+    expect(groupButton()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    await user.click(groupButton())
+    expect(useUiStore.getState().layerTool).toBeUndefined()
+  })
+
+  it('opens a menu of its tools when right-clicked, the one shown checked', async () => {
+    const user = userEvent.setup()
+    renderGrouped()
+
+    await user.pointer({ keys: '[MouseRight]', target: groupButton() })
+
+    const menu = await screen.findByRole('menu', { name: 'Figures' })
+    const items = within(menu).getAllByRole('menuitemradio')
+    expect(items.map((each) => each.textContent)).toEqual(['Square', 'Round'])
+    expect(items[0]).toHaveAttribute('aria-checked', 'true')
+    expect(items[1]).toHaveAttribute('aria-checked', 'false')
+    expect(useUiStore.getState().layerTool).toBeUndefined()
+  })
+
+  it('picks a tool from the menu, which the button then shows', async () => {
+    const user = userEvent.setup()
+    renderGrouped()
+
+    await user.pointer({ keys: '[MouseRight]', target: groupButton() })
+    await user.click(
+      await screen.findByRole('menuitemradio', { name: 'Round' }),
+    )
+
+    expect(useUiStore.getState().layerTool).toBe('round')
+    expect(useUiStore.getState().toolGroupChoices).toEqual({ figures: 'round' })
+    expect(groupButton()).toHaveAccessibleName('Round')
+    expect(groupButton()).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('opens the menu from the keyboard with ArrowDown, and picks with Enter', async () => {
+    const user = userEvent.setup()
+    renderGrouped()
+
+    groupButton().focus()
+    await user.keyboard('{ArrowDown}')
+    expect(await screen.findByRole('menu', { name: 'Figures' })).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    groupButton().focus()
+    await user.keyboard('{Enter}')
+    expect(useUiStore.getState().layerTool).toBe('square')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('opens the menu when held down, picking nothing when let go', () => {
+    vi.useFakeTimers()
+    renderGrouped()
+    const held = groupButton()
+
+    fireEvent.pointerDown(held, { button: 0, isPrimary: true, pointerId: 1 })
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+    fireEvent.pointerUp(held, { button: 0, isPrimary: true, pointerId: 1 })
+    fireEvent.click(held, { detail: 1 })
+
+    expect(useUiStore.getState().openToolGroup).toBe('figures')
+    expect(useUiStore.getState().layerTool).toBeUndefined()
+  })
+
+  it('picks the shown tool on a short press', () => {
+    vi.useFakeTimers()
+    renderGrouped()
+    const pressed = groupButton()
+
+    fireEvent.pointerDown(pressed, { button: 0, isPrimary: true, pointerId: 1 })
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+    fireEvent.pointerUp(pressed, { button: 0, isPrimary: true, pointerId: 1 })
+    fireEvent.click(pressed, { detail: 1 })
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+
+    expect(useUiStore.getState().layerTool).toBe('square')
+    expect(useUiStore.getState().openToolGroup).toBeUndefined()
+  })
+
+  it('opens its menu when the screen state asks', async () => {
+    renderGrouped()
+
+    act(() => {
+      useUiStore.getState().setOpenToolGroup('figures')
+    })
+
+    expect(await screen.findByRole('menu', { name: 'Figures' })).toBeVisible()
+  })
+
+  it('is greyed out with its reason when its tools do not fit, its menu items too', async () => {
+    const user = userEvent.setup()
+    useUiStore.getState().selectStep(DOCUMENT_ID, undefined)
+    renderGrouped()
+
+    expect(groupButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(groupButton()).toHaveAccessibleDescription(
+      'Select a layer in the sidebar first.',
+    )
+    await user.click(groupButton())
+    expect(useUiStore.getState().layerTool).toBeUndefined()
+
+    await user.pointer({ keys: '[MouseRight]', target: groupButton() })
+    const round = await screen.findByRole('menuitemradio', { name: 'Round' })
+    expect(round).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
+describe('DocumentLayerToolbar, the keys that pick tools (agent painting decisions 10 and 11)', () => {
+  beforeEach(() => {
+    resetStores()
+    loadDocumentIntoEditor(documentView([BLUR]))
+    useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
+  })
+
+  it("puts a tool's key in its title and announces it", () => {
+    const brush: LayerToolDefinition = {
+      ...ANY_LAYER,
+      id: 'brush',
+      label: 'Brush',
+    }
+    render(<DocumentLayerToolbar documentId={DOCUMENT_ID} tools={[brush]} />)
+
+    expect(button('Brush')).toHaveAttribute('title', 'Brush (B)')
+    expect(button('Brush')).toHaveAttribute('aria-keyshortcuts', 'B')
+  })
+
+  it('leaves the key out of a tool that has none', () => {
+    renderToolbar()
+
+    expect(button('Any layer')).toHaveAttribute('title', 'Any layer')
+    expect(button('Any layer')).not.toHaveAttribute('aria-keyshortcuts')
+  })
+
+  it("shows a group's key on its button and beside each tool in its menu", async () => {
+    const user = userEvent.setup()
+    const shapes: LayerToolGroupDefinition = { ...FIGURES, id: 'shapes' }
+    render(<DocumentLayerToolbar documentId={DOCUMENT_ID} tools={[shapes]} />)
+
+    expect(groupButton()).toHaveAttribute('title', 'Square (U)')
+    expect(groupButton()).toHaveAttribute('aria-keyshortcuts', 'U')
+    await user.pointer({ keys: '[MouseRight]', target: groupButton() })
+    const items = await screen.findAllByRole('menuitemradio')
+    expect(items.map((each) => each.textContent)).toEqual(['SquareU', 'RoundU'])
+    expect(items[1]).toHaveAccessibleName('Round')
   })
 })

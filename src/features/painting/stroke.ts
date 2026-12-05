@@ -7,6 +7,8 @@ export const MAX_STROKE_COORDINATE = 1_000_000
 export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 5000
 export const MAX_BRUSH_SPACING = 200
+/** The most corners a fill's outline may have: enough for a large ellipse drawn smooth. */
+export const MAX_FILL_CORNERS = 4096
 
 /** The tools a stroke can be made with. */
 export const STROKE_TOOLS = [
@@ -15,6 +17,7 @@ export const STROKE_TOOLS = [
   'smudge',
   'clone',
   'heal',
+  'fill',
 ] as const
 export type StrokeTool = (typeof STROKE_TOOLS)[number]
 
@@ -75,12 +78,13 @@ const points = z
     `A stroke can have at most ${MAX_STROKE_POINTS.toLocaleString('en')} points.`,
   )
 
-const common = {
+const identity = {
   /** Made by whoever draws the stroke, so the same stroke sent twice is stored once. */
   id: z.uuid(),
-  points,
   clip: StrokeClipSchema,
 }
+
+const common = { ...identity, points }
 
 export const PaintStrokeSchema = z.strictObject({
   tool: z.literal('paint'),
@@ -136,15 +140,46 @@ export const HealStrokeSchema = z.strictObject({
 })
 export type HealStroke = z.output<typeof HealStrokeSchema>
 
-/** One continuous brush movement, from the moment the pen goes down to when it lifts. */
+/**
+ * A closed shape filled with one colour (decision 4 of the agent painting
+ * to-do): its outline's corners in the layer's own coordinates, filled by the
+ * non-zero rule, faded by its opacity and cut to its clip. It has no brush and
+ * no points, since nothing is dabbed along a path.
+ */
+export const FillStrokeSchema = z.strictObject({
+  tool: z.literal('fill'),
+  colour: StrokeColourSchema,
+  /** How much the fill covers where it is wholly inside, from 1 to 100. */
+  opacity: z.number().min(1).max(100),
+  outline: z
+    .array(z.tuple([coordinate, coordinate]))
+    .min(3, 'A fill needs at least three corners.')
+    .max(
+      MAX_FILL_CORNERS,
+      `A fill can have at most ${MAX_FILL_CORNERS.toLocaleString('en')} corners.`,
+    ),
+  ...identity,
+})
+export type FillStroke = z.output<typeof FillStrokeSchema>
+
+/** A stroke made with a brush, from the moment the pen goes down to when it lifts; or a fill. */
 export const StrokeSchema = z.discriminatedUnion('tool', [
   PaintStrokeSchema,
   EraserStrokeSchema,
   SmudgeStrokeSchema,
   CloneStrokeSchema,
   HealStrokeSchema,
+  FillStrokeSchema,
 ])
 export type Stroke = z.output<typeof StrokeSchema>
+
+/** A stroke dabbed along a path with a brush: every kind but a fill. */
+export type BrushStroke = Exclude<Stroke, FillStroke>
+
+/** Whether a stroke is dabbed along a path with a brush, rather than a fill. */
+export function isBrushStroke(stroke: Stroke): stroke is BrushStroke {
+  return stroke.tool !== 'fill'
+}
 
 /** What is wrong with a stroke, starting with the field it is in, or undefined when it can be saved. */
 export function strokeProblem(candidate: unknown): string | undefined {

@@ -61,7 +61,7 @@ interface LocalStage {
 
 /** A stroke drawn over the whole part of the painting it works on, which later regions take their part of. */
 interface AlongStage {
-  reach: typeof StrokeReach.Along
+  reach: Exclude<StrokeReach, typeof StrokeReach.Local>
   stroke: PaintedStroke
   surface: Box
   work: Box
@@ -134,7 +134,12 @@ function stagesOf(
     flush()
     const work = painted.version.workArea(painted.stroke, scale, surface)
     if (work !== undefined) {
-      stages.push({ reach: StrokeReach.Along, stroke: painted, surface, work })
+      stages.push({
+        reach: painted.version.reach,
+        stroke: painted,
+        surface,
+        work,
+      })
     }
   }
   flush()

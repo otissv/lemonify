@@ -1,4 +1,8 @@
-import type { Stroke, StrokePoint } from '@/features/painting/stroke'
+import type {
+  BrushStroke,
+  Stroke,
+  StrokePoint,
+} from '@/features/painting/stroke'
 import { growthOf } from '@/features/painting/stroke-growth'
 
 /** The layer's own size to the size it is drawn at. */
@@ -83,7 +87,7 @@ const SETTLED_PATHS = new WeakMap<object, SettledPath>()
  * 43 of the browser preview to-do); it is worked out from every point when
  * the brush or the settled points are not the ones it was kept for.
  */
-function pathBox(stroke: Stroke): Box | undefined {
+function pathBox(stroke: BrushStroke): Box | undefined {
   const { points } = stroke
   const radius = stroke.brush.size / 2
   const growth = growthOf(stroke)
@@ -109,9 +113,21 @@ function pathBox(stroke: Stroke): Box | undefined {
   return boxAround(points, [settled, points.length], radius, box)
 }
 
-/** The pixels a stroke can touch at `scale`: its path widened by the brush, kept inside its clip, on whole pixels. Undefined when that is nothing. */
+/** The box around a fill's outline. */
+function outlineBox(
+  outline: ReadonlyArray<readonly [number, number]>,
+): Box | undefined {
+  let box: Box | undefined
+  for (const [x, y] of outline) {
+    box = uniteBoxes(box, { left: x, top: y, right: x, bottom: y })
+  }
+  return box
+}
+
+/** The pixels a stroke can touch at `scale`: a brush stroke's path widened by the brush, or a fill's outline, kept inside its clip, on whole pixels. Undefined when that is nothing. */
 export function strokeBox(stroke: Stroke, scale: PaintScale): Box | undefined {
-  const path = pathBox(stroke)
+  const path =
+    stroke.tool === 'fill' ? outlineBox(stroke.outline) : pathBox(stroke)
   let clip: Box | undefined
   for (const [x, y] of stroke.clip) {
     clip = uniteBoxes(clip, { left: x, top: y, right: x, bottom: y })

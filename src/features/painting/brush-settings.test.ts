@@ -5,8 +5,11 @@ import {
   DEFAULT_ERASER_SETTINGS,
   DEFAULT_CLONE_SETTINGS,
   DEFAULT_HEAL_SETTINGS,
+  DEFAULT_SHAPE_SETTINGS,
+  DEFAULT_SHAPE_TOOL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
   storedBrushSettings,
+  storedShapeToolSettings,
   storedCloneSettings,
   storedHealSettings,
   storedEraserSettings,
@@ -91,5 +94,37 @@ describe('brush and eraser settings', () => {
       flow: DEFAULT_ERASER_SETTINGS.flow,
       spacing: DEFAULT_ERASER_SETTINGS.spacing,
     })
+  })
+})
+
+describe('the shape tools settings (agent painting decision 8)', () => {
+  it('are the defaults for every shape tool when nothing was kept', () => {
+    expect(storedShapeToolSettings(undefined)).toEqual(
+      DEFAULT_SHAPE_TOOL_SETTINGS,
+    )
+    expect(Object.keys(DEFAULT_SHAPE_TOOL_SETTINGS)).toEqual([
+      'line',
+      'polyline',
+      'rectangle',
+      'ellipse',
+      'curve',
+    ])
+  })
+
+  it("read back each tool's own settings, a field not valid being its default", () => {
+    const stored = storedShapeToolSettings({
+      rectangle: { fill: true, colour: '#ff0000' },
+      ellipse: { size: -3, closed: true },
+      triangle: { fill: true },
+    })
+
+    expect(stored.rectangle).toEqual({
+      ...DEFAULT_SHAPE_SETTINGS,
+      fill: true,
+      colour: '#ff0000',
+    })
+    expect(stored.ellipse).toEqual({ ...DEFAULT_SHAPE_SETTINGS, closed: true })
+    expect(stored.line).toEqual(DEFAULT_SHAPE_SETTINGS)
+    expect(stored).not.toHaveProperty('triangle')
   })
 })

@@ -5,7 +5,13 @@ import {
   workedDabs,
   brushRadii,
 } from '@/features/painting/worked-dabs'
-import type { SmudgeStroke, Stroke } from '@/features/painting/stroke'
+import type {
+  BrushStroke,
+  FillStroke,
+  SmudgeStroke,
+  Stroke,
+} from '@/features/painting/stroke'
+import { fillPixels } from '@/features/painting/fill-coverage'
 import {
   intersectBoxes,
   strokeBox,
@@ -29,6 +35,7 @@ import {
   StrokeDrawKind,
 } from '@/features/render-engine/stroke-draws'
 import type {
+  FillDraw,
   LayDraw,
   SmudgeDraw,
   StrokeDraw,
@@ -59,7 +66,7 @@ const LINES = new WeakMap<object, LineDabs>()
 
 function lineOf(
   { line }: StrokeGrowth,
-  { size, spacing }: Stroke['brush'],
+  { size, spacing }: BrushStroke['brush'],
 ): LineDabs {
   const known = LINES.get(line)
   if (known?.size === size && known.spacing === spacing) return known
@@ -79,10 +86,10 @@ interface LaidDabs extends GrownDabs {
 }
 
 /** The dabs of each stroke, worked out once: a stroke never changes, and is drawn again on every region and every frame. */
-const LAID_DABS = new WeakMap<Stroke, LaidDabs>()
+const LAID_DABS = new WeakMap<BrushStroke, LaidDabs>()
 
 /** The dabs along a stroke: for a stroke being drawn, those of its settled points as they were kept and those after them; for any other, all of them. */
-function laidDabs(stroke: Stroke): LaidDabs {
+function laidDabs(stroke: BrushStroke): LaidDabs {
   const known = LAID_DABS.get(stroke)
   if (known !== undefined) return known
   const growth = growthOf(stroke)
@@ -153,7 +160,7 @@ function colourOf(hex: string): [number, number, number] {
 
 /** The clip's corners in the pixels of the part drawn, from `left` and `top`, each made by `round` first. */
 export function clipIn(
-  stroke: Stroke,
+  stroke: Pick<Stroke, 'clip'>,
   scale: PaintScale,
   area: Box,
   round: (value: number) => number,
@@ -184,7 +191,7 @@ export function allOver(dabs: ReadonlyArray<Dab>, place: DabPlace): DabsOver {
 }
 
 /** The dabs of a paint or eraser stroke that reach the part drawn, in that part's pixels (`PlacedDabs`). A stroke being drawn places only the dabs it has not placed on the part before, and keeps its settled ones apart from the rest after them, for a change to be sent without the settled ones the engine has (decision 43); a change of it drawn after a later change, whose dabs the kept list has by then, places all its own. */
-function dabsOver(stroke: Stroke, { scale, area }: StrokePlace): DabsOver {
+function dabsOver(stroke: BrushStroke, { scale, area }: StrokePlace): DabsOver {
   const { settled, rest, count } = laidDabs(stroke)
   const growth = growthOf(stroke)
   if (growth === undefined) {
@@ -338,6 +345,48 @@ export const SMUDGE_VERSION: StrokeVersion = workedOutOnce({
       },
       reach: [...placed.reach],
       dabs,
+    }
+  },
+})
+
+function fillOf(stroke: Stroke): FillStroke {
+  if (stroke.tool !== 'fill') {
+    throw new RenderPlanError(`A ${stroke.tool} stroke is not a fill.`)
+  }
+  return stroke
+}
+
+/** Whether any pixel of a fill's pixels is covered. */
+function covers(pixels: Uint8Array): boolean {
+  for (let alpha = 3; alpha < pixels.length; alpha += 4) {
+    if ((pixels[alpha] ?? 0) > 0) return true
+  }
+  return false
+}
+
+/**
+ * A fill drawn as the server draws it (decision 4 of the agent painting
+ * to-do): its pixels worked out by `fillPixels`, the same code the server
+ * lays them with, over the whole part it works on, then put on the picture
+ * as paint is. It is drawn on its own, as the server lays it in a run of
+ * its own.
+ */
+export const FILL_VERSION: StrokeVersion = workedOutOnce({
+  growth: SurfaceGrowth.Always,
+  reach: StrokeReach.Whole,
+  box: strokeBox,
+  workArea(stroke, scale, surface) {
+    const box = strokeBox(stroke, scale)
+    return box === undefined ? undefined : intersectBoxes(box, surface)
+  },
+  draw(stroke, { scale, area }): FillDraw | undefined {
+    const fill = fillOf(stroke)
+    const pixels = fillPixels(fill, scale, area)
+    if (!covers(pixels)) return undefined
+    return {
+      kind: StrokeDrawKind.Fill,
+      opacity: fill.opacity / PERCENT,
+      pixels,
     }
   },
 })

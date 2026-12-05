@@ -2,19 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
 import { useOverlay } from '@/features/overlay/overlay-context'
+import { useLayerFrame } from '@/features/painting/use-layer-frame'
 import {
   BrushCursor,
   hideCursor,
   showCursorAt,
 } from '@/features/painting/brush-cursor'
 import type { StrokeSettings } from '@/features/painting/brush-settings'
-import {
-  canvasToLayer,
-  findLayerImage,
-  layerFrame,
-  layerToCanvas,
-} from '@/features/painting/layer-space'
-import type { LayerFrame, Vector } from '@/features/painting/layer-space'
+import { canvasToLayer, layerToCanvas } from '@/features/painting/layer-space'
+import type { Vector } from '@/features/painting/layer-space'
 import { paintStroke } from '@/features/painting/painting-actions'
 import { growRoughLine, LiveStrokes } from '@/features/painting/rough-strokes'
 import {
@@ -22,10 +18,7 @@ import {
   StrokeDraft,
   strokePoint,
 } from '@/features/painting/stroke-builder'
-import { layerSettingsOf } from '@/features/pipeline/layer'
 import { isImageLayer } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
-import type { Size } from '@/features/pipeline/layer-geometry'
 import { usePreview } from '@/features/pipeline/use-preview'
 import {
   hideCrosshair,
@@ -57,22 +50,6 @@ interface DrawnStroke {
 
 /** A stroke as the pointer has drawn it so far. */
 type Rough = Omit<DrawnStroke, 'live'>
-
-/** The frame of the layer being painted: where its image is, or undefined when its image is not known. */
-function useLayerFrame(
-  documentId: string,
-  layer: ImageLayerStep | undefined,
-): { frame: LayerFrame; canvas: Size } | undefined {
-  const preview = usePreview(documentId)
-  if (preview === undefined || layer === undefined) return undefined
-  const canvas = preview.pipeline.canvas
-  const found = findLayerImage(preview.document.sources, layer.sourceId)
-  if (!found.found) return undefined
-  return {
-    frame: layerFrame(canvas, found.image, layerSettingsOf(layer)),
-    canvas,
-  }
-}
 
 /**
  * What a tool that copies from a source adds to the overlay (decision 29 of

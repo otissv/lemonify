@@ -28,18 +28,25 @@ import {
 } from '@/features/painting/stroke-tool-options'
 import { useUiStore } from '@/store/ui-store'
 
-/** The paint colour, as the colour control every colour uses: its swatch and picker, text box and eyedropper. The brush paints opaque colour, kept as #rrggbb, so its picker has no opacity and an opacity typed is dropped: the brush's Opacity slider sets that. It always has a colour, so it cannot be cleared. */
-function BrushColour(): React.JSX.Element {
+interface PaintColourProps {
+  /** The colour, as #rrggbb. */
+  hex: string
+  onChange: (changes: { colour: string }) => void
+}
+
+/** A tool's paint colour, as the colour control every colour uses: its swatch and picker, text box and eyedropper. A tool paints opaque colour, kept as #rrggbb, so its picker has no opacity and an opacity typed is dropped: the tool's Opacity slider sets that. It always has a colour, so it cannot be cleared. */
+export function PaintColour({
+  hex,
+  onChange,
+}: PaintColourProps): React.JSX.Element {
   const id = useId()
-  const hex = useUiStore((state) => state.brush.colour)
-  const setBrush = useUiStore((state) => state.setBrush)
   const colour = useMemo((): Rgba | undefined => parseHex(hex), [hex])
 
   const handleChange = useCallback(
     (picked: Rgba): void => {
-      setBrush({ colour: toHex(picked) })
+      onChange({ colour: toHex(picked) })
     },
-    [setBrush],
+    [onChange],
   )
 
   return (
@@ -78,7 +85,7 @@ export function BrushOptions({
 
   return (
     <div className="flex flex-col gap-4">
-      <BrushColour />
+      <PaintColour hex={brush.colour} onChange={setBrush} />
       <StrokeShapeSettings settings={brush} onChange={setBrush} />
       <ClearPainting documentId={documentId} />
     </div>

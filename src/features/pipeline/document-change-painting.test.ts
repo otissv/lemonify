@@ -57,6 +57,46 @@ function painted(): Pipeline {
   )
 }
 
+const FILL: Stroke = {
+  id: '33333333-3333-4333-8333-333333333333',
+  tool: 'fill',
+  colour: '#00ff00',
+  opacity: 100,
+  outline: [
+    [1, 1],
+    [8, 1],
+    [4, 8],
+  ],
+  clip: [
+    [0, 0],
+    [10, 0],
+    [10, 10],
+    [0, 10],
+  ],
+}
+
+describe('a fill added to a painting (agent painting decision 4)', () => {
+  it('is an add-stroke change like any stroke, and undo takes it back', () => {
+    const pipeline: Pipeline = pipelineOf(LAYER)
+    const change = DocumentChangeSchema.parse({
+      type: 'add-stroke',
+      stepId: LAYER.id,
+      stroke: FILL,
+    })
+
+    const planned = planChange(pipeline, change)
+
+    const painted =
+      planned === null ? undefined : findStep(planned.pipeline, LAYER.id)?.step
+    expect(painted).toMatchObject({ painting: { head: FILL.id, count: 1 } })
+    const undone =
+      planned === null
+        ? pipeline
+        : applyChange(planned.pipeline, planned.patch.inverse)
+    expect(findStep(undone, LAYER.id)?.step).not.toHaveProperty('painting')
+  })
+})
+
 describe('painting an image layer', () => {
   it('points the layer at its newest stroke and counts its strokes', () => {
     const once = applyChange(pipelineOf(LAYER), addStroke(FIRST))

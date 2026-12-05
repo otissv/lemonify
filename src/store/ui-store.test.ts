@@ -28,6 +28,8 @@ import {
   DEFAULT_CLONE_SETTINGS,
   DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
+  DEFAULT_SHAPE_SETTINGS,
+  DEFAULT_SHAPE_TOOL_SETTINGS,
 } from '@/features/painting/brush-settings'
 import { chosenSource } from '@/features/painting/clone-source'
 
@@ -148,6 +150,7 @@ describe('useUiStore', () => {
         brush: DEFAULT_BRUSH_SETTINGS,
         eraser: DEFAULT_ERASER_SETTINGS,
         smudge: DEFAULT_SMUDGE_SETTINGS,
+        shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
         clone: DEFAULT_CLONE_SETTINGS,
         heal: DEFAULT_HEAL_SETTINGS,
         debug: false,
@@ -208,6 +211,59 @@ describe('useUiStore', () => {
     it('refuses a setting that is not valid', () => {
       expect(() => useUiStore.getState().setBrush({ size: 0 })).toThrow()
       expect(useUiStore.getState().brush).toEqual(DEFAULT_BRUSH_SETTINGS)
+    })
+  })
+
+  describe('the shape tools (agent painting decisions 8 and 9)', () => {
+    it('each keep their own settings, kept in this browser', async () => {
+      await useUiStore.persist.rehydrate()
+
+      useUiStore.getState().setShape('rectangle', { fill: true })
+      useUiStore.getState().setShape('ellipse', { colour: '#00ff00' })
+
+      const { shapes } = useUiStore.getState()
+      expect(shapes.rectangle).toEqual({
+        ...DEFAULT_SHAPE_SETTINGS,
+        fill: true,
+      })
+      expect(shapes.ellipse).toEqual({
+        ...DEFAULT_SHAPE_SETTINGS,
+        colour: '#00ff00',
+      })
+      expect(shapes.line).toEqual(DEFAULT_SHAPE_SETTINGS)
+      const stored = JSON.parse(
+        localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null',
+      )
+      expect(stored.state.shapes.rectangle.fill).toBe(true)
+    })
+
+    it('refuses settings that are not valid', () => {
+      expect(() =>
+        useUiStore.getState().setShape('line', { size: -1 }),
+      ).toThrow()
+      expect(useUiStore.getState().shapes.line).toEqual(DEFAULT_SHAPE_SETTINGS)
+    })
+
+    it('remembers the tool picked from a group, which is not saved', async () => {
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().toolGroupChoices).toEqual({})
+
+      useUiStore.getState().chooseInToolGroup('shapes', 'ellipse')
+
+      expect(useUiStore.getState().toolGroupChoices).toEqual({
+        shapes: 'ellipse',
+      })
+      expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).not.toContain(
+        'toolGroupChoices',
+      )
+    })
+
+    it("opens one group's menu at a time, and closes it", () => {
+      useUiStore.getState().setOpenToolGroup('shapes')
+      expect(useUiStore.getState().openToolGroup).toBe('shapes')
+
+      useUiStore.getState().setOpenToolGroup(undefined)
+      expect(useUiStore.getState().openToolGroup).toBeUndefined()
     })
   })
 

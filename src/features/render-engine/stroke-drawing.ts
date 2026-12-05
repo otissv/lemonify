@@ -4,7 +4,11 @@ import type {
   LaidNode,
   StrokesNode,
 } from '@/features/render-engine/render-graph'
-import { PassBlend, TextureFormat } from '@/features/render-engine/renderer'
+import {
+  PassBlend,
+  PixelSourceKind,
+  TextureFormat,
+} from '@/features/render-engine/renderer'
 import type {
   Renderer,
   RendererTexture,
@@ -17,6 +21,7 @@ import {
   StrokeDrawKind,
 } from '@/features/render-engine/stroke-draws'
 import type {
+  FillDraw,
   LayDraw,
   SmudgeDraw,
   StrokeDraw,
@@ -56,7 +61,7 @@ export function drawDabs(
 }
 
 export function layDabs(
-  draw: LayDraw,
+  draw: Pick<LayDraw, 'opacity' | 'erase'>,
   held: RendererTexture,
   dabs: RendererTexture,
   output: RendererTexture,
@@ -129,6 +134,42 @@ function layRun(
 ): void {
   const laid = layEach(run, opened(picture, tools), tools)
   tools.renderer.runPass({
+    program: RenderProgram.StrokeClose,
+    inputs: [laid],
+    uniforms: [],
+    output: picture,
+  })
+}
+
+const CHANNELS = 4
+
+/**
+ * A fill put on the picture as the server lays it in a run of its own: its
+ * pixels, worked out on the CPU as the server works them out, taken as the
+ * dabs a paint stroke would leave, then laid with its opacity in float
+ * colour and rounded once.
+ */
+function fillOn(
+  draw: FillDraw,
+  picture: RendererTexture,
+  tools: StrokeTools,
+): void {
+  const { renderer, borrowed } = tools
+  const { width, height } = picture
+  if (draw.pixels.length !== width * height * CHANNELS) {
+    throw new RenderPlanError(
+      'A fill came at another size than the picture it is drawn on.',
+    )
+  }
+  const held = opened(picture, tools)
+  const dabs = borrowed.take(picture, TextureFormat.Rgba8)
+  renderer.upload(dabs, {
+    kind: PixelSourceKind.Pixels,
+    pixels: { width, height, data: draw.pixels },
+  })
+  const laid = borrowed.take(picture, TextureFormat.Rgba32Float)
+  layDabs({ opacity: draw.opacity, erase: false }, held, dabs, laid, renderer)
+  renderer.runPass({
     program: RenderProgram.StrokeClose,
     inputs: [laid],
     uniforms: [],
@@ -258,7 +299,7 @@ function unroundedRun(
   return run
 }
 
-/** Draws the node's strokes in order on `output`, which holds its input: runs of paint and eraser strokes together and each smudge, clone or heal on its own. */
+/** Draws the node's strokes in order on `output`, which holds its input: runs of paint and eraser strokes together and each smudge, clone, heal or fill on its own. */
 function drawInOrder(
   draws: ReadonlyArray<StrokeDraw>,
   output: RendererTexture,
@@ -274,6 +315,7 @@ function drawInOrder(
     run = []
     if (draw.kind === StrokeDrawKind.Smudge) smudgeOn(draw, output, tools)
     else if (draw.kind === StrokeDrawKind.Clone) cloneOn(draw, output, tools)
+    else if (draw.kind === StrokeDrawKind.Fill) fillOn(draw, output, tools)
     else healOn(draw, output, tools)
   }
   if (run.length > 0) layRun(run, output, tools)

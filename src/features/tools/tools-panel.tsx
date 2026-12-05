@@ -6,7 +6,7 @@ import { ExportOptions } from '@/features/export/export-options'
 import { StepOptions } from '@/features/tools/step-options'
 import { DOCUMENT_TOOLS, ToolTabs, shownTool } from '@/features/tools/tool-tabs'
 import { layerToolById } from '@/features/layer-tools/layer-tool'
-import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
+import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { LayerToolOptions } from '@/features/layer-tools/layer-tool-options'
 import { ToolsBrowser } from '@/features/tools/tools-browser'
 import { TabsContent } from '@/components/ui/tabs'
@@ -22,7 +22,7 @@ interface ToolsPanelProps {
   tools: ReadonlyArray<AiToolSummary>
   catalogues: AiCatalogues
   /** The layer tools of the toolbar beside the canvas, whose picked tool the Tool options tab shows. */
-  layerTools: ReadonlyArray<LayerToolDefinition>
+  layerTools: ReadonlyArray<LayerToolEntry>
 }
 
 /** The tabs with nothing to show: Options with no step selected, Tool options with no layer tool picked. */

@@ -790,3 +790,57 @@ describe('adding a workflow to the document', () => {
     })
   })
 })
+
+describe('layer tool actions (agent painting decisions 10 and 11)', () => {
+  beforeEach(() => {
+    resetStores()
+    loadDocumentIntoEditor(documentView())
+  })
+
+  it('pick a layer tool, keeping it picked when pressed again', () => {
+    expect(runAction('layer.brush', context())).toBe(true)
+    expect(useUiStore.getState().layerTool).toBe('brush')
+    expect(useUiStore.getState().activeTool).toBe(Tool.ToolOptions)
+
+    runAction('layer.brush', context())
+    expect(useUiStore.getState().layerTool).toBe('brush')
+  })
+
+  it('pick the tool a group shows, its first until another is picked from it', () => {
+    runAction('layer.shapes', context())
+    expect(useUiStore.getState().layerTool).toBe('rectangle')
+
+    useUiStore.getState().chooseInToolGroup('shapes', 'polyline')
+    runAction('layer.shapes', context())
+    expect(useUiStore.getState().layerTool).toBe('polyline')
+  })
+
+  it("move a group's button to its next tool and pick it, back to the first after the last", () => {
+    const picked: Array<string | undefined> = []
+    for (let press = 0; press < 6; press += 1) {
+      runAction('layer.shapes.next', context())
+      picked.push(useUiStore.getState().layerTool)
+    }
+
+    expect(picked).toEqual([
+      'ellipse',
+      'line',
+      'polyline',
+      'curve',
+      'rectangle',
+      'ellipse',
+    ])
+    expect(useUiStore.getState().toolGroupChoices).toEqual({
+      shapes: 'ellipse',
+    })
+  })
+
+  it('do nothing off a document page', () => {
+    expect(canRunAction('layer.brush', context({ page: Page.Workflow }))).toBe(
+      false,
+    )
+    expect(
+      canRunAction('layer.shapes', context({ documentId: undefined })),
+    ).toBe(false)
+  })
+})

@@ -2,7 +2,7 @@ import { ColourPickSurface } from '@/features/colour/colour-pick-surface'
 import { Canvas } from '@/features/documents/canvas'
 import { OverlayLayer } from '@/features/overlay/overlay-layer'
 import { LayerToolOverlay } from '@/features/layer-tools/layer-tool-overlay'
-import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
+import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { useDocument } from '@/features/documents/use-document'
 import {
   AiGeneratingBadge,
@@ -31,7 +31,7 @@ function pictureSize(
 interface DocumentViewProps {
   id: string
   /** The layer tools whose picked one may draw on the picture. */
-  layerTools: ReadonlyArray<LayerToolDefinition>
+  layerTools: ReadonlyArray<LayerToolEntry>
 }
 
 /** The image of a document: the result of its edits, or as uploaded while the person compares. */

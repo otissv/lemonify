@@ -10,6 +10,8 @@ import {
   StrokeColourSchema,
 } from '@/features/painting/stroke'
 import type { Brush, SmudgeBrush } from '@/features/painting/stroke'
+import { SHAPE_KINDS } from '@/features/painting/shapes'
+import type { ShapeKind } from '@/features/painting/shapes'
 
 /**
  * What every stroke tool keeps of its own in this browser (decision 18 of the
@@ -58,6 +60,23 @@ export const SampledSettingsSchema = StrokeToolSettingsSchema.extend({
 
 export type SampledSettings = z.output<typeof SampledSettingsSchema>
 
+/**
+ * A shape tool's settings (decisions 3 and 8 of the agent painting to-do):
+ * whether a closed shape is filled and a polyline closed, and its own colour
+ * and brush, apart from the brush tool's. Each shape tool keeps its own. A
+ * shape is drawn at full pressure, so it has no pen pressure setting.
+ */
+export const ShapeSettingsSchema = z.strictObject({
+  /** Fills a closed shape with the colour, at the opacity, rather than drawing its outline. */
+  fill: z.boolean(),
+  /** Takes a polyline back to its first point. */
+  closed: z.boolean(),
+  colour: StrokeColourSchema,
+  ...BrushSchema.shape,
+})
+
+export type ShapeSettings = z.output<typeof ShapeSettingsSchema>
+
 /** A tool's settings with the kind of stroke it makes, as a stroke being drawn takes them; a clone or heal also takes the offset it was started with. */
 export type StrokeSettings =
   | ({ tool: 'paint' } & BrushSettings)
@@ -77,6 +96,17 @@ const DEFAULT_STROKE_TOOL_SETTINGS: Readonly<StrokeToolSettings> = {
 export const DEFAULT_BRUSH_SETTINGS: Readonly<BrushSettings> = {
   ...DEFAULT_STROKE_TOOL_SETTINGS,
   colour: '#000000',
+}
+
+export const DEFAULT_SHAPE_SETTINGS: Readonly<ShapeSettings> = {
+  fill: false,
+  closed: false,
+  colour: '#000000',
+  size: 4,
+  hardness: 100,
+  opacity: 100,
+  flow: 100,
+  spacing: 10,
 }
 
 export const DEFAULT_ERASER_SETTINGS: Readonly<EraserSettings> = {
@@ -187,4 +217,33 @@ export function smudgeBrush(settings: SmudgeSettings): SmudgeBrush {
     hardness: settings.hardness,
     spacing: settings.spacing,
   }
+}
+
+/** Every shape tool's settings, by the shape it draws. */
+export type ShapeToolSettings = Readonly<Record<ShapeKind, ShapeSettings>>
+
+export const DEFAULT_SHAPE_TOOL_SETTINGS: ShapeToolSettings = {
+  line: DEFAULT_SHAPE_SETTINGS,
+  polyline: DEFAULT_SHAPE_SETTINGS,
+  rectangle: DEFAULT_SHAPE_SETTINGS,
+  ellipse: DEFAULT_SHAPE_SETTINGS,
+  curve: DEFAULT_SHAPE_SETTINGS,
+}
+
+/** Every shape tool's settings read back from this browser, each tool's on its own. */
+export function storedShapeToolSettings(stored: unknown): ShapeToolSettings {
+  const settings: Partial<Record<ShapeKind, ShapeSettings>> = {}
+  for (const kind of SHAPE_KINDS) {
+    const own =
+      typeof stored === 'object' && stored !== null
+        ? Reflect.get(stored, kind)
+        : undefined
+    settings[kind] = storedSettings(
+      ShapeSettingsSchema,
+      ShapeSettingsSchema.shape,
+      DEFAULT_SHAPE_SETTINGS,
+      own,
+    )
+  }
+  return { ...DEFAULT_SHAPE_TOOL_SETTINGS, ...settings }
 }

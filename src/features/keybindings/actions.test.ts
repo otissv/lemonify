@@ -12,6 +12,25 @@ import { DEFAULT_KEYBINDINGS } from '@/features/keybindings/defaults'
 import { toolGroups } from '@/features/tools/tool-catalogue'
 
 describe('the actions', () => {
+  it('pick each layer tool, and the tool a group shows or its next one, on documents (agent painting decisions 10 and 11)', () => {
+    for (const [id, label] of [
+      ['layer.brush', 'Brush'],
+      ['layer.eraser', 'Eraser'],
+      ['layer.smudge', 'Smudge'],
+      ['layer.clone', 'Clone'],
+      ['layer.heal', 'Heal'],
+      ['layer.shapes', 'Shape tools'],
+      ['layer.shapes.next', 'Next of the Shape tools'],
+    ]) {
+      expect(actionById(id ?? ''), id).toMatchObject({
+        label,
+        group: 'Layer tools',
+        contexts: [Page.Document],
+      })
+    }
+    expect(actionById('layer.shapes.menu')).toBeUndefined()
+  })
+
   it('each have an id of their own, a label and a group', () => {
     const ids = new Set<string>()
     for (const action of ACTIONS) {

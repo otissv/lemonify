@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { Blend, OverlayOptions } from 'sharp'
 
-import type { SmudgeStroke } from '@/features/painting/stroke'
+import { fillCoverage, colourBytes } from '@/features/painting/fill-coverage'
+import type { FillStroke, SmudgeStroke } from '@/features/painting/stroke'
 import { shiftedBox, sourceOffset } from '@/features/painting/sampled-strokes'
 import type { SampledStroke } from '@/features/painting/sampled-strokes'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
@@ -46,19 +47,69 @@ function overlaps(a: Box, raster: PaintRaster): boolean {
   )
 }
 
-/** Lays a run of paint and eraser strokes onto the raster in one pass, each as its own layer: paint over what is there, the eraser taking it away. Paint grows the raster to reach where it goes. */
+/** A stroke laid in a run: paint, the eraser, or a fill. */
+type RunStroke = LaidStroke | FillStroke
+
+/**
+ * A fill over a box as the engines lay it (`fillPixels`), faded by its
+ * opacity and made straight: its colour where it covers, with the cover
+ * times the opacity, each rounded to a whole level as the engines' `Dab` and
+ * `LayStroke` round them.
+ */
+function fillOverlay(
+  stroke: FillStroke,
+  box: Box,
+  scale: PaintScale,
+): OverlayOptions['input'] {
+  const coverage = fillCoverage(stroke, scale, box)
+  const opacity = Math.round((stroke.opacity / 100) * 255)
+  const [red, green, blue] = colourBytes(stroke.colour)
+  const pixels = Buffer.alloc(coverage.length * CHANNELS)
+  for (let index = 0; index < coverage.length; index += 1) {
+    const alpha = Math.round(((coverage[index] ?? 0) * opacity) / 255)
+    if (alpha === 0) continue
+    pixels.set([red, green, blue, alpha], index * CHANNELS)
+  }
+  return pixels
+}
+
+/** One stroke of a run as the overlay libvips composites. */
+function runOverlay(
+  stroke: RunStroke,
+  box: Box,
+  scale: PaintScale,
+  target: PaintRaster,
+): OverlayOptions {
+  const place = { left: box.left - target.left, top: box.top - target.top }
+  if (stroke.tool === 'fill') {
+    return {
+      input: fillOverlay(stroke, box, scale),
+      raw: {
+        width: box.right - box.left,
+        height: box.bottom - box.top,
+        channels: CHANNELS,
+      },
+      ...place,
+      blend: 'over',
+    }
+  }
+  const blend: Blend = stroke.tool === 'eraser' ? 'dest-out' : 'over'
+  return { input: Buffer.from(strokeSvg(stroke, box, scale)), ...place, blend }
+}
+
+/** Lays a run of paint, eraser and fill strokes onto the raster in one pass, each as its own layer: paint and fills over what is there, the eraser taking it away. Paint and fills grow the raster to reach where they go. */
 async function layDown(
   { raster, owned }: Drawn,
-  run: ReadonlyArray<LaidStroke>,
+  run: ReadonlyArray<RunStroke>,
   scale: PaintScale,
 ): Promise<Drawn> {
   let next = raster
   let ownsNext = owned
-  const placed: Array<{ stroke: LaidStroke; box: Box }> = []
+  const placed: Array<{ stroke: RunStroke; box: Box }> = []
   for (const stroke of run) {
     const box = strokeBox(stroke, scale)
     if (box === undefined) continue
-    if (stroke.tool === 'paint') {
+    if (stroke.tool !== 'eraser') {
       const larger = grown(next, box)
       if (larger !== next) ownsNext = true
       next = larger
@@ -74,15 +125,9 @@ async function layDown(
     const right = Math.min(box.right, target.left + target.image.width)
     const bottom = Math.min(box.bottom, target.top + target.image.height)
     if (right <= left || bottom <= top) continue
-    const blend: Blend = stroke.tool === 'eraser' ? 'dest-out' : 'over'
-    overlays.push({
-      input: Buffer.from(
-        strokeSvg(stroke, { left, top, right, bottom }, scale),
-      ),
-      left: left - target.left,
-      top: top - target.top,
-      blend,
-    })
+    overlays.push(
+      runOverlay(stroke, { left, top, right, bottom }, scale, target),
+    )
   }
   if (overlays.length === 0) return { raster: target, owned: ownsNext }
   const { width, height } = target.image
@@ -144,7 +189,7 @@ async function sampleOnto(
   return { raster: target, owned: true }
 }
 
-/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a smudge, clone or heal on the pixels as they are when it comes. */
+/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a fill in a pass of its own as the engines draw it, a smudge, clone or heal on the pixels as they are when it comes. */
 async function drawGroup(
   raster: PaintRaster | undefined,
   group: ReadonlyArray<PaintStroke>,
@@ -159,6 +204,10 @@ async function drawGroup(
     }
     if (run.length > 0) drawn = await layDown(drawn, run, scale)
     run = []
+    if (stroke.tool === 'fill') {
+      drawn = await layDown(drawn, [stroke], scale)
+      continue
+    }
     drawn =
       stroke.tool === 'smudge'
         ? smudgeOnto(drawn, stroke, scale)

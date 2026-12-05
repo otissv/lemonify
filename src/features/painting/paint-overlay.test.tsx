@@ -28,6 +28,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { BrushOverlay, EraserOverlay, SmudgeOverlay } from './paint-overlay'
+import { brushStroke } from '@/test/strokes'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -401,8 +402,8 @@ describe('the brush and eraser on the canvas', () => {
 
       const [first, second] = liveStrokes()
       expect(liveStrokes()).toHaveLength(2)
-      expect(first?.stroke.points).toEqual([[1, 2, 1]])
-      expect(second?.stroke.points[0]).toEqual([5, 2, 1])
+      expect(brushStroke(first?.stroke).points).toEqual([[1, 2, 1]])
+      expect(brushStroke(second?.stroke).points[0]).toEqual([5, 2, 1])
     })
 
     it('takes away a stroke dropped with Escape', () => {
@@ -462,9 +463,9 @@ describe('the brush and eraser on the canvas', () => {
       const [third] = liveStrokes()
 
       expect(drawn).toHaveBeenCalledTimes(renders)
-      expect(first?.stroke.points).toHaveLength(1)
-      expect(second?.stroke.points).toHaveLength(2)
-      expect(third?.stroke.points).toHaveLength(3)
+      expect(brushStroke(first?.stroke).points).toHaveLength(1)
+      expect(brushStroke(second?.stroke).points).toHaveLength(2)
+      expect(brushStroke(third?.stroke).points).toHaveLength(3)
       expect(second?.revision).toBeGreaterThan(first?.revision ?? 0)
       expect(third?.revision).toBeGreaterThan(second?.revision ?? 0)
       expect(third?.stroke.id).toBe(first?.stroke.id)

@@ -10,8 +10,14 @@ import {
 import type { Size } from '../../../src/features/pipeline/layer-geometry.ts'
 import { ONLY_IMAGE_LAYERS_PAINT } from '../../../src/features/painting/painting.ts'
 import {
+  ShapeStrokeSchema,
+  shapeStroke,
+} from '../../../src/features/painting/shape-strokes.ts'
+import type { ShapeStroke } from '../../../src/features/painting/shape-strokes.ts'
+import {
   CloneStrokeSchema,
   EraserStrokeSchema,
+  FillStrokeSchema,
   HealStrokeSchema,
   PaintStrokeSchema,
   SmudgeStrokeSchema,
@@ -45,15 +51,29 @@ const GivenStrokeSchema = z.discriminatedUnion('tool', [
   SmudgeStrokeSchema.extend(optionalParts),
   CloneStrokeSchema.extend(optionalParts),
   HealStrokeSchema.extend(optionalParts),
+  FillStrokeSchema.extend(optionalParts),
 ])
 type GivenStroke = z.output<typeof GivenStrokeSchema>
 
-const StrokesSchema = z.union([
-  GivenStrokeSchema.transform((stroke) => [stroke]),
-  z.array(GivenStrokeSchema).min(1, 'Give at least one stroke.'),
-])
+/** One item or a list of them, taken as a list, so a mistake in a single one is reported at its field. */
+function oneOrMany<T extends z.ZodType>(
+  item: T,
+  none: string,
+): z.ZodPreprocess<z.ZodArray<T>, unknown> {
+  return z.preprocess(
+    (value) => (Array.isArray(value) ? value : [value]),
+    z.array(item).min(1, none),
+  )
+}
+
+const StrokesSchema = oneOrMany(GivenStrokeSchema, 'Give at least one stroke.')
 
 /** The image layer `stepId` of the document, refusing any other step. */
+const ShapesSchema = oneOrMany(ShapeStrokeSchema, 'Give at least one shape.')
+
+const BOTH = 'Give --strokes or --shape, not both.'
+const NEITHER = 'Give --strokes or --shape.'
+
 export function imageLayer(
   current: DocumentView,
   stepId: string,
@@ -86,11 +106,31 @@ function completed(given: GivenStroke, clip: Stroke['clip']): Stroke {
   return { ...given, id: given.id ?? randomUUID(), clip: given.clip ?? clip }
 }
 
+/** The strokes the options give, each with its id and the clip it is cut to: those given as strokes, or those the shapes make (decision 3 of the agent painting to-do). */
+function strokesOf(
+  options: {
+    strokes?: ReadonlyArray<GivenStroke> | undefined
+    shape?: ReadonlyArray<ShapeStroke> | undefined
+  },
+  clip: Stroke['clip'],
+): Stroke[] {
+  const made: Stroke[] = []
+  if (options.strokes !== undefined) {
+    for (const given of options.strokes) made.push(completed(given, clip))
+  }
+  if (options.shape !== undefined) {
+    for (const given of options.shape)
+      made.push(shapeStroke(given, clip, randomUUID()))
+  }
+  return made
+}
+
 export const documentStepPaintCommand = defineAppCommand({
   name: 'document step paint',
   summary:
-    "Paint, erase, smudge, clone or heal strokes on an image layer's painting",
-  synopsis: '<documentId> <stepId> --strokes <json> [--preview <path>]',
+    "Paint, erase, smudge, clone, heal or fill strokes or shapes on an image layer's painting",
+  synopsis:
+    '<documentId> <stepId> (--strokes <json> | --shape <json>) [--preview <path>]',
   help: `Adds strokes to an image layer's painting, in order, each as its own
 change that 'document undo' takes back, as the brush on the website does. The
 image itself is never changed. A stroke is
@@ -110,39 +150,65 @@ or the same with "tool": "heal". The source of each point is the point plus the
 offset, in the layer's coordinates; past the layer's edge it is transparent.
 "sampling" is "before" (the layer as it was before the stroke) or "live" (the
 layer as the stroke paints it, so the stroke can copy what it has just put down).
-Points are in the layer's own coordinates, which are the canvas's while
-the layer is at scale 100, unturned and not moved; pressure is 0 to 1.
+A fill covers a closed outline with one colour, by the non-zero rule:
+  {"tool": "fill", "colour": "#ff8000", "opacity": 100, "outline": [[x, y], ...]}
+with opacity 1 to 100 and 3 to 4096 corners.
+Points and corners are in the layer's own coordinates, which are the canvas's
+while the layer is at scale 100, unturned and not moved (see 'document step
+coordinates'); pressure is 0 to 1.
 A stroke may also give "id" (a UUID) and "clip" (four [x, y] corners it is cut
 to); left out, a new id is made and the stroke is cut to the canvas as the
 layer is placed now. Every stroke is checked before any is painted.
 
+--shape takes a stroke with a "shape" in place of its points or outline, and
+makes the stroke from it as the website's Shape tool does:
+  {"tool": "paint", "colour": "#ff8000", "brush": {...}, "shape": {...}}
+draws the shape's outline with any brush tool (paint, eraser, smudge, clone,
+heal, with that tool's own settings), and
+  {"tool": "fill", "colour": "#ff8000", "opacity": 100, "shape": {...}}
+fills a closed one. A shape, in the layer's own coordinates, is one of
+  {"kind": "line", "from": [x, y], "to": [x, y]}
+  {"kind": "polyline", "points": [[x, y], ...], "closed": false}
+  {"kind": "rectangle", "from": [x, y], "to": [x, y]}       (opposite corners)
+  {"kind": "ellipse", "centre": [x, y], "radii": [across, down]}
+  {"kind": "curve", "from": [x, y], "control1": [x, y], "control2": [x, y], "to": [x, y]}
+A rectangle, an ellipse or a closed polyline can be filled.
+
 Options:
   --strokes <json>     One stroke or a list of them (JSON: inline, @file.json, or - for stdin)
+  --shape <json>       One shape stroke or a list of them (JSON, as --strokes)
 ${PREVIEW_HELP}`,
   shape: {
     documentId: z.string().min(1),
     stepId: z.string().min(1),
-    strokes: StrokesSchema,
+    strokes: StrokesSchema.optional(),
+    shape: ShapesSchema.optional(),
     ...PREVIEW_SHAPE,
   },
   positionals: ['documentId', 'stepId'],
-  flags: { strokes: { type: 'string', json: true }, ...PREVIEW_FLAGS },
+  flags: {
+    strokes: { type: 'string', json: true },
+    shape: { type: 'string', json: true },
+    ...PREVIEW_FLAGS,
+  },
   run(context) {
+    const { options } = context
+    if (options.strokes !== undefined && options.shape !== undefined) {
+      throw new ValidationError(BOTH)
+    }
+    if (options.strokes === undefined && options.shape === undefined) {
+      throw new ValidationError(NEITHER)
+    }
     return withPreview(context, async () => {
-      const { app, actor, options } = context
+      const { app, actor } = context
       let document = await app.documents.get(actor, options.documentId)
       const layer = imageLayer(document, options.stepId)
-      const clip = clipNow(document, layer)
-      for (const given of options.strokes) {
+      for (const stroke of strokesOf(options, clipNow(document, layer))) {
         document = await app.documents.change(
           actor,
           options.documentId,
           document.revision,
-          {
-            type: 'add-stroke',
-            stepId: layer.id,
-            stroke: completed(given, clip),
-          },
+          { type: 'add-stroke', stepId: layer.id, stroke },
         )
       }
       return { document }

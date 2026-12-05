@@ -64,6 +64,8 @@ export const StrokeReach = {
   Local: 'local',
   /** Pixels along its path, carrying colour from one to the next, so the whole part it works on is drawn at once, as a smudge is. */
   Along: 'along',
+  /** Only the pixel it changes, but drawn on its own over the whole part it works on, as a fill is, whose pixels are worked out on the CPU for that part at once. */
+  Whole: 'whole',
 } as const
 
 export type StrokeReach = (typeof StrokeReach)[keyof typeof StrokeReach]
