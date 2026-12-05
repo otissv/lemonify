@@ -8,7 +8,7 @@ import {
   serverThumbnails,
 } from '@/features/documents/engine-thumbnails'
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import { NO_BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
@@ -30,11 +30,11 @@ const USED_CANVAS = canvasOfSize(50, 40)
 
 const DRAWN: BrowserVersion = { draw: (_step, input) => input }
 
-/** The browser draws flip and the image layer; anything else is the server's. */
+/** The browser draws flip and the pixel layer; anything else is the server's. */
 const VERSIONS: BrowserVersions = {
   ...NO_BROWSER_VERSIONS,
   sharp: { flip: DRAWN },
-  layers: { 'image-layer': DRAWN },
+  layers: { 'pixel-layer': DRAWN },
 }
 
 const LOOKUPS: PlanLookups = {
@@ -46,7 +46,7 @@ const LOOKUPS: PlanLookups = {
 
 describe('which small pictures the browser engine draws (decisions 12 and 36 of the browser preview to-do)', () => {
   it('draws the picture after each step and before each step a tool draws on, from where the canvas picture starts', async () => {
-    const layer = createImageLayerStep('image')
+    const layer = createPixelLayerStep('image')
     const flip = createSharpStep('flip')
     const extract = { ...createSharpStep('extract'), enabled: false }
     const pipeline = pipelineOf(layer, flip, extract)
@@ -75,7 +75,7 @@ describe('which small pictures the browser engine draws (decisions 12 and 36 of 
   })
 
   it('leaves a step with no browser version to the server, and draws the steps after it from its picture as tiles', async () => {
-    const layer = createImageLayerStep('image')
+    const layer = createPixelLayerStep('image')
     const negate = createSharpStep('negate')
     const flip = createSharpStep('flip')
     const pipeline = pipelineOf(layer, negate, flip)
@@ -132,7 +132,7 @@ describe('which small pictures the browser engine draws (decisions 12 and 36 of 
   })
 
   it('has no picture where a step is not set up, as the server has none', async () => {
-    const empty = createImageLayerStep('gone')
+    const empty = createPixelLayerStep('gone')
     const flip = createSharpStep('flip')
     const planned = await planThumbnails(
       pipelineOf(empty, flip),
@@ -171,11 +171,11 @@ describe('the canvas of a layer’s own picture in the browser', () => {
   it('is its image’s size, or the canvas of what it uses, or none', async () => {
     const canvasOf = layerCanvasOf(LOOKUPS)
 
-    expect(await canvasOf(createImageLayerStep('image'))).toEqual(
+    expect(await canvasOf(createPixelLayerStep('image'))).toEqual(
       canvasOfSize(IMAGE.width, IMAGE.height),
     )
-    expect(await canvasOf(createImageLayerStep('gone'))).toBeUndefined()
-    expect(await canvasOf(createImageLayerStep())).toBeUndefined()
+    expect(await canvasOf(createPixelLayerStep('gone'))).toBeUndefined()
+    expect(await canvasOf(createPixelLayerStep())).toBeUndefined()
     expect(await canvasOf(createDocumentLayerStep('other'))).toEqual(
       USED_CANVAS,
     )

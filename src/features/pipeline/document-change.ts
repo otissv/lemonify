@@ -48,12 +48,12 @@ import { AiStartingSchema, resetStep } from '@/features/pipeline/step-reset'
 import { StrokeSchema } from '@/features/painting/stroke'
 import type { Stroke } from '@/features/painting/stroke'
 import {
-  ONLY_IMAGE_LAYERS_PAINT,
+  ONLY_PIXEL_LAYERS_PAINT,
   PaintingSchema,
 } from '@/features/painting/painting'
 import type { Painting } from '@/features/painting/painting'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   inputLayerCountProblem,
   inputLayerKeptProblem,
@@ -152,19 +152,19 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('restore-layer'),
     step: z.discriminatedUnion('kind', [...LAYER_KIND_SCHEMAS]),
   }),
-  /** Paints one stroke on an image layer, over its painting so far. The Edit history records it as the `set-painting` it makes, without the stroke, which is stored beside the document. */
+  /** Paints one stroke on a pixel layer, over its painting so far. The Edit history records it as the `set-painting` it makes, without the stroke, which is stored beside the document. */
   z.strictObject({
     type: z.literal('add-stroke'),
     stepId: z.string().min(1),
     stroke: StrokeSchema,
   }),
-  /** Points an image layer's painting at a stroke already stored, or with null leaves it unpainted: how a stroke and a clear are undone and redone. */
+  /** Points a pixel layer's painting at a stroke already stored, or with null leaves it unpainted: how a stroke and a clear are undone and redone. */
   z.strictObject({
     type: z.literal('set-painting'),
     stepId: z.string().min(1),
     painting: PaintingSchema.nullable(),
   }),
-  /** Takes an image layer's painting away, giving back its image as it was. */
+  /** Takes a pixel layer's painting away, giving back its image as it was. */
   z.strictObject({
     type: z.literal('clear-painting'),
     stepId: z.string().min(1),
@@ -360,24 +360,24 @@ function requireUsedLayer(pipeline: Pipeline, stepId: string): LayerStep {
   return step
 }
 
-/** The image layer `stepId`, the only kind of step that can be painted (decision 5 of the painting to-do). */
-function requirePaintable(pipeline: Pipeline, stepId: string): ImageLayerStep {
+/** The pixel layer `stepId`, the only kind of step that can be painted (decision 5 of the painting to-do). */
+function requirePaintable(pipeline: Pipeline, stepId: string): PixelLayerStep {
   const { step } = requireStep(pipeline, stepId)
-  if (!isImageLayer(step)) throw new InvalidChangeError(ONLY_IMAGE_LAYERS_PAINT)
+  if (!isPixelLayer(step)) throw new InvalidChangeError(ONLY_PIXEL_LAYERS_PAINT)
   return step
 }
 
 /** The layer with `painting`, or with none when it is null. */
 function withPainting(
-  step: ImageLayerStep,
+  step: PixelLayerStep,
   painting: Painting | null,
-): ImageLayerStep {
+): PixelLayerStep {
   const { painting: _previous, ...unpainted } = step
   return painting === null ? unpainted : { ...unpainted, painting }
 }
 
 /** The painting after one more stroke: the stroke is the newest, after the ones before it. */
-function paintedWith(step: ImageLayerStep, strokeId: string): Painting {
+function paintedWith(step: PixelLayerStep, strokeId: string): Painting {
   return { head: strokeId, count: (step.painting?.count ?? 0) + 1 }
 }
 

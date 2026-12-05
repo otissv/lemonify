@@ -9,7 +9,7 @@ import {
 } from '@/features/pipeline/document-change'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -58,7 +58,7 @@ describe('reset-step', () => {
   })
 
   it("gives a step that needs another image the document's own image", () => {
-    const layer = createImageLayerStep('src-photo')
+    const layer = createPixelLayerStep('src-photo')
     const boolean = createSharpStep('boolean', { operator: 'or' })
     const pipeline = pipelineOf(layer, boolean)
 
@@ -71,7 +71,7 @@ describe('reset-step', () => {
 
   it('puts a layer back to the default placement and keeps its image', () => {
     const layer = {
-      ...createImageLayerStep('src-logo'),
+      ...createPixelLayerStep('src-logo'),
       opacity: 30,
       scale: 250,
       anchor: 'southeast' as const,

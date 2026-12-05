@@ -2,12 +2,12 @@ import { canvasIdentity } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { PAINTING_GONE } from '@/features/painting/painting'
 import {
-  isImageLayer,
+  isPixelLayer,
   isLayerStep,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import type {
-  ImageLayerStep,
+  PixelLayerStep,
   ImageLookup,
   LayerStep,
   UsedItem,
@@ -162,12 +162,12 @@ type PaintingPlan =
   | { state: 'gone' }
   | { state: 'ready'; strokes: ReadonlyArray<PaintStroke>; digest: string }
 
-/** The strokes of an image layer's painting; gone when they are not all stored. */
+/** The strokes of a pixel layer's painting; gone when they are not all stored. */
 async function planPainting(
   step: LayerStep,
   lookups: PlanLookups,
 ): Promise<PaintingPlan> {
-  if (!isImageLayer(step) || step.painting === undefined) {
+  if (!isPixelLayer(step) || step.painting === undefined) {
     return { state: 'none' }
   }
   const strokes = await lookups.painting(step.painting.head)
@@ -187,8 +187,8 @@ function paintedIdentity(
   identity: LayerStep,
   painting: PaintingPlan,
 ): LayerStep {
-  if (painting.state !== 'ready' || !isImageLayer(identity)) return identity
-  const keyed: ImageLayerStep = {
+  if (painting.state !== 'ready' || !isPixelLayer(identity)) return identity
+  const keyed: PixelLayerStep = {
     ...identity,
     painting: { head: painting.digest, count: painting.strokes.length },
   }

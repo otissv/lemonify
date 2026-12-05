@@ -9,15 +9,15 @@ import {
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
 } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep, findStep } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import type { Stroke } from '@/features/painting/stroke'
 import { pipelineOf } from '@/test/pipelines'
 
-const LAYER = createImageLayerStep('source-1')
+const LAYER = createPixelLayerStep('source-1')
 const FIRST = '11111111-1111-4111-8111-111111111111'
 const SECOND = '22222222-2222-4222-8222-222222222222'
 
@@ -44,9 +44,9 @@ function addStroke(id: string, stepId = LAYER.id): DocumentChange {
   return { type: 'add-stroke', stepId, stroke: stroke(id) }
 }
 
-function layerOf(pipeline: Pipeline, id = LAYER.id): ImageLayerStep {
+function layerOf(pipeline: Pipeline, id = LAYER.id): PixelLayerStep {
   const found = findStep(pipeline, id)?.step
-  if (found?.kind !== 'image-layer') throw new Error('No image layer.')
+  if (found?.kind !== 'pixel-layer') throw new Error('No pixel layer.')
   return found
 }
 
@@ -97,7 +97,7 @@ describe('a fill added to a painting (agent painting decision 4)', () => {
   })
 })
 
-describe('painting an image layer', () => {
+describe('painting a pixel layer', () => {
   it('points the layer at its newest stroke and counts its strokes', () => {
     const once = applyChange(pipelineOf(LAYER), addStroke(FIRST))
     expect(layerOf(once).painting).toEqual({ head: FIRST, count: 1 })
@@ -182,15 +182,15 @@ describe('painting an image layer', () => {
     expect(layerOf(emptied).painting).toEqual({ head: SECOND, count: 2 })
   })
 
-  it('paints an empty image layer (decision 12)', () => {
-    const empty = createImageLayerStep()
+  it('paints an empty pixel layer (decision 12)', () => {
+    const empty = createPixelLayerStep()
 
     const next = applyChange(pipelineOf(empty), addStroke(FIRST, empty.id))
 
     expect(layerOf(next, empty.id).painting).toEqual({ head: FIRST, count: 1 })
   })
 
-  it('refuses painting on anything but an image layer (decision 5)', () => {
+  it('refuses painting on anything but a pixel layer (decision 5)', () => {
     const blur = createSharpStep('blur', { sigma: 1 })
     const used = createDocumentLayerStep('6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11')
 
@@ -206,7 +206,7 @@ describe('painting an image layer', () => {
         } as const,
       ]) {
         expect(() => applyChange(pipeline, change)).toThrow(
-          new InvalidChangeError('Painting is on the image layers only.'),
+          new InvalidChangeError('Painting is on the pixel layers only.'),
         )
       }
     }

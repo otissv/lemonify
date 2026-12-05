@@ -1,4 +1,4 @@
-import { isImageLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
 import {
   PipelineSchema,
   effectiveSteps,
@@ -58,10 +58,10 @@ function inputLayersOn(pipeline: Steps): boolean {
   return true
 }
 
-/** Whether any image layer in the steps, at any depth, is painted. */
+/** Whether any pixel layer in the steps, at any depth, is painted. */
 export function holdsPainting(pipeline: Steps): boolean {
   return leafSteps(pipeline).some(
-    (step) => isImageLayer(step) && step.painting !== undefined,
+    (step) => isPixelLayer(step) && step.painting !== undefined,
   )
 }
 

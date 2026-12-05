@@ -18,7 +18,7 @@ import {
   StrokeDraft,
   strokePoint,
 } from '@/features/painting/stroke-builder'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { usePreview } from '@/features/pipeline/use-preview'
 import {
   hideCrosshair,
@@ -86,7 +86,7 @@ interface StrokeOverlayProps extends LayerToolOverlayProps {
 /**
  * A stroke tool on the canvas (decisions 18 and 26 of the painting to-do): a
  * stroke runs from the pen going down to it lifting and is saved then, as
- * one change on the selected image layer's painting; Escape drops it first.
+ * one change on the selected pixel layer's painting; Escape drops it first.
  * A pen move changes no React state (decision 41 of the browser preview
  * to-do): the stroke grows in place, goes straight to the browser picture
  * store for the engine to draw, and the brush's ring and the rough line are
@@ -103,7 +103,7 @@ export function StrokeOverlay({
   label,
   description,
 }: StrokeOverlayProps): React.JSX.Element | null {
-  const layer = isImageLayer(step) ? step : undefined
+  const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const { size } = useOverlay()
   const preview = usePreview(documentId)

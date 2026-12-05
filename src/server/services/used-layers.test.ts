@@ -221,7 +221,7 @@ describe('converting a layer to an embedded document layer', () => {
 
     expect(step).toMatchObject({ id: layer.id, name: 'Brand' })
     expect(step.steps[0]).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: source.id,
     })
   })
@@ -272,7 +272,7 @@ describe('making a new item from a layer that uses another', () => {
 
     expect(made.name).toBe('Brand')
     expect(made.pipeline.steps[0]).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: source.id,
     })
   })

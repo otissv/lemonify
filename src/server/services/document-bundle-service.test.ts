@@ -16,7 +16,7 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 
 import { LimitError, NotFoundError, ValidationError } from '../errors.ts'
@@ -82,7 +82,7 @@ async function makeDocument() {
   const base = await t.uploadImage(t.ann, '#336699', 'base.png')
   const mask = await t.uploadImage(t.ann, '#cc0000', 'mask.png')
   const created = await t.app.documents.create(t.ann, base.id, 'Collage')
-  const layer = createImageLayerStep(mask.id)
+  const layer = createPixelLayerStep(mask.id)
   const boolean = createSharpStep('boolean', {
     operand: mask.id,
     operator: 'and',
@@ -163,7 +163,7 @@ describe('DocumentBundleService', () => {
     const plain = createGroupStep([createSharpStep('flip')], 'Tidy')
     const sub = {
       ...createEmbeddedDocumentStep(
-        [createImageLayerStep(logo.id), upscale],
+        [createPixelLayerStep(logo.id), upscale],
         'Logo',
       ),
       opacity: 60,
@@ -198,7 +198,7 @@ describe('DocumentBundleService', () => {
     expect(
       logoGroup?.kind === 'embedded-document' && logoGroup.steps[0],
     ).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: theirLogo?.id,
     })
     await expect(
@@ -272,7 +272,7 @@ describe('DocumentBundleService', () => {
             steps: [
               {
                 id: '00000000-0000-4000-8000-000000000001',
-                kind: 'image-layer',
+                kind: 'pixel-layer',
                 sourceId: 's1',
                 enabled: true,
               },
@@ -314,7 +314,7 @@ describe('DocumentBundleService', () => {
             steps: [
               {
                 id: '00000000-0000-4000-8000-000000000001',
-                kind: 'image-layer',
+                kind: 'pixel-layer',
                 sourceId: 'missing',
                 enabled: true,
               },
@@ -706,7 +706,7 @@ describe('DocumentBundleService', () => {
             format: 'lemonify-document',
             version: 2,
             name: 'Heavy',
-            pipeline: pipelineOf(createImageLayerStep('s1')),
+            pipeline: pipelineOf(createPixelLayerStep('s1')),
             sources: [{ id: 's1', hash, fileName: 'a.png' }],
             results: [],
             documents: [],

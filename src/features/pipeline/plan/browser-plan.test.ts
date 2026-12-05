@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -119,8 +119,8 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
     ])
     expect(BROWSER_VERSIONS.aiStandIn).toBe(AI_STAND_IN_VERSION)
     expect(Object.keys(BROWSER_VERSIONS.layers).sort()).toEqual([
-      'image-layer',
       'input-layer',
+      'pixel-layer',
     ])
     expect(Object.keys(BROWSER_VERSIONS.pictures).sort()).toEqual([
       'document-layer',
@@ -252,11 +252,11 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
   })
 
   it('draws a layer from the image the browser fetched, placed by its full-size settings', async () => {
-    const layer = { ...createImageLayerStep('image'), x: 100, y: -40 }
+    const layer = { ...createPixelLayerStep('image'), x: 100, y: -40 }
 
     const drawn = await plan(
       [layer],
-      versions([], { layers: { 'image-layer': DRAWN } }),
+      versions([], { layers: { 'pixel-layer': DRAWN } }),
     )
 
     expect(drawn.steps).toEqual([
@@ -317,7 +317,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
       },
     ]
     const layer = {
-      ...createImageLayerStep('image'),
+      ...createPixelLayerStep('image'),
       painting: { head: 'head', count: 2 },
     }
     const PAINT: StrokeVersion = { ...PAINT_VERSION }
@@ -327,7 +327,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
       const drawn = await plan(
         [layer],
         versions([], {
-          layers: { 'image-layer': DRAWN },
+          layers: { 'pixel-layer': DRAWN },
           strokes: { paint: PAINT, smudge: SMUDGE },
         }),
         { ...lookups(), painting: async () => strokes },
@@ -348,7 +348,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
       const drawn = await plan(
         [layer],
         versions([], {
-          layers: { 'image-layer': DRAWN },
+          layers: { 'pixel-layer': DRAWN },
           strokes: { paint: PAINT },
         }),
         { ...lookups(), painting: async () => strokes },

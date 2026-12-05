@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   LAYER_KINDS,
   WORKFLOW_LAYER_KIND,
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
   isLayerStep,
   layerKind,
@@ -26,30 +26,30 @@ function lookup(images: Record<string, { path: string; contentHash: string }>) {
 describe('the layer kinds', () => {
   it('has the image, input, document and workflow layers', () => {
     expect(Object.keys(LAYER_KINDS)).toEqual([
-      IMAGE_LAYER_KIND,
+      PIXEL_LAYER_KIND,
       INPUT_LAYER_KIND,
       DOCUMENT_LAYER_KIND,
       WORKFLOW_LAYER_KIND,
     ])
-    expect(IMAGE_LAYER_KIND).toBe('image-layer')
+    expect(PIXEL_LAYER_KIND).toBe('pixel-layer')
     expect(DOCUMENT_LAYER_KIND).toBe('document-layer')
     expect(WORKFLOW_LAYER_KIND).toBe('workflow-layer')
   })
 
   it('tells a layer of any kind from other steps', () => {
-    expect(isLayerStep(createImageLayerStep('a'))).toBe(true)
+    expect(isLayerStep(createPixelLayerStep('a'))).toBe(true)
     expect(isLayerStep(createDocumentLayerStep('d1'))).toBe(true)
     expect(isLayerStep(createWorkflowLayerStep('w1'))).toBe(true)
     expect(isLayerStep(createSharpStep('blur'))).toBe(false)
   })
 
-  it('accepts an image layer with no image yet, and refuses a kind it does not know', () => {
-    const empty = createImageLayerStep()
+  it('accepts a pixel layer with no image yet, and refuses a kind it does not know', () => {
+    const empty = createPixelLayerStep()
     expect(empty.sourceId).toBeUndefined()
     expect(PipelineSchema.safeParse(pipelineOf(empty)).success).toBe(true)
 
-    const unknown = { ...createImageLayerStep('a'), kind: 'text' }
-    const old = { ...createImageLayerStep('a'), kind: 'layer' }
+    const unknown = { ...createPixelLayerStep('a'), kind: 'text' }
+    const old = { ...createPixelLayerStep('a'), kind: 'layer' }
     for (const step of [unknown, old]) {
       expect(
         PipelineSchema.safeParse({ ...pipelineOf(), steps: [step] }).success,
@@ -59,45 +59,45 @@ describe('the layer kinds', () => {
 
   it('refuses a layer with an empty image id or a field it does not have', () => {
     for (const extra of [{ sourceId: '' }, { colour: 'red' }]) {
-      const step = { ...createImageLayerStep('a'), ...extra }
+      const step = { ...createPixelLayerStep('a'), ...extra }
       expect(
         PipelineSchema.safeParse({ ...pipelineOf(), steps: [step] }).success,
       ).toBe(false)
     }
   })
 
-  describe('the image layer', () => {
-    const kind = LAYER_KINDS[IMAGE_LAYER_KIND]
+  describe('the pixel layer', () => {
+    const kind = LAYER_KINDS[PIXEL_LAYER_KIND]
 
-    it('is called an image layer', () => {
-      expect(kind.title).toBe('Image layer')
+    it('is called a pixel layer', () => {
+      expect(kind.title).toBe('Pixel layer')
     })
 
     it('owns the image it draws, and none when it is empty', () => {
-      expect(kind.sourceIds(createImageLayerStep('a'))).toEqual(['a'])
-      expect(kind.sourceIds(createImageLayerStep())).toEqual([])
+      expect(kind.sourceIds(createPixelLayerStep('a'))).toEqual(['a'])
+      expect(kind.sourceIds(createPixelLayerStep())).toEqual([])
     })
 
     it('names its image by another id, and leaves an empty layer as it is', () => {
-      const layer = createImageLayerStep('a')
+      const layer = createPixelLayerStep('a')
       expect(kind.withSourceIds(layer, IMAGES)).toEqual({
         ...layer,
         sourceId: 'hash-a',
       })
-      const empty = createImageLayerStep()
+      const empty = createPixelLayerStep()
       expect(kind.withSourceIds(empty, IMAGES)).toEqual(empty)
       expect(() =>
-        kind.withSourceIds(createImageLayerStep('missing'), IMAGES),
+        kind.withSourceIds(createPixelLayerStep('missing'), IMAGES),
       ).toThrow(RangeError)
     })
 
     it('is always set up, with or without an image', () => {
-      expect(kind.problem(createImageLayerStep('a'))).toBeUndefined()
-      expect(kind.problem(createImageLayerStep())).toBeUndefined()
+      expect(kind.problem(createPixelLayerStep('a'))).toBeUndefined()
+      expect(kind.problem(createPixelLayerStep())).toBeUndefined()
     })
 
     it('says what a row shows: the image, what differs from the defaults, or that it is empty or gone', () => {
-      const layer = createImageLayerStep('a')
+      const layer = createPixelLayerStep('a')
       const named = layerNames({
         documents: [],
         workflows: [],
@@ -115,14 +115,14 @@ describe('the layer kinds', () => {
         text: 'Image not available',
         problem: true,
       })
-      expect(kind.display(createImageLayerStep(), none)).toEqual({
+      expect(kind.display(createPixelLayerStep(), none)).toEqual({
         text: 'No image yet',
         problem: false,
       })
     })
 
     it('plans to draw the image from its file, keyed by its content', async () => {
-      const layer = { ...createImageLayerStep('a'), opacity: 40 }
+      const layer = { ...createPixelLayerStep('a'), opacity: 40 }
       const plan = await kind.plan(
         layer,
         lookup({ a: { path: '/data/a', contentHash: 'hash-a' } }),
@@ -135,18 +135,18 @@ describe('the layer kinds', () => {
     })
 
     it('plans to skip an empty layer without saying anything, and to report a missing image', async () => {
-      expect(await kind.plan(createImageLayerStep(), lookup({}))).toEqual({
+      expect(await kind.plan(createPixelLayerStep(), lookup({}))).toEqual({
         state: 'empty',
       })
-      expect(await kind.plan(createImageLayerStep('a'), lookup({}))).toEqual({
+      expect(await kind.plan(createPixelLayerStep('a'), lookup({}))).toEqual({
         state: 'gone',
       })
     })
 
     it('starts with the default settings, switched on', () => {
-      expect(createImageLayerStep('a')).toEqual({
+      expect(createPixelLayerStep('a')).toEqual({
         id: expect.any(String),
-        kind: IMAGE_LAYER_KIND,
+        kind: PIXEL_LAYER_KIND,
         sourceId: 'a',
         enabled: true,
         ...DEFAULT_LAYER_SETTINGS,
@@ -155,7 +155,7 @@ describe('the layer kinds', () => {
   })
 
   it('finds the kind of a layer step', () => {
-    expect(layerKind(createImageLayerStep('a')).title).toBe('Image layer')
+    expect(layerKind(createPixelLayerStep('a')).title).toBe('Pixel layer')
     expect(layerKind(createDocumentLayerStep('d1')).title).toBe(
       'Document layer',
     )

@@ -16,9 +16,9 @@ import {
   recordedIn,
 } from '@/features/pipeline/edit-history'
 import { pipelineOf } from '@/test/pipelines'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { usePipelineStore } from '@/store/pipeline-store'
@@ -60,9 +60,9 @@ export const AI_CATALOGUES: AiCatalogues = [
 ]
 
 /** The layer every document starts with, which sets its canvas, with an id that stays the same between calls. */
-export function baseLayer(sourceId: string): ImageLayerStep {
+export function baseLayer(sourceId: string): PixelLayerStep {
   return {
-    ...createImageLayerStep(sourceId),
+    ...createPixelLayerStep(sourceId),
     id: '00000000-0000-4000-8000-0000000000aa',
   }
 }

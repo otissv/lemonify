@@ -21,7 +21,7 @@ import {
 import type { Shape, ShapeKind, ShapePoint } from '@/features/painting/shapes'
 import { clipNow } from '@/features/painting/stroke-builder'
 import { useLayerFrame } from '@/features/painting/use-layer-frame'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { useUiStore } from '@/store/ui-store'
 
@@ -115,7 +115,7 @@ interface ShapeOverlayProps extends LayerToolOverlayProps {
  * and it is finished with a double click or Enter, and a curve takes four
  * clicks. The finished shape is made into a stroke by the core, the same
  * stroke `document step paint --shape` makes for it, and saved as one
- * change on the selected image layer's painting; Escape drops it first.
+ * change on the selected pixel layer's painting; Escape drops it first.
  * Points are kept in the layer's own coordinates, so a shape on a turned
  * layer turns with it.
  */
@@ -124,7 +124,7 @@ export function ShapeOverlay({
   step,
   kind,
 }: ShapeOverlayProps): React.JSX.Element | null {
-  const layer = isImageLayer(step) ? step : undefined
+  const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const settings = useUiStore((state) => state.shapes[kind])
   const [points, setPoints] = useState<ReadonlyArray<ShapePoint>>([])

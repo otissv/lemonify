@@ -89,7 +89,7 @@ async function workflowLayerHolder(
   return { workflowId: workflow.id, holderId: document.id }
 }
 
-test('makes a workflow from a document, its image layer becoming the input layer and its other images removed, and opens it', async ({
+test('makes a workflow from a document, its pixel layer becoming the input layer and its other images removed, and opens it', async ({
   page,
 }) => {
   await openSteps(page, sourceId(), SOURCE_NAME)
@@ -189,7 +189,7 @@ test('the command line makes a workflow from a document and a document from that
   expect(document.name).toBe(name)
   expect(document.pipeline.steps.map(({ kind }) => kind)).toEqual(
     workflow.pipeline.steps.map(({ kind }) =>
-      kind === 'input-layer' ? 'image-layer' : kind,
+      kind === 'input-layer' ? 'pixel-layer' : kind,
     ),
   )
 })

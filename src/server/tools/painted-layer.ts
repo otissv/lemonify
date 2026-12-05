@@ -67,7 +67,7 @@ async function turned(
 }
 
 /**
- * A painted image layer drawn as one surface: its image with the strokes
+ * A painted pixel layer drawn as one surface: its image with the strokes
  * acting on it in order, paint laid over it and the eraser taking image and
  * paint away alike (decisions 11 and 13 of the painting to-do), at the
  * layer's scale, turned, and placed so that the image lands where an

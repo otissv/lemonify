@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
 import { createDocumentLayerStep } from '@/features/pipeline/used-layer-kinds'
 
@@ -31,35 +31,35 @@ describe('the brush, the eraser, the smudge, the clone and the heal', () => {
     }
   })
 
-  it('fit an image layer, with or without an image', () => {
+  it('fit a pixel layer, with or without an image', () => {
     for (const tool of TOOLS) {
       expect(
-        tool.unusableReason(createImageLayerStep('source')),
+        tool.unusableReason(createPixelLayerStep('source')),
       ).toBeUndefined()
-      expect(tool.unusableReason(createImageLayerStep())).toBeUndefined()
+      expect(tool.unusableReason(createPixelLayerStep())).toBeUndefined()
     }
   })
 
   it('say why they cannot be used on anything else, or with nothing selected', () => {
     expect(BRUSH_TOOL.unusableReason(undefined)).toBe(
-      'Select an image layer to paint on.',
+      'Select a pixel layer to paint on.',
     )
     expect(ERASER_TOOL.unusableReason(undefined)).toBe(
-      'Select an image layer to erase.',
+      'Select a pixel layer to erase.',
     )
     expect(SMUDGE_TOOL.unusableReason(undefined)).toBe(
-      'Select an image layer to smudge.',
+      'Select a pixel layer to smudge.',
     )
     expect(CLONE_TOOL.unusableReason(undefined)).toBe(
-      'Select an image layer to clone on.',
+      'Select a pixel layer to clone on.',
     )
     expect(HEAL_TOOL.unusableReason(undefined)).toBe(
-      'Select an image layer to heal.',
+      'Select a pixel layer to heal.',
     )
     for (const tool of TOOLS) {
       for (const step of OTHER_STEPS) {
         expect(tool.unusableReason(step)).toBe(
-          'Painting is on the image layers only.',
+          'Painting is on the pixel layers only.',
         )
       }
     }

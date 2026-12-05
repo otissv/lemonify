@@ -13,11 +13,11 @@ import type {
   LayerToolDefinition,
   LayerToolGroupDefinition,
 } from '@/features/layer-tools/layer-tool'
-import { imageLayerToolReason } from '@/features/painting/image-layer-tool'
+import { pixelLayerToolReason } from '@/features/painting/pixel-layer-tool'
 import { SHAPE_KIND_OPTIONS } from '@/features/painting/shape-options'
 import type { ShapeKind } from '@/features/painting/shapes'
 
-/** A tool drawing one shape on the selected image layer, its outline or, for a shape that closes, filled (decisions 3, 4 and 8 of the agent painting to-do). */
+/** A tool drawing one shape on the selected pixel layer, its outline or, for a shape that closes, filled (decisions 3, 4 and 8 of the agent painting to-do). */
 function shapeTool(
   kind: ShapeKind,
   label: string,
@@ -27,7 +27,7 @@ function shapeTool(
     id: kind,
     label,
     Icon,
-    unusableReason: imageLayerToolReason('Select an image layer to draw on.'),
+    unusableReason: pixelLayerToolReason('Select a pixel layer to draw on.'),
     Options: SHAPE_KIND_OPTIONS[kind],
     Overlay: lazy(() =>
       import('@/features/painting/shape-overlay').then(

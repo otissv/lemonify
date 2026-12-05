@@ -80,7 +80,7 @@ function toolAction(
 const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('edit.undo', 'Undo', EDIT, EDITING),
   action('edit.redo', 'Redo', EDIT, EDITING),
-  action('edit.addImageLayer', 'Add image layer', EDIT, EDITING),
+  action('edit.addPixelLayer', 'Add pixel layer', EDIT, EDITING),
   action('edit.addDocumentLayer', 'Add document layer', EDIT, EDITING),
   action('edit.addWorkflowLayer', 'Add workflow layer', EDIT, EDITING),
   action('edit.insertImage', 'Insert image', EDIT, DOCUMENT_ONLY),

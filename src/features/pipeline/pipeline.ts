@@ -9,10 +9,10 @@ import {
 import { canvasSchema } from '@/features/pipeline/canvas'
 import {
   LAYER_KIND_SCHEMAS,
-  isImageLayer,
+  isPixelLayer,
   isLayerStep,
 } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   MAX_STEP_NAME_LENGTH,
   stepEnabledSchema,
@@ -151,7 +151,7 @@ export type EmbeddedDocumentStep = z.output<typeof EmbeddedDocumentStepSchema>
 export type ContainerStep = GroupStep | EmbeddedDocumentStep
 export type SharpStep = Extract<LeafStep, { kind: 'sharp' }>
 export type {
-  ImageLayerStep,
+  PixelLayerStep,
   LayerStep,
 } from '@/features/pipeline/layer-kinds'
 export type AiStep = Extract<LeafStep, { kind: typeof AI_STEP_KIND }>
@@ -311,21 +311,21 @@ export function planSteps(pipeline: { steps: Steps }): PlanStep[] {
  * picture is planned from: the layer of the image the document shows as its
  * original. Layers do not set the canvas; the pipeline's own canvas does.
  */
-export function firstImageLayer(pipeline: {
+export function firstPixelLayer(pipeline: {
   steps: Steps
-}): ImageLayerStep | undefined {
+}): PixelLayerStep | undefined {
   for (const step of planSteps(pipeline)) {
-    if (!isImageLayer(step) || !step.enabled) continue
+    if (!isPixelLayer(step) || !step.enabled) continue
     if (step.sourceId !== undefined) return step
   }
   return undefined
 }
 
-/** The image of the first image layer that is switched on and has one: the document's original. */
+/** The image of the first pixel layer that is switched on and has one: the document's original. */
 export function originalSourceId(pipeline: {
   steps: Steps
 }): string | undefined {
-  return firstImageLayer(pipeline)?.sourceId
+  return firstPixelLayer(pipeline)?.sourceId
 }
 
 /** Whether a pipeline has a step that changes the picture beyond drawing layers: a Sharp tool, an AI tool or an embedded document layer. */

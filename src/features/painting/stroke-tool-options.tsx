@@ -10,7 +10,7 @@ import type { StrokeToolSettings } from '@/features/painting/brush-settings'
 import { clearPainting } from '@/features/painting/painting-actions'
 import { MAX_BRUSH_SPACING, MIN_BRUSH_SIZE } from '@/features/painting/stroke'
 import type { Brush } from '@/features/painting/stroke'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { PERCENT } from '@/lib/numbers'
 
 /** The largest size the slider offers; a tool itself goes larger from the command line. */
@@ -260,7 +260,7 @@ export function ClearPainting({
 }: LayerToolOptionsProps): React.JSX.Element {
   const step = useSelectedStep(documentId)
   const painted =
-    step !== undefined && isImageLayer(step) && step.painting !== undefined
+    step !== undefined && isPixelLayer(step) && step.painting !== undefined
 
   function handleClick(): void {
     if (step !== undefined) clearPainting(documentId, step.id)

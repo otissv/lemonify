@@ -25,12 +25,12 @@ function paintedStrokes(step: BrowserStep): ReadonlyArray<PaintedStroke> {
 }
 
 /**
- * An image layer or input layer, drawn from its image's tiles and placed on
+ * A pixel layer or input layer, drawn from its image's tiles and placed on
  * the picture as the server places it (`compositeLayer`): a painted one
  * with its strokes drawn on its image first. An empty layer that is not
  * painted leaves the picture as it is.
  */
-export const IMAGE_LAYER_VERSION: BrowserVersion = {
+export const PIXEL_LAYER_VERSION: BrowserVersion = {
   draw(step, input, context) {
     const layer = step.step
     if (layer.kind !== 'layer') {

@@ -16,7 +16,7 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { listSources } from '@/features/sources/source-functions'
@@ -107,10 +107,10 @@ describe('StepOptions', () => {
       vi.mocked(listSources).mockResolvedValue([])
     })
 
-    it('shows its image under the heading Image layer', () => {
+    it('shows its image under the heading Pixel layer', () => {
       showOpenImage()
 
-      expect(screen.getByRole('heading', { name: 'Image layer' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Pixel layer' })).toBeVisible()
       expect(screen.getByText('one.png')).toBeVisible()
     })
 
@@ -357,7 +357,7 @@ describe('StepOptions', () => {
     it('resets its placement and keeps its image', async () => {
       const user = userEvent.setup()
       showOptionsOf({
-        ...createImageLayerStep('src-one'),
+        ...createPixelLayerStep('src-one'),
         opacity: 30,
         anchor: 'southeast',
       })
@@ -374,7 +374,7 @@ describe('StepOptions', () => {
     })
 
     it('shows its image and its settings under its name', () => {
-      const layer = createImageLayerStep('src-mask')
+      const layer = createPixelLayerStep('src-mask')
       const view = documentView([layer])
       loadDocumentIntoEditor({
         ...view,
@@ -388,14 +388,14 @@ describe('StepOptions', () => {
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
-      expect(screen.getByRole('heading', { name: 'Image layer' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Pixel layer' })).toBeVisible()
       expect(screen.getByText('mask.png')).toBeVisible()
       expect(screen.getByRole('slider', { name: 'Opacity' })).toBeVisible()
       expect(screen.getByRole('combobox', { name: 'Blend mode' })).toBeVisible()
     })
 
     it('says an empty layer has no image, and fills it from the menu without removing anything', async () => {
-      const empty = createImageLayerStep()
+      const empty = createPixelLayerStep()
       const other = {
         ...documentView().source,
         id: 'src-other',
@@ -443,7 +443,7 @@ describe('StepOptions', () => {
     })
 
     it('takes the image away from a layer and keeps its settings', async () => {
-      const layer = { ...createImageLayerStep('src-mask'), opacity: 40 }
+      const layer = { ...createPixelLayerStep('src-mask'), opacity: 40 }
       const view = documentView([layer])
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
@@ -465,7 +465,7 @@ describe('StepOptions', () => {
     })
 
     it('saves a changed setting on the layer as one change', async () => {
-      const layer = createImageLayerStep('src-mask')
+      const layer = createPixelLayerStep('src-mask')
       const view = documentView([layer])
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)

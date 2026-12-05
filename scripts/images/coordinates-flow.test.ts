@@ -98,7 +98,7 @@ describe('layer coordinates through the CLI (agent painting section 1)', () => {
     expect(await pixel(out, target.x, target.y)).toEqual([0, 255, 0, 255])
   })
 
-  it('refuses a step that is not an image layer', async () => {
+  it('refuses a step that is not a pixel layer', async () => {
     const { documentId } = await placedLayer()
     const added = await cli<Doc>(
       'document',
@@ -114,7 +114,7 @@ describe('layer coordinates through the CLI (agent painting section 1)', () => {
 
     await expect(
       cli('document', 'step', 'coordinates', documentId, blurId),
-    ).rejects.toThrow('Painting is on the image layers only.')
+    ).rejects.toThrow('Painting is on the pixel layers only.')
   })
 
   it('refuses a step that is not in the pipeline', async () => {

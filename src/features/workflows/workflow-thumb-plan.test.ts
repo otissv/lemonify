@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -32,7 +32,7 @@ const UPSCALE = {
 
 describe('omitAiSteps', () => {
   it('drops enabled AI steps but keeps Sharp steps after them', () => {
-    const layer = createImageLayerStep()
+    const layer = createPixelLayerStep()
     const ai = createAiStep(UPSCALE)
     const blur = createSharpStep('blur')
     const steps = omitAiSteps([layer, ai, blur])

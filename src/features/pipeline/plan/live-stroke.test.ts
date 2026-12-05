@@ -19,7 +19,7 @@ import {
 } from '@/features/pipeline/plan/live-stroke'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import {
-  IMAGE_LAYER_VERSION,
+  PIXEL_LAYER_VERSION,
   PICTURE_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
 import {
@@ -63,7 +63,7 @@ function layerStep(
       path: '/image',
       painting,
     },
-    version: IMAGE_LAYER_VERSION,
+    version: PIXEL_LAYER_VERSION,
     strokes: painting.map(() => PAINT_VERSION),
   }
 }

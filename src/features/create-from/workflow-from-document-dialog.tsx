@@ -32,12 +32,12 @@ interface WorkflowFromDocumentDialogProps {
   stepId?: string
 }
 
-/** The first image layer, or a new input layer when there is none. */
+/** The first pixel layer, or a new input layer when there is none. */
 function firstChoice(candidates: Candidates | undefined): InputLayerChoice {
   return candidates?.[0]?.id ?? NEW_INPUT_LAYER
 }
 
-/** Makes a new workflow from a document, or from one of its groups or embedded document layers, asking which image layer each input image goes in and what to do with the other images. */
+/** Makes a new workflow from a document, or from one of its groups or embedded document layers, asking which pixel layer each input image goes in and what to do with the other images. */
 export function WorkflowFromDocumentDialog({
   documentId,
   stepId,

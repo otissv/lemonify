@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createGroupStep } from '@/features/pipeline/pipeline'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import { workflowDefinition } from '@/test/workflow-fixtures'
@@ -226,14 +226,14 @@ function withInputs(sourceIds: string[]) {
   })
 }
 
-function withGroupedImageLayer(sourceId: string) {
+function withGroupedPixelLayer(sourceId: string) {
   return (definition: WorkflowDefinition): WorkflowDefinition => ({
     ...definition,
     pipeline: {
       ...definition.pipeline,
       steps: [
         ...definition.pipeline.steps,
-        createGroupStep([createImageLayerStep(sourceId)]),
+        createGroupStep([createPixelLayerStep(sourceId)]),
       ],
     },
   })
@@ -244,7 +244,7 @@ describe('SourceService.usage', () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
     useInDocument('doc', 'Poster', [source.id])
     await addWorkflow('w-input', 'Thumbnails', withInputs([source.id]))
-    await addWorkflow('w-layer', 'Watermark', withGroupedImageLayer(source.id))
+    await addWorkflow('w-layer', 'Watermark', withGroupedPixelLayer(source.id))
     await addWorkflow('w-other', 'Other', withInputs([]))
 
     expect(await service.usage(ANN, source.id)).toEqual([
@@ -304,7 +304,7 @@ describe('SourceService.delete while a workflow uses it', () => {
 
   it('refuses while a workflow’s pipeline draws it, at any depth', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    await addWorkflow('w', 'Watermark', withGroupedImageLayer(source.id))
+    await addWorkflow('w', 'Watermark', withGroupedPixelLayer(source.id))
 
     await expect(service.delete(ANN, source.id)).rejects.toThrow(ConflictError)
   })

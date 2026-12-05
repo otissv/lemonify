@@ -40,7 +40,7 @@ import {
   undoWorkflow,
 } from '@/features/workflows/workflow-functions'
 import {
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
 } from '@/features/pipeline/layer-kinds'
 import { redoEdit, undoEdit } from '@/features/pipeline/pipeline-sync'
@@ -1256,16 +1256,16 @@ describe('WorkflowPage', () => {
   })
 
   describe('layers and groups', () => {
-    it('adds an empty image layer after the input layer, and selects it', async () => {
+    it('adds an empty pixel layer after the input layer, and selects it', async () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
 
       await user.click(
-        within(palette()).getByRole('button', { name: 'Add Image layer' }),
+        within(palette()).getByRole('button', { name: 'Add Pixel layer' }),
       )
 
       await waitFor(() => {
-        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, IMAGE_LAYER_KIND])
+        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, PIXEL_LAYER_KIND])
       })
       expect(inspector()).toHaveTextContent('This layer has no image yet')
       expect(

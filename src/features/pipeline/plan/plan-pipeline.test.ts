@@ -9,9 +9,9 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { LeafStep, PipelineStep } from '@/features/pipeline/pipeline'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 
 import {
   awaitingPlan,
@@ -58,7 +58,7 @@ function lookups(results: Record<string, string> = {}): PlanLookups {
 }
 
 /** The layer as the render key sees it: its image named by its content hash. */
-function keyed(layer: ImageLayerStep): ImageLayerStep {
+function keyed(layer: PixelLayerStep): PixelLayerStep {
   return { ...layer, sourceId: SECOND.contentHash }
 }
 
@@ -198,7 +198,7 @@ describe('planPipeline', () => {
     })
 
     it('does not make any layer special: the first is drawn like the others, with its settings', async () => {
-      const faint = { ...createImageLayerStep('base'), opacity: 20 }
+      const faint = { ...createPixelLayerStep('base'), opacity: 20 }
 
       const plan = await planPipeline(CANVAS, [faint], lookups())
 
@@ -217,7 +217,7 @@ describe('planPipeline', () => {
       const flip = createSharpStep('flip')
       const plan = await planPipeline(
         CANVAS,
-        [flip, createImageLayerStep('base')],
+        [flip, createPixelLayerStep('base')],
         lookups(),
       )
       expect(plan.applied).toHaveLength(2)
@@ -225,9 +225,9 @@ describe('planPipeline', () => {
     })
 
     it('names the first applied layer’s file as the original, passing over one that is off or gone', async () => {
-      const off = { ...createImageLayerStep('base'), enabled: false }
-      const gone = createImageLayerStep('gone')
-      const second = createImageLayerStep('second')
+      const off = { ...createPixelLayerStep('base'), enabled: false }
+      const gone = createPixelLayerStep('gone')
+      const second = createPixelLayerStep('second')
 
       const plan = await planPipeline(CANVAS, [off, gone, second], lookups())
 
@@ -238,7 +238,7 @@ describe('planPipeline', () => {
   describe('layers', () => {
     it('are applied in order with their image resolved to a file', async () => {
       const blur = createSharpStep('blur', { sigma: 2 })
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const flip = createSharpStep('flip')
 
       const plan = await planPipeline(CANVAS, [blur, layer, flip], lookups())
@@ -260,7 +260,7 @@ describe('planPipeline', () => {
 
     it('are left out when switched off, and do not change the key', async () => {
       const flip = createSharpStep('flip')
-      const off = { ...createImageLayerStep('second'), enabled: false }
+      const off = { ...createPixelLayerStep('second'), enabled: false }
 
       const plain = await planPipeline(CANVAS, [flip], lookups())
       const withOff = await planPipeline(CANVAS, [off, flip], lookups())
@@ -270,7 +270,7 @@ describe('planPipeline', () => {
     })
 
     it('do not change the key when they are renamed', async () => {
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const named = { ...layer, name: 'Watermark' }
 
       const plain = await planPipeline(CANVAS, [layer], lookups())
@@ -281,7 +281,7 @@ describe('planPipeline', () => {
 
     it('make the key change with their settings and their place among the steps', async () => {
       const flip = createSharpStep('flip')
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const fainter = { ...layer, opacity: 50 }
 
       const keys = new Set([
@@ -297,12 +297,12 @@ describe('planPipeline', () => {
     it('are keyed by the image’s content, not its id', async () => {
       const one = await planPipeline(
         CANVAS,
-        [createImageLayerStep('second')],
+        [createPixelLayerStep('second')],
         lookups(),
       )
       const other = await planPipeline(
         CANVAS,
-        [createImageLayerStep('copy')],
+        [createPixelLayerStep('copy')],
         lookups(),
       )
 
@@ -310,9 +310,9 @@ describe('planPipeline', () => {
     })
 
     it('go into the key of an AI step after them, and are baked into its Result', async () => {
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const ai = createAiStep(UPSCALE)
-      const after = createImageLayerStep('second')
+      const after = createPixelLayerStep('second')
       const key = await renderKey(BASE_KEY, [keyed(layer), ai])
 
       const waiting = await planPipeline(CANVAS, [layer, ai], lookups())
@@ -329,7 +329,7 @@ describe('planPipeline', () => {
 
     it('are left out without a message while they have no image, and do not change the key', async () => {
       const flip = createSharpStep('flip')
-      const empty = createImageLayerStep()
+      const empty = createPixelLayerStep()
 
       const plain = await planPipeline(CANVAS, [flip], lookups())
       const withEmpty = await planPipeline(CANVAS, [empty, flip], lookups())
@@ -342,7 +342,7 @@ describe('planPipeline', () => {
     })
 
     it('are drawn once they are given an image', async () => {
-      const empty = createImageLayerStep()
+      const empty = createPixelLayerStep()
       const filled = { ...empty, sourceId: 'second' }
 
       const before = await planPipeline(CANVAS, [empty], lookups())
@@ -354,7 +354,7 @@ describe('planPipeline', () => {
     })
 
     it('are skipped when their image is gone', async () => {
-      const gone = createImageLayerStep('gone')
+      const gone = createPixelLayerStep('gone')
 
       const plan = await planPipeline(CANVAS, [gone], lookups())
 
@@ -376,7 +376,7 @@ describe('planPipeline', () => {
 
     it('is a picture of its own on the same canvas, with its layers drawn on it, and placed like a layer', async () => {
       const blur = createSharpStep('blur', { sigma: 2 })
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const group = embedded([layer, blur], { opacity: 40 })
 
       const plan = await planPipeline(CANVAS, [group], lookups())
@@ -398,7 +398,7 @@ describe('planPipeline', () => {
     })
 
     it('is applied even when none of its layers is on: it is then a transparent picture', async () => {
-      const off = { ...createImageLayerStep('second'), enabled: false }
+      const off = { ...createPixelLayerStep('second'), enabled: false }
       const flip = createSharpStep('flip')
       const group = embedded([off, flip])
 
@@ -410,7 +410,7 @@ describe('planPipeline', () => {
     })
 
     it('says so when its image is gone, and is still applied', async () => {
-      const gone = createImageLayerStep('gone')
+      const gone = createPixelLayerStep('gone')
       const group = embedded([gone])
 
       const plan = await planPipeline(CANVAS, [group], lookups())
@@ -456,7 +456,7 @@ describe('planPipeline', () => {
 
     it('has a key of its own, unlike a group', async () => {
       const blur = createSharpStep('blur', { sigma: 2 })
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const plain = createGroupStep([layer, blur])
       const sub = { ...createEmbeddedDocumentStep(plain.steps), id: plain.id }
 
@@ -476,7 +476,7 @@ describe('planPipeline', () => {
         name = 'A',
       ) => ({
         ...embedded(
-          [createImageLayerStep(image), createSharpStep('blur', { sigma })],
+          [createPixelLayerStep(image), createSharpStep('blur', { sigma })],
           settings,
         ),
         name,
@@ -496,7 +496,7 @@ describe('planPipeline', () => {
 
     describe('with an AI step in it', () => {
       const upscale = createAiStep(UPSCALE)
-      const layer = createImageLayerStep('second')
+      const layer = createPixelLayerStep('second')
       const group = () => embedded([layer, createSharpStep('flip'), upscale])
 
       it('waits for it, under a key made from its own picture, and holds what comes after', async () => {

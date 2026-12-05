@@ -123,7 +123,7 @@ function pixel(image: RawImage, x: number, y: number): Colour {
   ]
 }
 
-describe('a painted image layer', () => {
+describe('a painted pixel layer', () => {
   it('draws its painting over its image, and keeps paint that goes past the image', async () => {
     const out = await compositeLayer(
       solid(20, 20, WHITE),

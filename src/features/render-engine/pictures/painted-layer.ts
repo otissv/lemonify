@@ -596,7 +596,7 @@ function turnedPainting(
 }
 
 /**
- * A painted image layer drawn by the engines as the server draws one
+ * A painted pixel layer drawn by the engines as the server draws one
  * (`painted-layer.ts`, decisions 11 and 13 of the painting to-do): its image
  * sized to its box as the base, its strokes acting on it in order, each by
  * its tool's version, at the layer's scale at the level, turned and put on

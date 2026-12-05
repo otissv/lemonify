@@ -6,7 +6,7 @@ import type { Stroke } from '@/features/painting/stroke'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -243,11 +243,11 @@ describe('the browser plans a pipeline as the server does, from what the server 
     ])
   })
 
-  it('for image layers, with an image, with another User’s image, and with none', async () => {
+  it('for pixel layers, with an image, with another User’s image, and with none', async () => {
     await expectSame([
-      createImageLayerStep('image-a'),
-      createImageLayerStep('image-bea'),
-      createImageLayerStep(),
+      createPixelLayerStep('image-a'),
+      createPixelLayerStep('image-bea'),
+      createPixelLayerStep(),
       createSharpStep('flip'),
     ])
   })
@@ -256,7 +256,7 @@ describe('the browser plans a pipeline as the server does, from what the server 
     const first = storedStroke(stroke(STROKE_IDS[0] ?? ''), null)
     const second = storedStroke(stroke(STROKE_IDS[1] ?? ''), first)
     const painted = {
-      ...createImageLayerStep('image-a'),
+      ...createPixelLayerStep('image-a'),
       painting: { head: second.id, count: 2 },
     }
     await expectSame([painted], [first, second])
@@ -265,7 +265,7 @@ describe('the browser plans a pipeline as the server does, from what the server 
   it('for AI steps that have not run, and one that has, with the steps after them', async () => {
     const ai = createAiStep(UPSCALE)
     const flip = createSharpStep('flip')
-    const steps = [createImageLayerStep('image-a'), ai, flip]
+    const steps = [createPixelLayerStep('image-a'), ai, flip]
     await expectSame(steps)
 
     const document = await addDocument(steps)
@@ -280,10 +280,10 @@ describe('the browser plans a pipeline as the server does, from what the server 
     await expectSame([
       createGroupStep([
         createSharpStep('flip'),
-        createImageLayerStep('image-b'),
+        createPixelLayerStep('image-b'),
       ]),
       createEmbeddedDocumentStep([
-        createImageLayerStep('image-a'),
+        createPixelLayerStep('image-a'),
         createAiStep(UPSCALE),
         createSharpStep('flop'),
       ]),
@@ -292,7 +292,7 @@ describe('the browser plans a pipeline as the server does, from what the server 
 
   it('for document layers, nested, and one whose document is gone', async () => {
     const inner = await addDocument([
-      createImageLayerStep('image-b'),
+      createPixelLayerStep('image-b'),
       createAiStep(UPSCALE),
     ])
     const middle = await addDocument([createDocumentLayerStep(inner.id)])

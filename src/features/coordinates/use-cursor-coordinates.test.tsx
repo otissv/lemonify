@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useCursorCoordinates } from '@/features/coordinates/use-cursor-coordinates'
 import { canvasToLayer, layerFrame } from '@/features/painting/layer-space'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { useCursorStore } from '@/store/cursor-store'
 import { resetStores } from '@/store/reset-stores'
@@ -17,10 +17,10 @@ import {
 
 const PLACED = { scale: 200, rotation: 30, x: 2, y: -1 }
 const LAYER = {
-  ...createImageLayerStep(`source-${DOCUMENT_ID}`),
+  ...createPixelLayerStep(`source-${DOCUMENT_ID}`),
   ...PLACED,
 }
-const EMPTY_LAYER = { ...createImageLayerStep(), x: 3 }
+const EMPTY_LAYER = { ...createPixelLayerStep(), x: 3 }
 const BLUR = createSharpStep('blur')
 
 function pointAt(x: number, y: number): void {
@@ -76,7 +76,7 @@ describe('the cursor coordinates (agent painting decision 2)', () => {
     expect(result.current?.layer?.y).toBeCloseTo(5, 6)
   })
 
-  it('give no layer point for a step that is not an image layer', () => {
+  it('give no layer point for a step that is not a pixel layer', () => {
     const { result } = renderHook(() =>
       useCursorCoordinates(DOCUMENT_ID, BLUR.id),
     )

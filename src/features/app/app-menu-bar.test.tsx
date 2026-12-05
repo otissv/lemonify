@@ -388,7 +388,7 @@ describe('AppMenuBar', () => {
             change: {
               type: 'add-step',
               step: expect.objectContaining({
-                kind: 'image-layer',
+                kind: 'pixel-layer',
                 sourceId: 'src-other',
               }),
               index: 2,
@@ -403,7 +403,7 @@ describe('AppMenuBar', () => {
       })
     })
 
-    it('adds an empty image layer from Edit, on top of the selected step, and selects it', async () => {
+    it('adds an empty pixel layer from Edit, on top of the selected step, and selects it', async () => {
       const view = documentView([BLUR])
       vi.mocked(getDocument).mockResolvedValue(view)
       echoChanges(vi.mocked(changeDocument), view)
@@ -414,7 +414,7 @@ describe('AppMenuBar', () => {
 
       const edit = await openMenu(user, 'Edit')
       await user.click(
-        within(edit).getByRole('menuitem', { name: 'Add image layer' }),
+        within(edit).getByRole('menuitem', { name: 'Add pixel layer' }),
       )
 
       await waitFor(() => {
@@ -422,7 +422,7 @@ describe('AppMenuBar', () => {
           data: expect.objectContaining({
             change: {
               type: 'add-step',
-              step: expect.objectContaining({ kind: 'image-layer' }),
+              step: expect.objectContaining({ kind: 'pixel-layer' }),
               index: 2,
             },
           }),
@@ -607,7 +607,7 @@ describe('AppMenuBar', () => {
       expect(itemLabels(edit)).toEqual([
         'Undo',
         'Redo',
-        'Add image layer',
+        'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',
         'Insert image',
@@ -873,7 +873,7 @@ describe('AppMenuBar', () => {
       expect(itemLabels(edit)).toEqual([
         'Undo',
         'Redo',
-        'Add image layer',
+        'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',
         'Canvas size…',

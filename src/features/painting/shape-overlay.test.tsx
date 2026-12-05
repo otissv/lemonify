@@ -238,7 +238,7 @@ describe('a shape tool on the canvas (agent painting decisions 3 and 8)', () => 
     )
   })
 
-  it('draws nothing on a step that is not an image layer', () => {
+  it('draws nothing on a step that is not a pixel layer', () => {
     render(
       <OverlayContext value={{ size: CANVAS, scale: 10 }}>
         <ShapeOverlay

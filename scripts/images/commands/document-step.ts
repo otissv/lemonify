@@ -6,7 +6,7 @@ import { layerSettingsSchema } from '../../../src/features/pipeline/layer.ts'
 import type { LayerSettings } from '../../../src/features/pipeline/layer.ts'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
   isLayerStep,
   layerKind,
@@ -91,15 +91,15 @@ function newStep(input: {
   blend?: Record<string, z.infer<ReturnType<typeof z.json>>>
   ai?: AiToolId
   settings?: Record<string, z.infer<ReturnType<typeof z.json>>>
-  imageLayer?: { source: string | undefined }
+  pixelLayer?: { source: string | undefined }
   documentLayer?: string
   workflowLayer?: { workflowId: string; source: string | undefined }
 }): LeafStep {
   const layerSettings = (): LayerSettings =>
     layerSettingsSchema.parse(input.settings ?? {})
-  if (input.imageLayer !== undefined) {
+  if (input.pixelLayer !== undefined) {
     return {
-      ...createImageLayerStep(input.imageLayer.source),
+      ...createPixelLayerStep(input.pixelLayer.source),
       ...layerSettings(),
     }
   }
@@ -129,17 +129,17 @@ function newStep(input: {
 export const documentStepAddCommand = defineAppCommand({
   name: 'document step add',
   summary:
-    'Add a Sharp, AI, image layer, document layer or workflow layer step, or a workflow, to a document',
+    'Add a Sharp, AI, pixel layer, document layer or workflow layer step, or a workflow, to a document',
   synopsis:
-    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --image-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
+    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
   help: `Adds a step to the end of the pipeline, or at --index. A Sharp step is an operation by name
 (\`${'pnpm images sharp --help'}\` and \`pnpm images schema sharp\` list them) with its
 options; an AI step names a tool (${Object.values(AiToolId).join(', ')}) and its settings; an image
 layer is an image drawn on the document's canvas, on top of everything before it
 (the steps after a layer act on the picture with the layer in it). Give it a
---source, or leave the source out for an empty image layer, which keeps its
+--source, or leave the source out for an empty pixel layer, which keeps its
 settings and draws nothing until \`document step set <id> <stepId> --source\`
-gives it an image. Image layer settings, all optional: opacity
+gives it an image. Pixel layer settings, all optional: opacity
 (0-100), blend (normal, multiply, screen, overlay, darken, lighten,
 colour-dodge, colour-burn, hard-light, soft-light, difference, exclusion), fit
 (inside, original, contain, cover, stretch), scale (1-1000), rotation
@@ -149,7 +149,7 @@ colour-dodge, colour-burn, hard-light, soft-light, difference, exclusion), fit
 A document layer draws another of your documents, as it is now and at its own
 canvas size, and changes when that document does; a workflow layer draws one
 of your workflows on the --source in its input layer (none: without an input),
-at the size its canvas gives. Both take the image layer settings. A layer
+at the size its canvas gives. Both take the pixel layer settings. A layer
 cannot lead back to the document that holds it, and everything nested,
 counting the documents and workflows layers use, goes at most 8 deep. A
 document or workflow that a layer uses cannot be deleted until the layer is
@@ -164,14 +164,14 @@ Options:
   --options <json>     The operation's options (${JSON_VALUE})
   --blend <json>       Blend of a filter or colour step: mode and opacity (${JSON_VALUE})
   --ai <tool>          An AI tool
-  --image-layer        Add an image layer
+  --pixel-layer        Add a pixel layer
   --document-layer <id>
                        Add a layer that draws this document
   --workflow-layer <id>
                        Add a layer that draws this workflow on --source
   --workflow <id>      Add a copy of this workflow as an embedded document layer
                        named after it; --source fills its input layer (none: empty)
-  --source <sourceId>  The source the new image layer shows (none: an empty layer),
+  --source <sourceId>  The source the new pixel layer shows (none: an empty layer),
                        or the image in a workflow layer's input layer
   --settings <json>    The tool's settings, or the layer's (${JSON_VALUE})
   --index <n>          Where to put the step (default: the end)
@@ -186,7 +186,7 @@ ${PREVIEW_HELP}`,
     blend: json.optional(),
     ai: z.enum(AiToolId).optional(),
     settings: json.optional(),
-    imageLayer: z.boolean().default(false),
+    pixelLayer: z.boolean().default(false),
     source: id.optional(),
     workflow: id.optional(),
     documentLayer: id.optional(),
@@ -202,7 +202,7 @@ ${PREVIEW_HELP}`,
     blend: { type: 'string', json: true },
     ai: { type: 'string' },
     settings: { type: 'string', json: true },
-    'image-layer': { type: 'boolean' },
+    'pixel-layer': { type: 'boolean' },
     source: { type: 'string' },
     workflow: { type: 'string' },
     'document-layer': { type: 'string' },
@@ -218,7 +218,7 @@ ${PREVIEW_HELP}`,
       blend,
       ai,
       settings,
-      imageLayer,
+      pixelLayer,
       source,
       index,
       into,
@@ -229,14 +229,14 @@ ${PREVIEW_HELP}`,
     const given = [
       op,
       ai,
-      imageLayer ? true : undefined,
+      pixelLayer ? true : undefined,
       documentLayer,
       workflowLayer,
       workflow,
     ].filter((value) => value !== undefined)
     if (given.length !== 1) {
       throw new ValidationError(
-        'Give one of --op, --ai, --image-layer, --document-layer, --workflow-layer or --workflow.',
+        'Give one of --op, --ai, --pixel-layer, --document-layer, --workflow-layer or --workflow.',
       )
     }
     if (workflow !== undefined) {
@@ -250,9 +250,9 @@ ${PREVIEW_HELP}`,
     if (blend !== undefined && op === undefined) {
       throw new ValidationError('--blend goes with --op.')
     }
-    if (source !== undefined && !imageLayer && workflowLayer === undefined) {
+    if (source !== undefined && !pixelLayer && workflowLayer === undefined) {
       throw new ValidationError(
-        '--source goes with --image-layer, --workflow-layer or --workflow.',
+        '--source goes with --pixel-layer, --workflow-layer or --workflow.',
       )
     }
     const step = newStep({
@@ -261,7 +261,7 @@ ${PREVIEW_HELP}`,
       blend,
       ai,
       settings,
-      ...(imageLayer ? { imageLayer: { source } } : {}),
+      ...(pixelLayer ? { pixelLayer: { source } } : {}),
       ...(documentLayer === undefined ? {} : { documentLayer }),
       ...(workflowLayer === undefined
         ? {}
@@ -335,7 +335,7 @@ export const documentStepSetCommand = defineAppCommand({
     '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
-its default), or the image of an image layer or of a workflow layer, which
+its default), or the image of a pixel layer or of a workflow layer, which
 goes in its workflow's input layer (--source, or --clear-source to leave it
 empty); a document layer has no
 image of its own. A blend of {} takes the blend away.
@@ -354,7 +354,7 @@ Options:
   --options <json>     New options for a Sharp step (${JSON_VALUE})
   --blend <json>       New blend, mode and opacity, for a filter or colour step (${JSON_VALUE})
   --settings <json>    New settings for an AI step or a layer (${JSON_VALUE})
-  --source <sourceId>  The source an image layer or a workflow layer's input layer shows
+  --source <sourceId>  The source a pixel layer or a workflow layer's input layer shows
   --clear-source       Take the image away and leave the layer empty
   --embedded-document <on|off>  Whether a group is an embedded document layer
 ${PREVIEW_HELP}`,
@@ -407,7 +407,7 @@ type Given = {
   options: Record<string, z.infer<ReturnType<typeof z.json>>> | undefined
   blend: Record<string, z.infer<ReturnType<typeof z.json>>> | undefined
   settings: Record<string, z.infer<ReturnType<typeof z.json>>> | undefined
-  /** An image for an image layer; null takes it away. */
+  /** An image for a pixel layer; null takes it away. */
   source: string | null | undefined
   embeddedDocument: 'on' | 'off' | undefined
 }

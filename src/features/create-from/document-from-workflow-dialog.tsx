@@ -41,7 +41,7 @@ function needsSize(
   return shown === undefined || shown === null
 }
 
-/** Makes a new document from a workflow, with the workflow's input image in its first image layer. */
+/** Makes a new document from a workflow, with the workflow's input image in its first pixel layer. */
 export function DocumentFromWorkflowDialog({
   workflowId,
   stepId,
@@ -92,7 +92,7 @@ export function DocumentFromWorkflowDialog({
   return (
     <CreateFromShell
       title={`New document from ${form.noun}`}
-      description="A copy of its steps, with its input image in the first image layer, to edit on its own."
+      description="A copy of its steps, with its input image in the first pixel layer, to edit on its own."
       problem={form.problem}
       busy={form.busy}
       onOpenChange={form.handleOpenChange}

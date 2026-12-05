@@ -16,15 +16,15 @@ test.use({ storageState: ACCOUNT.authFile })
 /** The tests paint the same document, so they take turns. */
 test.describe.configure({ mode: 'serial' })
 
-/** Opens the document with its steps listed, selects its image layer and picks the brush. */
-async function brushOnImageLayer(page: Page): Promise<void> {
+/** Opens the document with its steps listed, selects its pixel layer and picks the brush. */
+async function brushOnPixelLayer(page: Page): Promise<void> {
   const documentId = manifest['blur-default']
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
   await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   const show = page.getByRole('button', { name: /^Show steps of/ }).first()
   if (await show.isVisible()) await show.click()
-  await page.getByRole('button', { name: 'Image layer', exact: true }).click()
+  await page.getByRole('button', { name: 'Pixel layer', exact: true }).click()
   await page
     .getByRole('toolbar', { name: 'Layer tools' })
     .getByRole('button', { name: 'Brush' })
@@ -87,10 +87,10 @@ async function alphaAt(page: Page, x: number, y: number): Promise<number> {
   return alpha ?? -1
 }
 
-test('the brush is greyed out on a step that is not an image layer, saying why', async ({
+test('the brush is greyed out on a step that is not a pixel layer, saying why', async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   await page.getByRole('button', { name: /^Blur/ }).first().click()
 
   const brush = page
@@ -98,14 +98,14 @@ test('the brush is greyed out on a step that is not an image layer, saying why',
     .getByRole('button', { name: 'Brush' })
   await expect(brush).toHaveAttribute('aria-disabled', 'true')
   await expect(brush).toHaveAccessibleDescription(
-    'Painting is on the image layers only.',
+    'Painting is on the pixel layers only.',
   )
 })
 
 test('a stroke drawn on the canvas is saved when the pen lifts and shows in the picture; Clear painting takes it away', async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   const picture = page.locator(SHOWN_PICTURE)
   const before = await pictureIdentity(picture)
   const clear = page.getByRole('button', { name: 'Clear painting' })
@@ -126,7 +126,7 @@ test('a stroke drawn on the canvas is saved when the pen lifts and shows in the 
 test("the eraser erases the layer's image, showing what is under it, and Clear painting gives the image back", async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   const picture = page.locator(SHOWN_PICTURE)
   const before = await pictureIdentity(picture)
   expect(await alphaAt(page, 0.5, 0.5)).toBe(255)
@@ -152,7 +152,7 @@ test("the eraser erases the layer's image, showing what is under it, and Clear p
 test('the eyedropper takes the colour shown where the picture is clicked into the colour control', async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   const text = page.getByRole('textbox', { name: 'Colour' })
   await text.fill('rgb 1, 2, 3')
   await expect(text).toHaveValue('rgb 1, 2, 3')
@@ -175,7 +175,7 @@ test('the eyedropper takes the colour shown where the picture is clicked into th
 test("the smudge drags the house's red into the sky beside it, and Clear painting gives the image back", async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   const picture = page.locator(SHOWN_PICTURE)
   const before = await pictureIdentity(picture)
   const [skyRed = 0, skyGreen = 0] = await shownPixelAt(page, 0.42, 0.45)
@@ -210,7 +210,7 @@ test("the smudge drags the house's red into the sky beside it, and Clear paintin
 test('the Rectangle tool fills a dragged rectangle with its colour (black at first), as one change undo takes back', async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   const picture = page.locator(SHOWN_PICTURE)
   const before = await pictureIdentity(picture)
   await page
@@ -242,7 +242,7 @@ test('the Rectangle tool fills a dragged rectangle with its colour (black at fir
 test('the shape tools share one toolbar button whose menu, opened with a right-click, picks another, which the button then shows', async ({
   page,
 }) => {
-  await brushOnImageLayer(page)
+  await brushOnPixelLayer(page)
   const toolbar = page.getByRole('toolbar', { name: 'Layer tools' })
 
   await toolbar.getByRole('button', { name: 'Rectangle' }).click({

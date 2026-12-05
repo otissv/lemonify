@@ -43,11 +43,11 @@ const IMAGE = {
 
 const DRAWN: BrowserVersion = { draw: (_step, input) => input }
 
-/** The browser draws flip and both kinds of image layer; anything else is the server's. */
+/** The browser draws flip and both kinds of pixel layer; anything else is the server's. */
 const VERSIONS: BrowserVersions = {
   ...NO_BROWSER_VERSIONS,
   sharp: { flip: DRAWN },
-  layers: { 'image-layer': DRAWN, 'input-layer': DRAWN },
+  layers: { 'pixel-layer': DRAWN, 'input-layer': DRAWN },
 }
 
 const LOOKUPS: PlanLookups = {

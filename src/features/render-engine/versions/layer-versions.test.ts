@@ -15,7 +15,7 @@ import {
   recordingPicture,
 } from '@/features/render-engine/testing/recording-picture'
 import {
-  IMAGE_LAYER_VERSION,
+  PIXEL_LAYER_VERSION,
   PICTURE_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
 import { PAINT_VERSION } from '@/features/render-engine/versions/stroke-versions'
@@ -68,7 +68,7 @@ function layerStep(path?: string): BrowserStep {
       ...SETTINGS,
       ...(path === undefined ? {} : { path }),
     },
-    version: IMAGE_LAYER_VERSION,
+    version: PIXEL_LAYER_VERSION,
   }
 }
 
@@ -80,10 +80,10 @@ function drawnWhole(picture: {
   return picture.region(wholeArea(picture.drawn))
 }
 
-describe('the image layer browser version', () => {
+describe('the pixel layer browser version', () => {
   it('places the layer’s image, at the level the picture is drawn at, as the server does', () => {
     const drawing = context()
-    const drawn = IMAGE_LAYER_VERSION.draw(layerStep('/copy'), CANVAS, drawing)
+    const drawn = PIXEL_LAYER_VERSION.draw(layerStep('/copy'), CANVAS, drawing)
     expect(drawing.asked.images).toEqual(['/copy'])
     expect(drawnWhole(drawn)).toEqual(
       drawnWhole(placeLayer(CANVAS, IMAGE, SETTINGS, 1)),
@@ -91,7 +91,7 @@ describe('the image layer browser version', () => {
   })
 
   it('leaves the picture as it is for an empty layer', () => {
-    expect(IMAGE_LAYER_VERSION.draw(layerStep(), CANVAS, context())).toBe(
+    expect(PIXEL_LAYER_VERSION.draw(layerStep(), CANVAS, context())).toBe(
       CANVAS,
     )
   })
@@ -100,15 +100,15 @@ describe('the image layer browser version', () => {
     const step: BrowserStep = {
       stepId: 's',
       step: { kind: 'scale', factor: 2 },
-      version: IMAGE_LAYER_VERSION,
+      version: PIXEL_LAYER_VERSION,
     }
-    expect(() => IMAGE_LAYER_VERSION.draw(step, CANVAS, context())).toThrow(
+    expect(() => PIXEL_LAYER_VERSION.draw(step, CANVAS, context())).toThrow(
       RenderPlanError,
     )
   })
 })
 
-describe('the image layer browser version, painted', () => {
+describe('the pixel layer browser version, painted', () => {
   const PAINTING: PaintStroke[] = [
     {
       stroke: {
@@ -149,14 +149,14 @@ describe('the image layer browser version, painted', () => {
   }
 
   it('draws its strokes on its image, each by the version the plan gave it, as the server draws a painted layer', () => {
-    const drawn = IMAGE_LAYER_VERSION.draw(painted('/copy'), CANVAS, context())
+    const drawn = PIXEL_LAYER_VERSION.draw(painted('/copy'), CANVAS, context())
     expect(drawnWhole(drawn)).toEqual(
       drawnWhole(paintedLayer(CANVAS, IMAGE, PAINTED, SETTINGS, 1)),
     )
   })
 
   it('draws the painting of an empty layer on its own', () => {
-    const drawn = IMAGE_LAYER_VERSION.draw(painted(), CANVAS, context())
+    const drawn = PIXEL_LAYER_VERSION.draw(painted(), CANVAS, context())
     expect(drawn).not.toBe(CANVAS)
     expect(drawnWhole(drawn)).toEqual(
       drawnWhole(paintedLayer(CANVAS, undefined, PAINTED, SETTINGS, 1)),
@@ -165,7 +165,7 @@ describe('the image layer browser version, painted', () => {
 
   it('refuses a painted layer whose strokes the plan gave no way to draw', () => {
     expect(() =>
-      IMAGE_LAYER_VERSION.draw(painted('/copy', []), CANVAS, context()),
+      PIXEL_LAYER_VERSION.draw(painted('/copy', []), CANVAS, context()),
     ).toThrow(RenderPlanError)
   })
 })

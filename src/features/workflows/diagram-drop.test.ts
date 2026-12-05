@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { applyChange } from '@/features/pipeline/document-change'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   GROUP_HOLDS_NO_EMBEDDED,
   createEmbeddedDocumentStep,
@@ -101,7 +101,7 @@ function ids(steps: ReadonlyArray<{ id: string }>): string[] {
 }
 
 describe('diagramDropTarget', () => {
-  const layer = createImageLayerStep()
+  const layer = createPixelLayerStep()
   const blur = createSharpStep('blur')
   const rotate = createSharpStep('rotate')
   const row = withSteps(layer, blur, rotate)

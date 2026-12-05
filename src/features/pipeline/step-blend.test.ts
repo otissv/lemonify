@@ -6,7 +6,7 @@ import {
   createAiStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   DEFAULT_STEP_BLEND,
   blendableOps,
@@ -18,7 +18,7 @@ import { pipelineOf } from '@/test/pipelines'
 
 const BLUR = createSharpStep('blur', { sigma: 2 })
 const FLIP = createSharpStep('flip')
-const LAYER = createImageLayerStep('logo')
+const LAYER = createPixelLayerStep('logo')
 const UPSCALE = createAiStep({
   tool: AiToolId.Upscale,
   settings: { model: 'm', scale: 4, iterations: 1, tta: false },

@@ -30,7 +30,7 @@ const PLAN_FAILED = 'The picture could not be planned.'
 
 /** What the engine shows for a workflow diagram node: whether the node has a picture at all, and the frame drawn of it. */
 export interface EngineNodePreview {
-  /** The node's steps make no picture, such as when an image layer has no image. */
+  /** The node's steps make no picture, such as when a pixel layer has no image. */
   none: boolean
   status: PreviewStatus
   /** How the page lays out the frame drawn of it. */

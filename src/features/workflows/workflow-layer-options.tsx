@@ -12,14 +12,14 @@ import type {
 import { useLayerNames } from '@/features/documents/item-names'
 import {
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import type {
   DocumentLayerStep,
-  ImageLayerStep,
+  PixelLayerStep,
   InputLayerStep,
   LayerStep,
   WorkflowLayerStep,
@@ -122,11 +122,11 @@ type KindProps<Step extends LayerStep> = Omit<LayerOptionsProps, 'step'> & {
   step: Step
 }
 
-function ImageLayerKindOptions({
+function PixelLayerKindOptions({
   step,
   imageName,
   onChange,
-}: KindProps<ImageLayerStep>): React.JSX.Element {
+}: KindProps<PixelLayerStep>): React.JSX.Element {
   return (
     <LayerImageChoice
       stepId={step.id}
@@ -211,8 +211,8 @@ function WorkflowLayerKindOptions({
 function KindOptions(props: LayerOptionsProps): React.JSX.Element {
   const { step } = props
   switch (step.kind) {
-    case IMAGE_LAYER_KIND:
-      return <ImageLayerKindOptions {...props} step={step} />
+    case PIXEL_LAYER_KIND:
+      return <PixelLayerKindOptions {...props} step={step} />
     case INPUT_LAYER_KIND:
       return <InputLayerKindOptions {...props} step={step} />
     case DOCUMENT_LAYER_KIND:
@@ -222,7 +222,7 @@ function KindOptions(props: LayerOptionsProps): React.JSX.Element {
   }
 }
 
-/** A layer in a workflow: what its kind adds (the input layer is where each input image goes; an image layer draws a fixed image such as a logo; a document or workflow layer draws that item), then where it is placed. */
+/** A layer in a workflow: what its kind adds (the input layer is where each input image goes; a pixel layer draws a fixed image such as a logo; a document or workflow layer draws that item), then where it is placed. */
 export function WorkflowLayerOptions(
   props: LayerOptionsProps,
 ): React.JSX.Element {

@@ -22,7 +22,7 @@ const ENGINE = '[data-render-engine]'
 const RENDERED_PICTURE = '[data-slot="canvas"] img[src*="/renders/preview/"]'
 const START_TIMEOUT = 30_000
 
-/** A step the browser has no version of (median) under one it draws (flip), on the scene's image layer. */
+/** A step the browser has no version of (median) under one it draws (flip), on the scene's pixel layer. */
 const SERVER_THEN_BROWSER = 'median-then-flip'
 const SERVER_THUMBNAIL = /\/renders\/thumbnail\//
 const ENGINE_THUMBNAIL = /^blob:/

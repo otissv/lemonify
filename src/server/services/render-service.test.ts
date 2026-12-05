@@ -8,7 +8,7 @@ import {
   createPipeline,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { AiStep, PipelineStep } from '@/features/pipeline/pipeline'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import {
@@ -939,7 +939,7 @@ describe('the document’s image and layers', () => {
     const document = await newDocument()
     const top = await t.uploadImage(t.ann, '#00ff00', 'top.png')
     const layer = {
-      ...createImageLayerStep(top.id),
+      ...createPixelLayerStep(top.id),
       opacity: 40,
       blend: 'multiply' as const,
     }
@@ -965,7 +965,7 @@ describe('the document’s image and layers', () => {
 
   it('leaves an empty layer out of the picture, and gives it no small picture', async () => {
     const document = await newDocument()
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     await addStep(document.id, empty)
 
     const preview = await run(
@@ -994,7 +994,7 @@ describe('the document’s image and layers', () => {
   it('thumbnails a layer as its own image', async () => {
     const document = await newDocument()
     const top = await t.uploadImage(t.ann, '#00ff00', 'top.png')
-    const layer = createImageLayerStep(top.id)
+    const layer = createPixelLayerStep(top.id)
     await addStep(document.id, layer)
 
     const job = await t.app.renders.requestThumbnails(t.ann, document.id)

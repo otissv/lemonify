@@ -32,21 +32,21 @@ export const FROM_DOCUMENT_FLAGS = {
 export const FROM_DOCUMENT_HELP = `  --from-document <id> Make the workflow from this document (its name, made unique, unless you give one)
   --group <stepId>     Start from this group or embedded document layer of it, or from the
                        document a document layer of it uses
-  --input-layer <id>   The image layer (its step id) that becomes the input layer, where each
+  --input-layer <id>   The pixel layer (its step id) that becomes the input layer, where each
                        input image goes; its image becomes the first input. new puts an empty
-                       input layer first instead. Leave it out to list the image layers
-  --images <choice>    What to do with the other image layers' images: keep them, or remove
+                       input layer first instead. Leave it out to list the pixel layers
+  --images <choice>    What to do with the other pixel layers' images: keep them, or remove
                        them (each becomes an input)`
 
-/** Asks for --input-layer, listing the image layers that can be it. */
+/** Asks for --input-layer, listing the pixel layers that can be it. */
 function inputLayerQuestion(
   candidates: ReadonlyArray<InputLayerCandidate>,
 ): string {
   if (candidates.length === 0) {
-    return 'Give --input-layer new: the document has no image layer that is on, so the workflow starts with an empty input layer.'
+    return 'Give --input-layer new: the document has no pixel layer that is on, so the workflow starts with an empty input layer.'
   }
   const listed = candidates.map(({ id, name }) => `${id} (${name})`)
-  return `Give --input-layer with the image layer each input image goes in, or new: ${listed.join(', ')}.`
+  return `Give --input-layer with the pixel layer each input image goes in, or new: ${listed.join(', ')}.`
 }
 
 type FromDocumentOptions = {

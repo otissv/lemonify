@@ -4,6 +4,7 @@ import { schema } from './20261127000100-schema.ts'
 import { inputLayerMigration } from './20261128000100-input-layer.ts'
 import { workflowOperandsMigration } from './20261128000200-workflow-operands.ts'
 import { strokesMigration } from './20261130000100-strokes.ts'
+import { pixelLayerMigration } from './20261205000100-pixel-layer.ts'
 
 export type Migration = {
   name: string
@@ -17,4 +18,5 @@ export const MIGRATIONS: readonly Migration[] = [
   inputLayerMigration,
   workflowOperandsMigration,
   strokesMigration,
+  pixelLayerMigration,
 ]

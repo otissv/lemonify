@@ -4,14 +4,14 @@ import { layerCoordinates } from '../../../src/features/painting/layer-space.ts'
 import type { LayerCoordinates } from '../../../src/features/painting/layer-space.ts'
 import { layerSettingsOf } from '../../../src/features/pipeline/layer.ts'
 import { defineAppCommand } from '../app-command.ts'
-import { imageLayer, layerImage } from './document-step-paint.ts'
+import { pixelLayer, layerImage } from './document-step-paint.ts'
 
 export const documentStepCoordinatesCommand = defineAppCommand({
   name: 'document step coordinates',
   summary:
-    "Show where an image layer sits on the canvas, to turn canvas points into the layer's own",
+    "Show where a pixel layer sits on the canvas, to turn canvas points into the layer's own",
   synopsis: '<documentId> <stepId>',
-  help: `Prints what is needed to paint at a point of the canvas on an image layer
+  help: `Prints what is needed to paint at a point of the canvas on a pixel layer
 that is moved, scaled or turned: strokes are kept in the layer's own
 coordinates, which are the canvas's only while the layer is at scale 100,
 unturned and not moved.
@@ -40,7 +40,7 @@ Changes nothing.`,
     options,
   }): Promise<{ coordinates: LayerCoordinates }> {
     const document = await app.documents.get(actor, options.documentId)
-    const layer = imageLayer(document, options.stepId)
+    const layer = pixelLayer(document, options.stepId)
     return {
       coordinates: layerCoordinates(
         document.pipeline.canvas,

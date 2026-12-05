@@ -14,14 +14,14 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   PipelineSchema,
   createSharpStep,
-  firstImageLayer,
+  firstPixelLayer,
   hasEdits,
   originalSourceId,
 } from '@/features/pipeline/pipeline'
 import {
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -30,35 +30,35 @@ import {
 } from '@/features/pipeline/step-problems'
 import { pipelineOf } from '@/test/pipelines'
 
-describe('the first image layer', () => {
-  it('is the first image layer that is switched on', () => {
-    const off = { ...createImageLayerStep('a'), enabled: false }
-    const first = createImageLayerStep('b')
+describe('the first pixel layer', () => {
+  it('is the first pixel layer that is switched on', () => {
+    const off = { ...createPixelLayerStep('a'), enabled: false }
+    const first = createPixelLayerStep('b')
     const blur = createSharpStep('blur')
 
     expect(
-      firstImageLayer(pipelineOf(blur, off, first, createImageLayerStep('c'))),
+      firstPixelLayer(pipelineOf(blur, off, first, createPixelLayerStep('c'))),
     ).toBe(first)
-    expect(firstImageLayer(pipelineOf(blur, off))).toBeUndefined()
-    expect(firstImageLayer(pipelineOf())).toBeUndefined()
+    expect(firstPixelLayer(pipelineOf(blur, off))).toBeUndefined()
+    expect(firstPixelLayer(pipelineOf())).toBeUndefined()
   })
 
   it('passes over a layer that is empty, which has no image to show', () => {
-    const empty = createImageLayerStep()
-    const filled = createImageLayerStep('b')
+    const empty = createPixelLayerStep()
+    const filled = createPixelLayerStep('b')
 
-    expect(firstImageLayer(pipelineOf(empty, filled))).toBe(filled)
-    expect(firstImageLayer(pipelineOf(empty))).toBeUndefined()
+    expect(firstPixelLayer(pipelineOf(empty, filled))).toBe(filled)
+    expect(firstPixelLayer(pipelineOf(empty))).toBeUndefined()
     expect(originalSourceId(pipelineOf(empty, filled))).toBe('b')
     expect(originalSourceId(pipelineOf(empty))).toBeUndefined()
   })
 
-  it('is an image layer: a document or workflow layer, even with an image, is not the original', () => {
+  it('is a pixel layer: a document or workflow layer, even with an image, is not the original', () => {
     const workflow = createWorkflowLayerStep('w1', 'a')
-    const image = createImageLayerStep('b')
+    const image = createPixelLayerStep('b')
 
     expect(
-      firstImageLayer(
+      firstPixelLayer(
         pipelineOf(createDocumentLayerStep('d1'), workflow, image),
       ),
     ).toBe(image)
@@ -66,10 +66,10 @@ describe('the first image layer', () => {
   })
 
   it('does not count as an edit, but any other step does', () => {
-    const base = createImageLayerStep('a')
+    const base = createPixelLayerStep('a')
 
     expect(hasEdits(pipelineOf(base))).toBe(false)
-    expect(hasEdits(pipelineOf(base, createImageLayerStep('b')))).toBe(false)
+    expect(hasEdits(pipelineOf(base, createPixelLayerStep('b')))).toBe(false)
     expect(hasEdits(pipelineOf(base, createSharpStep('blur')))).toBe(true)
     expect(hasEdits(pipelineOf(createSharpStep('blur')))).toBe(true)
     expect(hasEdits(pipelineOf())).toBe(false)
@@ -78,8 +78,8 @@ describe('the first image layer', () => {
   it('puts no limit on the order of steps or the number of layers', () => {
     const steps = [
       createSharpStep('blur'),
-      createImageLayerStep('a'),
-      createImageLayerStep('b'),
+      createPixelLayerStep('a'),
+      createPixelLayerStep('b'),
     ]
 
     expect(PipelineSchema.safeParse(pipelineOf(...steps)).success).toBe(true)
@@ -89,11 +89,11 @@ describe('the first image layer', () => {
 
 describe('a layer step', () => {
   it('holds the id of its image and starts with the defaults', () => {
-    const step = createImageLayerStep('src-2')
+    const step = createPixelLayerStep('src-2')
 
     expect(step).toEqual({
       id: expect.any(String),
-      kind: IMAGE_LAYER_KIND,
+      kind: PIXEL_LAYER_KIND,
       sourceId: 'src-2',
       enabled: true,
       ...DEFAULT_LAYER_SETTINGS,
@@ -110,19 +110,19 @@ describe('a layer step', () => {
     })
   })
 
-  it('is called an image layer and is always set up', () => {
-    const step = createImageLayerStep('src-2')
+  it('is called a pixel layer and is always set up', () => {
+    const step = createPixelLayerStep('src-2')
 
-    expect(pipelineStepLabel(step)).toBe('Image layer')
+    expect(pipelineStepLabel(step)).toBe('Pixel layer')
     expect(stepProblem(step)).toBeUndefined()
   })
 
   it('fills in settings that a saved layer leaves out', () => {
-    const { id } = createImageLayerStep('src-2')
+    const { id } = createPixelLayerStep('src-2')
 
     const parsed = PipelineSchema.parse({
       ...pipelineOf(),
-      steps: [{ id, kind: 'image-layer', sourceId: 'src-2', opacity: 40 }],
+      steps: [{ id, kind: 'pixel-layer', sourceId: 'src-2', opacity: 40 }],
     })
 
     expect(parsed.steps[0]).toMatchObject({
@@ -145,7 +145,7 @@ describe('a layer step', () => {
     ['a movement that is not whole pixels', { x: 1.5 }],
     ['a setting that is not one of its own', { colour: 'red' }],
   ])('refuses %s', (_name, change) => {
-    const step = { ...createImageLayerStep('src-2'), ...change }
+    const step = { ...createPixelLayerStep('src-2'), ...change }
 
     expect(
       PipelineSchema.safeParse({ ...pipelineOf(), steps: [step] }).success,
@@ -153,8 +153,8 @@ describe('a layer step', () => {
   })
 
   it('counts as an image the pipeline uses', () => {
-    const image = createImageLayerStep('src-1')
-    const layer = createImageLayerStep('src-2')
+    const image = createPixelLayerStep('src-1')
+    const layer = createPixelLayerStep('src-2')
     const boolean = createSharpStep('boolean', { operand: 'src-3' })
 
     expect(stepOperandSourceIds(layer)).toEqual(['src-2'])
@@ -164,8 +164,8 @@ describe('a layer step', () => {
   })
 
   it('has its image renamed when a pipeline moves to another place', () => {
-    const image = createImageLayerStep('a')
-    const layer = createImageLayerStep('b')
+    const image = createPixelLayerStep('a')
+    const layer = createPixelLayerStep('b')
 
     const moved = remapPipelineSources(
       pipelineOf(image, layer),
@@ -190,8 +190,8 @@ describe('Composite is not an editing tool in a document', () => {
 })
 
 describe('changing layers', () => {
-  const image = createImageLayerStep('a')
-  const layer = createImageLayerStep('b')
+  const image = createPixelLayerStep('a')
+  const layer = createPixelLayerStep('b')
   const pipeline = pipelineOf(image, layer)
 
   it('adds, moves and removes a layer like any other step, and undoes each', () => {
@@ -297,7 +297,7 @@ describe('changing layers', () => {
   })
 
   it('fills an empty layer with an image, and empties it again, as changes that undo each other', () => {
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     const start = pipelineOf(empty)
 
     const planned = planChange(start, {
@@ -329,7 +329,7 @@ describe('changing layers', () => {
   })
 
   it('keeps the settings of a layer that is emptied', () => {
-    const layer = { ...createImageLayerStep('a'), opacity: 30, rotation: 45 }
+    const layer = { ...createPixelLayerStep('a'), opacity: 30, rotation: 45 }
 
     const emptied = applyChange(pipelineOf(layer), {
       type: 'set-image',
@@ -367,7 +367,7 @@ describe('changing layers', () => {
   it('adds a layer anywhere, even before the others', () => {
     const added = applyChange(pipeline, {
       type: 'add-step',
-      step: createImageLayerStep('c'),
+      step: createPixelLayerStep('c'),
       index: 0,
     })
 

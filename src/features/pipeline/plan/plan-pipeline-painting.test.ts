@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { PAINTING_GONE } from '@/features/painting/painting'
 import type { Stroke } from '@/features/painting/stroke'
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 
 import { storedStroke } from '@/server/painting/stroke-records'
 import type { StrokeRecord } from '@/server/painting/stroke-records'
@@ -59,14 +59,14 @@ function painted(
   sourceId: string | undefined,
   head: string,
   count: number,
-): ImageLayerStep {
-  return { ...createImageLayerStep(sourceId), painting: { head, count } }
+): PixelLayerStep {
+  return { ...createPixelLayerStep(sourceId), painting: { head, count } }
 }
 
 const ONE = chainOf([stroke(1)])
 const HEAD = ONE[0]?.stroke.id ?? ''
 
-describe('planning a painted image layer', () => {
+describe('planning a painted pixel layer', () => {
   it("gives the engine the layer's image and its strokes, first to last", async () => {
     const two = chainOf([stroke(1), stroke(2, '#00ff00')])
     const head = two[1]?.stroke.id ?? ''
@@ -103,7 +103,7 @@ describe('planning a painted image layer', () => {
     const layer = painted('base', HEAD, 1)
     const key = async (
       paintings: Record<string, PaintStroke[]>,
-      step: ImageLayerStep,
+      step: PixelLayerStep,
     ): Promise<string> =>
       await planKey(await planPipeline(CANVAS, [step], lookups(paintings)))
 
@@ -112,7 +112,7 @@ describe('planning a painted image layer', () => {
       await key({ [HEAD]: ONE }, { ...layer, id: crypto.randomUUID() }),
     ).toBe(mine)
     expect(await key({ [HEAD]: theirs }, layer)).not.toBe(mine)
-    expect(await key({}, createImageLayerStep('base'))).not.toBe(mine)
+    expect(await key({}, createPixelLayerStep('base'))).not.toBe(mine)
   })
 
   it('leaves a layer out, saying why, when its painting is gone or not whole', async () => {
@@ -135,7 +135,7 @@ describe('planning a painted image layer', () => {
   it('still skips an empty layer that is not painted, without a problem', async () => {
     const plan = await planPipeline(
       CANVAS,
-      [createImageLayerStep()],
+      [createPixelLayerStep()],
       lookups({}),
     )
 

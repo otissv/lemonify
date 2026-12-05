@@ -6,7 +6,7 @@ import {
   isDocumentChange,
 } from '@/features/pipeline/document-change'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { NO_PAINTING_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import { defaultOutputSettings } from '@/features/workflows/output-settings'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
@@ -194,7 +194,7 @@ describe('planWorkflowChange', () => {
 
 describe('painting in a workflow', () => {
   it('is refused, as the workflow cannot be painted (decision 6 of the painting to-do)', () => {
-    const layer = createImageLayerStep('source-1')
+    const layer = createPixelLayerStep('source-1')
     const definition = applyWorkflowChange(base(), {
       type: 'add-step',
       step: layer,

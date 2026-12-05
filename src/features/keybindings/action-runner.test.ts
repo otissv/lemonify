@@ -167,17 +167,17 @@ describe('edit actions', () => {
     expect(useUiStore.getState().showOriginal[DOCUMENT_ID]).toBe(false)
   })
 
-  it('add an empty image layer for the document', () => {
+  it('add an empty pixel layer for the document', () => {
     loadDocumentIntoEditor(documentView())
-    expect(runAction('edit.addImageLayer', context())).toBe(true)
+    expect(runAction('edit.addPixelLayer', context())).toBe(true)
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-step',
-      step: expect.objectContaining({ kind: 'image-layer' }),
+      step: expect.objectContaining({ kind: 'pixel-layer' }),
       index: 1,
     })
     expect(
       runAction(
-        'edit.addImageLayer',
+        'edit.addPixelLayer',
         context({ page: Page.Home, documentId: undefined }),
       ),
     ).toBe(false)

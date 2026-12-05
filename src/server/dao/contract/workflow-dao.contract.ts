@@ -2,7 +2,7 @@ import { EMPTY_SNAPSHOT } from '@/features/workflows/used-snapshot'
 import { describe, expect, it } from 'vitest'
 
 import type { WorkflowHistoryPatch } from '@/features/workflows/workflow-change'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
@@ -119,7 +119,7 @@ function drawing(sourceId: string): WorkflowDefinition {
     ...definition,
     pipeline: {
       ...definition.pipeline,
-      steps: [...definition.pipeline.steps, createImageLayerStep(sourceId)],
+      steps: [...definition.pipeline.steps, createPixelLayerStep(sourceId)],
     },
   }
 }

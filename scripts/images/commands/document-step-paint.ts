@@ -8,7 +8,7 @@ import {
   layerFrame,
 } from '../../../src/features/painting/layer-space.ts'
 import type { Size } from '../../../src/features/pipeline/layer-geometry.ts'
-import { ONLY_IMAGE_LAYERS_PAINT } from '../../../src/features/painting/painting.ts'
+import { ONLY_PIXEL_LAYERS_PAINT } from '../../../src/features/painting/painting.ts'
 import {
   ShapeStrokeSchema,
   shapeStroke,
@@ -26,8 +26,8 @@ import {
 import type { Stroke } from '../../../src/features/painting/stroke.ts'
 import type { DocumentView } from '../../../src/features/documents/document.ts'
 import { layerSettingsOf } from '../../../src/features/pipeline/layer.ts'
-import { isImageLayer } from '../../../src/features/pipeline/layer-kinds.ts'
-import type { ImageLayerStep } from '../../../src/features/pipeline/layer-kinds.ts'
+import { isPixelLayer } from '../../../src/features/pipeline/layer-kinds.ts'
+import type { PixelLayerStep } from '../../../src/features/pipeline/layer-kinds.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import { defineAppCommand } from '../app-command.ts'
 import {
@@ -68,25 +68,25 @@ function oneOrMany<T extends z.ZodType>(
 
 const StrokesSchema = oneOrMany(GivenStrokeSchema, 'Give at least one stroke.')
 
-/** The image layer `stepId` of the document, refusing any other step. */
+/** The pixel layer `stepId` of the document, refusing any other step. */
 const ShapesSchema = oneOrMany(ShapeStrokeSchema, 'Give at least one shape.')
 
 const BOTH = 'Give --strokes or --shape, not both.'
 const NEITHER = 'Give --strokes or --shape.'
 
-export function imageLayer(
+export function pixelLayer(
   current: DocumentView,
   stepId: string,
-): ImageLayerStep {
+): PixelLayerStep {
   const step = requireStep(current, stepId)
-  if (!isImageLayer(step)) throw new ValidationError(ONLY_IMAGE_LAYERS_PAINT)
+  if (!isPixelLayer(step)) throw new ValidationError(ONLY_PIXEL_LAYERS_PAINT)
   return step
 }
 
-/** The image an image layer is drawn from, or undefined for an empty layer; refused when its source is gone. */
+/** The image a pixel layer is drawn from, or undefined for an empty layer; refused when its source is gone. */
 export function layerImage(
   current: DocumentView,
-  layer: ImageLayerStep,
+  layer: PixelLayerStep,
 ): Size | undefined {
   const found = findLayerImage(current.sources, layer.sourceId)
   if (!found.found) throw new ValidationError(IMAGE_GONE)
@@ -94,7 +94,7 @@ export function layerImage(
 }
 
 /** The canvas's corners in the layer's coordinates, as the website cuts a stroke made now. */
-function clipNow(current: DocumentView, layer: ImageLayerStep): Stroke['clip'] {
+function clipNow(current: DocumentView, layer: PixelLayerStep): Stroke['clip'] {
   const image = layerImage(current, layer)
   const { canvas } = current.pipeline
   return StrokeClipSchema.parse(
@@ -128,10 +128,10 @@ function strokesOf(
 export const documentStepPaintCommand = defineAppCommand({
   name: 'document step paint',
   summary:
-    "Paint, erase, smudge, clone, heal or fill strokes or shapes on an image layer's painting",
+    "Paint, erase, smudge, clone, heal or fill strokes or shapes on a pixel layer's painting",
   synopsis:
     '<documentId> <stepId> (--strokes <json> | --shape <json>) [--preview <path>]',
-  help: `Adds strokes to an image layer's painting, in order, each as its own
+  help: `Adds strokes to a pixel layer's painting, in order, each as its own
 change that 'document undo' takes back, as the brush on the website does. The
 image itself is never changed. A stroke is
   {"tool": "paint", "colour": "#ff8000", "brush": {...}, "points": [[x, y, pressure], ...]}
@@ -202,7 +202,7 @@ ${PREVIEW_HELP}`,
     return withPreview(context, async () => {
       const { app, actor } = context
       let document = await app.documents.get(actor, options.documentId)
-      const layer = imageLayer(document, options.stepId)
+      const layer = pixelLayer(document, options.stepId)
       for (const stroke of strokesOf(options, clipNow(document, layer))) {
         document = await app.documents.change(
           actor,
@@ -218,9 +218,9 @@ ${PREVIEW_HELP}`,
 
 export const documentStepClearPaintingCommand = defineAppCommand({
   name: 'document step clear-painting',
-  summary: "Take an image layer's painting away",
+  summary: "Take a pixel layer's painting away",
   synopsis: '<documentId> <stepId> [--preview <path>]',
-  help: `Takes away every stroke painted on an image layer, giving back its image as
+  help: `Takes away every stroke painted on a pixel layer, giving back its image as
 it was, as one change that 'document undo' takes back.
 
 Options:
@@ -235,6 +235,6 @@ ${PREVIEW_HELP}`,
   run: (context) =>
     change(context, (current) => ({
       type: 'clear-painting',
-      stepId: imageLayer(current, context.options.stepId).id,
+      stepId: pixelLayer(current, context.options.stepId).id,
     })),
 })

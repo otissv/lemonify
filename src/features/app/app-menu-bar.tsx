@@ -102,7 +102,7 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
   const editSections: Sections = [
     [{ actionId: 'edit.undo' }, { actionId: 'edit.redo' }],
     [
-      { actionId: 'edit.addImageLayer' },
+      { actionId: 'edit.addPixelLayer' },
       { actionId: 'edit.addDocumentLayer', label: 'Add document layer…' },
       { actionId: 'edit.addWorkflowLayer', label: 'Add workflow layer…' },
       { actionId: 'edit.insertImage' },

@@ -42,7 +42,7 @@ export function createInputLayerStep(): InputLayerStep {
 
 /**
  * The input layer draws nothing by itself: a workflow's pictures and runs put
- * an input image in it first (`fillInputLayer`), which makes it an image layer.
+ * an input image in it first (`fillInputLayer`), which makes it a pixel layer.
  */
 export const inputLayerKind: LayerKindDefinition<InputLayerStep> = {
   title: 'Input layer',

@@ -199,13 +199,13 @@ operation, {"tool":"upscale","settings":{...}} for an AI tool. The canvas takes
 the size of each input image, as a document opened on it would, unless you give
 it a size (--width, --height) or --canvas-size fixed, which keeps 1920x1080. With --pipeline you give the whole pipeline
 ({canvas, steps}) yourself, with exactly one input layer ({"kind":"input-layer"})
-and image layers and groups as in a document.
+and pixel layers and groups as in a document.
 
 With --from-document it makes the workflow from a document instead: a copy of
 its steps on its canvas, at a set size, with the default Output settings. The
-first image layer that is on becomes the input layer, where each source is
+first pixel layer that is on becomes the input layer, where each source is
 drawn, and its image the first source; the images --images removes become
-sources too. Steps with no image layer get an empty input layer first.
+sources too. Steps with no pixel layer get an empty input layer first.
 
 Options:
 ${CANVAS_HELP}

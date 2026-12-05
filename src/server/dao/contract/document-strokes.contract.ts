@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { HistoryPatch } from '@/features/pipeline/document-change'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Painting } from '@/features/painting/painting'
 import type { Stroke } from '@/features/painting/stroke'
 import { pipelineOf } from '@/test/pipelines'
@@ -17,7 +17,7 @@ export interface StrokesHarness {
   close(): Promise<void>
 }
 
-const LAYER = createImageLayerStep()
+const LAYER = createPixelLayerStep()
 const NO_LIMIT = Number.MAX_SAFE_INTEGER
 const T1 = '2026-01-01T00:00:01.000Z'
 
@@ -100,7 +100,7 @@ function change(
   }
 }
 
-/** What every DocumentDao does with the strokes painted on a document's image layers. */
+/** What every DocumentDao does with the strokes painted on a document's pixel layers. */
 export function documentStrokesContract(
   name: string,
   create: () => Promise<StrokesHarness>,

@@ -7,7 +7,7 @@ import {
 } from '@/features/pipeline/document-change'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -25,7 +25,7 @@ describe('converting a document or workflow layer to an embedded document layer'
   }
 
   it('puts the embedded document layer in its place, as a change undo takes back', () => {
-    const start = pipelineOf(createImageLayerStep('a'), layer)
+    const start = pipelineOf(createPixelLayerStep('a'), layer)
 
     const planned = planChange(start, { type: 'convert-step', step: embedded })
     if (planned === null) throw new Error('expected a change')
@@ -52,7 +52,7 @@ describe('converting a document or workflow layer to an embedded document layer'
   })
 
   it('refuses any other step, and a layer to restore over anything but an embedded document layer', () => {
-    const image = createImageLayerStep('a')
+    const image = createPixelLayerStep('a')
     expect(() =>
       applyChange(pipelineOf(image), {
         type: 'convert-step',

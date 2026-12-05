@@ -40,7 +40,7 @@ transparent, the default). A blank document needs --name.
 
 With --from-workflow it makes the document from a workflow: the <sourceId>
 given, or else the workflow's input image (the last one added), goes in its
-first image layer, and every other step is copied. The canvas is the workflow's set size, or the input image's size when
+first pixel layer, and every other step is copied. The canvas is the workflow's set size, or the input image's size when
 the workflow takes each input image's size. A workflow like that with no input
 image needs --width and --height.
 

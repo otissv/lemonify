@@ -55,7 +55,7 @@ function browserSteps(
   for (const [index, step] of steps.entries()) {
     const stepId = `step-${index}`
     if (step.kind === 'layer') {
-      const version = versions.layers['image-layer']
+      const version = versions.layers['pixel-layer']
       const strokes = paintingVersions(step.painting ?? [], versions)
       if (version === undefined || strokes === undefined) {
         throw new Error(`The browser does not draw ${stepId}.`)

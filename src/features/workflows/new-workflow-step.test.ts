@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
-import { IMAGE_LAYER_KIND } from '@/features/pipeline/layer-kinds'
+import { PIXEL_LAYER_KIND } from '@/features/pipeline/layer-kinds'
 import { newWorkflowStep } from '@/features/workflows/new-workflow-step'
 import { NO_CATALOGUE } from '@/features/tools/add-tool'
 
@@ -25,9 +25,9 @@ const CATALOGUES: AiCatalogues = [
 ]
 
 describe('newWorkflowStep', () => {
-  it('makes an empty image layer, a group and a Sharp step', () => {
-    expect(newWorkflowStep({ kind: 'image-layer' }, [])).toMatchObject({
-      step: { kind: IMAGE_LAYER_KIND, enabled: true },
+  it('makes an empty pixel layer, a group and a Sharp step', () => {
+    expect(newWorkflowStep({ kind: 'pixel-layer' }, [])).toMatchObject({
+      step: { kind: PIXEL_LAYER_KIND, enabled: true },
     })
     expect(newWorkflowStep({ kind: 'group' }, [])).toMatchObject({
       step: { kind: 'group', steps: [] },

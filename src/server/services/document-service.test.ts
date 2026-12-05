@@ -5,7 +5,7 @@ import type { DocumentChange } from '@/features/pipeline/document-change'
 import { MAX_HISTORY_ENTRIES } from '@/features/pipeline/document-change'
 import { HISTORY_WINDOW } from '@/features/pipeline/edit-history'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
@@ -101,7 +101,7 @@ describe('create, list and get', () => {
     const view = await service.create(ANN, 'src-1')
     expect(view.pipeline.steps).toEqual([
       expect.objectContaining({
-        kind: 'image-layer',
+        kind: 'pixel-layer',
         sourceId: 'src-1',
         enabled: true,
       }),
@@ -520,7 +520,7 @@ describe('layers', () => {
     const created = await service.create(ANN, 'src-1')
     const layered = await service.change(ANN, created.id, 0, {
       type: 'add-step',
-      step: createImageLayerStep('src-2'),
+      step: createPixelLayerStep('src-2'),
       index: 1,
     })
 
@@ -532,7 +532,7 @@ describe('layers', () => {
   it('links the image of a layer, and unlinks it when the layer goes', async () => {
     await addSource('src-2')
     const created = await service.create(ANN, 'src-1')
-    const layer = createImageLayerStep('src-2')
+    const layer = createPixelLayerStep('src-2')
     await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: layer,
@@ -554,7 +554,7 @@ describe('layers', () => {
     await expect(
       service.change(ANN, created.id, 0, {
         type: 'add-step',
-        step: createImageLayerStep('src-b'),
+        step: createPixelLayerStep('src-b'),
         index: 1,
       }),
     ).rejects.toThrow(NotFoundError)
@@ -589,7 +589,7 @@ describe('layers', () => {
     if (first === undefined) throw new Error('no step')
     const layered = await service.change(ANN, created.id, 0, {
       type: 'add-step',
-      step: createImageLayerStep('src-2'),
+      step: createPixelLayerStep('src-2'),
       index: 1,
     })
 
@@ -610,9 +610,9 @@ describe('layers', () => {
     expect(await isLinked('src-1')).toBe(false)
   })
 
-  it('holds an empty image layer, which is not the document image and uses no image', async () => {
+  it('holds an empty pixel layer, which is not the document image and uses no image', async () => {
     const created = await service.create(ANN, 'src-1')
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
 
     const added = await service.change(ANN, created.id, 0, {
       type: 'add-step',
@@ -631,7 +631,7 @@ describe('layers', () => {
       { width: 4, height: 3, background: 'transparent' },
       'Blank',
     )
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: empty,
@@ -662,7 +662,7 @@ describe('layers', () => {
       { width: 4, height: 3, background: 'transparent' },
       'Blank',
     )
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: empty,
@@ -723,7 +723,7 @@ describe('telling the person’s tabs', () => {
     await service.createFromPipeline(
       ANN,
       'Made',
-      pipelineOf(createImageLayerStep('src-1')),
+      pipelineOf(createPixelLayerStep('src-1')),
     )
 
     expect(publisher.eventsFor('ann')).toEqual([{ type: 'documents.changed' }])

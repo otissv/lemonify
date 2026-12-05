@@ -43,7 +43,7 @@ describe('painting actions', () => {
     vi.mocked(applyEdit).mockClear()
   })
 
-  it('saves a stroke on an image layer as one change at once, and adds it to the painting the browser plans from', () => {
+  it('saves a stroke on a pixel layer as one change at once, and adds it to the painting the browser plans from', () => {
     loadDocumentIntoEditor(documentView([BLUR]))
 
     void paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)
@@ -81,7 +81,7 @@ describe('painting actions', () => {
     expect(await paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)).toBe(false)
   })
 
-  it('paints nothing on a step that is not an image layer, or is gone', () => {
+  it('paints nothing on a step that is not a pixel layer, or is gone', () => {
     loadDocumentIntoEditor(documentView([BLUR]))
 
     paintStroke(DOCUMENT_ID, BLUR.id, STROKE)

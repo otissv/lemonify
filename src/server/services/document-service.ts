@@ -24,8 +24,8 @@ import {
   historyRange,
 } from '@/features/pipeline/edit-history'
 import {
-  createImageLayerStep,
-  isImageLayer,
+  createPixelLayerStep,
+  isPixelLayer,
   isLayerStep,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
@@ -133,7 +133,7 @@ export class DocumentService {
       name:
         name === undefined ? nameFromFile(source.fileName) : cleanName(name),
       pipeline: createPipeline(canvasOfSize(source.width, source.height), [
-        createImageLayerStep(source.id),
+        createPixelLayerStep(source.id),
       ]),
       revision: 0,
       historyCursor: 0,
@@ -544,13 +544,13 @@ export class DocumentService {
   }
 }
 
-/** The newest stroke of the painting of image layer `stepId`, or undefined when it has none. */
+/** The newest stroke of the painting of pixel layer `stepId`, or undefined when it has none. */
 function paintingOfStep(
   pipeline: Pipeline,
   stepId: string,
 ): string | undefined {
   const step = findStep(pipeline, stepId)?.step
-  return step !== undefined && isImageLayer(step)
+  return step !== undefined && isPixelLayer(step)
     ? step.painting?.head
     : undefined
 }
@@ -571,7 +571,7 @@ function givenStrokes(
   return records
 }
 
-/** The image of the first image layer that is on, when that image is still there: the document's original. */
+/** The image of the first pixel layer that is on, when that image is still there: the document's original. */
 function originalSource(
   pipeline: Pipeline,
   sources: ReadonlyArray<SourceSummary>,

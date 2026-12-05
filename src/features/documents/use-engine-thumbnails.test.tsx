@@ -5,7 +5,7 @@ import { ThumbnailFrom } from '@/features/documents/document-render'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { useEngineThumbnails } from '@/features/documents/use-engine-thumbnails'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
@@ -210,7 +210,7 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
   })
 
   it('leaves every picture to the server when the browser cannot plan them', async () => {
-    const unread = createImageLayerStep('never-read')
+    const unread = createPixelLayerStep('never-read')
     fetchInput.mockRejectedValue(new Error('offline'))
     loadDocumentIntoEditor(documentView([unread, createSharpStep('flip')]))
 

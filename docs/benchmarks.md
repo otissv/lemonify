@@ -25,7 +25,7 @@ await page.addInitScript(() => {
 })
 ```
 
-The document is made by uploading a 2400×1600 PNG (a yellow-to-blue linear gradient drawn on a canvas in the page) from the library page, which opens it. Its image layer is selected in the sidebar and the Brush tool is chosen with default settings. Strokes are sent as synthetic pointer events from inside the page, one `pointermove` per animation frame, because driving the mouse through the MCP takes 60–130 ms per move and would measure the MCP rather than the editor. Each stroke is 160 moves, 5 px apart, starting at x = 100 and staying left of the floating tools panel; strokes that land on the panel add steps and can delete layers. After each stroke the script waits 1.5 s for the picture to settle. Thirty strokes are drawn on the same layer:
+The document is made by uploading a 2400×1600 PNG (a yellow-to-blue linear gradient drawn on a canvas in the page) from the library page, which opens it. Its pixel layer is selected in the sidebar and the Brush tool is chosen with default settings. Strokes are sent as synthetic pointer events from inside the page, one `pointermove` per animation frame, because driving the mouse through the MCP takes 60–130 ms per move and would measure the MCP rather than the editor. Each stroke is 160 moves, 5 px apart, starting at x = 100 and staying left of the floating tools panel; strokes that land on the panel add steps and can delete layers. After each stroke the script waits 1.5 s for the picture to settle. Thirty strokes are drawn on the same layer:
 
 ```js
 async (page) => {

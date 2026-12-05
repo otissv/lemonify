@@ -7,7 +7,7 @@ import {
   createAiStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import {
   pipelineStepLabel,
@@ -16,9 +16,9 @@ import {
 import { AiToolId } from '@/features/ai/ai-tools'
 import { pipelineOf } from '@/test/pipelines'
 
-const IMAGE = createImageLayerStep('base')
+const IMAGE = createPixelLayerStep('base')
 const BLUR = createSharpStep('blur', { sigma: 2 })
-const LAYER = createImageLayerStep('logo')
+const LAYER = createPixelLayerStep('logo')
 const UPSCALE = createAiStep({
   tool: AiToolId.Upscale,
   settings: { model: 'm', scale: 4, iterations: 1, tta: false },

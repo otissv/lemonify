@@ -4,7 +4,7 @@ import type {
   StrokeVersion,
 } from '@/features/render-engine/browser-version'
 import {
-  IMAGE_LAYER_VERSION,
+  PIXEL_LAYER_VERSION,
   PICTURE_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
 import { SHARP_COLOUR_VERSIONS } from '@/features/render-engine/versions/sharp/colour-versions'
@@ -25,7 +25,7 @@ import {
 } from '@/features/render-engine/versions/stroke-versions'
 import {
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
 } from '@/features/pipeline/layer-kinds'
@@ -33,7 +33,7 @@ import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { SharpOp } from '@/lib/images/sharp/ops'
 
 /** The kinds of layer drawn from an image of their own. */
-export type ImageLayerKind = typeof IMAGE_LAYER_KIND | typeof INPUT_LAYER_KIND
+export type PixelLayerKind = typeof PIXEL_LAYER_KIND | typeof INPUT_LAYER_KIND
 
 /** The kinds of step drawn as a picture of their own, placed like a layer. */
 export type PictureKind =
@@ -49,7 +49,7 @@ export type PictureKind =
  */
 export interface BrowserVersions {
   sharp: Readonly<Partial<Record<SharpOp['op'], BrowserVersion>>>
-  layers: Readonly<Partial<Record<ImageLayerKind, BrowserVersion>>>
+  layers: Readonly<Partial<Record<PixelLayerKind, BrowserVersion>>>
   pictures: Readonly<Partial<Record<PictureKind, BrowserVersion>>>
   /** How each stroke tool is drawn on a painted layer (decision 24); a painted layer with a stroke whose tool has none is drawn by the server (decision 25). */
   strokes: Readonly<Partial<Record<StrokeTool, StrokeVersion>>>
@@ -74,8 +74,8 @@ export const BROWSER_VERSIONS: BrowserVersions = {
     ...SHARP_FILTER_VERSIONS,
   },
   layers: {
-    [IMAGE_LAYER_KIND]: IMAGE_LAYER_VERSION,
-    [INPUT_LAYER_KIND]: IMAGE_LAYER_VERSION,
+    [PIXEL_LAYER_KIND]: PIXEL_LAYER_VERSION,
+    [INPUT_LAYER_KIND]: PIXEL_LAYER_VERSION,
   },
   pictures: {
     [PipelineStepKind.EmbeddedDocument]: PICTURE_VERSION,

@@ -100,7 +100,7 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ### 5.2 Layers and painting
 
-- [x] Tests first, in both engines against Sharp at full size, and zoomed out against the full-size picture shrunk to the screen (decision 26): an image layer placed with its fit, scale, rotation and opacity and every blend mode; an embedded document layer; a document layer and a workflow layer; a painted layer with paint, eraser and smudge strokes, at every scale (decision 4 of the painting to-do).
+- [x] Tests first, in both engines against Sharp at full size, and zoomed out against the full-size picture shrunk to the screen (decision 26): a pixel layer placed with its fit, scale, rotation and opacity and every blend mode; an embedded document layer; a document layer and a workflow layer; a painted layer with paint, eraser and smudge strokes, at every scale (decision 4 of the painting to-do).
 - [x] Layers and blend modes in the engines.
 - [x] A start picture fetched from the server or a preview copy, at the resolution it is drawn at before browser steps are drawn on it: it is read from the level of its tile pyramid that the region is drawn at (section 5.1), so it is never drawn at another (decision 27).
 - [x] Strokes in the engines, all on the GPU (decision 24), each stroke tool swappable to the server (decision 25): the dabs of `dabs.ts`, paint and eraser as drawn by `stroke-svg.ts`, and the smudge of `smudge.ts`, with the same order and falloff; paint checkpoints kept in the browser as on the server.

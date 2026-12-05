@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { ExportFormat } from '@/features/export/export-settings'
 import type { Stroke } from '@/features/painting/stroke'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 
 import { JobKind, isTerminal } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
@@ -51,7 +51,7 @@ async function run(job: JobView): Promise<JobView> {
 }
 
 /** A document with a layer painted with two strokes. */
-async function paintedDocument(layer: ImageLayerStep): Promise<string> {
+async function paintedDocument(layer: PixelLayerStep): Promise<string> {
   const source = await t.uploadImage(t.ann)
   const document = await t.app.documents.create(t.ann, source.id)
   let view = await t.app.documents.change(
@@ -83,7 +83,7 @@ function paintedSteps(
 describe('a painted layer in previews, exports and small pictures', () => {
   it("sends the layer's strokes to the engine, first to last, for a preview and an export alike", async () => {
     const top = await t.uploadImage(t.ann, '#0000ff', 'top.png')
-    const documentId = await paintedDocument(createImageLayerStep(top.id))
+    const documentId = await paintedDocument(createPixelLayerStep(top.id))
 
     await run(await t.app.renders.requestPreview(t.ann, documentId))
     await run(
@@ -107,7 +107,7 @@ describe('a painted layer in previews, exports and small pictures', () => {
   })
 
   it("draws a painted empty layer, and gives it a small picture on the document's canvas", async () => {
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     const documentId = await paintedDocument(empty)
 
     const preview = await run(

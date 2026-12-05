@@ -28,7 +28,7 @@ import type {
   ImageChoice,
   InputLayerChoice,
 } from '@/features/workflows/create-from'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
 import { uniqueName } from '@/lib/unique-name'
 
@@ -41,9 +41,9 @@ import type { ItemRef } from './used-items.ts'
 import type { WorkflowService, WorkflowView } from './workflow-service.ts'
 
 const MISSING_IMAGE = 'That image does not exist.'
-const EMPTY_IMAGE_LAYER = 'Image layer'
+const EMPTY_PIXEL_LAYER = 'Pixel layer'
 
-/** An image layer that can become a new workflow's input layer, by the name it is shown by. */
+/** A pixel layer that can become a new workflow's input layer, by the name it is shown by. */
 export type InputLayerCandidate = { id: string; name: string }
 const USES_WORKFLOW =
   'That layer uses a workflow: make a document from it instead.'
@@ -64,7 +64,7 @@ export type CreateFromServiceDependencies = {
 }
 
 export type WorkflowFromDocumentOptions = {
-  /** The image layer that becomes the input layer, or `new` for an empty one first. */
+  /** The pixel layer that becomes the input layer, or `new` for an empty one first. */
   inputLayer: InputLayerChoice
   images: ImageChoice
   /** A group or embedded document layer to start from instead of the whole document. */
@@ -149,7 +149,7 @@ export class CreateFromService {
   }
 
   /**
-   * The image layers that can become the input layer of a workflow made from
+   * The pixel layers that can become the input layer of a workflow made from
    * the document (or from its group, embedded document layer, or the
    * document a document layer uses), in order, by the name each is shown by.
    */
@@ -174,11 +174,11 @@ export class CreateFromService {
     return named
   }
 
-  async #layerName(layer: ImageLayerStep): Promise<string> {
+  async #layerName(layer: PixelLayerStep): Promise<string> {
     if (layer.name !== undefined) return layer.name
-    if (layer.sourceId === undefined) return EMPTY_IMAGE_LAYER
+    if (layer.sourceId === undefined) return EMPTY_PIXEL_LAYER
     const source = await this.#deps.sources.findById(layer.sourceId)
-    return source?.fileName ?? EMPTY_IMAGE_LAYER
+    return source?.fileName ?? EMPTY_PIXEL_LAYER
   }
 
   async workflowFromDocument(

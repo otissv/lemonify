@@ -16,7 +16,7 @@ import {
   createSharpStep,
   effectiveSteps,
   findStep,
-  firstImageLayer,
+  firstPixelLayer,
   groupableSteps,
   hasEdits,
   insertStep,
@@ -34,14 +34,14 @@ import {
   stepAncestors,
 } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { TEST_CANVAS, pipelineOf } from '@/test/pipelines'
 
-const A = createImageLayerStep('source-a')
+const A = createPixelLayerStep('source-a')
 const B = createSharpStep('blur', { sigma: 2 })
 const C = createSharpStep('flop')
-const D = createImageLayerStep('source-d')
+const D = createPixelLayerStep('source-d')
 
 function grouped(enabled = true): { pipeline: Pipeline; group: string } {
   const group = createGroupStep([B, C])
@@ -149,7 +149,7 @@ describe('a group', () => {
 })
 
 describe('an embedded document layer', () => {
-  const inner = createImageLayerStep('logo')
+  const inner = createPixelLayerStep('logo')
 
   it('holds steps and is placed with the layer settings', () => {
     const embedded = createEmbeddedDocumentStep([inner, B], 'Logo')
@@ -205,8 +205,8 @@ describe('an embedded document layer', () => {
 
   it('does not hand its layer the canvas', () => {
     const embedded = createEmbeddedDocumentStep([inner])
-    expect(firstImageLayer(pipelineOf(embedded, A))?.id).toBe(A.id)
-    expect(firstImageLayer(pipelineOf(embedded))).toBeUndefined()
+    expect(firstPixelLayer(pipelineOf(embedded, A))?.id).toBe(A.id)
+    expect(firstPixelLayer(pipelineOf(embedded))).toBeUndefined()
   })
 
   it('counts as an edit', () => {
@@ -304,20 +304,20 @@ describe('leafSteps, effectiveSteps and planSteps', () => {
 
 describe('the canvas and edits with groups', () => {
   it('is the first layer that is on, even inside nested groups', () => {
-    const inside = createImageLayerStep('inside')
+    const inside = createPixelLayerStep('inside')
     const pipeline: Pipeline = pipelineOf(
       createGroupStep([createGroupStep([inside])]),
       A,
     )
 
-    expect(firstImageLayer(pipeline)?.id).toBe(inside.id)
+    expect(firstPixelLayer(pipeline)?.id).toBe(inside.id)
   })
 
   it('skips a layer inside a group that is off', () => {
-    const inside = createImageLayerStep('inside')
+    const inside = createPixelLayerStep('inside')
     const group = { ...createGroupStep([inside]), enabled: false }
 
-    expect(firstImageLayer(pipelineOf(createGroupStep([group]), A))?.id).toBe(
+    expect(firstPixelLayer(pipelineOf(createGroupStep([group]), A))?.id).toBe(
       A.id,
     )
   })

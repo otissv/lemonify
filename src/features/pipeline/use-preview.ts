@@ -34,7 +34,7 @@ export const PREVIEW_DELAY_MS = 120
 export interface PipelinePreview {
   document: DocumentView
   pipeline: Pipeline
-  /** The image of the first image layer that is on: the document's original. Undefined when there is none. */
+  /** The image of the first pixel layer that is on: the document's original. Undefined when there is none. */
   source: SourceSummary | undefined
   /** The rendered picture: the server's preview, or the browser engine's frame while an engine draws the canvas. Undefined until the first is ready. */
   picture: PictureSource | undefined
@@ -54,7 +54,7 @@ export interface PipelinePreview {
   problems: ReadonlyArray<StepProblem>
 }
 
-/** The image of the first image layer that is on, as far as the document's images are known. */
+/** The image of the first pixel layer that is on, as far as the document's images are known. */
 export function activeSource(
   pipeline: Pipeline,
   sources: ReadonlyArray<SourceSummary>,

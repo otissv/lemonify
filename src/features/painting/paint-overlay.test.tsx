@@ -12,7 +12,7 @@ import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
-import { IMAGE_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
+import { PIXEL_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
 import { PAINT_VERSION } from '@/features/render-engine/versions/stroke-versions'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
@@ -131,7 +131,7 @@ function drawWithEngine(saved: ReadonlyArray<Stroke> = []): void {
               path: '/image',
               painting,
             },
-            version: IMAGE_LAYER_VERSION,
+            version: PIXEL_LAYER_VERSION,
             strokes: painting.map(() => PAINT_VERSION),
           },
         ],
@@ -341,7 +341,7 @@ describe('the brush and eraser on the canvas', () => {
     )
   })
 
-  it('draws nothing on a step that is not an image layer', () => {
+  it('draws nothing on a step that is not a pixel layer', () => {
     render(
       <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
         <BrushOverlay documentId={DOCUMENT_ID} step={createSharpStep('blur')} />

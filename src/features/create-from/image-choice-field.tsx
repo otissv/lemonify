@@ -14,7 +14,7 @@ const CHOICES: ReadonlyArray<{
   {
     value: ImageChoice.Keep,
     label: 'Keep the other images',
-    hint: 'Every other image layer keeps its image, the same in every run.',
+    hint: 'Every other pixel layer keeps its image, the same in every run.',
   },
   {
     value: ImageChoice.Remove,
@@ -29,7 +29,7 @@ interface ImageChoiceFieldProps {
   onChange: (choice: ImageChoice) => void
 }
 
-/** What a new workflow does with the images of the document's other image layers. */
+/** What a new workflow does with the images of the document's other pixel layers. */
 export function ImageChoiceField({
   value,
   disabled,

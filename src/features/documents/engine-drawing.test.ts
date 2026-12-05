@@ -30,7 +30,7 @@ import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
-import { IMAGE_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
+import { PIXEL_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
 
 const DOC_PICTURES = (key: string): string => documentPictureUrl('doc', key)
@@ -393,7 +393,7 @@ describe('drawing the engine picture in tiles (section 5.1 of the browser previe
         {
           stepId: 'layer',
           step: { kind: 'layer', path: '/copy', ...DEFAULT_LAYER_SETTINGS },
-          version: IMAGE_LAYER_VERSION,
+          version: PIXEL_LAYER_VERSION,
         },
       ],
     }

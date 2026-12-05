@@ -143,7 +143,7 @@ describe('layers through the CLI', () => {
       'step',
       'add',
       document.id,
-      '--image-layer',
+      '--pixel-layer',
       '--source',
       source.id,
       '--settings',
@@ -646,7 +646,7 @@ describe('workflows through the CLI', () => {
       'step',
       'add',
       document.id,
-      '--image-layer',
+      '--pixel-layer',
       '--source',
       mask.source.id,
       '--settings',
@@ -655,7 +655,7 @@ describe('workflows through the CLI', () => {
     const layer = added.document.pipeline.steps.at(-1)
     expect(added.document.pipeline.steps).toHaveLength(2)
     expect(layer).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: mask.source.id,
       opacity: 40,
       blend: 'multiply',
@@ -673,7 +673,7 @@ describe('workflows through the CLI', () => {
       '{"rotation":90,"anchor":"north"}',
     )
     expect(restyled.document.pipeline.steps.at(-1)).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       opacity: 100,
       rotation: 90,
       anchor: 'north',
@@ -689,7 +689,7 @@ describe('workflows through the CLI', () => {
       base.source.id,
     )
     expect(swapped.document.pipeline.steps.at(-1)).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: base.source.id,
     })
 
@@ -716,7 +716,7 @@ describe('workflows through the CLI', () => {
       mask.source.id,
     )
     expect(replaced.document.pipeline.steps.at(0)).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: mask.source.id,
     })
 
@@ -807,7 +807,7 @@ describe('groups through the CLI', () => {
     )
     expect(out.document.pipeline.steps.map(({ kind }) => kind)).toEqual([
       'sharp',
-      'image-layer',
+      'pixel-layer',
       'group',
     ])
 
@@ -850,7 +850,7 @@ describe('groups through the CLI', () => {
       group?.id ?? '',
     )
     expect(ungrouped.document.pipeline.steps.map(({ kind }) => kind)).toEqual([
-      'image-layer',
+      'pixel-layer',
       'sharp',
       'sharp',
       'sharp',
@@ -882,7 +882,7 @@ describe('groups through the CLI', () => {
       'step',
       'add',
       document.id,
-      '--image-layer',
+      '--pixel-layer',
       '--source',
       source.id,
       '--settings',
@@ -1532,7 +1532,7 @@ describe('the canvas through the CLI', () => {
   })
 })
 
-describe('empty image layers through the CLI', () => {
+describe('empty pixel layers through the CLI', () => {
   type LayerDoc = {
     document: {
       id: string
@@ -1557,7 +1557,7 @@ describe('empty image layers through the CLI', () => {
     return document
   }
 
-  it('adds an empty image layer, fills it with an image, and empties it again', async () => {
+  it('adds an empty pixel layer, fills it with an image, and empties it again', async () => {
     const { source } = await cli<{ source: { id: string } }>(
       'source',
       'add',
@@ -1570,12 +1570,12 @@ describe('empty image layers through the CLI', () => {
       'step',
       'add',
       document.id,
-      '--image-layer',
+      '--pixel-layer',
       '--settings',
       '{"opacity":40}',
     )
     const [empty] = added.document.pipeline.steps
-    expect(empty).toMatchObject({ kind: 'image-layer', opacity: 40 })
+    expect(empty).toMatchObject({ kind: 'pixel-layer', opacity: 40 })
     expect(empty).not.toHaveProperty('sourceId')
     expect(added.document.source).toBeNull()
 
@@ -1609,7 +1609,7 @@ describe('empty image layers through the CLI', () => {
 
   it('exports a document whose only layer is empty as the blank canvas', async () => {
     const document = await blank()
-    await cli('document', 'step', 'add', document.id, '--image-layer')
+    await cli('document', 'step', 'add', document.id, '--pixel-layer')
 
     const out = path.join(flow.workDir, 'empty.png')
     await cli('export', document.id, '--out', out, '--format', 'png')
@@ -1629,7 +1629,7 @@ describe('empty image layers through the CLI', () => {
       'step',
       'add',
       document.id,
-      '--image-layer',
+      '--pixel-layer',
     )
     const layerId = added.document.pipeline.steps[0]?.id ?? ''
 
@@ -1644,14 +1644,14 @@ describe('empty image layers through the CLI', () => {
         '--source',
         'x',
       ),
-    ).rejects.toThrow(/--source goes with --image-layer/)
+    ).rejects.toThrow(/--source goes with --pixel-layer/)
     await expect(
       cli(
         'document',
         'step',
         'add',
         document.id,
-        '--image-layer',
+        '--pixel-layer',
         '--op',
         'blur',
       ),
@@ -1741,14 +1741,14 @@ describe('resetting a step through the CLI', () => {
     })
   })
 
-  it('puts an image layer back to the default placement, keeping its image', async () => {
+  it('puts a pixel layer back to the default placement, keeping its image', async () => {
     const image = await cli<{ source: { id: string } }>(
       'source',
       'add',
       await makeImage('logo.png'),
     )
     const { id, step } = await documentWith(
-      '--image-layer',
+      '--pixel-layer',
       '--source',
       image.source.id,
       '--settings',

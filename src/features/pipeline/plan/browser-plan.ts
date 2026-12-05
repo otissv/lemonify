@@ -5,7 +5,7 @@ import type { PlanStep } from '@/features/pipeline/pipeline'
 import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
 import type {
   BrowserVersions,
-  ImageLayerKind,
+  PixelLayerKind,
   PictureKind,
 } from '@/features/pipeline/plan/browser-versions'
 import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
@@ -89,8 +89,8 @@ function stepKinds(plan: PipelinePlan): ReadonlyMap<string, string> {
   return kinds
 }
 
-function isImageLayerKind(kind: string): kind is ImageLayerKind {
-  return kind === 'image-layer' || kind === 'input-layer'
+function isPixelLayerKind(kind: string): kind is PixelLayerKind {
+  return kind === 'pixel-layer' || kind === 'input-layer'
 }
 
 function isPictureKind(kind: string): kind is PictureKind {
@@ -172,7 +172,7 @@ function browserStep(
       return version === undefined ? undefined : { stepId, step, version }
     }
     case 'layer': {
-      if (kind === undefined || !isImageLayerKind(kind)) return undefined
+      if (kind === undefined || !isPixelLayerKind(kind)) return undefined
       const version = versions.layers[kind]
       const strokes = paintingVersions(step.painting ?? [], versions)
       if (version === undefined || strokes === undefined) return undefined

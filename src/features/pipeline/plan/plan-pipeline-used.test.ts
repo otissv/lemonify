@@ -6,7 +6,7 @@ import type { Canvas } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import type { UsedItem } from '@/features/pipeline/layer-kinds'
@@ -150,7 +150,7 @@ describe('the AI steps a picture needs', () => {
           if (item.kind === 'workflow') {
             return {
               canvas: OWN,
-              steps: [createImageLayerStep(item.sourceId), inFlow],
+              steps: [createPixelLayerStep(item.sourceId), inFlow],
             }
           }
           return item.documentId === 'doc-b'

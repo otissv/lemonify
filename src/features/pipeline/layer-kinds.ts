@@ -58,7 +58,7 @@ export {
 export type { InputLayerStep } from '@/features/pipeline/input-layer'
 
 /** The kind of step that draws an image over the picture as it stands. */
-export const IMAGE_LAYER_KIND = 'image-layer'
+export const PIXEL_LAYER_KIND = 'pixel-layer'
 
 /**
  * A layer that draws an image. It may be empty: a layer with no image keeps
@@ -66,9 +66,9 @@ export const IMAGE_LAYER_KIND = 'image-layer'
  * the same placement settings (`layerSettingsSchema`), which embedded
  * document layers use too.
  */
-export const imageLayerStepSchema = z.strictObject({
+export const pixelLayerStepSchema = z.strictObject({
   id: z.uuid(),
-  kind: z.literal(IMAGE_LAYER_KIND),
+  kind: z.literal(PIXEL_LAYER_KIND),
   sourceId: z.string().min(1).optional(),
   enabled: stepEnabledSchema,
   name: stepNameSchema,
@@ -79,20 +79,20 @@ export const imageLayerStepSchema = z.strictObject({
 
 /** The schema of every kind of layer. A kind that is not here is refused wherever a pipeline is read. */
 export const LAYER_KIND_SCHEMAS = [
-  imageLayerStepSchema,
+  pixelLayerStepSchema,
   inputLayerStepSchema,
   documentLayerStepSchema,
   workflowLayerStepSchema,
 ] as const
 
-export type ImageLayerStep = z.output<typeof imageLayerStepSchema>
+export type PixelLayerStep = z.output<typeof pixelLayerStepSchema>
 export type LayerStep = z.output<(typeof LAYER_KIND_SCHEMAS)[number]>
 export type LayerStepKind = LayerStep['kind']
 
-export function createImageLayerStep(sourceId?: string): ImageLayerStep {
+export function createPixelLayerStep(sourceId?: string): PixelLayerStep {
   return {
     id: crypto.randomUUID(),
-    kind: IMAGE_LAYER_KIND,
+    kind: PIXEL_LAYER_KIND,
     ...(sourceId === undefined ? {} : { sourceId }),
     enabled: true,
     ...DEFAULT_LAYER_SETTINGS,
@@ -102,8 +102,8 @@ export function createImageLayerStep(sourceId?: string): ImageLayerStep {
 const NO_IMAGE_YET = 'No image yet'
 const IMAGE_NOT_AVAILABLE = 'Image not available'
 
-const imageLayerKind: LayerKindDefinition<ImageLayerStep> = {
-  title: 'Image layer',
+const pixelLayerKind: LayerKindDefinition<PixelLayerStep> = {
+  title: 'Pixel layer',
   sourceIds: (step) => (step.sourceId === undefined ? [] : [step.sourceId]),
   withSourceIds: (step, ids) =>
     step.sourceId === undefined
@@ -138,12 +138,12 @@ const imageLayerKind: LayerKindDefinition<ImageLayerStep> = {
 
 /** Every kind of layer, by the `kind` of its step. */
 export const LAYER_KINDS: {
-  [IMAGE_LAYER_KIND]: LayerKindDefinition<ImageLayerStep>
+  [PIXEL_LAYER_KIND]: LayerKindDefinition<PixelLayerStep>
   [INPUT_LAYER_KIND]: LayerKindDefinition<InputLayerStep>
   [DOCUMENT_LAYER_KIND]: LayerKindDefinition<DocumentLayerStep>
   [WORKFLOW_LAYER_KIND]: LayerKindDefinition<WorkflowLayerStep>
 } = {
-  [IMAGE_LAYER_KIND]: imageLayerKind,
+  [PIXEL_LAYER_KIND]: pixelLayerKind,
   [INPUT_LAYER_KIND]: inputLayerKind,
   [DOCUMENT_LAYER_KIND]: documentLayerKind,
   [WORKFLOW_LAYER_KIND]: workflowLayerKind,
@@ -184,9 +184,9 @@ function forAnyLayer<Step extends LayerStep>(
   }
 }
 
-/** Whether a step is an image layer, not another kind of layer or step. */
-export function isImageLayer(step: { kind: string }): step is ImageLayerStep {
-  return step.kind === IMAGE_LAYER_KIND
+/** Whether a step is a pixel layer, not another kind of layer or step. */
+export function isPixelLayer(step: { kind: string }): step is PixelLayerStep {
+  return step.kind === PIXEL_LAYER_KIND
 }
 
 /** Whether a step is the input layer of a workflow. */
@@ -203,7 +203,7 @@ function isWorkflowLayer(step: LayerStep): step is WorkflowLayerStep {
 }
 
 const ANY_LAYER: Record<LayerStepKind, LayerKindDefinition<LayerStep>> = {
-  [IMAGE_LAYER_KIND]: forAnyLayer(imageLayerKind, isImageLayer),
+  [PIXEL_LAYER_KIND]: forAnyLayer(pixelLayerKind, isPixelLayer),
   [INPUT_LAYER_KIND]: forAnyLayer(inputLayerKind, isInputLayer),
   [DOCUMENT_LAYER_KIND]: forAnyLayer(documentLayerKind, isDocumentLayer),
   [WORKFLOW_LAYER_KIND]: forAnyLayer(workflowLayerKind, isWorkflowLayer),

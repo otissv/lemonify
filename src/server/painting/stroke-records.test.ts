@@ -64,10 +64,10 @@ describe('paintingHeads', () => {
   it('finds the newest stroke of every painting, at any depth of a pipeline or a patch', () => {
     const value = {
       steps: [
-        { kind: 'image-layer', painting: { head: A, count: 1 } },
+        { kind: 'pixel-layer', painting: { head: A, count: 1 } },
         {
           kind: 'group',
-          steps: [{ kind: 'image-layer', painting: { head: B, count: 4 } }],
+          steps: [{ kind: 'pixel-layer', painting: { head: B, count: 4 } }],
         },
       ],
       inverse: { type: 'set-painting', painting: { head: C, count: 2 } },

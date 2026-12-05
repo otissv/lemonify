@@ -8,7 +8,7 @@ import type { AiToolSummary } from '@/features/ai/ai-tools'
 import { toolActionId } from '@/features/keybindings/actions'
 import { useActionHint } from '@/features/keybindings/use-action-hint'
 import { askForUsedLayer } from '@/features/create-from/add-used-layer'
-import { addEmptyImageLayer } from '@/features/pipeline/pipeline-actions'
+import { addEmptyPixelLayer } from '@/features/pipeline/pipeline-actions'
 import { addTool } from '@/features/tools/add-tool'
 import { LayerTool, LayerTools } from '@/features/tools/layer-tools'
 import { searchTools, toolGroups } from '@/features/tools/tool-catalogue'
@@ -186,12 +186,12 @@ interface DocumentLayerToolsProps {
   documentId: string
 }
 
-/** The layers a document adds from Tools: an empty image layer, or a layer that draws another document or a workflow, chosen in a picker. */
+/** The layers a document adds from Tools: an empty pixel layer, or a layer that draws another document or a workflow, chosen in a picker. */
 function DocumentLayerTools({
   documentId,
 }: DocumentLayerToolsProps): React.JSX.Element {
-  const handleImageLayer = useCallback((): void => {
-    addEmptyImageLayer(documentId)
+  const handlePixelLayer = useCallback((): void => {
+    addEmptyPixelLayer(documentId)
   }, [documentId])
   const handleDocumentLayer = useCallback((): void => {
     askForUsedLayer(documentId, 'document')
@@ -203,9 +203,9 @@ function DocumentLayerTools({
   return (
     <LayerTools>
       <LayerTool
-        label="Image layer"
-        actionId="edit.addImageLayer"
-        onAdd={handleImageLayer}
+        label="Pixel layer"
+        actionId="edit.addPixelLayer"
+        onAdd={handlePixelLayer}
       />
       <LayerTool
         label="Document layer"

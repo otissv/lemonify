@@ -22,7 +22,7 @@ import {
 } from '@/features/pipeline/pipeline'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import {
@@ -132,12 +132,12 @@ describe('DocumentSteps', () => {
 
     const items = within(list).getAllByRole('listitem')
     const canvas = items.at(-1) as HTMLElement
-    expect(within(canvas).getByText('Image layer')).toBeInTheDocument()
+    expect(within(canvas).getByText('Pixel layer')).toBeInTheDocument()
     expect(within(canvas).getByText('one.png')).toBeInTheDocument()
   })
 
-  it('says an empty image layer has no image yet, and does not call that a problem', async () => {
-    const list = await showSteps([createImageLayerStep()], userEvent.setup())
+  it('says an empty pixel layer has no image yet, and does not call that a problem', async () => {
+    const list = await showSteps([createPixelLayerStep()], userEvent.setup())
 
     const top = within(list).getAllByRole('listitem').at(0) as HTMLElement
     expect(within(top).getByText('No image yet')).toBeInTheDocument()
@@ -149,13 +149,13 @@ describe('DocumentSteps', () => {
 
     const canvas = within(list).getAllByRole('listitem').at(-1) as HTMLElement
     expect(
-      within(canvas).getByRole('button', { name: 'Hide Image layer' }),
+      within(canvas).getByRole('button', { name: 'Hide Pixel layer' }),
     ).toBeEnabled()
     expect(
-      within(canvas).getByRole('button', { name: 'Move Image layer up' }),
+      within(canvas).getByRole('button', { name: 'Move Pixel layer up' }),
     ).toBeEnabled()
     expect(
-      within(canvas).getByRole('button', { name: 'Delete Image layer' }),
+      within(canvas).getByRole('button', { name: 'Delete Pixel layer' }),
     ).toBeEnabled()
     expect(canvas).toHaveAttribute('draggable', 'true')
   })
@@ -197,7 +197,7 @@ describe('DocumentSteps', () => {
 
   it('shows a layer with its image, opacity and blend', async () => {
     const layer = {
-      ...createImageLayerStep('second'),
+      ...createPixelLayerStep('second'),
       opacity: 50,
       blend: 'multiply' as const,
     }
@@ -289,7 +289,7 @@ describe('DocumentSteps', () => {
 
     expect(screen.getByRole('button', { name: 'Move Flip up' })).toBeDisabled()
     expect(
-      screen.getByRole('button', { name: 'Move Image layer down' }),
+      screen.getByRole('button', { name: 'Move Pixel layer down' }),
     ).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move Blur down' })).toBeEnabled()
   })
@@ -558,7 +558,7 @@ describe('DocumentSteps', () => {
       const user = userEvent.setup()
       await showSteps([BLUR, FLIP], user)
 
-      await user.click(screen.getByRole('button', { name: 'Image layer' }))
+      await user.click(screen.getByRole('button', { name: 'Pixel layer' }))
       await user.keyboard('{Control>}')
       await user.click(screen.getByRole('button', { name: 'Flip' }))
       await user.keyboard('{/Control}')
@@ -711,7 +711,7 @@ describe('DocumentSteps', () => {
 
     it('is the only kind of row with a menu', async () => {
       const user = userEvent.setup()
-      const list = await showSteps([createImageLayerStep(), BLUR], user)
+      const list = await showSteps([createPixelLayerStep(), BLUR], user)
 
       expect(
         within(list).queryByRole('button', { name: /^More actions for/ }),

@@ -5,7 +5,7 @@ import { supportsBlend } from '@/features/pipeline/step-blend'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 import {
   PipelineStepKind,
-  firstImageLayer,
+  firstPixelLayer,
   copyStep,
   createGroupStep,
   findStep,
@@ -21,8 +21,8 @@ import type {
   SharpStep,
 } from '@/features/pipeline/pipeline'
 import {
-  createImageLayerStep,
-  isImageLayer,
+  createPixelLayerStep,
+  isPixelLayer,
   isLayerStep,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
@@ -164,20 +164,20 @@ export async function copyStepToDocument(
   return documentSession(usePipelineStore.getState(), toId)?.error
 }
 
-/** Adds an image layer for `sourceId` just after the selected step, on top of it (on top of everything when none is selected), as one undoable change. */
+/** Adds a pixel layer for `sourceId` just after the selected step, on top of it (on top of everything when none is selected), as one undoable change. */
 export function insertImage(documentId: string, sourceId: string): void {
   addStepAfter(
     documentId,
-    createImageLayerStep(sourceId),
+    createPixelLayerStep(sourceId),
     useUiStore.getState().selectedSteps[documentId],
   )
 }
 
-/** Adds an empty image layer in the same place, as one undoable change. It keeps its settings and draws nothing until it is given an image. */
-export function addEmptyImageLayer(documentId: string): void {
+/** Adds an empty pixel layer in the same place, as one undoable change. It keeps its settings and draws nothing until it is given an image. */
+export function addEmptyPixelLayer(documentId: string): void {
   addStepAfter(
     documentId,
-    createImageLayerStep(),
+    createPixelLayerStep(),
     useUiStore.getState().selectedSteps[documentId],
   )
 }
@@ -196,7 +196,7 @@ function replaceTarget(
   ) {
     return selected.id
   }
-  return (firstImageLayer(pipeline) ?? leafSteps(pipeline).find(isImageLayer))
+  return (firstPixelLayer(pipeline) ?? leafSteps(pipeline).find(isPixelLayer))
     ?.id
 }
 

@@ -6,7 +6,7 @@ import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import {
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   layerKind,
@@ -14,7 +14,7 @@ import {
 import { ONLY_IN_A_WORKFLOW } from '@/features/pipeline/input-layer-rules'
 import type {
   DocumentLayerStep,
-  ImageLayerStep,
+  PixelLayerStep,
   LayerNames,
   LayerStep,
   WorkflowLayerStep,
@@ -119,11 +119,11 @@ function LayerImage({
   )
 }
 
-function ImageLayerOptions({
+function PixelLayerOptions({
   documentId,
   step,
   sources,
-}: KindOptionsProps<ImageLayerStep>): React.JSX.Element {
+}: KindOptionsProps<PixelLayerStep>): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3 p-4">
       <LayerImage
@@ -205,8 +205,8 @@ function WorkflowLayerOptions({
 function KindOptions(props: KindOptionsProps<LayerStep>): React.JSX.Element {
   const { step } = props
   switch (step.kind) {
-    case IMAGE_LAYER_KIND:
-      return <ImageLayerOptions {...props} step={step} />
+    case PIXEL_LAYER_KIND:
+      return <PixelLayerOptions {...props} step={step} />
     case DOCUMENT_LAYER_KIND:
       return <DocumentLayerOptions {...props} step={step} />
     case WORKFLOW_LAYER_KIND:

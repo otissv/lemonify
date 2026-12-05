@@ -7,7 +7,7 @@ import { changeDocument } from '@/features/documents/document-functions'
 import { DocumentInfo } from '@/features/documents/document-info'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { currentPipeline, usePipelineStore } from '@/store/pipeline-store'
 import {
@@ -71,7 +71,7 @@ describe('DocumentInfo', () => {
       documentView([
         createSharpStep('blur'),
         createSharpStep('flip'),
-        createImageLayerStep('logo'),
+        createPixelLayerStep('logo'),
         UPSCALE,
       ]),
     )

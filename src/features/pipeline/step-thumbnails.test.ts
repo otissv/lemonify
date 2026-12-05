@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createEmbeddedDocumentStep,
   createGroupStep,
@@ -113,7 +113,7 @@ describe('what each small picture shows', () => {
   })
 
   it('shows a layer on its own, unplaced, on the canvas of what it draws', async () => {
-    const layer = { ...createImageLayerStep('image'), opacity: 0.5, x: 9 }
+    const layer = { ...createPixelLayerStep('image'), opacity: 0.5, x: 9 }
     const pipeline = pipelineOf(createSharpStep('flip'), layer)
     const layerCanvas = vi.fn(async () => LAYER_CANVAS)
 
@@ -133,8 +133,8 @@ describe('what each small picture shows', () => {
     expect(layerCanvas).toHaveBeenCalledWith(layer)
   })
 
-  it('shows a painted image layer on the document’s canvas, where its strokes were made', async () => {
-    const layer = { ...createImageLayerStep('image'), painting: PAINTING }
+  it('shows a painted pixel layer on the document’s canvas, where its strokes were made', async () => {
+    const layer = { ...createPixelLayerStep('image'), painting: PAINTING }
     const layerCanvas = vi.fn()
 
     const [shown] = await thumbnailPictures(
@@ -148,7 +148,7 @@ describe('what each small picture shows', () => {
   })
 
   it('has no picture of a layer with nothing to show', async () => {
-    const layer = createImageLayerStep()
+    const layer = createPixelLayerStep()
     const [shown] = await thumbnailPictures(
       pipelineOf(layer),
       { stepIds: [layer.id], beforeStepIds: [] },

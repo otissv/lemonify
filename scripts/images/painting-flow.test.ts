@@ -202,7 +202,7 @@ describe('painting through the CLI', () => {
     expect(shown.document.pipeline.steps[0]).not.toHaveProperty('painting')
   })
 
-  it('refuses to paint a step that is not an image layer', async () => {
+  it('refuses to paint a step that is not a pixel layer', async () => {
     const { documentId } = await paintedDocument()
     const added = await cli<Doc>(
       'document',
@@ -226,7 +226,7 @@ describe('painting through the CLI', () => {
         '--strokes',
         JSON.stringify(GREEN_LINE),
       ),
-    ).rejects.toThrow('Painting is on the image layers only.')
+    ).rejects.toThrow('Painting is on the pixel layers only.')
   })
 
   it('paints the outline of a shape given with --shape, as the stroke of its points would be', async () => {

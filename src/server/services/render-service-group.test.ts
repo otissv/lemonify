@@ -8,7 +8,7 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { LeafStep } from '@/features/pipeline/pipeline'
 
 import { ValidationError } from '../errors.ts'
@@ -247,7 +247,7 @@ describe('embedded document layers', () => {
     const logo = await t.uploadImage(t.ann, '#cc0000', 'logo.png')
     const document = await newDocument()
     const flip = createSharpStep('flip')
-    await embeddedDocument(document.id, [createImageLayerStep(logo.id), flip])
+    await embeddedDocument(document.id, [createPixelLayerStep(logo.id), flip])
 
     await previewOf(document.id)
 
@@ -289,7 +289,7 @@ describe('embedded document layers', () => {
     const flip = createSharpStep('flip')
     const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
     await embeddedDocument(document.id, [
-      createImageLayerStep(logo.id),
+      createPixelLayerStep(logo.id),
       flip,
       ai,
     ])
@@ -316,7 +316,7 @@ describe('embedded document layers', () => {
     const first = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
     const inner = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
     await addAll(document.id, [first])
-    await embeddedDocument(document.id, [createImageLayerStep(logo.id), inner])
+    await embeddedDocument(document.id, [createPixelLayerStep(logo.id), inner])
 
     await expect(
       t.app.renders.requestAiStep(t.ann, document.id, inner.id),
@@ -331,7 +331,7 @@ describe('embedded document layers', () => {
     const logo = await t.uploadImage(t.ann, '#cc0000', 'logo.png')
     const document = await newDocument()
     const flip = createSharpStep('flip')
-    const layer = createImageLayerStep(logo.id)
+    const layer = createPixelLayerStep(logo.id)
     const group = await embeddedDocument(document.id, [layer, flip])
 
     const done = await run(
@@ -353,7 +353,7 @@ describe('embedded document layers', () => {
     const flip = createSharpStep('flip')
     await embeddedDocument(
       document.id,
-      [createImageLayerStep(logo.id), flip],
+      [createPixelLayerStep(logo.id), flip],
       false,
     )
 

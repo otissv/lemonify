@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { DocumentView } from '@/features/documents/document'
 import type { DocumentChange } from '@/features/pipeline/document-change'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createEmbeddedDocumentStep,
   findStep,
@@ -66,7 +66,7 @@ function serviceWith(strokeByteLimit: number): DocumentService {
 }
 
 let service: DocumentService
-let layer: ImageLayerStep
+let layer: PixelLayerStep
 
 async function blank(): Promise<DocumentView> {
   const view = await service.createBlank(
@@ -87,14 +87,14 @@ function paint(n: number, stepId = layer.id): DocumentChange {
 
 function paintingOf(view: DocumentView, stepId = layer.id): unknown {
   const found = findStep(view.pipeline, stepId)?.step
-  return found?.kind === 'image-layer' ? found.painting : undefined
+  return found?.kind === 'pixel-layer' ? found.painting : undefined
 }
 
 beforeEach(() => {
   store = new MemoryStore()
   documents = new MemoryDocumentDao(store)
   service = serviceWith(Number.MAX_SAFE_INTEGER)
-  layer = createImageLayerStep()
+  layer = createPixelLayerStep()
 })
 
 describe('painting a document', () => {
@@ -236,7 +236,7 @@ describe('painting a document', () => {
     await service.change(ANN, into.id, 0, {
       type: 'add-step',
       step: createEmbeddedDocumentStep([
-        { ...painted, id: createImageLayerStep().id },
+        { ...painted, id: createPixelLayerStep().id },
       ]),
       index: 0,
     })

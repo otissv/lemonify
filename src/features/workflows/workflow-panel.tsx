@@ -41,13 +41,13 @@ interface WorkflowLayerToolsProps {
   onAdd: (choice: NewStepChoice) => void
 }
 
-/** The layers a workflow adds from Tools: an empty image layer, a group, or a layer that draws a document or another workflow, chosen in a picker. */
+/** The layers a workflow adds from Tools: an empty pixel layer, a group, or a layer that draws a document or another workflow, chosen in a picker. */
 function WorkflowLayerTools({
   workflowId,
   onAdd,
 }: WorkflowLayerToolsProps): React.JSX.Element {
-  const handleImageLayer = useCallback((): void => {
-    onAdd({ kind: 'image-layer' })
+  const handlePixelLayer = useCallback((): void => {
+    onAdd({ kind: 'pixel-layer' })
   }, [onAdd])
   const handleGroup = useCallback((): void => {
     onAdd({ kind: 'group' })
@@ -62,9 +62,9 @@ function WorkflowLayerTools({
   return (
     <LayerTools>
       <LayerTool
-        label="Image layer"
-        actionId="edit.addImageLayer"
-        onAdd={handleImageLayer}
+        label="Pixel layer"
+        actionId="edit.addPixelLayer"
+        onAdd={handlePixelLayer}
       />
       <LayerTool
         label="Document layer"

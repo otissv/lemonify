@@ -29,7 +29,7 @@ import type { RenderRequest } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 import type { PixelSource } from '@/features/render-engine/renderer'
 import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
-import { IMAGE_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
+import { PIXEL_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import type { BrushStroke } from '@/features/painting/stroke'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
@@ -406,7 +406,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
           {
             stepId: LAYER_ID,
             step: { kind: 'layer', ...DEFAULT_LAYER_SETTINGS },
-            version: IMAGE_LAYER_VERSION,
+            version: PIXEL_LAYER_VERSION,
           },
         ],
       },
@@ -600,7 +600,7 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
         {
           stepId: LAYER_ID,
           step: { kind: 'layer', ...DEFAULT_LAYER_SETTINGS },
-          version: IMAGE_LAYER_VERSION,
+          version: PIXEL_LAYER_VERSION,
         },
       ],
     },

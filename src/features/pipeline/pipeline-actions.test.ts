@@ -7,9 +7,9 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
-  addEmptyImageLayer,
+  addEmptyPixelLayer,
   addStepAfter,
   copyStepToDocument,
   groupSteps,
@@ -59,7 +59,7 @@ describe('insertImage', () => {
 
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-step',
-      step: expect.objectContaining({ kind: 'image-layer', sourceId: 'mask' }),
+      step: expect.objectContaining({ kind: 'pixel-layer', sourceId: 'mask' }),
       index: 2,
     })
   })
@@ -71,7 +71,7 @@ describe('insertImage', () => {
 
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-step',
-      step: expect.objectContaining({ kind: 'image-layer', sourceId: 'mask' }),
+      step: expect.objectContaining({ kind: 'pixel-layer', sourceId: 'mask' }),
       index: 2,
     })
   })
@@ -84,7 +84,7 @@ describe('insertImage', () => {
 
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-step',
-      step: expect.objectContaining({ kind: 'image-layer' }),
+      step: expect.objectContaining({ kind: 'pixel-layer' }),
       index: 1,
     })
   })
@@ -101,18 +101,18 @@ describe('insertImage', () => {
   })
 })
 
-describe('addEmptyImageLayer', () => {
-  it('adds an image layer with no image just after the selected step', () => {
+describe('addEmptyPixelLayer', () => {
+  it('adds a pixel layer with no image just after the selected step', () => {
     const blur = createSharpStep('blur')
     loadDocumentIntoEditor(documentView([blur, createSharpStep('flip')]))
     useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
 
-    addEmptyImageLayer(DOCUMENT_ID)
+    addEmptyPixelLayer(DOCUMENT_ID)
 
     const call = vi.mocked(applyEdit).mock.calls[0]?.[1]
     if (call?.type !== 'add-step') throw new Error('no step added')
     expect(call.index).toBe(2)
-    expect(call.step).toMatchObject({ kind: 'image-layer', enabled: true })
+    expect(call.step).toMatchObject({ kind: 'pixel-layer', enabled: true })
     expect(call.step).not.toHaveProperty('sourceId')
     expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(call.step.id)
     expect(useUiStore.getState().activeTool).toBe('options')
@@ -121,7 +121,7 @@ describe('addEmptyImageLayer', () => {
 
 describe('setStepImage', () => {
   it('gives an image to a layer, or takes it away', () => {
-    const layer = createImageLayerStep()
+    const layer = createPixelLayerStep()
     loadDocumentIntoEditor(documentView([layer]))
 
     setStepImage(DOCUMENT_ID, layer.id, 'mask')
@@ -152,7 +152,7 @@ describe('setStepImage', () => {
 
 describe('replaceImage', () => {
   it('fills the selected layer when it is empty', () => {
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     loadDocumentIntoEditor(documentView([empty]))
     useUiStore.getState().selectStep(DOCUMENT_ID, empty.id)
 
@@ -166,7 +166,7 @@ describe('replaceImage', () => {
   })
 
   it('fills the first layer when none has an image and none is selected', () => {
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     loadDocumentIntoEditor({
       ...documentView(),
       pipeline: pipelineOf(empty),
@@ -182,7 +182,7 @@ describe('replaceImage', () => {
   })
 
   it('makes the selected layer use the other image', () => {
-    const layer = createImageLayerStep('second')
+    const layer = createPixelLayerStep('second')
     loadDocumentIntoEditor(documentView([layer]))
     useUiStore.getState().selectStep(DOCUMENT_ID, layer.id)
 
@@ -210,7 +210,7 @@ describe('replaceImage', () => {
   })
 
   it('replaces the document’s image when nothing is selected', () => {
-    loadDocumentIntoEditor(documentView([createImageLayerStep('second')]))
+    loadDocumentIntoEditor(documentView([createPixelLayerStep('second')]))
 
     replaceImage(DOCUMENT_ID, 'other')
 
@@ -222,7 +222,7 @@ describe('replaceImage', () => {
   })
 
   it('replaces the first layer when every layer is switched off', () => {
-    const off = { ...createImageLayerStep('only'), enabled: false }
+    const off = { ...createPixelLayerStep('only'), enabled: false }
     const view = documentView([])
     loadDocumentIntoEditor({ ...view, pipeline: pipelineOf(off) })
 
@@ -268,7 +268,7 @@ describe('setStepBlend', () => {
 
   it('does nothing for a geometry step, a layer, or a step that is gone', () => {
     const flip = createSharpStep('flip')
-    const layer = createImageLayerStep('logo')
+    const layer = createPixelLayerStep('logo')
     loadDocumentIntoEditor(documentView([flip, layer]))
 
     for (const id of [flip.id, layer.id, 'gone']) {
@@ -315,7 +315,7 @@ describe('setLayerSettings', () => {
   } as const
 
   it('sets a layer’s settings as one change', () => {
-    const layer = createImageLayerStep('second')
+    const layer = createPixelLayerStep('second')
     loadDocumentIntoEditor(documentView([layer]))
 
     setLayerSettings(DOCUMENT_ID, layer.id, SETTINGS)
@@ -340,8 +340,8 @@ describe('setLayerSettings', () => {
 describe('copyStepToDocument', () => {
   const OTHER_ID = '7a2d7d5f-1f54-4b9a-8b68-3e3a1a9a3c22'
 
-  function load(): { layer: ReturnType<typeof createImageLayerStep> } {
-    const layer = createImageLayerStep('second')
+  function load(): { layer: ReturnType<typeof createPixelLayerStep> } {
+    const layer = createPixelLayerStep('second')
     loadDocumentIntoEditor(documentView([createSharpStep('blur'), layer]))
     loadDocumentIntoEditor(documentView([createSharpStep('flip')], OTHER_ID))
     return { layer }
@@ -536,7 +536,7 @@ describe('groups', () => {
   })
 
   it('says why steps cannot be grouped, and changes nothing', () => {
-    const layer = createImageLayerStep('second')
+    const layer = createPixelLayerStep('second')
     loadDocumentIntoEditor(documentView([blur, layer, flip]))
 
     expect(groupSteps(DOCUMENT_ID, [blur.id, flip.id])).toMatch(
