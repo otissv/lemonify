@@ -35,6 +35,7 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 ## 4. Making the mask on the canvas
 
 - [ ] Tests first, for each editor: a shape, a gradient and a brush stroke drawn on the canvas save one change on release, Escape cancels, the keyboard can do what the pointer does, and the CLI can set the same mask from JSON.
+- [ ] One toolbar per layer kind (painting decision 39): tests first that the layer toolbar shows only the selected layer's tools, a pixel layer's toolbar and a mask's toolbar each list their own tools and share the same tool definitions, and a tool is greyed out only when it fits the kind but cannot be used now; then each layer kind lists its tools in its `layer-kinds` entry, the pixel layer toolbar is made from today's tools, and the mask toolbar reuses the brush, eraser and shape tools (painting decision 27).
 - [ ] Shapes (rectangle, ellipse, polygon) as overlay tools, reusing `BoxEditor` for the rectangle.
 - [ ] Gradients (linear and radial) as an overlay tool.
 - [ ] The brush from the [painting to-do](painting-todo.md) painting the mask when the mask is clicked in the sidebar (painting decision 26), saved in the stroke log, one undoable change a stroke, with no limit on how many (decision 6).
