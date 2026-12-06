@@ -4,7 +4,7 @@ A list of what needs doing, in build order, not a plan. This adds the layer tool
 
 ## Decisions
 
-Agreed on 2026-11-30; decisions 2, 4, 5 and 8 changed and 19 to 27 added the same day, 22 to 27 from the layer tools to-do; decision 27 decided on 2026-12-06. Decision 28 added on 2026-12-01. Decisions 29 to 33 added on 2026-12-05. Decisions 34 to 39 added and decided on 2026-12-06.
+Agreed on 2026-11-30; decisions 2, 4, 5 and 8 changed and 19 to 27 added the same day, 22 to 27 from the layer tools to-do; decision 27 decided on 2026-12-06. Decision 28 added on 2026-12-01. Decisions 29 to 33 added on 2026-12-05. Decisions 34 to 40 added and decided on 2026-12-06.
 
 | #   | Decision                                 | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,6 +47,7 @@ Agreed on 2026-11-30; decisions 2, 4, 5 and 8 changed and 19 to 27 added the sam
 | 37  | Selections on the CLI                    | Decided 2026-12-06: `document select …` commands set the saved selection, and painting uses it.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 38  | Where the new tools go in the toolbar    | Decided 2026-12-06: Photoshop groups and keys — marquee `m`, lasso `l`, magic wand `w`, gradient and paint bucket `g` — plus a **Select** menu.                                                                                                                                                                                                                                                                                                                                                                                    |
 | 39  | One toolbar per layer kind               | Decided 2026-12-06: each layer kind lists its own tools in its `layer-kinds` entry, and the layer toolbar shows only the selected layer's tools; kinds share tool definitions (a mask reuses the brush, eraser and shapes), and greying out stays only for a tool that fits the kind but cannot be used now.                                                                                                                                                                                                                       |
+| 40  | Where the bucket's area is found         | Decided 2026-12-06: the core works it out once when the bucket is used, from the layer's full-size pixels, and saves it with the stroke (the point, tolerance, contiguous and the area packed by rows, capped in size with a clear refusal past the cap); the server and both engines draw the saved area as a fill is drawn, and the website shows it once the server answers.                                                                                                                                                    |
 
 ## 1. Layer tools toolbar
 
@@ -100,9 +101,9 @@ Agreed on 2026-11-30; decisions 2, 4, 5 and 8 changed and 19 to 27 added the sam
 
 Added on 2026-12-06 so the masks to-do can reuse them: a mask uses the gradient as a gradient part and the paint bucket to fill or clear an area.
 
-- [ ] Tests first: the gradient (linear and radial) paints a blend between colours on a pixel layer, saved as decision 34 says, drawn the same on the server and in both browser engines, and taken back by undo as one change.
-- [ ] Tests first: the paint bucket fills an area of similar colour on a pixel layer (decision 35), drawn the same on the server and in both browser engines, and taken back by undo as one change.
-- [ ] Both as toolbar tools (decision 38), each with its options in the spanner tab, and on the CLI through `document step paint`, in `parity.ts`, `schema`, the CLI reference and the glossary.
+- [x] Tests first: the gradient (linear and radial) paints a blend between colours on a pixel layer, saved as decision 34 says, drawn the same on the server and in both browser engines, and taken back by undo as one change.
+- [x] Tests first: the paint bucket fills an area of similar colour on a pixel layer (decision 35), the area worked out once by the core from the layer's full-size pixels and saved with the stroke, a click past the size cap refused (decision 40), drawn the same on the server and in both browser engines, and taken back by undo as one change.
+- [x] Both as toolbar tools (decision 38), each with its options in the spanner tab, and on the CLI through `document step paint`, in `parity.ts`, `schema`, the CLI reference and the glossary.
 
 ## 6. Selections
 

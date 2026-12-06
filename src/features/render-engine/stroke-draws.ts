@@ -30,7 +30,7 @@ export const StrokeDrawKind = {
   Clone: 'clone',
   /** Copied like a clone, then blended into the pixels round it with no seam (`heal.ts`). */
   Heal: 'heal',
-  /** A closed shape filled with one colour, its pixels worked out once in `fill-coverage.ts` for the server and the engines alike, then put on as paint is. */
+  /** A stroke that covers an area (a fill, a gradient or a bucket fill), its pixels worked out once in `area-paint.ts` for the server and the engines alike, then put on as paint is. */
   Fill: 'fill',
 } as const
 
@@ -114,7 +114,7 @@ export const HealDrawSchema = z.object({
 export const FillDrawSchema = z.object({
   kind: z.literal(StrokeDrawKind.Fill),
   opacity: ShareSchema,
-  /** The fill over the whole picture it is drawn on, as `fillPixels` gives it: RGBA rows, premultiplied, before the opacity. */
+  /** The stroke over the whole picture it is drawn on, as `areaPixels` gives it: RGBA rows, premultiplied, before the opacity. */
   pixels: BytesSchema,
 })
 

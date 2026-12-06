@@ -27,6 +27,7 @@ import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
 import { CreateFromService } from './services/create-from-service.ts'
 import { DocumentService } from './services/document-service.ts'
+import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
 import { RenderService } from './services/render-service.ts'
@@ -70,6 +71,8 @@ export type App = {
   users: UserService
   sources: SourceService
   documents: DocumentService
+  /** Finds the area a paint bucket fills, from a pixel layer's own pixels. */
+  paintBucket: PaintBucketService
   results: ResultService
   /** The copies of uploaded images and AI results that the browser engines render from. */
   previewCopies: PreviewCopyService
@@ -240,6 +243,11 @@ export async function createApp(
     usedItems,
     strokeByteLimit: config.maxStrokeBytesPerUser,
   })
+  const paintBucket = new PaintBucketService({
+    documents: daos.documents,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+  })
   const bundles = new DocumentBundleService({
     documents: daos.documents,
     documentService: documents,
@@ -306,6 +314,7 @@ export async function createApp(
     users,
     sources,
     documents,
+    paintBucket,
     results,
     previewCopies,
     renders,

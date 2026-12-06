@@ -31,12 +31,15 @@ import { useUiStore } from '@/store/ui-store'
 interface PaintColourProps {
   /** The colour, as #rrggbb. */
   hex: string
+  /** What the colour is for; "Colour" when it is the tool's one colour. */
+  label?: string
   onChange: (changes: { colour: string }) => void
 }
 
 /** A tool's paint colour, as the colour control every colour uses: its swatch and picker, text box and eyedropper. A tool paints opaque colour, kept as #rrggbb, so its picker has no opacity and an opacity typed is dropped: the tool's Opacity slider sets that. It always has a colour, so it cannot be cleared. */
 export function PaintColour({
   hex,
+  label = 'Colour',
   onChange,
 }: PaintColourProps): React.JSX.Element {
   const id = useId()
@@ -51,9 +54,9 @@ export function PaintColour({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>Colour</Label>
+      <Label htmlFor={id}>{label}</Label>
       <ColourRoot colour={colour} onChange={handleChange}>
-        <ColourSwatch label="Colour">
+        <ColourSwatch label={label}>
           <SwatchPicker>
             <SaturationBrightness />
             <HueSlider />

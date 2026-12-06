@@ -1,6 +1,12 @@
 import type { CreateFromRequest } from '@/features/create-from/create-from-request'
 import {
   BrushSettingsSchema,
+  BucketSettingsSchema,
+  DEFAULT_BUCKET_SETTINGS,
+  DEFAULT_GRADIENT_SETTINGS,
+  GradientSettingsSchema,
+  storedBucketSettings,
+  storedGradientSettings,
   DEFAULT_ERASER_SETTINGS,
   EraserSettingsSchema,
   DEFAULT_BRUSH_SETTINGS,
@@ -20,6 +26,8 @@ import {
 } from '@/features/painting/brush-settings'
 import type {
   BrushSettings,
+  BucketSettings,
+  GradientSettings,
   EraserSettings,
   SampledSettings,
   SmudgeSettings,
@@ -121,6 +129,10 @@ interface UiStateData {
   smudge: SmudgeSettings
   /** Each shape tool's settings, apart from the other tools'. Kept in this browser. */
   shapes: ShapeToolSettings
+  /** The gradient tool's settings. Kept in this browser. */
+  gradient: GradientSettings
+  /** The paint bucket's settings. Kept in this browser. */
+  bucket: BucketSettings
   /** The tool picked from each layer tool group last, by group id, which its toolbar button shows. Not saved. */
   toolGroupChoices: Readonly<Record<string, string>>
   /** The layer tool group whose menu of tools is open; undefined when none is. Not saved. */
@@ -195,6 +207,10 @@ interface UiStateActions {
   setSmudge: (changes: Partial<SmudgeSettings>) => void
   /** Changes some of a shape tool's settings; they must be valid. */
   setShape: (kind: ShapeKind, changes: Partial<ShapeSettings>) => void
+  /** Changes some of the gradient tool's settings; they must be valid. */
+  setGradient: (changes: Partial<GradientSettings>) => void
+  /** Changes some of the paint bucket's settings; they must be valid. */
+  setBucket: (changes: Partial<BucketSettings>) => void
   /** Remembers the tool picked from a layer tool group, which its button then shows. */
   chooseInToolGroup: (groupId: string, toolId: string) => void
   /** Opens a layer tool group's menu, or closes it when undefined. */
@@ -255,6 +271,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   eraser: DEFAULT_ERASER_SETTINGS,
   smudge: DEFAULT_SMUDGE_SETTINGS,
   shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
+  gradient: DEFAULT_GRADIENT_SETTINGS,
+  bucket: DEFAULT_BUCKET_SETTINGS,
   toolGroupChoices: {},
   openToolGroup: undefined,
   clone: DEFAULT_CLONE_SETTINGS,
@@ -302,6 +320,8 @@ type StoredPreferences = Pick<
   | 'eraser'
   | 'smudge'
   | 'shapes'
+  | 'gradient'
+  | 'bucket'
   | 'clone'
   | 'heal'
   | 'debug'
@@ -323,6 +343,8 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     eraser: storedEraserSettings(stored.eraser),
     smudge: storedSmudgeSettings(stored.smudge),
     shapes: storedShapeToolSettings(stored.shapes),
+    gradient: storedGradientSettings(stored.gradient),
+    bucket: storedBucketSettings(stored.bucket),
     clone: storedCloneSettings(stored.clone),
     heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
@@ -451,6 +473,16 @@ export const useUiStore = create<UiState>()(
             ...shapes,
             [kind]: ShapeSettingsSchema.parse({ ...shapes[kind], ...changes }),
           },
+        }))
+      },
+      setGradient: (changes) => {
+        set(({ gradient }) => ({
+          gradient: GradientSettingsSchema.parse({ ...gradient, ...changes }),
+        }))
+      },
+      setBucket: (changes) => {
+        set(({ bucket }) => ({
+          bucket: BucketSettingsSchema.parse({ ...bucket, ...changes }),
         }))
       },
       chooseInToolGroup: (groupId, toolId) => {
@@ -607,6 +639,8 @@ export const useUiStore = create<UiState>()(
         eraser,
         smudge,
         shapes,
+        gradient,
+        bucket,
         clone,
         heal,
         debug,
@@ -618,6 +652,8 @@ export const useUiStore = create<UiState>()(
         eraser,
         smudge,
         shapes,
+        gradient,
+        bucket,
         clone,
         heal,
         debug,

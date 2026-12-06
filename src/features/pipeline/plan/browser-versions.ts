@@ -18,8 +18,8 @@ import {
   HEAL_VERSION,
 } from '@/features/render-engine/versions/sampled-versions'
 import {
+  AREA_VERSION,
   ERASER_VERSION,
-  FILL_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
@@ -88,7 +88,9 @@ export const BROWSER_VERSIONS: BrowserVersions = {
     smudge: SMUDGE_VERSION,
     clone: CLONE_VERSION,
     heal: HEAL_VERSION,
-    fill: FILL_VERSION,
+    fill: AREA_VERSION,
+    gradient: AREA_VERSION,
+    bucket: AREA_VERSION,
   },
   aiStandIn: AI_STAND_IN_VERSION,
 }

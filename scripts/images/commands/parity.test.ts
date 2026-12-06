@@ -7,6 +7,7 @@ import { DocumentChangeSchema } from '../../../src/features/pipeline/document-ch
 import { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
 import { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import { DocumentService } from '../../../src/server/services/document-service.ts'
+import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import { JobService } from '../../../src/server/services/job-service.ts'
@@ -22,6 +23,7 @@ import {
   CREATE_FROM_COMMANDS,
   DOCUMENT_CHANGE_COMMANDS,
   DOCUMENT_COMMANDS,
+  PAINT_BUCKET_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
   PREVIEW_COPY_COMMANDS,
@@ -58,6 +60,7 @@ const SERVICES: ReadonlyArray<
   [string, { prototype: object }, Readonly<Record<string, Coverage>>]
 > = [
   ['DocumentService', DocumentService, DOCUMENT_COMMANDS],
+  ['PaintBucketService', PaintBucketService, PAINT_BUCKET_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],

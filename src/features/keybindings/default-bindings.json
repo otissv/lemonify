@@ -51,6 +51,8 @@
     "layer.clone": ["s"],
     "layer.heal": ["j"],
     "layer.shapes": ["u"],
-    "layer.shapes.next": ["shift+u"]
+    "layer.shapes.next": ["shift+u"],
+    "layer.fills": ["g"],
+    "layer.fills.next": ["shift+g"]
   }
 }

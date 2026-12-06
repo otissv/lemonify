@@ -15,14 +15,20 @@ import {
 } from '../../../src/features/painting/shape-strokes.ts'
 import type { ShapeStroke } from '../../../src/features/painting/shape-strokes.ts'
 import {
+  BucketRequestSchema,
   CloneStrokeSchema,
   EraserStrokeSchema,
   FillStrokeSchema,
+  GradientStrokeFieldsSchema,
   HealStrokeSchema,
+  MAX_BUCKET_RUNS,
   PaintStrokeSchema,
   SmudgeStrokeSchema,
   StrokeClipSchema,
+  withGradientEndsApart,
 } from '../../../src/features/painting/stroke.ts'
+import type { App } from '../../../src/server/composition.ts'
+import type { Actor } from '../../../src/server/domain/actor.ts'
 import type { Stroke } from '../../../src/features/painting/stroke.ts'
 import type { DocumentView } from '../../../src/features/documents/document.ts'
 import { layerSettingsOf } from '../../../src/features/pipeline/layer.ts'
@@ -45,6 +51,13 @@ const optionalParts = {
   id: z.uuid().optional(),
   clip: StrokeClipSchema.optional(),
 }
+/** A bucket fill as the command line takes it: the click and how it picks pixels, its area found by the core (decision 40 of the painting to-do), so an area cannot be given. */
+const GivenBucketSchema = z.strictObject({
+  tool: z.literal('bucket'),
+  ...BucketRequestSchema.extend({ id: z.uuid().optional() }).shape,
+})
+type GivenBucket = z.output<typeof GivenBucketSchema>
+
 const GivenStrokeSchema = z.discriminatedUnion('tool', [
   PaintStrokeSchema.extend(optionalParts),
   EraserStrokeSchema.extend(optionalParts),
@@ -52,6 +65,8 @@ const GivenStrokeSchema = z.discriminatedUnion('tool', [
   CloneStrokeSchema.extend(optionalParts),
   HealStrokeSchema.extend(optionalParts),
   FillStrokeSchema.extend(optionalParts),
+  withGradientEndsApart(GradientStrokeFieldsSchema.extend(optionalParts)),
+  GivenBucketSchema,
 ])
 type GivenStroke = z.output<typeof GivenStrokeSchema>
 
@@ -102,8 +117,27 @@ function clipNow(current: DocumentView, layer: PixelLayerStep): Stroke['clip'] {
   )
 }
 
-function completed(given: GivenStroke, clip: Stroke['clip']): Stroke {
+/** A stroke to save, or a bucket fill whose area the core finds when its turn comes, from the layer as the strokes before it left it. */
+type PlannedStroke = Stroke | GivenBucket
+
+function completed(given: GivenStroke, clip: Stroke['clip']): PlannedStroke {
+  if (given.tool === 'bucket') return given
   return { ...given, id: given.id ?? randomUUID(), clip: given.clip ?? clip }
+}
+
+/** The stroke to save for a planned one: a bucket fill made by the core (`PaintBucketService`), any other as it is. */
+async function savedStrokeOf(
+  app: App,
+  actor: Actor,
+  target: { documentId: string; stepId: string },
+  planned: PlannedStroke,
+): Promise<Stroke> {
+  if (planned.tool !== 'bucket') return planned
+  const { tool: _bucket, id, ...request } = planned
+  return app.paintBucket.stroke(actor, target.documentId, target.stepId, {
+    ...request,
+    id: id ?? randomUUID(),
+  })
 }
 
 /** The strokes the options give, each with its id and the clip it is cut to: those given as strokes, or those the shapes make (decision 3 of the agent painting to-do). */
@@ -113,8 +147,8 @@ function strokesOf(
     shape?: ReadonlyArray<ShapeStroke> | undefined
   },
   clip: Stroke['clip'],
-): Stroke[] {
-  const made: Stroke[] = []
+): PlannedStroke[] {
+  const made: PlannedStroke[] = []
   if (options.strokes !== undefined) {
     for (const given of options.strokes) made.push(completed(given, clip))
   }
@@ -128,7 +162,7 @@ function strokesOf(
 export const documentStepPaintCommand = defineAppCommand({
   name: 'document step paint',
   summary:
-    "Paint, erase, smudge, clone, heal or fill strokes or shapes on a pixel layer's painting",
+    "Paint, erase, smudge, clone, heal, fill, blend gradients or use the paint bucket on a pixel layer's painting",
   synopsis:
     '<documentId> <stepId> (--strokes <json> | --shape <json>) [--preview <path>]',
   help: `Adds strokes to a pixel layer's painting, in order, each as its own
@@ -153,6 +187,20 @@ layer as the stroke paints it, so the stroke can copy what it has just put down)
 A fill covers a closed outline with one colour, by the non-zero rule:
   {"tool": "fill", "colour": "#ff8000", "opacity": 100, "outline": [[x, y], ...]}
 with opacity 1 to 100 and 3 to 4096 corners.
+A gradient blends between colour stops over the whole part of the layer on the
+canvas, keeping the end colours past either end:
+  {"tool": "gradient", "type": "linear", "from": [x, y], "to": [x, y],
+   "stops": [{"colour": "#000000", "at": 0}, {"colour": "#ffffff", "at": 100}], "opacity": 100}
+"type" is "linear" (along the line from "from" to "to") or "radial" (outwards
+from "from" to as far as "to"); 2 to 16 stops, each "at" 0 to 100, in order.
+The paint bucket fills the area of similar colour around a point:
+  {"tool": "bucket", "colour": "#ff8000", "opacity": 100, "at": [x, y], "tolerance": 32, "contiguous": true}
+A pixel is filled when every channel (red, green, blue, alpha) is within
+"tolerance" (0 to 255) of the pixel at "at"; "contiguous" fills only pixels
+joined to it, false fills every similar pixel on the canvas. The area is found
+from the layer's own pixels, image and painting, as the strokes before it in
+the list leave them, and saved with the stroke; a bucket takes no "area" or
+"clip". An area of more than ${MAX_BUCKET_RUNS.toLocaleString('en')} runs is refused: raise the tolerance.
 Points and corners are in the layer's own coordinates, which are the canvas's
 while the layer is at scale 100, unturned and not moved (see 'document step
 coordinates'); pressure is 0 to 1.
@@ -203,7 +251,9 @@ ${PREVIEW_HELP}`,
       const { app, actor } = context
       let document = await app.documents.get(actor, options.documentId)
       const layer = pixelLayer(document, options.stepId)
-      for (const stroke of strokesOf(options, clipNow(document, layer))) {
+      const target = { documentId: options.documentId, stepId: layer.id }
+      for (const planned of strokesOf(options, clipNow(document, layer))) {
+        const stroke = await savedStrokeOf(app, actor, target, planned)
         document = await app.documents.change(
           actor,
           options.documentId,

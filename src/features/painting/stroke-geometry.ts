@@ -1,4 +1,5 @@
 import type {
+  BucketArea,
   BrushStroke,
   Stroke,
   StrokePoint,
@@ -124,10 +125,37 @@ function outlineBox(
   return box
 }
 
-/** The pixels a stroke can touch at `scale`: a brush stroke's path widened by the brush, or a fill's outline, kept inside its clip, on whole pixels. Undefined when that is nothing. */
+/** The box around a bucket's area: its runs, from its top row down. */
+function runsBox(area: BucketArea): Box | undefined {
+  let box: Box | undefined
+  for (let index = 0; index < area.rows.length; index += 1) {
+    const row = area.rows[index] ?? []
+    const first = row[0]
+    const last = row[row.length - 1]
+    if (first === undefined || last === undefined) continue
+    const top = area.top + index
+    box = uniteBoxes(box, { left: first, top, right: last, bottom: top + 1 })
+  }
+  return box
+}
+
+/** Where a stroke reaches in the layer's coordinates, before its clip: a brush stroke's path widened by the brush, a fill's outline, a bucket's area, or anywhere for a gradient, which covers all its clip. */
+function reachBox(stroke: Stroke): Box | undefined {
+  switch (stroke.tool) {
+    case 'fill':
+      return outlineBox(stroke.outline)
+    case 'gradient':
+      return outlineBox(stroke.clip)
+    case 'bucket':
+      return runsBox(stroke.area)
+    default:
+      return pathBox(stroke)
+  }
+}
+
+/** The pixels a stroke can touch at `scale`: where it reaches, kept inside its clip, on whole pixels. Undefined when that is nothing. */
 export function strokeBox(stroke: Stroke, scale: PaintScale): Box | undefined {
-  const path =
-    stroke.tool === 'fill' ? outlineBox(stroke.outline) : pathBox(stroke)
+  const path = reachBox(stroke)
   let clip: Box | undefined
   for (const [x, y] of stroke.clip) {
     clip = uniteBoxes(clip, { left: x, top: y, right: x, bottom: y })

@@ -4,6 +4,8 @@ import type { Vector } from '@/features/painting/layer-space'
 import { DEFAULT_SAMPLING } from '@/features/painting/sampled-strokes'
 import {
   BrushSchema,
+  BucketStrokeSchema,
+  GradientStrokeFieldsSchema,
   SmudgeBrushSchema,
   SmudgeStrokeSchema,
   STROKE_SAMPLINGS,
@@ -76,6 +78,61 @@ export const ShapeSettingsSchema = z.strictObject({
 })
 
 export type ShapeSettings = z.output<typeof ShapeSettingsSchema>
+
+/** The gradient tool's settings (decision 34 of the painting to-do): linear or radial, its colour stops and how much it covers. Where it starts and ends is dragged on the canvas. */
+export const GradientSettingsSchema = GradientStrokeFieldsSchema.pick({
+  type: true,
+  stops: true,
+  opacity: true,
+})
+
+export type GradientSettings = z.output<typeof GradientSettingsSchema>
+
+/** The paint bucket's settings (decision 35 of the painting to-do): its colour, how much it covers, how far a colour may be from the one clicked and whether only joined pixels are filled. */
+export const BucketSettingsSchema = BucketStrokeSchema.pick({
+  colour: true,
+  opacity: true,
+  tolerance: true,
+  contiguous: true,
+})
+
+export type BucketSettings = z.output<typeof BucketSettingsSchema>
+
+export const DEFAULT_GRADIENT_SETTINGS: Readonly<GradientSettings> = {
+  type: 'linear',
+  stops: [
+    { colour: '#000000', at: 0 },
+    { colour: '#ffffff', at: 100 },
+  ],
+  opacity: 100,
+}
+
+export const DEFAULT_BUCKET_SETTINGS: Readonly<BucketSettings> = {
+  colour: '#000000',
+  opacity: 100,
+  tolerance: 32,
+  contiguous: true,
+}
+
+/** The gradient settings read back from this browser. */
+export function storedGradientSettings(stored: unknown): GradientSettings {
+  return storedSettings(
+    GradientSettingsSchema,
+    GradientSettingsSchema.shape,
+    DEFAULT_GRADIENT_SETTINGS,
+    stored,
+  )
+}
+
+/** The paint bucket settings read back from this browser. */
+export function storedBucketSettings(stored: unknown): BucketSettings {
+  return storedSettings(
+    BucketSettingsSchema,
+    BucketSettingsSchema.shape,
+    DEFAULT_BUCKET_SETTINGS,
+    stored,
+  )
+}
 
 /** A tool's settings with the kind of stroke it makes, as a stroke being drawn takes them; a clone or heal also takes the offset it was started with. */
 export type StrokeSettings =

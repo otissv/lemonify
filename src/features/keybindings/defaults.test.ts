@@ -48,6 +48,8 @@ describe('the default key bindings', () => {
     expect(bindings['layer.heal']).toEqual(['j'])
     expect(bindings['layer.shapes']).toEqual(['u'])
     expect(bindings['layer.shapes.next']).toEqual(['shift+u'])
+    expect(bindings['layer.fills']).toEqual(['g'])
+    expect(bindings['layer.fills.next']).toEqual(['shift+g'])
     expect(bindings['layer.smudge']).toBeUndefined()
   })
 

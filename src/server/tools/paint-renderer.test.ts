@@ -655,3 +655,63 @@ describe('renderPainting', () => {
     ).toBeUndefined()
   })
 })
+
+describe('renderPainting with gradients and bucket fills (painting decisions 34 and 40)', () => {
+  it('blends a linear gradient across its clip, faded by its opacity', async () => {
+    const gradient: Stroke = {
+      id: '00000000-0000-4000-8000-000000000101',
+      tool: 'gradient',
+      type: 'linear',
+      from: [0, 0],
+      to: [100, 0],
+      stops: [
+        { colour: '#000000', at: 0 },
+        { colour: '#ffffff', at: 100 },
+      ],
+      opacity: 100,
+      clip: [
+        [0, 0],
+        [100, 0],
+        [100, 10],
+        [0, 10],
+      ],
+    }
+    const raster = await renderPainting(chain([gradient]), { x: 1, y: 1 })
+
+    expect(pixel(raster, 0, 5)).toEqual([1, 1, 1, 255])
+    expect(pixel(raster, 49, 5)).toEqual([126, 126, 126, 255])
+    expect(pixel(raster, 99, 5)).toEqual([254, 254, 254, 255])
+    expect(raster?.image.width).toBe(100)
+    expect(raster?.image.height).toBe(10)
+  })
+
+  it('fills only the saved area of a bucket fill, at half size by how much it covers', async () => {
+    const bucket: Stroke = {
+      id: '00000000-0000-4000-8000-000000000102',
+      tool: 'bucket',
+      colour: '#ff0000',
+      opacity: 100,
+      at: [2, 2],
+      tolerance: 0,
+      contiguous: true,
+      area: {
+        top: 2,
+        rows: [
+          [2, 6],
+          [2, 6],
+          [2, 4],
+          [2, 4],
+        ],
+      },
+      clip: WIDE,
+    }
+    const full = await renderPainting(chain([bucket]), { x: 1, y: 1 })
+
+    expect(pixel(full, 3, 3)).toEqual([255, 0, 0, 255])
+    expect(pixel(full, 5, 5)).toEqual([0, 0, 0, 0])
+
+    const half = await renderPainting(chain([bucket]), { x: 0.5, y: 0.5 })
+    expect(pixel(half, 1, 1)).toEqual([255, 0, 0, 255])
+    expect(pixel(half, 2, 2)).toEqual([0, 0, 0, 0])
+  })
+})

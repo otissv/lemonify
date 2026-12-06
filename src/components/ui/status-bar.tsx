@@ -1,5 +1,3 @@
-import { useId } from 'react'
-
 import { cn } from '@/lib/utils'
 
 interface StatusBarProps {
@@ -21,19 +19,18 @@ export function StatusBar({
   className,
 }: StatusBarProps): React.JSX.Element {
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={label}
       data-slot="status-bar"
       className={cn(
-        'flex h-7 shrink-0 items-center border-t border-border bg-sidebar px-3 text-caption text-muted-foreground',
+        'm-0 flex h-7 min-w-0 shrink-0 items-center border-0 border-t border-border bg-sidebar px-3 py-0 text-caption text-muted-foreground',
         className,
       )}
     >
       <dl className="flex min-w-0 items-center gap-4 overflow-hidden whitespace-nowrap">
         {children}
       </dl>
-    </div>
+    </fieldset>
   )
 }
 
@@ -48,16 +45,10 @@ export function StatusItem({
   label,
   children,
 }: StatusItemProps): React.JSX.Element {
-  const id = useId()
   return (
     <div className="flex items-baseline gap-1.5">
-      <dt id={id}>{label}</dt>
-      <dd
-        aria-labelledby={id}
-        className="font-mono text-foreground tabular-nums"
-      >
-        {children}
-      </dd>
+      <dt>{label}</dt>
+      <dd className="font-mono text-foreground tabular-nums">{children}</dd>
     </div>
   )
 }

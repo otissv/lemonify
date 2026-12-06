@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { fillCoverage, fillPixels } from './fill-coverage'
+import { areaPixels } from './area-paint'
+import { fillCoverage } from './fill-coverage'
 import type { FillStroke } from './stroke'
 
 const WIDE: FillStroke['clip'] = [
@@ -115,7 +116,7 @@ describe('how much a fill covers each pixel', () => {
   })
 
   it('gives the pixels as the engines lay them: the colour premultiplied by the coverage, in whole levels', () => {
-    const pixels = fillPixels(
+    const pixels = areaPixels(
       SQUARE,
       { x: 1, y: 1 },
       { left: 0, top: 0, right: 8, bottom: 8 },

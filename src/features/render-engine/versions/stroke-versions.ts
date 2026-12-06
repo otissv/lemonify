@@ -5,13 +5,14 @@ import {
   workedDabs,
   brushRadii,
 } from '@/features/painting/worked-dabs'
+import { isAreaStroke } from '@/features/painting/stroke'
 import type {
+  AreaStroke,
   BrushStroke,
-  FillStroke,
   SmudgeStroke,
   Stroke,
 } from '@/features/painting/stroke'
-import { fillPixels } from '@/features/painting/fill-coverage'
+import { areaPixels } from '@/features/painting/area-paint'
 import {
   intersectBoxes,
   strokeBox,
@@ -349,14 +350,14 @@ export const SMUDGE_VERSION: StrokeVersion = workedOutOnce({
   },
 })
 
-function fillOf(stroke: Stroke): FillStroke {
-  if (stroke.tool !== 'fill') {
-    throw new RenderPlanError(`A ${stroke.tool} stroke is not a fill.`)
+function areaOf(stroke: Stroke): AreaStroke {
+  if (!isAreaStroke(stroke)) {
+    throw new RenderPlanError(`A ${stroke.tool} stroke does not cover an area.`)
   }
   return stroke
 }
 
-/** Whether any pixel of a fill's pixels is covered. */
+/** Whether any pixel of an area stroke's pixels is covered. */
 function covers(pixels: Uint8Array): boolean {
   for (let alpha = 3; alpha < pixels.length; alpha += 4) {
     if ((pixels[alpha] ?? 0) > 0) return true
@@ -365,13 +366,13 @@ function covers(pixels: Uint8Array): boolean {
 }
 
 /**
- * A fill drawn as the server draws it (decision 4 of the agent painting
- * to-do): its pixels worked out by `fillPixels`, the same code the server
- * lays them with, over the whole part it works on, then put on the picture
- * as paint is. It is drawn on its own, as the server lays it in a run of
- * its own.
+ * A fill, gradient or bucket fill drawn as the server draws it (decision 4 of
+ * the agent painting to-do, decisions 34 and 40 of the painting to-do): its
+ * pixels worked out by `areaPixels`, the same code the server lays them
+ * with, over the whole part it works on, then put on the picture as paint
+ * is. It is drawn on its own, as the server lays it in a run of its own.
  */
-export const FILL_VERSION: StrokeVersion = workedOutOnce({
+export const AREA_VERSION: StrokeVersion = workedOutOnce({
   growth: SurfaceGrowth.Always,
   reach: StrokeReach.Whole,
   box: strokeBox,
@@ -380,12 +381,12 @@ export const FILL_VERSION: StrokeVersion = workedOutOnce({
     return box === undefined ? undefined : intersectBoxes(box, surface)
   },
   draw(stroke, { scale, area }): FillDraw | undefined {
-    const fill = fillOf(stroke)
-    const pixels = fillPixels(fill, scale, area)
+    const painted = areaOf(stroke)
+    const pixels = areaPixels(painted, scale, area)
     if (!covers(pixels)) return undefined
     return {
       kind: StrokeDrawKind.Fill,
-      opacity: fill.opacity / PERCENT,
+      opacity: painted.opacity / PERCENT,
       pixels,
     }
   },

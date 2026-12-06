@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fillPixels } from '@/features/painting/fill-coverage'
+import { areaPixels } from '@/features/painting/area-paint'
 
 import type {
   BrushStroke,
@@ -22,7 +22,7 @@ import {
 } from '@/features/render-engine/versions/sampled-versions'
 import {
   ERASER_VERSION,
-  FILL_VERSION,
+  AREA_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
@@ -500,7 +500,7 @@ describe('drawing a stroke again', () => {
   })
 })
 
-describe('FILL_VERSION (agent painting decision 4)', () => {
+describe('AREA_VERSION (agent painting decision 4)', () => {
   const FILL: Stroke = {
     id: '00000000-0000-4000-8000-000000000009',
     tool: 'fill',
@@ -522,16 +522,16 @@ describe('FILL_VERSION (agent painting decision 4)', () => {
   const scale = { x: 1, y: 1 }
 
   it('grows the painting to cover it, and is drawn on its own over the part it works on', () => {
-    expect(FILL_VERSION.growth).toBe('always')
-    expect(FILL_VERSION.reach).toBe('whole')
-    expect(FILL_VERSION.box(FILL, scale)).toEqual({
+    expect(AREA_VERSION.growth).toBe('always')
+    expect(AREA_VERSION.reach).toBe('whole')
+    expect(AREA_VERSION.box(FILL, scale)).toEqual({
       left: 10,
       top: 10,
       right: 30,
       bottom: 30,
     })
     expect(
-      FILL_VERSION.workArea(FILL, scale, {
+      AREA_VERSION.workArea(FILL, scale, {
         left: 0,
         top: 0,
         right: 20,
@@ -543,12 +543,12 @@ describe('FILL_VERSION (agent painting decision 4)', () => {
   it('draws the pixels the server lays, over the part drawn, with its opacity', () => {
     const area = { left: 5, top: 5, right: 35, bottom: 35 }
 
-    const draw = FILL_VERSION.draw(FILL, { scale, area, surface: area })
+    const draw = AREA_VERSION.draw(FILL, { scale, area, surface: area })
 
     expect(draw).toEqual({
       kind: 'fill',
       opacity: 0.6,
-      pixels: fillPixels(FILL, scale, area),
+      pixels: areaPixels(FILL, scale, area),
     })
   })
 
@@ -556,7 +556,99 @@ describe('FILL_VERSION (agent painting decision 4)', () => {
     const area = { left: 100, top: 0, right: 120, bottom: 20 }
 
     expect(
-      FILL_VERSION.draw(FILL, { scale, area, surface: area }),
+      AREA_VERSION.draw(FILL, { scale, area, surface: area }),
     ).toBeUndefined()
   })
 })
+
+describe('AREA_VERSION for gradients and bucket fills (painting decisions 34 and 40)', () => {
+  const clip: Stroke['clip'] = [
+    [0, 0],
+    [40, 0],
+    [40, 20],
+    [0, 20],
+  ]
+  const GRADIENT: Stroke = {
+    id: '00000000-0000-4000-8000-000000000010',
+    tool: 'gradient',
+    type: 'radial',
+    from: [10, 10],
+    to: [30, 10],
+    stops: [
+      { colour: '#ff0000', at: 0 },
+      { colour: '#0000ff', at: 100 },
+    ],
+    opacity: 80,
+    clip,
+  }
+  const BUCKET: Stroke = {
+    id: '00000000-0000-4000-8000-000000000011',
+    tool: 'bucket',
+    colour: '#00ff00',
+    opacity: 100,
+    at: [5, 5],
+    tolerance: 10,
+    contiguous: true,
+    area: {
+      top: 4,
+      rows: [
+        [2, 9],
+        [3, 6],
+      ],
+    },
+    clip,
+  }
+  const scale = { x: 1, y: 1 }
+
+  it("covers the whole of a gradient's clip, and only a bucket's area", () => {
+    expect(AREA_VERSION.box(GRADIENT, scale)).toEqual({
+      left: 0,
+      top: 0,
+      right: 40,
+      bottom: 20,
+    })
+    expect(AREA_VERSION.box(BUCKET, scale)).toEqual({
+      left: 2,
+      top: 4,
+      right: 9,
+      bottom: 6,
+    })
+  })
+
+  it('draws the pixels the server lays, with the opacity', () => {
+    const area = { left: 0, top: 0, right: 40, bottom: 20 }
+
+    expect(AREA_VERSION.draw(GRADIENT, { scale, area, surface: area })).toEqual(
+      {
+        kind: 'fill',
+        opacity: 0.8,
+        pixels: areaPixels(
+          GRADIENT.tool === 'gradient' ? GRADIENT : never(),
+          scale,
+          area,
+        ),
+      },
+    )
+    expect(AREA_VERSION.draw(BUCKET, { scale, area, surface: area })).toEqual({
+      kind: 'fill',
+      opacity: 1,
+      pixels: areaPixels(
+        BUCKET.tool === 'bucket' ? BUCKET : never(),
+        scale,
+        area,
+      ),
+    })
+  })
+
+  it('draws nothing on a part the bucket does not cover', () => {
+    const area = { left: 20, top: 10, right: 30, bottom: 20 }
+
+    expect(
+      AREA_VERSION.draw(BUCKET, { scale, area, surface: area }),
+    ).toBeUndefined()
+  })
+})
+
+function never(): never {
+  throw new Error('The stroke is not the kind the test made.')
+}

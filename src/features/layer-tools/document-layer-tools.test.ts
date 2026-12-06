@@ -7,6 +7,11 @@ import {
 } from '@/features/layer-tools/layer-tool-groups'
 import { BRUSH_TOOL } from '@/features/painting/brush-tool'
 import { ERASER_TOOL } from '@/features/painting/eraser-tool'
+import {
+  BUCKET_TOOL,
+  FILL_TOOLS,
+  GRADIENT_TOOL,
+} from '@/features/painting/fill-tools'
 import { CLONE_TOOL, HEAL_TOOL } from '@/features/painting/sampled-tools'
 import {
   CURVE_TOOL,
@@ -21,7 +26,7 @@ import { SMUDGE_TOOL } from '@/features/painting/smudge-tool'
 import { LAYER_TOOLS } from './document-layer-tools'
 
 describe("a document's layer tools", () => {
-  it('are the brush, the eraser, the smudge, the clone, the heal, then the shape tools', () => {
+  it('are the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket', () => {
     expect(LAYER_TOOLS).toEqual([
       BRUSH_TOOL,
       ERASER_TOOL,
@@ -29,6 +34,19 @@ describe("a document's layer tools", () => {
       CLONE_TOOL,
       HEAL_TOOL,
       SHAPE_TOOLS,
+      FILL_TOOLS,
+    ])
+  })
+
+  it('group the gradient and the paint bucket under one button, as in Photoshop (painting decision 38)', () => {
+    expect(FILL_TOOLS).toMatchObject({
+      id: 'fills',
+      label: 'Gradient and paint bucket',
+    })
+    expect(FILL_TOOLS.tools).toEqual([GRADIENT_TOOL, BUCKET_TOOL])
+    expect(FILL_TOOLS.tools.map((tool) => [tool.id, tool.label])).toEqual([
+      ['gradient', 'Gradient'],
+      ['bucket', 'Paint bucket'],
     ])
   })
 

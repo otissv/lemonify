@@ -21,6 +21,8 @@ describe('the actions', () => {
       ['layer.heal', 'Heal'],
       ['layer.shapes', 'Shape tools'],
       ['layer.shapes.next', 'Next of the Shape tools'],
+      ['layer.fills', 'Gradient and paint bucket'],
+      ['layer.fills.next', 'Next of the Gradient and paint bucket'],
     ]) {
       expect(actionById(id ?? ''), id).toMatchObject({
         label,

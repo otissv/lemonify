@@ -4,6 +4,7 @@ import type { DocumentChange } from '../../../src/features/pipeline/document-cha
 import type { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
+import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
 import type { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
@@ -175,6 +176,10 @@ export const DOCUMENT_COMMANDS = {
   undo: [documentUndoCommand],
   redo: [documentRedoCommand],
 } as const satisfies Record<keyof DocumentService, Coverage>
+
+export const PAINT_BUCKET_COMMANDS = {
+  stroke: [documentStepPaintCommand],
+} as const satisfies Record<keyof PaintBucketService, Coverage>
 
 export const SOURCE_COMMANDS = {
   upload: [sourceAddCommand],

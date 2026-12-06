@@ -10,9 +10,15 @@ export const SHAPE_TOOL_GROUP: LayerToolGroupName = {
   label: 'Shape tools',
 }
 
+export const FILL_TOOL_GROUP: LayerToolGroupName = {
+  id: 'fills',
+  label: 'Gradient and paint bucket',
+}
+
 /** Every layer tool group, in toolbar order. */
 export const LAYER_TOOL_GROUPS: ReadonlyArray<LayerToolGroupName> = [
   SHAPE_TOOL_GROUP,
+  FILL_TOOL_GROUP,
 ]
 
 /** Every layer tool that is not in a group, in toolbar order, each with a key action (agent painting decision 11). */

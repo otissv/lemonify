@@ -239,6 +239,93 @@ test('the Rectangle tool fills a dragged rectangle with its colour (black at fir
   await expectPicture(picture, before)
 })
 
+test('the Gradient tool blends black to white along the drag over the whole layer, as one change undo takes back', async ({
+  page,
+}) => {
+  await brushOnPixelLayer(page)
+  const picture = page.locator(SHOWN_PICTURE)
+  const before = await pictureIdentity(picture)
+  await page
+    .getByRole('toolbar', { name: 'Layer tools' })
+    .getByRole('button', { name: 'Gradient' })
+    .click()
+  const surface = page.getByRole('application', {
+    name: 'Draw a gradient on the layer',
+  })
+  const area = await surface.boundingBox()
+  if (area === null) throw new Error('Not on screen.')
+
+  await page.mouse.move(area.x + area.width * 0.1, area.y + area.height * 0.5)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.9, area.y + area.height * 0.5, {
+    steps: 5,
+  })
+  await page.mouse.up()
+  await expectNewPicture(picture, before)
+
+  await expect.poll(() => shownPixelAt(page, 0.05, 0.2)).toEqual([0, 0, 0, 255])
+  expect(await shownPixelAt(page, 0.95, 0.8)).toEqual([255, 255, 255, 255])
+  const [middle = -1] = await shownPixelAt(page, 0.5, 0.5)
+  expect(middle).toBeGreaterThan(100)
+  expect(middle).toBeLessThan(155)
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await page.getByRole('menuitem', { name: 'Undo' }).click()
+  await expectPicture(picture, before)
+})
+
+test("the Paint bucket fills the area of the layer's own colour that was clicked, found by the server, as one change undo takes back", async ({
+  page,
+}) => {
+  await brushOnPixelLayer(page)
+  const picture = page.locator(SHOWN_PICTURE)
+  const toolbar = page.getByRole('toolbar', { name: 'Layer tools' })
+  await toolbar.getByRole('button', { name: 'Rectangle' }).click()
+  await page.getByRole('switch', { name: 'Fill' }).click()
+  const shapes = page.getByRole('application', {
+    name: 'Draw a shape on the layer',
+  })
+  const area = await shapes.boundingBox()
+  if (area === null) throw new Error('Not on screen.')
+  const before = await pictureIdentity(picture)
+  await page.mouse.move(area.x + area.width * 0.3, area.y + area.height * 0.3)
+  await page.mouse.down()
+  await page.mouse.move(area.x + area.width * 0.7, area.y + area.height * 0.7, {
+    steps: 5,
+  })
+  await page.mouse.up()
+  await expectNewPicture(picture, before)
+  await expect.poll(() => shownPixelAt(page, 0.5, 0.5)).toEqual([0, 0, 0, 255])
+  const outside = await shownPixelAt(page, 0.1, 0.1)
+  const rectangle = await pictureIdentity(picture)
+
+  await toolbar
+    .getByRole('button', { name: 'Gradient' })
+    .click({ button: 'right' })
+  await page
+    .getByRole('menu', { name: 'Gradient and paint bucket' })
+    .getByRole('menuitemradio', { name: 'Paint bucket' })
+    .click()
+  const colour = page.getByRole('textbox', { name: 'Colour' })
+  await colour.fill('#00ff00')
+  await colour.press('Enter')
+  await page
+    .getByRole('application', { name: 'Fill an area of the layer' })
+    .click({ position: { x: area.width * 0.5, y: area.height * 0.5 } })
+  await expectNewPicture(picture, rectangle)
+
+  await expect
+    .poll(() => shownPixelAt(page, 0.5, 0.5))
+    .toEqual([0, 255, 0, 255])
+  expect(await shownPixelAt(page, 0.32, 0.32)).toEqual([0, 255, 0, 255])
+  expect(await shownPixelAt(page, 0.1, 0.1)).toEqual(outside)
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await page.getByRole('menuitem', { name: 'Undo' }).click()
+  await expectPicture(picture, rectangle)
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await page.getByRole('menuitem', { name: 'Undo' }).click()
+  await expectPicture(picture, before)
+})
+
 test('the shape tools share one toolbar button whose menu, opened with a right-click, picks another, which the button then shows', async ({
   page,
 }) => {

@@ -24,6 +24,8 @@ import { StepViewPart } from '@/features/overlay/step-view'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_BRUSH_SETTINGS,
+  DEFAULT_BUCKET_SETTINGS,
+  DEFAULT_GRADIENT_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
   DEFAULT_CLONE_SETTINGS,
   DEFAULT_HEAL_SETTINGS,
@@ -151,9 +153,53 @@ describe('useUiStore', () => {
         eraser: DEFAULT_ERASER_SETTINGS,
         smudge: DEFAULT_SMUDGE_SETTINGS,
         shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
+        gradient: DEFAULT_GRADIENT_SETTINGS,
+        bucket: DEFAULT_BUCKET_SETTINGS,
         clone: DEFAULT_CLONE_SETTINGS,
         heal: DEFAULT_HEAL_SETTINGS,
         debug: false,
+      })
+    })
+  })
+
+  describe('the gradient and paint bucket settings (painting decisions 34 and 35)', () => {
+    it('are changed only to valid settings and kept in this browser', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setGradient({ type: 'radial', opacity: 40 })
+      useUiStore.getState().setBucket({ tolerance: 0, contiguous: false })
+
+      expect(() =>
+        useUiStore.getState().setBucket({ tolerance: 300 }),
+      ).toThrow()
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        gradient: { ...DEFAULT_GRADIENT_SETTINGS, type: 'radial', opacity: 40 },
+        bucket: { ...DEFAULT_BUCKET_SETTINGS, tolerance: 0, contiguous: false },
+      })
+    })
+
+    it('read back a stored setting that is not valid as its default', async () => {
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: {
+            gradient: { type: 'conic', opacity: 50 },
+            bucket: { tolerance: -1, colour: '#00ff00' },
+          },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+
+      expect(useUiStore.getState().gradient).toEqual({
+        ...DEFAULT_GRADIENT_SETTINGS,
+        opacity: 50,
+      })
+      expect(useUiStore.getState().bucket).toEqual({
+        ...DEFAULT_BUCKET_SETTINGS,
+        colour: '#00ff00',
       })
     })
   })

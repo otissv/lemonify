@@ -4,6 +4,8 @@ import { commands } from 'vitest/browser'
 import { canvasClip, layerFrame } from '@/features/painting/layer-space'
 import { shapeCorners } from '@/features/painting/shapes'
 import type {
+  BucketStroke,
+  GradientStroke,
   Brush,
   SmudgeBrush,
   Stroke,
@@ -77,6 +79,8 @@ type StrokeShape =
       opacity: number
       outline: Array<[number, number]>
     }
+  | Omit<GradientStroke, 'id' | 'clip'>
+  | Omit<BucketStroke, 'id' | 'clip'>
 
 interface PaintedCase {
   name: string
@@ -344,7 +348,82 @@ const FILL_CASES: ReadonlyArray<PaintedCase> = [
   },
 ]
 
+/** Gradients and bucket fills (decisions 34 and 40 of the painting to-do), whose pixels are worked out for the part drawn as a fill's are. */
+const AREA_CASES: ReadonlyArray<PaintedCase> = [
+  {
+    name: 'blends a linear gradient of three stops over the layer',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      {
+        tool: 'gradient',
+        type: 'linear',
+        from: [40, 30],
+        to: [280, 200],
+        stops: [
+          { colour: '#e74c3c', at: 0 },
+          { colour: '#f1c40f', at: 40 },
+          { colour: '#3498db', at: 100 },
+        ],
+        opacity: 100,
+      },
+    ],
+  },
+  {
+    name: 'blends a faded radial gradient on a turned layer moved past the canvas edge',
+    image: SharpPicture.Overlay,
+    settings: { rotation: 25, x: 30, y: -20 },
+    strokes: [
+      {
+        tool: 'gradient',
+        type: 'radial',
+        from: [80, 60],
+        to: [160, 60],
+        stops: [
+          { colour: '#ffffff', at: 0 },
+          { colour: '#9b59b6', at: 100 },
+        ],
+        opacity: 65,
+      },
+    ],
+  },
+  {
+    name: 'fills a bucket area between brush strokes, in the order they were made',
+    image: SharpPicture.Overlay,
+    settings: { scale: 70 },
+    strokes: [
+      { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
+      {
+        tool: 'bucket',
+        colour: '#2ecc71',
+        opacity: 90,
+        at: [60, 60],
+        tolerance: 20,
+        contiguous: true,
+        area: {
+          top: 40,
+          rows: Array.from({ length: 80 }, (_, row) => [
+            30 + (row % 7),
+            150 - (row % 11),
+            170,
+            200 + (row % 5),
+          ]),
+        },
+      },
+      {
+        tool: 'eraser',
+        brush: { ...HARD, size: 16 },
+        points: path([
+          [40, 80],
+          [220, 90],
+        ]),
+      },
+    ],
+  },
+]
+
 const PAINTED_CASES: ReadonlyArray<PaintedCase> = [
+  ...AREA_CASES,
   ...FILL_CASES,
   ...SAMPLED_CASES,
   ...LARGE_HEAL_CASES,

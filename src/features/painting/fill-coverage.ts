@@ -4,7 +4,6 @@ import { BYTE_MAX } from '@/lib/numbers'
 
 /** Rows sampled in each pixel, as cairo's rasteriser samples them; across each row the cover is measured exactly. */
 const ROWS = 15
-const CHANNELS = 4
 const HEX_RADIX = 16
 
 type Corner = readonly [number, number]
@@ -160,33 +159,4 @@ export function colourBytes(hex: string): [number, number, number] {
   const channel = (at: number): number =>
     Number.parseInt(hex.slice(at, at + 2), HEX_RADIX)
   return [channel(1), channel(3), channel(5)]
-}
-
-/**
- * A fill over `area` as the engines lay it, as `Dab` leaves a paint stroke's
- * dabs: RGBA rows, the colour premultiplied by the coverage, in whole 8-bit
- * levels, before the stroke's opacity.
- */
-export function fillPixels(
-  stroke: FillStroke,
-  scale: PaintScale,
-  area: Box,
-): Uint8Array<ArrayBuffer> {
-  const coverage = fillCoverage(stroke, scale, area)
-  const [red, green, blue] = colourBytes(stroke.colour)
-  const pixels = new Uint8Array(coverage.length * CHANNELS)
-  for (let index = 0; index < coverage.length; index += 1) {
-    const alpha = coverage[index] ?? 0
-    if (alpha === 0) continue
-    pixels.set(
-      [
-        Math.round((red * alpha) / BYTE_MAX),
-        Math.round((green * alpha) / BYTE_MAX),
-        Math.round((blue * alpha) / BYTE_MAX),
-        alpha,
-      ],
-      index * CHANNELS,
-    )
-  }
-  return pixels
 }

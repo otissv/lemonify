@@ -306,6 +306,125 @@ describe('painting through the CLI', () => {
     ).toEqual([221, 51, 51, 255])
   })
 
+  it('blends a gradient over the layer as one change, which undo takes back', async () => {
+    const { documentId, layerId } = await paintedDocument()
+
+    const blended = await cli<Doc>(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--strokes',
+      JSON.stringify({
+        tool: 'gradient',
+        type: 'linear',
+        from: [0, 0],
+        to: [64, 0],
+        stops: [
+          { colour: '#000000', at: 0 },
+          { colour: '#ffffff', at: 100 },
+        ],
+        opacity: 100,
+      }),
+    )
+
+    expect(blended.document.pipeline.steps[0]?.painting?.count).toBe(1)
+    const out = await exported(documentId, 'gradient.png')
+    expect(await pixel(out, 0, 20)).toEqual([2, 2, 2, 255])
+    expect(await pixel(out, 63, 20)).toEqual([253, 253, 253, 255])
+    await cli('document', 'undo', documentId)
+    expect(
+      await pixel(await exported(documentId, 'no-gradient.png'), 0, 20),
+    ).toEqual([221, 51, 51, 255])
+  })
+
+  it("fills the area of similar colour around a point, found from the layer's own pixels, as one change", async () => {
+    const { documentId, layerId } = await paintedDocument()
+    await cli(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--shape',
+      JSON.stringify({
+        tool: 'fill',
+        colour: '#0000ff',
+        opacity: 100,
+        shape: { kind: 'rectangle', from: [10, 10], to: [30, 30] },
+      }),
+    )
+
+    const filled = await cli<Doc>(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--strokes',
+      JSON.stringify({
+        tool: 'bucket',
+        colour: '#00ff00',
+        opacity: 100,
+        at: [20, 20],
+        tolerance: 0,
+        contiguous: true,
+      }),
+    )
+
+    expect(filled.document.pipeline.steps[0]?.painting?.count).toBe(2)
+    const out = await exported(documentId, 'bucket.png')
+    expect(await pixel(out, 20, 20)).toEqual([0, 255, 0, 255])
+    expect(await pixel(out, 10, 10)).toEqual([0, 255, 0, 255])
+    expect(await pixel(out, 5, 5)).toEqual([221, 51, 51, 255])
+    await cli('document', 'undo', documentId)
+    expect(
+      await pixel(await exported(documentId, 'no-bucket.png'), 20, 20),
+    ).toEqual([0, 0, 255, 255])
+  })
+
+  it('refuses a bucket used off the canvas, or given its own area, and paints nothing', async () => {
+    const { documentId, layerId } = await paintedDocument()
+    const bucket = {
+      tool: 'bucket',
+      colour: '#00ff00',
+      opacity: 100,
+      at: [500, 20],
+      tolerance: 0,
+      contiguous: true,
+    }
+
+    await expect(
+      cli(
+        'document',
+        'step',
+        'paint',
+        documentId,
+        layerId,
+        '--strokes',
+        JSON.stringify(bucket),
+      ),
+    ).rejects.toThrow('The paint bucket was used off the canvas.')
+    await expect(
+      cli(
+        'document',
+        'step',
+        'paint',
+        documentId,
+        layerId,
+        '--strokes',
+        JSON.stringify({
+          ...bucket,
+          at: [5, 5],
+          area: { top: 0, rows: [[0, 1]] },
+        }),
+      ),
+    ).rejects.toThrow(/area/)
+    const shown = await cli<Doc>('document', 'show', documentId)
+    expect(shown.document.pipeline.steps[0]?.painting).toBeUndefined()
+  })
+
   it('cuts a shape past the canvas edge off, as any stroke is', async () => {
     const { documentId, layerId } = await paintedDocument()
 
