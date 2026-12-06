@@ -37,7 +37,8 @@ export type PreviewPicture = {
   problems: Array<{ stepId: string; message: string }>
 }
 
-async function renderedPicture(
+/** The picture the canvas shows, made by the same preview the editor asks for, with its size in its own pixels and what it leaves out. The caller must have Job workers running. */
+export async function renderedPicture(
   app: App,
   actor: Actor,
   documentId: string,

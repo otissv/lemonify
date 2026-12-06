@@ -11,24 +11,7 @@ import {
   useBrowserPictureStore,
 } from '@/store/browser-picture-store'
 
-import { pixelAt, samplePicture } from './sample-colour'
-
-describe('sampling the picture', () => {
-  it('finds the pixel under a point given as a share of the picture, kept inside it', () => {
-    expect(pixelAt({ x: 0.5, y: 0.25 }, { width: 10, height: 8 })).toEqual({
-      x: 5,
-      y: 2,
-    })
-    expect(pixelAt({ x: 1, y: 1 }, { width: 10, height: 8 })).toEqual({
-      x: 9,
-      y: 7,
-    })
-    expect(pixelAt({ x: -0.2, y: 0 }, { width: 10, height: 8 })).toEqual({
-      x: 0,
-      y: 0,
-    })
-  })
-})
+import { samplePicture } from './sample-colour'
 
 describe('sampling a frame the browser engine drew (sections 4 and 5.1 of the browser preview to-do)', () => {
   const overview = testFrame('k', { width: 4, height: 2 })

@@ -45,6 +45,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
@@ -236,7 +237,7 @@ export const RENDER_COMMANDS = {
   exportFormats: [exportFormatsCommand],
   requestAiStep: [documentStepRunCommand],
   clearUnusedResults: [resultClearUnusedCommand],
-  requestPreview: [documentPreviewCommand],
+  requestPreview: [documentPreviewCommand, documentSampleCommand],
   requestThumbnails: { screenOnly: 'the small pictures in the step list' },
   requestWorkflowPreview: [workflowPreviewCommand],
   requestWorkflowThumbnails: {
