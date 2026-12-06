@@ -23,3 +23,4 @@ test-results
 playwright-report
 # Vitest browser mode: failure screenshots and attachments
 .vitest/
+.playwright-mcp/
