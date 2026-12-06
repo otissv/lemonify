@@ -23,10 +23,10 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 
 ## 1. The mask and its render
 
-- [ ] Tests first: the mask schema accepts every kind of part (decision 4) and refuses bad values and too many parts, with the field named; a mask renders to a greyscale picture the size of the canvas; invert, feather and grow or shrink change it as set; the same mask renders the same picture on the server for the preview, the export, a workflow run and the CLI.
-- [ ] The mask schema, built on the selection's list of operations with gradient, brush stroke and library image parts (decision 8), with its limits beside the pipeline limits, and the mask coverage, worked out by shared CPU code for the server and both browser engines (decision 9).
-- [ ] Density, from 100% down to 0%, which makes the whole mask hide less, and filters and adjustments on a mask (blur, levels, curves) as steps at the end of its list (decision 13).
-- [ ] Render keys include the mask, so changing a mask makes a new picture and an unchanged mask reuses the cached one.
+- [x] Tests first: the mask schema accepts every kind of part (decision 4) and refuses bad values and too many parts, with the field named; a mask renders to a greyscale picture the size of the canvas; invert, feather and grow or shrink change it as set; the same mask renders the same picture on the server for the preview, the export, a workflow run and the CLI.
+- [x] The mask schema, built on the selection's list of operations with gradient, brush stroke and library image parts (decision 8), with its limits beside the pipeline limits, and the mask coverage, worked out by shared CPU code for the server and both browser engines (decision 9).
+- [x] Density, from 100% down to 0%, which makes the whole mask hide less, and filters and adjustments on a mask (blur, levels, curves) as steps at the end of its list (decision 13).
+- [ ] Render keys include the mask, so changing a mask makes a new picture and an unchanged mask reuses the cached one. `maskKey` is built and tested; it joins each step's key when steps carry masks in sections 2 and 3.
 
 ## 2. Mask layer
 
