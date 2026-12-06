@@ -126,36 +126,72 @@ function countOf(steps: ReadonlyArray<MaskStep>, op: MaskStep['op']): number {
  * laid where its `painting` step is. `density` below 100 makes the whole
  * mask hide less, as Photoshop's mask density does.
  */
-export const MaskSchema = z
-  .strictObject({
-    density: z.number().min(0).max(PERCENT).default(PERCENT),
-    steps: z
-      .array(MaskStepSchema)
-      .max(MAX_MASK_STEPS, `A mask can have at most ${MAX_MASK_STEPS} steps.`),
-    painting: PaintingSchema.optional(),
-  })
-  .superRefine((mask, context) => {
-    if (countOf(mask.steps, 'image') > MAX_MASK_IMAGES)
-      context.addIssue({
-        code: 'custom',
-        path: ['steps'],
-        message: `A mask can use at most ${MAX_MASK_IMAGES} images.`,
-      })
-    const paintings = countOf(mask.steps, 'painting')
-    if (paintings > 1)
-      context.addIssue({
-        code: 'custom',
-        path: ['steps'],
-        message: 'A mask can be painted at one place in its list only.',
-      })
-    if (paintings === 1 && mask.painting === undefined)
-      context.addIssue({
-        code: 'custom',
-        path: ['painting'],
-        message: 'A mask with a painting step needs a painting.',
-      })
-  })
+const maskFields = {
+  density: z.number().min(0).max(PERCENT).default(PERCENT),
+  steps: z
+    .array(MaskStepSchema)
+    .max(MAX_MASK_STEPS, `A mask can have at most ${MAX_MASK_STEPS} steps.`),
+  painting: PaintingSchema.optional(),
+}
+
+function maskRules(
+  mask: { steps: ReadonlyArray<MaskStep>; painting?: unknown },
+  context: z.RefinementCtx,
+): void {
+  if (countOf(mask.steps, 'image') > MAX_MASK_IMAGES)
+    context.addIssue({
+      code: 'custom',
+      path: ['steps'],
+      message: `A mask can use at most ${MAX_MASK_IMAGES} images.`,
+    })
+  const paintings = countOf(mask.steps, 'painting')
+  if (paintings > 1)
+    context.addIssue({
+      code: 'custom',
+      path: ['steps'],
+      message: 'A mask can be painted at one place in its list only.',
+    })
+  if (paintings === 1 && mask.painting === undefined)
+    context.addIssue({
+      code: 'custom',
+      path: ['painting'],
+      message: 'A mask with a painting step needs a painting.',
+    })
+}
+
+export const MaskSchema = z.strictObject(maskFields).superRefine(maskRules)
 export type Mask = z.output<typeof MaskSchema>
+
+/**
+ * A step's own mask (decisions 3, 5 and 7): a mask, whether it is on
+ * (switched off it is kept and changes nothing, as Photoshop's Disable
+ * Layer Mask), and whether it is pinned to the canvas. Unpinned, a layer's
+ * mask is in the layer's own coordinates, so it moves, scales and turns
+ * with the layer; pinned, and on any step that is not a layer, it lies over
+ * the canvas.
+ */
+export const StepMaskSchema = z
+  .strictObject({
+    ...maskFields,
+    enabled: z.boolean().default(true),
+    pinned: z.boolean().default(false),
+  })
+  .superRefine(maskRules)
+export type StepMask = z.output<typeof StepMaskSchema>
+
+/** A mask as a step's mask: on, and pinned only when asked. */
+export function asStepMask(mask: Mask, pinned = false): StepMask {
+  return { ...mask, enabled: true, pinned }
+}
+
+/** The mask alone, without a step mask's switch and pin. */
+export function maskOf({
+  enabled: _enabled,
+  pinned: _pinned,
+  ...mask
+}: StepMask): Mask {
+  return mask
+}
 
 /** A mask that shows everything, as a new mask layer starts (Photoshop's Reveal All). */
 export const REVEAL_ALL: Mask = { density: PERCENT, steps: [{ op: 'invert' }] }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { createMaskLayerStep } from '@/features/pipeline/pipeline'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
@@ -123,7 +124,7 @@ describe('mask layers in a document (masks section 2)', () => {
       documents.change(ANN, view.id, added.revision, {
         type: 'set-mask',
         stepId: step.id,
-        mask: imageMask(beas),
+        mask: asStepMask(imageMask(beas)),
       }),
     ).rejects.toThrow('An image used by this step does not exist.')
     expect((await documents.get(ANN, view.id)).revision).toBe(added.revision)

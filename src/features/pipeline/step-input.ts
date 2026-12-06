@@ -1,4 +1,5 @@
 import {
+  MASKED_SPAN,
   PipelineStepKind,
   planSteps,
   stepAncestors,
@@ -27,6 +28,21 @@ function pictureSteps(
   return planSteps(picture)
 }
 
+/** The steps up to the step with `stepId`; inside a masked span, the span's own steps up to it, before its mask, after the steps ahead of the span. */
+function stepsUpTo(
+  steps: ReadonlyArray<PlanStep>,
+  stepId: string,
+  inclusive: boolean,
+): PlanStep[] | undefined {
+  for (const [index, step] of steps.entries()) {
+    if (step.id === stepId) return steps.slice(0, index + (inclusive ? 1 : 0))
+    if (step.kind !== MASKED_SPAN) continue
+    const inner = stepsUpTo(step.steps, stepId, inclusive)
+    if (inner !== undefined) return [...steps.slice(0, index), ...inner]
+  }
+  return undefined
+}
+
 function stepsAround(
   pipeline: Pick<Pipeline, 'steps'>,
   stepId: string,
@@ -34,9 +50,7 @@ function stepsAround(
 ): ReadonlyArray<PlanStep> | undefined {
   const steps = pictureSteps(pipeline, stepId)
   if (steps === undefined) return undefined
-  const index = steps.findIndex((step) => step.id === stepId)
-  if (index < 0) return undefined
-  return steps.slice(0, index + (inclusive ? 1 : 0))
+  return stepsUpTo(steps, stepId, inclusive)
 }
 
 /**

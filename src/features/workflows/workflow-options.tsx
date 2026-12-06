@@ -1,3 +1,4 @@
+import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { MaskOptions } from '@/features/masks/mask-options'
 import {
@@ -45,6 +46,7 @@ import { pipelineStepLabel } from '@/features/pipeline/step-problems'
 import { MoveToMenu } from '@/features/tools/move-to'
 import { StepNameField } from '@/features/tools/step-name-field'
 import { StepResetButton } from '@/features/tools/step-reset-button'
+import { WorkflowStepMask } from '@/features/workflows/workflow-step-mask'
 import { CanvasSizeSelect } from '@/features/workflows/canvas-size-select'
 import { CanvasSize } from '@/features/workflows/workflow'
 import type { Workflow } from '@/features/workflows/workflow'
@@ -134,7 +136,7 @@ function StepOptions({
   }
 
   function handleMask(mask: Mask): void {
-    onChange({ type: 'set-mask', stepId: step.id, mask })
+    onChange({ type: 'set-mask', stepId: step.id, mask: asStepMask(mask) })
   }
 
   if (isLayerStep(step)) {
@@ -295,6 +297,11 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
             step={step}
             aiTools={aiTools}
             imageName={imageName}
+            onChange={onChange}
+          />
+          <WorkflowStepMask
+            key={`mask-${step.id}`}
+            step={step}
             onChange={onChange}
           />
           <StepResetButton

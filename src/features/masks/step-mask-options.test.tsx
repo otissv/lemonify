@@ -1,0 +1,97 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+
+import type { StepMask } from '@/features/masks/mask'
+import { StepMaskOptions } from '@/features/masks/step-mask-options'
+
+const MASK: StepMask = {
+  density: 100,
+  enabled: true,
+  pinned: false,
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      shape: { kind: 'rectangle', from: [0, 0], to: [4, 4] },
+    },
+  ],
+}
+
+function show(mask: StepMask | undefined, pinnable = true) {
+  const onChange = vi.fn()
+  render(
+    <StepMaskOptions mask={mask} pinnable={pinnable} onChange={onChange} />,
+  )
+  return onChange
+}
+
+describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => {
+  it('adds a mask that shows everything, or one that hides everything', async () => {
+    const user = userEvent.setup()
+    const onChange = show(undefined)
+
+    await user.click(screen.getByRole('button', { name: 'Add mask' }))
+    await user.click(screen.getByRole('button', { name: 'Add hiding mask' }))
+
+    expect(onChange).toHaveBeenNthCalledWith(1, {
+      density: 100,
+      steps: [{ op: 'invert' }],
+      enabled: true,
+      pinned: false,
+    })
+    expect(onChange).toHaveBeenNthCalledWith(2, {
+      density: 100,
+      steps: [],
+      enabled: true,
+      pinned: false,
+    })
+  })
+
+  it('switches the mask off and on without losing it', async () => {
+    const user = userEvent.setup()
+    const onChange = show(MASK)
+
+    await user.click(screen.getByRole('switch', { name: 'Mask on' }))
+
+    expect(onChange).toHaveBeenCalledWith({ ...MASK, enabled: false })
+  })
+
+  it("pins a layer's mask to the canvas, and offers no pin on a step that is not placed", async () => {
+    const user = userEvent.setup()
+    const onChange = show(MASK)
+
+    await user.click(screen.getByRole('switch', { name: 'Pin to canvas' }))
+
+    expect(onChange).toHaveBeenCalledWith({ ...MASK, pinned: true })
+  })
+
+  it('has no pin on a step that is not placed', () => {
+    show(MASK, false)
+
+    expect(screen.queryByRole('switch', { name: 'Pin to canvas' })).toBeNull()
+  })
+
+  it('changes the density and steps, keeping whether it is on and pinned', async () => {
+    const user = userEvent.setup()
+    const onChange = show({ ...MASK, pinned: true, enabled: false })
+
+    await user.click(screen.getByRole('button', { name: 'Hide all' }))
+
+    expect(onChange).toHaveBeenCalledWith({
+      density: 100,
+      steps: [],
+      enabled: false,
+      pinned: true,
+    })
+  })
+
+  it('deletes the mask, giving the step back whole', async () => {
+    const user = userEvent.setup()
+    const onChange = show(MASK)
+
+    await user.click(screen.getByRole('button', { name: 'Delete mask' }))
+
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+})

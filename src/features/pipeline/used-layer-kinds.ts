@@ -1,3 +1,4 @@
+import { StepMaskSchema } from '@/features/masks/mask'
 import { z } from 'zod'
 
 import { layerSettingsSchema } from '@/features/pipeline/layer'
@@ -20,6 +21,7 @@ export const documentLayerStepSchema = z.strictObject({
   documentId: z.string().min(1),
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
   ...layerSettingsSchema.shape,
 })
 
@@ -31,6 +33,7 @@ export const workflowLayerStepSchema = z.strictObject({
   sourceId: z.string().min(1).optional(),
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
   ...layerSettingsSchema.shape,
 })
 

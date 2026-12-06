@@ -19,6 +19,7 @@ import type {
 import type {
   PaintStroke,
   PlanEngineStep,
+  PlanMasked,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
 import { isSharpOpName } from '@/lib/images/sharp/ops'
@@ -144,6 +145,32 @@ function browserPicture(
   return { stepId, step: { ...step, steps }, version, inner }
 }
 
+/** A step drawn through its own mask, with the steps inside it as the browser draws them, or undefined when the server draws it. */
+function browserMasked(
+  stepId: string,
+  step: PlanMasked,
+  plan: PipelinePlan,
+  drawing: Drawing,
+): BrowserStep | undefined {
+  const version = drawing.versions.stepMask
+  if (version === undefined || version.accepts?.(step) === false)
+    return undefined
+  const kinds = stepKinds(plan)
+  const inner: BrowserStep[] = []
+  const steps: PlanEngineStep[] = []
+  for (const [index, each] of step.steps.entries()) {
+    const innerId = step.stepIds[index]
+    if (innerId === undefined) {
+      throw new Error('A masked step has no pipeline step.')
+    }
+    const drawn = browserStep(innerId, each, kinds.get(innerId), plan, drawing)
+    if (drawn === undefined) return undefined
+    inner.push(drawn)
+    steps.push(drawn.step)
+  }
+  return { stepId, step: { ...step, steps }, version, inner }
+}
+
 /** How the browser draws each stroke of a painting, or undefined when a stroke's tool has no version, so the server draws the layer (decision 25). */
 export function paintingVersions(
   painting: ReadonlyArray<PaintStroke>,
@@ -183,6 +210,10 @@ function browserStep(
     }
     case 'embedded-document':
       return browserPicture(stepId, step, kind, plan, drawing)
+    case 'masked':
+      return browserMasked(stepId, step, plan, drawing)
+    case 'replace':
+      return undefined
     case 'mask': {
       const version = versions.maskLayer
       if (version === undefined || version.accepts?.(step) === false)

@@ -53,6 +53,30 @@ export interface PlanMask {
   painting?: ReadonlyArray<PaintStroke>
 }
 
+/** A step's own mask for the engine (masks decisions 3, 5 and 7): over the canvas, or following a layer's `placement` when it is a layer's unpinned mask. */
+export interface PlanStepMask {
+  mask: Mask
+  canvas: { width: number; height: number }
+  images: Readonly<Record<string, string>>
+  painting?: ReadonlyArray<PaintStroke>
+  placement?: LayerSettings
+}
+
+/** Steps whose result shows only where their mask does: the picture they make mixed with the picture before them by the mask. A step's own mask holds that step; a group's holds the group's steps. */
+export interface PlanMasked {
+  kind: 'masked'
+  mask: PlanStepMask
+  steps: ReadonlyArray<PlanEngineStep>
+  /** The pipeline step each of `steps` comes from, in the same order. */
+  stepIds: ReadonlyArray<string>
+}
+
+/** The picture replaced by an image: an AI step's result where the picture before it is still needed, under a mask (masks decision 7). */
+export interface PlanReplace {
+  kind: 'replace'
+  path: string
+}
+
 /** One thing the engine does to the picture, in order. */
 export type PlanEngineStep =
   | SharpStep
@@ -60,3 +84,5 @@ export type PlanEngineStep =
   | PlanPicture
   | PlanScale
   | PlanMask
+  | PlanMasked
+  | PlanReplace

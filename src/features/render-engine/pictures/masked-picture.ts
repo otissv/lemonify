@@ -26,7 +26,25 @@ export function maskReadsOnlyItself(mask: Mask): boolean {
   )
 }
 
-/** The mask's coverage over `area` as the RGBA pixels `SelectionMix` reads, its share in red. */
+/** A mask's coverage of `area` as the RGBA pixels `SelectionMix` reads, its share in red, under `key`. */
+export function coverageImage(
+  coverage: Uint8Array,
+  area: Area,
+  key: string,
+): RenderNode {
+  const data = new Uint8Array(coverage.length * CHANNELS)
+  for (const [at, share] of coverage.entries()) data[at * CHANNELS] = share
+  return {
+    kind: RenderNodeKind.Image,
+    key,
+    source: {
+      kind: PixelSourceKind.Pixels,
+      pixels: { width: area.width, height: area.height, data },
+    },
+  }
+}
+
+/** The mask's coverage over `area`, worked out at the level it is drawn at. */
 function maskImage(
   step: PlanMask,
   picture: LevelPicture,
@@ -49,11 +67,10 @@ function maskImage(
       bottom: area.top + area.height,
     },
   )
-  const data = new Uint8Array(coverage.length * CHANNELS)
-  for (const [at, share] of coverage.entries()) data[at * CHANNELS] = share
-  return {
-    kind: RenderNodeKind.Image,
-    key: nodeKey(
+  return coverageImage(
+    coverage,
+    area,
+    nodeKey(
       'mask',
       JSON.stringify(step.mask),
       `${step.space.width}x${step.space.height}`,
@@ -61,11 +78,7 @@ function maskImage(
       String(level),
       areaName(area),
     ),
-    source: {
-      kind: PixelSourceKind.Pixels,
-      pixels: { width: area.width, height: area.height, data },
-    },
-  }
+  )
 }
 
 /**

@@ -1,6 +1,6 @@
 import { applyEdit, loadDocument } from '@/features/pipeline/pipeline-sync'
-import { REVEAL_ALL } from '@/features/masks/mask'
-import type { Mask } from '@/features/masks/mask'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
+import type { Mask, StepMask } from '@/features/masks/mask'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import { supportsBlend } from '@/features/pipeline/step-blend'
@@ -199,6 +199,19 @@ export function setStepMask(
   documentId: string,
   stepId: string,
   mask: Mask,
+): void {
+  applyStepChange(documentId, {
+    type: 'set-mask',
+    stepId,
+    mask: asStepMask(mask),
+  })
+}
+
+/** Sets a step's own mask, or deletes it with null, as one change (masks decisions 3, 5 and 7). */
+export function setOwnMask(
+  documentId: string,
+  stepId: string,
+  mask: StepMask | null,
 ): void {
   applyStepChange(documentId, { type: 'set-mask', stepId, mask })
 }

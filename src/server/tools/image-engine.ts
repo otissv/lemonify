@@ -27,10 +27,12 @@ import {
 } from './layer-compositor.ts'
 import type { RawImage } from './layer-compositor.ts'
 import { maskedPicture } from './mask-layer.ts'
+import { layerImageSize, maskedResult } from './step-mask.ts'
 import type { PaintCheckpoints } from './paint-renderer.ts'
 import type {
   PlanBase,
   PlanEngineStep,
+  PlanMasked,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
 import { pyramidBytes } from '@/lib/images/tile-pyramid'
@@ -327,6 +329,70 @@ async function embeddedPicture(
   )
 }
 
+/** What a step with its own mask made, and the size of the layer image its mask follows, when it follows one. */
+interface MaskedWork {
+  after: RawImage
+  layerImage: { width: number; height: number } | undefined
+}
+
+/** A layer or embedded document layer drawn over the picture, with its image's size, for a mask that follows the layer (masks decision 5). */
+async function placedWork(
+  before: RawImage,
+  step: EngineStep,
+  checkpoints: PaintCheckpoints | undefined,
+): Promise<MaskedWork> {
+  if (step.kind === 'layer') {
+    return {
+      after: await compositeLayer(before, step, checkpoints),
+      layerImage:
+        step.path === undefined ? undefined : await layerImageSize(step.path),
+    }
+  }
+  if (step.kind === 'embedded-document') {
+    const picture = await embeddedPicture(step, checkpoints)
+    return {
+      after: await compositeImage(before, picture, step),
+      layerImage: { width: picture.width, height: picture.height },
+    }
+  }
+  throw new RenderError('Only a layer can have a mask that follows it.')
+}
+
+/**
+ * Steps drawn through their own mask (masks decisions 3, 5 and 7): applied
+ * to the picture, then mixed with the picture before them by the mask.
+ * Their output steps, such as a format, join the render's own.
+ */
+async function maskedSteps(
+  before: RawImage,
+  step: PlanMasked,
+  checkpoints: PaintCheckpoints | undefined,
+  outputs: SharpOp[],
+): Promise<RawImage> {
+  const [only, ...rest] = step.steps
+  const work: MaskedWork =
+    step.mask.placement !== undefined && only !== undefined && rest.length === 0
+      ? await placedWork(before, only, checkpoints)
+      : {
+          after: await pixelsOf(
+            await runSteps(
+              fromPixels(before),
+              step.steps,
+              checkpoints,
+              outputs,
+            ),
+          ),
+          layerImage: undefined,
+        }
+  return maskedResult(
+    before,
+    work.after,
+    step.mask,
+    work.layerImage,
+    checkpoints,
+  )
+}
+
 /**
  * Applies the steps in order, each from the picture's pixels as the step
  * before it left them: Sharp does not run the operations of one pipeline in
@@ -339,9 +405,30 @@ async function applySteps(
   steps: ReadonlyArray<EngineStep>,
   checkpoints: PaintCheckpoints | undefined,
 ): Promise<Sharp> {
+  const outputs: SharpOp[] = []
+  const pipeline = await runSteps(image, steps, checkpoints, outputs)
+  return applySharpOps(pipeline, outputs, 'output')
+}
+
+/** Applies the steps in order, and collects their output steps into `all` for the end. */
+async function runSteps(
+  image: Sharp,
+  steps: ReadonlyArray<EngineStep>,
+  checkpoints: PaintCheckpoints | undefined,
+  all: SharpOp[],
+): Promise<Sharp> {
   let pipeline = image
-  const all: SharpOp[] = []
   for (const step of steps) {
+    if (step.kind === 'replace') {
+      pipeline = baseImage({ kind: 'file', path: step.path })
+      continue
+    }
+    if (step.kind === 'masked') {
+      pipeline = fromPixels(
+        await maskedSteps(await pixelsOf(pipeline), step, checkpoints, all),
+      )
+      continue
+    }
     if (step.kind === 'scale') {
       pipeline = await scaled(pipeline, step.factor)
       continue
@@ -370,7 +457,7 @@ async function applySteps(
     if (isOutputOp(op)) continue
     pipeline = await sharpStep(pipeline, op, step.blend)
   }
-  return applySharpOps(pipeline, all, 'output')
+  return pipeline
 }
 
 /** Whether the target sizes the picture itself, after the steps have made it. */

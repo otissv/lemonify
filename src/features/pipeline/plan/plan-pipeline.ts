@@ -14,27 +14,35 @@ import type {
 } from '@/features/pipeline/layer-kinds'
 import { MAX_NESTING_DEPTH } from '@/features/pipeline/pipeline-limits'
 import { remapStepSources } from '@/features/pipeline/image-operands'
-import { PipelineStepKind, planSteps } from '@/features/pipeline/pipeline'
+import {
+  MASKED_SPAN,
+  PipelineStepKind,
+  planSteps,
+} from '@/features/pipeline/pipeline'
 import { layerSettingsOf } from '@/features/pipeline/layer'
+import type { LayerSettings } from '@/features/pipeline/layer'
+import type { StepMask } from '@/features/masks/mask'
 import type {
   AiStep,
   EmbeddedDocumentStep,
   MaskLayerStep,
+  MaskedSpan,
   PlanStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
-import { planMask } from '@/features/pipeline/plan/plan-mask'
+import { planMask, planStepMask } from '@/features/pipeline/plan/plan-mask'
 import { stepProblem } from '@/features/pipeline/step-problems'
 
-import { AiStandInKind } from '@/features/ai/ai-stand-ins'
 import type { AiStandInRule } from '@/features/ai/ai-stand-ins'
 import type {
   PaintStroke,
   PlanBase,
   PlanEngineStep,
   PlanLayer,
-  PlanScale,
 } from '@/features/pipeline/plan/plan-steps'
+import { identityOf, walkPipeline } from '@/features/pipeline/plan/plan-walk'
+import type { PlannedSpan } from '@/features/pipeline/plan/plan-walk'
+import type { PlannedStepMask } from '@/features/pipeline/plan/plan-mask'
 import { USED_PICTURE, renderKey } from '@/features/pipeline/plan/render-key'
 import type { KeyedStep } from '@/features/pipeline/plan/render-key'
 import { resolveOperands } from '@/features/pipeline/plan/resolve-operands'
@@ -46,6 +54,7 @@ export type AppliedStep =
   | AiStep
   | EmbeddedDocumentStep
   | MaskLayerStep
+  | MaskedSpan
 
 export interface PendingAiStep {
   step: AiStep
@@ -139,6 +148,8 @@ interface UsableSteps {
   resolved: Map<string, PlanEngineStep>
   skipped: Array<StepProblem>
   subPlans: Map<string, PipelinePlan>
+  spans: Map<string, PlannedSpan>
+  aiMasks: Map<string, PlannedStepMask>
 }
 
 /** The step with its second images named by their content hash, which is the same wherever the image is stored. */
@@ -267,6 +278,8 @@ async function usableSteps(
   const hashes = new Map<string, string>()
   const identity = new Map<string, KeyedStep>()
   const subPlans = new Map<string, PipelinePlan>()
+  const spans = new Map<string, PlannedSpan>()
+  const aiMasks = new Map<string, PlannedStepMask>()
   const imageOf: ImageLookup = async (id) => {
     const source = await lookups.source(id)
     if (source !== undefined) hashes.set(id, source.contentHash)
@@ -277,6 +290,40 @@ async function usableSteps(
   let originalFrom: string | undefined
   for (const step of steps) {
     if (!step.enabled) continue
+    if (step.kind === MASKED_SPAN) {
+      const inner = await usableSteps(canvas, step.steps, lookups, options)
+      for (const [id, keyed] of inner.identity) identity.set(id, keyed)
+      for (const [id, keyed] of inner.shownIdentity)
+        shownIdentity.set(id, keyed)
+      for (const [id, engine] of inner.resolved) resolved.set(id, engine)
+      for (const [id, plan] of inner.subPlans) subPlans.set(id, plan)
+      for (const [id, span] of inner.spans) spans.set(id, span)
+      for (const [id, mask] of inner.aiMasks) aiMasks.set(id, mask)
+      skipped.push(...inner.skipped)
+      originalFrom ??= inner.originalFrom
+      const planned = await planStepMask(
+        step.mask,
+        canvas,
+        undefined,
+        imageOf,
+        (head) => lookups.painting(head),
+      )
+      if (typeof planned === 'string') {
+        skipped.push({ stepId: step.id, message: planned })
+        continue
+      }
+      spans.set(step.id, { usable: inner.usable, mask: planned })
+      const keyed: KeyedStep[] = []
+      for (const each of inner.usable)
+        keyed.push(identityOf(inner.identity, each))
+      identity.set(step.id, {
+        kind: 'masked',
+        mask: planned.identity,
+        steps: keyed,
+      })
+      usable.push(step)
+      continue
+    }
     if (step.kind === PipelineStepKind.EmbeddedDocument) {
       const inner = await planEmbeddedDocument(step, canvas, lookups, options)
       skipped.push(...inner.skipped)
@@ -371,17 +418,18 @@ async function usableSteps(
       identity.set(step.id, planned.identity)
     }
     if (step.kind === PipelineStepKind.Sharp) {
-      const operands = await resolveOperands(step, pathOf)
+      const { mask: _mask, ...work } = step
+      const operands = await resolveOperands(work, pathOf)
       if (operands.problem !== undefined) {
         skipped.push({ stepId: step.id, message: operands.problem })
         continue
       }
       resolved.set(step.id, operands.step)
-      identity.set(step.id, contentIdentity(step, hashes))
+      identity.set(step.id, contentIdentity(work, hashes))
     }
     usable.push(step)
   }
-  return {
+  const found = {
     originalFrom,
     usable,
     identity,
@@ -389,7 +437,81 @@ async function usableSteps(
     resolved,
     skipped,
     subPlans,
+    spans,
+    aiMasks,
   }
+  return withStepMasks(found, canvas, imageOf, lookups)
+}
+
+/** Whether a step's own mask lies over the canvas, or follows the step's placement: a layer's or an embedded document layer's mask that is not pinned. */
+function maskPlacement(
+  step: AppliedStep,
+  stepMask: StepMask,
+): LayerSettings | undefined {
+  if (stepMask.pinned) return undefined
+  if (isLayerStep(step) || step.kind === PipelineStepKind.EmbeddedDocument)
+    return layerSettingsOf(step)
+  return undefined
+}
+
+/**
+ * Each usable step with a mask that is on, drawn only where its mask shows
+ * (masks decisions 3, 5 and 7): the engine mixes the picture the step makes
+ * with the picture before it by the mask, and the key holds the mask. A step
+ * whose mask reads an image or painting that is gone is left out.
+ */
+async function withStepMasks(
+  found: UsableSteps,
+  canvas: Canvas,
+  imageOf: ImageLookup,
+  lookups: PlanLookups,
+): Promise<UsableSteps> {
+  const usable: AppliedStep[] = []
+  for (const step of found.usable) {
+    const stepMask =
+      step.kind === PipelineStepKind.MaskLayer || step.kind === MASKED_SPAN
+        ? undefined
+        : step.mask
+    if (stepMask === undefined || !stepMask.enabled) {
+      usable.push(step)
+      continue
+    }
+    const planned = await planStepMask(
+      stepMask,
+      canvas,
+      maskPlacement(step, stepMask),
+      imageOf,
+      (head) => lookups.painting(head),
+    )
+    if (typeof planned === 'string') {
+      found.skipped.push({ stepId: step.id, message: planned })
+      continue
+    }
+    const keyed = (inner: KeyedStep): KeyedStep => ({
+      kind: 'masked',
+      mask: planned.identity,
+      steps: [inner],
+    })
+    found.identity.set(step.id, keyed(identityOf(found.identity, step)))
+    usable.push(step)
+    if (step.kind === PipelineStepKind.Ai) {
+      found.aiMasks.set(step.id, planned)
+      continue
+    }
+    const resolved = found.resolved.get(step.id)
+    if (resolved === undefined) {
+      throw new Error('A step with a mask was planned without its picture.')
+    }
+    found.resolved.set(step.id, {
+      kind: 'masked',
+      mask: planned.engine,
+      steps: [resolved],
+      stepIds: [step.id],
+    })
+    const shown = found.shownIdentity.get(step.id)
+    if (shown !== undefined) found.shownIdentity.set(step.id, keyed(shown))
+  }
+  return { ...found, usable }
 }
 
 export interface PlanPipelineOptions {
@@ -403,55 +525,6 @@ export interface PlanPipelineOptions {
   standIn?: AiStandInRule
   /** How many document layers and workflow layers lead to this pipeline. */
   depth?: number
-}
-
-/** What the steps of a walk so far add up to. */
-interface Walk {
-  base: PlanBase
-  steps: Array<PlanEngineStep>
-  stepIds: Array<string>
-  applied: Array<AppliedStep>
-  appliedIdentity: Array<KeyedStep>
-  pending: Array<PendingAiStep>
-  standIns: Array<string>
-}
-
-/** The stand-in's step for the engine and the key; none when it passes the picture on. */
-function standInStep(rule: AiStandInRule, step: AiStep): PlanScale | undefined {
-  const standIn = rule(step)
-  if (standIn.kind === AiStandInKind.PassThrough) return undefined
-  return { kind: 'scale', factor: standIn.factor }
-}
-
-/** Takes an AI step: from its result when it has one, and otherwise waits, or stands in for it when there is a rule for that. */
-async function walkAiStep(
-  walk: Walk,
-  step: AiStep,
-  key: string,
-  lookups: PlanLookups,
-  options: PlanPipelineOptions,
-): Promise<void> {
-  if (walk.pending.length > 0 && options.standIn === undefined) {
-    walk.pending.push({ step, key })
-    return
-  }
-  const result = await lookups.aiResultPath(key)
-  if (result !== undefined) {
-    walk.base = { kind: 'file', path: result }
-    walk.steps = []
-    walk.stepIds = []
-    walk.applied.push(step)
-    walk.appliedIdentity.push(step)
-    return
-  }
-  walk.pending.push({ step, key })
-  if (options.standIn === undefined) return
-  walk.standIns.push(step.id)
-  const scale = standInStep(options.standIn, step)
-  if (scale === undefined) return
-  walk.steps.push(scale)
-  walk.stepIds.push(step.id)
-  walk.appliedIdentity.push(scale)
 }
 
 /**
@@ -469,64 +542,16 @@ export async function planPipeline(
   options: PlanPipelineOptions = {},
 ): Promise<PipelinePlan> {
   const found = await usableSteps(canvas, steps, lookups, options)
-  const { usable, identity, shownIdentity, resolved, subPlans } = found
   const baseKey = canvasIdentity(canvas)
-  const walk: Walk = {
-    base: { kind: 'canvas', canvas },
-    steps: [],
-    stepIds: [],
-    applied: [],
-    appliedIdentity: [],
-    pending: [],
-    standIns: [],
-  }
-  const identityOf = (step: AppliedStep): KeyedStep => {
-    const known = identity.get(step.id)
-    if (known !== undefined) return known
-    if (step.kind === PipelineStepKind.EmbeddedDocument) {
-      throw new Error(
-        'An embedded document layer was applied without being planned.',
-      )
-    }
-    return step
-  }
-  const waitingLayerIds: Array<string> = []
-  const aiSteps: PlannedAiStep[] = []
-  for (const [index, step] of usable.entries()) {
-    const inner = subPlans.get(step.id)
-    if (inner !== undefined) {
-      aiSteps.push(...inner.aiSteps)
-      if (isLayerStep(step) && inner.pending.length > 0) {
-        waitingLayerIds.push(step.id)
-      }
-      waitingLayerIds.push(...inner.waitingLayerIds)
-    }
-    if (step.kind === PipelineStepKind.Ai) {
-      const key = await renderKey(
-        baseKey,
-        usable.slice(0, index + 1).map(identityOf),
-      )
-      aiSteps.push({ stepId: step.id, key })
-      await walkAiStep(walk, step, key, lookups, options)
-      continue
-    }
-    const holding = options.standIn === undefined
-    if (holding && walk.pending.length > 0) {
-      if (inner !== undefined) walk.pending.push(...inner.pending)
-      continue
-    }
-    if (inner !== undefined && inner.pending.length > 0) {
-      walk.pending.push(...inner.pending)
-      if (holding) continue
-    }
-    const ready = resolved.get(step.id)
-    if (ready) {
-      walk.steps.push(ready)
-      walk.stepIds.push(step.id)
-    }
-    walk.applied.push(step)
-    walk.appliedIdentity.push(shownIdentity.get(step.id) ?? identityOf(step))
-  }
+  const { walk, waitingLayerIds, aiSteps } = await walkPipeline(
+    { kind: 'canvas', canvas },
+    found,
+    found.usable,
+    { baseKey, lookups, options },
+  )
+  const fullIdentity: KeyedStep[] = []
+  for (const step of found.usable)
+    fullIdentity.push(identityOf(found.identity, step))
   return {
     baseKey,
     base: walk.base,
@@ -540,8 +565,8 @@ export async function planPipeline(
     waitingLayerIds,
     skipped: found.skipped,
     aiSteps,
-    subPlans,
-    fullIdentity: usable.map(identityOf),
+    subPlans: found.subPlans,
+    fullIdentity,
   }
 }
 

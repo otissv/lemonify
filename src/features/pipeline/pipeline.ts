@@ -7,8 +7,8 @@ import {
   layerSettingsSchema,
 } from '@/features/pipeline/layer'
 import { canvasSchema } from '@/features/pipeline/canvas'
-import { MaskSchema } from '@/features/masks/mask'
-import type { Mask } from '@/features/masks/mask'
+import { MaskSchema, StepMaskSchema } from '@/features/masks/mask'
+import type { Mask, StepMask } from '@/features/masks/mask'
 import {
   LAYER_KIND_SCHEMAS,
   isPixelLayer,
@@ -74,13 +74,19 @@ const sharpStepSchema = z
     enabled,
     name,
     blend: stepBlendSchema.optional(),
+    mask: StepMaskSchema.optional(),
   })
   .refine((step) => step.blend === undefined || supportsBlend(step.op), {
     message: 'Only filters and colour tools can have a blend.',
     path: ['blend'],
   })
 
-const aiStepOptions = aiStepSchema({ id: z.uuid(), enabled, name })
+const aiStepOptions = aiStepSchema({
+  id: z.uuid(),
+  enabled,
+  name,
+  mask: StepMaskSchema.optional(),
+})
 
 /** A mask layer (decision 2 of the masks to-do): everything below it, in the container it is in, becomes transparent where its mask is black. Its mask lies over the canvas. */
 const maskLayerStepSchema = z.strictObject({
@@ -113,6 +119,7 @@ export const GroupStepSchema = z.strictObject({
   kind: z.literal(PipelineStepKind.Group),
   enabled,
   name,
+  mask: StepMaskSchema.optional(),
   get steps() {
     return z.array(GroupMemberSchema).max(MAX_GROUP_STEPS)
   },
@@ -138,6 +145,7 @@ export const EmbeddedDocumentStepSchema = layerSettingsSchema.extend({
   kind: z.literal(PipelineStepKind.EmbeddedDocument),
   enabled,
   name,
+  mask: StepMaskSchema.optional(),
   get steps() {
     return z.array(PipelineStepSchema).max(MAX_GROUP_STEPS)
   },
@@ -319,21 +327,53 @@ export function effectiveSteps(pipeline: { steps: Steps }): LeafStep[] {
 }
 
 /** A step as the picture is planned from it: a step that does work, or an embedded document layer that is on. */
-export type PlanStep = LeafStep | EmbeddedDocumentStep
+/** A group whose mask is on, as the planner sees it (masks decision 7): its steps, opened, whose picture shows only where the mask does. */
+export const MASKED_SPAN = 'masked-span'
+
+export interface MaskedSpan {
+  kind: typeof MASKED_SPAN
+  /** The group's id. */
+  id: string
+  enabled: true
+  mask: StepMask
+  steps: PlanStep[]
+}
+
+export type PlanStep = LeafStep | EmbeddedDocumentStep | MaskedSpan
 
 /**
  * The steps the picture is planned from, in order. A step under a container
  * that is switched off is off, whatever its own switch says. A group changes
  * nothing else about how its steps are applied, so its steps are listed as if
- * it were not there, at any depth. An embedded document layer that is on stays
- * one step, and the planner makes its picture on its own.
+ * it were not there, at any depth, unless its mask is on: then it is one
+ * masked span of its steps, opened the same way. An embedded document layer
+ * that is on stays one step, and the planner makes its picture on its own.
  */
 export function planSteps(pipeline: { steps: Steps }): PlanStep[] {
   return pipeline.steps.flatMap((step): PlanStep[] => {
     if (!isContainerStep(step)) return [step]
     if (!step.enabled) return switchedOff(step.steps)
-    return step.kind === PipelineStepKind.Group ? planSteps(step) : [step]
+    if (step.kind !== PipelineStepKind.Group) return [step]
+    if (step.mask === undefined || !step.mask.enabled) return planSteps(step)
+    return [
+      {
+        kind: MASKED_SPAN,
+        id: step.id,
+        enabled: true,
+        mask: step.mask,
+        steps: planSteps(step),
+      },
+    ]
   })
+}
+
+/** The steps the planner applies, with masked spans opened: every leaf step and embedded document layer, in order. */
+export function openedPlanSteps(
+  steps: ReadonlyArray<PlanStep>,
+): Array<LeafStep | EmbeddedDocumentStep> {
+  return steps.flatMap((step) =>
+    step.kind === MASKED_SPAN ? openedPlanSteps(step.steps) : [step],
+  )
 }
 
 /**
@@ -344,7 +384,7 @@ export function planSteps(pipeline: { steps: Steps }): PlanStep[] {
 export function firstPixelLayer(pipeline: {
   steps: Steps
 }): PixelLayerStep | undefined {
-  for (const step of planSteps(pipeline)) {
+  for (const step of openedPlanSteps(planSteps(pipeline))) {
     if (!isPixelLayer(step) || !step.enabled) continue
     if (step.sourceId !== undefined) return step
   }

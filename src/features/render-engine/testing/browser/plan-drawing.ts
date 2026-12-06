@@ -42,6 +42,9 @@ function picturesOf(
     if (step.kind === 'embedded-document') {
       for (const name of picturesOf(step.input, step.steps)) names.add(name)
     }
+    if (step.kind === 'masked') {
+      for (const name of picturesOf(base, step.steps)) names.add(name)
+    }
   }
   return names
 }
@@ -78,6 +81,19 @@ function browserSteps(
       const version = versions.aiStandIn
       if (version === undefined) throw new Error('No stand-in version.')
       drawn.push({ stepId, step, version })
+      continue
+    }
+    if (step.kind === 'masked') {
+      const version = versions.stepMask
+      if (version === undefined || version.accepts?.(step) === false) {
+        throw new Error(`The browser does not draw the mask of ${stepId}.`)
+      }
+      drawn.push({
+        stepId,
+        step,
+        version,
+        inner: browserSteps(step.steps, versions),
+      })
       continue
     }
     if (step.kind === 'mask') {

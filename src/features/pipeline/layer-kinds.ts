@@ -1,3 +1,4 @@
+import { StepMaskSchema } from '@/features/masks/mask'
 import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
 
@@ -73,6 +74,7 @@ export const pixelLayerStepSchema = z.strictObject({
   sourceId: z.string().min(1).optional(),
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
   ...layerSettingsSchema.shape,
   /** The layer's painting, drawn over its image (painting to-do); absent when it has none. It stays when the image changes. */
   painting: PaintingSchema.optional(),

@@ -8,7 +8,12 @@ import {
   maskReadsOnlyItself,
   maskedPicture,
 } from '@/features/render-engine/pictures/masked-picture'
+import { stepMaskedPicture } from '@/features/render-engine/pictures/step-masked-picture'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import type { DrawContext } from '@/features/render-engine/browser-version'
+import type { Size } from '@/features/pipeline/layer-geometry'
+import type { PlanEngineStep } from '@/features/pipeline/plan/plan-steps'
+import { PipelineStepKind } from '@/features/pipeline/pipeline'
 
 /** The painting's strokes, each with the version the plan gave it. */
 function paintedStrokes(step: BrowserStep): ReadonlyArray<PaintedStroke> {
@@ -96,5 +101,77 @@ export const MASK_LAYER_VERSION: BrowserVersion = {
       throw new RenderPlanError(`${step.stepId} is not a mask layer.`)
     }
     return maskedPicture(input, mask, context.level)
+  },
+}
+
+/** Sharp operations that can change the size of the picture; the browser mixes a step through its mask only when the picture keeps its size. */
+const RESIZING_OPS: ReadonlySet<string> = new Set([
+  'resize',
+  'scale',
+  'extend',
+  'extract',
+  'trim',
+  'rotate',
+  'affine',
+])
+
+function keepsSize(step: PlanEngineStep): boolean {
+  if (step.kind === 'scale') return false
+  if (step.kind === PipelineStepKind.Sharp) return !RESIZING_OPS.has(step.op)
+  return true
+}
+
+/** The size of the image a step's mask follows: its layer's image, or the picture of its own it places. */
+function placedImageSize(
+  step: BrowserStep,
+  context: DrawContext,
+): Size | undefined {
+  const masked = step.step
+  if (masked.kind !== 'masked' || masked.mask.placement === undefined)
+    return undefined
+  const [only] = step.inner ?? []
+  if (only === undefined) return undefined
+  const placed = only.step
+  if (placed.kind === 'layer')
+    return placed.path === undefined
+      ? undefined
+      : context.image(placed.path).size
+  if (placed.kind === 'embedded-document')
+    return context.picture(placed.input, only.inner ?? []).size
+  throw new RenderPlanError(
+    `${step.stepId} has a mask that follows a step that is not a layer.`,
+  )
+}
+
+/**
+ * A step drawn through its own mask (masks decisions 3, 5 and 7), as the
+ * server draws it: its inner steps drawn on the picture, then mixed with the
+ * picture before them by the mask. It draws a mask worked out from the mask
+ * alone over steps that keep the picture's size; anything else is drawn by
+ * the server (decision 31 of the browser preview to-do).
+ */
+export const STEP_MASK_VERSION: BrowserVersion = {
+  accepts(step) {
+    return (
+      step.kind === 'masked' &&
+      maskReadsOnlyItself(step.mask.mask) &&
+      step.steps.every(keepsSize)
+    )
+  },
+  draw(step, input, context) {
+    const masked = step.step
+    if (masked.kind !== 'masked') {
+      throw new RenderPlanError(`${step.stepId} is not drawn through a mask.`)
+    }
+    let after = input
+    for (const inner of step.inner ?? [])
+      after = inner.version.draw(inner, after, context)
+    return stepMaskedPicture(
+      input,
+      after,
+      masked.mask,
+      placedImageSize(step, context),
+      context.level,
+    )
   },
 }

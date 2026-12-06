@@ -15,6 +15,7 @@ import {
   addMaskLayer,
   addStepAfter,
   setStepMask,
+  setOwnMask,
   copyStepToDocument,
   groupSteps,
   insertImage,
@@ -153,7 +154,29 @@ describe('setStepMask', () => {
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'set-mask',
       stepId: step.id,
-      mask: { density: 50, steps: [] },
+      mask: { density: 50, steps: [], enabled: true, pinned: false },
+    })
+  })
+})
+
+describe('setOwnMask', () => {
+  it("sets or deletes a step's own mask as one change each", () => {
+    const layer = createPixelLayerStep()
+    loadDocumentIntoEditor(documentView([layer]))
+    const mask = { density: 40, steps: [], enabled: false, pinned: true }
+
+    setOwnMask(DOCUMENT_ID, layer.id, mask)
+    setOwnMask(DOCUMENT_ID, layer.id, null)
+
+    expect(applyEdit).toHaveBeenNthCalledWith(1, DOCUMENT_ID, {
+      type: 'set-mask',
+      stepId: layer.id,
+      mask,
+    })
+    expect(applyEdit).toHaveBeenNthCalledWith(2, DOCUMENT_ID, {
+      type: 'set-mask',
+      stepId: layer.id,
+      mask: null,
     })
   })
 })

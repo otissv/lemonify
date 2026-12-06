@@ -1,6 +1,11 @@
 import type { Mask } from '@/features/masks/mask'
-import { MaskInputError, maskCoverage } from '@/features/masks/mask-coverage'
+import { MaskInputError } from '@/features/masks/mask-coverage'
 import type { MaskInputs, MaskPixels } from '@/features/masks/mask-coverage'
+import {
+  placedMaskCoverage,
+  placedMaskScale,
+} from '@/features/masks/placed-mask'
+import type { LayerFrame } from '@/features/painting/layer-space'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import type { Size } from '@/features/pipeline/layer-geometry'
 
@@ -15,6 +20,8 @@ export interface MaskRenderOptions {
   /** The mask's painting's strokes, first to last, when it has one. */
   painting?: ReadonlyArray<PaintStroke>
   checkpoints?: PaintCheckpoints
+  /** The layer a step's mask follows (masks decision 5); without it the mask lies over `space`. */
+  frame?: LayerFrame
 }
 
 async function decodedImages(
@@ -39,25 +46,30 @@ async function decodedImages(
  * its painting drawn by the painting renderer at `scale`, then the shared
  * mask code works out the greys, so the preview, the export, a workflow run
  * and the CLI, which all draw through here, get the same picture, and the
- * browser engines get it too from the same shared code.
+ * browser engines get it too from the same shared code. With a `frame` the
+ * mask follows that layer, and its painting is drawn at the layer's scale.
  */
 export async function renderMask(
   mask: Mask,
   space: Size,
   scale: PaintScale,
   box: Box,
-  { imagePath, painting, checkpoints }: MaskRenderOptions,
+  { imagePath, painting, checkpoints, frame }: MaskRenderOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const inputs: MaskInputs = { images: await decodedImages(mask, imagePath) }
   const painted = mask.steps.some((step) => step.op === 'painting')
   if (painted) {
     if (painting === undefined)
       throw new MaskInputError("The mask's painting was not given.")
-    const raster = await renderPainting(painting, scale, { checkpoints })
+    const raster = await renderPainting(
+      painting,
+      placedMaskScale(scale, frame),
+      { checkpoints },
+    )
     inputs.painting =
       raster === undefined
         ? { left: 0, top: 0, width: 0, height: 0, data: new Uint8Array() }
         : { left: raster.left, top: raster.top, ...raster.image }
   }
-  return maskCoverage(mask, space, inputs, scale, box)
+  return placedMaskCoverage(mask, inputs, space, scale, box, frame)
 }

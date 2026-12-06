@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import {
-  InvalidChangeError,
-  applyChange,
-  planChange,
-} from '@/features/pipeline/document-change'
-import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import { applyChange, planChange } from '@/features/pipeline/document-change'
 import {
   createMaskLayerStep,
   createPipeline,
@@ -37,21 +33,21 @@ describe('changing a mask layer (masks section 2)', () => {
     const planned = planChange(added, {
       type: 'set-mask',
       stepId: step.id,
-      mask: SHOW,
+      mask: asStepMask(SHOW),
     })
 
     expect(planned?.pipeline.steps[0]).toMatchObject({ mask: SHOW })
     expect(planned?.patch.inverse).toEqual({
       type: 'set-mask',
       stepId: step.id,
-      mask: HIDE,
+      mask: asStepMask(HIDE),
     })
     const undone = applyChange(
       planned?.pipeline ?? added,
       planned?.patch.inverse ?? {
         type: 'set-mask',
         stepId: step.id,
-        mask: HIDE,
+        mask: asStepMask(HIDE),
       },
     )
     expect(undone.steps[0]).toMatchObject({ mask: HIDE })
@@ -62,23 +58,27 @@ describe('changing a mask layer (masks section 2)', () => {
     const pipeline = createPipeline(canvasOfSize(10, 10), [step])
 
     expect(
-      planChange(pipeline, { type: 'set-mask', stepId: step.id, mask: SHOW }),
+      planChange(pipeline, {
+        type: 'set-mask',
+        stepId: step.id,
+        mask: asStepMask(SHOW),
+      }),
     ).toBeNull()
   })
 
-  it("refuses to take a mask layer's mask away, a bad mask, and a step that has no mask yet", () => {
+  it("refuses to take a mask layer's mask away, and a step that is gone", () => {
     const step = createMaskLayerStep(SHOW)
-    const layer = createPixelLayerStep()
-    const pipeline = createPipeline(canvasOfSize(10, 10), [step, layer])
+    const pipeline = createPipeline(canvasOfSize(10, 10), [step])
 
     expect(() =>
       applyChange(pipeline, { type: 'set-mask', stepId: step.id, mask: null }),
     ).toThrow('A mask layer needs a mask.')
     expect(() =>
-      applyChange(pipeline, { type: 'set-mask', stepId: layer.id, mask: SHOW }),
-    ).toThrow(InvalidChangeError)
-    expect(() =>
-      applyChange(pipeline, { type: 'set-mask', stepId: 'gone', mask: SHOW }),
+      applyChange(pipeline, {
+        type: 'set-mask',
+        stepId: 'gone',
+        mask: asStepMask(SHOW),
+      }),
     ).toThrow('That step is no longer in the pipeline.')
   })
 

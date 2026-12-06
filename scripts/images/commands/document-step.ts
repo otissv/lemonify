@@ -44,6 +44,7 @@ import {
 import { runAiSteps } from '../run-ai-steps.ts'
 import { addWorkflowCommand } from './create-from.ts'
 import type { AppCommandContext } from '../app-command.ts'
+import { MASK_FLAGS_HELP, maskFlagsChange } from './step-mask-flags.ts'
 
 const id = z.string().min(1)
 const json = z.record(z.string(), z.json())
@@ -360,7 +361,7 @@ export const documentStepSetCommand = defineAppCommand({
   name: 'document step set',
   summary: "Replace a step's options, blend, settings, image or mask",
   synopsis:
-    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | --mask <json>) [--preview <path>]',
+    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
 its default), or the image of a pixel layer or of a workflow layer, which
@@ -385,7 +386,7 @@ Options:
   --source <sourceId>  The source a pixel layer or a workflow layer's input layer shows
   --clear-source       Take the image away and leave the layer empty
   --embedded-document <on|off>  Whether a group is an embedded document layer
-  --mask <json>        A new mask for a mask layer (${JSON_VALUE}; its schema is in \`pnpm images schema "document step set"\`)
+${MASK_FLAGS_HELP}
 ${PREVIEW_HELP}`,
   shape: {
     documentId: id,
@@ -397,6 +398,9 @@ ${PREVIEW_HELP}`,
     clearSource: z.boolean().default(false),
     embeddedDocument: z.enum(['on', 'off']).optional(),
     mask: MaskSchema.optional(),
+    noMask: z.boolean().default(false),
+    maskEnabled: z.enum(['on', 'off']).optional(),
+    maskPinned: z.enum(['on', 'off']).optional(),
     ...PREVIEW_SHAPE,
   },
   positionals: ['documentId', 'stepId'],
@@ -409,6 +413,9 @@ ${PREVIEW_HELP}`,
     'clear-source': { type: 'boolean' },
     'embedded-document': { type: 'string' },
     mask: { type: 'string', json: true },
+    'no-mask': { type: 'boolean' },
+    'mask-enabled': { type: 'string' },
+    'mask-pinned': { type: 'string' },
   },
   run: (context) =>
     change(context, (current) => {
@@ -421,12 +428,28 @@ ${PREVIEW_HELP}`,
         clearSource,
         embeddedDocument,
         mask,
+        noMask,
+        maskEnabled,
+        maskPinned,
       } = context.options
       if (source !== undefined && clearSource) {
         throw new ValidationError('Give --source or --clear-source, not both.')
       }
       const step = requireStep(current, stepId)
-      if (mask !== undefined) return maskChange(step, mask)
+      const masked = maskFlagsChange(step, {
+        mask,
+        noMask,
+        maskEnabled,
+        maskPinned,
+      })
+      if (masked !== undefined) {
+        const others = [options, blend, settings, source, embeddedDocument]
+        if (clearSource || others.some((given) => given !== undefined))
+          throw new ValidationError(
+            'Give --mask, --no-mask, --mask-enabled and --mask-pinned without the other settings.',
+          )
+        return masked
+      }
       return setChange(step, {
         options,
         blend,
@@ -444,12 +467,6 @@ type Given = {
   /** An image for a pixel layer; null takes it away. */
   source: string | null | undefined
   embeddedDocument: 'on' | 'off' | undefined
-}
-
-function maskChange(step: PipelineStep, mask: Mask): DocumentChange {
-  if (step.kind !== PipelineStepKind.MaskLayer)
-    throw new ValidationError('--mask is for a mask layer.')
-  return { type: 'set-mask', stepId: step.id, mask }
 }
 
 function requireGiven<T>(value: T | undefined, flag: string, what: string): T {

@@ -38,6 +38,13 @@ export interface KeyedMaskLayer {
   mask: unknown
 }
 
+/** Steps shown through a mask as the key sees them: a step with its own mask, or a group's steps, and the mask with images named by content. */
+export interface KeyedMasked {
+  kind: 'masked'
+  mask: unknown
+  steps: ReadonlyArray<KeyedStep>
+}
+
 /** A step as the key sees it. A layer's `sourceId` must already be the image's content hash, so the key means the same wherever the image is stored. */
 export type KeyedStep =
   | SharpStep
@@ -46,16 +53,29 @@ export type KeyedStep =
   | KeyedEmbeddedDocument
   | KeyedUsedPicture
   | KeyedMaskLayer
+  | KeyedMasked
   | PlanScale
 
 function stepIdentity(step: KeyedStep): unknown {
   if (step.kind === 'scale' || step.kind === PipelineStepKind.MaskLayer)
     return step
+  if (step.kind === 'masked')
+    return {
+      kind: step.kind,
+      mask: step.mask,
+      steps: step.steps.map(stepIdentity),
+    }
   if (step.kind === USED_PICTURE) {
     return { ...step, steps: step.steps.map(stepIdentity) }
   }
   if (isLayerStep(step)) {
-    const { id: _id, enabled: _enabled, name: _name, ...identity } = step
+    const {
+      id: _id,
+      enabled: _enabled,
+      name: _name,
+      mask: _mask,
+      ...identity
+    } = step
     return identity
   }
   switch (step.kind) {

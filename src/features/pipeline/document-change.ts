@@ -1,4 +1,5 @@
-import { MaskSchema } from '@/features/masks/mask'
+import { StepMaskSchema, asStepMask, maskOf } from '@/features/masks/mask'
+import type { StepMask } from '@/features/masks/mask'
 import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
 
@@ -28,7 +29,6 @@ import {
 } from '@/features/pipeline/layer-kinds'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
 import type {
-  MaskLayerStep,
   ContainerStep,
   EmbeddedDocumentStep,
   Pipeline,
@@ -178,11 +178,11 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     stepId: z.string().min(1),
     selection: SelectionSchema.nullable(),
   }),
-  /** Sets a step's mask (decision 2 of the masks to-do); a mask layer always has one, so null is refused for it. */
+  /** Sets a step's mask, its switch and its pin, or with null takes it away (masks decisions 3, 5 and 7); a mask layer's mask is what it is made of, so it is never taken away, switched off or pinned (decision 2). */
   z.strictObject({
     type: z.literal('set-mask'),
     stepId: z.string().min(1),
-    mask: MaskSchema.nullable(),
+    mask: StepMaskSchema.nullable(),
   }),
   z.strictObject({
     type: z.literal('rename-step'),
@@ -223,11 +223,28 @@ function requireStep(pipeline: Pipeline, stepId: string): StepLocation {
 /** Said when a mask layer's mask would be taken away. */
 export const MASK_LAYER_NEEDS_MASK = 'A mask layer needs a mask.'
 
-/** The step whose mask a change sets: a mask layer. */
-function requireMasked(pipeline: Pipeline, stepId: string): MaskLayerStep {
-  const { step } = requireStep(pipeline, stepId)
-  if (step.kind !== PipelineStepKind.MaskLayer) throw wrongKind()
-  return step
+/** Said when a mask layer's mask would be switched off or pinned. */
+export const MASK_LAYER_MASK_ONLY =
+  "A mask layer's mask cannot be switched off or pinned: switch the mask layer off instead."
+
+/** A step's mask as a `set-mask` change gives it, or null when it has none. */
+function stepMaskOf(step: PipelineStep): StepMask | null {
+  if (step.mask === undefined) return null
+  return step.kind === PipelineStepKind.MaskLayer
+    ? asStepMask(step.mask)
+    : step.mask
+}
+
+/** The step with `mask` as its mask, or with none for null. */
+function withStepMask(step: PipelineStep, mask: StepMask | null): PipelineStep {
+  if (step.kind === PipelineStepKind.MaskLayer) {
+    if (mask === null) throw new InvalidChangeError(MASK_LAYER_NEEDS_MASK)
+    if (!mask.enabled || mask.pinned)
+      throw new InvalidChangeError(MASK_LAYER_MASK_ONLY)
+    return { ...step, mask: maskOf(mask) }
+  }
+  const { mask: _previous, ...unmasked } = step
+  return mask === null ? unmasked : { ...unmasked, mask }
 }
 
 function requireContainer(
@@ -373,7 +390,7 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
       return {
         type: 'set-mask',
         stepId: change.stepId,
-        mask: requireMasked(pipeline, change.stepId).mask,
+        mask: stepMaskOf(requireStep(pipeline, change.stepId).step),
       }
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
@@ -666,12 +683,11 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
           : { ...unselected, selection: change.selection },
       )
     }
-    case 'set-mask': {
-      const step = requireMasked(pipeline, change.stepId)
-      if (change.mask === null)
-        throw new InvalidChangeError(MASK_LAYER_NEEDS_MASK)
-      return replaceStep(pipeline, { ...step, mask: change.mask })
-    }
+    case 'set-mask':
+      return replaceStep(
+        pipeline,
+        withStepMask(requireStep(pipeline, change.stepId).step, change.mask),
+      )
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
       const name = change.name.trim()

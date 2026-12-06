@@ -1,3 +1,4 @@
+import { StepMaskSchema } from '@/features/masks/mask'
 import { z } from 'zod'
 
 import {
@@ -24,6 +25,7 @@ export const inputLayerStepSchema = z.strictObject({
   /** Always on in a workflow (`WorkflowPipelineSchema`); typed as any step's switch so the shared step tools apply to it. */
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
   ...layerSettingsSchema.shape,
 })
 

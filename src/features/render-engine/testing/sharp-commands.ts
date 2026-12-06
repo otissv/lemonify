@@ -97,6 +97,10 @@ function stepFiles(
       })
       continue
     }
+    if (step.kind === 'masked') {
+      resolved.push({ ...step, steps: stepFiles(step.steps, folder) })
+      continue
+    }
     resolved.push(step)
   }
   return resolved

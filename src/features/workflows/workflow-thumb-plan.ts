@@ -1,6 +1,7 @@
 import { AI_STEP_KIND } from '@/features/ai/ai-tools'
 import type { Canvas } from '@/features/pipeline/canvas'
 import {
+  MASKED_SPAN,
   PipelineStepKind,
   isGroupMember,
   planSteps,
@@ -27,6 +28,10 @@ export function omitAiSteps(
   const kept: PlanStep[] = []
   for (const step of steps) {
     if (step.kind === AI_STEP_KIND) continue
+    if (step.kind === MASKED_SPAN) {
+      kept.push({ ...step, steps: [...omitAiSteps(step.steps)] })
+      continue
+    }
     if (step.kind !== PipelineStepKind.EmbeddedDocument) {
       kept.push(step)
       continue

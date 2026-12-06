@@ -18,10 +18,13 @@ import type {
   ContainerStep,
   EmbeddedDocumentStep,
   MaskLayerStep,
+  PipelineStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
-import type { Mask } from '@/features/masks/mask'
+import type { Mask, StepMask } from '@/features/masks/mask'
 import { MaskOptions } from '@/features/masks/mask-options'
+import { StepMaskOptions } from '@/features/masks/step-mask-options'
+import { isPlacedStep } from '@/features/pipeline/placed-step'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import {
@@ -33,6 +36,7 @@ import {
   setStepBlend,
   setEmbedded,
   setStepMask,
+  setOwnMask,
   ungroupSteps,
 } from '@/features/pipeline/pipeline-actions'
 import {
@@ -79,6 +83,33 @@ function MaskLayerStepOptions({
 interface StepOptionsProps {
   documentId: string
   catalogues: AiCatalogues
+}
+
+interface OwnMaskOptionsProps {
+  documentId: string
+  step: PipelineStep
+}
+
+/** The selected step's own mask (masks decisions 3, 5 and 7). */
+function OwnMaskOptions({
+  documentId,
+  step,
+}: OwnMaskOptionsProps): React.JSX.Element | null {
+  const stepId = step.id
+  const handleChange = useCallback(
+    (mask: StepMask | null): void => {
+      setOwnMask(documentId, stepId, mask)
+    },
+    [documentId, stepId],
+  )
+  if (step.kind === PipelineStepKind.MaskLayer) return null
+  return (
+    <StepMaskOptions
+      mask={step.mask}
+      pinnable={isPlacedStep(step)}
+      onChange={handleChange}
+    />
+  )
 }
 
 interface SharpStepOptionsProps {
@@ -330,6 +361,11 @@ export function StepOptions({
             catalogue={catalogue}
           />
         )}
+      <OwnMaskOptions
+        key={`mask-${step.id}`}
+        documentId={documentId}
+        step={step}
+      />
       <StepResetButton
         pipeline={preview.pipeline}
         step={step}
