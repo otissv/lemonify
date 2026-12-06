@@ -155,6 +155,52 @@ These take flags (or `--job`), act as `--user <name>` (default: `LEMONIFY_USER`,
 
 Commands that wait (`export`, `workflow run --follow`) do the work themselves, so no server is needed. AI steps need the GPU. `error.type` is `validation`, `not-found`, `conflict`, `limit`, `job-failed` or `unavailable` for these commands (exit codes 2, 3, 4, 5, 6 and 7); `unavailable` means the Postgres server in the `POSTGRES_` settings could not be reached, so start it (`docker compose up -d`) and retry. Another user's data reports `not-found`. A `conflict` on a document means it changed since you read it; run `document show` and retry.
 
+## Painting
+
+Painting goes on a document's pixel layer as strokes, each one undoable change; the layer's image itself is never changed. The loop is: find where to paint, take colours from the picture, paint, look at the detail, check, and undo what is wrong.
+
+1. **Where to paint.** `document show` gives the canvas size and the pixel layer's step id. Strokes and shapes are in the layer's own coordinates, which are the canvas's pixels while the layer is at scale 100, unturned and not moved. For any other layer, `document step coordinates` prints `canvasCorners`: the canvas's four corners in the layer's own coordinates, clockwise from the top left, so a canvas point's place between the canvas's corners is its place between those.
+2. **Colours.** `document sample` gives the colour the canvas shows at a canvas point, as `#rrggbb` (`null` where it is transparent), the same colour the website's eyedropper takes.
+3. **Strokes and shapes.** Write them to a JSON file. `--shape` makes the stroke from a shape in the core: a filled `rectangle`, `ellipse` or closed `polyline` with `"tool": "fill"`, or any shape's outline drawn with a brush tool (`paint`, `eraser`, `smudge`, `clone`, `heal`). `--strokes` takes hand-made points instead: `[[x, y, pressure], ...]`. `lemonify schema "document step paint"` has every field.
+4. **Paint and look in one command.** `--preview` writes the picture afterwards; `--preview-crop x,y,w,h` (the picture's own pixels, the canvas's for the whole document), `--preview-scale <n>` (pixels kept sharp) and `--preview-grid <n>` (labelled lines every n pixels, on the file only) show the detail.
+5. **Check and fix.** Sample where the stroke should be, or read the grid off the preview. `document undo` takes back the last stroke; `document step clear-painting` takes back the whole painting.
+
+```bash
+lemonify document show "$DOC" --json
+lemonify document step coordinates "$DOC" "$LAYER" --json
+lemonify document sample "$DOC" --at 100,60 --json
+lemonify document step paint "$DOC" "$LAYER" --shape @shapes.json --preview /tmp/look.png --preview-crop 40,20,120,80 --preview-scale 2 --preview-grid 20 --json
+lemonify document sample "$DOC" --at 100,60 --json
+lemonify document undo "$DOC" --json
+```
+
+`shapes.json`, a filled ellipse and a black line:
+
+```json
+[
+  {
+    "tool": "fill",
+    "colour": "#3366cc",
+    "opacity": 100,
+    "shape": { "kind": "ellipse", "centre": [100, 60], "radii": [40, 25] }
+  },
+  {
+    "tool": "paint",
+    "colour": "#000000",
+    "brush": {
+      "size": 4,
+      "hardness": 100,
+      "opacity": 100,
+      "flow": 100,
+      "spacing": 10
+    },
+    "shape": { "kind": "line", "from": [20, 20], "to": [180, 20] }
+  }
+]
+```
+
+Shapes are `{"kind": "line", "from", "to"}`, `{"kind": "polyline", "points", "closed"}`, `{"kind": "rectangle", "from", "to"}` (opposite corners), `{"kind": "ellipse", "centre", "radii"}` and `{"kind": "curve", "from", "control1", "control2", "to"}`. Every stroke is checked before any is painted, and a mistake names its field, such as `shape.0.shape`.
+
 ## Upscaling
 
 `{ "source", "destination", "model"? | "customModel"?, "scale"?, "noise"?, "iterations"?, "ops"?, "recursive"? }`. Upscayl only runs the model; the Sharp `ops` decide the final format, size and metadata, exactly as in a sharp job.

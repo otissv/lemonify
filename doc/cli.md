@@ -299,6 +299,21 @@ pnpm images upscale photo.jpg ./out --model-path ./my-models --model-name my-mod
 
 `document preview` takes `--crop x,y,w,h`, `--scale <n>` and `--grid <n>`, and every command that edits a document takes the same as `--preview-crop`, `--preview-scale` and `--preview-grid` beside `--preview`. They are in the picture's own pixels, which for the whole document are the canvas's, the same coordinates strokes and `document sample` use. `--crop` writes only that part of the picture, as whole numbers inside it; a crop reaching past the picture is refused with a message naming its size. `--scale` gives each of the picture's own pixels that many pixels in the file, keeping each one sharp when it is made bigger so a detail can be seen; the file is at most 8192 pixels on a side. `--grid` draws a labelled magenta line every so many of the picture's own pixels, on the file only, never on the document, to read off where things are; the lines must end up at least 12 pixels apart, so a fine grid needs a larger scale. `--crop` replaces `--region` and `--scale` replaces `--width`; giving both of a pair is refused, and the `--preview-` options without `--preview` are refused too. The preview's result says the `crop`, `scale` and `grid` it was written with.
 
+### Painting with an agent
+
+An agent paints a document the way a person does on the website, through the same core: strokes on a pixel layer, each one change that undo takes back. The commands above fit together as a loop. The first step is working out where to paint. Strokes and shapes are kept in the layer's own coordinates, which are the canvas's pixels while the layer is at scale 100, unturned and not moved; `document show` gives the canvas size and the layer's step id, and for a layer that is placed any other way `document step coordinates` gives the canvas's corners in the layer's own coordinates, so a canvas point converts by its place between them. The second is taking colours from the picture with `document sample`, which reads the canvas as shown, as the eyedropper does. The third is painting: `--shape` turns a line, polyline, rectangle, ellipse or curve into a stroke in the core, filled or drawn with a brush tool, and `--strokes` takes hand-made points. The fourth is looking, in the same command, with `--preview` and `--preview-crop`, `--preview-scale` and `--preview-grid`, which show the part that changed, enlarged, with a grid labelled in the same pixels the strokes use and drawn on the file only. Last comes checking, by sampling where the stroke should be or reading the grid, and fixing with `document undo`.
+
+```bash
+lemonify document show "$DOC" --json
+lemonify document step coordinates "$DOC" "$LAYER" --json
+lemonify document sample "$DOC" --at 100,60 --json
+lemonify document step paint "$DOC" "$LAYER" --shape @shapes.json --preview /tmp/look.png --preview-crop 40,20,120,80 --preview-scale 2 --preview-grid 20 --json
+lemonify document sample "$DOC" --at 100,60 --json
+lemonify document undo "$DOC" --json
+```
+
+Each stroke is its own change, so a list of five strokes takes five undos, and every stroke in a list is checked before any is painted. A preview is made from the same picture the editor shows, so a grid or crop never touches the document. The images-cli skill has the same loop with a worked `shapes.json`.
+
 ### `formats` and `schema`
 
 `formats` lists every format the installed Sharp build knows about, whether it can read and write it, and the file extensions it recognises, together with the Sharp and libvips versions. `schema` prints the JSON Schema of the options each command accepts, which is described in the next section.

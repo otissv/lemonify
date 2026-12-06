@@ -45,4 +45,4 @@ Proposed on 2026-12-04. Decision 7 is deferred; the rest are decided.
 
 ## 5. Agent guide
 
-- [ ] The images-cli skill and the CLI reference gain a painting section: the coordinate model, building strokes and shapes, sampling colours and the paint-then-preview loop.
+- [x] The images-cli skill and the CLI reference gain a painting section: the coordinate model, building strokes and shapes, sampling colours and the paint-then-preview loop.
