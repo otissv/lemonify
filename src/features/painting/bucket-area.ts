@@ -1,5 +1,5 @@
-import { MAX_BUCKET_RUNS } from '@/features/painting/stroke'
-import type { BucketArea } from '@/features/painting/stroke'
+import { MAX_BUCKET_RUNS } from '@/features/painting/area-runs'
+import type { BucketArea } from '@/features/painting/area-runs'
 import type { Box } from '@/features/painting/stroke-geometry'
 import { polygonCoverage } from '@/features/painting/fill-coverage'
 
@@ -22,13 +22,32 @@ export interface BucketRequest {
   contiguous: boolean
 }
 
-/** The bucket cannot fill where it was used: off the canvas, or an area too detailed to keep. */
-export class BucketAreaError extends Error {
-  override name = 'BucketAreaError'
-}
+/** Why an area cannot be found where it was asked for. */
+export const BucketAreaProblem = {
+  OffCanvas: 'off-canvas',
+  TooDetailed: 'too-detailed',
+} as const
+export type BucketAreaProblem =
+  (typeof BucketAreaProblem)[keyof typeof BucketAreaProblem]
 
 export const BUCKET_OFF_CANVAS = 'The paint bucket was used off the canvas.'
 export const BUCKET_TOO_DETAILED = `The area is too detailed to fill: it has more than ${MAX_BUCKET_RUNS.toLocaleString('en')} runs. Raise the tolerance or fill a smaller part.`
+export const WAND_OFF_CANVAS = 'The magic wand was used off the canvas.'
+export const WAND_TOO_DETAILED = `The area is too detailed to select: it has more than ${MAX_BUCKET_RUNS.toLocaleString('en')} runs. Lower the tolerance or select a smaller part.`
+
+const BUCKET_MESSAGES: Readonly<Record<BucketAreaProblem, string>> = {
+  [BucketAreaProblem.OffCanvas]: BUCKET_OFF_CANVAS,
+  [BucketAreaProblem.TooDetailed]: BUCKET_TOO_DETAILED,
+}
+
+/** The area cannot be found where it was asked for: off the canvas, or too detailed to keep. Its message is the paint bucket's; the magic wand words it its own way from `problem`. */
+export class BucketAreaError extends Error {
+  override readonly name = 'BucketAreaError'
+
+  constructor(readonly problem: BucketAreaProblem) {
+    super(BUCKET_MESSAGES[problem])
+  }
+}
 
 /** Reads the pixels of the part of the layer searched, transparent past the picture. */
 class SearchedPixels {
@@ -149,7 +168,8 @@ function packed(marked: Uint8Array, box: Box): BucketArea {
       while (x + 1 < width && marked[y * width + x + 1] === 1) x += 1
       row.push(box.left + start, box.left + x + 1)
       runs += 1
-      if (runs > MAX_BUCKET_RUNS) throw new BucketAreaError(BUCKET_TOO_DETAILED)
+      if (runs > MAX_BUCKET_RUNS)
+        throw new BucketAreaError(BucketAreaProblem.TooDetailed)
     }
     rows.push(row)
     if (row.length > 0) {
@@ -184,10 +204,10 @@ export function findBucketArea(
     seedX >= pixels.width ||
     seedY >= pixels.height
   ) {
-    throw new BucketAreaError(BUCKET_OFF_CANVAS)
+    throw new BucketAreaError(BucketAreaProblem.OffCanvas)
   }
   if (within !== undefined && within[seedY * pixels.width + seedX] !== 1) {
-    throw new BucketAreaError(BUCKET_OFF_CANVAS)
+    throw new BucketAreaError(BucketAreaProblem.OffCanvas)
   }
   const colour = pixels.colourAt(seedX, seedY)
   const marked = request.contiguous

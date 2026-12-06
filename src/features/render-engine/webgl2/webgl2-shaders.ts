@@ -738,14 +738,11 @@ const SMUDGE_LAY = /* glsl */ `
 `
 
 /** What clone and heal share, as `clone.ts` and `heal.ts` work it out: 8-bit straight colour read premultiplied, 0 to 255, and written back in whole levels. */
-const SAMPLED_HELPERS = /* glsl */ `
+/* Premultiplied colour in whole 8-bit levels, and back to straight colour as a layer keeps it. */
+const PREMULTIPLIED_HELPERS = /* glsl */ `
 vec4 premultiplied(vec4 texel) {
   vec4 bytes = floor(texel * 255.0 + 0.5);
   return vec4(bytes.rgb * (bytes.a / 255.0), bytes.a);
-}
-
-bool within(ivec2 at, ivec2 size) {
-  return at.x >= 0 && at.y >= 0 && at.x < size.x && at.y < size.y;
 }
 
 float byteOf(float value) {
@@ -756,6 +753,14 @@ vec4 written(vec4 mixed) {
   if (mixed.a < 0.5) return vec4(0.0);
   float unshare = 255.0 / min(mixed.a, 255.0);
   return vec4(byteOf(mixed.r * unshare), byteOf(mixed.g * unshare), byteOf(mixed.b * unshare), byteOf(mixed.a)) / 255.0;
+}
+`
+
+const SAMPLED_HELPERS =
+  PREMULTIPLIED_HELPERS +
+  /* glsl */ `
+bool within(ivec2 at, ivec2 size) {
+  return at.x >= 0 && at.y >= 0 && at.x < size.x && at.y < size.y;
 }
 
 /* How much the stroke's dabs, faded by its opacity as LayStroke fades them, cover a pixel, from 0 to 1. */
@@ -815,6 +820,18 @@ const CLONE_MIX = /* glsl */ `
   vec4 source = within(sourceAt, textureSize(u_input0, 0)) ? premultiplied(texelFetch(u_input0, sourceAt, 0)) : vec4(0.0);
   vec4 under = premultiplied(picture);
   colour = written(under + (source - under) * cover);
+`
+
+const SELECTION_MIX = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 after = texelFetch(u_input1, here, 0);
+  float share = floor(texelFetch(u_input2, here, 0).r * 255.0 + 0.5) / 255.0;
+  if (share >= 1.0) {
+    colour = after;
+    return;
+  }
+  vec4 before = premultiplied(texelFetch(u_input0, here, 0));
+  colour = written(before + (premultiplied(after) - before) * share);
 `
 
 const CLONE_LIVE_LAY = /* glsl */ `
@@ -1080,6 +1097,10 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
       helpers: STROKE_LEVELS + SAMPLED_HELPERS + HEAL_ANSWER,
       body: HEAL_FINISH,
     }),
+    [RenderProgram.SelectionMix]: fragment(RenderProgram.SelectionMix, {
+      helpers: PREMULTIPLIED_HELPERS,
+      body: SELECTION_MIX,
+    }),
     [RenderProgram.Colour]: fragment(RenderProgram.Colour, {
       helpers: SRGB8 + COLOUR_HELPERS,
       body: COLOUR,
@@ -1133,6 +1154,7 @@ export const WEBGL2_VERTEX_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.HealPush]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.HealRelax]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.HealFinish]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.SelectionMix]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Colour]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Convolve]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.FixedConvolve]: WEBGL2_VERTEX_SHADER,

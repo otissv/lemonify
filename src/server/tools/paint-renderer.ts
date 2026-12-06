@@ -5,20 +5,32 @@ import type { Blend, OverlayOptions } from 'sharp'
 
 import { areaOverlay } from '@/features/painting/area-paint'
 import { isAreaStroke } from '@/features/painting/stroke'
-import type { AreaStroke, SmudgeStroke } from '@/features/painting/stroke'
+import type {
+  AreaStroke,
+  SmudgeStroke,
+  Stroke,
+} from '@/features/painting/stroke'
 import { shiftedBox, sourceOffset } from '@/features/painting/sampled-strokes'
 import type { SampledStroke } from '@/features/painting/sampled-strokes'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
-import { strokeBox } from '@/features/painting/stroke-geometry'
+import { selectionCoverage } from '@/features/painting/selection-coverage'
+import type { Selection } from '@/features/painting/selection'
+import { intersectBoxes, strokeBox } from '@/features/painting/stroke-geometry'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 
 import { clone } from './clone.ts'
 import { heal } from './heal.ts'
 import { grown } from './paint-raster.ts'
 import type { PaintRaster } from './paint-raster.ts'
+import {
+  premultipliedArea,
+  rasterBox,
+  writePremultiplied,
+} from './premultiplied-area.ts'
 import { CHANNELS } from './raw-pixels.ts'
+import { BYTE_MAX } from '@/lib/numbers'
 import { smudge } from './smudge.ts'
 import { strokeSvg } from './stroke-svg.ts'
 import type { LaidStroke } from './stroke-svg.ts'
@@ -68,7 +80,7 @@ function runOverlay(
         channels: CHANNELS,
       },
       ...place,
-      blend: 'over',
+      blend: stroke.tool === 'clear' ? 'dest-out' : 'over',
     }
   }
   const blend: Blend = stroke.tool === 'eraser' ? 'dest-out' : 'over'
@@ -87,7 +99,7 @@ async function layDown(
   for (const stroke of run) {
     const box = strokeBox(stroke, scale)
     if (box === undefined) continue
-    if (stroke.tool !== 'eraser') {
+    if (stroke.tool !== 'eraser' && stroke.tool !== 'clear') {
       const larger = grown(next, box)
       if (larger !== next) ownsNext = true
       next = larger
@@ -167,6 +179,73 @@ async function sampleOnto(
   return { raster: target, owned: true }
 }
 
+/** Draws one stroke onto the raster on its own: paint, the eraser or an area stroke laid down, a smudge, clone or heal on the pixels as they are. */
+async function drawAlone(
+  drawn: Drawn,
+  stroke: Stroke,
+  scale: PaintScale,
+): Promise<Drawn> {
+  if (
+    stroke.tool === 'paint' ||
+    stroke.tool === 'eraser' ||
+    isAreaStroke(stroke)
+  )
+    return layDown(drawn, [stroke], scale)
+  if (stroke.tool === 'smudge') return smudgeOnto(drawn, stroke, scale)
+  return sampleOnto(drawn, stroke, scale)
+}
+
+/** Draws a stroke made under a selection (painting decision 41): drawn on its own onto a copy, then blended with the pixels before it by how much the selection covers each one, in premultiplied colour as the engines mix it. */
+async function drawSelected(
+  before: Drawn,
+  stroke: Stroke,
+  selection: Selection,
+  scale: PaintScale,
+): Promise<Drawn> {
+  const after = await drawAlone({ ...before, owned: false }, stroke, scale)
+  const box = strokeBox(stroke, scale)
+  if (
+    after.raster === undefined ||
+    after.raster === before.raster ||
+    box === undefined
+  )
+    return after.raster === before.raster ? before : after
+  const area = intersectBoxes(box, rasterBox(after.raster))
+  if (area === undefined) return after
+  const mask = selectionCoverage(selection, stroke.clip, scale, area)
+  mixBySelection(before.raster, after.raster, area, mask)
+  return after
+}
+
+/** Puts back the pixels before a stroke where the selection does not cover them, mixing in between where it covers them in part. */
+function mixBySelection(
+  before: PaintRaster | undefined,
+  after: PaintRaster,
+  area: Box,
+  mask: Uint8Array,
+): void {
+  const width = area.right - area.left
+  const old = before === undefined ? undefined : premultipliedArea(before, area)
+  const next = premultipliedArea(after, area)
+  const { data, width: rasterWidth } = after.image
+  for (let y = area.top; y < area.bottom; y += 1) {
+    for (let x = area.left; x < area.right; x += 1) {
+      const at = (y - area.top) * width + x - area.left
+      const share = (mask[at] ?? 0) / BYTE_MAX
+      if (share === 1) continue
+      const from = at * CHANNELS
+      const mixed: [number, number, number, number] = [0, 0, 0, 0]
+      for (let channel = 0; channel < CHANNELS; channel += 1) {
+        const was = old?.data[from + channel] ?? 0
+        const now = next.data[from + channel] ?? 0
+        mixed[channel] = was + (now - was) * share
+      }
+      const to = ((y - after.top) * rasterWidth + x - after.left) * CHANNELS
+      writePremultiplied(data, to, mixed)
+    }
+  }
+}
+
 /** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a fill, gradient or bucket fill in a pass of its own as the engines draw it, a smudge, clone or heal on the pixels as they are when it comes. */
 async function drawGroup(
   raster: PaintRaster | undefined,
@@ -176,20 +255,19 @@ async function drawGroup(
   let drawn: Drawn = { raster, owned: false }
   let run: LaidStroke[] = []
   for (const { stroke } of group) {
-    if (stroke.tool === 'paint' || stroke.tool === 'eraser') {
+    if (
+      stroke.selection === undefined &&
+      (stroke.tool === 'paint' || stroke.tool === 'eraser')
+    ) {
       run.push(stroke)
       continue
     }
     if (run.length > 0) drawn = await layDown(drawn, run, scale)
     run = []
-    if (isAreaStroke(stroke)) {
-      drawn = await layDown(drawn, [stroke], scale)
-      continue
-    }
     drawn =
-      stroke.tool === 'smudge'
-        ? smudgeOnto(drawn, stroke, scale)
-        : await sampleOnto(drawn, stroke, scale)
+      stroke.selection === undefined
+        ? await drawAlone(drawn, stroke, scale)
+        : await drawSelected(drawn, stroke, stroke.selection, scale)
   }
   if (run.length > 0) drawn = await layDown(drawn, run, scale)
   return drawn.raster

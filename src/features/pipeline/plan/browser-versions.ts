@@ -19,6 +19,7 @@ import {
 } from '@/features/render-engine/versions/sampled-versions'
 import {
   AREA_VERSION,
+  CLEAR_VERSION,
   ERASER_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
@@ -91,6 +92,7 @@ export const BROWSER_VERSIONS: BrowserVersions = {
     fill: AREA_VERSION,
     gradient: AREA_VERSION,
     bucket: AREA_VERSION,
+    clear: CLEAR_VERSION,
   },
   aiStandIn: AI_STAND_IN_VERSION,
 }

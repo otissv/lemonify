@@ -38,6 +38,12 @@ import { viewportActionsFor } from '@/features/viewport/use-viewport'
 import { CANVAS_SELECTION } from '@/features/workflows/workflow-selection'
 import { LAYER_TOOLS } from '@/features/layer-tools/document-layer-tools'
 import {
+  SELECT_ACTIONS,
+  canRunSelectAction,
+  isSelectAction,
+  runSelectAction,
+} from '@/features/painting/selection-actions'
+import {
   layerToolGroupById,
   nextToolOf,
   shownToolOf,
@@ -154,7 +160,10 @@ function stepKeyEnabled(id: string, now: Snapshot): boolean {
     case 'step.convertToEmbedded':
       return place !== undefined && usesAnotherItem(place.step)
     case 'step.delete':
-      return place !== undefined && canRemoveStep(place.step)
+      return (
+        canRunSelectAction(SELECT_ACTIONS.delete, now.documentId) ||
+        (place !== undefined && canRemoveStep(place.step))
+      )
     case 'step.toggle':
       return (
         place !== undefined && (canSwitchOff(place.step) || !place.step.enabled)
@@ -233,6 +242,7 @@ export function canRunAction(id: string, context: ActionContext): boolean {
     if (!now.hasSession) return false
     return definition.tool.kind === 'sharp' || context.catalogues !== undefined
   }
+  if (isSelectAction(id)) return canRunSelectAction(id, documentId)
   if (id.startsWith('step.')) return stepKeyEnabled(id, now)
   if (id in PAN_STEPS || id.startsWith('view.')) {
     return useUiStore.getState().viewFrames[documentId] !== undefined
@@ -293,7 +303,9 @@ function runStepAction(id: string, now: Snapshot): void {
       if (place !== undefined) void convertLayer(documentId, place.step.id)
       return
     case 'step.delete':
-      if (place !== undefined) deleteStep(documentId, place.step.id)
+      if (canRunSelectAction(SELECT_ACTIONS.delete, documentId))
+        runSelectAction(SELECT_ACTIONS.delete, documentId)
+      else if (place !== undefined) deleteStep(documentId, place.step.id)
       return
     case 'step.toggle':
       if (place !== undefined) {
@@ -503,6 +515,10 @@ export function runAction(id: string, context: ActionContext): boolean {
   const layerToolAction = layerToolActionOf(id)
   if (layerToolAction !== undefined) {
     runLayerToolAction(layerToolAction)
+    return true
+  }
+  if (isSelectAction(id)) {
+    runSelectAction(id, documentId)
     return true
   }
   const now = snapshot(documentId)

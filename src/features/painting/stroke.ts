@@ -1,14 +1,19 @@
 import { z } from 'zod'
 
+import { BucketAreaSchema } from '@/features/painting/area-runs'
+import { SelectionSchema } from '@/features/painting/selection'
+import {
+  CoordinateSchema,
+  MAX_FILL_CORNERS,
+  MAX_STROKE_COORDINATE,
+  PlaceSchema,
+} from '@/features/painting/stroke-limits'
+
 /** The most points one stroke may carry: a request is refused past it. Simplification keeps a long stroke well under it. */
 export const MAX_STROKE_POINTS = 20_000
-/** How far, in layer pixels, a stroke's points may go from the layer's origin: the canvas size limit, with room for a layer moved off it. */
-export const MAX_STROKE_COORDINATE = 1_000_000
 export const MIN_BRUSH_SIZE = 1
 export const MAX_BRUSH_SIZE = 5000
 export const MAX_BRUSH_SPACING = 200
-/** The most corners a fill's outline may have: enough for a large ellipse drawn smooth. */
-export const MAX_FILL_CORNERS = 4096
 
 /** The tools a stroke can be made with. */
 export const STROKE_TOOLS = [
@@ -20,13 +25,11 @@ export const STROKE_TOOLS = [
   'fill',
   'gradient',
   'bucket',
+  'clear',
 ] as const
 export type StrokeTool = (typeof STROKE_TOOLS)[number]
 
-const coordinate = z
-  .number()
-  .min(-MAX_STROKE_COORDINATE)
-  .max(MAX_STROKE_COORDINATE)
+const coordinate = CoordinateSchema
 
 /** One place the brush passed through: x and y in the layer's own coordinates, and the pen's pressure from 0 to 1. */
 export const StrokePointSchema = z.tuple([
@@ -84,6 +87,8 @@ const identity = {
   /** Made by whoever draws the stroke, so the same stroke sent twice is stored once. */
   id: z.uuid(),
   clip: StrokeClipSchema,
+  /** The layer's selection when the stroke was made, which it changes pixels within only (decision 41); absent when nothing was selected. */
+  selection: SelectionSchema.optional(),
 }
 
 const common = { ...identity, points }
@@ -168,8 +173,6 @@ export const GRADIENT_TYPES = ['linear', 'radial'] as const
 export type GradientType = (typeof GRADIENT_TYPES)[number]
 export const MAX_GRADIENT_STOPS = 16
 
-const PlaceSchema = z.tuple([coordinate, coordinate])
-
 /** One colour of a gradient and where along it the colour is wholly itself, from 0 (the start) to 100 (the end). */
 export const GradientStopSchema = z.strictObject({
   colour: StrokeColourSchema,
@@ -231,49 +234,7 @@ export const GradientStrokeSchema = withGradientEndsApart(
 )
 export type GradientStroke = z.output<typeof GradientStrokeSchema>
 
-/** The most runs a bucket's area may have: past it the area is refused, so one click cannot make a stroke too large to keep (decision 40 of the painting to-do). */
-export const MAX_BUCKET_RUNS = 100_000
 export const MAX_BUCKET_TOLERANCE = 255
-
-const RUNS_IN_ORDER =
-  'Give each run as a start and an end after it, in order across.'
-
-/** Whether a row's numbers are runs: pairs of a start and an end after it, each run starting after the one before ends. */
-function runsInOrder(row: ReadonlyArray<number>): boolean {
-  if (row.length % 2 !== 0) return false
-  for (let index = 0; index < row.length; index += 2) {
-    const start = row[index] ?? 0
-    const end = row[index + 1] ?? 0
-    if (end <= start) return false
-    if (index > 0 && start <= (row[index - 1] ?? 0)) return false
-  }
-  return true
-}
-
-function runCount(rows: ReadonlyArray<ReadonlyArray<number>>): number {
-  let count = 0
-  for (const row of rows) count += row.length / 2
-  return count
-}
-
-const wholeCoordinate = coordinate.int()
-
-/**
- * The pixels a bucket fills, in the layer's own coordinates, row by row from
- * `top` down: each row a list of runs, each run the start of a span of
- * pixels and the end after its last pixel.
- */
-export const BucketAreaSchema = z
-  .strictObject({
-    top: wholeCoordinate,
-    rows: z
-      .array(z.array(wholeCoordinate).refine(runsInOrder, RUNS_IN_ORDER))
-      .max(MAX_STROKE_COORDINATE),
-  })
-  .refine((area) => runCount(area.rows) <= MAX_BUCKET_RUNS, {
-    message: `The area is too detailed to fill: it has more than ${MAX_BUCKET_RUNS.toLocaleString('en')} runs.`,
-  })
-export type BucketArea = z.output<typeof BucketAreaSchema>
 
 /**
  * A fill of the area of similar colour around a point (decisions 35 and 40
@@ -298,11 +259,27 @@ export const BucketStrokeSchema = z.strictObject({
 })
 export type BucketStroke = z.output<typeof BucketStrokeSchema>
 
+/** Takes the layer's image and painting away inside its selection (decision 41 of the painting to-do): Delete on the website. It covers all of its clip, so the selection it is made under is what it clears; one made with nothing selected is refused. */
+export const ClearStrokeSchema = z.strictObject({
+  tool: z.literal('clear'),
+  ...identity,
+})
+export type ClearStroke = z.output<typeof ClearStrokeSchema>
+
+/** What the magic wand is asked for (decision 37 of the painting to-do): where it is used and how it picks pixels, as the paint bucket picks them. */
+export const WandRequestSchema = BucketStrokeSchema.pick({
+  at: true,
+  tolerance: true,
+  contiguous: true,
+})
+export type WandRequest = z.output<typeof WandRequestSchema>
+
 /** What a bucket fill is asked for: everything of its stroke but the area, which the core finds, and the clip, which is the canvas as the layer sits on it when it is used. */
 export const BucketRequestSchema = BucketStrokeSchema.omit({
   tool: true,
   area: true,
   clip: true,
+  selection: true,
 })
 export type BucketRequest = z.output<typeof BucketRequestSchema>
 
@@ -316,11 +293,16 @@ export const StrokeSchema = z.discriminatedUnion('tool', [
   FillStrokeSchema,
   GradientStrokeSchema,
   BucketStrokeSchema,
+  ClearStrokeSchema,
 ])
 export type Stroke = z.output<typeof StrokeSchema>
 
-/** A stroke that covers an area with pixels worked out for it at once, rather than dabs along a path: a fill, a gradient or a bucket fill. */
-export type AreaStroke = FillStroke | GradientStroke | BucketStroke
+/** A stroke that covers an area with pixels worked out for it at once, rather than dabs along a path: a fill, a gradient, a bucket fill or a clear. */
+export type AreaStroke =
+  | FillStroke
+  | GradientStroke
+  | BucketStroke
+  | ClearStroke
 
 /** A stroke dabbed along a path with a brush: every kind but an area stroke. */
 export type BrushStroke = Exclude<Stroke, AreaStroke>
@@ -329,11 +311,17 @@ const AREA_TOOLS: ReadonlySet<StrokeTool> = new Set([
   'fill',
   'gradient',
   'bucket',
+  'clear',
 ])
 
 /** Whether a stroke covers an area rather than being dabbed along a path. */
 export function isAreaStroke(stroke: Stroke): stroke is AreaStroke {
   return AREA_TOOLS.has(stroke.tool)
+}
+
+/** How much an area stroke covers where it is wholly inside, from 1 to 100: a clear takes everything away. */
+export function areaOpacity(stroke: AreaStroke): number {
+  return stroke.tool === 'clear' ? 100 : stroke.opacity
 }
 
 /** Whether a stroke is dabbed along a path with a brush, rather than covering an area. */

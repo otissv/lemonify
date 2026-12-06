@@ -36,6 +36,7 @@ import {
 import {
   ERASER_VERSION,
   AREA_VERSION,
+  CLEAR_VERSION,
   PAINT_VERSION,
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
@@ -370,6 +371,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
         fill: AREA_VERSION,
         gradient: AREA_VERSION,
         bucket: AREA_VERSION,
+        clear: CLEAR_VERSION,
       })
     })
   })

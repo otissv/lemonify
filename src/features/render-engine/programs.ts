@@ -184,6 +184,15 @@ export const RenderProgram = {
    */
   HealFinish: 'heal-finish',
   /**
+   * A stroke made under a selection put on the picture as `paint-renderer.ts`
+   * puts it (painting decision 41): input 0 is the picture before the
+   * stroke, input 1 the picture with the stroke drawn, input 2 how much the
+   * selection covers each pixel in red. Where it covers wholly, the stroke's
+   * pixel as it is; elsewhere the two mixed, premultiplied, by how much it
+   * covers, written in whole 8-bit levels. No uniforms.
+   */
+  SelectionMix: 'selection-mix',
+  /**
    * A Sharp colour step pixel by pixel, as libvips computes it on 8-bit
    * sRGB (`ColourOperation`): straight colour in and out. Uniforms: the
    * operation, then its numbers (see `ColourOperation`).
@@ -307,6 +316,7 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.HealPush]: { inputs: 3, uniforms: 0, float: true },
   [RenderProgram.HealRelax]: { inputs: 3, uniforms: 0, float: true },
   [RenderProgram.HealFinish]: { inputs: 5, uniforms: 7 },
+  [RenderProgram.SelectionMix]: { inputs: 3, uniforms: 0 },
   [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
   [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },
   [RenderProgram.FixedConvolve]: {

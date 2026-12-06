@@ -1,7 +1,13 @@
 import {
   BucketAreaError,
+  BucketAreaProblem,
+  WAND_OFF_CANVAS,
+  WAND_TOO_DETAILED,
   findBucketAreaWithin,
 } from '@/features/painting/bucket-area'
+import type { BucketRequest as AreaRequest } from '@/features/painting/bucket-area'
+import type { BucketArea } from '@/features/painting/area-runs'
+import { strokeUnderSelection } from '@/features/painting/selection-strokes'
 import { canvasClip, layerFrame } from '@/features/painting/layer-space'
 import {
   ONLY_PIXEL_LAYERS_PAINT,
@@ -10,12 +16,14 @@ import {
 import {
   BucketRequestSchema,
   StrokeClipSchema,
+  WandRequestSchema,
   strokeProblem,
 } from '@/features/painting/stroke'
 import type {
   BucketRequest,
   BucketStroke,
   Stroke,
+  WandRequest,
 } from '@/features/painting/stroke'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -57,7 +65,7 @@ export class PaintBucketService {
     this.#deps = deps
   }
 
-  /** The bucket stroke for a click on the pixel layer `stepId`, its area found from the layer as it is saved now. */
+  /** The bucket stroke for a click on the pixel layer `stepId`, its area found from the layer as it is saved now, made under the layer's selection (decision 41). */
   async stroke(
     actor: Actor,
     documentId: string,
@@ -66,6 +74,38 @@ export class PaintBucketService {
   ): Promise<BucketStroke> {
     const asked = BucketRequestSchema.safeParse(request)
     if (!asked.success) throw new ValidationError(requestProblem(request))
+    const found = await this.#found(actor, documentId, stepId, asked.data)
+    const stroke: BucketStroke = {
+      tool: 'bucket',
+      ...asked.data,
+      area: bucketArea(found),
+      clip: found.clip,
+    }
+    return strokeUnderSelection(stroke, found.layer)
+  }
+
+  /** The area the magic wand selects for a click on the pixel layer `stepId` (decision 37), found from the layer as it is saved now as the bucket finds the one it fills. */
+  async selectArea(
+    actor: Actor,
+    documentId: string,
+    stepId: string,
+    request: WandRequest,
+  ): Promise<BucketArea> {
+    const asked = WandRequestSchema.safeParse(request)
+    if (!asked.success) throw new ValidationError(wandProblem(request))
+    const found = await this.#found(actor, documentId, stepId, asked.data)
+    if (found.area instanceof BucketAreaError)
+      throw new ValidationError(WAND_MESSAGES[found.area.problem])
+    return found.area
+  }
+
+  /** The layer, the canvas as it sits on the layer, and the area of similar colour around the point, or why there is none. */
+  async #found(
+    actor: Actor,
+    documentId: string,
+    stepId: string,
+    request: AreaRequest,
+  ): Promise<FoundArea> {
     const record = requireOwned(
       actor,
       await this.#deps.documents.findById(documentId),
@@ -85,11 +125,9 @@ export class PaintBucketService {
         ? undefined
         : { ...raster.image, left: raster.left, top: raster.top }
     try {
-      const area = findBucketAreaWithin(picture, clip, asked.data)
-      return { tool: 'bucket', ...asked.data, area, clip }
+      return { layer, clip, area: findBucketAreaWithin(picture, clip, request) }
     } catch (error) {
-      if (error instanceof BucketAreaError)
-        throw new ValidationError(error.message)
+      if (error instanceof BucketAreaError) return { layer, clip, area: error }
       throw error
     }
   }
@@ -118,6 +156,23 @@ export class PaintBucketService {
   }
 }
 
+/** What the bucket or the wand found on a layer: its area, or why there is none. */
+interface FoundArea {
+  layer: PixelLayerStep
+  clip: Stroke['clip']
+  area: BucketArea | BucketAreaError
+}
+
+const WAND_MESSAGES: Readonly<Record<BucketAreaProblem, string>> = {
+  [BucketAreaProblem.OffCanvas]: WAND_OFF_CANVAS,
+  [BucketAreaProblem.TooDetailed]: WAND_TOO_DETAILED,
+}
+
+function bucketArea({ area }: FoundArea): BucketArea {
+  if (area instanceof BucketAreaError) throw new ValidationError(area.message)
+  return area
+}
+
 function pixelLayerIn(
   pipeline: Parameters<typeof findStep>[0],
   stepId: string,
@@ -142,4 +197,12 @@ function requestProblem(request: BucketRequest): string {
     strokeProblem({ ...request, tool: 'bucket', area: filler, clip }) ??
     'That bucket fill is not valid.'
   )
+}
+
+/** What is wrong with a magic wand request, at its field, as a stroke's problem is named. */
+function wandProblem(request: WandRequest): string {
+  const issue = WandRequestSchema.safeParse(request).error?.issues[0]
+  if (issue === undefined) return 'That magic wand request is not valid.'
+  const field = issue.path.length === 0 ? 'request' : issue.path.join('.')
+  return `${field}: ${issue.message}`
 }

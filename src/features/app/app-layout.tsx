@@ -10,6 +10,7 @@ import { KeybindingsProvider } from '@/features/keybindings/keybindings-context'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { ShortcutsDialog } from '@/features/keybindings/shortcuts-dialog'
+import { SelectionAmountDialog } from '@/features/painting/selection-amount-dialog'
 import { MenuPanel } from '@/features/app/menu-panel'
 import { LiveStatus } from '@/features/realtime/live-status'
 import { useRealtime } from '@/features/realtime/use-realtime'
@@ -100,6 +101,7 @@ export function AppLayout(): React.JSX.Element {
           </SidebarInset>
           <AppSidebar />
           <ShortcutsDialog />
+          <SelectionAmountDialog />
           <NewDocumentDialog />
           <CreateFromDialog />
         </SidebarProvider>

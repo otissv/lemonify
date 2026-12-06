@@ -1,3 +1,4 @@
+import { strokeVersion } from '@/features/render-engine/versions/selected-versions'
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
@@ -150,7 +151,7 @@ export function paintingVersions(
 ): ReadonlyArray<StrokeVersion> | undefined {
   const drawn: StrokeVersion[] = []
   for (const { stroke } of painting) {
-    const version = versions.strokes[stroke.tool]
+    const version = strokeVersion(versions.strokes, stroke)
     if (version === undefined) return undefined
     drawn.push(version)
   }

@@ -15,14 +15,27 @@ export const FILL_TOOL_GROUP: LayerToolGroupName = {
   label: 'Gradient and paint bucket',
 }
 
+export const MARQUEE_TOOL_GROUP: LayerToolGroupName = {
+  id: 'marquee',
+  label: 'Marquee tools',
+}
+
+export const LASSO_TOOL_GROUP: LayerToolGroupName = {
+  id: 'lassos',
+  label: 'Lasso tools',
+}
+
 /** Every layer tool group, in toolbar order. */
 export const LAYER_TOOL_GROUPS: ReadonlyArray<LayerToolGroupName> = [
+  MARQUEE_TOOL_GROUP,
+  LASSO_TOOL_GROUP,
   SHAPE_TOOL_GROUP,
   FILL_TOOL_GROUP,
 ]
 
 /** Every layer tool that is not in a group, in toolbar order, each with a key action (agent painting decision 11). */
 export const SINGLE_LAYER_TOOLS: ReadonlyArray<LayerToolGroupName> = [
+  { id: 'wand', label: 'Magic wand' },
   { id: 'brush', label: 'Brush' },
   { id: 'eraser', label: 'Eraser' },
   { id: 'smudge', label: 'Smudge' },

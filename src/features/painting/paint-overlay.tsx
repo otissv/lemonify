@@ -146,6 +146,7 @@ export function StrokeOverlay({
   if (layer === undefined || placed === undefined) return null
   const { frame, canvas } = placed
   const stepId = layer.id
+  const { selection } = layer
 
   function shareOf(event: React.PointerEvent<HTMLElement>): Vector {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -211,7 +212,7 @@ export function StrokeOverlay({
     const rough: Rough = {
       id,
       canvasPoints: [],
-      draft: new StrokeDraft(id, strokeSettings),
+      draft: new StrokeDraft(id, strokeSettings, selection),
       settings: strokeSettings,
     }
     addPoint(rough, at, event)

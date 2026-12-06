@@ -49,6 +49,17 @@ const PANEL_SECTION: ReadonlyArray<ActionMenuEntry> = [
   { actionId: 'panel.results', label: 'Results' },
 ]
 
+/** The Select menu (decision 38 of the painting to-do), for the selected pixel layer. */
+const SELECT_SECTIONS: Sections = [
+  [{ actionId: 'select.all' }, { actionId: 'select.deselect' }],
+  [{ actionId: 'select.invert', label: 'Invert' }],
+  [
+    { actionId: 'select.feather', label: 'Feather…' },
+    { actionId: 'select.grow', label: 'Grow…' },
+    { actionId: 'select.shrink', label: 'Shrink…' },
+  ],
+]
+
 const HELP_SECTIONS: Sections = [
   [{ actionId: 'help.shortcuts', label: 'Keyboard shortcuts…' }],
 ]
@@ -101,6 +112,7 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
 
   const editSections: Sections = [
     [{ actionId: 'edit.undo' }, { actionId: 'edit.redo' }],
+    [{ actionId: 'select.delete', label: 'Delete selected pixels' }],
     [
       { actionId: 'edit.addPixelLayer' },
       { actionId: 'edit.addDocumentLayer', label: 'Add document layer…' },
@@ -135,6 +147,11 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
       <Menubar aria-label="Application">
         <ActionMenu title="File" context={context} sections={FILE_SECTIONS} />
         <ActionMenu title="Edit" context={context} sections={editSections} />
+        <ActionMenu
+          title="Select"
+          context={context}
+          sections={SELECT_SECTIONS}
+        />
         <ActionMenu title="View" context={context} sections={viewSections} />
         <ActionMenu title="Help" context={context} sections={HELP_SECTIONS} />
         <MenubarMenu>

@@ -1,3 +1,4 @@
+import { MAX_BUCKET_RUNS } from '../../../src/features/painting/area-runs.ts'
 import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
@@ -16,12 +17,12 @@ import {
 import type { ShapeStroke } from '../../../src/features/painting/shape-strokes.ts'
 import {
   BucketRequestSchema,
+  ClearStrokeSchema,
   CloneStrokeSchema,
   EraserStrokeSchema,
   FillStrokeSchema,
   GradientStrokeFieldsSchema,
   HealStrokeSchema,
-  MAX_BUCKET_RUNS,
   PaintStrokeSchema,
   SmudgeStrokeSchema,
   StrokeClipSchema,
@@ -35,6 +36,7 @@ import { layerSettingsOf } from '../../../src/features/pipeline/layer.ts'
 import { isPixelLayer } from '../../../src/features/pipeline/layer-kinds.ts'
 import type { PixelLayerStep } from '../../../src/features/pipeline/layer-kinds.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
+import { strokeUnderSelection } from '../../../src/features/painting/selection-strokes.ts'
 import { defineAppCommand } from '../app-command.ts'
 import {
   PREVIEW_FLAGS,
@@ -67,6 +69,7 @@ const GivenStrokeSchema = z.discriminatedUnion('tool', [
   FillStrokeSchema.extend(optionalParts),
   withGradientEndsApart(GradientStrokeFieldsSchema.extend(optionalParts)),
   GivenBucketSchema,
+  ClearStrokeSchema.extend(optionalParts),
 ])
 type GivenStroke = z.output<typeof GivenStrokeSchema>
 
@@ -109,7 +112,10 @@ export function layerImage(
 }
 
 /** The canvas's corners in the layer's coordinates, as the website cuts a stroke made now. */
-function clipNow(current: DocumentView, layer: PixelLayerStep): Stroke['clip'] {
+export function clipNow(
+  current: DocumentView,
+  layer: PixelLayerStep,
+): Stroke['clip'] {
   const image = layerImage(current, layer)
   const { canvas } = current.pipeline
   return StrokeClipSchema.parse(
@@ -201,6 +207,12 @@ joined to it, false fills every similar pixel on the canvas. The area is found
 from the layer's own pixels, image and painting, as the strokes before it in
 the list leave them, and saved with the stroke; a bucket takes no "area" or
 "clip". An area of more than ${MAX_BUCKET_RUNS.toLocaleString('en')} runs is refused: raise the tolerance.
+A clear takes the layer's image and painting away inside its selection, as
+Delete does on the website:
+  {"tool": "clear"}
+It is refused when nothing is selected on the layer (see 'document select').
+Every stroke is made under the layer's selection when there is one: it
+changes only the pixels the selection covers, and keeps a copy of it.
 Points and corners are in the layer's own coordinates, which are the canvas's
 while the layer is at scale 100, unturned and not moved (see 'document step
 coordinates'); pressure is 0 to 1.
@@ -253,7 +265,10 @@ ${PREVIEW_HELP}`,
       const layer = pixelLayer(document, options.stepId)
       const target = { documentId: options.documentId, stepId: layer.id }
       for (const planned of strokesOf(options, clipNow(document, layer))) {
-        const stroke = await savedStrokeOf(app, actor, target, planned)
+        const stroke = strokeUnderSelection(
+          await savedStrokeOf(app, actor, target, planned),
+          pixelLayer(document, layer.id),
+        )
         document = await app.documents.change(
           actor,
           options.documentId,

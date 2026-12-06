@@ -32,6 +32,8 @@ export const StrokeDrawKind = {
   Heal: 'heal',
   /** A stroke that covers an area (a fill, a gradient or a bucket fill), its pixels worked out once in `area-paint.ts` for the server and the engines alike, then put on as paint is. */
   Fill: 'fill',
+  /** A stroke made under a selection: the stroke drawn on its own, then mixed with the picture before it by how much the selection covers each pixel (`paint-renderer.ts`). */
+  Selected: 'selected',
 } as const
 
 export const LayDrawSchema = z.object({
@@ -114,8 +116,26 @@ export const HealDrawSchema = z.object({
 export const FillDrawSchema = z.object({
   kind: z.literal(StrokeDrawKind.Fill),
   opacity: ShareSchema,
+  /** Takes the picture away where it covers, as the eraser does, rather than laying colour on it: a clear. */
+  erase: z.boolean(),
   /** The stroke over the whole picture it is drawn on, as `areaPixels` gives it: RGBA rows, premultiplied, before the opacity. */
   pixels: BytesSchema,
+})
+
+/** A stroke as it is drawn with no selection. */
+const PlainDrawSchema = z.discriminatedUnion('kind', [
+  LayDrawSchema,
+  SmudgeDrawSchema,
+  CloneDrawSchema,
+  HealDrawSchema,
+  FillDrawSchema,
+])
+
+export const SelectedDrawSchema = z.object({
+  kind: z.literal(StrokeDrawKind.Selected),
+  inner: PlainDrawSchema,
+  /** How much the selection covers each pixel of the picture, 0 to 255, in rows (`selectionCoverage`). */
+  mask: BytesSchema,
 })
 
 /** One stroke as the engine draws it on a picture, in that picture's pixels. */
@@ -125,6 +145,7 @@ export const StrokeDrawSchema = z.discriminatedUnion('kind', [
   CloneDrawSchema,
   HealDrawSchema,
   FillDrawSchema,
+  SelectedDrawSchema,
 ])
 
 export type LayDraw = z.infer<typeof LayDrawSchema>
@@ -132,6 +153,8 @@ export type SmudgeDraw = z.infer<typeof SmudgeDrawSchema>
 export type CloneDraw = z.infer<typeof CloneDrawSchema>
 export type HealDraw = z.infer<typeof HealDrawSchema>
 export type FillDraw = z.infer<typeof FillDrawSchema>
+export type PlainDraw = z.infer<typeof PlainDrawSchema>
+export type SelectedDraw = z.infer<typeof SelectedDrawSchema>
 export type StrokeDraw = z.infer<typeof StrokeDrawSchema>
 
 /** How many dabs a paint or eraser stroke has: its settled ones and the rest after them. */

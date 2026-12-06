@@ -1,6 +1,7 @@
+import { MAX_FILL_CORNERS } from './stroke-limits'
 import { describe, expect, it } from 'vitest'
 
-import { MAX_FILL_CORNERS, StrokeSchema, strokeProblem } from './stroke'
+import { StrokeSchema, strokeProblem } from './stroke'
 import { savedStroke, strokeDigestText } from './stroke-digest'
 
 const FILL = {

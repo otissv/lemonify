@@ -8,10 +8,18 @@ import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { DocumentView } from '@/features/documents/document'
-import { BUCKET_OFF_CANVAS } from '@/features/painting/bucket-area'
+import {
+  BUCKET_OFF_CANVAS,
+  WAND_OFF_CANVAS,
+} from '@/features/painting/bucket-area'
+import type { Selection } from '@/features/painting/selection'
 import { ONLY_PIXEL_LAYERS_PAINT } from '@/features/painting/painting'
 import { strokeProblem } from '@/features/painting/stroke'
-import type { BucketRequest, Stroke } from '@/features/painting/stroke'
+import type {
+  BucketRequest,
+  Stroke,
+  WandRequest,
+} from '@/features/painting/stroke'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createEmbeddedDocumentStep } from '@/features/pipeline/pipeline'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
@@ -36,6 +44,7 @@ let store: MemoryStore
 let sources: MemorySourceDao
 let documents: DocumentService
 let bucket: PaintBucketService
+let published: RecordingPublisher
 
 /** A picture red on its left half and blue on its right, stored as one of Ann's images. */
 async function halves(): Promise<string> {
@@ -121,13 +130,14 @@ beforeEach(async () => {
   store = new MemoryStore()
   sources = new MemorySourceDao(store)
   const documentDao = new MemoryDocumentDao(store)
+  published = new RecordingPublisher()
   documents = new DocumentService({
     documents: documentDao,
     sources,
     clock: new FixedClock(),
     ids: new SequenceIds('doc'),
     cleanup: { onDocumentDeleted: async () => {} },
-    changes: new RecordingPublisher(),
+    changes: published,
     usedItems: new UsedItems({
       documents: documentDao,
       workflows: new MemoryWorkflowDao(store),
@@ -265,5 +275,85 @@ describe('the paint bucket (painting decisions 35 and 40)', () => {
     await expect(
       bucket.stroke(BEA, view.id, layer.id, request()),
     ).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe('PaintBucketService under a selection and for the magic wand (painting decisions 37 and 41)', () => {
+  const SELECTION: Selection = {
+    steps: [
+      {
+        op: 'shape',
+        mode: 'add',
+        shape: { kind: 'rectangle', from: [0, 0], to: [10, 10] },
+      },
+    ],
+  }
+
+  it("makes the bucket stroke under the layer's selection, which the change then takes", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const view = await documentWith(layer)
+    const selected = await documents.change(ANN, view.id, view.revision, {
+      type: 'set-selection',
+      stepId: layer.id,
+      selection: SELECTION,
+    })
+
+    const stroke = await bucket.stroke(ANN, view.id, layer.id, request())
+    const painted = await documents.change(ANN, view.id, selected.revision, {
+      type: 'add-stroke',
+      stepId: layer.id,
+      stroke,
+    })
+
+    expect(stroke.selection).toEqual(SELECTION)
+    expect(painted.revision).toBeGreaterThan(selected.revision)
+  })
+
+  it('saves the selection in the document, tells open tabs, and undo takes it back (decision 36)', async () => {
+    const layer = createPixelLayerStep()
+    const view = await documentWith(layer)
+    published.clear()
+
+    const selected = await documents.change(ANN, view.id, view.revision, {
+      type: 'set-selection',
+      stepId: layer.id,
+      selection: SELECTION,
+    })
+    const reloaded = await documents.get(ANN, view.id)
+    const undone = await documents.undo(ANN, view.id, selected.revision)
+
+    expect(reloaded.pipeline.steps[0]).toMatchObject({ selection: SELECTION })
+    expect(published.eventsFor(ANN.userId).length).toBeGreaterThan(0)
+    expect(undone.pipeline.steps[0]).not.toHaveProperty('selection')
+  })
+
+  it('finds the area the magic wand selects as the bucket finds the one it fills', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const view = await documentWith(layer)
+    const wand: WandRequest = { at: [2, 2], tolerance: 0, contiguous: true }
+
+    const area = await bucket.selectArea(ANN, view.id, layer.id, wand)
+    const stroke = await bucket.stroke(ANN, view.id, layer.id, request(wand))
+
+    expect(area).toEqual(stroke.area)
+  })
+
+  it("refuses the magic wand off the canvas in its own words, and on what is not a pixel layer or not Ann's", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const view = await documentWith(layer)
+    const wand: WandRequest = { at: [WIDTH, 2], tolerance: 0, contiguous: true }
+
+    const used = bucket.selectArea(ANN, view.id, layer.id, wand)
+    await expect(used).rejects.toThrow(ValidationError)
+    await expect(used).rejects.toThrow(WAND_OFF_CANVAS)
+    await expect(
+      bucket.selectArea(ANN, view.id, 'no-such-step', { ...wand, at: [2, 2] }),
+    ).rejects.toThrow('That step is not in the pipeline.')
+    await expect(
+      bucket.selectArea(BEA, view.id, layer.id, { ...wand, at: [2, 2] }),
+    ).rejects.toThrow(NotFoundError)
+    await expect(
+      bucket.selectArea(ANN, view.id, layer.id, { ...wand, tolerance: -1 }),
+    ).rejects.toThrow(/^tolerance: /)
   })
 })

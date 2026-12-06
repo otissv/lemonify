@@ -1,7 +1,7 @@
+import { MAX_STROKE_COORDINATE } from '@/features/painting/stroke-limits'
 import { describe, expect, it } from 'vitest'
 
 import {
-  MAX_STROKE_COORDINATE,
   MAX_STROKE_POINTS,
   StrokeSchema,
   strokeProblem,

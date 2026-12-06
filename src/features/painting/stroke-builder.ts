@@ -1,3 +1,5 @@
+import type { Selection } from '@/features/painting/selection'
+import { MAX_STROKE_COORDINATE } from '@/features/painting/stroke-limits'
 import type {
   StrokeSettings,
   StrokeToolSettings,
@@ -7,10 +9,7 @@ import { canvasClip, canvasToLayer } from '@/features/painting/layer-space'
 import type { LayerFrame, Vector } from '@/features/painting/layer-space'
 import { GrowingSimplifier } from '@/features/painting/simplify-stroke'
 import type { SimplifiedPoints } from '@/features/painting/simplify-stroke'
-import {
-  MAX_STROKE_COORDINATE,
-  MAX_STROKE_POINTS,
-} from '@/features/painting/stroke'
+import { MAX_STROKE_POINTS } from '@/features/painting/stroke'
 import type {
   BrushStroke,
   Stroke,
@@ -93,9 +92,11 @@ export class StrokeDraft {
   readonly #sent: GrowingSimplifier
   readonly #saved: GrowingSimplifier
 
+  /** `selection`: the layer's selection when the pen went down, which every stroke drawn keeps (painting decision 41). */
   constructor(
     readonly id: string,
     readonly settings: StrokeSettings,
+    readonly selection?: Selection,
   ) {
     this.#sent = new GrowingSimplifier(settings.size)
     this.#saved = new GrowingSimplifier(settings.size)
@@ -137,7 +138,12 @@ export class StrokeDraft {
 
   #stroke(points: StrokePoint[], canvas: Size, frame: LayerFrame): BrushStroke {
     const { settings } = this
-    const common = { id: this.id, points, clip: clipNow(canvas, frame) }
+    const common = {
+      id: this.id,
+      points,
+      clip: clipNow(canvas, frame),
+      ...(this.selection === undefined ? {} : { selection: this.selection }),
+    }
     switch (settings.tool) {
       case 'paint':
         return {

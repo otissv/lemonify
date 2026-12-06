@@ -38,6 +38,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
@@ -128,6 +129,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepRunCommand,
   documentStepPaintCommand,
   documentStepClearPaintingCommand,
+  documentSelectCommand,
   documentStepCoordinatesCommand,
   documentSampleCommand,
   aiToolsCommand,

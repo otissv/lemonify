@@ -114,12 +114,12 @@ describe('KeybindingService', () => {
   it('keeps both changes when two are made at once', async () => {
     await Promise.all([
       t.app.keybindings.set(t.ann, 'view.fit', ['alt+z']),
-      t.app.keybindings.set(t.ann, 'view.actualSize', ['alt+a']),
+      t.app.keybindings.set(t.ann, 'view.actualSize', ['alt+k']),
       t.app.keybindings.set(t.ann, 'edit.redo', []),
     ])
     expect((await t.app.keybindings.get(t.ann)).overrides.bindings).toEqual({
       'view.fit': ['alt+z'],
-      'view.actualSize': ['alt+a'],
+      'view.actualSize': ['alt+k'],
       'edit.redo': [],
     })
   })

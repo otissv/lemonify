@@ -1,8 +1,8 @@
+import { MAX_BUCKET_RUNS } from './area-runs'
 import { describe, expect, it } from 'vitest'
 
 import { BucketAreaError, findBucketArea } from './bucket-area'
 import type { AreaPicture } from './bucket-area'
-import { MAX_BUCKET_RUNS } from './stroke'
 
 const R = [255, 0, 0, 255] as const
 const G = [0, 255, 0, 255] as const

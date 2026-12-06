@@ -1,9 +1,9 @@
+import { MAX_BUCKET_RUNS } from './area-runs'
 import { describe, expect, it } from 'vitest'
 
 import {
   BucketStrokeSchema,
   GradientStrokeSchema,
-  MAX_BUCKET_RUNS,
   MAX_GRADIENT_STOPS,
   isBrushStroke,
   strokeProblem,

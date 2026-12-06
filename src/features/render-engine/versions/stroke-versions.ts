@@ -5,7 +5,7 @@ import {
   workedDabs,
   brushRadii,
 } from '@/features/painting/worked-dabs'
-import { isAreaStroke } from '@/features/painting/stroke'
+import { areaOpacity, isAreaStroke } from '@/features/painting/stroke'
 import type {
   AreaStroke,
   BrushStroke,
@@ -365,6 +365,32 @@ function covers(pixels: Uint8Array): boolean {
   return false
 }
 
+/** An area stroke's version, growing the painting as `growth` says. */
+function areaVersion(
+  growth: typeof SurfaceGrowth.Always | typeof SurfaceGrowth.Never,
+): StrokeVersion {
+  return workedOutOnce({
+    growth,
+    reach: StrokeReach.Whole,
+    box: strokeBox,
+    workArea(stroke, scale, surface) {
+      const box = strokeBox(stroke, scale)
+      return box === undefined ? undefined : intersectBoxes(box, surface)
+    },
+    draw(stroke, { scale, area }): FillDraw | undefined {
+      const painted = areaOf(stroke)
+      const pixels = areaPixels(painted, scale, area)
+      if (!covers(pixels)) return undefined
+      return {
+        kind: StrokeDrawKind.Fill,
+        opacity: areaOpacity(painted) / PERCENT,
+        erase: painted.tool === 'clear',
+        pixels,
+      }
+    },
+  })
+}
+
 /**
  * A fill, gradient or bucket fill drawn as the server draws it (decision 4 of
  * the agent painting to-do, decisions 34 and 40 of the painting to-do): its
@@ -372,22 +398,7 @@ function covers(pixels: Uint8Array): boolean {
  * with, over the whole part it works on, then put on the picture as paint
  * is. It is drawn on its own, as the server lays it in a run of its own.
  */
-export const AREA_VERSION: StrokeVersion = workedOutOnce({
-  growth: SurfaceGrowth.Always,
-  reach: StrokeReach.Whole,
-  box: strokeBox,
-  workArea(stroke, scale, surface) {
-    const box = strokeBox(stroke, scale)
-    return box === undefined ? undefined : intersectBoxes(box, surface)
-  },
-  draw(stroke, { scale, area }): FillDraw | undefined {
-    const painted = areaOf(stroke)
-    const pixels = areaPixels(painted, scale, area)
-    if (!covers(pixels)) return undefined
-    return {
-      kind: StrokeDrawKind.Fill,
-      opacity: painted.opacity / PERCENT,
-      pixels,
-    }
-  },
-})
+export const AREA_VERSION: StrokeVersion = areaVersion(SurfaceGrowth.Always)
+
+/** A clear (decision 41 of the painting to-do), taking the picture away as the eraser does over all of its clip; drawn under its selection, it never grows the painting. */
+export const CLEAR_VERSION: StrokeVersion = areaVersion(SurfaceGrowth.Never)

@@ -1,3 +1,8 @@
+import {
+  LASSO_TOOLS,
+  MARQUEE_TOOLS,
+  WAND_TOOL,
+} from '@/features/painting/selection-tools'
 import { describe, expect, it } from 'vitest'
 
 import { isLayerToolGroup } from '@/features/layer-tools/layer-tool'
@@ -26,8 +31,11 @@ import { SMUDGE_TOOL } from '@/features/painting/smudge-tool'
 import { LAYER_TOOLS } from './document-layer-tools'
 
 describe("a document's layer tools", () => {
-  it('are the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket', () => {
+  it('are the marquees, the lassos and the magic wand, then the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket', () => {
     expect(LAYER_TOOLS).toEqual([
+      MARQUEE_TOOLS,
+      LASSO_TOOLS,
+      WAND_TOOL,
       BRUSH_TOOL,
       ERASER_TOOL,
       SMUDGE_TOOL,
@@ -36,6 +44,20 @@ describe("a document's layer tools", () => {
       SHAPE_TOOLS,
       FILL_TOOLS,
     ])
+  })
+
+  it('group the marquees and the lassos under a button each, as in Photoshop (painting decision 38)', () => {
+    expect(MARQUEE_TOOLS.tools.map((tool) => [tool.id, tool.label])).toEqual([
+      ['select-rectangle', 'Rectangular marquee'],
+      ['select-ellipse', 'Elliptical marquee'],
+    ])
+    expect(LASSO_TOOLS.tools.map((tool) => [tool.id, tool.label])).toEqual([
+      ['lasso', 'Lasso'],
+      ['polygon-lasso', 'Polygonal lasso'],
+    ])
+    expect(WAND_TOOL.unusableReason(undefined)).toBe(
+      'Select a pixel layer to select on.',
+    )
   })
 
   it('group the gradient and the paint bucket under one button, as in Photoshop (painting decision 38)', () => {

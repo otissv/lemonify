@@ -92,7 +92,8 @@ function joined(draw: StrokeDraw | undefined): StrokeDraw | undefined {
 
 /** A draw's dabs: none for a fill, which has none, or for no draw. */
 function dabsOf(draw: StrokeDraw | undefined): Float32Array {
-  if (draw === undefined || draw.kind === 'fill') return new Float32Array(0)
+  if (draw === undefined || draw.kind === 'fill' || draw.kind === 'selected')
+    return new Float32Array(0)
   return draw.dabs
 }
 
@@ -548,6 +549,7 @@ describe('AREA_VERSION (agent painting decision 4)', () => {
     expect(draw).toEqual({
       kind: 'fill',
       opacity: 0.6,
+      erase: false,
       pixels: areaPixels(FILL, scale, area),
     })
   })
@@ -622,6 +624,7 @@ describe('AREA_VERSION for gradients and bucket fills (painting decisions 34 and
       {
         kind: 'fill',
         opacity: 0.8,
+        erase: false,
         pixels: areaPixels(
           GRADIENT.tool === 'gradient' ? GRADIENT : never(),
           scale,
@@ -632,6 +635,7 @@ describe('AREA_VERSION for gradients and bucket fills (painting decisions 34 and
     expect(AREA_VERSION.draw(BUCKET, { scale, area, surface: area })).toEqual({
       kind: 'fill',
       opacity: 1,
+      erase: false,
       pixels: areaPixels(
         BUCKET.tool === 'bucket' ? BUCKET : never(),
         scale,

@@ -1,9 +1,9 @@
 import type {
-  BucketArea,
   BrushStroke,
   Stroke,
   StrokePoint,
 } from '@/features/painting/stroke'
+import type { BucketArea } from '@/features/painting/area-runs'
 import { growthOf } from '@/features/painting/stroke-growth'
 
 /** The layer's own size to the size it is drawn at. */
@@ -145,6 +145,7 @@ function reachBox(stroke: Stroke): Box | undefined {
     case 'fill':
       return outlineBox(stroke.outline)
     case 'gradient':
+    case 'clear':
       return outlineBox(stroke.clip)
     case 'bucket':
       return runsBox(stroke.area)

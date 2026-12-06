@@ -607,6 +607,7 @@ describe('AppMenuBar', () => {
       expect(itemLabels(edit)).toEqual([
         'Undo',
         'Redo',
+        'Delete selected pixels',
         'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',

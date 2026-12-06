@@ -1,9 +1,8 @@
-import { z } from 'zod'
-
 import {
   MAX_FILL_CORNERS,
   MAX_STROKE_COORDINATE,
-} from '@/features/painting/stroke'
+} from '@/features/painting/stroke-limits'
+import { z } from 'zod'
 
 /** The most corners a shape is drawn with, so its outline fits in any stroke and in a fill. */
 export const MAX_SHAPE_CORNERS = MAX_FILL_CORNERS

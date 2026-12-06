@@ -47,6 +47,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
@@ -147,6 +148,7 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'add-stroke': [documentStepPaintCommand],
   'clear-painting': [documentStepClearPaintingCommand],
   'set-painting': [documentUndoCommand, documentRedoCommand],
+  'set-selection': [documentSelectCommand],
 } as const satisfies Record<DocumentChange['type'], ReadonlyArray<ImageCommand>>
 
 /** The command that makes each kind of edit to a workflow's pipeline, inputs and Output settings. The ones a document has go through `workflow update`, which writes the whole workflow as one change. */
@@ -179,6 +181,7 @@ export const DOCUMENT_COMMANDS = {
 
 export const PAINT_BUCKET_COMMANDS = {
   stroke: [documentStepPaintCommand],
+  selectArea: [documentSelectCommand],
 } as const satisfies Record<keyof PaintBucketService, Coverage>
 
 export const SOURCE_COMMANDS = {

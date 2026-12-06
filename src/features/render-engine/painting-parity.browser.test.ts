@@ -3,6 +3,7 @@ import { commands } from 'vitest/browser'
 
 import { canvasClip, layerFrame } from '@/features/painting/layer-space'
 import { shapeCorners } from '@/features/painting/shapes'
+import type { Selection } from '@/features/painting/selection'
 import type {
   BucketStroke,
   GradientStroke,
@@ -57,7 +58,7 @@ const HARD: Brush = {
   spacing: 10,
 }
 
-type StrokeShape =
+type StrokeShape = (
   | { tool: 'paint'; colour: string; brush: Brush; points: StrokePoint[] }
   | { tool: 'eraser'; brush: Brush; points: StrokePoint[] }
   | {
@@ -81,6 +82,8 @@ type StrokeShape =
     }
   | Omit<GradientStroke, 'id' | 'clip'>
   | Omit<BucketStroke, 'id' | 'clip'>
+  | { tool: 'clear' }
+) & { selection?: Selection }
 
 interface PaintedCase {
   name: string
@@ -422,7 +425,126 @@ const AREA_CASES: ReadonlyArray<PaintedCase> = [
   },
 ]
 
+const FEATHERED_BOX: Selection = {
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      shape: { kind: 'rectangle', from: [60, 30], to: [200, 150] },
+    },
+    { op: 'feather', radius: 8 },
+  ],
+}
+
+const RING: Selection = {
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      shape: { kind: 'ellipse', centre: [130, 100], radii: [90, 70] },
+    },
+    {
+      op: 'shape',
+      mode: 'subtract',
+      shape: { kind: 'ellipse', centre: [130, 100], radii: [40, 30] },
+    },
+    { op: 'grow', by: 3 },
+  ],
+}
+
+const OUTSIDE_LASSO: Selection = {
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      shape: {
+        kind: 'lasso',
+        points: [
+          [50, 40],
+          [210, 60],
+          [180, 170],
+          [70, 150],
+        ],
+      },
+    },
+    { op: 'invert' },
+  ],
+}
+
+/** Strokes made under a selection (decision 41 of the painting to-do), which change pixels only where it covers them. */
+const SELECTED_CASES: ReadonlyArray<PaintedCase> = [
+  {
+    name: 'clears a feathered selection of the image and the paint on it',
+    image: SharpPicture.Overlay,
+    settings: { rotation: 15 },
+    strokes: [
+      { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
+      { tool: 'clear', selection: FEATHERED_BOX },
+    ],
+  },
+  {
+    name: 'paints and erases only inside a feathered selection and a ring',
+    image: SharpPicture.Overlay,
+    settings: {},
+    strokes: [
+      {
+        tool: 'paint',
+        colour: '#e74c3c',
+        brush: HARD,
+        points: ZIGZAG,
+        selection: FEATHERED_BOX,
+      },
+      {
+        tool: 'eraser',
+        brush: { ...HARD, size: 30 },
+        points: path([
+          [20, 100],
+          [260, 100],
+        ]),
+        selection: RING,
+      },
+    ],
+  },
+  {
+    name: 'smudges only outside a lasso on a turned layer',
+    image: SharpPicture.Overlay,
+    settings: { rotation: 20, x: 25, y: -15 },
+    strokes: [
+      {
+        tool: 'smudge',
+        strength: 80,
+        brush: { size: 24, hardness: 60, spacing: 10 },
+        points: path([
+          [40, 60],
+          [220, 120],
+        ]),
+        selection: OUTSIDE_LASSO,
+      },
+    ],
+  },
+  {
+    name: 'fills only outside a lasso on a turned layer',
+    image: SharpPicture.Overlay,
+    settings: { rotation: 20, x: 25, y: -15 },
+    strokes: [
+      {
+        tool: 'fill',
+        colour: '#2ecc71',
+        opacity: 80,
+        outline: [
+          [30, 30],
+          [240, 30],
+          [240, 180],
+          [30, 180],
+        ],
+        selection: OUTSIDE_LASSO,
+      },
+    ],
+  },
+]
+
 const PAINTED_CASES: ReadonlyArray<PaintedCase> = [
+  ...SELECTED_CASES,
   ...AREA_CASES,
   ...FILL_CASES,
   ...SAMPLED_CASES,

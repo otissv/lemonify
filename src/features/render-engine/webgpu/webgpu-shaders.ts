@@ -826,14 +826,11 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
 `
 
 /** What clone and heal share, as `clone.ts` and `heal.ts` work it out: 8-bit straight colour read premultiplied, 0 to 255, and written back in whole levels. */
-const SAMPLED_HELPERS = /* wgsl */ `
+/** Premultiplied colour in whole 8-bit levels, and back to straight colour as a layer keeps it. */
+const PREMULTIPLIED_HELPERS = /* wgsl */ `
 fn premultiplied(texel: vec4f) -> vec4f {
   let bytes = floor(texel * 255.0 + vec4f(0.5));
   return vec4f(bytes.rgb * (bytes.a / 255.0), bytes.a);
-}
-
-fn within(at: vec2i, size: vec2u) -> bool {
-  return at.x >= 0 && at.y >= 0 && at.x < i32(size.x) && at.y < i32(size.y);
 }
 
 fn byteOf(value: f32) -> f32 {
@@ -844,6 +841,14 @@ fn written(mixed: vec4f) -> vec4f {
   if (mixed.a < 0.5) { return vec4f(0.0); }
   let unshare = 255.0 / min(mixed.a, 255.0);
   return vec4f(byteOf(mixed.r * unshare), byteOf(mixed.g * unshare), byteOf(mixed.b * unshare), byteOf(mixed.a)) / 255.0;
+}
+`
+
+const SAMPLED_HELPERS =
+  PREMULTIPLIED_HELPERS +
+  /* wgsl */ `
+fn within(at: vec2i, size: vec2u) -> bool {
+  return at.x >= 0 && at.y >= 0 && at.x < i32(size.x) && at.y < i32(size.y);
 }
 
 /** How much the stroke's dabs, faded by its opacity as LayStroke fades them, cover a pixel, from 0 to 1. */
@@ -907,6 +912,18 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   if (within(sourceAt, textureDimensions(input0))) { source = premultiplied(textureLoad(input0, sourceAt, 0)); }
   let under = premultiplied(picture);
   return written(under + (source - under) * cover);
+}
+`
+
+const SELECTION_MIX = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let after = textureLoad(input1, here, 0);
+  let share = floor(textureLoad(input2, here, 0).r * 255.0 + 0.5) / 255.0;
+  if (share >= 1.0) { return after; }
+  let before = premultiplied(textureLoad(input0, here, 0));
+  return written(before + (premultiplied(after) - before) * share);
 }
 `
 
@@ -1079,6 +1096,7 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.HealRelax]: HEAL_RELAX,
   [RenderProgram.HealFinish]:
     STROKE_LEVELS + SAMPLED_HELPERS + HEAL_ANSWER + HEAL_FINISH,
+  [RenderProgram.SelectionMix]: PREMULTIPLIED_HELPERS + SELECTION_MIX,
   [RenderProgram.Colour]: SRGB8 + COLOUR,
   [RenderProgram.Convolve]: ENCODING + CONVOLVE,
   [RenderProgram.FixedConvolve]: ENCODING + WINDOW + FIXED_CONVOLVE,
@@ -1120,6 +1138,7 @@ export const WEBGPU_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.HealPush]: shader(RenderProgram.HealPush),
   [RenderProgram.HealRelax]: shader(RenderProgram.HealRelax),
   [RenderProgram.HealFinish]: shader(RenderProgram.HealFinish),
+  [RenderProgram.SelectionMix]: shader(RenderProgram.SelectionMix),
   [RenderProgram.Colour]: shader(RenderProgram.Colour),
   [RenderProgram.Convolve]: shader(RenderProgram.Convolve),
   [RenderProgram.FixedConvolve]: shader(RenderProgram.FixedConvolve),

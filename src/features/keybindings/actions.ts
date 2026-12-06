@@ -1,5 +1,6 @@
 import { AI_TOOLS, AI_TOOL_IDS } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
+import { SELECT_ACTIONS } from '@/features/painting/select-action-ids'
 import {
   LAYER_TOOL_GROUPS,
   SINGLE_LAYER_TOOLS,
@@ -41,6 +42,7 @@ const VIEW = 'View'
 const PANELS = 'Panels'
 const HELP = 'Help'
 const LAYER_TOOLS = 'Layer tools'
+const SELECT = 'Select'
 
 const EVERYWHERE: ReadonlyArray<Page> = [
   Page.Home,
@@ -115,7 +117,12 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
     STEP,
     EDITING,
   ),
-  action('step.delete', 'Delete the selected step', STEP, EDITING),
+  action(
+    'step.delete',
+    'Delete the selected pixels, or the selected step when nothing is selected on it',
+    STEP,
+    EDITING,
+  ),
   action('step.toggle', 'Hide or show the selected step', STEP, EDITING),
   action('step.moveUp', 'Move the selected step up', STEP, EDITING, true),
   action('step.moveDown', 'Move the selected step down', STEP, EDITING, true),
@@ -150,6 +157,23 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('panel.document', 'Show Document', PANELS, DOCUMENT_ONLY),
   action('panel.navigator', 'Show Navigator', PANELS, DOCUMENT_ONLY),
   action('help.shortcuts', 'Show keyboard shortcuts', HELP, EVERYWHERE),
+  action(SELECT_ACTIONS.all, 'Select all', SELECT, DOCUMENT_ONLY),
+  action(SELECT_ACTIONS.deselect, 'Deselect', SELECT, DOCUMENT_ONLY),
+  action(SELECT_ACTIONS.invert, 'Invert the selection', SELECT, DOCUMENT_ONLY),
+  action(
+    SELECT_ACTIONS.feather,
+    'Feather the selection',
+    SELECT,
+    DOCUMENT_ONLY,
+  ),
+  action(SELECT_ACTIONS.grow, 'Grow the selection', SELECT, DOCUMENT_ONLY),
+  action(SELECT_ACTIONS.shrink, 'Shrink the selection', SELECT, DOCUMENT_ONLY),
+  action(
+    SELECT_ACTIONS.delete,
+    'Delete the selected pixels',
+    SELECT,
+    DOCUMENT_ONLY,
+  ),
 ]
 
 const TOOL_GROUP_PREFIX = 'Add tool: '

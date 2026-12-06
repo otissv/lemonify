@@ -8,6 +8,8 @@ import type {
   BucketStroke,
   GradientStroke,
 } from '@/features/painting/stroke'
+import { runsCoverage } from '@/features/painting/runs-coverage'
+import { areaOpacity } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import { BYTE_MAX } from '@/lib/numbers'
 
@@ -136,34 +138,6 @@ function gradientPaint(
   }
 }
 
-/** Adds the part of one run's rectangle, in the drawn pixels, that falls in each pixel of the part drawn. */
-function addRectangle(
-  shares: Float32Array,
-  width: number,
-  height: number,
-  rectangle: Box,
-): void {
-  const top = Math.max(0, rectangle.top)
-  const bottom = Math.min(height, rectangle.bottom)
-  const left = Math.max(0, rectangle.left)
-  const right = Math.min(width, rectangle.right)
-  if (bottom <= top || right <= left) return
-  for (let row = Math.floor(top); row < Math.ceil(bottom); row += 1) {
-    const down = Math.min(bottom, row + 1) - Math.max(top, row)
-    if (down <= 0) continue
-    for (
-      let column = Math.floor(left);
-      column < Math.ceil(right);
-      column += 1
-    ) {
-      const across = Math.min(right, column + 1) - Math.max(left, column)
-      if (across <= 0) continue
-      const index = row * width + column
-      shares[index] = (shares[index] ?? 0) + across * down
-    }
-  }
-}
-
 /** A bucket's area over the part drawn: each pixel covered by how much of it the area's pixels cover. */
 function bucketPaint(
   stroke: BucketStroke,
@@ -171,25 +145,11 @@ function bucketPaint(
   area: Box,
 ): AreaPaint {
   const { width, height } = sizeOf(area)
-  const shares = new Float32Array(width * height)
-  const { top, rows } = stroke.area
-  for (let index = 0; index < rows.length; index += 1) {
-    const row = rows[index] ?? []
-    const y = top + index
-    const rowTop = y * scale.y - area.top
-    const rowBottom = (y + 1) * scale.y - area.top
-    if (rowBottom <= 0 || rowTop >= height) continue
-    for (let run = 0; run < row.length; run += 2) {
-      addRectangle(shares, width, height, {
-        left: (row[run] ?? 0) * scale.x - area.left,
-        right: (row[run + 1] ?? 0) * scale.x - area.left,
-        top: rowTop,
-        bottom: rowBottom,
-      })
-    }
-  }
   return {
-    coverage: toBytes(shares, clipCoverage(stroke, scale, area)),
+    coverage: toBytes(
+      runsCoverage(stroke.area, scale, area),
+      clipCoverage(stroke, scale, area),
+    ),
     colours: oneColour(stroke.colour, width * height),
   }
 }
@@ -209,6 +169,14 @@ export function areaPaint(
       return gradientPaint(stroke, scale, area)
     case 'bucket':
       return bucketPaint(stroke, scale, area)
+    case 'clear': {
+      const { width, height } = sizeOf(area)
+      const full = new Float32Array(width * height).fill(1)
+      return {
+        coverage: toBytes(full, clipCoverage(stroke, scale, area)),
+        colours: new Uint8Array(width * height * RGB),
+      }
+    }
   }
 }
 
@@ -252,7 +220,7 @@ export function areaOverlay(
   area: Box,
 ): Uint8Array<ArrayBuffer> {
   const { coverage, colours } = areaPaint(stroke, scale, area)
-  const opacity = Math.round((stroke.opacity / PERCENT) * BYTE_MAX)
+  const opacity = Math.round((areaOpacity(stroke) / PERCENT) * BYTE_MAX)
   const pixels = new Uint8Array(coverage.length * CHANNELS)
   for (let index = 0; index < coverage.length; index += 1) {
     const alpha = Math.round(((coverage[index] ?? 0) * opacity) / BYTE_MAX)

@@ -5,6 +5,7 @@ import type { BrushStroke, Stroke } from '@/features/painting/stroke'
 import { storedStroke } from '../painting/stroke-records.ts'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+import type { Selection } from '@/features/painting/selection'
 
 import { renderPainting } from './paint-renderer.ts'
 import type {
@@ -713,5 +714,102 @@ describe('renderPainting with gradients and bucket fills (painting decisions 34 
     const half = await renderPainting(chain([bucket]), { x: 0.5, y: 0.5 })
     expect(pixel(half, 1, 1)).toEqual([255, 0, 0, 255])
     expect(pixel(half, 2, 2)).toEqual([0, 0, 0, 0])
+  })
+})
+
+const RIGHT_HALF: Selection = {
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      shape: { kind: 'rectangle', from: [40, 0], to: [100, 100] },
+    },
+  ],
+}
+
+describe('renderPainting under a selection (painting decision 41)', () => {
+  it('paints only inside the selection the stroke was made under', async () => {
+    const raster = await renderPainting(
+      chain([paint(1, LINE, { selection: RIGHT_HALF })]),
+      { x: 1, y: 1 },
+    )
+
+    expect(pixel(raster, 50, 20)).toEqual([255, 0, 0, 255])
+    expect(pixel(raster, 30, 20)).toEqual([0, 0, 0, 0])
+  })
+
+  it('erases, fills and smudges only inside it, and leaves the base as it was', async () => {
+    const base = solidRaster(100, 40, [0, 0, 255, 255], 0, 0)
+    const before = Buffer.from(base.image.data)
+    const raster = await renderPainting(
+      chain([
+        { ...eraser(1, LINE), selection: RIGHT_HALF },
+        {
+          ...fillOf(2, [
+            [0, 30],
+            [100, 30],
+            [100, 40],
+            [0, 40],
+          ]),
+          selection: RIGHT_HALF,
+        },
+        {
+          ...smear(3, [
+            [30, 5, 1],
+            [60, 5, 1],
+          ]),
+          selection: RIGHT_HALF,
+        },
+      ]),
+      { x: 1, y: 1 },
+      { base },
+    )
+
+    expect(pixel(raster, 50, 20)[3]).toBe(0)
+    expect(pixel(raster, 30, 20)).toEqual([0, 0, 255, 255])
+    expect(pixel(raster, 50, 35)).toEqual([0, 255, 0, 255])
+    expect(pixel(raster, 30, 35)).toEqual([0, 0, 255, 255])
+    expect(base.image.data.equals(before)).toBe(true)
+  })
+
+  it('blends the stroke in by how much a feathered selection covers', async () => {
+    const raster = await renderPainting(
+      chain([
+        paint(1, LINE, {
+          selection: {
+            steps: [...RIGHT_HALF.steps, { op: 'feather', radius: 6 }],
+          },
+        }),
+      ]),
+      { x: 1, y: 1 },
+    )
+
+    const edge = pixel(raster, 40, 20)[3] ?? 0
+    expect(edge).toBeGreaterThan(60)
+    expect(edge).toBeLessThan(200)
+    expect(pixel(raster, 55, 20)).toEqual([255, 0, 0, 255])
+  })
+})
+
+describe('renderPainting with a clear stroke (painting decision 41)', () => {
+  it('takes the layer away inside the selection only, and grows nothing', async () => {
+    const base = solidRaster(100, 40, [0, 0, 255, 255], 0, 0)
+    const clear: Stroke = {
+      id: '00000000-0000-4000-8000-000000000009',
+      tool: 'clear',
+      clip: WIDE,
+      selection: RIGHT_HALF,
+    }
+
+    const raster = await renderPainting(
+      chain([clear]),
+      { x: 1, y: 1 },
+      { base },
+    )
+
+    expect(pixel(raster, 50, 20)[3]).toBe(0)
+    expect(pixel(raster, 30, 20)).toEqual([0, 0, 255, 255])
+    expect(raster?.image.width).toBe(100)
+    expect(await renderPainting(chain([clear]), { x: 1, y: 1 })).toBeUndefined()
   })
 })

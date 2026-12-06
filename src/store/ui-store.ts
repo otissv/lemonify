@@ -35,6 +35,13 @@ import type {
   ShapeToolSettings,
 } from '@/features/painting/brush-settings'
 import type { ShapeKind } from '@/features/painting/shapes'
+import {
+  DEFAULT_SELECT_SETTINGS,
+  SelectSettingsSchema,
+  storedSelectSettings,
+} from '@/features/painting/select-settings'
+import type { SelectSettings } from '@/features/painting/select-settings'
+import type { SelectionAmountRequest } from '@/features/painting/selection-amount'
 import type { CloneSource } from '@/features/painting/clone-source'
 import type { SampledTool } from '@/features/painting/sampled-strokes'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
@@ -133,6 +140,10 @@ interface UiStateData {
   gradient: GradientSettings
   /** The paint bucket's settings. Kept in this browser. */
   bucket: BucketSettings
+  /** The selection tools' settings. Kept in this browser. */
+  select: SelectSettings
+  /** The selection being feathered, grown or shrunk, whose amount is being asked for; none when nothing is. */
+  selectionAmount: SelectionAmountRequest | undefined
   /** The tool picked from each layer tool group last, by group id, which its toolbar button shows. Not saved. */
   toolGroupChoices: Readonly<Record<string, string>>
   /** The layer tool group whose menu of tools is open; undefined when none is. Not saved. */
@@ -211,6 +222,9 @@ interface UiStateActions {
   setGradient: (changes: Partial<GradientSettings>) => void
   /** Changes some of the paint bucket's settings; they must be valid. */
   setBucket: (changes: Partial<BucketSettings>) => void
+  /** Changes some of the selection tools' settings; they must be valid. */
+  setSelect: (changes: Partial<SelectSettings>) => void
+  setSelectionAmount: (request: SelectionAmountRequest | undefined) => void
   /** Remembers the tool picked from a layer tool group, which its button then shows. */
   chooseInToolGroup: (groupId: string, toolId: string) => void
   /** Opens a layer tool group's menu, or closes it when undefined. */
@@ -273,6 +287,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
   gradient: DEFAULT_GRADIENT_SETTINGS,
   bucket: DEFAULT_BUCKET_SETTINGS,
+  select: DEFAULT_SELECT_SETTINGS,
+  selectionAmount: undefined,
   toolGroupChoices: {},
   openToolGroup: undefined,
   clone: DEFAULT_CLONE_SETTINGS,
@@ -322,6 +338,7 @@ type StoredPreferences = Pick<
   | 'shapes'
   | 'gradient'
   | 'bucket'
+  | 'select'
   | 'clone'
   | 'heal'
   | 'debug'
@@ -345,6 +362,7 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     shapes: storedShapeToolSettings(stored.shapes),
     gradient: storedGradientSettings(stored.gradient),
     bucket: storedBucketSettings(stored.bucket),
+    select: storedSelectSettings(stored.select),
     clone: storedCloneSettings(stored.clone),
     heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
@@ -479,6 +497,14 @@ export const useUiStore = create<UiState>()(
         set(({ gradient }) => ({
           gradient: GradientSettingsSchema.parse({ ...gradient, ...changes }),
         }))
+      },
+      setSelect: (changes) => {
+        set(({ select }) => ({
+          select: SelectSettingsSchema.parse({ ...select, ...changes }),
+        }))
+      },
+      setSelectionAmount: (selectionAmount) => {
+        set({ selectionAmount })
       },
       setBucket: (changes) => {
         set(({ bucket }) => ({
@@ -641,6 +667,7 @@ export const useUiStore = create<UiState>()(
         shapes,
         gradient,
         bucket,
+        select,
         clone,
         heal,
         debug,
@@ -654,6 +681,7 @@ export const useUiStore = create<UiState>()(
         shapes,
         gradient,
         bucket,
+        select,
         clone,
         heal,
         debug,

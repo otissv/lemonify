@@ -1,3 +1,4 @@
+import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
 
 import {
@@ -169,6 +170,12 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('clear-painting'),
     stepId: z.string().min(1),
   }),
+  /** Sets what is selected on a pixel layer, or with null selects nothing (painting decisions 36 and 41). */
+  z.strictObject({
+    type: z.literal('set-selection'),
+    stepId: z.string().min(1),
+    selection: SelectionSchema.nullable(),
+  }),
   z.strictObject({
     type: z.literal('rename-step'),
     stepId: z.string().min(1),
@@ -338,6 +345,12 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         stepId: change.stepId,
         painting: requirePaintable(pipeline, change.stepId).painting ?? null,
       }
+    case 'set-selection':
+      return {
+        type: 'set-selection',
+        stepId: change.stepId,
+        selection: requirePaintable(pipeline, change.stepId).selection ?? null,
+      }
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
       return {
@@ -366,6 +379,10 @@ function requirePaintable(pipeline: Pipeline, stepId: string): PixelLayerStep {
   if (!isPixelLayer(step)) throw new InvalidChangeError(ONLY_PIXEL_LAYERS_PAINT)
   return step
 }
+
+const SELECTION_CHANGED =
+  'The selection changed while the stroke was painted. Paint it again.'
+const NOTHING_TO_DELETE = 'Select an area to delete first.'
 
 /** The layer with `painting`, or with none when it is null. */
 function withPainting(
@@ -589,6 +606,12 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
     }
     case 'add-stroke': {
       const step = requirePaintable(pipeline, change.stepId)
+      if (change.stroke.tool === 'clear' && step.selection === undefined) {
+        throw new InvalidChangeError(NOTHING_TO_DELETE)
+      }
+      if (!sameJson(change.stroke.selection ?? null, step.selection ?? null)) {
+        throw new InvalidChangeError(SELECTION_CHANGED)
+      }
       return replaceStep(
         pipeline,
         withPainting(step, paintedWith(step, change.stroke.id)),
@@ -607,6 +630,18 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
         pipeline,
         withPainting(requirePaintable(pipeline, change.stepId), null),
       )
+    case 'set-selection': {
+      const { selection: _previous, ...unselected } = requirePaintable(
+        pipeline,
+        change.stepId,
+      )
+      return replaceStep(
+        pipeline,
+        change.selection === null
+          ? unselected
+          : { ...unselected, selection: change.selection },
+      )
+    }
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
       const name = change.name.trim()

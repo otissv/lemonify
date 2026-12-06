@@ -166,6 +166,36 @@ describe('making a stroke from the pointer', () => {
   })
 })
 
+describe('a stroke drawn under a selection (painting decision 41)', () => {
+  it('keeps the selection the pen went down under, as it is drawn and when it is finished', () => {
+    const selection = {
+      steps: [
+        {
+          op: 'shape' as const,
+          mode: 'add' as const,
+          shape: {
+            kind: 'rectangle' as const,
+            from: [0, 0] as [number, number],
+            to: [9, 9] as [number, number],
+          },
+        },
+      ],
+    }
+    const draft = new StrokeDraft(ID, PAINT, selection)
+    draft.add([1, 1, 1])
+    draft.add([5, 5, 1])
+
+    expect(draft.saved(CANVAS, FRAME).selection).toEqual(selection)
+    expect(draft.finished(CANVAS, FRAME).selection).toEqual(selection)
+    expect(StrokeSchema.safeParse(draft.finished(CANVAS, FRAME)).success).toBe(
+      true,
+    )
+    expect(
+      new StrokeDraft(ID, PAINT).finished(CANVAS, FRAME),
+    ).not.toHaveProperty('selection')
+  })
+})
+
 describe('a stroke as it is drawn', () => {
   it('is at every move the stroke that would be sent and saved if the pen lifted then', () => {
     const path = wavy(900)

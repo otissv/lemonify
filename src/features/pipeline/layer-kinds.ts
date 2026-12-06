@@ -1,3 +1,4 @@
+import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
 
 import { PaintingSchema } from '@/features/painting/painting'
@@ -75,6 +76,8 @@ export const pixelLayerStepSchema = z.strictObject({
   ...layerSettingsSchema.shape,
   /** The layer's painting, drawn over its image (painting to-do); absent when it has none. It stays when the image changes. */
   painting: PaintingSchema.optional(),
+  /** What is selected on the layer, which painting is limited to (painting decisions 36 and 41); absent when nothing is. */
+  selection: SelectionSchema.optional(),
 })
 
 /** The schema of every kind of layer. A kind that is not here is refused wherever a pipeline is read. */

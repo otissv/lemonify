@@ -191,7 +191,7 @@ export const DEFAULT_HEAL_SETTINGS: Readonly<SampledSettings> = {
 }
 
 /** Settings read back from this browser, each field checked on its own: one that is missing or not valid is its default, and anything else is dropped. */
-function storedSettings<T extends object>(
+export function storedSettings<T extends object>(
   schema: z.ZodType<T>,
   fields: Readonly<Record<string, z.ZodType>>,
   defaults: Readonly<T>,

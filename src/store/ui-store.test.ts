@@ -1,3 +1,4 @@
+import { DEFAULT_SELECT_SETTINGS } from '@/features/painting/select-settings'
 import {
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
@@ -155,6 +156,7 @@ describe('useUiStore', () => {
         shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
         gradient: DEFAULT_GRADIENT_SETTINGS,
         bucket: DEFAULT_BUCKET_SETTINGS,
+        select: DEFAULT_SELECT_SETTINGS,
         clone: DEFAULT_CLONE_SETTINGS,
         heal: DEFAULT_HEAL_SETTINGS,
         debug: false,
@@ -200,6 +202,36 @@ describe('useUiStore', () => {
       expect(useUiStore.getState().bucket).toEqual({
         ...DEFAULT_BUCKET_SETTINGS,
         colour: '#00ff00',
+      })
+    })
+  })
+
+  describe('the selection tools settings (painting decision 38)', () => {
+    it('are changed only to valid settings, kept in this browser, and read back field by field', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setSelect({ mode: 'subtract', tolerance: 5 })
+
+      expect(() =>
+        useUiStore.getState().setSelect({ tolerance: 256 }),
+      ).toThrow()
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        select: { ...DEFAULT_SELECT_SETTINGS, mode: 'subtract', tolerance: 5 },
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: { select: { mode: 'xor', tolerance: 9 } },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().select).toEqual({
+        ...DEFAULT_SELECT_SETTINGS,
+        tolerance: 9,
       })
     })
   })

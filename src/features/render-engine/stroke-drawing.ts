@@ -23,6 +23,8 @@ import {
 import type {
   FillDraw,
   LayDraw,
+  PlainDraw,
+  SelectedDraw,
   SmudgeDraw,
   StrokeDraw,
 } from '@/features/render-engine/stroke-draws'
@@ -168,7 +170,7 @@ function fillOn(
     pixels: { width, height, data: draw.pixels },
   })
   const laid = borrowed.take(picture, TextureFormat.Rgba32Float)
-  layDabs({ opacity: draw.opacity, erase: false }, held, dabs, laid, renderer)
+  layDabs(draw, held, dabs, laid, renderer)
   renderer.runPass({
     program: RenderProgram.StrokeClose,
     inputs: [laid],
@@ -313,12 +315,72 @@ function drawInOrder(
     }
     if (run.length > 0) layRun(run, output, tools)
     run = []
-    if (draw.kind === StrokeDrawKind.Smudge) smudgeOn(draw, output, tools)
-    else if (draw.kind === StrokeDrawKind.Clone) cloneOn(draw, output, tools)
-    else if (draw.kind === StrokeDrawKind.Fill) fillOn(draw, output, tools)
-    else healOn(draw, output, tools)
+    if (draw.kind === StrokeDrawKind.Selected) selectedOn(draw, output, tools)
+    else drawAlone(draw, output, tools)
   }
   if (run.length > 0) layRun(run, output, tools)
+}
+
+/** Draws one stroke on the picture on its own: paint or the eraser as a run of one. */
+function drawAlone(
+  draw: PlainDraw,
+  picture: RendererTexture,
+  tools: StrokeTools,
+): void {
+  if (draw.kind === StrokeDrawKind.Lay) layRun([draw], picture, tools)
+  else if (draw.kind === StrokeDrawKind.Smudge) smudgeOn(draw, picture, tools)
+  else if (draw.kind === StrokeDrawKind.Clone) cloneOn(draw, picture, tools)
+  else if (draw.kind === StrokeDrawKind.Fill) fillOn(draw, picture, tools)
+  else healOn(draw, picture, tools)
+}
+
+/** Each selection's coverage as the RGBA pixels `SelectionMix` reads, worked out once: a draw is drawn again on every frame. */
+const MASK_PIXELS = new WeakMap<Uint8Array, Uint8Array<ArrayBuffer>>()
+
+function maskPixels(mask: Uint8Array): Uint8Array<ArrayBuffer> {
+  const known = MASK_PIXELS.get(mask)
+  if (known !== undefined) return known
+  const pixels = new Uint8Array(mask.length * CHANNELS)
+  for (const [at, share] of mask.entries()) pixels[at * CHANNELS] = share
+  MASK_PIXELS.set(mask, pixels)
+  return pixels
+}
+
+/**
+ * A stroke made under a selection, as `paint-renderer.ts` draws it
+ * (painting decision 41): the picture kept as it was, the stroke drawn on
+ * it on its own, then the two mixed by how much the selection covers each
+ * pixel.
+ */
+function selectedOn(
+  draw: SelectedDraw,
+  picture: RendererTexture,
+  tools: StrokeTools,
+): void {
+  const { renderer, borrowed } = tools
+  const { width, height } = picture
+  if (draw.mask.length !== width * height) {
+    throw new RenderPlanError(
+      'A selection came at another size than the picture it is drawn on.',
+    )
+  }
+  const whole = { left: 0, top: 0, width, height }
+  const before = borrowed.take(picture, TextureFormat.Rgba8)
+  renderer.copyRegion(picture, whole, before, { left: 0, top: 0 })
+  drawAlone(draw.inner, picture, tools)
+  const mask = borrowed.take(picture, TextureFormat.Rgba8)
+  renderer.upload(mask, {
+    kind: PixelSourceKind.Pixels,
+    pixels: { width, height, data: maskPixels(draw.mask) },
+  })
+  const mixed = borrowed.take(picture, TextureFormat.Rgba8)
+  renderer.runPass({
+    program: RenderProgram.SelectionMix,
+    inputs: [before, picture, mask],
+    uniforms: [],
+    output: mixed,
+  })
+  renderer.copyRegion(mixed, whole, picture, { left: 0, top: 0 })
 }
 
 /**

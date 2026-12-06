@@ -1,4 +1,10 @@
 import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import {
+  SelectionEditError,
+  editedSelection,
+} from '@/features/painting/selection'
+import type { Selection, SelectionEdit } from '@/features/painting/selection'
+import { strokeUnderSelection } from '@/features/painting/selection-strokes'
 import type { Stroke } from '@/features/painting/stroke'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
@@ -46,10 +52,11 @@ function confirmedPainting(
 export async function paintStroke(
   documentId: string,
   stepId: string,
-  stroke: Stroke,
+  drawn: Stroke,
 ): Promise<boolean> {
   const layer = pixelLayerOf(documentId, stepId)
   if (layer === undefined) return false
+  const stroke = strokeUnderSelection(drawn, layer)
   const before = confirmedPainting(documentId, stepId)
   void planInputCache.addStroke(layer.painting?.head, stroke)
   await applyEdit(documentId, { type: 'add-stroke', stepId, stroke })
@@ -61,4 +68,33 @@ export async function paintStroke(
 export function clearPainting(documentId: string, stepId: string): void {
   if (pixelLayerOf(documentId, stepId)?.painting === undefined) return
   void applyEdit(documentId, { type: 'clear-painting', stepId })
+}
+
+/** Sets what is selected on a pixel layer as one undoable change (painting decision 36), or with null selects nothing; nothing when it would change nothing. */
+export function setSelection(
+  documentId: string,
+  stepId: string,
+  selection: Selection | null,
+): void {
+  const layer = pixelLayerOf(documentId, stepId)
+  if (layer === undefined) return
+  if (selection === null && layer.selection === undefined) return
+  void applyEdit(documentId, { type: 'set-selection', stepId, selection })
+}
+
+/** Edits a pixel layer's selection as the core makes the edit (`editedSelection`), as one undoable change. Answers why it cannot be made, or '' once it is sent. */
+export function editSelection(
+  documentId: string,
+  stepId: string,
+  edit: SelectionEdit,
+): string {
+  const layer = pixelLayerOf(documentId, stepId)
+  if (layer === undefined) return ''
+  try {
+    setSelection(documentId, stepId, editedSelection(layer.selection, edit))
+    return ''
+  } catch (error) {
+    if (error instanceof SelectionEditError) return error.message
+    throw error
+  }
 }

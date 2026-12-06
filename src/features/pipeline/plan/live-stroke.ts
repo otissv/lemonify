@@ -1,3 +1,4 @@
+import { strokeVersion } from '@/features/render-engine/versions/selected-versions'
 import type { Stroke } from '@/features/painting/stroke'
 import type {
   BrowserRenderPlan,
@@ -24,7 +25,7 @@ function withStroke(
   const painting = layer.painting ?? []
   if (painting.some(({ stroke }) => stroke.id === live.stroke.id))
     return 'saved'
-  const version = versions.strokes[live.stroke.tool]
+  const version = strokeVersion(versions.strokes, live.stroke)
   if (version === undefined) return undefined
   const under = painting.at(-1)?.digest ?? ''
   return {
