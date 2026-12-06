@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { paintedStroke } from '@/features/painting/stroke-digest'
+import { StrokeSchema } from '@/features/painting/stroke'
 import type { Stroke } from '@/features/painting/stroke'
 import { storedStroke } from '@/server/painting/stroke-records'
 
@@ -49,5 +50,19 @@ describe('a stroke the browser adds to a painting it holds', () => {
       stroke: second.stroke,
       digest: second.digest,
     })
+  })
+
+  it('digests the same whatever order its fields were written in, as the server parses it', async () => {
+    const written = stroke('33333333-3333-4333-8333-333333333333', 0)
+    if (written.tool !== 'paint')
+      throw new Error('The stroke is a paint stroke.')
+    const { id, points, clip, ...rest } = written
+    const drawn: Stroke = { ...rest, id, points, clip }
+    const stored = storedStroke(StrokeSchema.parse(drawn), null)
+
+    const browser = await paintedStroke(drawn, undefined)
+
+    expect(browser.digest).toBe(stored.digest)
+    expect(JSON.stringify(browser.stroke)).toBe(JSON.stringify(stored.stroke))
   })
 })

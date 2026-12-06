@@ -62,7 +62,7 @@ describe('the fill stroke (agent painting decision 4)', () => {
   it('is saved as it is, its outline not simplified, and named in the digest of the painting up to it', () => {
     const fill = StrokeSchema.parse(FILL)
 
-    expect(savedStroke(fill)).toBe(fill)
+    expect(savedStroke(fill)).toStrictEqual(fill)
     expect(strokeDigestText('parent', fill)).toBe(
       `parent\n${JSON.stringify(fill)}`,
     )
