@@ -181,11 +181,53 @@ function ShapeNumbers({
         />
       </>
     )
+  if (shape.kind === 'lasso')
+    return <LassoPoints step={step} points={shape.points} onChange={onChange} />
   return (
     <p className="text-caption text-muted-foreground">
-      Its outline is changed by drawing it again.
+      Its outline stays as it was made; how it joins and its strength can be
+      set.
     </p>
   )
+}
+
+interface LassoPointsProps extends PartFieldsProps<StepOf<'shape'>> {
+  points: Point[]
+}
+
+function LassoPoints({
+  step,
+  points,
+  onChange,
+}: LassoPointsProps): React.JSX.Element {
+  const handlePoints = useCallback(
+    (_name: 'points', next: Point[]): boolean =>
+      onChange({ ...step, shape: { kind: 'lasso', points: next } }),
+    [step, onChange],
+  )
+  return (
+    <MaskTextField
+      name="points"
+      label="Points"
+      value={points}
+      format={formatPoints}
+      parse={parsePlaces}
+      onCommit={handlePoints}
+    />
+  )
+}
+
+/** "0,0 10.5,0 5,8" as places on the canvas, or undefined when it is not written so. */
+function parsePlaces(text: string): Point[] | undefined {
+  const points: Point[] = []
+  for (const pair of text.trim().split(/\s+/)) {
+    const [x, y, extra] = pair.split(',').map(Number)
+    if (x === undefined || y === undefined || extra !== undefined)
+      return undefined
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined
+    points.push([x, y])
+  }
+  return points
 }
 
 function ShapeFields(

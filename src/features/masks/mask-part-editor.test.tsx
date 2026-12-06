@@ -97,6 +97,49 @@ describe("editing each part of a mask's list (masks decision 18)", () => {
     })
   })
 
+  it("sets a lasso's points as text, and refuses fewer than three", async () => {
+    const LASSO: MaskStep = {
+      op: 'shape',
+      mode: 'add',
+      strength: 100,
+      shape: {
+        kind: 'lasso',
+        points: [
+          [0, 0],
+          [10, 0],
+          [5, 8],
+        ],
+      },
+    }
+    const onChange = show({ density: 100, steps: [LASSO] })
+    const { user, part } = await opened('Lasso')
+    const points = within(part).getByRole('textbox', { name: 'Points' })
+
+    expect(points).toHaveValue('0,0 10,0 5,8')
+    await typed(user, points, '0,0 10.5,0 5,8 0,8')
+    expect(onChange).toHaveBeenCalledWith({
+      density: 100,
+      steps: [
+        {
+          ...LASSO,
+          shape: {
+            kind: 'lasso',
+            points: [
+              [0, 0],
+              [10.5, 0],
+              [5, 8],
+              [0, 8],
+            ],
+          },
+        },
+      ],
+    })
+
+    onChange.mockClear()
+    await typed(user, points, '0,0 10,0')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('keeps the strength between 0 and 100', async () => {
     const onChange = show({ density: 100, steps: [RECT] })
     const { user, part } = await opened('Rectangle')
