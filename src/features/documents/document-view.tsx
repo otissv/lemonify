@@ -1,4 +1,5 @@
 import { ColourPickSurface } from '@/features/colour/colour-pick-surface'
+import { DocumentStatusBar } from '@/features/coordinates/document-status-bar'
 import { Canvas } from '@/features/documents/canvas'
 import { OverlayLayer } from '@/features/overlay/overlay-layer'
 import { LayerToolOverlay } from '@/features/layer-tools/layer-tool-overlay'
@@ -70,27 +71,30 @@ export function DocumentView({
   }
   const size = pictureSize(preview, showOriginal)
   return (
-    <div className="relative size-full">
-      <Canvas
-        id={id}
-        picture={picture}
-        name={name}
-        width={size.width}
-        height={size.height}
-        overlay={
-          <>
-            <OverlayLayer documentId={id} />
-            <LayerToolOverlay documentId={id} tools={layerTools} />
-            <ColourPickSurface picture={picture} />
-          </>
-        }
-      />
-      <CanvasBadges>
-        <RenderingBadge documentId={id} />
-        <AiGeneratingBadge documentId={id} />
-        {debug ? <FrameRateBadge picture={picture} /> : null}
-        {debug ? <DrawTimingBadge /> : null}
-      </CanvasBadges>
+    <div className="flex size-full flex-col">
+      <div className="relative min-h-0 flex-1">
+        <Canvas
+          id={id}
+          picture={picture}
+          name={name}
+          width={size.width}
+          height={size.height}
+          overlay={
+            <>
+              <OverlayLayer documentId={id} />
+              <LayerToolOverlay documentId={id} tools={layerTools} />
+              <ColourPickSurface picture={picture} />
+            </>
+          }
+        />
+        <CanvasBadges>
+          <RenderingBadge documentId={id} />
+          <AiGeneratingBadge documentId={id} />
+          {debug ? <FrameRateBadge picture={picture} /> : null}
+          {debug ? <DrawTimingBadge /> : null}
+        </CanvasBadges>
+      </div>
+      <DocumentStatusBar documentId={id} />
     </div>
   )
 }

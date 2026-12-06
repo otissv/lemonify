@@ -269,3 +269,25 @@ test('the shape tools share one toolbar button whose menu, opened with a right-c
   await expect(page.getByRole('heading', { name: 'Ellipse' })).toBeVisible()
   await expect(page.getByRole('radio', { name: 'Rectangle' })).toHaveCount(0)
 })
+
+test('the status bar under the canvas shows the canvas size, the canvas pixel under the pointer and the selected pixel layer’s placement', async ({
+  page,
+}) => {
+  await brushOnPixelLayer(page)
+  const bar = page.getByRole('group', { name: 'Canvas status' })
+  const value = (label: string) =>
+    bar.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd')
+  await expect(value('Canvas')).toHaveText(/^\d+ × \d+ px$/)
+  await expect(value('Placement')).toHaveText(
+    /^x −?\d+, y −?\d+ · \d+% · −?\d+°$/,
+  )
+  await expect(value('Cursor')).toHaveText('—')
+
+  const surface = page.locator('[data-slot="paint-overlay"]')
+  const area = await surface.boundingBox()
+  if (area === null) throw new Error('Not on screen.')
+  await page.mouse.move(area.x + area.width * 0.5, area.y + area.height * 0.5)
+
+  await expect(value('Cursor')).toHaveText(/^\d+, \d+$/)
+  await expect(value('Layer')).toHaveText(/^−?\d+\.\d, −?\d+\.\d$/)
+})
