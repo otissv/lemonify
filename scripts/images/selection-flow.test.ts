@@ -89,6 +89,7 @@ describe('selecting through the CLI (painting decisions 36, 37 and 41)', () => {
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'rectangle', from: [30, 0], to: [64, 48] },
       },
     ])
@@ -97,6 +98,7 @@ describe('selecting through the CLI (painting decisions 36, 37 and 41)', () => {
         shape: {
           mode: 'new',
           shape: { kind: 'rectangle', from: [30, 0], to: [64, 48] },
+          strength: 100,
         },
       }),
     )
@@ -141,12 +143,30 @@ describe('selecting through the CLI (painting decisions 36, 37 and 41)', () => {
       {
         op: 'shape',
         mode: 'subtract',
+        strength: 100,
         shape: { kind: 'rectangle', from: [0, 0], to: [32, 48] },
       },
       { op: 'invert' },
       { op: 'feather', radius: 2 },
       { op: 'grow', by: -1 },
     ])
+  })
+
+  it('joins a shape at the --strength given (masks decision 19)', async () => {
+    const { documentId, layerId } = await layerDocument()
+
+    const selected = await cli<Doc>(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--rectangle',
+      '30,0,64,48',
+      '--strength',
+      '40',
+    )
+
+    expect(selectionOf(selected)?.steps[0]).toMatchObject({ strength: 40 })
   })
 
   it("selects with the magic wand from the layer's own pixels, all of the canvas, and nothing", async () => {
@@ -197,6 +217,8 @@ describe('selecting through the CLI (painting decisions 36, 37 and 41)', () => {
       [['--none', '--invert'], 'Give --none on its own.'],
       [['--grow', '2', '--shrink', '2'], 'Give --grow or --shrink, not both.'],
       [['--tolerance', '4'], 'with --wand only'],
+      [['--invert', '--strength', '50'], 'Give --strength with a shape only.'],
+      [['--rectangle', '0,0,4,4', '--strength', '101'], 'strength'],
       [['--invert'], 'Select an area first.'],
       [['--rectangle', '0,0,4'], 'Give x1,y1,x2,y2.'],
       [['--wand', '500,5'], 'The magic wand was used off the canvas.'],

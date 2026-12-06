@@ -55,9 +55,7 @@ describe("a document's layer tools", () => {
       ['lasso', 'Lasso'],
       ['polygon-lasso', 'Polygonal lasso'],
     ])
-    expect(WAND_TOOL.unusableReason(undefined)).toBe(
-      'Select a pixel layer to select on.',
-    )
+    expect(WAND_TOOL.unusableReason).toBeUndefined()
   })
 
   it('group the gradient and the paint bucket under one button, as in Photoshop (painting decision 38)', () => {

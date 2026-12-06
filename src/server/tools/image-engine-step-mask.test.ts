@@ -40,6 +40,7 @@ function rectangle(right: number): Mask {
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'rectangle', from: [0, 0], to: [right, 30] },
       },
     ],

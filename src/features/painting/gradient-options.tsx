@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
+import { MaskPartSettings } from '@/features/masks/mask-tool-options'
 import { PaintColour } from '@/features/painting/brush-options'
 import type { GradientSettings } from '@/features/painting/brush-settings'
 import {
@@ -192,9 +193,22 @@ function StopList({ stops, onChange }: StopListProps): React.JSX.Element {
 /** The gradient tool's settings in the Tool options tab (decision 34 of the painting to-do): its type, colour stops and opacity, and clearing the layer's painting. */
 export function GradientOptions({
   documentId,
+  target,
 }: LayerToolOptionsProps): React.JSX.Element {
   const settings = useUiStore((state) => state.gradient)
   const setGradient = useUiStore((state) => state.setGradient)
+  if (target?.kind === 'mask')
+    return (
+      <div className="flex flex-col gap-4">
+        <ToolHint>
+          Drag from where the mask shows fully to where it ends, or press Space
+          at each end of the point the arrow keys move, to add a gradient to the
+          mask's list.
+        </ToolHint>
+        <GradientTypePicker value={settings.type} onChange={setGradient} />
+        <MaskPartSettings />
+      </div>
+    )
   return (
     <div className="flex flex-col gap-4">
       <ToolHint>Drag from where the gradient starts to where it ends.</ToolHint>

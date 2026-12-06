@@ -8,6 +8,7 @@ import {
 } from '@/features/masks/loaded-mask-shape'
 import type { MaskSpace } from '@/features/masks/loaded-mask-shape'
 import { asStepMask } from '@/features/masks/mask'
+import { FULL_STRENGTH } from '@/features/painting/selection-modes'
 import type { StepMask } from '@/features/masks/mask'
 import { InvalidChangeError } from '@/features/pipeline/document-change'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -68,6 +69,7 @@ export async function transferredMask(
       {
         op: 'shape',
         mode: 'add',
+        strength: FULL_STRENGTH,
         shape: {
           kind: 'mask',
           mask: await carriedMask(reads, canvas, mask, over),

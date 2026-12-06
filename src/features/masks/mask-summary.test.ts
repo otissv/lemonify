@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import type { MaskStep } from './mask'
 import { maskStepLabel, maskSummary } from './mask-summary'
 
 describe('the name of each mask step', () => {
@@ -8,6 +9,7 @@ describe('the name of each mask step', () => {
       maskStepLabel({
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'ellipse', centre: [1, 1], radii: [1, 1] },
       }),
     ).toBe('Ellipse')
@@ -15,6 +17,7 @@ describe('the name of each mask step', () => {
       maskStepLabel({
         op: 'shape',
         mode: 'intersect',
+        strength: 100,
         shape: {
           kind: 'lasso',
           points: [
@@ -29,6 +32,7 @@ describe('the name of each mask step', () => {
       maskStepLabel({
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'area', area: { top: 0, rows: [[0, 1]] } },
       }),
     ).toBe('Magic wand area')
@@ -36,6 +40,7 @@ describe('the name of each mask step', () => {
       maskStepLabel({
         op: 'gradient',
         mode: 'add',
+        strength: 100,
         gradient: { type: 'radial', from: [0, 0], to: [1, 1] },
       }),
     ).toBe('Radial gradient')
@@ -43,6 +48,7 @@ describe('the name of each mask step', () => {
       maskStepLabel({
         op: 'image',
         mode: 'subtract',
+        strength: 100,
         image: {
           sourceId: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a10',
           channel: 'alpha',
@@ -90,5 +96,22 @@ describe('the line under a mask layer', () => {
     expect(
       maskSummary({ density: 40, steps: [{ op: 'invert' }, { op: 'invert' }] }),
     ).toBe('2 mask steps · density 40%')
+  })
+})
+
+describe("a part's strength in its name (masks decision 18)", () => {
+  it('is named only below 100%', () => {
+    const shape: MaskStep = {
+      op: 'shape',
+      mode: 'subtract',
+      strength: 40,
+      shape: { kind: 'rectangle', from: [0, 0], to: [4, 4] },
+    }
+
+    expect(maskStepLabel(shape)).toBe('Rectangle · subtract · 40%')
+    expect(maskStepLabel({ ...shape, mode: 'add' })).toBe('Rectangle · 40%')
+    expect(maskStepLabel({ ...shape, strength: 100 })).toBe(
+      'Rectangle · subtract',
+    )
   })
 })

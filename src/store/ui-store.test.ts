@@ -628,3 +628,14 @@ describe('useUiStore', () => {
     expect(state.selectedSteps[SECOND]).toBe('y')
   })
 })
+
+describe('clicking a mask in the sidebar (painting decision 26)', () => {
+  it('selects its step and makes its mask what the layer tools work on, until the step itself is clicked', () => {
+    useUiStore.getState().pickMask('doc', 'step-1')
+
+    expect(useUiStore.getState().selectedSteps.doc).toBe('step-1')
+    expect(useUiStore.getState().maskPicked.doc).toBe(true)
+    useUiStore.getState().selectStep('doc', 'step-1')
+    expect(useUiStore.getState().maskPicked.doc).toBe(false)
+  })
+})

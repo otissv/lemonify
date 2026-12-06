@@ -17,6 +17,9 @@ import {
   AI_CATALOGUES,
   AI_TOOLS_OFFERED,
   DOCUMENT_ID,
+  baseLayer,
+  documentView,
+  loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { resetStores } from '@/store/reset-stores'
@@ -253,7 +256,9 @@ describe('ToolsPanel', () => {
       expect(screen.getByRole('tab', { name: 'Tool options' })).toBeDisabled()
     })
 
-    it('shows the picked tool, named, with its options', () => {
+    it('shows the picked tool, named, with its options, while it works on what is selected', () => {
+      loadDocumentIntoEditor(documentView())
+      useUiStore.getState().selectStep(DOCUMENT_ID, baseLayer('any').id)
       useUiStore.getState().pickLayerTool('brush')
       renderPanel()
 

@@ -62,15 +62,19 @@ function canvasPoint(
   }
 }
 
-/** Selects a shape as one change, joined by `mode`; no shape with a new selection selects nothing, as a click does in Photoshop. Answers why it could not be made, or ''. */
+/** Selects a shape as one change, joined by `mode` at the strength the options set; no shape with a new selection selects nothing, as a click does in Photoshop. Answers why it could not be made, or ''. */
 function selectShape(
   documentId: string,
   stepId: string,
   shape: SelectionShape | undefined,
   mode: SelectionShapeMode,
 ): string {
-  if (shape !== undefined)
-    return editSelection(documentId, stepId, { shape: { mode, shape } })
+  if (shape !== undefined) {
+    const { strength } = useUiStore.getState().select
+    return editSelection(documentId, stepId, {
+      shape: { mode, shape, strength },
+    })
+  }
   if (mode === 'new') setSelection(documentId, stepId, null)
   return ''
 }

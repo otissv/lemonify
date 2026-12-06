@@ -22,6 +22,7 @@ import {
 import { parseHex, toHex } from '@/features/colour/colour-value'
 import type { Rgba } from '@/features/colour/colour-value'
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
+import { MaskColourOptions } from '@/features/masks/mask-tool-options'
 import {
   ClearPainting,
   StrokeShapeSettings,
@@ -79,13 +80,21 @@ export function PaintColour({
   )
 }
 
-/** The brush's settings in the Tool options tab: its colour and shape, and clearing the layer's painting. */
+/** The brush's settings in the Tool options tab: its colour and shape, and clearing the layer's painting; on a mask, the mask's greys and its shape. */
 export function BrushOptions({
   documentId,
+  target,
 }: LayerToolOptionsProps): React.JSX.Element {
   const brush = useUiStore((state) => state.brush)
   const setBrush = useUiStore((state) => state.setBrush)
 
+  if (target?.kind === 'mask')
+    return (
+      <div className="flex flex-col gap-4">
+        <MaskColourOptions />
+        <StrokeShapeSettings settings={brush} onChange={setBrush} />
+      </div>
+    )
   return (
     <div className="flex flex-col gap-4">
       <PaintColour hex={brush.colour} onChange={setBrush} />

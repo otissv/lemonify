@@ -4,6 +4,7 @@ import { LoadMaskSelection } from '@/features/masks/load-mask-selection'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import { loadMaskAsSelection } from '@/features/painting/painting-actions'
 import type { SelectionShapeMode } from '@/features/painting/selection'
+import { useUiStore } from '@/store/ui-store'
 
 interface LoadMaskControlProps {
   documentId: string
@@ -20,9 +21,14 @@ export function LoadMaskControl({
   const [notice, setNotice] = useState('')
   const handleLoad = useCallback(
     (layerId: string, mode: SelectionShapeMode): void => {
-      void loadMaskAsSelection(documentId, stepId, layerId, mode).then(
-        setNotice,
-      )
+      const { strength } = useUiStore.getState().select
+      void loadMaskAsSelection(
+        documentId,
+        stepId,
+        layerId,
+        mode,
+        strength,
+      ).then(setNotice)
     },
     [documentId, stepId],
   )

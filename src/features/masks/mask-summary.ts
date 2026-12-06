@@ -1,5 +1,6 @@
 import type { MaskStep } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
+import type { SelectionMode } from '@/features/painting/selection-modes'
 import { PERCENT } from '@/lib/numbers'
 
 /** What a mask layer is called until it is renamed. */
@@ -22,19 +23,25 @@ const CHANNEL_NAMES = {
   alpha: 'Image transparency',
 } as const
 
-function joined(name: string, mode: 'add' | 'subtract' | 'intersect'): string {
-  return mode === 'add' ? name : `${name} · ${mode}`
+function joined(
+  name: string,
+  { mode, strength }: { mode: SelectionMode; strength: number },
+): string {
+  const parts = [name]
+  if (mode !== 'add') parts.push(mode)
+  if (strength !== PERCENT) parts.push(`${strength}%`)
+  return parts.join(' · ')
 }
 
-/** "Rectangle · subtract" or "Feather 3 px": what one step of a mask does. */
+/** "Rectangle · subtract · 40%" or "Feather 3 px": what one step of a mask does. */
 export function maskStepLabel(step: MaskStep): string {
   switch (step.op) {
     case 'shape':
-      return joined(SHAPE_NAMES[step.shape.kind], step.mode)
+      return joined(SHAPE_NAMES[step.shape.kind], step)
     case 'gradient':
-      return joined(GRADIENT_NAMES[step.gradient.type], step.mode)
+      return joined(GRADIENT_NAMES[step.gradient.type], step)
     case 'image':
-      return joined(CHANNEL_NAMES[step.image.channel], step.mode)
+      return joined(CHANNEL_NAMES[step.image.channel], step)
     case 'painting':
       return 'Painting'
     case 'invert':

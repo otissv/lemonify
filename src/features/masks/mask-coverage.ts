@@ -30,7 +30,7 @@ import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
 import type { SelectionStep } from '@/features/painting/selection'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import type { Size } from '@/features/pipeline/layer-geometry'
-import { BYTE_MAX } from '@/lib/numbers'
+import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
 export type { MaskPixels } from '@/features/masks/mask-image'
 
@@ -138,7 +138,12 @@ function applyMaskStep(grid: Grid, step: MaskStep, work: Work): void {
   }
   switch (step.op) {
     case 'gradient':
-      joined(grid, gradientShares(step.gradient, scale, grid), step.mode)
+      joined(
+        grid,
+        gradientShares(step.gradient, scale, grid),
+        step.mode,
+        step.strength / PERCENT,
+      )
       return
     case 'image': {
       const pixels = work.inputs.images.get(step.image.sourceId)
@@ -150,6 +155,7 @@ function applyMaskStep(grid: Grid, step: MaskStep, work: Work): void {
         grid,
         imageShares(step.image, pixels, work.space, scale, grid),
         step.mode,
+        step.strength / PERCENT,
       )
       return
     }

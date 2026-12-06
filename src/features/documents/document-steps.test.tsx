@@ -14,10 +14,12 @@ import {
 } from '@/features/documents/document-functions'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/job-functions'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import {
@@ -292,6 +294,26 @@ describe('DocumentSteps', () => {
       screen.getByRole('button', { name: 'Move Pixel layer down' }),
     ).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move Blur down' })).toBeEnabled()
+  })
+
+  it("edits a step's own mask with the layer tools once the mask beside its name is clicked (painting decision 26)", async () => {
+    const user = userEvent.setup()
+    const masked = { ...BLUR, mask: asStepMask(REVEAL_ALL) }
+    await showSteps([masked, createMaskLayerStep(REVEAL_ALL)], user)
+
+    const chip = screen.getByRole('button', { name: 'Edit the mask of Blur' })
+    expect(chip).toHaveAttribute('aria-pressed', 'false')
+    expect(
+      screen.queryByRole('button', { name: /^Edit the mask of Mask layer/ }),
+    ).toBeNull()
+    await user.click(chip)
+    expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(masked.id)
+    expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(true)
+    expect(chip).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Blur' }))
+    expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(false)
+    expect(chip).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('selects a step and shows its options', async () => {

@@ -40,6 +40,16 @@ import {
   SelectSettingsSchema,
   storedSelectSettings,
 } from '@/features/painting/select-settings'
+import {
+  DEFAULT_MASK_COLOURS,
+  DEFAULT_MASK_PART_SETTINGS,
+  MaskColoursSchema,
+  MaskPartSettingsSchema,
+} from '@/features/masks/mask-tool-settings'
+import type {
+  MaskColours,
+  MaskPartSettings,
+} from '@/features/masks/mask-tool-settings'
 import type { SelectSettings } from '@/features/painting/select-settings'
 import type { SelectionAmountRequest } from '@/features/painting/selection-amount'
 import type { CloneSource } from '@/features/painting/clone-source'
@@ -142,6 +152,10 @@ interface UiStateData {
   bucket: BucketSettings
   /** The selection tools' settings. Kept in this browser. */
   select: SelectSettings
+  /** The greys a mask is painted with, the brush's and the eraser's (masks decision 10). Not saved. */
+  maskColours: MaskColours
+  /** How a shape or gradient drawn on a mask joins its list, and how strongly (masks decision 18). Not saved. */
+  maskPart: MaskPartSettings
   /** The selection being feathered, grown or shrunk, whose amount is being asked for; none when nothing is. */
   selectionAmount: SelectionAmountRequest | undefined
   /** The tool picked from each layer tool group last, by group id, which its toolbar button shows. Not saved. */
@@ -162,6 +176,8 @@ interface UiStateData {
   expandedItems: Keyed<boolean>
   /** The step whose options are shown, by document or workflow. */
   selectedSteps: Keyed<string>
+  /** Whether the selected step's mask was clicked in the sidebar, by document, so the layer tools work on the mask (painting decision 26). Not saved. */
+  maskPicked: Keyed<boolean>
   /** The steps picked together for grouping, by document or workflow; the selected step is always among them when there are any. */
   markedSteps: Keyed<ReadonlyArray<string>>
   /** The part of a workflow other than a step that its options panel shows, by workflow id. Selecting a step clears it, and focusing it clears the selected step, so one thing is selected at a time. */
@@ -224,6 +240,12 @@ interface UiStateActions {
   setBucket: (changes: Partial<BucketSettings>) => void
   /** Changes some of the selection tools' settings; they must be valid. */
   setSelect: (changes: Partial<SelectSettings>) => void
+  setMaskColours: (changes: Partial<MaskColours>) => void
+  /** Swaps the mask's foreground and background greys, as X does in Photoshop. */
+  swapMaskColours: () => void
+  /** Puts the mask's greys back to black and white, as D does in Photoshop. */
+  resetMaskColours: () => void
+  setMaskPart: (changes: Partial<MaskPartSettings>) => void
   setSelectionAmount: (request: SelectionAmountRequest | undefined) => void
   /** Remembers the tool picked from a layer tool group, which its button then shows. */
   chooseInToolGroup: (groupId: string, toolId: string) => void
@@ -245,6 +267,8 @@ interface UiStateActions {
   rememberUpscaleModel: (name: string) => void
   setItemExpanded: (id: string, expanded: boolean) => void
   selectStep: (id: string, stepId: string | undefined) => void
+  /** Selects a step by clicking its mask in the sidebar, so the layer tools work on the mask. */
+  pickMask: (id: string, stepId: string) => void
   /** Replaces the steps picked together. */
   markSteps: (id: string, stepIds: ReadonlyArray<string>) => void
   /** Chooses what a workflow's options show: a step, its canvas, inputs or output, or nothing. */
@@ -288,6 +312,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   gradient: DEFAULT_GRADIENT_SETTINGS,
   bucket: DEFAULT_BUCKET_SETTINGS,
   select: DEFAULT_SELECT_SETTINGS,
+  maskColours: DEFAULT_MASK_COLOURS,
+  maskPart: DEFAULT_MASK_PART_SETTINGS,
   selectionAmount: undefined,
   toolGroupChoices: {},
   openToolGroup: undefined,
@@ -299,6 +325,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   visitTrail: [],
   expandedItems: {},
   selectedSteps: {},
+  maskPicked: {},
   markedSteps: {},
   workflowFocus: {},
   chosenInputs: {},
@@ -408,6 +435,32 @@ const preferencesStorage: PersistStorage<StoredPreferences> = {
  * skipped on creation so the server render and the first client render match;
  * `AppLayout` rehydrates on mount.
  */
+/** The state once `stepId` is selected in document or workflow `id`, its mask picked (painting decision 26) or not. */
+function stepSelected(
+  state: Pick<
+    UiStateData,
+    | 'selectedSteps'
+    | 'markedSteps'
+    | 'workflowFocus'
+    | 'stepViews'
+    | 'maskPicked'
+  >,
+  id: string,
+  stepId: string | undefined,
+  maskPicked: boolean,
+): Partial<UiStateData> {
+  const { selectedSteps, markedSteps, workflowFocus, stepViews } = state
+  return {
+    stepViews:
+      selectedSteps[id] === stepId ? stepViews : without(stepViews, id),
+    workflowFocus:
+      stepId === undefined ? workflowFocus : without(workflowFocus, id),
+    selectedSteps: { ...selectedSteps, [id]: stepId },
+    markedSteps: { ...markedSteps, [id]: stepId === undefined ? [] : [stepId] },
+    maskPicked: { ...state.maskPicked, [id]: maskPicked },
+  }
+}
+
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
@@ -503,6 +556,27 @@ export const useUiStore = create<UiState>()(
           select: SelectSettingsSchema.parse({ ...select, ...changes }),
         }))
       },
+      setMaskColours: (changes) => {
+        set(({ maskColours }) => ({
+          maskColours: MaskColoursSchema.parse({ ...maskColours, ...changes }),
+        }))
+      },
+      swapMaskColours: () => {
+        set(({ maskColours }) => ({
+          maskColours: {
+            foreground: maskColours.background,
+            background: maskColours.foreground,
+          },
+        }))
+      },
+      resetMaskColours: () => {
+        set({ maskColours: DEFAULT_MASK_COLOURS })
+      },
+      setMaskPart: (changes) => {
+        set(({ maskPart }) => ({
+          maskPart: MaskPartSettingsSchema.parse({ ...maskPart, ...changes }),
+        }))
+      },
       setSelectionAmount: (selectionAmount) => {
         set({ selectionAmount })
       },
@@ -564,18 +638,11 @@ export const useUiStore = create<UiState>()(
           stepViews: { ...stepViews, [documentId]: part },
         }))
       },
+      pickMask: (id, stepId) => {
+        set((state) => stepSelected(state, id, stepId, true))
+      },
       selectStep: (id, stepId) => {
-        set(({ selectedSteps, markedSteps, workflowFocus, stepViews }) => ({
-          stepViews:
-            selectedSteps[id] === stepId ? stepViews : without(stepViews, id),
-          workflowFocus:
-            stepId === undefined ? workflowFocus : without(workflowFocus, id),
-          selectedSteps: { ...selectedSteps, [id]: stepId },
-          markedSteps: {
-            ...markedSteps,
-            [id]: stepId === undefined ? [] : [stepId],
-          },
-        }))
+        set((state) => stepSelected(state, id, stepId, false))
       },
       markSteps: (id, stepIds) => {
         set(({ markedSteps }) => ({

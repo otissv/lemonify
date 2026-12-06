@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -21,6 +21,7 @@ import { Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import {
   DOCUMENT_ID,
+  baseLayer,
   addedStepEntry,
   documentView,
   withHistory,
@@ -133,6 +134,9 @@ describe('key bindings', () => {
   it('picks a layer tool with its Photoshop letter (agent painting decision 11)', async () => {
     vi.mocked(getDocument).mockResolvedValue(documentView())
     await openDocument()
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, baseLayer('any').id)
+    })
 
     press('KeyB')
 

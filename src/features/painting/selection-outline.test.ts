@@ -15,6 +15,7 @@ const BOX_SELECTION: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [4, 2], to: [12, 8] },
     },
   ],
@@ -55,6 +56,7 @@ describe('the outline of a selection on the canvas (painting decision 38)', () =
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: { kind: 'lasso', points: CLIP.map(([x, y]) => [x, y]) },
         },
       ],

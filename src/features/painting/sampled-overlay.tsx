@@ -57,7 +57,7 @@ function useStrokeSource(
   }, [kept, picking, setSource, settings, stepId, tool])
 }
 
-interface SampledOverlayProps extends LayerToolOverlayProps {
+interface SampledOverlayProps extends Omit<LayerToolOverlayProps, 'target'> {
   tool: SampledTool
   settings: SampledSettings
   label: string

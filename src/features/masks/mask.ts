@@ -7,6 +7,7 @@ import type { AppliedMask, PlainStroke } from '@/features/painting/stroke'
 import {
   MAX_SELECTION_RADIUS,
   SELECTION_MODES,
+  StrengthSchema,
 } from '@/features/painting/selection-modes'
 import { PlaceSchema } from '@/features/painting/stroke-limits'
 import { layerSettingsSchema } from '@/features/pipeline/layer'
@@ -100,9 +101,15 @@ export const MaskStepSchema = z.lazy(() =>
     z.strictObject({
       op: z.literal('gradient'),
       mode,
+      strength: StrengthSchema,
       gradient: MaskGradientSchema,
     }),
-    z.strictObject({ op: z.literal('image'), mode, image: MaskImageSchema }),
+    z.strictObject({
+      op: z.literal('image'),
+      mode,
+      strength: StrengthSchema,
+      image: MaskImageSchema,
+    }),
     /** Where the mask's painting is laid over the steps before it. */
     z.strictObject({ op: z.literal('painting') }),
     /** A Gaussian blur of this radius, in the mask's pixels, as Photoshop's Gaussian Blur filter. */
@@ -332,6 +339,25 @@ export function selectionMask(selection: Selection, hide: boolean): Mask {
 
 /** A mask that hides everything (Photoshop's Hide All): black, with no steps. */
 export const HIDE_ALL: Mask = { density: PERCENT, steps: [] }
+
+/** The mask with its step at `index` changed to `step`. */
+export function withMaskStep(mask: Mask, index: number, step: MaskStep): Mask {
+  const steps = [...mask.steps]
+  steps[index] = step
+  return { ...mask, steps }
+}
+
+/** The mask with `step` added at the end of its list. */
+export function withAddedMaskStep(mask: Mask, step: MaskStep): Mask {
+  return { ...mask, steps: [...mask.steps, step] }
+}
+
+/** Why a mask cannot be saved, in words for the person editing it, or undefined when it can. */
+export function maskIssue(candidate: unknown): string | undefined {
+  const checked = MaskSchema.safeParse(candidate)
+  if (checked.success) return undefined
+  return checked.error.issues[0]?.message ?? 'That mask is not valid.'
+}
 
 /** The mask without its step at `index`; without the step where it is painted, its painting goes too. */
 export function withoutMaskStep(mask: Mask, index: number): Mask {

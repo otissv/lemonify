@@ -13,6 +13,7 @@ const READS_IMAGE: Mask = {
     {
       op: 'image',
       mode: 'add',
+      strength: 100,
       image: {
         sourceId: OLD,
         channel: 'alpha',
@@ -33,6 +34,7 @@ const OUTER: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: {
         kind: 'mask',
         mask: { mask: READS_IMAGE, canvas: { width: 4, height: 4 } },

@@ -439,6 +439,7 @@ const FEATHERED_BOX: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [60, 30], to: [200, 150] },
     },
     { op: 'feather', radius: 8 },
@@ -450,11 +451,13 @@ const RING: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'ellipse', centre: [130, 100], radii: [90, 70] },
     },
     {
       op: 'shape',
       mode: 'subtract',
+      strength: 100,
       shape: { kind: 'ellipse', centre: [130, 100], radii: [40, 30] },
     },
     { op: 'grow', by: 3 },
@@ -466,6 +469,7 @@ const OUTSIDE_LASSO: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: {
         kind: 'lasso',
         points: [
@@ -560,12 +564,14 @@ const APPLIED_MASK: Omit<AppliedMask, 'over'> = {
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'ellipse', centre: [120, 50], radii: [80, 30] },
       },
       { op: 'feather', radius: 5 },
       {
         op: 'gradient',
         mode: 'subtract',
+        strength: 100,
         gradient: { type: 'linear', from: [0, 0], to: [256, 0] },
       },
     ],

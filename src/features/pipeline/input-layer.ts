@@ -50,6 +50,7 @@ export function createInputLayerStep(): InputLayerStep {
  */
 export const inputLayerKind: LayerKindDefinition<InputLayerStep> = {
   title: 'Input layer',
+  tools: [],
   sourceIds: () => [],
   withSourceIds: (step) => step,
   uses: () => undefined,

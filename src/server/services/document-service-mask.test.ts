@@ -46,6 +46,7 @@ function imageMask(sourceId: string): Mask {
       {
         op: 'image',
         mode: 'add',
+        strength: 100,
         image: {
           sourceId,
           channel: 'alpha',

@@ -45,6 +45,7 @@ const SHAPED: StepMask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'ellipse', centre: [32, 24], radii: [20, 12] },
     },
   ],
@@ -55,6 +56,7 @@ const WITH_IMAGE: StepMask = {
     {
       op: 'image',
       mode: 'add',
+      strength: 100,
       image: {
         sourceId: SOURCE,
         channel: 'alpha',

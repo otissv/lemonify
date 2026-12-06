@@ -6,7 +6,9 @@ import { Switch } from '@/components/ui/switch'
 import { HIDE_ALL, REVEAL_ALL, asStepMask, maskOf } from '@/features/masks/mask'
 import type { Mask, StepMask } from '@/features/masks/mask'
 import {
+  MaskAdjustButtons,
   MaskDensityField,
+  MaskImageAdder,
   MaskPresets,
   MaskStepList,
 } from '@/features/masks/mask-options'
@@ -144,6 +146,8 @@ export function StepMaskOptions({
           )}
           <MaskPresets mask={maskOf(mask)} onChange={handleMask} />
           <MaskDensityField mask={maskOf(mask)} onChange={handleMask} />
+          <MaskAdjustButtons mask={maskOf(mask)} onChange={handleMask} />
+          <MaskImageAdder mask={maskOf(mask)} onChange={handleMask} />
           <MaskStepList mask={maskOf(mask)} onChange={handleMask} />
           <div className="flex flex-wrap gap-2">
             {children}

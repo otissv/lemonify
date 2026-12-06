@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { BucketAreaSchema } from '@/features/painting/area-runs'
 import {
   MAX_SELECTION_RADIUS,
+  FULL_STRENGTH,
   SELECTION_MODES,
+  StrengthSchema,
 } from '@/features/painting/selection-modes'
 import { AppliedMaskSchema } from '@/features/painting/stroke'
 import {
@@ -68,6 +70,7 @@ export const SelectionStepSchema = z.discriminatedUnion('op', [
   z.strictObject({
     op: z.literal('shape'),
     mode: z.enum(SELECTION_MODES),
+    strength: StrengthSchema,
     shape: SelectionShapeSchema,
   }),
   /** Selects what was not selected, on the part of the layer over the canvas. */
@@ -122,8 +125,11 @@ export function selectionProblem(candidate: unknown): string | undefined {
 }
 
 /** A selection of one shape, as a new selection starts. */
-export function selectionOf(shape: SelectionShape): Selection {
-  return { steps: [{ op: 'shape', mode: 'add', shape }] }
+export function selectionOf(
+  shape: SelectionShape,
+  strength: number = FULL_STRENGTH,
+): Selection {
+  return { steps: [{ op: 'shape', mode: 'add', strength, shape }] }
 }
 
 /** An edit to a selection that cannot be made: nothing to change, or past the limits. */
@@ -137,7 +143,8 @@ export type SelectionShapeMode = (typeof SELECTION_SHAPE_MODES)[number]
 
 /** One edit to a selection, as the website's tools and Select menu and the `document select` command make it: a shape, then any of invert, feather and grow (shrink below 0), in that order. */
 export interface SelectionEdit {
-  shape?: { mode: SelectionShapeMode; shape: SelectionShape }
+  /** A shape, how it joins what is selected, and how strongly (masks decision 19). */
+  shape?: { mode: SelectionShapeMode; shape: SelectionShape; strength: number }
   invert?: boolean
   feather?: number
   grow?: number
@@ -155,11 +162,12 @@ function withStep(
 
 function withShape(
   selection: Selection | undefined,
-  { mode, shape }: NonNullable<SelectionEdit['shape']>,
+  { mode, shape, strength }: NonNullable<SelectionEdit['shape']>,
 ): Selection {
-  if (mode === 'new') return selectionOf(shape)
-  if (selection === undefined && mode === 'add') return selectionOf(shape)
-  return withStep(selection, { op: 'shape', mode, shape })
+  if (mode === 'new') return selectionOf(shape, strength)
+  if (selection === undefined && mode === 'add')
+    return selectionOf(shape, strength)
+  return withStep(selection, { op: 'shape', mode, strength, shape })
 }
 
 /**

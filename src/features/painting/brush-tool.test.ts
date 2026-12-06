@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
+import { targetToolIds } from '@/features/layer-tools/layer-target'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
+import { PIN_MASK_TO_DRAW } from '@/features/masks/mask-tool-reason'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
-import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
+import {
+  createEmbeddedDocumentStep,
+  createGroupStep,
+  createMaskLayerStep,
+  createSharpStep,
+} from '@/features/pipeline/pipeline'
 import { createDocumentLayerStep } from '@/features/pipeline/used-layer-kinds'
 
 import { BRUSH_TOOL } from './brush-tool'
@@ -31,37 +39,51 @@ describe('the brush, the eraser, the smudge, the clone and the heal', () => {
     }
   })
 
-  it('fit a pixel layer, with or without an image', () => {
+  it('are listed by a pixel layer, with or without an image, and by no other step (painting decision 39)', () => {
     for (const tool of TOOLS) {
-      expect(
-        tool.unusableReason(createPixelLayerStep('source')),
-      ).toBeUndefined()
-      expect(tool.unusableReason(createPixelLayerStep())).toBeUndefined()
+      for (const layer of [
+        createPixelLayerStep('source'),
+        createPixelLayerStep(),
+      ])
+        expect(targetToolIds({ kind: 'layer', step: layer })).toContain(tool.id)
+      for (const step of OTHER_STEPS)
+        expect(targetToolIds({ kind: 'layer', step })).not.toContain(tool.id)
     }
   })
 
-  it('say why they cannot be used on anything else, or with nothing selected', () => {
-    expect(BRUSH_TOOL.unusableReason(undefined)).toBe(
-      'Select a pixel layer to paint on.',
+  it('leave the brush and the eraser to paint a mask, but not the smudge, clone or heal (painting decision 27)', () => {
+    const mask = {
+      kind: 'mask',
+      step: createMaskLayerStep(REVEAL_ALL),
+    } as const
+
+    expect(targetToolIds(mask)).toEqual(
+      expect.arrayContaining([BRUSH_TOOL.id, ERASER_TOOL.id]),
     )
-    expect(ERASER_TOOL.unusableReason(undefined)).toBe(
-      'Select a pixel layer to erase.',
-    )
-    expect(SMUDGE_TOOL.unusableReason(undefined)).toBe(
-      'Select a pixel layer to smudge.',
-    )
-    expect(CLONE_TOOL.unusableReason(undefined)).toBe(
-      'Select a pixel layer to clone on.',
-    )
-    expect(HEAL_TOOL.unusableReason(undefined)).toBe(
-      'Select a pixel layer to heal.',
-    )
-    for (const tool of TOOLS) {
-      for (const step of OTHER_STEPS) {
-        expect(tool.unusableReason(step)).toBe(
-          'Painting is on the pixel layers only.',
-        )
-      }
+    for (const tool of [SMUDGE_TOOL, CLONE_TOOL, HEAL_TOOL])
+      expect(targetToolIds(mask)).not.toContain(tool.id)
+    expect(BRUSH_TOOL.unusableReason?.(mask)).toBeUndefined()
+  })
+
+  it('ask for a mask that follows an embedded document layer to be pinned before painting it', () => {
+    const embedded = {
+      ...createEmbeddedDocumentStep([]),
+      mask: asStepMask(REVEAL_ALL),
+    }
+
+    for (const tool of [BRUSH_TOOL, ERASER_TOOL]) {
+      expect(tool.unusableReason?.({ kind: 'mask', step: embedded })).toBe(
+        PIN_MASK_TO_DRAW,
+      )
+      expect(
+        tool.unusableReason?.({
+          kind: 'mask',
+          step: { ...embedded, mask: asStepMask(REVEAL_ALL, true) },
+        }),
+      ).toBeUndefined()
+      expect(
+        tool.unusableReason?.({ kind: 'layer', step: createPixelLayerStep() }),
+      ).toBeUndefined()
     }
   })
 })

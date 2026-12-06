@@ -19,6 +19,7 @@ const SELECTION: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [10, 0], to: [40, 40] },
     },
   ],

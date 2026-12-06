@@ -46,6 +46,7 @@ const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: { kind: 'rectangle', from: [20, 10], to: [180, 70] },
         },
       ],
@@ -59,6 +60,7 @@ const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: { kind: 'ellipse', centre: [128, 48], radii: [90, 30] },
         },
         { op: 'feather', radius: 6 },
@@ -73,11 +75,13 @@ const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
         {
           op: 'gradient',
           mode: 'add',
+          strength: 100,
           gradient: { type: 'linear', from: [0, 0], to: [256, 0] },
         },
         {
           op: 'gradient',
           mode: 'subtract',
+          strength: 100,
           gradient: { type: 'radial', from: [128, 48], to: [168, 48] },
         },
         {
@@ -120,6 +124,7 @@ const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
               {
                 op: 'shape',
                 mode: 'add',
+                strength: 100,
                 shape: {
                   kind: 'lasso',
                   points: [

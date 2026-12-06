@@ -18,7 +18,12 @@ function rect(
   to: [number, number],
   mode: 'add' | 'subtract' | 'intersect' = 'add',
 ) {
-  return { op: 'shape', mode, shape: { kind: 'rectangle', from, to } } as const
+  return {
+    op: 'shape',
+    mode,
+    strength: 100,
+    shape: { kind: 'rectangle', from, to },
+  } as const
 }
 
 function at(coverage: Uint8Array, x: number, y: number, width = 10): number {
@@ -69,6 +74,7 @@ describe('how much a selection covers each pixel (painting decision 41)', () => 
           {
             op: 'shape',
             mode: 'add',
+            strength: 100,
             shape: { kind: 'area', area: { top: 3, rows: [[1, 3, 5, 6]] } },
           },
         ],
@@ -181,5 +187,47 @@ describe('how much a selection covers each pixel (painting decision 41)', () => 
       for (let x = 3; x < 7; x += 1)
         expect(at(part, x - 3, y - 2, 4)).toBe(at(whole, x, y))
     }
+  })
+})
+
+describe("a selection part's strength (masks decision 19)", () => {
+  it('moves each pixel only part of the way a part at full strength would', () => {
+    const half = { ...rect([2, 2], [6, 6]), strength: 50 }
+    const added = selectionCoverage({ steps: [half] }, CLIP, ONE, BOX)
+    const taken = selectionCoverage(
+      { steps: [rect([0, 0], [10, 10]), { ...half, mode: 'subtract' }] },
+      CLIP,
+      ONE,
+      BOX,
+    )
+    const kept = selectionCoverage(
+      { steps: [rect([0, 0], [10, 10]), { ...half, mode: 'intersect' }] },
+      CLIP,
+      ONE,
+      BOX,
+    )
+
+    expect(at(added, 3, 3)).toBe(128)
+    expect(at(added, 8, 8)).toBe(0)
+    expect(at(taken, 3, 3)).toBe(128)
+    expect(at(taken, 8, 8)).toBe(255)
+    expect(at(kept, 3, 3)).toBe(255)
+    expect(at(kept, 8, 8)).toBe(128)
+  })
+
+  it('changes nothing at strength 0', () => {
+    const coverage = selectionCoverage(
+      {
+        steps: [
+          rect([0, 0], [10, 10]),
+          { ...rect([2, 2], [6, 6], 'subtract'), strength: 0 },
+        ],
+      },
+      CLIP,
+      ONE,
+      BOX,
+    )
+
+    expect(at(coverage, 3, 3)).toBe(255)
   })
 })

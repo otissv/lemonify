@@ -722,6 +722,7 @@ const RIGHT_HALF: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [40, 0], to: [100, 100] },
     },
   ],
@@ -821,6 +822,7 @@ describe('renderPainting with a clear stroke that applies a mask (masks decision
       {
         op: 'shape' as const,
         mode: 'add' as const,
+        strength: 100,
         shape: {
           kind: 'rectangle' as const,
           from: [0, 0] as [number, number],
@@ -926,6 +928,7 @@ describe('renderPainting with a clear stroke that applies a mask (masks decision
             {
               op: 'image',
               mode: 'add',
+              strength: 100,
               image: {
                 sourceId,
                 channel: 'alpha',
@@ -987,6 +990,7 @@ describe('renderPainting under a mask loaded as a selection (masks decision 16)'
           {
             op: 'shape' as const,
             mode: 'add' as const,
+            strength: 100,
             shape: {
               kind: 'mask' as const,
               mask: {
@@ -1052,6 +1056,7 @@ describe('renderPainting under a mask loaded as a selection (masks decision 16)'
             {
               op: 'shape',
               mode: 'add',
+              strength: 100,
               shape: {
                 kind: 'mask',
                 mask: {
@@ -1061,6 +1066,7 @@ describe('renderPainting under a mask loaded as a selection (masks decision 16)'
                       {
                         op: 'image',
                         mode: 'add',
+                        strength: 100,
                         image: {
                           sourceId,
                           channel: 'alpha',

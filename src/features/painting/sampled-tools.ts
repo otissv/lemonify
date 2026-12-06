@@ -2,7 +2,6 @@ import { RiFileCopyLine, RiFirstAidKitLine } from '@remixicon/react'
 import { lazy } from 'react'
 
 import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
-import { pixelLayerToolReason } from '@/features/painting/pixel-layer-tool'
 import { CloneOptions, HealOptions } from '@/features/painting/sampled-options'
 
 /** The clone: copies the selected pixel layer's own pixels from a source (section 4 of the painting to-do). */
@@ -10,7 +9,6 @@ export const CLONE_TOOL: LayerToolDefinition = {
   id: 'clone',
   label: 'Clone',
   Icon: RiFileCopyLine,
-  unusableReason: pixelLayerToolReason('Select a pixel layer to clone on.'),
   Options: CloneOptions,
   Overlay: lazy(() =>
     import('@/features/painting/sampled-overlay').then((module) => ({
@@ -24,7 +22,6 @@ export const HEAL_TOOL: LayerToolDefinition = {
   id: 'heal',
   label: 'Heal',
   Icon: RiFirstAidKitLine,
-  unusableReason: pixelLayerToolReason('Select a pixel layer to heal.'),
   Options: HealOptions,
   Overlay: lazy(() =>
     import('@/features/painting/sampled-overlay').then((module) => ({

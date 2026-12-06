@@ -13,6 +13,7 @@ const MASK: StepMask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [4, 4] },
     },
   ],

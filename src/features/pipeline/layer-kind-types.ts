@@ -40,6 +40,8 @@ export interface LayerNames {
 export interface LayerKindDefinition<Step, Identity = Step> {
   /** The name a person sees for this kind of layer. */
   title: string
+  /** The layer tools that work on this kind, by id (painting decision 39); the toolbar shows them in its own order, and none for a kind that is not painted or selected on. */
+  tools: ReadonlyArray<string>
   /** The images the layer owns, which must belong to the document's owner. */
   sourceIds(step: Step): string[]
   /** The same layer with each image it owns named by its entry in `ids`. Throws a RangeError for an image with no entry. */

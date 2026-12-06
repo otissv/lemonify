@@ -26,6 +26,7 @@ const SHAPED: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
     },
   ],
@@ -127,6 +128,7 @@ describe('the edge of a selection whose loaded mask only the server can read (ma
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: {
           kind: 'mask',
           mask: {
@@ -188,6 +190,7 @@ describe('the edge of a selection whose loaded mask only the server can read (ma
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: {
             kind: 'mask',
             mask: {
@@ -197,6 +200,7 @@ describe('the edge of a selection whose loaded mask only the server can read (ma
                   {
                     op: 'image',
                     mode: 'add',
+                    strength: 100,
                     image: {
                       sourceId: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a82',
                       channel: 'alpha',

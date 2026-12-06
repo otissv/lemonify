@@ -32,7 +32,11 @@ const CLIP = canvasClip(
 function renderGradient(): HTMLElement {
   render(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
-      <GradientOverlay documentId={DOCUMENT_ID} step={LAYER} />
+      <GradientOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />
     </OverlayContext>,
   )
   const surface = screen.getByRole('application', {

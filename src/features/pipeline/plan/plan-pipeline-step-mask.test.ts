@@ -38,6 +38,7 @@ const LEFT: StepMask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [10, 10] },
     },
   ],
@@ -48,6 +49,7 @@ const WITH_IMAGE: StepMask = {
     {
       op: 'image',
       mode: 'add',
+      strength: 100,
       image: {
         sourceId: SOURCE,
         channel: 'alpha',

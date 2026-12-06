@@ -6,16 +6,16 @@ import type {
   LayerToolDefinition,
   LayerToolGroupDefinition,
 } from '@/features/layer-tools/layer-tool'
+import { maskToolReason } from '@/features/masks/mask-tool-reason'
 import { BucketOptions } from '@/features/painting/bucket-options'
 import { GradientOptions } from '@/features/painting/gradient-options'
-import { pixelLayerToolReason } from '@/features/painting/pixel-layer-tool'
 
 /** Blends between colours over the selected pixel layer (decision 34 of the painting to-do). */
 export const GRADIENT_TOOL: LayerToolDefinition = {
   id: 'gradient',
   label: 'Gradient',
   Icon: RiContrastDropLine,
-  unusableReason: pixelLayerToolReason('Select a pixel layer to draw on.'),
+  unusableReason: maskToolReason,
   Options: GradientOptions,
   Overlay: lazy(() =>
     import('@/features/painting/gradient-overlay').then(
@@ -31,7 +31,6 @@ export const BUCKET_TOOL: LayerToolDefinition = {
   id: 'bucket',
   label: 'Paint bucket',
   Icon: RiPaintFill,
-  unusableReason: pixelLayerToolReason('Select a pixel layer to fill.'),
   Options: BucketOptions,
   Overlay: lazy(() =>
     import('@/features/painting/bucket-overlay').then(({ BucketOverlay }) => ({

@@ -10,11 +10,13 @@ import type {
   SelectionEdit,
   SelectionShape,
 } from '../../../src/features/painting/selection.ts'
+import { FULL_STRENGTH } from '../../../src/features/painting/selection-modes.ts'
 import { MAX_BUCKET_TOLERANCE } from '../../../src/features/painting/stroke.ts'
 import type { DocumentView } from '../../../src/features/documents/document.ts'
 import type { App } from '../../../src/server/composition.ts'
 import type { Actor } from '../../../src/server/domain/actor.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
+import { PERCENT } from '../../../src/lib/numbers.ts'
 import { defineAppCommand } from '../app-command.ts'
 import {
   PREVIEW_FLAGS,
@@ -56,6 +58,7 @@ const ONE_SHAPE =
 const NONE_ALONE = 'Give --none on its own.'
 const GROW_OR_SHRINK = 'Give --grow or --shrink, not both.'
 const WAND_ONLY = 'Give --tolerance and --every-similar with --wand only.'
+const STRENGTH_WITH_SHAPE = 'Give --strength with a shape only.'
 
 interface SelectOptions {
   documentId: string
@@ -70,6 +73,7 @@ interface SelectOptions {
   loadMask?: string | undefined
   none?: boolean | undefined
   mode: (typeof SELECTION_SHAPE_MODES)[number]
+  strength?: number | undefined
   invert?: boolean | undefined
   feather?: number | undefined
   grow?: number | undefined
@@ -96,6 +100,8 @@ function checkOptions(options: SelectOptions): void {
     options.shrink !== undefined
   if (options.none === true && edits) throw new ValidationError(NONE_ALONE)
   if (shapes.length > 1) throw new ValidationError(ONE_SHAPE)
+  if (options.strength !== undefined && shapes.length === 0)
+    throw new ValidationError(STRENGTH_WITH_SHAPE)
   if (options.grow !== undefined && options.shrink !== undefined)
     throw new ValidationError(GROW_OR_SHRINK)
   const wandParts =
@@ -151,7 +157,15 @@ function edited(
   const feather = options.feather
   const grow = growOf(options)
   const edit: SelectionEdit = {
-    ...(shape === undefined ? {} : { shape: { mode: options.mode, shape } }),
+    ...(shape === undefined
+      ? {}
+      : {
+          shape: {
+            mode: options.mode,
+            shape,
+            strength: options.strength ?? FULL_STRENGTH,
+          },
+        }),
     ...(options.invert === true ? { invert: true } : {}),
     ...(feather === undefined ? {} : { feather }),
     ...(grow === undefined ? {} : { grow }),
@@ -169,7 +183,7 @@ export const documentSelectCommand = defineAppCommand({
   name: 'document select',
   summary: 'Select part of a pixel layer, which painting is then kept to',
   synopsis:
-    '<documentId> <stepId> (--rectangle x1,y1,x2,y2 | --ellipse x,y,across,down | --lasso <json> | --wand x,y | --all | --load-mask <stepId> | --none) [--mode new|add|subtract|intersect] [--invert] [--feather r] [--grow n | --shrink n] [--preview <path>]',
+    '<documentId> <stepId> (--rectangle x1,y1,x2,y2 | --ellipse x,y,across,down | --lasso <json> | --wand x,y | --all | --load-mask <stepId> | --none) [--mode new|add|subtract|intersect] [--strength 0-100] [--invert] [--feather r] [--grow n | --shrink n] [--preview <path>]',
   help: `Sets what is selected on a pixel layer, as the selection tools and the
 Select menu on the website do (painting decisions 36, 37 and 41). Every stroke
 painted after it, by 'document step paint' or on the website, changes only
@@ -195,7 +209,8 @@ A shape, in the layer's own coordinates (see 'document step coordinates'):
                               follows another kind of layer is pinned first
 --mode says how the shape joins what is selected: new (the default) selects
 the shape alone; add, subtract and intersect add it, take it away, or keep
-only the overlap.
+only the overlap. --strength (0 to 100, default 100) joins the shape only that
+much, so 50 selects it half way (masks decision 19).
 
 Then, in this order, on the selection:
   --invert                    Select what was not selected, over the canvas
@@ -218,6 +233,7 @@ ${PREVIEW_HELP}`,
     loadMask: z.string().min(1).optional(),
     none: z.boolean().optional(),
     mode: z.enum(SELECTION_SHAPE_MODES).default('new'),
+    strength: z.coerce.number().min(0).max(PERCENT).optional(),
     invert: z.boolean().optional(),
     feather: z.coerce.number().optional(),
     grow: z.coerce.number().int().optional(),
@@ -236,6 +252,7 @@ ${PREVIEW_HELP}`,
     'load-mask': { type: 'string' },
     none: { type: 'boolean' },
     mode: { type: 'string' },
+    strength: { type: 'string' },
     invert: { type: 'boolean' },
     feather: { type: 'string' },
     grow: { type: 'string' },

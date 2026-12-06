@@ -127,18 +127,21 @@ export function maskFromSelection(
 
 const NOT_LOADED = 'The mask could not be loaded as a selection. Try again.'
 
-/** Loads step `stepId`'s mask as the selection of pixel layer `layerId` (masks decision 16), as a new selection or joined to the one there is, as one undoable change. The core makes the shape from the document as it is saved. Answers why it could not be made, or '' once it is sent. */
+/** Loads step `stepId`'s mask as the selection of pixel layer `layerId` (masks decision 16), as a new selection or joined to the one there is at `strength`, as one undoable change. The core makes the shape from the document as it is saved. Answers why it could not be made, or '' once it is sent. */
 export async function loadMaskAsSelection(
   documentId: string,
   stepId: string,
   layerId: string,
   mode: SelectionShapeMode,
+  strength: number,
 ): Promise<string> {
   try {
     const shape = await loadedMaskShape({
       data: { documentId, stepId, layerId },
     })
-    return editSelection(documentId, layerId, { shape: { mode, shape } })
+    return editSelection(documentId, layerId, {
+      shape: { mode, shape, strength },
+    })
   } catch (error) {
     return error instanceof Error && error.message !== ''
       ? error.message

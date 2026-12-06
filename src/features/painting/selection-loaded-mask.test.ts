@@ -26,11 +26,13 @@ const GREY: Mask = {
     {
       op: 'gradient',
       mode: 'add',
+      strength: 100,
       gradient: { type: 'linear', from: [10, 0], to: [20, 0] },
     },
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [10, 20] },
     },
   ],
@@ -42,6 +44,7 @@ function loaded(mask: Mask, over?: AppliedMask['over']): Selection {
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: {
           kind: 'mask',
           mask: {
@@ -63,6 +66,7 @@ function nested(depth: number): Mask {
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: {
           kind: 'mask',
           mask: { mask: nested(depth - 1), canvas: CANVAS },
@@ -92,6 +96,7 @@ describe('a mask loaded as a selection (masks decision 16)', () => {
           {
             op: 'shape',
             mode: 'add',
+            strength: 100,
             shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
           },
         ],
@@ -116,6 +121,7 @@ describe('a mask loaded as a selection (masks decision 16)', () => {
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: { kind: 'rectangle', from: [0, 0], to: [20, 20] },
         },
         ...loaded(GREY).steps.map((step) =>
@@ -137,6 +143,7 @@ describe('a mask loaded as a selection (masks decision 16)', () => {
         {
           op: 'image',
           mode: 'add',
+          strength: 100,
           image: {
             sourceId: IMAGE,
             channel: 'alpha',

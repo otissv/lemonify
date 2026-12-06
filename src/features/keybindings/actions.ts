@@ -1,5 +1,6 @@
 import { AI_TOOLS, AI_TOOL_IDS } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
+import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { SELECT_ACTIONS } from '@/features/painting/select-action-ids'
 import {
   LAYER_TOOL_GROUPS,
@@ -158,6 +159,18 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('panel.document', 'Show Document', PANELS, DOCUMENT_ONLY),
   action('panel.navigator', 'Show Navigator', PANELS, DOCUMENT_ONLY),
   action('help.shortcuts', 'Show keyboard shortcuts', HELP, EVERYWHERE),
+  action(
+    MASK_ACTIONS.swapColours,
+    "Swap the mask's foreground and background greys",
+    LAYER_TOOLS,
+    DOCUMENT_ONLY,
+  ),
+  action(
+    MASK_ACTIONS.resetColours,
+    "Set the mask's greys back to black and white",
+    LAYER_TOOLS,
+    DOCUMENT_ONLY,
+  ),
   action(SELECT_ACTIONS.all, 'Select all', SELECT, DOCUMENT_ONLY),
   action(SELECT_ACTIONS.deselect, 'Deselect', SELECT, DOCUMENT_ONLY),
   action(SELECT_ACTIONS.invert, 'Invert the selection', SELECT, DOCUMENT_ONLY),

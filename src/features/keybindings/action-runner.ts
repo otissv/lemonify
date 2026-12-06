@@ -45,10 +45,19 @@ import {
   runSelectAction,
 } from '@/features/painting/selection-actions'
 import {
+  layerTargetOf,
+  layerToolsFor,
+  targetToolIds,
+} from '@/features/layer-tools/layer-target'
+import {
+  layerToolById,
   layerToolGroupById,
   nextToolOf,
   shownToolOf,
 } from '@/features/layer-tools/layer-tool'
+import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
+import type { LayerTarget } from '@/features/layer-tools/layer-target'
+import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { layerToolActionOf } from '@/features/layer-tools/layer-tool-groups'
 import type { LayerToolAction } from '@/features/layer-tools/layer-tool-groups'
 import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
@@ -237,7 +246,11 @@ export function canRunAction(id: string, context: ActionContext): boolean {
       return true
   }
   if (documentId === undefined) return false
-  if (layerToolActionOf(id) !== undefined) return true
+  const layerToolAction = layerToolActionOf(id)
+  if (layerToolAction !== undefined)
+    return canRunLayerToolAction(layerToolAction, documentId)
+  if (id === MASK_ACTIONS.swapColours || id === MASK_ACTIONS.resetColours)
+    return currentLayerTarget(documentId)?.kind === 'mask'
   const now = snapshot(documentId)
   if (definition.tool !== undefined) {
     if (!now.hasSession) return false
@@ -456,14 +469,50 @@ function runDocumentAction(
   if (panel !== undefined) store.setActiveTool(panel)
 }
 
+/** What the layer tools work on in the document now: the selected step or its mask (painting decision 26). */
+function currentLayerTarget(documentId: string): LayerTarget | undefined {
+  const now = snapshot(documentId)
+  const step =
+    now.pipeline === undefined || now.selectedId === undefined
+      ? undefined
+      : findStep(now.pipeline, now.selectedId)?.step
+  const maskPicked = useUiStore.getState().maskPicked[documentId] ?? false
+  return layerTargetOf(step, maskPicked)
+}
+
+/** The layer tools that work on what is selected in the document now, a layer or its mask (painting decision 39). */
+function currentLayerTools(documentId: string): LayerToolEntry[] {
+  return layerToolsFor(
+    LAYER_TOOLS,
+    targetToolIds(currentLayerTarget(documentId)),
+  )
+}
+
+/** Whether a layer tool key does anything now: only for a tool that works on what is selected. */
+function canRunLayerToolAction(
+  layerToolAction: LayerToolAction,
+  documentId: string,
+): boolean {
+  const tools = currentLayerTools(documentId)
+  if (layerToolAction.kind === 'tool')
+    return layerToolById(tools, layerToolAction.toolId) !== undefined
+  return layerToolGroupById(tools, layerToolAction.groupId) !== undefined
+}
+
 /** Picks a layer tool, keeping it picked when it already is, as a tool key does in any image editor; a group's next key moves its button on first. */
-function runLayerToolAction(layerToolAction: LayerToolAction): void {
+function runLayerToolAction(
+  layerToolAction: LayerToolAction,
+  documentId: string,
+): void {
   const store = useUiStore.getState()
   if (layerToolAction.kind === 'tool') {
     store.pickLayerTool(layerToolAction.toolId)
     return
   }
-  const group = layerToolGroupById(LAYER_TOOLS, layerToolAction.groupId)
+  const group = layerToolGroupById(
+    currentLayerTools(documentId),
+    layerToolAction.groupId,
+  )
   if (group === undefined) return
   const chosen = store.toolGroupChoices[group.id]
   if (layerToolAction.kind === 'group') {
@@ -518,7 +567,15 @@ export function runAction(id: string, context: ActionContext): boolean {
   }
   const layerToolAction = layerToolActionOf(id)
   if (layerToolAction !== undefined) {
-    runLayerToolAction(layerToolAction)
+    runLayerToolAction(layerToolAction, documentId)
+    return true
+  }
+  if (id === MASK_ACTIONS.swapColours) {
+    store.swapMaskColours()
+    return true
+  }
+  if (id === MASK_ACTIONS.resetColours) {
+    store.resetMaskColours()
     return true
   }
   if (isSelectAction(id)) {

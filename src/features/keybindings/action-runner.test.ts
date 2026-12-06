@@ -19,12 +19,16 @@ import {
 import {
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
+import { REVEAL_ALL } from '@/features/masks/mask'
+import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
 import {
   AI_CATALOGUES,
   DOCUMENT_ID,
+  baseLayer,
   documentView,
   loadDocumentIntoEditor,
   addedStepEntry,
@@ -71,6 +75,7 @@ function context(overrides: Partial<ActionContext> = {}): ActionContext {
   }
 }
 
+const MASK_LAYER = createMaskLayerStep(REVEAL_ALL)
 const blur = createSharpStep('blur')
 const flip = createSharpStep('flip')
 const rotate = createSharpStep('rotate')
@@ -810,7 +815,38 @@ describe('adding a workflow to the document', () => {
 describe('layer tool actions (agent painting decisions 10 and 11)', () => {
   beforeEach(() => {
     resetStores()
-    loadDocumentIntoEditor(documentView())
+    loadDocumentIntoEditor(documentView([MASK_LAYER]))
+    useUiStore.getState().selectStep(DOCUMENT_ID, baseLayer('any').id)
+  })
+
+  it("pick only a tool that works on what is selected (painting decision 39), a mask's own on a mask", () => {
+    useUiStore.getState().selectStep(DOCUMENT_ID, undefined)
+    expect(canRunAction('layer.brush', context())).toBe(false)
+
+    useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    expect(canRunAction('layer.smudge', context())).toBe(false)
+    const picked: Array<string | undefined> = []
+    for (let press = 0; press < 3; press += 1) {
+      runAction('layer.shapes.next', context())
+      picked.push(useUiStore.getState().layerTool)
+    }
+    expect(picked).toEqual(['ellipse', 'polyline', 'rectangle'])
+  })
+
+  it("swap the mask's greys with X and set them back with D, on a mask only (masks decision 10)", () => {
+    expect(canRunAction(MASK_ACTIONS.swapColours, context())).toBe(false)
+
+    useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    runAction(MASK_ACTIONS.swapColours, context())
+    expect(useUiStore.getState().maskColours).toEqual({
+      foreground: '#ffffff',
+      background: '#000000',
+    })
+    runAction(MASK_ACTIONS.resetColours, context())
+    expect(useUiStore.getState().maskColours).toEqual({
+      foreground: '#000000',
+      background: '#ffffff',
+    })
   })
 
   it('pick a layer tool, keeping it picked when pressed again', () => {

@@ -74,6 +74,7 @@ export function createWorkflowLayerStep(
 
 export const documentLayerKind: LayerKindDefinition<DocumentLayerStep> = {
   title: 'Document layer',
+  tools: [],
   sourceIds: () => [],
   withSourceIds: (step) => step,
   uses: (step) => ({ kind: 'document', documentId: step.documentId }),
@@ -96,6 +97,7 @@ export const documentLayerKind: LayerKindDefinition<DocumentLayerStep> = {
 
 export const workflowLayerKind: LayerKindDefinition<WorkflowLayerStep> = {
   title: 'Workflow layer',
+  tools: [],
   sourceIds: (step) => (step.sourceId === undefined ? [] : [step.sourceId]),
   withSourceIds: (step, ids) =>
     step.sourceId === undefined

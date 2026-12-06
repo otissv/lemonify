@@ -1,13 +1,25 @@
-import { RiDeleteBinLine } from '@remixicon/react'
-import { useEffect, useId, useState } from 'react'
+import { RiDeleteBinLine, RiEqualizerLine } from '@remixicon/react'
+import { useCallback, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { HIDE_ALL, REVEAL_ALL, withoutMaskStep } from '@/features/masks/mask'
+import {
+  HIDE_ALL,
+  REVEAL_ALL,
+  maskIssue,
+  withAddedMaskStep,
+  withMaskStep,
+  withoutMaskStep,
+} from '@/features/masks/mask'
 import type { Mask, MaskStep } from '@/features/masks/mask'
+import { MaskNumberField } from '@/features/masks/mask-fields'
+import { imagePart } from '@/features/masks/mask-part-geometry'
+import { ImagePicker } from '@/features/workflows/fields/image-picker'
+import {
+  MaskPartFields,
+  isEditablePart,
+} from '@/features/masks/mask-part-fields'
 import { maskStepLabel } from '@/features/masks/mask-summary'
-import { PERCENT, clamp } from '@/lib/numbers'
+import { PERCENT } from '@/lib/numbers'
 
 interface MaskPartProps {
   mask: Mask
@@ -44,48 +56,22 @@ export function MaskDensityField({
   mask,
   onChange,
 }: MaskPartProps): React.JSX.Element {
-  const id = useId()
-  const committed = String(mask.density)
-  const [text, setText] = useState(committed)
-
-  useEffect(() => {
-    setText(committed)
-  }, [committed])
-
-  function commit(): void {
-    const value = Number(text)
-    if (text.trim() === '' || !Number.isFinite(value)) {
-      setText(committed)
-      return
-    }
-    const density = clamp(value, 0, PERCENT)
-    setText(String(density))
-    if (density !== mask.density) onChange({ ...mask, density })
-  }
-
-  function handleChange(event: React.ChangeEvent<HTMLInputElement>): void {
-    setText(event.target.value)
-  }
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === 'Enter') commit()
-  }
-
+  const handleDensity = useCallback(
+    (_name: 'density', density: number): boolean => {
+      onChange({ ...mask, density })
+      return true
+    },
+    [mask, onChange],
+  )
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>Density (%)</Label>
-      <Input
-        id={id}
-        type="number"
-        inputMode="decimal"
-        min={0}
-        max={PERCENT}
-        value={text}
-        onChange={handleChange}
-        onBlur={commit}
-        onKeyDown={handleKeyDown}
-      />
-    </div>
+    <MaskNumberField
+      name="density"
+      label="Density (%)"
+      value={mask.density}
+      min={0}
+      max={PERCENT}
+      onCommit={handleDensity}
+    />
   )
 }
 
@@ -93,45 +79,110 @@ interface MaskStepRowProps {
   step: MaskStep
   index: number
   onRemove: (index: number) => void
+  /** Changes the step at `index`, answering why the mask cannot take it, or undefined once it is sent. */
+  onEdit: (index: number, step: MaskStep) => string | undefined
 }
 
 function MaskStepRow({
   step,
   index,
   onRemove,
+  onEdit,
 }: MaskStepRowProps): React.JSX.Element {
   const label = maskStepLabel(step)
+  const partId = useId()
+  const [open, setOpen] = useState(false)
+  const [problem, setProblem] = useState<string>()
+  const editable = isEditablePart(step)
 
   function handleRemove(): void {
     onRemove(index)
   }
 
+  function handleToggle(): void {
+    setOpen(!open)
+    setProblem(undefined)
+  }
+
+  const handleChange = useCallback(
+    (next: MaskStep): boolean => {
+      const refused = onEdit(index, next)
+      setProblem(refused)
+      return refused === undefined
+    },
+    [index, onEdit],
+  )
+
   return (
-    <li className="flex items-center justify-between gap-2 py-1 text-body-md">
-      <span className="truncate">{label}</span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={`Remove ${label}`}
-        onClick={handleRemove}
-      >
-        <RiDeleteBinLine aria-hidden="true" className="size-4" />
-      </Button>
+    <li className="flex flex-col gap-2 py-1 text-body-md">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate">{label}</span>
+        <div className="flex shrink-0 items-center">
+          {editable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Edit ${label}`}
+              aria-expanded={open}
+              aria-controls={open ? partId : undefined}
+              onClick={handleToggle}
+            >
+              <RiEqualizerLine aria-hidden="true" className="size-4" />
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`Remove ${label}`}
+            onClick={handleRemove}
+          >
+            <RiDeleteBinLine aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+      </div>
+      {editable && open && (
+        <fieldset
+          id={partId}
+          aria-label={label}
+          className="flex flex-col gap-3 rounded-md border border-border p-3"
+        >
+          <MaskPartFields step={step} onChange={handleChange} />
+          {problem !== undefined && (
+            <p role="alert" className="text-caption text-destructive">
+              {problem}
+            </p>
+          )}
+        </fieldset>
+      )}
     </li>
   )
 }
 
-/** The steps that make the mask, in the order they are worked out, each removable as one change. */
+/** The steps that make the mask, in the order they are worked out, each removable and editable as one change (masks decision 18). */
 export function MaskStepList({
   mask,
   onChange,
 }: MaskPartProps): React.JSX.Element {
   const headingId = useId()
 
-  function handleRemove(index: number): void {
-    onChange(withoutMaskStep(mask, index))
-  }
+  const handleRemove = useCallback(
+    (index: number): void => {
+      onChange(withoutMaskStep(mask, index))
+    },
+    [mask, onChange],
+  )
+
+  const handleEdit = useCallback(
+    (index: number, step: MaskStep): string | undefined => {
+      const next = withMaskStep(mask, index, step)
+      const problem = maskIssue(next)
+      if (problem === undefined) onChange(next)
+      return problem
+    },
+    [mask, onChange],
+  )
 
   return (
     <div className="flex flex-col gap-1">
@@ -151,6 +202,7 @@ export function MaskStepList({
               step={step}
               index={index}
               onRemove={handleRemove}
+              onEdit={handleEdit}
             />
           ))}
         </ol>
@@ -159,7 +211,104 @@ export function MaskStepList({
   )
 }
 
-/** A mask's options, for a mask layer in a document or a workflow alike: Show all and Hide all, its density, and the steps that make it. */
+/** The feather a new Feather step starts with, in the mask's pixels; edited in its row after. */
+const NEW_FEATHER_RADIUS = 2
+/** How far a new Grow or Shrink step moves the edge, in the mask's pixels. */
+const NEW_GROW_BY = 1
+
+const ADJUSTMENTS: ReadonlyArray<{ label: string; step: MaskStep }> = [
+  { label: 'Invert', step: { op: 'invert' } },
+  { label: 'Feather', step: { op: 'feather', radius: NEW_FEATHER_RADIUS } },
+  { label: 'Grow', step: { op: 'grow', by: NEW_GROW_BY } },
+  { label: 'Shrink', step: { op: 'grow', by: -NEW_GROW_BY } },
+]
+
+function AdjustButton({
+  label,
+  step,
+  onAdd,
+}: {
+  label: string
+  step: MaskStep
+  onAdd: (step: MaskStep) => void
+}): React.JSX.Element {
+  function handleClick(): void {
+    onAdd(step)
+  }
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={handleClick}>
+      {label}
+    </Button>
+  )
+}
+
+/** Inverts, feathers, grows or shrinks the mask, each a step added at the end of its list as one change, then edited like any step. */
+export function MaskAdjustButtons({
+  mask,
+  onChange,
+}: MaskPartProps): React.JSX.Element {
+  const [problem, setProblem] = useState<string>()
+  const handleAdd = useCallback(
+    (step: MaskStep): void => {
+      const next = withAddedMaskStep(mask, step)
+      const refused = maskIssue(next)
+      setProblem(refused)
+      if (refused === undefined) onChange(next)
+    },
+    [mask, onChange],
+  )
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {ADJUSTMENTS.map((adjustment) => (
+          <AdjustButton
+            key={adjustment.label}
+            {...adjustment}
+            onAdd={handleAdd}
+          />
+        ))}
+      </div>
+      {problem !== undefined && (
+        <p role="alert" className="text-caption text-destructive">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Adds a library image to the mask's list, by its brightness and placed as a layer is (masks decision 12), as one change; refused past the images a mask may use. */
+export function MaskImageAdder({
+  mask,
+  onChange,
+}: MaskPartProps): React.JSX.Element {
+  const [problem, setProblem] = useState<string>()
+  const handlePick = useCallback(
+    (sourceId: string): void => {
+      const next = withAddedMaskStep(mask, imagePart(sourceId))
+      const refused = maskIssue(next)
+      setProblem(refused)
+      if (refused === undefined) onChange(next)
+    },
+    [mask, onChange],
+  )
+  return (
+    <div className="flex flex-col gap-2">
+      <ImagePicker
+        label="Mask image"
+        uploadLabel="Upload a mask image…"
+        onPick={handlePick}
+      />
+      {problem !== undefined && (
+        <p role="alert" className="text-caption text-destructive">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** A mask's options, for a mask layer in a document or a workflow alike: Show all and Hide all, its density, invert, feather and grow or shrink, an image from the library, and the steps that make it. */
 export function MaskOptions({
   mask,
   onChange,
@@ -168,6 +317,8 @@ export function MaskOptions({
     <div className="flex flex-col gap-4 px-4 pt-4">
       <MaskPresets mask={mask} onChange={onChange} />
       <MaskDensityField mask={mask} onChange={onChange} />
+      <MaskAdjustButtons mask={mask} onChange={onChange} />
+      <MaskImageAdder mask={mask} onChange={onChange} />
       <MaskStepList mask={mask} onChange={onChange} />
     </div>
   )

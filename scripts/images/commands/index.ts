@@ -38,6 +38,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -128,6 +129,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepUngroupCommand,
   documentStepRunCommand,
   documentStepPaintCommand,
+  documentStepPaintMaskCommand,
   documentStepClearPaintingCommand,
   documentSelectCommand,
   documentStepCoordinatesCommand,

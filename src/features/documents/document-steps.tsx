@@ -7,6 +7,7 @@ import {
   findStep,
   isContainerStep,
   placementProblem,
+  PipelineStepKind,
 } from '@/features/pipeline/pipeline'
 import type {
   ContainerStep,
@@ -17,6 +18,7 @@ import { overlayToolFor } from '@/features/overlay/overlay-tools'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { useDocument } from '@/features/documents/use-document'
 import { ClippedRow } from '@/features/documents/clipped-row'
+import { MaskChip } from '@/features/masks/mask-chip'
 import { GroupRow } from '@/features/documents/group-row'
 import { StepRow } from '@/features/documents/step-row'
 import { StepRowMenu } from '@/features/documents/step-row-menu'
@@ -185,6 +187,18 @@ export function DocumentSteps({
     }
   }
 
+  function maskChipOf(step: PipelineStep): React.ReactNode {
+    if (step.mask === undefined || step.kind === PipelineStepKind.MaskLayer)
+      return undefined
+    return (
+      <MaskChip
+        documentId={documentId}
+        stepId={step.id}
+        label={pipelineStepTitle(step)}
+      />
+    )
+  }
+
   function menuOf(step: PipelineStep): React.ReactNode {
     if (!preview) return undefined
     return (
@@ -262,6 +276,7 @@ export function DocumentSteps({
             pictures={picturesOf(step)}
             names={names}
             menu={menuOf(step)}
+            mask={maskChipOf(step)}
             outOfDate={
               (preview?.pending.includes(step.id) ?? false) ||
               (preview?.waitingLayers.includes(step.id) ?? false)
@@ -325,6 +340,7 @@ export function DocumentSteps({
             collapsed={collapsed}
             dragging={draggedId === container.id}
             menu={menuOf(container)}
+            mask={maskChipOf(container)}
             receiving={
               overParentId === container.id && draggedId !== container.id
             }

@@ -18,8 +18,9 @@ function rect(
   from: [number, number],
   to: [number, number],
   mode: 'add' | 'subtract' | 'intersect' = 'add',
+  strength = 100,
 ): MaskStep {
-  return { op: 'shape', mode, shape: { kind: 'rectangle', from, to } }
+  return { op: 'shape', mode, strength, shape: { kind: 'rectangle', from, to } }
 }
 
 function at(coverage: Uint8Array, x: number, y: number, width = 10): number {
@@ -92,6 +93,7 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
       {
         op: 'gradient',
         mode: 'add',
+        strength: 100,
         gradient: { type: 'linear', from: [0, 0], to: [10, 0] },
       },
     ])
@@ -106,6 +108,7 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
       {
         op: 'gradient',
         mode: 'add',
+        strength: 100,
         gradient: { type: 'radial', from: [5, 5], to: [9, 5] },
       },
     ])
@@ -121,6 +124,7 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
       {
         op: 'gradient',
         mode: 'subtract',
+        strength: 100,
         gradient: { type: 'linear', from: [0, 0], to: [10, 0] },
       },
     ])
@@ -144,13 +148,21 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
         {
           op: 'image',
           mode: 'add',
+          strength: 100,
           image: { ...stretched, channel: 'brightness' },
         },
       ],
       TWO,
     )
     const alpha = covered(
-      [{ op: 'image', mode: 'add', image: { ...stretched, channel: 'alpha' } }],
+      [
+        {
+          op: 'image',
+          mode: 'add',
+          strength: 100,
+          image: { ...stretched, channel: 'alpha' },
+        },
+      ],
       TWO,
     )
 
@@ -171,13 +183,23 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
       scale: 100,
       rotation: 0,
     } as const
-    const coverage = covered([{ op: 'image', mode: 'add', image: placed }], TWO)
+    const coverage = covered(
+      [{ op: 'image', mode: 'add', strength: 100, image: placed }],
+      TWO,
+    )
     expect(at(coverage, 3, 4)).toBe(255)
     expect(at(coverage, 2, 4)).toBe(0)
     expect(at(coverage, 3, 5)).toBe(0)
 
     const doubled = covered(
-      [{ op: 'image', mode: 'add', image: { ...placed, scale: 200 } }],
+      [
+        {
+          op: 'image',
+          mode: 'add',
+          strength: 100,
+          image: { ...placed, scale: 200 },
+        },
+      ],
       TWO,
     )
     expect(at(doubled, 3, 5)).toBe(255)
@@ -189,6 +211,7 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
         {
           op: 'image',
           mode: 'add',
+          strength: 100,
           image: {
             ...placed,
             fit: 'stretch',
@@ -211,6 +234,7 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
         {
           op: 'image',
           mode: 'add',
+          strength: 100,
           image: {
             sourceId: SOURCE,
             channel: 'alpha',
@@ -255,6 +279,7 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
       {
         op: 'gradient',
         mode: 'intersect',
+        strength: 100,
         gradient: { type: 'linear', from: [0, 0], to: [10, 0] },
       },
     ] satisfies MaskStep[]
@@ -342,5 +367,43 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
     for (let y = 0; y < 6; y += 1)
       for (let x = 0; x < 6; x += 1)
         expect(part[y * 6 + x]).toBe(whole[(y + 6) * 20 + x + 6])
+  })
+})
+
+describe("a mask part's strength (masks decision 18)", () => {
+  it('joins a shape, a gradient and an image only as strongly as asked', () => {
+    const shape = covered([rect([2, 2], [6, 6], 'add', 25)])
+    const gradient = covered([
+      {
+        op: 'gradient',
+        mode: 'add',
+        strength: 50,
+        gradient: { type: 'linear', from: [0, 0], to: [10, 0] },
+      },
+    ])
+    const image = covered(
+      [
+        {
+          op: 'image',
+          mode: 'add',
+          strength: 50,
+          image: {
+            sourceId: SOURCE,
+            channel: 'brightness',
+            fit: 'stretch',
+            anchor: 'centre',
+            x: 0,
+            y: 0,
+            scale: 100,
+            rotation: 0,
+          },
+        },
+      ],
+      TWO,
+    )
+
+    expect(at(shape, 3, 3)).toBe(64)
+    expect(at(gradient, 0, 5)).toBe(Math.round(0.95 * 0.5 * 255))
+    expect(at(image, 2, 5)).toBe(128)
   })
 })

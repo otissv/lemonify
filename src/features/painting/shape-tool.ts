@@ -13,7 +13,7 @@ import type {
   LayerToolDefinition,
   LayerToolGroupDefinition,
 } from '@/features/layer-tools/layer-tool'
-import { pixelLayerToolReason } from '@/features/painting/pixel-layer-tool'
+import { maskToolReason } from '@/features/masks/mask-tool-reason'
 import { SHAPE_KIND_OPTIONS } from '@/features/painting/shape-options'
 import type { ShapeKind } from '@/features/painting/shapes'
 
@@ -27,7 +27,7 @@ function shapeTool(
     id: kind,
     label,
     Icon,
-    unusableReason: pixelLayerToolReason('Select a pixel layer to draw on.'),
+    unusableReason: maskToolReason,
     Options: SHAPE_KIND_OPTIONS[kind],
     Overlay: lazy(() =>
       import('@/features/painting/shape-overlay').then(

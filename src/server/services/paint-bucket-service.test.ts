@@ -284,6 +284,7 @@ describe('PaintBucketService under a selection and for the magic wand (painting 
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'rectangle', from: [0, 0], to: [10, 10] },
       },
     ],

@@ -48,6 +48,7 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -147,6 +148,7 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'convert-step': [documentStepConvertCommand],
   'restore-layer': [documentUndoCommand],
   'add-stroke': [documentStepPaintCommand],
+  'add-mask-stroke': [documentStepPaintMaskCommand],
   'clear-painting': [documentStepClearPaintingCommand],
   'set-painting': [documentUndoCommand, documentRedoCommand],
   'set-selection': [documentSelectCommand],

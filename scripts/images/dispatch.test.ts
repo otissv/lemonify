@@ -122,6 +122,7 @@ describe('COMMANDS', () => {
       'document step ungroup',
       'document step run',
       'document step paint',
+      'document step paint-mask',
       'document step clear-painting',
       'document select',
       'document step coordinates',

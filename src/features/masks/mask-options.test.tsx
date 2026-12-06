@@ -8,6 +8,7 @@ import { MaskOptions } from '@/features/masks/mask-options'
 const RECT: Mask['steps'][number] = {
   op: 'shape',
   mode: 'subtract',
+  strength: 100,
   shape: { kind: 'rectangle', from: [0, 0], to: [4, 4] },
 }
 

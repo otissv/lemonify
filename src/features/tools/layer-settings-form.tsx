@@ -26,7 +26,8 @@ interface LayerSettingsFormProps {
   onChange: (settings: LayerSettings) => void
 }
 
-const FIT_LABELS: Readonly<Record<LayerFit, string>> = {
+/** What each way of sizing a layer's image is called. */
+export const FIT_LABELS: Readonly<Record<LayerFit, string>> = {
   inside: 'Shrink to fit',
   original: 'Original size',
   contain: 'Fit inside',

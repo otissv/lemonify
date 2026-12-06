@@ -71,6 +71,8 @@ export interface StepRowProps {
   skipped: string | undefined
   /** The row's ⋯ menu, for a step that has more to do than the row's buttons. */
   menu?: React.ReactNode
+  /** The step's own mask, beside its name, for a step that has one. */
+  mask?: React.ReactNode
   run: AiRun | undefined
   onSelect: (stepId: string, modifiers: SelectModifiers) => void
   onToggle: (stepId: string, isOn: boolean) => void
@@ -155,6 +157,7 @@ export function StepRow({
   outOfDate,
   skipped,
   menu,
+  mask,
   run,
   onSelect,
   onToggle,
@@ -234,32 +237,35 @@ export function StepRow({
         </StepPictures>
       )}
       {pictures === undefined && (
-        <button
-          type="button"
-          aria-current={selected ? 'true' : undefined}
-          aria-label={label}
-          className="flex items-center gap-2 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={handleSelect}
-        >
-          {pictures === undefined && <StepThumbnail url={thumbnail} />}
-          <span className="flex min-w-0 flex-col">
-            <span
-              data-slot="step-name"
-              title={label}
-              className="truncate text-body-md"
-            >
-              {label}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-current={selected ? 'true' : undefined}
+            aria-label={label}
+            className="flex items-center gap-2 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            onClick={handleSelect}
+          >
+            {pictures === undefined && <StepThumbnail url={thumbnail} />}
+            <span className="flex min-w-0 flex-col">
+              <span
+                data-slot="step-name"
+                title={label}
+                className="truncate text-body-md"
+              >
+                {label}
+              </span>
+              <span
+                className={cn(
+                  'truncate text-caption',
+                  status.problem ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {status.text}
+              </span>
             </span>
-            <span
-              className={cn(
-                'truncate text-caption',
-                status.problem ? 'text-destructive' : 'text-muted-foreground',
-              )}
-            >
-              {status.text}
-            </span>
-          </span>
-        </button>
+          </button>
+          {mask}
+        </div>
       )}
       <div className="flex items-center justify-end gap-1">
         {status.running && (

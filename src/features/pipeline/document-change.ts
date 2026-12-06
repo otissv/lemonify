@@ -6,6 +6,7 @@ import {
   selectionMask,
 } from '@/features/masks/mask'
 import type { StepMask } from '@/features/masks/mask'
+import { maskStrokeProblem, paintedMask } from '@/features/masks/mask-painting'
 import { strokeSourceIds } from '@/features/masks/stroke-sources'
 import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
@@ -63,6 +64,7 @@ import {
 } from '@/features/painting/painting'
 import type { Painting } from '@/features/painting/painting'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
+import { isPlacedStep } from '@/features/pipeline/placed-step'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   inputLayerCountProblem,
@@ -168,6 +170,12 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
   /** Paints one stroke on a pixel layer, over its painting so far. The Edit history records it as the `set-painting` it makes, without the stroke, which is stored beside the document. */
   z.strictObject({
     type: z.literal('add-stroke'),
+    stepId: z.string().min(1),
+    stroke: StrokeSchema,
+  }),
+  /** Paints one brush stroke in grey on a step's mask, or a mask layer's, over its painting so far (masks decision 6, painting decision 26). The Edit history records it as the `set-mask` it makes; the stroke is stored beside the document. */
+  z.strictObject({
+    type: z.literal('add-mask-stroke'),
     stepId: z.string().min(1),
     stroke: StrokeSchema,
   }),
@@ -308,6 +316,38 @@ function withStepMask(step: PipelineStep, mask: StepMask | null): PipelineStep {
   }
   const { mask: _previous, ...unmasked } = step
   return mask === null ? unmasked : { ...unmasked, mask }
+}
+
+const NO_MASK_TO_PAINT = 'That step has no mask to paint.'
+const PIN_TO_PAINT =
+  'Pin that mask to the canvas to paint it: it follows a layer whose size is only known once it is drawn.'
+
+/** The step and its mask as a `set-mask` gives it, refused when it has no mask. */
+function requireMasked(
+  pipeline: Pipeline,
+  stepId: string,
+): { step: PipelineStep; mask: StepMask } {
+  const { step } = requireStep(pipeline, stepId)
+  const mask = stepMaskOf(step)
+  if (mask === null) throw new InvalidChangeError(NO_MASK_TO_PAINT)
+  return { step, mask }
+}
+
+/** The step with one more brush stroke on its mask's painting, refused when the mask cannot take it. */
+function withMaskStroke(
+  { step, mask }: { step: PipelineStep; mask: StepMask },
+  stroke: Stroke,
+): PipelineStep {
+  const problem = maskStrokeProblem(stroke)
+  if (problem !== undefined) throw new InvalidChangeError(problem)
+  if (!mask.pinned && isPlacedStep(step) && !isPixelLayer(step))
+    throw new InvalidChangeError(PIN_TO_PAINT)
+  const painted = paintedMask(maskOf(mask), stroke.id)
+  return withStepMask(step, {
+    ...painted,
+    enabled: mask.enabled,
+    pinned: mask.pinned,
+  })
 }
 
 function requireContainer(
@@ -460,6 +500,12 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         type: 'set-mask',
         stepId: change.stepId,
         mask: stepMaskOf(requireStep(pipeline, change.stepId).step),
+      }
+    case 'add-mask-stroke':
+      return {
+        type: 'set-mask',
+        stepId: change.stepId,
+        mask: requireMasked(pipeline, change.stepId).mask,
       }
     case 'set-masks':
       return {
@@ -782,6 +828,11 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
         ),
       )
     }
+    case 'add-mask-stroke':
+      return replaceStep(
+        pipeline,
+        withMaskStroke(requireMasked(pipeline, change.stepId), change.stroke),
+      )
     case 'apply-mask':
       return replaceStep(
         pipeline,
@@ -900,6 +951,12 @@ export function planChange(
 function recorded(next: Pipeline, change: DocumentChange): DocumentChange {
   if (change.type === 'apply-mask')
     return { type: 'restore-step', step: requirePaintable(next, change.stepId) }
+  if (change.type === 'add-mask-stroke')
+    return {
+      type: 'set-mask',
+      stepId: change.stepId,
+      mask: requireMasked(next, change.stepId).mask,
+    }
   if (change.type !== 'add-stroke') return change
   return {
     type: 'set-painting',
@@ -910,5 +967,7 @@ function recorded(next: Pipeline, change: DocumentChange): DocumentChange {
 
 /** The stroke a change adds, which has to be stored with it; undefined for every other change. */
 export function addedStroke(change: DocumentChange): Stroke | undefined {
-  return change.type === 'add-stroke' ? change.stroke : undefined
+  return change.type === 'add-stroke' || change.type === 'add-mask-stroke'
+    ? change.stroke
+    : undefined
 }

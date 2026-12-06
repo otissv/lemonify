@@ -32,6 +32,7 @@ const SELECTION: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
     },
   ],
@@ -71,6 +72,7 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
           {
             op: 'shape',
             mode: 'add',
+            strength: 100,
             shape: { kind: 'lasso', points: expect.any(Array) },
           },
         ],

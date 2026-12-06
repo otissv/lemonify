@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
+import {
+  MaskBoxOverlay,
+  MaskPolygonOverlay,
+} from '@/features/masks/mask-part-overlays'
 import { useOverlay } from '@/features/overlay/overlay-context'
 import { canvasToLayer, layerToCanvas } from '@/features/painting/layer-space'
 import type { LayerFrame, Vector } from '@/features/painting/layer-space'
@@ -271,12 +275,28 @@ export function ShapeOverlay({
 function RectangleOverlay(
   props: LayerToolOverlayProps,
 ): React.JSX.Element | null {
+  if (props.target.kind === 'mask')
+    return (
+      <MaskBoxOverlay
+        documentId={props.documentId}
+        step={props.step}
+        kind="rectangle"
+      />
+    )
   return <ShapeOverlay {...props} kind="rectangle" />
 }
 
 function EllipseOverlay(
   props: LayerToolOverlayProps,
 ): React.JSX.Element | null {
+  if (props.target.kind === 'mask')
+    return (
+      <MaskBoxOverlay
+        documentId={props.documentId}
+        step={props.step}
+        kind="ellipse"
+      />
+    )
   return <ShapeOverlay {...props} kind="ellipse" />
 }
 
@@ -287,6 +307,10 @@ function LineOverlay(props: LayerToolOverlayProps): React.JSX.Element | null {
 function PolylineOverlay(
   props: LayerToolOverlayProps,
 ): React.JSX.Element | null {
+  if (props.target.kind === 'mask')
+    return (
+      <MaskPolygonOverlay documentId={props.documentId} step={props.step} />
+    )
   return <ShapeOverlay {...props} kind="polyline" />
 }
 
@@ -294,7 +318,7 @@ function CurveOverlay(props: LayerToolOverlayProps): React.JSX.Element | null {
   return <ShapeOverlay {...props} kind="curve" />
 }
 
-/** Each shape tool on the canvas, by the shape it draws. */
+/** Each shape tool on the canvas, by the shape it draws; on a mask the rectangle, ellipse and polyline (a polygon there) add parts to its list (masks decision 18). */
 export const SHAPE_KIND_OVERLAYS: Readonly<
   Record<ShapeKind, ComponentType<LayerToolOverlayProps>>
 > = {

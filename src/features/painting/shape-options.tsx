@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import type { ComponentType } from 'react'
 
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
+import { MaskPartSettings } from '@/features/masks/mask-tool-options'
 import { PaintColour } from '@/features/painting/brush-options'
 import type { ShapeSettings } from '@/features/painting/brush-settings'
 import {
@@ -12,6 +13,16 @@ import {
 } from '@/features/painting/stroke-tool-options'
 import type { ShapeKind } from '@/features/painting/shapes'
 import { useUiStore } from '@/store/ui-store'
+
+/** What a shape tool does on a mask, for the shapes a mask takes (masks decision 18). */
+const MASK_KIND_HINTS: Readonly<Partial<Record<ShapeKind, string>>> = {
+  rectangle:
+    "Drag a rectangle, or press Enter for one in the middle; move and resize it, then press Enter to add it to the mask's list.",
+  ellipse:
+    "Drag an ellipse, or press Enter for one in the middle; move and resize it, then press Enter to add it to the mask's list.",
+  polyline:
+    "Click each corner of a polygon, or press Space at the point the arrow keys move; double-click or press Enter to add it to the mask's list.",
+}
 
 const KIND_HINTS: Readonly<Record<ShapeKind, string>> = {
   line: 'Drag from one end of the line to the other.',
@@ -78,6 +89,7 @@ interface ShapeOptionsProps extends LayerToolOptionsProps {
 export function ShapeOptions({
   documentId,
   kind,
+  target,
 }: ShapeOptionsProps): React.JSX.Element {
   const settings = useUiStore((state) => state.shapes[kind])
   const setShape = useUiStore((state) => state.setShape)
@@ -88,6 +100,14 @@ export function ShapeOptions({
     [kind, setShape],
   )
 
+  const maskHint = MASK_KIND_HINTS[kind]
+  if (target?.kind === 'mask' && maskHint !== undefined)
+    return (
+      <div className="flex flex-col gap-4">
+        <ToolHint>{maskHint}</ToolHint>
+        <MaskPartSettings />
+      </div>
+    )
   return (
     <div className="flex flex-col gap-4">
       <ToolHint>{KIND_HINTS[kind]}</ToolHint>
@@ -101,14 +121,18 @@ export function ShapeOptions({
 
 function RectangleOptions({
   documentId,
+  target,
 }: LayerToolOptionsProps): React.JSX.Element {
-  return <ShapeOptions documentId={documentId} kind="rectangle" />
+  return (
+    <ShapeOptions documentId={documentId} kind="rectangle" target={target} />
+  )
 }
 
 function EllipseOptions({
   documentId,
+  target,
 }: LayerToolOptionsProps): React.JSX.Element {
-  return <ShapeOptions documentId={documentId} kind="ellipse" />
+  return <ShapeOptions documentId={documentId} kind="ellipse" target={target} />
 }
 
 function LineOptions({ documentId }: LayerToolOptionsProps): React.JSX.Element {
@@ -117,14 +141,18 @@ function LineOptions({ documentId }: LayerToolOptionsProps): React.JSX.Element {
 
 function PolylineOptions({
   documentId,
+  target,
 }: LayerToolOptionsProps): React.JSX.Element {
-  return <ShapeOptions documentId={documentId} kind="polyline" />
+  return (
+    <ShapeOptions documentId={documentId} kind="polyline" target={target} />
+  )
 }
 
 function CurveOptions({
   documentId,
+  target,
 }: LayerToolOptionsProps): React.JSX.Element {
-  return <ShapeOptions documentId={documentId} kind="curve" />
+  return <ShapeOptions documentId={documentId} kind="curve" target={target} />
 }
 
 /** Each shape tool's options, by the shape it draws. */

@@ -51,14 +51,14 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 
 ## 4. Making the mask on the canvas
 
-- [ ] Tests first, for each editor: a shape, a gradient and a brush stroke drawn on the canvas save one change on release, Escape cancels, the keyboard can do what the pointer does, and the CLI can set the same mask from JSON.
-- [ ] One toolbar per layer kind (painting decision 39): tests first that the layer toolbar shows only the selected layer's tools, a pixel layer's toolbar and a mask's toolbar each list their own tools and share the same tool definitions, and a tool is greyed out only when it fits the kind but cannot be used now; then each layer kind lists its tools in its `layer-kinds` entry, the pixel layer toolbar is made from today's tools, and the mask toolbar reuses the brush, eraser and shape tools (painting decision 27).
-- [ ] Shapes (rectangle, ellipse, polygon) as overlay tools, reusing `BoxEditor` for the rectangle, each adding an editable part to the mask's list, set to add, subtract or intersect, with a strength for greys (decision 18).
-- [ ] Gradients (linear and radial) as an overlay tool, adding an editable part the same way (decision 18).
-- [ ] A strength on every part of a mask's list (decision 18) and of a selection's (decision 19), and each part's numbers, mode and strength editable in the mask's options.
-- [ ] The brush from the [painting to-do](painting-todo.md) painting the mask when the mask is clicked in the sidebar (painting decision 26), saved in the stroke log, one undoable change a stroke, with no limit on how many (decision 6); painting any grey, black hiding and white showing, starting at black and white with keys to swap them and set them back, and the eraser painting the background colour (decision 10).
-- [ ] An image from the library as a mask, by its brightness or its transparency, placed like a layer (decision 12).
-- [ ] Invert, feather and grow or shrink in the mask's options.
+- [x] Tests first, for each editor: a shape, a gradient and a brush stroke drawn on the canvas save one change on release, Escape cancels, the keyboard can do what the pointer does, and the CLI can set the same mask from JSON.
+- [x] One toolbar per layer kind (painting decision 39): tests first that the layer toolbar shows only the selected layer's tools, a pixel layer's toolbar and a mask's toolbar each list their own tools and share the same tool definitions, and a tool is greyed out only when it fits the kind but cannot be used now; then each layer kind lists its tools in its `layer-kinds` entry, the pixel layer toolbar is made from today's tools, and the mask toolbar reuses the brush, eraser and shape tools (painting decision 27).
+- [x] Shapes (rectangle, ellipse, polygon) as overlay tools, reusing `BoxEditor` for the rectangle, each adding an editable part to the mask's list, set to add, subtract or intersect, with a strength for greys (decision 18).
+- [x] Gradients (linear and radial) as an overlay tool, adding an editable part the same way (decision 18).
+- [x] A strength on every part of a mask's list (decision 18) and of a selection's (decision 19), and each part's numbers, mode and strength editable in the mask's options.
+- [x] The brush from the [painting to-do](painting-todo.md) painting the mask when the mask is clicked in the sidebar (painting decision 26), saved in the stroke log, one undoable change a stroke, with no limit on how many (decision 6); painting any grey, black hiding and white showing, starting at black and white with keys to swap them and set them back, and the eraser painting the background colour (decision 10).
+- [x] An image from the library as a mask, by its brightness or its transparency, placed like a layer (decision 12).
+- [x] Invert, feather and grow or shrink in the mask's options.
 
 ## 5. Selecting for masks
 

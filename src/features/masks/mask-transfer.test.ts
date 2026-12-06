@@ -20,6 +20,7 @@ const SHAPED: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
     },
   ],
@@ -86,6 +87,7 @@ describe('moving or copying a mask to another step (masks decisions 13 and 17)',
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: {
             kind: 'mask',
             mask: {

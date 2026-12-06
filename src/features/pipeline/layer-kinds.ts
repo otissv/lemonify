@@ -109,8 +109,30 @@ export function createPixelLayerStep(sourceId?: string): PixelLayerStep {
 const NO_IMAGE_YET = 'No image yet'
 const IMAGE_NOT_AVAILABLE = 'Image not available'
 
+/** Every layer tool, by id: a pixel layer is selected on, painted, drawn and filled (painting decision 39). */
+export const PIXEL_LAYER_TOOL_IDS: ReadonlyArray<string> = [
+  'select-rectangle',
+  'select-ellipse',
+  'lasso',
+  'polygon-lasso',
+  'wand',
+  'brush',
+  'eraser',
+  'smudge',
+  'clone',
+  'heal',
+  'rectangle',
+  'ellipse',
+  'line',
+  'polyline',
+  'curve',
+  'gradient',
+  'bucket',
+]
+
 const pixelLayerKind: LayerKindDefinition<PixelLayerStep> = {
   title: 'Pixel layer',
+  tools: PIXEL_LAYER_TOOL_IDS,
   sourceIds: (step) => (step.sourceId === undefined ? [] : [step.sourceId]),
   withSourceIds: (step, ids) =>
     step.sourceId === undefined
@@ -175,6 +197,7 @@ function forAnyLayer<Step extends LayerStep>(
   const { withImage } = definition
   return {
     title: definition.title,
+    tools: definition.tools,
     sourceIds: (step) => definition.sourceIds(own(step)),
     withSourceIds: (step, ids) => definition.withSourceIds(own(step), ids),
     ...(withImage === undefined

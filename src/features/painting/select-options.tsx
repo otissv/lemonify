@@ -11,6 +11,7 @@ import {
   ToolSlider,
   ToolSwitch,
 } from '@/features/painting/stroke-tool-options'
+import { PERCENT } from '@/lib/numbers'
 import { useUiStore } from '@/store/ui-store'
 
 const MODE_LABELS: Readonly<Record<SelectionShapeMode, string>> = {
@@ -65,6 +66,23 @@ function SelectModePicker(): React.JSX.Element {
   )
 }
 
+/** How strongly a new shape joins what is selected (masks decision 19): below 100% it selects only partly. */
+function SelectStrengthSlider(): React.JSX.Element {
+  const strength = useUiStore((state) => state.select.strength)
+  const setSelect = useUiStore((state) => state.setSelect)
+  return (
+    <ToolSlider
+      setting="strength"
+      label="Strength"
+      unit="%"
+      min={0}
+      max={PERCENT}
+      value={strength}
+      onChange={setSelect}
+    />
+  )
+}
+
 /** A selection tool's options: what it does, and how its shape joins what is selected. */
 function SelectToolOptions({
   children,
@@ -77,6 +95,7 @@ function SelectToolOptions({
         {children} {MODIFIERS_HINT}
       </ToolHint>
       <SelectModePicker />
+      <SelectStrengthSlider />
     </div>
   )
 }

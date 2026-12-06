@@ -38,7 +38,12 @@ let kind: ShapeKind = 'rectangle'
 function renderShape(step = LAYER): HTMLElement {
   render(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
-      <ShapeOverlay documentId={DOCUMENT_ID} step={step} kind={kind} />
+      <ShapeOverlay
+        documentId={DOCUMENT_ID}
+        step={step}
+        target={{ kind: 'layer', step: step }}
+        kind={kind}
+      />
     </OverlayContext>,
   )
   const surface = screen.getByRole('application', {
@@ -244,6 +249,7 @@ describe('a shape tool on the canvas (agent painting decisions 3 and 8)', () => 
         <ShapeOverlay
           documentId={DOCUMENT_ID}
           step={createSharpStep('blur')}
+          target={{ kind: 'layer', step: createSharpStep('blur') }}
           kind="rectangle"
         />
       </OverlayContext>,

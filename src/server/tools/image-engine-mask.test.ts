@@ -39,6 +39,7 @@ const LEFT_HALF: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [20, 30] },
     },
   ],
@@ -104,6 +105,7 @@ describe('the server draws a mask layer (masks decision 2)', () => {
         {
           op: 'image',
           mode: 'add',
+          strength: 100,
           image: {
             sourceId: SOURCE,
             channel: 'alpha',

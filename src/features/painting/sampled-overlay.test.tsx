@@ -26,7 +26,11 @@ function renderTool(tool: 'clone' | 'heal'): HTMLElement {
   const Overlay = tool === 'clone' ? CloneOverlay : HealOverlay
   render(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
-      <Overlay documentId={DOCUMENT_ID} step={LAYER} />
+      <Overlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />
     </OverlayContext>,
   )
   const surface = screen.getByRole('application', {

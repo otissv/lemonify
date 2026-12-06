@@ -15,6 +15,7 @@ const RECTANGLE: Selection = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [2, 2], to: [8, 6] },
     },
   ],
@@ -27,11 +28,13 @@ describe('a selection (painting decisions 36 and 41)', () => {
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: { kind: 'ellipse', centre: [10, 10], radii: [5, 4] },
         },
         {
           op: 'shape',
           mode: 'subtract',
+          strength: 100,
           shape: {
             kind: 'lasso',
             points: [
@@ -44,6 +47,7 @@ describe('a selection (painting decisions 36 and 41)', () => {
         {
           op: 'shape',
           mode: 'intersect',
+          strength: 100,
           shape: { kind: 'area', area: { top: 0, rows: [[0, 20]] } },
         },
         { op: 'invert' },
@@ -81,6 +85,7 @@ describe('a selection (painting decisions 36 and 41)', () => {
           {
             op: 'shape',
             mode: 'add',
+            strength: 100,
             shape: {
               kind: 'lasso',
               points: [
@@ -109,6 +114,7 @@ describe('a selection (painting decisions 36 and 41)', () => {
           {
             op: 'shape',
             mode: 'add',
+            strength: 100,
             shape: { kind: 'rectangle', from: [2, 2], to: [2, 8] },
           },
         ],
@@ -120,6 +126,7 @@ describe('a selection (painting decisions 36 and 41)', () => {
           {
             op: 'shape',
             mode: 'add',
+            strength: 100,
             shape: { kind: 'ellipse', centre: [2, 2], radii: [0, 3] },
           },
         ],
@@ -134,34 +141,58 @@ const DOT: SelectionShape = { kind: 'ellipse', centre: [5, 5], radii: [2, 2] }
 describe('editing a selection, as both front doors do (painting decisions 37 and 41)', () => {
   it('starts a new selection from a shape, whatever was selected before', () => {
     const before = editedSelection(undefined, {
-      shape: { mode: 'new', shape: DOT },
+      shape: { mode: 'new', shape: DOT, strength: 100 },
     })
     expect(
-      editedSelection(before, { shape: { mode: 'new', shape: BOX } }),
+      editedSelection(before, {
+        shape: { mode: 'new', shape: BOX, strength: 100 },
+      }),
     ).toEqual({
-      steps: [{ op: 'shape', mode: 'add', shape: BOX }],
+      steps: [{ op: 'shape', mode: 'add', strength: 100, shape: BOX }],
     })
   })
 
   it('adds, takes away or keeps the overlap of a shape with what is selected', () => {
     const before = editedSelection(undefined, {
-      shape: { mode: 'new', shape: BOX },
+      shape: { mode: 'new', shape: BOX, strength: 100 },
     })
     expect(
-      editedSelection(before, { shape: { mode: 'subtract', shape: DOT } })
-        .steps,
+      editedSelection(before, {
+        shape: { mode: 'subtract', shape: DOT, strength: 100 },
+      }).steps,
     ).toEqual([
-      { op: 'shape', mode: 'add', shape: BOX },
-      { op: 'shape', mode: 'subtract', shape: DOT },
+      { op: 'shape', mode: 'add', strength: 100, shape: BOX },
+      { op: 'shape', mode: 'subtract', strength: 100, shape: DOT },
     ])
     expect(
-      editedSelection(undefined, { shape: { mode: 'add', shape: DOT } }).steps,
-    ).toEqual([{ op: 'shape', mode: 'add', shape: DOT }])
+      editedSelection(undefined, {
+        shape: { mode: 'add', shape: DOT, strength: 100 },
+      }).steps,
+    ).toEqual([{ op: 'shape', mode: 'add', strength: 100, shape: DOT }])
+  })
+
+  it("keeps the shape's strength (masks decision 19), whether it starts a selection or joins one", () => {
+    const started = editedSelection(undefined, {
+      shape: { mode: 'new', shape: BOX, strength: 30 },
+    })
+    const joined = editedSelection(started, {
+      shape: { mode: 'subtract', shape: DOT, strength: 40 },
+    })
+
+    expect(joined.steps).toEqual([
+      { op: 'shape', mode: 'add', strength: 30, shape: BOX },
+      { op: 'shape', mode: 'subtract', strength: 40, shape: DOT },
+    ])
+    expect(() =>
+      editedSelection(started, {
+        shape: { mode: 'add', shape: DOT, strength: 101 },
+      }),
+    ).toThrow(SelectionEditError)
   })
 
   it('inverts, then feathers, then grows or shrinks, in that order', () => {
     const edited = editedSelection(undefined, {
-      shape: { mode: 'new', shape: BOX },
+      shape: { mode: 'new', shape: BOX, strength: 100 },
       invert: true,
       feather: 3,
       grow: -2,
@@ -178,7 +209,9 @@ describe('editing a selection, as both front doors do (painting decisions 37 and
       new SelectionEditError('Select an area first.'),
     )
     expect(() =>
-      editedSelection(undefined, { shape: { mode: 'intersect', shape: DOT } }),
+      editedSelection(undefined, {
+        shape: { mode: 'intersect', shape: DOT, strength: 100 },
+      }),
     ).toThrow(SelectionEditError)
   })
 
@@ -186,7 +219,7 @@ describe('editing a selection, as both front doors do (painting decisions 37 and
     expect(() => editedSelection(undefined, {})).toThrow(SelectionEditError)
     expect(() =>
       editedSelection(undefined, {
-        shape: { mode: 'new', shape: BOX },
+        shape: { mode: 'new', shape: BOX, strength: 100 },
         feather: 0,
       }),
     ).toThrow(/^steps\.1\.radius: /)
@@ -204,6 +237,7 @@ describe('editing a selection, as both front doors do (painting decisions 37 and
         {
           op: 'shape',
           mode: 'add',
+          strength: 100,
           shape: {
             kind: 'lasso',
             points: [

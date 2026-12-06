@@ -40,6 +40,8 @@ export interface GroupRowProps {
   receiving: boolean
   /** The row's ⋯ menu. */
   menu?: React.ReactNode
+  /** The group's own mask, for a group that has one. */
+  mask?: React.ReactNode
   onSelect: (stepId: string, modifiers: SelectModifiers) => void
   onCollapse: (groupId: string, collapsed: boolean) => void
   onToggle: (stepId: string, isOn: boolean) => void
@@ -69,6 +71,7 @@ export function GroupRow({
   dragging,
   receiving,
   menu,
+  mask,
   thumbnail,
   skipped,
   onSelect,
@@ -179,6 +182,7 @@ export function GroupRow({
         </button>
       </div>
       <div className="flex items-center justify-end gap-1">
+        {mask}
         {menu}
         <Button
           variant="ghost"

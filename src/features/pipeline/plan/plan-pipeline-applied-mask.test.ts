@@ -33,6 +33,7 @@ const APPLIED: Stroke = {
         {
           op: 'image',
           mode: 'add',
+          strength: 100,
           image: {
             sourceId: MASK_IMAGE,
             channel: 'alpha',

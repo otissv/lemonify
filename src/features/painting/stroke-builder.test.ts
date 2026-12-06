@@ -173,6 +173,7 @@ describe('a stroke drawn under a selection (painting decision 41)', () => {
         {
           op: 'shape' as const,
           mode: 'add' as const,
+          strength: 100,
           shape: {
             kind: 'rectangle' as const,
             from: [0, 0] as [number, number],

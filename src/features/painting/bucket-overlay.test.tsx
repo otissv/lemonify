@@ -48,7 +48,11 @@ const FOUND: BucketStroke = {
 function renderBucket(): HTMLElement {
   render(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
-      <BucketOverlay documentId={DOCUMENT_ID} step={LAYER} />
+      <BucketOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />
     </OverlayContext>,
   )
   const surface = screen.getByRole('application', {

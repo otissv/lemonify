@@ -19,6 +19,7 @@ const LEFT_HALF: PlanMask = {
       {
         op: 'shape',
         mode: 'add',
+        strength: 100,
         shape: { kind: 'rectangle', from: [0, 0], to: [20, 20] },
       },
     ],

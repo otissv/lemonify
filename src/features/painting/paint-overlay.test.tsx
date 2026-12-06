@@ -40,7 +40,11 @@ const LAYER = VIEW.pipeline.steps[0] ?? baseLayer('none')
 function renderOverlay(step: PipelineStep = LAYER): HTMLElement {
   render(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
-      <BrushOverlay documentId={DOCUMENT_ID} step={step} />
+      <BrushOverlay
+        documentId={DOCUMENT_ID}
+        step={step}
+        target={{ kind: 'layer', step: step }}
+      />
     </OverlayContext>,
   )
   return surfaceNamed('Paint on the layer')
@@ -51,7 +55,11 @@ function renderCounted(drawn: () => void): HTMLElement {
   render(
     <Profiler id="overlay" onRender={drawn}>
       <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
-        <BrushOverlay documentId={DOCUMENT_ID} step={LAYER} />
+        <BrushOverlay
+          documentId={DOCUMENT_ID}
+          step={LAYER}
+          target={{ kind: 'layer', step: LAYER }}
+        />
       </OverlayContext>
     </Profiler>,
   )
@@ -67,7 +75,11 @@ function brushRing(): SVGGElement {
 function renderEraser(): HTMLElement {
   render(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
-      <EraserOverlay documentId={DOCUMENT_ID} step={LAYER} />
+      <EraserOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />
     </OverlayContext>,
   )
   return surfaceNamed('Erase on the layer')
@@ -76,7 +88,11 @@ function renderEraser(): HTMLElement {
 function renderSmudge(): HTMLElement {
   render(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
-      <SmudgeOverlay documentId={DOCUMENT_ID} step={LAYER} />
+      <SmudgeOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />
     </OverlayContext>,
   )
   return surfaceNamed('Smudge on the layer')
@@ -344,7 +360,11 @@ describe('the brush and eraser on the canvas', () => {
   it('draws nothing on a step that is not a pixel layer', () => {
     render(
       <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
-        <BrushOverlay documentId={DOCUMENT_ID} step={createSharpStep('blur')} />
+        <BrushOverlay
+          documentId={DOCUMENT_ID}
+          step={createSharpStep('blur')}
+          target={{ kind: 'layer', step: createSharpStep('blur') }}
+        />
       </OverlayContext>,
     )
 
@@ -435,7 +455,11 @@ describe('the brush and eraser on the canvas', () => {
           <OverlayContext
             value={{ size: { width: 10, height: 10 }, scale: 10 }}
           >
-            <BrushOverlay documentId={DOCUMENT_ID} step={LAYER} />
+            <BrushOverlay
+              documentId={DOCUMENT_ID}
+              step={LAYER}
+              target={{ kind: 'layer', step: LAYER }}
+            />
           </OverlayContext>,
         )
       })

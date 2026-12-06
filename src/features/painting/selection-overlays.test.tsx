@@ -65,7 +65,13 @@ beforeEach(() => {
 
 describe('the selection tools on the canvas (painting decisions 37, 38 and 41)', () => {
   it('selects the rectangle dragged, as a new selection, or adds it with Shift held', () => {
-    renderIn(<RectangleSelectOverlay documentId={DOCUMENT_ID} step={LAYER} />)
+    renderIn(
+      <RectangleSelectOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
     const surface = surfaceOf('Select a rectangle of the layer')
 
     fireEvent.pointerDown(surface, { ...POINTER, clientX: 120, clientY: 220 })
@@ -81,12 +87,38 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
       shape: {
         mode: 'add',
         shape: expect.objectContaining({ kind: 'rectangle' }),
+        strength: 100,
       },
     })
   })
 
+  it('joins the shape at the strength the options set (masks decision 19)', () => {
+    useUiStore.getState().setSelect({ strength: 35 })
+    renderIn(
+      <RectangleSelectOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
+    const surface = surfaceOf('Select a rectangle of the layer')
+
+    fireEvent.pointerDown(surface, { ...POINTER, clientX: 120, clientY: 220 })
+    fireEvent.pointerUp(surface, { ...POINTER, clientX: 160, clientY: 250 })
+
+    expect(editSelection).toHaveBeenCalledWith(DOCUMENT_ID, LAYER.id, {
+      shape: expect.objectContaining({ strength: 35 }),
+    })
+  })
+
   it('selects nothing on a click with a new selection, as Photoshop does', () => {
-    renderIn(<RectangleSelectOverlay documentId={DOCUMENT_ID} step={LAYER} />)
+    renderIn(
+      <RectangleSelectOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
     const surface = surfaceOf('Select a rectangle of the layer')
 
     fireEvent.pointerDown(surface, { ...POINTER, clientX: 120, clientY: 220 })
@@ -98,7 +130,13 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
 
   it('selects inside the path a lasso draws, joined as the options say', () => {
     useUiStore.getState().setSelect({ mode: 'subtract' })
-    renderIn(<LassoOverlay documentId={DOCUMENT_ID} step={LAYER} />)
+    renderIn(
+      <LassoOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
     const surface = surfaceOf('Select around a part of the layer')
 
     fireEvent.pointerDown(surface, { ...POINTER, clientX: 110, clientY: 210 })
@@ -110,12 +148,19 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
       shape: {
         mode: 'subtract',
         shape: expect.objectContaining({ kind: 'lasso' }),
+        strength: 100,
       },
     })
   })
 
   it('selects the polygon clicked corner by corner once it is closed with Enter, and drops it with Escape', () => {
-    renderIn(<PolygonLassoOverlay documentId={DOCUMENT_ID} step={LAYER} />)
+    renderIn(
+      <PolygonLassoOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
     const surface = surfaceOf('Select a polygon of the layer')
 
     for (const [x, y] of [
@@ -134,6 +179,7 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
           kind: 'lasso',
           points: [expect.any(Array), expect.any(Array), expect.any(Array)],
         },
+        strength: 100,
       },
     })
 
@@ -147,7 +193,13 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
   it('selects the area the core finds around a click with the magic wand', async () => {
     const area = { top: 0, rows: [[0, 10]] }
     vi.mocked(wandArea).mockResolvedValue(area)
-    renderIn(<WandOverlay documentId={DOCUMENT_ID} step={LAYER} />)
+    renderIn(
+      <WandOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
     const surface = surfaceOf('Select an area of similar colour')
 
     await act(async () => {
@@ -162,7 +214,7 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
       },
     })
     expect(editSelection).toHaveBeenCalledWith(DOCUMENT_ID, LAYER.id, {
-      shape: { mode: 'new', shape: { kind: 'area', area } },
+      shape: { mode: 'new', shape: { kind: 'area', area }, strength: 100 },
     })
   })
 
@@ -170,7 +222,13 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
     vi.mocked(wandArea).mockRejectedValue(
       new Error('The magic wand was used off the canvas.'),
     )
-    renderIn(<WandOverlay documentId={DOCUMENT_ID} step={LAYER} />)
+    renderIn(
+      <WandOverlay
+        documentId={DOCUMENT_ID}
+        step={LAYER}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
     const surface = surfaceOf('Select an area of similar colour')
 
     await act(async () => {

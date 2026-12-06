@@ -432,14 +432,19 @@ export class DocumentService {
     const stroke = await this.#strokeOf(record, change)
     if (
       stroke === undefined ||
-      (change.type !== 'add-stroke' && change.type !== 'apply-mask')
+      (change.type !== 'add-stroke' &&
+        change.type !== 'add-mask-stroke' &&
+        change.type !== 'apply-mask')
     )
       return []
     const { documents } = this.#deps
     if ((await documents.findStroke(record.id, stroke.id)) !== null) {
       throw new ValidationError(STROKE_ALREADY_PAINTED)
     }
-    const head = paintingOfStep(record.pipeline, change.stepId)
+    const head =
+      change.type === 'add-mask-stroke'
+        ? maskPaintingOfStep(record.pipeline, change.stepId)
+        : paintingOfStep(record.pipeline, change.stepId)
     if (head === undefined) return [storedStroke(stroke, null)]
     const parent = await documents.findStroke(record.id, head)
     if (parent === null) throw new ValidationError(PAINTING_GONE)
@@ -585,6 +590,14 @@ function paintingOfStep(
   return step !== undefined && isPixelLayer(step)
     ? step.painting?.head
     : undefined
+}
+
+/** The newest stroke of a step's mask's painting, or undefined when it is unpainted. */
+function maskPaintingOfStep(
+  pipeline: Pipeline,
+  stepId: string,
+): string | undefined {
+  return findStep(pipeline, stepId)?.step.mask?.painting?.head
 }
 
 /** Each given painting's strokes as stored, in order, each after the one before it. */

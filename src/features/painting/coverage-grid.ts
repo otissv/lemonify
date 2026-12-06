@@ -153,15 +153,22 @@ export function spread(
   spreadAlong(grid, radiusY, false, grow)
 }
 
-/** Joins a shape's shares to the grid: added, taken away, or kept only where both are. */
-export function joined(grid: Grid, shares: Float32Array, mode: JoinMode): void {
+/** Joins a shape's shares to the grid: added, taken away, or kept only where both are; `strength` (0 to 1) moves each value only that part of the way (masks decisions 18 and 19). */
+export function joined(
+  grid: Grid,
+  shares: Float32Array,
+  mode: JoinMode,
+  strength: number,
+): void {
   const { values } = grid
   for (let index = 0; index < values.length; index += 1) {
     const here = values[index] ?? 0
     const shape = Math.min(1, shares[index] ?? 0)
-    if (mode === 'add') values[index] = Math.max(here, shape)
-    else if (mode === 'subtract') values[index] = Math.min(here, 1 - shape)
-    else values[index] = Math.min(here, shape)
+    let full: number
+    if (mode === 'add') full = Math.max(here, shape)
+    else if (mode === 'subtract') full = Math.min(here, 1 - shape)
+    else full = Math.min(here, shape)
+    values[index] = here + (full - here) * strength
   }
 }
 

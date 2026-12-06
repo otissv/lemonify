@@ -46,6 +46,8 @@
     "panel.document": ["alt+5"],
     "panel.navigator": ["alt+6"],
     "help.shortcuts": ["shift+slash"],
+    "mask.swapColours": ["x"],
+    "mask.resetColours": ["d"],
     "select.all": ["alt+a"],
     "select.deselect": ["alt+shift+a"],
     "select.invert": [],

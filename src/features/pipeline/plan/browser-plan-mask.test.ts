@@ -36,6 +36,7 @@ const SHAPED: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'ellipse', centre: [32, 24], radii: [20, 12] },
     },
     { op: 'feather', radius: 3 },
@@ -47,6 +48,7 @@ const WITH_IMAGE: Mask = {
     {
       op: 'image',
       mode: 'add',
+      strength: 100,
       image: {
         sourceId: SOURCE,
         channel: 'alpha',

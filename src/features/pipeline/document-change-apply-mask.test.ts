@@ -17,6 +17,7 @@ const SHAPED: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
     },
   ],
@@ -27,6 +28,7 @@ const WITH_IMAGE: Mask = {
     {
       op: 'image',
       mode: 'add',
+      strength: 100,
       image: {
         sourceId: MASK_IMAGE,
         channel: 'alpha',

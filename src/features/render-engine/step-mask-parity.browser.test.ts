@@ -34,6 +34,7 @@ const ELLIPSE: Mask = {
     {
       op: 'shape',
       mode: 'add',
+      strength: 100,
       shape: { kind: 'ellipse', centre: [128, 48], radii: [90, 30] },
     },
     { op: 'feather', radius: 4 },

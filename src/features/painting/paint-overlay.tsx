@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
+import { MaskStrokeOverlay } from '@/features/masks/mask-stroke-overlay'
 import { useOverlay } from '@/features/overlay/overlay-context'
 import { useLayerFrame } from '@/features/painting/use-layer-frame'
 import {
@@ -72,7 +73,7 @@ export interface StrokeSource {
   notReady: string
 }
 
-interface StrokeOverlayProps extends LayerToolOverlayProps {
+interface StrokeOverlayProps extends Omit<LayerToolOverlayProps, 'target'> {
   /** The tool's settings, with the kind of stroke it makes. */
   settings: StrokeSettings
   /** For a tool that copies from a source: how it picks it and where it shows. */
@@ -293,17 +294,33 @@ export function StrokeOverlay({
   )
 }
 
-/** The brush on the canvas: paints in its colour. */
+/** The brush on the canvas: paints in its colour on a layer, and in the mask's foreground grey on a mask (masks decision 10). */
 export function BrushOverlay({
   documentId,
   step,
+  target,
 }: LayerToolOverlayProps): React.JSX.Element | null {
   const brush = useUiStore((state) => state.brush)
+  const foreground = useUiStore((state) => state.maskColours.foreground)
   const settings = useMemo(
     (): StrokeSettings => ({ tool: 'paint', ...brush }),
     [brush],
   )
+  const maskSettings = useMemo(
+    () => ({ tool: 'paint' as const, ...brush, colour: foreground }),
+    [brush, foreground],
+  )
 
+  if (target.kind === 'mask')
+    return (
+      <MaskStrokeOverlay
+        documentId={documentId}
+        step={step}
+        settings={maskSettings}
+        label="Paint on the mask"
+        description="Drag to paint the mask: black hides, white shows. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn."
+      />
+    )
   return (
     <StrokeOverlay
       documentId={documentId}
@@ -315,17 +332,33 @@ export function BrushOverlay({
   )
 }
 
-/** The eraser on the canvas: erases with its own settings. */
+/** The eraser on the canvas: erases a layer with its own settings, and paints a mask's background grey (masks decision 10). */
 export function EraserOverlay({
   documentId,
   step,
+  target,
 }: LayerToolOverlayProps): React.JSX.Element | null {
   const eraser = useUiStore((state) => state.eraser)
+  const background = useUiStore((state) => state.maskColours.background)
   const settings = useMemo(
     (): StrokeSettings => ({ tool: 'eraser', ...eraser }),
     [eraser],
   )
+  const maskSettings = useMemo(
+    () => ({ tool: 'paint' as const, ...eraser, colour: background }),
+    [eraser, background],
+  )
 
+  if (target.kind === 'mask')
+    return (
+      <MaskStrokeOverlay
+        documentId={documentId}
+        step={step}
+        settings={maskSettings}
+        label="Erase on the mask"
+        description="Drag to paint the mask's background grey. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn."
+      />
+    )
   return (
     <StrokeOverlay
       documentId={documentId}

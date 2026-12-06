@@ -25,6 +25,7 @@ describe('renaming the library images a stroke reads (masks decision 15)', () =>
             {
               op: 'image',
               mode: 'add',
+              strength: 100,
               image: {
                 sourceId: OLD,
                 channel: 'alpha',

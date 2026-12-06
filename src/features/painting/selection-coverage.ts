@@ -24,7 +24,7 @@ import type {
 import { shapeCorners } from '@/features/painting/shapes'
 import type { AppliedMask } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
-import { BYTE_MAX } from '@/lib/numbers'
+import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
 /** What a mask loaded as a selection reads besides itself, worked out at `scale` (masks decision 16): its library images and its painting drawn, found by whoever draws it. */
 export type LoadedMaskInputs = (
@@ -111,7 +111,12 @@ export function applySelectionStep(
 ): void {
   switch (step.op) {
     case 'shape':
-      joined(grid, shapeShares(step.shape, scale, grid, inputsOf), step.mode)
+      joined(
+        grid,
+        shapeShares(step.shape, scale, grid, inputsOf),
+        step.mode,
+        step.strength / PERCENT,
+      )
       return
     case 'invert':
       inverted(grid, within)

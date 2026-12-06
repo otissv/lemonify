@@ -14,7 +14,13 @@ import type {
   LayerToolEntry,
   LayerToolGroupDefinition,
 } from '@/features/layer-tools/layer-tool'
-import { createSharpStep } from '@/features/pipeline/pipeline'
+import { LAYER_TOOLS } from '@/features/layer-tools/document-layer-tools'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  createMaskLayerStep,
+  createSharpStep,
+} from '@/features/pipeline/pipeline'
 import {
   DOCUMENT_ID,
   baseLayer,
@@ -26,26 +32,28 @@ import { resetStores } from '@/store/reset-stores'
 
 const BASE_ID = baseLayer('any').id
 const BLUR = createSharpStep('blur', { sigma: 1 })
+const OTHER = createPixelLayerStep()
+const MASKED = { ...createPixelLayerStep(), mask: asStepMask(REVEAL_ALL) }
+const MASK_LAYER = createMaskLayerStep(REVEAL_ALL)
 
 function NoOptions(): React.JSX.Element {
   return <p>No options</p>
 }
 
+/** Stand-ins under the ids of tools a pixel layer lists, so the toolbar shows them on one. */
 const ANY_LAYER: LayerToolDefinition = {
-  id: 'any-layer',
+  id: 'smudge',
   label: 'Any layer',
   Icon: RiDragMoveLine,
-  unusableReason: (step) =>
-    step === undefined ? 'Select a layer in the sidebar first.' : undefined,
   Options: NoOptions,
 }
 
 const BASE_ONLY: LayerToolDefinition = {
-  id: 'base-only',
+  id: 'clone',
   label: 'Base only',
   Icon: RiBrushLine,
-  unusableReason: (step) =>
-    step?.id === BASE_ID ? undefined : 'Works on the first layer only.',
+  unusableReason: (target) =>
+    target.step.id === BASE_ID ? undefined : 'Works on the first layer only.',
   Options: NoOptions,
 }
 
@@ -66,10 +74,11 @@ function button(name: string): HTMLElement {
 describe('DocumentLayerToolbar', () => {
   beforeEach(() => {
     resetStores()
-    loadDocumentIntoEditor(documentView([BLUR]))
+    loadDocumentIntoEditor(documentView([OTHER, BLUR, MASKED, MASK_LAYER]))
   })
 
   it('is a vertical toolbar of icon buttons, one for every tool in the order given', () => {
+    useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
     renderToolbar()
 
     expect(toolbar()).toHaveAttribute('aria-orientation', 'vertical')
@@ -85,6 +94,7 @@ describe('DocumentLayerToolbar', () => {
   })
 
   it('puts what it is given before the tools, set apart by a line', () => {
+    useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
     render(
       <DocumentLayerToolbar documentId={DOCUMENT_ID} tools={TOOLS}>
         <button type="button">First</button>
@@ -104,6 +114,7 @@ describe('DocumentLayerToolbar', () => {
   })
 
   it('has no line when it is given nothing to put before the tools', () => {
+    useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
     renderToolbar()
 
     expect(within(toolbar()).queryByRole('separator')).not.toBeInTheDocument()
@@ -128,7 +139,7 @@ describe('DocumentLayerToolbar', () => {
 
     expect(button('Any layer')).toHaveAttribute('aria-pressed', 'true')
     expect(button('Base only')).toHaveAttribute('aria-pressed', 'false')
-    expect(useUiStore.getState().layerTool).toBe('any-layer')
+    expect(useUiStore.getState().layerTool).toBe('smudge')
     expect(useUiStore.getState().activeTool).toBe(Tool.ToolOptions)
   })
 
@@ -144,9 +155,9 @@ describe('DocumentLayerToolbar', () => {
     expect(useUiStore.getState().layerTool).toBeUndefined()
   })
 
-  it('shows every tool, greying out one that does not fit the selected layer with a hint saying why', async () => {
+  it('greys out a tool that works on the layer but cannot be used on it now, with a hint saying why', async () => {
     const user = userEvent.setup()
-    useUiStore.getState().selectStep(DOCUMENT_ID, BLUR.id)
+    useUiStore.getState().selectStep(DOCUMENT_ID, OTHER.id)
     renderToolbar()
 
     const greyed = button('Base only')
@@ -164,13 +175,38 @@ describe('DocumentLayerToolbar', () => {
     expect(useUiStore.getState().layerTool).toBeUndefined()
   })
 
-  it('asks each tool about the step selected in this document, and about nothing when none is', () => {
+  it('shows no tools for a step no layer tool works on, or when nothing is selected (painting decision 39)', () => {
     renderToolbar()
+    expect(within(toolbar()).queryAllByRole('button')).toEqual([])
 
-    expect(button('Any layer')).toHaveAccessibleDescription(
-      'Select a layer in the sidebar first.',
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, BLUR.id)
+    })
+    expect(within(toolbar()).queryAllByRole('button')).toEqual([])
+  })
+
+  it("shows a mask's tools for a mask layer, and for a step's mask once it is clicked, sharing the pixel layer's definitions", () => {
+    render(
+      <DocumentLayerToolbar documentId={DOCUMENT_ID} tools={LAYER_TOOLS} />,
     )
-    expect(button('Base only')).toHaveAttribute('aria-disabled', 'true')
+    const labels = (): Array<string | null> =>
+      within(toolbar())
+        .getAllByRole('button')
+        .map((each) => each.getAttribute('aria-label'))
+
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    })
+    expect(labels()).toEqual(['Brush', 'Eraser', 'Rectangle', 'Gradient'])
+
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, MASKED.id)
+    })
+    expect(labels()).toContain('Smudge')
+    act(() => {
+      useUiStore.getState().pickMask(DOCUMENT_ID, MASKED.id)
+    })
+    expect(labels()).toEqual(['Brush', 'Eraser', 'Rectangle', 'Gradient'])
   })
 
   it('keeps a picked tool picked, but greyed, when the selection moves to a layer it does not fit', async () => {
@@ -180,26 +216,26 @@ describe('DocumentLayerToolbar', () => {
     await user.click(button('Base only'))
 
     act(() => {
-      useUiStore.getState().selectStep(DOCUMENT_ID, BLUR.id)
+      useUiStore.getState().selectStep(DOCUMENT_ID, OTHER.id)
     })
 
     expect(
       await within(toolbar()).findByRole('button', { name: 'Base only' }),
     ).toHaveAttribute('aria-disabled', 'true')
     expect(button('Base only')).toHaveAttribute('aria-pressed', 'true')
-    expect(useUiStore.getState().layerTool).toBe('base-only')
+    expect(useUiStore.getState().layerTool).toBe('clone')
   })
 })
 
 const SQUARE: LayerToolDefinition = {
   ...ANY_LAYER,
-  id: 'square',
+  id: 'rectangle',
   label: 'Square',
   Icon: RiSquareLine,
 }
 const ROUND: LayerToolDefinition = {
-  ...ANY_LAYER,
-  id: 'round',
+  ...BASE_ONLY,
+  id: 'line',
   label: 'Round',
   Icon: RiCircleLine,
 }
@@ -221,7 +257,7 @@ function groupButton(): HTMLElement {
 describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', () => {
   beforeEach(() => {
     resetStores()
-    loadDocumentIntoEditor(documentView([BLUR]))
+    loadDocumentIntoEditor(documentView([OTHER, BLUR, MASKED, MASK_LAYER]))
     useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
   })
 
@@ -249,7 +285,7 @@ describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', (
     renderGrouped()
 
     await user.click(groupButton())
-    expect(useUiStore.getState().layerTool).toBe('square')
+    expect(useUiStore.getState().layerTool).toBe('rectangle')
     expect(groupButton()).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByRole('menu')).toBeNull()
 
@@ -280,8 +316,8 @@ describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', (
       await screen.findByRole('menuitemradio', { name: 'Round' }),
     )
 
-    expect(useUiStore.getState().layerTool).toBe('round')
-    expect(useUiStore.getState().toolGroupChoices).toEqual({ figures: 'round' })
+    expect(useUiStore.getState().layerTool).toBe('line')
+    expect(useUiStore.getState().toolGroupChoices).toEqual({ figures: 'line' })
     expect(groupButton()).toHaveAccessibleName('Round')
     expect(groupButton()).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByRole('menu')).toBeNull()
@@ -299,7 +335,7 @@ describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', (
 
     groupButton().focus()
     await user.keyboard('{Enter}')
-    expect(useUiStore.getState().layerTool).toBe('square')
+    expect(useUiStore.getState().layerTool).toBe('rectangle')
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
@@ -334,7 +370,7 @@ describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', (
       vi.advanceTimersByTime(1000)
     })
 
-    expect(useUiStore.getState().layerTool).toBe('square')
+    expect(useUiStore.getState().layerTool).toBe('rectangle')
     expect(useUiStore.getState().openToolGroup).toBeUndefined()
   })
 
@@ -348,18 +384,12 @@ describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', (
     expect(await screen.findByRole('menu', { name: 'Figures' })).toBeVisible()
   })
 
-  it('is greyed out with its reason when its tools do not fit, its menu items too', async () => {
+  it('greys out a menu item that cannot be used on the layer now, with its reason', async () => {
     const user = userEvent.setup()
-    useUiStore.getState().selectStep(DOCUMENT_ID, undefined)
+    useUiStore.getState().selectStep(DOCUMENT_ID, OTHER.id)
     renderGrouped()
 
-    expect(groupButton()).toHaveAttribute('aria-disabled', 'true')
-    expect(groupButton()).toHaveAccessibleDescription(
-      'Select a layer in the sidebar first.',
-    )
-    await user.click(groupButton())
-    expect(useUiStore.getState().layerTool).toBeUndefined()
-
+    expect(groupButton()).not.toHaveAttribute('aria-disabled')
     await user.pointer({ keys: '[MouseRight]', target: groupButton() })
     const round = await screen.findByRole('menuitemradio', { name: 'Round' })
     expect(round).toHaveAttribute('aria-disabled', 'true')
@@ -369,7 +399,7 @@ describe('DocumentLayerToolbar, a group of tools (agent painting decision 9)', (
 describe('DocumentLayerToolbar, the keys that pick tools (agent painting decisions 10 and 11)', () => {
   beforeEach(() => {
     resetStores()
-    loadDocumentIntoEditor(documentView([BLUR]))
+    loadDocumentIntoEditor(documentView([OTHER, BLUR, MASKED, MASK_LAYER]))
     useUiStore.getState().selectStep(DOCUMENT_ID, BASE_ID)
   })
 

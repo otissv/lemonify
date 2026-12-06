@@ -84,6 +84,20 @@ function turn(vector: Vector, degrees: number): Vector {
   return turnPoint(vector, degrees)
 }
 
+/** The frame of the canvas itself, where a point's own coordinates are the canvas's: how a mask that lies over the canvas is drawn on. */
+export function canvasFrame(canvas: Size): LayerFrame {
+  const centre = { x: canvas.width / 2, y: canvas.height / 2 }
+  return {
+    centre,
+    natural: canvas,
+    scale: { x: 1, y: 1 },
+    rotation: 0,
+    drawn: canvas,
+    turned: canvas,
+    placedCentre: centre,
+  }
+}
+
 /** Where a point of the layer's own coordinates is on the canvas. */
 export function layerToCanvas(point: Vector, frame: LayerFrame): Vector {
   const turned = turn(

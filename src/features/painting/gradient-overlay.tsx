@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
+import { MaskGradientOverlay } from '@/features/masks/mask-part-overlays'
 import { useOverlay } from '@/features/overlay/overlay-context'
 import { canvasToLayer, layerToCanvas } from '@/features/painting/layer-space'
 import type { LayerFrame } from '@/features/painting/layer-space'
@@ -68,11 +69,23 @@ function GradientPreview({
  * gives where the gradient starts and ends, in the layer's own coordinates,
  * and on release it is saved as one gradient stroke on the selected pixel
  * layer, with the tool's settings, cut to the canvas. Escape drops it first.
+ * On a mask it adds a gradient part to the mask's list instead (masks
+ * decision 18).
  */
 export function GradientOverlay({
   documentId,
   step,
+  target,
 }: LayerToolOverlayProps): React.JSX.Element | null {
+  if (target.kind === 'mask')
+    return <MaskGradientOverlay documentId={documentId} step={step} />
+  return <LayerGradientOverlay documentId={documentId} step={step} />
+}
+
+function LayerGradientOverlay({
+  documentId,
+  step,
+}: Omit<LayerToolOverlayProps, 'target'>): React.JSX.Element | null {
   const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const settings = useUiStore((state) => state.gradient)

@@ -15,7 +15,6 @@ import type {
   LayerToolDefinition,
   LayerToolGroupDefinition,
 } from '@/features/layer-tools/layer-tool'
-import { pixelLayerToolReason } from '@/features/painting/pixel-layer-tool'
 import {
   EllipseSelectOptions,
   LassoOptions,
@@ -23,8 +22,6 @@ import {
   RectangleSelectOptions,
   WandOptions,
 } from '@/features/painting/select-options'
-
-const SELECT_REASON = pixelLayerToolReason('Select a pixel layer to select on.')
 
 const overlays = {
   rectangle: lazy(() =>
@@ -58,7 +55,6 @@ export const RECTANGLE_SELECT_TOOL: LayerToolDefinition = {
   id: 'select-rectangle',
   label: 'Rectangular marquee',
   Icon: RiCheckboxBlankLine,
-  unusableReason: SELECT_REASON,
   Options: RectangleSelectOptions,
   Overlay: overlays.rectangle,
 }
@@ -67,7 +63,6 @@ export const ELLIPSE_SELECT_TOOL: LayerToolDefinition = {
   id: 'select-ellipse',
   label: 'Elliptical marquee',
   Icon: RiCheckboxBlankCircleLine,
-  unusableReason: SELECT_REASON,
   Options: EllipseSelectOptions,
   Overlay: overlays.ellipse,
 }
@@ -76,7 +71,6 @@ export const LASSO_TOOL: LayerToolDefinition = {
   id: 'lasso',
   label: 'Lasso',
   Icon: RiPenNibLine,
-  unusableReason: SELECT_REASON,
   Options: LassoOptions,
   Overlay: overlays.lasso,
 }
@@ -85,7 +79,6 @@ export const POLYGON_LASSO_TOOL: LayerToolDefinition = {
   id: 'polygon-lasso',
   label: 'Polygonal lasso',
   Icon: RiShapeLine,
-  unusableReason: SELECT_REASON,
   Options: PolygonLassoOptions,
   Overlay: overlays.polygon,
 }
@@ -95,7 +88,6 @@ export const WAND_TOOL: LayerToolDefinition = {
   id: 'wand',
   label: 'Magic wand',
   Icon: RiMagicLine,
-  unusableReason: SELECT_REASON,
   Options: WandOptions,
   Overlay: overlays.wand,
 }

@@ -68,6 +68,7 @@ const MASK: Mask = {
     {
       op: 'image',
       mode: 'add',
+      strength: 100,
       image: {
         sourceId: SOURCE,
         channel: 'brightness',
