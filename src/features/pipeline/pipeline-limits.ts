@@ -7,6 +7,8 @@ export const MAX_NESTING_DEPTH = 8
 
 /** The most steps one mask may have (masks decision 8). */
 export const MAX_MASK_STEPS = 64
+/** How deep masks loaded as selections may sit inside one another (masks decision 16). */
+export const MAX_MASK_NESTING = 4
 /** The most library image parts one mask may use, each decoded to work it out. */
 export const MAX_MASK_IMAGES = 8
 

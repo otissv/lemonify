@@ -45,6 +45,10 @@ function picturesOf(
     if (step.kind === 'masked') {
       for (const name of picturesOf(base, step.steps)) names.add(name)
     }
+    if (step.kind === 'clipped') {
+      for (const name of picturesOf(base, [...step.base, ...step.steps]))
+        names.add(name)
+    }
   }
   return names
 }
@@ -92,6 +96,20 @@ function browserSteps(
         stepId,
         step,
         version,
+        inner: browserSteps(step.steps, versions),
+      })
+      continue
+    }
+    if (step.kind === 'clipped') {
+      const version = versions.clip
+      if (version === undefined || version.accepts?.(step) === false) {
+        throw new Error(`The browser does not draw the clip of ${stepId}.`)
+      }
+      drawn.push({
+        stepId,
+        step,
+        version,
+        base: browserSteps(step.base, versions),
         inner: browserSteps(step.steps, versions),
       })
       continue

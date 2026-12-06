@@ -131,6 +131,15 @@ export function setStepOn(
   void applyEdit(documentId, { type: 'set-enabled', stepId, enabled })
 }
 
+/** Clips a step to the step below it, or takes the clip away (masks decision 14). */
+export function setStepClipped(
+  documentId: string,
+  stepId: string,
+  clipped: boolean,
+): void {
+  void applyEdit(documentId, { type: 'set-clipped', stepId, clipped })
+}
+
 function stepOf(documentId: string, stepId: string): PipelineStep | undefined {
   const pipeline = currentPipeline(usePipelineStore.getState(), documentId)
   return pipeline ? findStep(pipeline, stepId)?.step : undefined

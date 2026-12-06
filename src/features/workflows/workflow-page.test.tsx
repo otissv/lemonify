@@ -1359,6 +1359,46 @@ describe('WorkflowPage', () => {
       })
     })
 
+    it('clips a step to the step below it and releases it (masks decision 14)', async () => {
+      const user = userEvent.setup()
+      await renderPage(createWorkflow('Test'))
+      await user.click(
+        within(palette()).getByRole('button', { name: 'Add Blur' }),
+      )
+
+      const clip = within(inspector()).getByRole('button', {
+        name: 'Clip Blur to the step below',
+      })
+      expect(clip).toHaveAttribute('aria-pressed', 'false')
+      await user.click(clip)
+      await waitFor(() => {
+        expect(savedWorkflow().pipeline.steps[1]).toMatchObject({
+          clipped: true,
+        })
+      })
+
+      await user.click(
+        within(inspector()).getByRole('button', {
+          name: 'Clip Blur to the step below',
+          pressed: true,
+        }),
+      )
+      await waitFor(() => {
+        expect(savedWorkflow().pipeline.steps[1]).not.toHaveProperty('clipped')
+      })
+    })
+
+    it('offers no clip for the lowest step', async () => {
+      await renderPage(createWorkflow('Test'))
+      await clickStep('Input layer')
+
+      expect(
+        within(inspector()).queryByRole('button', {
+          name: /to the step below/,
+        }),
+      ).not.toBeInTheDocument()
+    })
+
     it('moves a step earlier and later', async () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))

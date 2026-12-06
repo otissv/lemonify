@@ -273,10 +273,11 @@ function addImagePaths(
   steps: ReadonlyArray<BrowserStep>,
   paths: Set<string>,
 ): void {
-  for (const { step, inner } of steps) {
+  for (const { step, base, inner } of steps) {
     if (step.kind === 'layer' && step.path !== undefined) paths.add(step.path)
-    if (step.kind !== 'embedded-document') continue
-    if (step.input.kind === 'file') paths.add(step.input.path)
+    if (step.kind === 'embedded-document' && step.input.kind === 'file')
+      paths.add(step.input.path)
+    addImagePaths(base ?? [], paths)
     addImagePaths(inner ?? [], paths)
   }
 }

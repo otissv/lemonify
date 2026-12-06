@@ -9,6 +9,11 @@ import {
   maskedPicture,
 } from '@/features/render-engine/pictures/masked-picture'
 import { stepMaskedPicture } from '@/features/render-engine/pictures/step-masked-picture'
+import {
+  clearPictureLike,
+  clippedPicture,
+} from '@/features/render-engine/pictures/clipped-picture'
+import type { LevelPicture } from '@/features/render-engine/pictures/level-picture'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import type { DrawContext } from '@/features/render-engine/browser-version'
 import type { Size } from '@/features/pipeline/layer-geometry'
@@ -163,15 +168,82 @@ export const STEP_MASK_VERSION: BrowserVersion = {
     if (masked.kind !== 'masked') {
       throw new RenderPlanError(`${step.stepId} is not drawn through a mask.`)
     }
-    let after = input
-    for (const inner of step.inner ?? [])
-      after = inner.version.draw(inner, after, context)
+    const after = drawSteps(
+      step.inner ?? [],
+      startOf(input, context),
+      context.level,
+      context,
+    )
     return stepMaskedPicture(
       input,
       after,
       masked.mask,
       placedImageSize(step, context),
       context.level,
+    )
+  },
+}
+
+/** Where a run of inner steps starts, at any level. */
+type StartAt = (level: number) => LevelPicture
+
+/**
+ * Inner steps (a mask's or a clip's) drawn in order from `startAt` at
+ * `level`, each with a context whose picture before it is the run drawn up
+ * to it, so a step drawn at a finer level reads what it is drawn on.
+ */
+function drawSteps(
+  steps: ReadonlyArray<BrowserStep>,
+  startAt: StartAt,
+  level: number,
+  context: DrawContext,
+): LevelPicture {
+  let picture = startAt(level)
+  for (const [index, each] of steps.entries()) {
+    const inner: DrawContext = {
+      level,
+      image: (path) => context.image(path),
+      picture: (start, nested) => context.picture(start, nested),
+      before: (at) => drawSteps(steps.slice(0, index), startAt, at, context),
+    }
+    picture = each.version.draw(each, picture, inner)
+  }
+  return picture
+}
+
+/** The picture a step is drawn on, at any level: `input` at its own. */
+function startOf(input: LevelPicture, context: DrawContext): StartAt {
+  return (at) => (at === context.level ? input : context.before(at))
+}
+
+/**
+ * Steps clipped to a base (masks decision 14), as the server draws them: the
+ * base drawn on the picture, the clipped steps drawn on that, then the two
+ * mixed by the alpha of the base drawn alone on a clear picture. It draws
+ * clips whose steps keep the picture's size; anything else is drawn by the
+ * server (decision 31 of the browser preview to-do).
+ */
+export const CLIP_VERSION: BrowserVersion = {
+  accepts(step) {
+    return (
+      step.kind === 'clipped' &&
+      step.base.every(keepsSize) &&
+      step.steps.every(keepsSize)
+    )
+  },
+  draw(step, input, context) {
+    if (step.step.kind !== 'clipped') {
+      throw new RenderPlanError(`${step.stepId} is not a clip.`)
+    }
+    const base = step.base ?? []
+    const before = startOf(input, context)
+    const withBaseAt: StartAt = (at) => drawSteps(base, before, at, context)
+    const clearAt: StartAt = (at) => clearPictureLike(before(at))
+    const { level } = context
+    return clippedPicture(
+      withBaseAt(level),
+      drawSteps(step.inner ?? [], withBaseAt, level, context),
+      drawSteps(base, clearAt, level, context),
     )
   },
 }

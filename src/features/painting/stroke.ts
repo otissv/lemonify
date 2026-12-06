@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import { BucketAreaSchema } from '@/features/painting/area-runs'
 import { SelectionSchema } from '@/features/painting/selection'
+import { MaskSchema, maskNesting } from '@/features/masks/mask'
+import { MAX_MASK_NESTING } from '@/features/pipeline/pipeline-limits'
 import {
   CoordinateSchema,
   MAX_FILL_CORNERS,
@@ -88,7 +90,7 @@ const identity = {
   id: z.uuid(),
   clip: StrokeClipSchema,
   /** The layer's selection when the stroke was made, which it changes pixels within only (decision 41); absent when nothing was selected. */
-  selection: SelectionSchema.optional(),
+  selection: z.lazy(() => SelectionSchema).optional(),
 }
 
 const common = { ...identity, points }
@@ -260,11 +262,10 @@ export const BucketStrokeSchema = z.strictObject({
 export type BucketStroke = z.output<typeof BucketStrokeSchema>
 
 /** Takes the layer's image and painting away inside its selection (decision 41 of the painting to-do): Delete on the website. It covers all of its clip, so the selection it is made under is what it clears; one made with nothing selected is refused. */
-export const ClearStrokeSchema = z.strictObject({
+const PlainClearStrokeSchema = z.strictObject({
   tool: z.literal('clear'),
   ...identity,
 })
-export type ClearStroke = z.output<typeof ClearStrokeSchema>
 
 /** What the magic wand is asked for (decision 37 of the painting to-do): where it is used and how it picks pixels, as the paint bucket picks them. */
 export const WandRequestSchema = BucketStrokeSchema.pick({
@@ -282,6 +283,70 @@ export const BucketRequestSchema = BucketStrokeSchema.omit({
   selection: true,
 })
 export type BucketRequest = z.output<typeof BucketRequestSchema>
+
+/** A stroke as a mask's painting holds it: any stroke but one that applies a mask. */
+export const PlainStrokeSchema = z.discriminatedUnion('tool', [
+  PaintStrokeSchema,
+  EraserStrokeSchema,
+  SmudgeStrokeSchema,
+  CloneStrokeSchema,
+  HealStrokeSchema,
+  FillStrokeSchema,
+  GradientStrokeSchema,
+  BucketStrokeSchema,
+  PlainClearStrokeSchema,
+])
+export type PlainStroke = z.output<typeof PlainStrokeSchema>
+
+/** The most strokes an applied mask's painting carries. */
+export const MAX_APPLIED_MASK_STROKES = 10_000
+
+/**
+ * A mask made permanent on a pixel layer (Apply mask, masks decision 15): the
+ * mask, its painting's strokes first to last, carried whole so the stroke
+ * needs nothing else of the document, and the size of the canvas the mask
+ * lies over. A layer mask that followed the layer is in the layer's own
+ * coordinates; one pinned to the canvas is in the canvas's, and `over` is
+ * where the canvas's corners were in the layer's coordinates when it was
+ * applied (top left, top right, bottom right, bottom left).
+ */
+export const AppliedMaskSchema = z
+  .strictObject({
+    get mask() {
+      return MaskSchema
+    },
+    painting: z
+      .array(PlainStrokeSchema)
+      .max(MAX_APPLIED_MASK_STROKES)
+      .optional(),
+    canvas: z.strictObject({
+      width: z.number().int().positive(),
+      height: z.number().int().positive(),
+    }),
+    over: StrokeClipSchema.optional(),
+  })
+  .superRefine((applied, context) => {
+    if (maskNesting(applied.mask.steps) >= MAX_MASK_NESTING)
+      context.addIssue({
+        code: 'custom',
+        path: ['mask'],
+        message: `Masks can be loaded inside one another at most ${MAX_MASK_NESTING} deep.`,
+      })
+    const count = applied.mask.painting?.count ?? 0
+    if ((applied.painting?.length ?? 0) !== count)
+      context.addIssue({
+        code: 'custom',
+        path: ['painting'],
+        message: "An applied mask carries every stroke of the mask's painting.",
+      })
+  })
+export type AppliedMask = z.output<typeof AppliedMaskSchema>
+
+/** Takes the layer's image and painting away inside its selection (decision 41 of the painting to-do), or, carrying a mask, where that mask hides it and partly where grey (Apply mask, masks decision 15). */
+export const ClearStrokeSchema = PlainClearStrokeSchema.extend({
+  mask: AppliedMaskSchema.optional(),
+})
+export type ClearStroke = z.output<typeof ClearStrokeSchema>
 
 /** A stroke made with a brush, from the moment the pen goes down to when it lifts; or a fill, a gradient or a bucket fill. */
 export const StrokeSchema = z.discriminatedUnion('tool', [

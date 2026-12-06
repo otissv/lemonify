@@ -50,6 +50,7 @@ import type {
   NewStrokes,
 } from '../dao/document-dao.ts'
 import { paintingHeads, storedStroke } from '../painting/stroke-records.ts'
+import { appliedMaskStroke } from '@/features/masks/applied-mask-stroke'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -428,8 +429,12 @@ export class DocumentService {
     record: DocumentRecord,
     change: DocumentChange,
   ): Promise<StrokeRecord[]> {
-    const stroke = addedStroke(change)
-    if (stroke === undefined || change.type !== 'add-stroke') return []
+    const stroke = await this.#strokeOf(record, change)
+    if (
+      stroke === undefined ||
+      (change.type !== 'add-stroke' && change.type !== 'apply-mask')
+    )
+      return []
     const { documents } = this.#deps
     if ((await documents.findStroke(record.id, stroke.id)) !== null) {
       throw new ValidationError(STROKE_ALREADY_PAINTED)
@@ -439,6 +444,33 @@ export class DocumentService {
     const parent = await documents.findStroke(record.id, head)
     if (parent === null) throw new ValidationError(PAINTING_GONE)
     return [storedStroke(stroke, parent)]
+  }
+
+  /** The stroke a change paints: the one given, or the clear stroke that applies a layer's mask (masks decision 15), made from the mask as it is. */
+  async #strokeOf(
+    record: DocumentRecord,
+    change: DocumentChange,
+  ): Promise<Stroke | undefined> {
+    if (change.type !== 'apply-mask') return addedStroke(change)
+    const { documents, sources } = this.#deps
+    try {
+      return await appliedMaskStroke(
+        {
+          strokeChain: (head) => documents.strokeChain(record.id, head),
+          imageSize: async (sourceId) => {
+            const source = await sources.findById(sourceId)
+            return source === null || source.ownerId !== record.ownerId
+              ? undefined
+              : { width: source.width, height: source.height }
+          },
+        },
+        record.pipeline,
+        change.stepId,
+        change.strokeId,
+      )
+    } catch (error) {
+      throw asValidation(error)
+    }
   }
 
   /**

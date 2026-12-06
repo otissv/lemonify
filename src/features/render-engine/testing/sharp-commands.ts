@@ -101,6 +101,14 @@ function stepFiles(
       resolved.push({ ...step, steps: stepFiles(step.steps, folder) })
       continue
     }
+    if (step.kind === 'clipped') {
+      resolved.push({
+        ...step,
+        base: stepFiles(step.base, folder),
+        steps: stepFiles(step.steps, folder),
+      })
+      continue
+    }
     resolved.push(step)
   }
   return resolved

@@ -1,0 +1,224 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+
+import { asStepMask } from '@/features/masks/mask'
+import type { Mask } from '@/features/masks/mask'
+import type { Selection } from '@/features/painting/selection'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import { createSharpStep } from '@/features/pipeline/pipeline'
+import type { PipelineStep } from '@/features/pipeline/pipeline'
+import { MemoryDocumentDao } from '../dao/memory/document-dao'
+import { MemorySourceDao } from '../dao/memory/source-dao'
+import { MemoryStore } from '../dao/memory/store'
+import { NotFoundError, ValidationError } from '../errors'
+import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
+import { DocumentService } from './document-service'
+import { MaskService } from './mask-service'
+import { UsedItems } from './used-items'
+import { FileSourceStore } from '../tools/source-store'
+import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
+
+const ANN = { userId: 'ann', name: 'Ann' }
+const BEA = { userId: 'bea', name: 'Bea' }
+const SHAPED: Mask = {
+  density: 100,
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
+    },
+  ],
+}
+
+async function setUp(steps: ReadonlyArray<PipelineStep>) {
+  const store = new MemoryStore()
+  const sources = new MemorySourceDao(store)
+  const documentDao = new MemoryDocumentDao(store)
+  const documents = new DocumentService({
+    documents: documentDao,
+    sources,
+    clock: new FixedClock(),
+    ids: new SequenceIds('doc'),
+    cleanup: { onDocumentDeleted: async () => {} },
+    changes: new RecordingPublisher(),
+    usedItems: new UsedItems({
+      documents: documentDao,
+      workflows: new MemoryWorkflowDao(store),
+    }),
+    strokeByteLimit: Number.MAX_SAFE_INTEGER,
+  })
+  let view = await documents.createBlank(
+    ANN,
+    { width: 40, height: 20, background: 'transparent' },
+    'Masks',
+  )
+  for (const [index, step] of steps.entries())
+    view = await documents.change(ANN, view.id, view.revision, {
+      type: 'add-step',
+      step,
+      index,
+    })
+  return {
+    view,
+    service: new MaskService({
+      documents: documentDao,
+      sources,
+      sourceStore: new FileSourceStore('/no-such-folder'),
+    }),
+  }
+}
+
+describe('loading a mask as a selection in the core (masks decision 16)', () => {
+  it("gives the shape that loads a step's mask onto a pixel layer, from the document as it is saved", async () => {
+    const layer = createPixelLayerStep()
+    const blur = { ...createSharpStep('blur', {}), mask: asStepMask(SHAPED) }
+    const { view, service } = await setUp([layer, blur])
+
+    const shape = await service.loadedMaskShape(ANN, view.id, blur.id, layer.id)
+
+    expect(shape).toMatchObject({ kind: 'mask', mask: { mask: SHAPED } })
+  })
+
+  it("refuses in the core's words, and a document that is not the actor's", async () => {
+    const layer = createPixelLayerStep()
+    const { view, service } = await setUp([layer])
+
+    await expect(
+      service.loadedMaskShape(ANN, view.id, layer.id, layer.id),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      service.loadedMaskShape(ANN, view.id, layer.id, layer.id),
+    ).rejects.toThrow(/has no mask/)
+    await expect(
+      service.loadedMaskShape(BEA, view.id, layer.id, layer.id),
+    ).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe('moving or copying a mask in the core (masks decision 17)', () => {
+  it("gives the mask a step gets, from the document as it is saved, refused in the core's words", async () => {
+    const layer = { ...createPixelLayerStep(), mask: asStepMask(SHAPED) }
+    const blur = createSharpStep('blur', {})
+    const { view, service } = await setUp([layer, blur])
+
+    const mask = await service.transferredMask(ANN, view.id, layer.id, blur.id)
+
+    expect(mask).toMatchObject({ steps: [{ shape: { kind: 'mask' } }] })
+    await expect(
+      service.transferredMask(ANN, view.id, blur.id, layer.id),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      service.transferredMask(BEA, view.id, layer.id, blur.id),
+    ).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe('the edge of a selection whose loaded mask only the server can read (masks decision 16)', () => {
+  const CLIP: ReadonlyArray<[number, number]> = [
+    [0, 0],
+    [40, 0],
+    [40, 20],
+    [0, 20],
+  ]
+  const PAINTING_HEAD = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a81'
+  const PAINTED_RIGHT: Selection = {
+    steps: [
+      {
+        op: 'shape',
+        mode: 'add',
+        shape: {
+          kind: 'mask',
+          mask: {
+            mask: {
+              density: 100,
+              painting: { head: PAINTING_HEAD, count: 1 },
+              steps: [{ op: 'painting' }],
+            },
+            painting: [
+              {
+                tool: 'fill',
+                id: PAINTING_HEAD,
+                colour: '#ffffff',
+                opacity: 100,
+                outline: [
+                  [20, 0],
+                  [40, 0],
+                  [40, 20],
+                  [20, 20],
+                ],
+                clip: [
+                  [0, 0],
+                  [40, 0],
+                  [40, 20],
+                  [0, 20],
+                ],
+              },
+            ],
+            canvas: { width: 40, height: 20 },
+          },
+        },
+      },
+    ],
+  }
+
+  it('is drawn by the server as the browser draws any other, as a picture', async () => {
+    const { service } = await setUp([])
+
+    const outline = await service.selectionOutline(ANN, PAINTED_RIGHT, CLIP, 40)
+
+    expect(outline).toMatchObject({
+      box: { left: 0, top: 0, right: 40, bottom: 20 },
+      scale: 1,
+      width: 40,
+      height: 20,
+    })
+    const { default: sharp } = await import('sharp')
+    const { data } = await sharp(Buffer.from(outline.png, 'base64'))
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    expect(data[(10 * 40 + 20) * 4 + 3]).toBe(255)
+    expect(data[(10 * 40 + 5) * 4 + 3]).toBe(0)
+  })
+
+  it("refuses a selection that reads an image that is not the actor's", async () => {
+    const { service } = await setUp([])
+    const foreign: Selection = {
+      steps: [
+        {
+          op: 'shape',
+          mode: 'add',
+          shape: {
+            kind: 'mask',
+            mask: {
+              mask: {
+                density: 100,
+                steps: [
+                  {
+                    op: 'image',
+                    mode: 'add',
+                    image: {
+                      sourceId: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a82',
+                      channel: 'alpha',
+                      fit: 'stretch',
+                      anchor: 'centre',
+                      x: 0,
+                      y: 0,
+                      scale: 100,
+                      rotation: 0,
+                    },
+                  },
+                ],
+              },
+              canvas: { width: 40, height: 20 },
+            },
+          },
+        },
+      ],
+    }
+
+    await expect(
+      service.selectionOutline(ANN, foreign, CLIP, 40),
+    ).rejects.toThrow(ValidationError)
+  })
+})

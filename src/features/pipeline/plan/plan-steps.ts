@@ -14,6 +14,8 @@ import type { Mask } from '@/features/masks/mask'
 export interface PaintStroke {
   stroke: Stroke
   digest: string
+  /** For a stroke that applies a mask with library images, each image by source id, resolved to where it is read from (masks decision 15). */
+  maskImages?: Readonly<Record<string, string>>
 }
 
 /** What a picture starts from: an image, or a blank canvas. */
@@ -71,6 +73,17 @@ export interface PlanMasked {
   stepIds: ReadonlyArray<string>
 }
 
+/** Steps clipped to a base (masks decision 14): the base drawn onto the picture, then the clipped steps, shown only where the base drawn alone on a transparent picture has pixels. */
+export interface PlanClipped {
+  kind: 'clipped'
+  base: ReadonlyArray<PlanEngineStep>
+  /** The pipeline step each of `base` comes from, in the same order. */
+  baseStepIds: ReadonlyArray<string>
+  steps: ReadonlyArray<PlanEngineStep>
+  /** The pipeline step each of `steps` comes from, in the same order. */
+  stepIds: ReadonlyArray<string>
+}
+
 /** The picture replaced by an image: an AI step's result where the picture before it is still needed, under a mask (masks decision 7). */
 export interface PlanReplace {
   kind: 'replace'
@@ -85,4 +98,5 @@ export type PlanEngineStep =
   | PlanScale
   | PlanMask
   | PlanMasked
+  | PlanClipped
   | PlanReplace

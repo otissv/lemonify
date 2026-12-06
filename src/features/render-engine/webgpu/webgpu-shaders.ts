@@ -927,6 +927,18 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `
 
+const CLIP_MIX = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let after = textureLoad(input1, here, 0);
+  let share = floor(textureLoad(input2, here, 0).a * 255.0 + 0.5) / 255.0;
+  if (share >= 1.0) { return after; }
+  let before = premultiplied(textureLoad(input0, here, 0));
+  return written(before + (premultiplied(after) - before) * share);
+}
+`
+
 const CLONE_LIVE_LAY = /* wgsl */ `
 @fragment
 fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
@@ -1097,6 +1109,7 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.HealFinish]:
     STROKE_LEVELS + SAMPLED_HELPERS + HEAL_ANSWER + HEAL_FINISH,
   [RenderProgram.SelectionMix]: PREMULTIPLIED_HELPERS + SELECTION_MIX,
+  [RenderProgram.ClipMix]: PREMULTIPLIED_HELPERS + CLIP_MIX,
   [RenderProgram.Colour]: SRGB8 + COLOUR,
   [RenderProgram.Convolve]: ENCODING + CONVOLVE,
   [RenderProgram.FixedConvolve]: ENCODING + WINDOW + FIXED_CONVOLVE,
@@ -1139,6 +1152,7 @@ export const WEBGPU_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.HealRelax]: shader(RenderProgram.HealRelax),
   [RenderProgram.HealFinish]: shader(RenderProgram.HealFinish),
   [RenderProgram.SelectionMix]: shader(RenderProgram.SelectionMix),
+  [RenderProgram.ClipMix]: shader(RenderProgram.ClipMix),
   [RenderProgram.Colour]: shader(RenderProgram.Colour),
   [RenderProgram.Convolve]: shader(RenderProgram.Convolve),
   [RenderProgram.FixedConvolve]: shader(RenderProgram.FixedConvolve),

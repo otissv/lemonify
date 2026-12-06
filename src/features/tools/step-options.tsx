@@ -24,6 +24,21 @@ import type {
 import type { Mask, StepMask } from '@/features/masks/mask'
 import { MaskOptions } from '@/features/masks/mask-options'
 import { StepMaskOptions } from '@/features/masks/step-mask-options'
+import { ApplyMaskButton } from '@/features/masks/apply-mask-button'
+import { MaskFromSelectionButtons } from '@/features/masks/mask-from-selection-buttons'
+import { LoadMaskControl } from '@/features/masks/load-mask-control'
+import type { SelectionTarget } from '@/features/masks/load-mask-selection'
+import {
+  maskDestinations,
+  selectionTargets,
+} from '@/features/masks/selection-targets'
+import { MaskTransferControl } from '@/features/masks/mask-transfer-control'
+import type { MaskDestination } from '@/features/masks/mask-transfer-menu'
+import {
+  applyMask,
+  maskFromSelection,
+} from '@/features/painting/painting-actions'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { isPlacedStep } from '@/features/pipeline/placed-step'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
@@ -64,11 +79,15 @@ import { useUiStore } from '@/store/ui-store'
 interface MaskLayerStepOptionsProps {
   documentId: string
   step: MaskLayerStep
+  targets: ReadonlyArray<SelectionTarget>
+  destinations: ReadonlyArray<MaskDestination>
 }
 
 function MaskLayerStepOptions({
   documentId,
   step,
+  targets,
+  destinations,
 }: MaskLayerStepOptionsProps): React.JSX.Element {
   const stepId = step.id
   const handleChange = useCallback(
@@ -77,7 +96,23 @@ function MaskLayerStepOptions({
     },
     [documentId, stepId],
   )
-  return <MaskOptions mask={step.mask} onChange={handleChange} />
+  return (
+    <>
+      <MaskOptions mask={step.mask} onChange={handleChange} />
+      <div className="px-4 pt-4">
+        <LoadMaskControl
+          documentId={documentId}
+          stepId={stepId}
+          targets={targets}
+        />
+        <MaskTransferControl
+          documentId={documentId}
+          stepId={stepId}
+          steps={destinations}
+        />
+      </div>
+    </>
+  )
 }
 
 interface StepOptionsProps {
@@ -88,17 +123,30 @@ interface StepOptionsProps {
 interface OwnMaskOptionsProps {
   documentId: string
   step: PipelineStep
+  targets: ReadonlyArray<SelectionTarget>
+  destinations: ReadonlyArray<MaskDestination>
 }
 
 /** The selected step's own mask (masks decisions 3, 5 and 7). */
 function OwnMaskOptions({
   documentId,
   step,
+  targets,
+  destinations,
 }: OwnMaskOptionsProps): React.JSX.Element | null {
   const stepId = step.id
   const handleChange = useCallback(
     (mask: StepMask | null): void => {
       setOwnMask(documentId, stepId, mask)
+    },
+    [documentId, stepId],
+  )
+  const handleApply = useCallback((): void => {
+    void applyMask(documentId, stepId)
+  }, [documentId, stepId])
+  const handleFromSelection = useCallback(
+    (hide: boolean): void => {
+      maskFromSelection(documentId, stepId, hide)
     },
     [documentId, stepId],
   )
@@ -108,7 +156,25 @@ function OwnMaskOptions({
       mask={step.mask}
       pinnable={isPlacedStep(step)}
       onChange={handleChange}
-    />
+      adding={
+        isPixelLayer(step) &&
+        step.selection !== undefined && (
+          <MaskFromSelectionButtons onMask={handleFromSelection} />
+        )
+      }
+    >
+      {isPixelLayer(step) && <ApplyMaskButton onApply={handleApply} />}
+      <LoadMaskControl
+        documentId={documentId}
+        stepId={stepId}
+        targets={targets}
+      />
+      <MaskTransferControl
+        documentId={documentId}
+        stepId={stepId}
+        steps={destinations}
+      />
+    </StepMaskOptions>
   )
 }
 
@@ -349,7 +415,12 @@ export function StepOptions({
         <SharpStepOptions key={step.id} documentId={documentId} step={step} />
       )}
       {step.kind === PipelineStepKind.MaskLayer && (
-        <MaskLayerStepOptions documentId={documentId} step={step} />
+        <MaskLayerStepOptions
+          documentId={documentId}
+          step={step}
+          targets={selectionTargets(preview.pipeline, step.id)}
+          destinations={maskDestinations(preview.pipeline, step.id)}
+        />
       )}
       {step.kind === PipelineStepKind.Ai &&
         step.tool === AiToolId.Upscale &&
@@ -362,6 +433,8 @@ export function StepOptions({
           />
         )}
       <OwnMaskOptions
+        targets={selectionTargets(preview.pipeline, step.id)}
+        destinations={maskDestinations(preview.pipeline, step.id)}
         key={`mask-${step.id}`}
         documentId={documentId}
         step={step}

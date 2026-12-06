@@ -10,6 +10,7 @@ const SHAPE_NAMES = {
   ellipse: 'Ellipse',
   lasso: 'Lasso',
   area: 'Magic wand area',
+  mask: 'Loaded mask',
 } as const
 
 const GRADIENT_NAMES = {

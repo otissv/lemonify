@@ -1,4 +1,5 @@
-import type { Mask } from '@/features/masks/mask'
+import { loadedMasks } from '@/features/masks/mask'
+import type { Mask, MaskStep } from '@/features/masks/mask'
 import { maskCoverage } from '@/features/masks/mask-coverage'
 import type { PlanMask } from '@/features/pipeline/plan/plan-steps'
 import { nodeKey } from '@/features/render-engine/passes/node-key'
@@ -21,9 +22,21 @@ const CHANNELS = 4
 
 /** Whether the browser works a mask out from the mask alone: no library image and no painting, which only the server reads. */
 export function maskReadsOnlyItself(mask: Mask): boolean {
-  return mask.steps.every(
-    (step) => step.op !== 'image' && step.op !== 'painting',
-  )
+  return stepsReadOnlyThemselves(mask.steps)
+}
+
+/** Whether mask or selection steps need nothing but themselves to be worked out: no library image and no painting, in the masks loaded in them too. */
+export function stepsReadOnlyThemselves(
+  steps: ReadonlyArray<MaskStep>,
+): boolean {
+  for (const step of steps)
+    if (step.op === 'image' || step.op === 'painting') return false
+  for (const loaded of loadedMasks(steps)) {
+    if (loaded.painting !== undefined && loaded.painting.length > 0)
+      return false
+    if (!stepsReadOnlyThemselves(loaded.mask.steps)) return false
+  }
+  return true
 }
 
 /** A mask's coverage of `area` as the RGBA pixels `SelectionMix` reads, its share in red, under `key`. */

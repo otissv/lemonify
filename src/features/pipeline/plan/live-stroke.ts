@@ -53,8 +53,11 @@ function stepWith(
   versions: BrowserVersions,
 ): BrowserStep | 'saved' | undefined {
   const own = withStroke(step, live, versions)
-  if (own !== undefined || step.inner === undefined) return own
-  const inner = stepsWith(step.inner, live, versions)
+  if (own !== undefined) return own
+  const base = stepsWith(step.base ?? [], live, versions)
+  if (base === 'saved') return base
+  if (base !== undefined) return { ...step, base }
+  const inner = stepsWith(step.inner ?? [], live, versions)
   if (inner === undefined || inner === 'saved') return inner
   return { ...step, inner }
 }

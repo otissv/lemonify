@@ -1,6 +1,5 @@
 import { isPixelLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
 import {
-  PipelineStepKind,
   PipelineSchema,
   effectiveSteps,
   findStep,
@@ -61,12 +60,10 @@ function inputLayersOn(pipeline: Steps): boolean {
 
 /** Whether any pixel layer or mask in the steps, at any depth, is painted. */
 export function holdsPainting(pipeline: Steps): boolean {
-  return leafSteps(pipeline).some((step) => {
-    if (isPixelLayer(step)) return step.painting !== undefined
-    return (
-      step.kind === PipelineStepKind.MaskLayer &&
-      step.mask.painting !== undefined
-    )
+  return pipeline.steps.some((step): boolean => {
+    if (step.mask?.painting !== undefined) return true
+    if (isPixelLayer(step) && step.painting !== undefined) return true
+    return isContainerStep(step) && holdsPainting(step)
   })
 }
 

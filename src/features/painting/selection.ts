@@ -2,6 +2,11 @@ import { z } from 'zod'
 
 import { BucketAreaSchema } from '@/features/painting/area-runs'
 import {
+  MAX_SELECTION_RADIUS,
+  SELECTION_MODES,
+} from '@/features/painting/selection-modes'
+import { AppliedMaskSchema } from '@/features/painting/stroke'
+import {
   MAX_FILL_CORNERS,
   MAX_STROKE_COORDINATE,
   PlaceSchema,
@@ -9,12 +14,11 @@ import {
 
 /** The most steps one selection may have; a new selection starts the list again. */
 export const MAX_SELECTION_STEPS = 64
-/** The widest feather, and the most a selection grows or shrinks, in layer pixels. */
-export const MAX_SELECTION_RADIUS = 250
-
-/** How a shape joins the selection so far: added to it, taken away from it, or kept only where both are. */
-export const SELECTION_MODES = ['add', 'subtract', 'intersect'] as const
-export type SelectionMode = (typeof SELECTION_MODES)[number]
+export {
+  MAX_SELECTION_RADIUS,
+  SELECTION_MODES,
+} from '@/features/painting/selection-modes'
+export type { SelectionMode } from '@/features/painting/selection-modes'
 
 const RectangleSchema = z
   .strictObject({
@@ -50,6 +54,12 @@ export const SelectionShapeSchema = z.discriminatedUnion('kind', [
       ),
   }),
   z.strictObject({ kind: z.literal('area'), area: BucketAreaSchema }),
+  z.strictObject({
+    kind: z.literal('mask'),
+    get mask() {
+      return AppliedMaskSchema
+    },
+  }),
 ])
 export type SelectionShape = z.output<typeof SelectionShapeSchema>
 

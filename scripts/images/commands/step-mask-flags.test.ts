@@ -6,7 +6,11 @@ import {
   createMaskLayerStep,
   createSharpStep,
 } from '../../../src/features/pipeline/pipeline.ts'
-import { maskFlagsChange } from './step-mask-flags.ts'
+import {
+  maskFlagsChange,
+  transferChange,
+  transferSource,
+} from './step-mask-flags.ts'
 
 const NONE = { noMask: false }
 const LEFT = { density: 100, steps: [{ op: 'invert' as const }] }
@@ -79,5 +83,63 @@ describe('the mask flags of document step set (masks decisions 3, 5 and 7)', () 
     expect(() => maskFlagsChange(blur, { noMask: true, mask: LEFT })).toThrow(
       /--no-mask/,
     )
+  })
+
+  it("applies a pixel layer's mask with a stroke of its own, on its own", () => {
+    const layer = {
+      ...createPixelLayerStep(),
+      mask: { ...REVEAL_ALL, enabled: true, pinned: false },
+    }
+
+    expect(maskFlagsChange(layer, { ...NONE, applyMask: true })).toEqual({
+      type: 'apply-mask',
+      stepId: layer.id,
+      strokeId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    })
+    expect(() =>
+      maskFlagsChange(layer, { ...NONE, applyMask: true, maskPinned: 'on' }),
+    ).toThrow(/--apply-mask/)
+  })
+
+  it("makes a pixel layer's mask from its selection, revealing or hiding it, on its own", () => {
+    const layer = createPixelLayerStep()
+
+    expect(
+      maskFlagsChange(layer, { ...NONE, maskFromSelection: 'reveal' }),
+    ).toEqual({ type: 'mask-from-selection', stepId: layer.id, hide: false })
+    expect(
+      maskFlagsChange(layer, { ...NONE, maskFromSelection: 'hide' }),
+    ).toEqual({ type: 'mask-from-selection', stepId: layer.id, hide: true })
+    expect(() =>
+      maskFlagsChange(layer, {
+        ...NONE,
+        maskFromSelection: 'hide',
+        mask: REVEAL_ALL,
+      }),
+    ).toThrow(/--mask-from-selection/)
+  })
+
+  it('takes a mask from another step, copied or moved, and not both at once', () => {
+    const mask = { ...REVEAL_ALL, enabled: true, pinned: false }
+
+    expect(transferSource('from', undefined)).toEqual({
+      stepId: 'from',
+      move: false,
+    })
+    expect(transferChange({ stepId: 'from', move: true }, 'to', mask)).toEqual({
+      type: 'set-masks',
+      masks: [
+        { stepId: 'to', mask },
+        { stepId: 'from', mask: null },
+      ],
+    })
+    expect(transferChange({ stepId: 'from', move: false }, 'to', mask)).toEqual(
+      {
+        type: 'set-masks',
+        masks: [{ stepId: 'to', mask }],
+      },
+    )
+    expect(transferSource(undefined, undefined)).toBeUndefined()
+    expect(() => transferSource('a', 'b')).toThrow(/not both/)
   })
 })

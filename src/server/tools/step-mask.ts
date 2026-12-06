@@ -97,6 +97,29 @@ export async function maskedResult(
   return { data, width, height }
 }
 
+/**
+ * The picture clipped steps made, shown only where their base has pixels
+ * (masks decision 14): the picture with the base drawn where the base drawn
+ * alone is clear, the clipped steps' result where it is opaque, mixed by its
+ * alpha between. Both pictures before are stretched to the size the clipped
+ * steps left the picture. A new picture.
+ */
+export async function clippedResult(
+  withBase: RawImage,
+  after: RawImage,
+  baseAlone: RawImage,
+): Promise<RawImage> {
+  const was = await sizedLike(withBase, after)
+  const alone = await sizedLike(baseAlone, after)
+  const data = Buffer.from(after.data)
+  for (let start = 0; start < data.length; start += CHANNELS) {
+    const share = (alone.data[start + ALPHA] ?? 0) / BYTE_MAX
+    if (share === 1) continue
+    mixPixel(data, was.data, after.data, start, share)
+  }
+  return { data, width: after.width, height: after.height }
+}
+
 /** The size of a layer's image as it is drawn, turned the way its camera says. */
 export async function layerImageSize(file: string): Promise<Size> {
   const { width, height, orientation } = await sharp(file).metadata()

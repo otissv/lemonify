@@ -711,7 +711,7 @@ describe('DocumentSteps', () => {
 
     it('is the only kind of row with a menu', async () => {
       const user = userEvent.setup()
-      const list = await showSteps([createPixelLayerStep(), BLUR], user)
+      const list = await showSteps([], user)
 
       expect(
         within(list).queryByRole('button', { name: /^More actions for/ }),
@@ -796,6 +796,97 @@ describe('DocumentSteps', () => {
       .find((element) => element.getAttribute('data-slot') === 'step-name')
     expect(label).toHaveClass('truncate')
     expect(label).toHaveAttribute('title', name)
+  })
+
+  describe('clipping masks (masks decision 14)', () => {
+    it('clips a step to the step below from its ⋯ menu, as one change', async () => {
+      const user = userEvent.setup()
+      await showSteps([createPixelLayerStep(), BLUR], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Blur' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Create Clipping Mask' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'set-clipped', stepId: BLUR.id, clipped: true },
+          },
+        })
+      })
+    })
+
+    it('shows a clipped step indented over its base, and releases it', async () => {
+      const user = userEvent.setup()
+      const list = await showSteps(
+        [createPixelLayerStep(), { ...BLUR, clipped: true }],
+        user,
+      )
+
+      const marker = within(list).getByRole('img', {
+        name: 'Blur is clipped to the step below',
+      })
+      expect(marker.closest('li')).toHaveClass('ml-4')
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Blur' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Release Clipping Mask' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'set-clipped', stepId: BLUR.id, clipped: false },
+          },
+        })
+      })
+    })
+
+    it('offers no clipping mask for the lowest step of a list', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP, BLUR], 'Look')
+      await showSteps([group], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Flip' }),
+      )
+
+      expect(await screen.findByRole('menu')).toBeVisible()
+      expect(
+        screen.queryByRole('menuitem', { name: 'Create Clipping Mask' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('clips a group to the step below it', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP], 'Look')
+      await showSteps([BLUR, group], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Look' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Create Clipping Mask' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'set-clipped', stepId: group.id, clipped: true },
+          },
+        })
+      })
+    })
   })
 
   describe('Move to…', () => {

@@ -1,5 +1,12 @@
-import { StepMaskSchema, asStepMask, maskOf } from '@/features/masks/mask'
+import {
+  StepMaskSchema,
+  asStepMask,
+  maskOf,
+  maskSourceIds,
+  selectionMask,
+} from '@/features/masks/mask'
 import type { StepMask } from '@/features/masks/mask'
+import { strokeSourceIds } from '@/features/masks/stroke-sources'
 import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
 
@@ -66,6 +73,9 @@ import {
 export const MAX_HISTORY_ENTRIES = 100
 
 /** A change to a Document's Pipeline that is not valid as asked; the message is plain words. */
+/** The most steps one `set-masks` change names: a mask moved names two. */
+const MAX_SET_MASKS = 2
+
 export class InvalidChangeError extends Error {
   constructor(message: string) {
     super(message)
@@ -167,6 +177,41 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     stepId: z.string().min(1),
     painting: PaintingSchema.nullable(),
   }),
+  /**
+   * Makes a pixel layer's mask permanent (Apply mask, masks decisions 13 and
+   * 15): the stored clear stroke `strokeId` that carries the mask is added
+   * to the layer's painting and the mask is taken away, as one change. The
+   * stroke is made by the core around the document, from the mask as it is.
+   */
+  z.strictObject({
+    type: z.literal('apply-mask'),
+    stepId: z.string().min(1),
+    strokeId: z.uuid(),
+  }),
+  /** Gives a pixel layer a mask that shows what is selected on it, or with `hide` hides it, and selects nothing, as one change (masks decisions 11 and 13). */
+  z.strictObject({
+    type: z.literal('mask-from-selection'),
+    stepId: z.string().min(1),
+    hide: z.boolean(),
+  }),
+  /** Sets several steps' masks, or with null takes one away, as one change (masks decision 17): a mask moved or copied from one step to another. */
+  z.strictObject({
+    type: z.literal('set-masks'),
+    masks: z
+      .array(
+        z.strictObject({
+          stepId: z.string().min(1),
+          mask: StepMaskSchema.nullable(),
+        }),
+      )
+      .min(1)
+      .max(MAX_SET_MASKS)
+      .refine(
+        (masks) =>
+          new Set(masks.map(({ stepId }) => stepId)).size === masks.length,
+        'Name each step once.',
+      ),
+  }),
   /** Takes a pixel layer's painting away, giving back its image as it was. */
   z.strictObject({
     type: z.literal('clear-painting'),
@@ -183,6 +228,12 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('set-mask'),
     stepId: z.string().min(1),
     mask: StepMaskSchema.nullable(),
+  }),
+  /** Clips a step to the step below it in its pipeline or group, or takes the clip away (masks decision 14). */
+  z.strictObject({
+    type: z.literal('set-clipped'),
+    stepId: z.string().min(1),
+    clipped: z.boolean(),
   }),
   z.strictObject({
     type: z.literal('rename-step'),
@@ -218,6 +269,18 @@ function requireStep(pipeline: Pipeline, stepId: string): StepLocation {
     throw new InvalidChangeError('That step is no longer in the pipeline.')
   }
   return found
+}
+
+/** Said when a step with no step below it in its pipeline or group would be clipped. */
+export const NOTHING_TO_CLIP_TO =
+  'There is no step below this one to clip it to.'
+
+/** The step with its clip set or taken away (masks decision 14); the lowest step of its pipeline or group has nothing to clip to. */
+function withClipped(location: StepLocation, clipped: boolean): PipelineStep {
+  const { clipped: _previous, ...unclipped } = location.step
+  if (!clipped) return unclipped
+  if (location.index === 0) throw new InvalidChangeError(NOTHING_TO_CLIP_TO)
+  return { ...unclipped, clipped: true }
 }
 
 /** Said when a mask layer's mask would be taken away. */
@@ -372,6 +435,12 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         type: 'convert-step',
         step: requireEmbedded(pipeline, change.step.id),
       }
+    case 'apply-mask':
+    case 'mask-from-selection':
+      return {
+        type: 'restore-step',
+        step: requirePaintable(pipeline, change.stepId),
+      }
     case 'add-stroke':
     case 'set-painting':
     case 'clear-painting':
@@ -392,6 +461,22 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         stepId: change.stepId,
         mask: stepMaskOf(requireStep(pipeline, change.stepId).step),
       }
+    case 'set-masks':
+      return {
+        type: 'set-masks',
+        masks: change.masks.map(({ stepId }) => ({
+          stepId,
+          mask: stepMaskOf(requireStep(pipeline, stepId).step),
+        })),
+      }
+    case 'set-clipped': {
+      const { step } = requireStep(pipeline, change.stepId)
+      return {
+        type: 'set-clipped',
+        stepId: change.stepId,
+        clipped: step.clipped === true,
+      }
+    }
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
       return {
@@ -434,9 +519,45 @@ function withPainting(
   return painting === null ? unpainted : { ...unpainted, painting }
 }
 
-/** The painting after one more stroke: the stroke is the newest, after the ones before it. */
-function paintedWith(step: PixelLayerStep, strokeId: string): Painting {
-  return { head: strokeId, count: (step.painting?.count ?? 0) + 1 }
+/** The painting after one more stroke: the stroke is the newest, after the ones before it, and it reads what they read and `sources` too. */
+function paintedWith(
+  step: PixelLayerStep,
+  strokeId: string,
+  sources: ReadonlyArray<string> = [],
+): Painting {
+  const read = [...new Set([...(step.painting?.sources ?? []), ...sources])]
+  return {
+    head: strokeId,
+    count: (step.painting?.count ?? 0) + 1,
+    ...(read.length === 0 ? {} : { sources: read }),
+  }
+}
+
+const NO_MASK_TO_APPLY = 'That layer has no mask to apply.'
+
+/** The layer with its mask made permanent by the stroke `strokeId`, which clears where the mask hid it, and the mask taken away. */
+function maskApplied(step: PixelLayerStep, strokeId: string): PixelLayerStep {
+  if (step.mask === undefined) throw new InvalidChangeError(NO_MASK_TO_APPLY)
+  const { mask, ...unmasked } = step
+  return withPainting(
+    unmasked,
+    paintedWith(step, strokeId, maskSourceIds(maskOf(mask))),
+  )
+}
+
+const HAS_MASK_ALREADY =
+  'That layer has a mask already; delete it first, or change it.'
+
+/** The layer with a mask made from its selection, which it then no longer has. */
+function maskFromSelection(
+  step: PixelLayerStep,
+  hide: boolean,
+): PixelLayerStep {
+  const { selection, ...unselected } = step
+  if (selection === undefined)
+    throw new InvalidChangeError('Select an area first.')
+  if (step.mask !== undefined) throw new InvalidChangeError(HAS_MASK_ALREADY)
+  return { ...unselected, mask: asStepMask(selectionMask(selection, hide)) }
 }
 
 function requireEmbedded(
@@ -655,9 +776,25 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
       }
       return replaceStep(
         pipeline,
-        withPainting(step, paintedWith(step, change.stroke.id)),
+        withPainting(
+          step,
+          paintedWith(step, change.stroke.id, strokeSourceIds(change.stroke)),
+        ),
       )
     }
+    case 'apply-mask':
+      return replaceStep(
+        pipeline,
+        maskApplied(requirePaintable(pipeline, change.stepId), change.strokeId),
+      )
+    case 'mask-from-selection':
+      return replaceStep(
+        pipeline,
+        maskFromSelection(
+          requirePaintable(pipeline, change.stepId),
+          change.hide,
+        ),
+      )
     case 'set-painting':
       return replaceStep(
         pipeline,
@@ -687,6 +824,23 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
       return replaceStep(
         pipeline,
         withStepMask(requireStep(pipeline, change.stepId).step, change.mask),
+      )
+    case 'set-masks': {
+      const named = new Set(change.masks.map(({ stepId }) => stepId))
+      if (named.size !== change.masks.length)
+        throw new InvalidChangeError('Name each step once.')
+      let next = pipeline
+      for (const { stepId, mask } of change.masks)
+        next = replaceStep(
+          next,
+          withStepMask(requireStep(next, stepId).step, mask),
+        )
+      return next
+    }
+    case 'set-clipped':
+      return replaceStep(
+        pipeline,
+        withClipped(requireStep(pipeline, change.stepId), change.clipped),
       )
     case 'rename-step': {
       const { step } = requireStep(pipeline, change.stepId)
@@ -744,6 +898,8 @@ export function planChange(
 
 /** The change as the Edit history keeps it: a stroke as the painting it makes, since the stroke itself is stored beside the document. */
 function recorded(next: Pipeline, change: DocumentChange): DocumentChange {
+  if (change.type === 'apply-mask')
+    return { type: 'restore-step', step: requirePaintable(next, change.stepId) }
   if (change.type !== 'add-stroke') return change
   return {
     type: 'set-painting',

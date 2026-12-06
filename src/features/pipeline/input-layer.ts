@@ -7,6 +7,7 @@ import {
 } from '@/features/pipeline/layer'
 import type { LayerKindDefinition } from '@/features/pipeline/layer-kind-types'
 import {
+  stepClippedSchema,
   stepEnabledSchema,
   stepNameSchema,
 } from '@/features/pipeline/step-common'
@@ -26,6 +27,7 @@ export const inputLayerStepSchema = z.strictObject({
   enabled: stepEnabledSchema,
   name: stepNameSchema,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
 })
 

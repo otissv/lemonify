@@ -12,6 +12,7 @@ interface Step {
   id: string
   kind: string
   mask?: unknown
+  painting?: unknown
 }
 
 type Doc = {
@@ -160,5 +161,107 @@ describe("a step's own mask through the CLI (masks decisions 3, 5 and 7)", () =>
         '{}',
       ),
     ).rejects.toThrow(/--mask/)
+  })
+})
+
+describe('Apply mask through the CLI (masks decision 15)', () => {
+  it('makes the mask permanent on the layer as one change, and undo brings the mask back', async () => {
+    const { documentId, layerId } = await negated()
+    await set(documentId, layerId, '--mask', JSON.stringify(LEFT_HALF))
+    const masked = await exported(documentId)
+
+    const { document } = await set(documentId, layerId, '--apply-mask')
+    const applied = await exported(documentId)
+
+    expect(document.pipeline.steps[0]).not.toHaveProperty('mask')
+    expect(document.pipeline.steps[0]?.painting).toBeDefined()
+    expect(await pixel(applied, 10, 10)).toEqual(await pixel(masked, 10, 10))
+    expect(await pixel(applied, 50, 10)).toEqual(await pixel(masked, 50, 10))
+    const undone = await cli<Doc>('document', 'undo', documentId)
+    expect(undone.document.pipeline.steps[0]?.mask).toMatchObject(LEFT_HALF)
+  })
+
+  it('refuses a layer with no mask', async () => {
+    const { documentId, layerId } = await negated()
+    await expect(set(documentId, layerId, '--apply-mask')).rejects.toThrow(
+      /no mask to apply/,
+    )
+  })
+})
+
+describe('Mask from selection through the CLI (masks decision 11)', () => {
+  it('gives the layer the selection as its mask, as one change that also deselects', async () => {
+    const { documentId, layerId } = await negated()
+    await set(documentId, layerId, '--mask', JSON.stringify(LEFT_HALF))
+    const byJson = await exported(documentId)
+    await set(documentId, layerId, '--no-mask')
+    await cli(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--rectangle',
+      '0,0,32,48',
+    )
+
+    const { document } = await set(
+      documentId,
+      layerId,
+      '--mask-from-selection',
+      'reveal',
+    )
+    const fromSelection = await exported(documentId)
+
+    expect(document.pipeline.steps[0]).not.toHaveProperty('selection')
+    expect(await pixel(fromSelection, 10, 10)).toEqual(
+      await pixel(byJson, 10, 10),
+    )
+    expect(await pixel(fromSelection, 50, 10)).toEqual(
+      await pixel(byJson, 50, 10),
+    )
+    const undone = await cli<Doc>('document', 'undo', documentId)
+    expect(undone.document.pipeline.steps[0]).toHaveProperty('selection')
+    expect(undone.document.pipeline.steps[0]).not.toHaveProperty('mask')
+  })
+
+  it('refuses a layer with nothing selected', async () => {
+    const { documentId, layerId } = await negated()
+    await expect(
+      set(documentId, layerId, '--mask-from-selection', 'hide'),
+    ).rejects.toThrow(/Select an area first/)
+  })
+})
+
+describe('moving and copying a mask through the CLI (masks decision 17)', () => {
+  it('copies a mask to another step where it shows on the canvas, and moves it as one change undo takes back', async () => {
+    const { documentId, layerId, negateId } = await negated()
+    await set(documentId, layerId, '--mask', JSON.stringify(LEFT_HALF))
+
+    const copied = await set(documentId, negateId, '--copy-mask-from', layerId)
+    expect(copied.document.pipeline.steps[0]).toHaveProperty('mask')
+    expect(copied.document.pipeline.steps.at(-1)).toHaveProperty('mask')
+
+    const moved = await set(documentId, negateId, '--move-mask-from', layerId)
+    expect(moved.document.pipeline.steps[0]).not.toHaveProperty('mask')
+    const undone = await cli<Doc>('document', 'undo', documentId)
+    expect(undone.document.pipeline.steps[0]).toHaveProperty('mask')
+  })
+
+  it('refuses a step with no mask, and both flags at once', async () => {
+    const { documentId, layerId, negateId } = await negated()
+
+    await expect(
+      set(documentId, layerId, '--copy-mask-from', negateId),
+    ).rejects.toThrow(/has no mask/)
+    await expect(
+      set(
+        documentId,
+        layerId,
+        '--copy-mask-from',
+        negateId,
+        '--move-mask-from',
+        negateId,
+      ),
+    ).rejects.toThrow(/not both/)
   })
 })

@@ -209,3 +209,68 @@ describe('selecting through the CLI (painting decisions 36, 37 and 41)', () => {
     expect(document.pipeline.steps[0]?.selection).toBeUndefined()
   })
 })
+
+describe('loading a mask as a selection through the CLI (masks decision 16)', () => {
+  const RIGHT = {
+    density: 100,
+    steps: [
+      {
+        op: 'gradient',
+        mode: 'add',
+        gradient: { type: 'linear', from: [56, 0], to: [24, 0] },
+      },
+    ],
+  }
+
+  it('selects what a mask shows, greys included, and painting keeps to it', async () => {
+    const { documentId, layerId } = await layerDocument()
+    const { document } = await cli<Doc>(
+      'document',
+      'step',
+      'add',
+      documentId,
+      '--mask-layer',
+      '--mask',
+      JSON.stringify(RIGHT),
+    )
+    const maskLayerId = document.pipeline.steps.at(-1)?.id ?? ''
+
+    const loaded = await cli<Doc>(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--load-mask',
+      maskLayerId,
+    )
+    await cli(
+      'document',
+      'step',
+      'paint',
+      documentId,
+      layerId,
+      '--strokes',
+      JSON.stringify(GREEN_LINE),
+    )
+    await cli('document', 'step', 'disable', documentId, maskLayerId)
+    const painted = await exported(documentId, 'loaded.png')
+
+    expect(selectionOf(loaded)?.steps[0]).toMatchObject({
+      op: 'shape',
+      mode: 'add',
+      shape: { kind: 'mask', mask: { mask: RIGHT } },
+    })
+    expect(await pixel(painted, 60, 10)).toEqual([0, 255, 0, 255])
+    const halfway = (await pixel(painted, 40, 10))[1] ?? 0
+    expect(halfway).toBeGreaterThan(0)
+    expect(halfway).toBeLessThan(255)
+  })
+
+  it('refuses a step with no mask', async () => {
+    const { documentId, layerId } = await layerDocument()
+
+    await expect(
+      cli('document', 'select', documentId, layerId, '--load-mask', layerId),
+    ).rejects.toThrow(/has no mask/)
+  })
+})

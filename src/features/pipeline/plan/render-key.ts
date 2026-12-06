@@ -45,6 +45,13 @@ export interface KeyedMasked {
   steps: ReadonlyArray<KeyedStep>
 }
 
+/** A base with steps clipped to it as the key sees it (masks decision 14). */
+export interface KeyedClipped {
+  kind: 'clipped'
+  base: ReadonlyArray<KeyedStep>
+  steps: ReadonlyArray<KeyedStep>
+}
+
 /** A step as the key sees it. A layer's `sourceId` must already be the image's content hash, so the key means the same wherever the image is stored. */
 export type KeyedStep =
   | SharpStep
@@ -54,6 +61,7 @@ export type KeyedStep =
   | KeyedUsedPicture
   | KeyedMaskLayer
   | KeyedMasked
+  | KeyedClipped
   | PlanScale
 
 function stepIdentity(step: KeyedStep): unknown {
@@ -63,6 +71,12 @@ function stepIdentity(step: KeyedStep): unknown {
     return {
       kind: step.kind,
       mask: step.mask,
+      steps: step.steps.map(stepIdentity),
+    }
+  if (step.kind === 'clipped')
+    return {
+      kind: step.kind,
+      base: step.base.map(stepIdentity),
       steps: step.steps.map(stepIdentity),
     }
   if (step.kind === USED_PICTURE) {

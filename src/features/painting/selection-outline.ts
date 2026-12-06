@@ -1,5 +1,9 @@
 import type { Selection } from '@/features/painting/selection'
-import { selectionCoverage } from '@/features/painting/selection-coverage'
+import {
+  NO_LOADED_INPUTS,
+  selectionCoverage,
+} from '@/features/painting/selection-coverage'
+import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
 import type { Box } from '@/features/painting/stroke-geometry'
 
 const CHANNELS = 4
@@ -66,22 +70,44 @@ function onEdge(
   )
 }
 
+/** The most pixels across an outline the server draws. */
+export const MAX_OUTLINE_SIDE = 4096
+
+/** A selection's edge as the server draws it for a selection only it can read (masks decision 16): where it lies in the layer's coordinates, and the picture of the edge as a PNG in base64. */
+export interface DrawnOutline {
+  box: Box
+  scale: number
+  width: number
+  height: number
+  png: string
+}
+
+/** The scale an outline is worked out at: the layer's part on the canvas at no more than `longestSide` pixels across. */
+export function selectionOutlineScale(
+  clip: ReadonlyArray<readonly [number, number]>,
+  longestSide: number,
+): number {
+  const whole = clipBox(clip, 1)
+  const extent = Math.max(whole.right - whole.left, whole.bottom - whole.top, 1)
+  return Math.min(MOST_SCALE, longestSide / extent)
+}
+
 /**
  * The outline of what a selection covers over the layer's part on the canvas
  * (decision 38 of the painting to-do), worked out with the coverage the
  * server and the engines paint with, so the outline is where painting stops:
  * a pixel at least half covered with a neighbour less than half covered is on
  * the edge. It is worked out at no more than `longestSide` pixels across, so
- * a large layer stays quick to outline.
+ * a large layer stays quick to outline. A mask loaded in the selection reads
+ * what `inputsOf` finds for it (masks decision 16).
  */
 export function selectionOutline(
   selection: Selection,
   clip: ReadonlyArray<readonly [number, number]>,
   longestSide: number,
+  inputsOf: LoadedMaskInputs = NO_LOADED_INPUTS,
 ): SelectionOutline {
-  const whole = clipBox(clip, 1)
-  const extent = Math.max(whole.right - whole.left, whole.bottom - whole.top, 1)
-  const scale = Math.min(MOST_SCALE, longestSide / extent)
+  const scale = selectionOutlineScale(clip, longestSide)
   const box = clipBox(clip, scale)
   const width = box.right - box.left
   const height = box.bottom - box.top
@@ -90,6 +116,7 @@ export function selectionOutline(
     clip,
     { x: scale, y: scale },
     box,
+    inputsOf,
   )
   const data = new Uint8ClampedArray(width * height * CHANNELS)
   for (let y = 0; y < height; y += 1) {

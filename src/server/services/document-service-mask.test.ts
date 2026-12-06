@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { createMaskLayerStep } from '@/features/pipeline/pipeline'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
@@ -18,6 +19,7 @@ const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
 
 let sources: MemorySourceDao
+let documentDao: MemoryDocumentDao
 let documents: DocumentService
 let published: RecordingPublisher
 
@@ -26,7 +28,7 @@ async function imageOf(ownerId: string): Promise<string> {
   await sources.insert({
     id,
     ownerId,
-    contentHash: 'a'.repeat(64),
+    contentHash: randomUUID().replaceAll('-', '').padEnd(64, '0'),
     fileName: 'mask.png',
     mediaType: 'image/png',
     bytes: 10,
@@ -62,7 +64,7 @@ function imageMask(sourceId: string): Mask {
 beforeEach(() => {
   const store = new MemoryStore()
   sources = new MemorySourceDao(store)
-  const documentDao = new MemoryDocumentDao(store)
+  documentDao = new MemoryDocumentDao(store)
   published = new RecordingPublisher()
   documents = new DocumentService({
     documents: documentDao,
@@ -127,6 +129,79 @@ describe('mask layers in a document (masks section 2)', () => {
         mask: asStepMask(imageMask(beas)),
       }),
     ).rejects.toThrow('An image used by this step does not exist.')
+    expect((await documents.get(ANN, view.id)).revision).toBe(added.revision)
+  })
+})
+
+describe('Apply mask on a document (masks decisions 13 and 15)', () => {
+  it("makes a layer's mask permanent with a stored clear stroke, keeps its image from deletion, and undo and redo take it back and forth", async () => {
+    const view = await documents.createBlank(
+      ANN,
+      { width: 10, height: 10, background: 'transparent' },
+      'Apply',
+    )
+    const layerImage = await imageOf(ANN.userId)
+    const maskImage = await imageOf(ANN.userId)
+    const layer = {
+      ...createPixelLayerStep(layerImage),
+      mask: asStepMask(imageMask(maskImage)),
+    }
+    const added = await documents.change(ANN, view.id, view.revision, {
+      type: 'add-step',
+      step: layer,
+      index: 0,
+    })
+    const strokeId = randomUUID()
+
+    const applied = await documents.change(ANN, view.id, added.revision, {
+      type: 'apply-mask',
+      stepId: layer.id,
+      strokeId,
+    })
+
+    expect(applied.pipeline.steps[0]).not.toHaveProperty('mask')
+    expect(applied.pipeline.steps[0]).toMatchObject({
+      painting: { head: strokeId, count: 1, sources: [maskImage] },
+    })
+    expect(
+      (await documentDao.findStroke(view.id, strokeId))?.stroke,
+    ).toMatchObject({
+      tool: 'clear',
+      mask: { mask: imageMask(maskImage), canvas: { width: 10, height: 10 } },
+    })
+    await expect(sources.delete(maskImage)).rejects.toThrow()
+
+    const undone = await documents.undo(ANN, view.id, applied.revision)
+    expect(undone.pipeline.steps[0]).toMatchObject({
+      mask: asStepMask(imageMask(maskImage)),
+    })
+    expect(undone.pipeline.steps[0]).not.toHaveProperty('painting')
+    const redone = await documents.redo(ANN, view.id, undone.revision)
+    expect(redone.pipeline.steps[0]).toMatchObject({
+      painting: { head: strokeId },
+    })
+  })
+
+  it('refuses a layer with no mask, and changes nothing', async () => {
+    const view = await documents.createBlank(
+      ANN,
+      { width: 10, height: 10, background: 'transparent' },
+      'Apply',
+    )
+    const layer = createPixelLayerStep(await imageOf(ANN.userId))
+    const added = await documents.change(ANN, view.id, view.revision, {
+      type: 'add-step',
+      step: layer,
+      index: 0,
+    })
+
+    await expect(
+      documents.change(ANN, view.id, added.revision, {
+        type: 'apply-mask',
+        stepId: layer.id,
+        strokeId: randomUUID(),
+      }),
+    ).rejects.toThrow('That layer has no mask to apply.')
     expect((await documents.get(ANN, view.id)).revision).toBe(added.revision)
   })
 })

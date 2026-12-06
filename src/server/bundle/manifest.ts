@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
+import { withStrokeSourceIds } from '@/features/masks/stroke-sources'
 import { DocumentPipelineSchema } from '@/features/pipeline/input-layer-rules'
 import {
   MAX_WORKFLOW_NAME_LENGTH,
@@ -170,10 +171,27 @@ export function parseStrokes(bytes: Buffer): StrokeEntry[] {
   return entries.data
 }
 
+const UNKNOWN_IMAGE = 'The document uses an image that is not in the file.'
+
+function strokeWithSources(
+  stroke: Stroke,
+  sourceIds: ReadonlyMap<string, string>,
+): Stroke {
+  try {
+    return withStrokeSourceIds(stroke, sourceIds)
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new ValidationError(UNKNOWN_IMAGE, { cause: error })
+    }
+    throw error
+  }
+}
+
 /** Each painting of the pipeline, at any depth, as its strokes from the first to the newest, taken from the file's strokes. */
 export function paintingChains(
   entries: ReadonlyArray<StrokeEntry>,
   pipeline: Pipeline,
+  sourceIds: ReadonlyMap<string, string>,
 ): Stroke[][] {
   const byId = new Map(entries.map((entry) => [entry.stroke.id, entry]))
   const chains: Stroke[][] = []
@@ -186,7 +204,7 @@ export function paintingChains(
         throw new ValidationError(BROKEN_PAINTING)
       }
       seen.add(at)
-      chain.push(entry.stroke)
+      chain.push(strokeWithSources(entry.stroke, sourceIds))
       at = entry.parent
     }
     chains.push(chain.reverse())

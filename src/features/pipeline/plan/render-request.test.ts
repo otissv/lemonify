@@ -360,6 +360,57 @@ describe('the images a browser plan draws from', () => {
       planImagePaths(plan({ steps: [layer('/a'), layer(), picture] })),
     ).toEqual(['/a', '/result', '/inner'])
   })
+
+  it('are also those of the layers drawn through their own mask (masks decision 3)', () => {
+    const inner: BrowserStep = {
+      stepId: 'layer',
+      step: { kind: 'layer', ...DEFAULT_LAYER_SETTINGS, path: '/masked' },
+      version: COPY,
+    }
+    const masked: BrowserStep = {
+      stepId: 'layer',
+      step: {
+        kind: 'masked',
+        mask: {
+          mask: { density: 100, steps: [] },
+          canvas: { width: 40, height: 30 },
+          images: {},
+        },
+        steps: [inner.step],
+        stepIds: ['layer'],
+      },
+      version: COPY,
+      inner: [inner],
+    }
+    expect(planImagePaths(plan({ steps: [masked] }))).toEqual(['/masked'])
+  })
+
+  it('are also those of the base of a clip and the steps clipped to it (masks decision 14)', () => {
+    const base: BrowserStep = {
+      stepId: 'base',
+      step: { kind: 'layer', ...DEFAULT_LAYER_SETTINGS, path: '/base' },
+      version: COPY,
+    }
+    const top: BrowserStep = {
+      stepId: 'top',
+      step: { kind: 'layer', ...DEFAULT_LAYER_SETTINGS, path: '/top' },
+      version: COPY,
+    }
+    const clip: BrowserStep = {
+      stepId: 'base',
+      step: {
+        kind: 'clipped',
+        base: [base.step],
+        baseStepIds: ['base'],
+        steps: [top.step],
+        stepIds: ['top'],
+      },
+      version: COPY,
+      base: [base],
+      inner: [top],
+    }
+    expect(planImagePaths(plan({ steps: [clip] }))).toEqual(['/base', '/top'])
+  })
 })
 
 describe('drawing only what the screen does not keep already', () => {

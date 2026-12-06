@@ -1,11 +1,13 @@
 import { z } from 'zod'
 
 import { PaintingSchema } from '@/features/painting/painting'
+import { SelectionStepSchema } from '@/features/painting/selection'
+import type { Selection, SelectionStep } from '@/features/painting/selection'
+import type { AppliedMask, PlainStroke } from '@/features/painting/stroke'
 import {
   MAX_SELECTION_RADIUS,
   SELECTION_MODES,
-  SelectionStepSchema,
-} from '@/features/painting/selection'
+} from '@/features/painting/selection-modes'
 import { PlaceSchema } from '@/features/painting/stroke-limits'
 import { layerSettingsSchema } from '@/features/pipeline/layer'
 import {
@@ -92,24 +94,26 @@ const CurvesSchema = z.strictObject({
 })
 
 /** One step of making a mask (decisions 4, 8 and 13): a selection's steps, a gradient, an image, where its painting is laid, a blur, levels or curves. */
-export const MaskStepSchema = z.discriminatedUnion('op', [
-  ...SelectionStepSchema.options,
-  z.strictObject({
-    op: z.literal('gradient'),
-    mode,
-    gradient: MaskGradientSchema,
-  }),
-  z.strictObject({ op: z.literal('image'), mode, image: MaskImageSchema }),
-  /** Where the mask's painting is laid over the steps before it. */
-  z.strictObject({ op: z.literal('painting') }),
-  /** A Gaussian blur of this radius, in the mask's pixels, as Photoshop's Gaussian Blur filter. */
-  z.strictObject({
-    op: z.literal('blur'),
-    radius: z.number().positive().max(MAX_SELECTION_RADIUS),
-  }),
-  LevelsSchema,
-  CurvesSchema,
-])
+export const MaskStepSchema = z.lazy(() =>
+  z.discriminatedUnion('op', [
+    ...SelectionStepSchema.options,
+    z.strictObject({
+      op: z.literal('gradient'),
+      mode,
+      gradient: MaskGradientSchema,
+    }),
+    z.strictObject({ op: z.literal('image'), mode, image: MaskImageSchema }),
+    /** Where the mask's painting is laid over the steps before it. */
+    z.strictObject({ op: z.literal('painting') }),
+    /** A Gaussian blur of this radius, in the mask's pixels, as Photoshop's Gaussian Blur filter. */
+    z.strictObject({
+      op: z.literal('blur'),
+      radius: z.number().positive().max(MAX_SELECTION_RADIUS),
+    }),
+    LevelsSchema,
+    CurvesSchema,
+  ]),
+)
 export type MaskStep = z.output<typeof MaskStepSchema>
 
 function countOf(steps: ReadonlyArray<MaskStep>, op: MaskStep['op']): number {
@@ -196,31 +200,134 @@ export function maskOf({
 /** A mask that shows everything, as a new mask layer starts (Photoshop's Reveal All). */
 export const REVEAL_ALL: Mask = { density: PERCENT, steps: [{ op: 'invert' }] }
 
-/** The library images a mask uses, in order of first use. */
-export function maskSourceIds(mask: Mask): string[] {
-  const ids = new Set<string>()
-  for (const step of mask.steps)
+/** The masks loaded as selections that a list of steps holds, in order. */
+export function loadedMasks(steps: ReadonlyArray<MaskStep>): AppliedMask[] {
+  const found: AppliedMask[] = []
+  for (const step of steps)
+    if (step.op === 'shape' && step.shape.kind === 'mask')
+      found.push(step.shape.mask)
+  return found
+}
+
+function addSourceIds(steps: ReadonlyArray<MaskStep>, ids: Set<string>): void {
+  for (const step of steps)
     if (step.op === 'image') ids.add(step.image.sourceId)
+  for (const loaded of loadedMasks(steps)) {
+    addSourceIds(loaded.mask.steps, ids)
+    for (const stroke of loaded.painting ?? [])
+      addSourceIds(stroke.selection?.steps ?? [], ids)
+  }
+}
+
+/** The library images a list of mask or selection steps uses, those of the masks loaded in it included, in order of first use. */
+export function stepsSourceIds(steps: ReadonlyArray<MaskStep>): string[] {
+  const ids = new Set<string>()
+  addSourceIds(steps, ids)
   return [...ids]
 }
 
-/** The same mask with each library image renamed by `ids`. Throws a RangeError naming an image that has no entry. */
+/** The library images a mask uses, those of the masks loaded in it included, in order of first use. */
+export function maskSourceIds(mask: Mask): string[] {
+  return stepsSourceIds(mask.steps)
+}
+
+/** How deep masks loaded as selections sit inside the steps: 0 when none is. */
+export function maskNesting(steps: ReadonlyArray<MaskStep>): number {
+  let deepest = 0
+  for (const loaded of loadedMasks(steps)) {
+    let inner = maskNesting(loaded.mask.steps)
+    for (const stroke of loaded.painting ?? [])
+      inner = Math.max(inner, maskNesting(stroke.selection?.steps ?? []))
+    deepest = Math.max(deepest, inner + 1)
+  }
+  return deepest
+}
+
+function isSelectionStep(step: MaskStep): step is SelectionStep {
+  return (
+    step.op === 'shape' ||
+    step.op === 'invert' ||
+    step.op === 'feather' ||
+    step.op === 'grow'
+  )
+}
+
+function renamedLoaded(
+  loaded: AppliedMask,
+  ids: ReadonlyMap<string, string>,
+): AppliedMask {
+  const renamed: AppliedMask = {
+    ...loaded,
+    mask: withMaskSourceIds(loaded.mask, ids),
+  }
+  if (loaded.painting === undefined) return renamed
+  const painting: PlainStroke[] = []
+  for (const stroke of loaded.painting)
+    painting.push(
+      stroke.selection === undefined
+        ? stroke
+        : { ...stroke, selection: renamedSelection(stroke.selection, ids) },
+    )
+  return { ...renamed, painting }
+}
+
+function renamedSelectionStep(
+  step: SelectionStep,
+  ids: ReadonlyMap<string, string>,
+): SelectionStep {
+  if (step.op !== 'shape' || step.shape.kind !== 'mask') return step
+  return {
+    ...step,
+    shape: { ...step.shape, mask: renamedLoaded(step.shape.mask, ids) },
+  }
+}
+
+/** The selection with each library image the masks loaded in it read renamed by `ids`. Throws a RangeError naming an image that has no entry. */
+export function renamedSelection(
+  selection: Selection,
+  ids: ReadonlyMap<string, string>,
+): Selection {
+  const steps: SelectionStep[] = []
+  for (const step of selection.steps)
+    steps.push(renamedSelectionStep(step, ids))
+  return { steps }
+}
+
+function renamedStep(
+  step: MaskStep,
+  ids: ReadonlyMap<string, string>,
+): MaskStep {
+  if (isSelectionStep(step)) return renamedSelectionStep(step, ids)
+  if (step.op !== 'image') return step
+  const sourceId = ids.get(step.image.sourceId)
+  if (sourceId === undefined)
+    throw new RangeError(`The image "${step.image.sourceId}" is not known.`)
+  return { ...step, image: { ...step.image, sourceId } }
+}
+
+/** The steps with each library image renamed by `ids`, inside the masks loaded in them too. Throws a RangeError naming an image that has no entry. */
+export function renamedSteps(
+  steps: ReadonlyArray<MaskStep>,
+  ids: ReadonlyMap<string, string>,
+): MaskStep[] {
+  const renamed: MaskStep[] = []
+  for (const step of steps) renamed.push(renamedStep(step, ids))
+  return renamed
+}
+
+/** The same mask with each library image renamed by `ids`, inside the masks loaded in it too. Throws a RangeError naming an image that has no entry. */
 export function withMaskSourceIds(
   mask: Mask,
   ids: ReadonlyMap<string, string>,
 ): Mask {
-  const steps: MaskStep[] = []
-  for (const step of mask.steps) {
-    if (step.op !== 'image') {
-      steps.push(step)
-      continue
-    }
-    const sourceId = ids.get(step.image.sourceId)
-    if (sourceId === undefined)
-      throw new RangeError(`The image "${step.image.sourceId}" is not known.`)
-    steps.push({ ...step, image: { ...step.image, sourceId } })
-  }
-  return { ...mask, steps }
+  return { ...mask, steps: renamedSteps(mask.steps, ids) }
+}
+
+/** A mask that shows what is selected, or with `hide` hides it (Photoshop's Reveal Selection and Hide Selection), made of the selection's own steps, so it is as sharp as the selection at any size. */
+export function selectionMask(selection: Selection, hide: boolean): Mask {
+  const steps: MaskStep[] = [...selection.steps]
+  if (hide) steps.push({ op: 'invert' })
+  return { density: PERCENT, steps }
 }
 
 /** A mask that hides everything (Photoshop's Hide All): black, with no steps. */

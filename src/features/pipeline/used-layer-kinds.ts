@@ -6,6 +6,7 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { mappedId } from '@/features/pipeline/layer-kind-types'
 import type { LayerKindDefinition } from '@/features/pipeline/layer-kind-types'
 import {
+  stepClippedSchema,
   stepEnabledSchema,
   stepNameSchema,
 } from '@/features/pipeline/step-common'
@@ -22,6 +23,7 @@ export const documentLayerStepSchema = z.strictObject({
   enabled: stepEnabledSchema,
   name: stepNameSchema,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
 })
 
@@ -34,6 +36,7 @@ export const workflowLayerStepSchema = z.strictObject({
   enabled: stepEnabledSchema,
   name: stepNameSchema,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
 })
 

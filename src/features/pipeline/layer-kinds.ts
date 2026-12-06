@@ -12,6 +12,7 @@ import {
 import { mappedId } from '@/features/pipeline/layer-kind-types'
 import type { LayerKindDefinition } from '@/features/pipeline/layer-kind-types'
 import {
+  stepClippedSchema,
   stepEnabledSchema,
   stepNameSchema,
 } from '@/features/pipeline/step-common'
@@ -75,6 +76,7 @@ export const pixelLayerStepSchema = z.strictObject({
   enabled: stepEnabledSchema,
   name: stepNameSchema,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
   /** The layer's painting, drawn over its image (painting to-do); absent when it has none. It stays when the image changes. */
   painting: PaintingSchema.optional(),

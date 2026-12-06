@@ -813,3 +813,289 @@ describe('renderPainting with a clear stroke (painting decision 41)', () => {
     expect(await renderPainting(chain([clear]), { x: 1, y: 1 })).toBeUndefined()
   })
 })
+
+describe('renderPainting with a clear stroke that applies a mask (masks decision 15)', () => {
+  const LEFT_HALF = {
+    density: 100,
+    steps: [
+      {
+        op: 'shape' as const,
+        mode: 'add' as const,
+        shape: {
+          kind: 'rectangle' as const,
+          from: [0, 0] as [number, number],
+          to: [50, 40] as [number, number],
+        },
+      },
+    ],
+  }
+
+  function applied(mask: Extract<Stroke, { tool: 'clear' }>['mask']): Stroke {
+    return {
+      id: '00000000-0000-4000-8000-000000000031',
+      tool: 'clear',
+      clip: WIDE,
+      ...(mask === undefined ? {} : { mask }),
+    }
+  }
+
+  it('clears the layer where its mask hid it, keeps it where shown, and grows nothing', async () => {
+    const base = solidRaster(100, 40, [0, 0, 255, 255], 0, 0)
+
+    const raster = await renderPainting(
+      chain([applied({ mask: LEFT_HALF, canvas: { width: 100, height: 40 } })]),
+      { x: 1, y: 1 },
+      { base },
+    )
+
+    expect(pixel(raster, 30, 20)).toEqual([0, 0, 255, 255])
+    expect(pixel(raster, 70, 20)[3]).toBe(0)
+    expect(raster?.image.width).toBe(100)
+  })
+
+  it('clears partly where the mask was grey, and where a mask pinned to the canvas lay over the layer', async () => {
+    const base = solidRaster(100, 40, [0, 0, 255, 255], 0, 0)
+    const grey = applied({
+      mask: { ...LEFT_HALF, density: 50 },
+      canvas: { width: 100, height: 40 },
+    })
+    const pinned = applied({
+      mask: LEFT_HALF,
+      canvas: { width: 100, height: 40 },
+      over: [
+        [-20, 0],
+        [80, 0],
+        [80, 40],
+        [-20, 40],
+      ],
+    })
+
+    const greyed = await renderPainting(chain([grey]), { x: 1, y: 1 }, { base })
+    const moved = await renderPainting(
+      chain([pinned]),
+      { x: 1, y: 1 },
+      { base },
+    )
+
+    expect(Math.abs((pixel(greyed, 70, 20)[3] ?? 0) - 128)).toBeLessThanOrEqual(
+      1,
+    )
+    expect(pixel(moved, 20, 20)[3]).toBe(255)
+    expect(pixel(moved, 40, 20)[3]).toBe(0)
+  })
+
+  it('reads the library images of its mask from the files the plan gave it', async () => {
+    const { mkdtemp, rm } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const path = await import('node:path')
+    const sharp = (await import('sharp')).default
+    const directory = await mkdtemp(
+      path.join(tmpdir(), 'lemonify-applied-mask-'),
+    )
+    try {
+      const file = path.join(directory, 'half.png')
+      await sharp({
+        create: {
+          width: 100,
+          height: 40,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        },
+      })
+        .composite([
+          {
+            input: {
+              create: {
+                width: 50,
+                height: 40,
+                channels: 4,
+                background: '#ffffff',
+              },
+            },
+            left: 0,
+            top: 0,
+          },
+        ])
+        .png()
+        .toFile(file)
+      const sourceId = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a10'
+      const stroke = applied({
+        mask: {
+          density: 100,
+          steps: [
+            {
+              op: 'image',
+              mode: 'add',
+              image: {
+                sourceId,
+                channel: 'alpha',
+                fit: 'stretch',
+                anchor: 'centre',
+                x: 0,
+                y: 0,
+                scale: 100,
+                rotation: 0,
+              },
+            },
+          ],
+        },
+        canvas: { width: 100, height: 40 },
+      })
+      const base = solidRaster(100, 40, [0, 0, 255, 255], 0, 0)
+      const [painted] = chain([stroke])
+      if (painted === undefined) throw new Error('No stroke.')
+
+      const raster = await renderPainting(
+        [{ ...painted, maskImages: { [sourceId]: file } }],
+        { x: 1, y: 1 },
+        { base },
+      )
+
+      expect(pixel(raster, 30, 20)[3]).toBe(255)
+      expect(pixel(raster, 70, 20)[3]).toBe(0)
+      await expect(
+        renderPainting([painted], { x: 1, y: 1 }, { base }),
+      ).rejects.toThrow(/no longer available/)
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('renderPainting under a mask loaded as a selection (masks decision 16)', () => {
+  const FULL: Extract<Stroke, { tool: 'fill' }>['outline'] = [
+    [0, 0],
+    [100, 0],
+    [100, 40],
+    [0, 40],
+  ]
+
+  it("fills only where the loaded mask's painting shows", async () => {
+    const maskStroke = {
+      ...fillOf(20, [
+        [60, 0],
+        [100, 0],
+        [100, 40],
+        [60, 40],
+      ]),
+      colour: '#ffffff',
+    }
+    const fill = {
+      ...fillOf(21, FULL),
+      selection: {
+        steps: [
+          {
+            op: 'shape' as const,
+            mode: 'add' as const,
+            shape: {
+              kind: 'mask' as const,
+              mask: {
+                mask: {
+                  density: 100,
+                  painting: { head: maskStroke.id, count: 1 },
+                  steps: [{ op: 'painting' as const }],
+                },
+                painting: [maskStroke],
+                canvas: { width: 100, height: 40 },
+              },
+            },
+          },
+        ],
+      },
+    }
+
+    const raster = await renderPainting(chain([fill]), { x: 1, y: 1 })
+
+    expect(pixel(raster, 80, 20)).toEqual([0, 255, 0, 255])
+    expect(pixel(raster, 30, 20)[3]).toBe(0)
+  })
+
+  it('reads the library images of the loaded mask from the files the plan gave the stroke', async () => {
+    const { mkdtemp, rm } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const path = await import('node:path')
+    const sharp = (await import('sharp')).default
+    const directory = await mkdtemp(
+      path.join(tmpdir(), 'lemonify-loaded-mask-'),
+    )
+    try {
+      const file = path.join(directory, 'left.png')
+      await sharp({
+        create: {
+          width: 100,
+          height: 40,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        },
+      })
+        .composite([
+          {
+            input: {
+              create: {
+                width: 50,
+                height: 40,
+                channels: 4,
+                background: '#ffffff',
+              },
+            },
+            left: 0,
+            top: 0,
+          },
+        ])
+        .png()
+        .toFile(file)
+      const sourceId = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a61'
+      const fill: Stroke = {
+        ...fillOf(22, FULL),
+        selection: {
+          steps: [
+            {
+              op: 'shape',
+              mode: 'add',
+              shape: {
+                kind: 'mask',
+                mask: {
+                  mask: {
+                    density: 100,
+                    steps: [
+                      {
+                        op: 'image',
+                        mode: 'add',
+                        image: {
+                          sourceId,
+                          channel: 'alpha',
+                          fit: 'stretch',
+                          anchor: 'centre',
+                          x: 0,
+                          y: 0,
+                          scale: 100,
+                          rotation: 0,
+                        },
+                      },
+                    ],
+                  },
+                  canvas: { width: 100, height: 40 },
+                },
+              },
+            },
+          ],
+        },
+      }
+      const [painted] = chain([fill])
+      if (painted === undefined) throw new Error('No stroke.')
+
+      const raster = await renderPainting(
+        [{ ...painted, maskImages: { [sourceId]: file } }],
+        { x: 1, y: 1 },
+      )
+
+      expect(pixel(raster, 30, 20)).toEqual([0, 255, 0, 255])
+      expect(pixel(raster, 70, 20)[3]).toBe(0)
+      await expect(renderPainting([painted], { x: 1, y: 1 })).rejects.toThrow(
+        /no longer available/,
+      )
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+})

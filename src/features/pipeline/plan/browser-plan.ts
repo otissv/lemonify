@@ -19,6 +19,7 @@ import type {
 import type {
   PaintStroke,
   PlanEngineStep,
+  PlanClipped,
   PlanMasked,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
@@ -59,8 +60,10 @@ export interface BrowserStep {
   stepId: string
   step: PlanEngineStep
   version: BrowserVersion
-  /** For a picture of its own, the steps drawn on it, each as the browser draws it. */
+  /** For a picture of its own, the steps drawn on it, each as the browser draws it; for a mask or a clip, the steps it holds. */
   inner?: ReadonlyArray<BrowserStep>
+  /** For a clip, its base's steps, each as the browser draws it. */
+  base?: ReadonlyArray<BrowserStep>
   /** For a painted layer, how each of its strokes is drawn, in the painting's order. */
   strokes?: ReadonlyArray<StrokeVersion>
 }
@@ -155,20 +158,59 @@ function browserMasked(
   const version = drawing.versions.stepMask
   if (version === undefined || version.accepts?.(step) === false)
     return undefined
+  const drawn = browserInner(step.steps, step.stepIds, plan, drawing)
+  if (drawn === undefined) return undefined
+  return {
+    stepId,
+    step: { ...step, steps: drawn.steps },
+    version,
+    inner: drawn.inner,
+  }
+}
+
+/** Steps inside a mask or a clip as the browser draws them, or undefined when the server draws one. */
+function browserInner(
+  steps: ReadonlyArray<PlanEngineStep>,
+  stepIds: ReadonlyArray<string>,
+  plan: PipelinePlan,
+  drawing: Drawing,
+): { inner: BrowserStep[]; steps: PlanEngineStep[] } | undefined {
   const kinds = stepKinds(plan)
   const inner: BrowserStep[] = []
-  const steps: PlanEngineStep[] = []
-  for (const [index, each] of step.steps.entries()) {
-    const innerId = step.stepIds[index]
+  const drawnSteps: PlanEngineStep[] = []
+  for (const [index, each] of steps.entries()) {
+    const innerId = stepIds[index]
     if (innerId === undefined) {
-      throw new Error('A masked step has no pipeline step.')
+      throw new Error('A step inside a mask or a clip has no pipeline step.')
     }
     const drawn = browserStep(innerId, each, kinds.get(innerId), plan, drawing)
     if (drawn === undefined) return undefined
     inner.push(drawn)
-    steps.push(drawn.step)
+    drawnSteps.push(drawn.step)
   }
-  return { stepId, step: { ...step, steps }, version, inner }
+  return { inner, steps: drawnSteps }
+}
+
+/** Steps clipped to a base (masks decision 14), with the base and the clipped steps as the browser draws them, or undefined when the server draws it. */
+function browserClipped(
+  stepId: string,
+  step: PlanClipped,
+  plan: PipelinePlan,
+  drawing: Drawing,
+): BrowserStep | undefined {
+  const version = drawing.versions.clip
+  if (version === undefined || version.accepts?.(step) === false)
+    return undefined
+  const base = browserInner(step.base, step.baseStepIds, plan, drawing)
+  const clipped = browserInner(step.steps, step.stepIds, plan, drawing)
+  if (base === undefined || clipped === undefined) return undefined
+  return {
+    stepId,
+    step: { ...step, base: base.steps, steps: clipped.steps },
+    version,
+    base: base.inner,
+    inner: clipped.inner,
+  }
 }
 
 /** How the browser draws each stroke of a painting, or undefined when a stroke's tool has no version, so the server draws the layer (decision 25). */
@@ -212,6 +254,8 @@ function browserStep(
       return browserPicture(stepId, step, kind, plan, drawing)
     case 'masked':
       return browserMasked(stepId, step, plan, drawing)
+    case 'clipped':
+      return browserClipped(stepId, step, plan, drawing)
     case 'replace':
       return undefined
     case 'mask': {

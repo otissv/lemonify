@@ -44,7 +44,12 @@ import {
 import { runAiSteps } from '../run-ai-steps.ts'
 import { addWorkflowCommand } from './create-from.ts'
 import type { AppCommandContext } from '../app-command.ts'
-import { MASK_FLAGS_HELP, maskFlagsChange } from './step-mask-flags.ts'
+import {
+  MASK_FLAGS_HELP,
+  maskFlagsChange,
+  transferChange,
+  transferSource,
+} from './step-mask-flags.ts'
 
 const id = z.string().min(1)
 const json = z.record(z.string(), z.json())
@@ -55,7 +60,10 @@ type StepContext<T> = AppCommandContext<T>
 /** Applies one change to the document as it is now and prints the result. */
 export function change<
   T extends { documentId: string; preview?: string | undefined },
->(context: StepContext<T>, build: (current: DocumentView) => DocumentChange) {
+>(
+  context: StepContext<T>,
+  build: (current: DocumentView) => DocumentChange | Promise<DocumentChange>,
+) {
   return withPreview(context, async () => {
     const { app, actor, options } = context
     const current = await app.documents.get(actor, options.documentId)
@@ -63,7 +71,7 @@ export function change<
       actor,
       options.documentId,
       current.revision,
-      build(current),
+      await build(current),
     )
     return { document }
   })
@@ -359,9 +367,9 @@ ${PREVIEW_HELP}`,
 
 export const documentStepSetCommand = defineAppCommand({
   name: 'document step set',
-  summary: "Replace a step's options, blend, settings, image or mask",
+  summary: "Replace a step's options, blend, settings, image, mask or clip",
   synopsis:
-    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask) [--preview <path>]',
+    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --apply-mask | --mask-from-selection <reveal|hide> | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
 its default), or the image of a pixel layer or of a workflow layer, which
@@ -379,6 +387,13 @@ its placement is dropped; one that holds an embedded document layer cannot,
 since a group cannot hold one. An embedded document layer with no layer that
 is on is a picture with nothing in it.
 
+--clipped on clips the step to the step below it in its pipeline or group (a
+clipping mask): it is shown only where that step, drawn alone, has pixels.
+Several steps in a row can be clipped to the same step. A step below that
+draws no pixels of its own (a filter or an AI step) clips by its own mask, and
+clips nothing when it has none. The lowest step has nothing to clip to.
+--clipped off takes the clip away. Give it on its own.
+
 Options:
   --options <json>     New options for a Sharp step (${JSON_VALUE})
   --blend <json>       New blend, mode and opacity, for a filter or colour step (${JSON_VALUE})
@@ -386,6 +401,7 @@ Options:
   --source <sourceId>  The source a pixel layer or a workflow layer's input layer shows
   --clear-source       Take the image away and leave the layer empty
   --embedded-document <on|off>  Whether a group is an embedded document layer
+  --clipped <on|off>   Whether the step is clipped to the step below it
 ${MASK_FLAGS_HELP}
 ${PREVIEW_HELP}`,
   shape: {
@@ -401,6 +417,11 @@ ${PREVIEW_HELP}`,
     noMask: z.boolean().default(false),
     maskEnabled: z.enum(['on', 'off']).optional(),
     maskPinned: z.enum(['on', 'off']).optional(),
+    applyMask: z.boolean().default(false),
+    maskFromSelection: z.enum(['reveal', 'hide']).optional(),
+    copyMaskFrom: z.string().min(1).optional(),
+    moveMaskFrom: z.string().min(1).optional(),
+    clipped: z.enum(['on', 'off']).optional(),
     ...PREVIEW_SHAPE,
   },
   positionals: ['documentId', 'stepId'],
@@ -416,10 +437,17 @@ ${PREVIEW_HELP}`,
     'no-mask': { type: 'boolean' },
     'mask-enabled': { type: 'string' },
     'mask-pinned': { type: 'string' },
+    'apply-mask': { type: 'boolean' },
+    'mask-from-selection': { type: 'string' },
+    'copy-mask-from': { type: 'string' },
+    'move-mask-from': { type: 'string' },
+    clipped: { type: 'string' },
   },
   run: (context) =>
-    change(context, (current) => {
+    change(context, async (current) => {
       const {
+        copyMaskFrom,
+        moveMaskFrom,
         stepId,
         options,
         blend,
@@ -431,22 +459,53 @@ ${PREVIEW_HELP}`,
         noMask,
         maskEnabled,
         maskPinned,
+        applyMask,
+        maskFromSelection,
+        clipped,
       } = context.options
+      if (clipped !== undefined) {
+        if (givenBesidesClip(context.options))
+          throw new ValidationError('Give --clipped on its own.')
+        return { type: 'set-clipped', stepId, clipped: clipped === 'on' }
+      }
       if (source !== undefined && clearSource) {
         throw new ValidationError('Give --source or --clear-source, not both.')
       }
       const step = requireStep(current, stepId)
+      const from = transferSource(copyMaskFrom, moveMaskFrom)
+      if (from !== undefined) {
+        const others = [options, blend, settings, source, embeddedDocument]
+        const maskFlags = [mask, maskEnabled, maskPinned, maskFromSelection]
+        if (
+          clearSource ||
+          noMask ||
+          applyMask ||
+          [...others, ...maskFlags].some((given) => given !== undefined)
+        )
+          throw new ValidationError(
+            'Give --copy-mask-from or --move-mask-from on its own.',
+          )
+        const moved = await context.app.masks.transferredMask(
+          context.actor,
+          current.id,
+          from.stepId,
+          step.id,
+        )
+        return transferChange(from, step.id, moved)
+      }
       const masked = maskFlagsChange(step, {
         mask,
         noMask,
         maskEnabled,
         maskPinned,
+        applyMask,
+        maskFromSelection,
       })
       if (masked !== undefined) {
         const others = [options, blend, settings, source, embeddedDocument]
         if (clearSource || others.some((given) => given !== undefined))
           throw new ValidationError(
-            'Give --mask, --no-mask, --mask-enabled and --mask-pinned without the other settings.',
+            'Give --mask, --no-mask, --mask-enabled, --mask-pinned, --apply-mask and --mask-from-selection without the other settings.',
           )
         return masked
       }
@@ -459,6 +518,22 @@ ${PREVIEW_HELP}`,
       })
     }),
 })
+
+const CLIP_ALONE_IGNORES: ReadonlySet<string> = new Set([
+  'documentId',
+  'stepId',
+  'clipped',
+  ...Object.keys(PREVIEW_SHAPE),
+])
+
+/** Whether a set flag other than --clipped (and --preview) was given. */
+function givenBesidesClip(options: Record<string, unknown>): boolean {
+  for (const [name, value] of Object.entries(options)) {
+    if (CLIP_ALONE_IGNORES.has(name)) continue
+    if (value !== undefined && value !== false) return true
+  }
+  return false
+}
 
 type Given = {
   options: Record<string, z.infer<ReturnType<typeof z.json>>> | undefined

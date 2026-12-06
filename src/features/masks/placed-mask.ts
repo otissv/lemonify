@@ -54,7 +54,13 @@ function ownBox(
   }
 }
 
-function sampled(grid: Uint8Array, box: Box, u: number, v: number): number {
+/** The grid's value at (`u`, `v`) in its pixels, read bilinearly between pixel centres and held at its edges. */
+export function sampled(
+  grid: Uint8Array,
+  box: Box,
+  u: number,
+  v: number,
+): number {
   const width = box.right - box.left
   const height = box.bottom - box.top
   const x = Math.min(Math.max(u - 0.5 - box.left, 0), width - 1)

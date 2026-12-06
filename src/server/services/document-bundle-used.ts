@@ -121,7 +121,7 @@ export class UsedItemsImport {
         this.#actor,
         name,
         this.remap(pipeline),
-        paintingChains(this.#strokes, pipeline),
+        paintingChains(this.#strokes, pipeline, this.#sourceIds),
       )
       this.#made.push({ kind: 'document', id: document.id })
       return document.id

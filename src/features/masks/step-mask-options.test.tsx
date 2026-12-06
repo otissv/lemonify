@@ -94,4 +94,40 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
 
     expect(onChange).toHaveBeenCalledWith(null)
   })
+
+  it('shows the actions it is given beside Delete mask', () => {
+    render(
+      <StepMaskOptions mask={MASK} pinnable onChange={vi.fn()}>
+        <button type="button">Apply mask</button>
+      </StepMaskOptions>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Apply mask' })).toBeVisible()
+  })
+
+  it('shows the ways of adding it is given beside Add mask, only while there is no mask', () => {
+    const { rerender } = render(
+      <StepMaskOptions
+        mask={undefined}
+        pinnable
+        onChange={vi.fn()}
+        adding={<button type="button">Reveal selection</button>}
+      />,
+    )
+
+    expect(
+      screen.getByRole('button', { name: 'Reveal selection' }),
+    ).toBeVisible()
+    rerender(
+      <StepMaskOptions
+        mask={MASK}
+        pinnable
+        onChange={vi.fn()}
+        adding={<button type="button">Reveal selection</button>}
+      />,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Reveal selection' }),
+    ).toBeNull()
+  })
 })

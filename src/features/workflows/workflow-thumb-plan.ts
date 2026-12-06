@@ -1,6 +1,7 @@
 import { AI_STEP_KIND } from '@/features/ai/ai-tools'
 import type { Canvas } from '@/features/pipeline/canvas'
 import {
+  CLIP_SPAN,
   MASKED_SPAN,
   PipelineStepKind,
   isGroupMember,
@@ -30,6 +31,14 @@ export function omitAiSteps(
     if (step.kind === AI_STEP_KIND) continue
     if (step.kind === MASKED_SPAN) {
       kept.push({ ...step, steps: [...omitAiSteps(step.steps)] })
+      continue
+    }
+    if (step.kind === CLIP_SPAN) {
+      kept.push({
+        ...step,
+        base: [...omitAiSteps(step.base)],
+        steps: [...omitAiSteps(step.steps)],
+      })
       continue
     }
     if (step.kind !== PipelineStepKind.EmbeddedDocument) {

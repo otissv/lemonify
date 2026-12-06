@@ -834,6 +834,18 @@ const SELECTION_MIX = /* glsl */ `
   colour = written(before + (premultiplied(after) - before) * share);
 `
 
+const CLIP_MIX = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 after = texelFetch(u_input1, here, 0);
+  float share = floor(texelFetch(u_input2, here, 0).a * 255.0 + 0.5) / 255.0;
+  if (share >= 1.0) {
+    colour = after;
+    return;
+  }
+  vec4 before = premultiplied(texelFetch(u_input0, here, 0));
+  colour = written(before + (premultiplied(after) - before) * share);
+`
+
 const CLONE_LIVE_LAY = /* glsl */ `
   ivec2 here = ivec2(gl_FragCoord.xy);
   vec4 picture = texelFetch(u_input0, here, 0);
@@ -1101,6 +1113,10 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
       helpers: PREMULTIPLIED_HELPERS,
       body: SELECTION_MIX,
     }),
+    [RenderProgram.ClipMix]: fragment(RenderProgram.ClipMix, {
+      helpers: PREMULTIPLIED_HELPERS,
+      body: CLIP_MIX,
+    }),
     [RenderProgram.Colour]: fragment(RenderProgram.Colour, {
       helpers: SRGB8 + COLOUR_HELPERS,
       body: COLOUR,
@@ -1155,6 +1171,7 @@ export const WEBGL2_VERTEX_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.HealRelax]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.HealFinish]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.SelectionMix]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.ClipMix]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Colour]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Convolve]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.FixedConvolve]: WEBGL2_VERTEX_SHADER,

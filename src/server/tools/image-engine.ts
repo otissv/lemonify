@@ -27,11 +27,12 @@ import {
 } from './layer-compositor.ts'
 import type { RawImage } from './layer-compositor.ts'
 import { maskedPicture } from './mask-layer.ts'
-import { layerImageSize, maskedResult } from './step-mask.ts'
+import { clippedResult, layerImageSize, maskedResult } from './step-mask.ts'
 import type { PaintCheckpoints } from './paint-renderer.ts'
 import type {
   PlanBase,
   PlanEngineStep,
+  PlanClipped,
   PlanMasked,
   PlanPicture,
 } from '@/features/pipeline/plan/plan-steps'
@@ -394,6 +395,31 @@ async function maskedSteps(
 }
 
 /**
+ * A base with steps clipped to it (masks decision 14): the base drawn onto
+ * the picture, then the clipped steps, shown only where the base drawn alone
+ * on a clear picture of the same size has pixels. The output steps of both
+ * join the render's own; those of the base drawn alone are not kept twice.
+ */
+async function clippedSteps(
+  before: RawImage,
+  step: PlanClipped,
+  checkpoints: PaintCheckpoints | undefined,
+  outputs: SharpOp[],
+): Promise<RawImage> {
+  const withBase = await pixelsOf(
+    await runSteps(fromPixels(before), step.base, checkpoints, outputs),
+  )
+  const clear = { ...before, data: Buffer.alloc(before.data.length) }
+  const alone = await pixelsOf(
+    await runSteps(fromPixels(clear), step.base, checkpoints, []),
+  )
+  const after = await pixelsOf(
+    await runSteps(fromPixels(withBase), step.steps, checkpoints, outputs),
+  )
+  return clippedResult(withBase, after, alone)
+}
+
+/**
  * Applies the steps in order, each from the picture's pixels as the step
  * before it left them: Sharp does not run the operations of one pipeline in
  * the order they are listed (it resizes before it blurs, tints before it
@@ -426,6 +452,12 @@ async function runSteps(
     if (step.kind === 'masked') {
       pipeline = fromPixels(
         await maskedSteps(await pixelsOf(pipeline), step, checkpoints, all),
+      )
+      continue
+    }
+    if (step.kind === 'clipped') {
+      pipeline = fromPixels(
+        await clippedSteps(await pixelsOf(pipeline), step, checkpoints, all),
       )
       continue
     }

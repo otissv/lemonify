@@ -27,6 +27,7 @@ import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
 import { CreateFromService } from './services/create-from-service.ts'
 import { DocumentService } from './services/document-service.ts'
+import { MaskService } from './services/mask-service.ts'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
@@ -73,6 +74,7 @@ export type App = {
   documents: DocumentService
   /** Finds the area a paint bucket fills, from a pixel layer's own pixels. */
   paintBucket: PaintBucketService
+  masks: MaskService
   results: ResultService
   /** The copies of uploaded images and AI results that the browser engines render from. */
   previewCopies: PreviewCopyService
@@ -248,6 +250,11 @@ export async function createApp(
     sources: daos.sources,
     sourceStore: stores.sources,
   })
+  const masks = new MaskService({
+    documents: daos.documents,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+  })
   const bundles = new DocumentBundleService({
     documents: daos.documents,
     documentService: documents,
@@ -315,6 +322,7 @@ export async function createApp(
     sources,
     documents,
     paintBucket,
+    masks,
     results,
     previewCopies,
     renders,

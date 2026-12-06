@@ -1,7 +1,16 @@
 import { z } from 'zod'
 
-import { maskSourceIds, withMaskSourceIds } from '@/features/masks/mask'
-import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
+import {
+  maskSourceIds,
+  renamedSelection,
+  stepsSourceIds,
+  withMaskSourceIds,
+} from '@/features/masks/mask'
+import {
+  isLayerStep,
+  isPixelLayer,
+  layerKind,
+} from '@/features/pipeline/layer-kinds'
 import {
   PipelineStepKind,
   isContainerStep,
@@ -47,7 +56,8 @@ export function stepOperandSourceIds(step: PipelineStep): string[] {
 /** The Source ids of what a step does, apart from its own mask. */
 function workSourceIds(step: PipelineStep): string[] {
   if (isContainerStep(step)) return step.steps.flatMap(stepOperandSourceIds)
-  if (isLayerStep(step)) return layerKind(step).sourceIds(step)
+  if (isLayerStep(step))
+    return [...layerKind(step).sourceIds(step), ...paintingSourceIds(step)]
   if (step.kind !== PipelineStepKind.Sharp) return []
   if (step.op === 'boolean') {
     const operand = OperandSchema.safeParse(step.options)
@@ -62,6 +72,15 @@ function workSourceIds(step: PipelineStep): string[] {
   }
   if (step.op === 'composite') return layerIds(step.options)
   return []
+}
+
+/** The library images a pixel layer reads besides its own: those its painting's strokes read (masks decisions 15 and 16), and those of the masks loaded in its selection (decision 16). */
+function paintingSourceIds(step: PipelineStep): ReadonlyArray<string> {
+  if (!isPixelLayer(step)) return []
+  return [
+    ...(step.painting?.sources ?? []),
+    ...stepsSourceIds(step.selection?.steps ?? []),
+  ]
 }
 
 /** Every distinct Source a Pipeline uses, in order of first use, including those of steps that are off and steps in groups. */
@@ -128,7 +147,17 @@ function withOwnMaskRenamed<Step extends PipelineStep>(
 }
 
 function remapWork(step: LeafStep, ids: SourceIds): LeafStep {
-  if (isLayerStep(step)) return layerKind(step).withSourceIds(step, ids)
+  if (isLayerStep(step)) {
+    const renamed = layerKind(step).withSourceIds(step, ids)
+    if (!isPixelLayer(renamed)) return renamed
+    const selected =
+      renamed.selection === undefined
+        ? renamed
+        : { ...renamed, selection: renamedSelection(renamed.selection, ids) }
+    if (selected.painting?.sources === undefined) return selected
+    const sources = selected.painting.sources.map((id) => mapped(id, ids))
+    return { ...selected, painting: { ...selected.painting, sources } }
+  }
   if (step.kind !== PipelineStepKind.Sharp) return step
   return { ...step, options: remapOptions(step, ids) as typeof step.options }
 }

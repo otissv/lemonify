@@ -43,9 +43,16 @@ function numbers(count: number, names: string) {
 
 const PointsSchema = z.array(z.tuple([z.number(), z.number()]))
 
-const SHAPE_FLAGS = ['rectangle', 'ellipse', 'lasso', 'wand', 'all'] as const
+const SHAPE_FLAGS = [
+  'rectangle',
+  'ellipse',
+  'lasso',
+  'wand',
+  'all',
+  'loadMask',
+] as const
 const ONE_SHAPE =
-  'Give one of --rectangle, --ellipse, --lasso, --wand or --all.'
+  'Give one of --rectangle, --ellipse, --lasso, --wand, --all or --load-mask.'
 const NONE_ALONE = 'Give --none on its own.'
 const GROW_OR_SHRINK = 'Give --grow or --shrink, not both.'
 const WAND_ONLY = 'Give --tolerance and --every-similar with --wand only.'
@@ -58,8 +65,9 @@ interface SelectOptions {
   lasso?: Array<[number, number]> | undefined
   wand?: number[] | undefined
   tolerance?: number | undefined
-  'every-similar'?: boolean | undefined
+  everySimilar?: boolean | undefined
   all?: boolean | undefined
+  loadMask?: string | undefined
   none?: boolean | undefined
   mode: (typeof SELECTION_SHAPE_MODES)[number]
   invert?: boolean | undefined
@@ -91,7 +99,7 @@ function checkOptions(options: SelectOptions): void {
   if (options.grow !== undefined && options.shrink !== undefined)
     throw new ValidationError(GROW_OR_SHRINK)
   const wandParts =
-    options.tolerance !== undefined || options['every-similar'] === true
+    options.tolerance !== undefined || options.everySimilar === true
   if (wandParts && options.wand === undefined)
     throw new ValidationError(WAND_ONLY)
 }
@@ -114,13 +122,16 @@ async function shapeOf(
     return { kind: 'ellipse', centre: [x, y], radii: [across, down] }
   }
   if (lasso !== undefined) return { kind: 'lasso', points: lasso }
+  const masked = options.loadMask
+  if (masked !== undefined)
+    return app.masks.loadedMaskShape(actor, document.id, masked, layer.id)
   if (options.all === true) return canvasShape(clipNow(document, layer))
   if (wand === undefined) return undefined
   const [x = 0, y = 0] = wand
   const area = await app.paintBucket.selectArea(actor, document.id, layer.id, {
     at: [x, y],
     tolerance: options.tolerance ?? DEFAULT_WAND_TOLERANCE,
-    contiguous: options['every-similar'] !== true,
+    contiguous: options.everySimilar !== true,
   })
   return { kind: 'area', area }
 }
@@ -158,7 +169,7 @@ export const documentSelectCommand = defineAppCommand({
   name: 'document select',
   summary: 'Select part of a pixel layer, which painting is then kept to',
   synopsis:
-    '<documentId> <stepId> (--rectangle x1,y1,x2,y2 | --ellipse x,y,across,down | --lasso <json> | --wand x,y | --all | --none) [--mode new|add|subtract|intersect] [--invert] [--feather r] [--grow n | --shrink n] [--preview <path>]',
+    '<documentId> <stepId> (--rectangle x1,y1,x2,y2 | --ellipse x,y,across,down | --lasso <json> | --wand x,y | --all | --load-mask <stepId> | --none) [--mode new|add|subtract|intersect] [--invert] [--feather r] [--grow n | --shrink n] [--preview <path>]',
   help: `Sets what is selected on a pixel layer, as the selection tools and the
 Select menu on the website do (painting decisions 36, 37 and 41). Every stroke
 painted after it, by 'document step paint' or on the website, changes only
@@ -177,6 +188,11 @@ A shape, in the layer's own coordinates (see 'document step coordinates'):
                               ${MAX_BUCKET_TOLERANCE} (default ${DEFAULT_WAND_TOLERANCE})
     --every-similar           Every similar pixel, not only those joined to the point
   --all                       All of the layer over the canvas
+  --load-mask <stepId>        What a step's mask shows, greys included, as Load mask
+                              as selection does (masks decision 16): the layer's own
+                              mask, a mask layer's, an effect step's or group's, or
+                              another pixel layer's in the same picture; a mask that
+                              follows another kind of layer is pinned first
 --mode says how the shape joins what is selected: new (the default) selects
 the shape alone; add, subtract and intersect add it, take it away, or keep
 only the overlap.
@@ -197,8 +213,9 @@ ${PREVIEW_HELP}`,
     lasso: PointsSchema.optional(),
     wand: numbers(2, 'x,y').optional(),
     tolerance: z.coerce.number().int().optional(),
-    'every-similar': z.boolean().optional(),
+    everySimilar: z.boolean().optional(),
     all: z.boolean().optional(),
+    loadMask: z.string().min(1).optional(),
     none: z.boolean().optional(),
     mode: z.enum(SELECTION_SHAPE_MODES).default('new'),
     invert: z.boolean().optional(),
@@ -216,6 +233,7 @@ ${PREVIEW_HELP}`,
     tolerance: { type: 'string' },
     'every-similar': { type: 'boolean' },
     all: { type: 'boolean' },
+    'load-mask': { type: 'string' },
     none: { type: 'boolean' },
     mode: { type: 'string' },
     invert: { type: 'boolean' },

@@ -129,6 +129,34 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     expect(drawn?.steps[0]?.inner?.[0]?.strokes).toHaveLength(2)
   })
 
+  it('is found on the base of a clip and on a step clipped to it (masks decision 14)', () => {
+    const clip: BrowserStep = {
+      stepId: 'base',
+      step: {
+        kind: 'clipped',
+        base: [layerStep('base').step],
+        baseStepIds: ['base'],
+        steps: [layerStep('top').step],
+        stepIds: ['top'],
+      },
+      version: PICTURE_VERSION,
+      base: [layerStep('base')],
+      inner: [layerStep('top')],
+    }
+
+    const onBase = withLiveStrokes(planOf([clip]), [
+      { stepId: 'base', stroke: DRAWING, revision: 1 },
+    ])
+    const onTop = withLiveStrokes(planOf([clip]), [
+      { stepId: 'top', stroke: DRAWING, revision: 1 },
+    ])
+
+    expect(onBase?.steps[0]?.base?.[0]?.strokes).toHaveLength(2)
+    expect(onBase?.steps[0]?.inner?.[0]?.strokes).toHaveLength(1)
+    expect(onTop?.steps[0]?.inner?.[0]?.strokes).toHaveLength(2)
+    expect(onTop?.steps[0]?.base?.[0]?.strokes).toHaveLength(1)
+  })
+
   it('leaves the plan as it is once the stroke is saved in it', () => {
     const plan = planOf([
       layerStep('layer', [SAVED, { stroke: DRAWING, digest: 'kept' }]),

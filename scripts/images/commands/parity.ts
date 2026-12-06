@@ -4,6 +4,7 @@ import type { DocumentChange } from '../../../src/features/pipeline/document-cha
 import type { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
+import type { MaskService } from '../../../src/server/services/mask-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
@@ -150,6 +151,10 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'set-painting': [documentUndoCommand, documentRedoCommand],
   'set-selection': [documentSelectCommand],
   'set-mask': [documentStepSetCommand],
+  'apply-mask': [documentStepSetCommand],
+  'mask-from-selection': [documentStepSetCommand],
+  'set-masks': [documentStepSetCommand],
+  'set-clipped': [documentStepSetCommand],
 } as const satisfies Record<DocumentChange['type'], ReadonlyArray<ImageCommand>>
 
 /** The command that makes each kind of edit to a workflow's pipeline, inputs and Output settings. The ones a document has go through `workflow update`, which writes the whole workflow as one change. */
@@ -179,6 +184,15 @@ export const DOCUMENT_COMMANDS = {
   undo: [documentUndoCommand],
   redo: [documentRedoCommand],
 } as const satisfies Record<keyof DocumentService, Coverage>
+
+export const MASK_COMMANDS = {
+  loadedMaskShape: [documentSelectCommand],
+  transferredMask: [documentStepSetCommand],
+  selectionOutline: {
+    screenOnly:
+      'draws the edge of a selection on the canvas when it loads a mask only the server can read',
+  },
+} as const satisfies Record<keyof MaskService, Coverage>
 
 export const PAINT_BUCKET_COMMANDS = {
   stroke: [documentStepPaintCommand],

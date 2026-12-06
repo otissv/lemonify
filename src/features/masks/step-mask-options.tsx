@@ -42,10 +42,14 @@ function StepMaskSwitch({
 
 interface AddStepMaskProps {
   onChange: OwnMaskChange
+  children?: React.ReactNode
 }
 
 /** Gives a step a mask that shows everything or hides everything, as Photoshop's Add Mask and Add Mask Hide All. */
-function AddStepMask({ onChange }: AddStepMaskProps): React.JSX.Element {
+function AddStepMask({
+  onChange,
+  children,
+}: AddStepMaskProps): React.JSX.Element {
   function handleReveal(): void {
     onChange(asStepMask(REVEAL_ALL))
   }
@@ -62,6 +66,7 @@ function AddStepMask({ onChange }: AddStepMaskProps): React.JSX.Element {
       <Button type="button" variant="outline" size="sm" onClick={handleHide}>
         Add hiding mask
       </Button>
+      {children}
     </div>
   )
 }
@@ -71,6 +76,10 @@ interface StepMaskOptionsProps {
   /** Whether the step is placed like a layer, so its mask can follow it or be pinned to the canvas (masks decision 5). */
   pinnable: boolean
   onChange: OwnMaskChange
+  /** More ways of adding a mask, beside Add mask, such as from a pixel layer's selection. */
+  adding?: React.ReactNode
+  /** More actions on the mask, beside Delete mask, such as Apply mask on a pixel layer. */
+  children?: React.ReactNode
 }
 
 /**
@@ -83,6 +92,8 @@ export function StepMaskOptions({
   mask,
   pinnable,
   onChange,
+  adding,
+  children,
 }: StepMaskOptionsProps): React.JSX.Element {
   const headingId = useId()
   const handleMask = useCallback(
@@ -114,7 +125,7 @@ export function StepMaskOptions({
         Mask
       </h3>
       {mask === undefined ? (
-        <AddStepMask onChange={onChange} />
+        <AddStepMask onChange={onChange}>{adding}</AddStepMask>
       ) : (
         <>
           <StepMaskSwitch
@@ -134,7 +145,8 @@ export function StepMaskOptions({
           <MaskPresets mask={maskOf(mask)} onChange={handleMask} />
           <MaskDensityField mask={maskOf(mask)} onChange={handleMask} />
           <MaskStepList mask={maskOf(mask)} onChange={handleMask} />
-          <div>
+          <div className="flex flex-wrap gap-2">
+            {children}
             <Button
               type="button"
               variant="secondary"

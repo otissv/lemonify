@@ -5,8 +5,10 @@ import type { Mask } from '@/features/masks/mask'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { applyChange, planChange } from '@/features/pipeline/document-change'
 import {
+  createGroupStep,
   createMaskLayerStep,
   createPipeline,
+  createSharpStep,
 } from '@/features/pipeline/pipeline'
 import {
   WorkflowPipelineSchema,
@@ -94,5 +96,23 @@ describe('changing a mask layer (masks section 2)', () => {
       ),
     ).toBe(false)
     expect(WorkflowPipelineSchema.safeParse(pipeline).success).toBe(false)
+  })
+
+  it("counts the painting of any step's own mask, a group's included, as painting a workflow cannot hold", () => {
+    const blur = {
+      ...createSharpStep('blur', { sigma: 1 }),
+      mask: asStepMask(PAINTED),
+    }
+    const group = {
+      ...createGroupStep([createSharpStep('flip')]),
+      mask: asStepMask(PAINTED),
+    }
+
+    expect(holdsPainting(createPipeline(canvasOfSize(10, 10), [blur]))).toBe(
+      true,
+    )
+    expect(holdsPainting(createPipeline(canvasOfSize(10, 10), [group]))).toBe(
+      true,
+    )
   })
 })

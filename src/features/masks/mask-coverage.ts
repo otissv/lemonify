@@ -22,9 +22,11 @@ import {
 } from '@/features/painting/coverage-grid'
 import type { Grid } from '@/features/painting/coverage-grid'
 import {
+  NO_LOADED_INPUTS,
   applySelectionStep,
   selectionStepReach,
 } from '@/features/painting/selection-coverage'
+import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
 import type { SelectionStep } from '@/features/painting/selection'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import type { Size } from '@/features/pipeline/layer-geometry'
@@ -42,6 +44,8 @@ export interface MaskPainting extends MaskPixels {
 export interface MaskInputs {
   images: ReadonlyMap<string, MaskPixels>
   painting?: MaskPainting
+  /** What the masks loaded in it as selections read (masks decision 16); none read anything but themselves when absent. */
+  loaded?: LoadedMaskInputs
 }
 
 /** A mask that cannot be worked out with the inputs given. */
@@ -123,7 +127,13 @@ interface Work {
 function applyMaskStep(grid: Grid, step: MaskStep, work: Work): void {
   const { scale } = work
   if (isSelectionStep(step)) {
-    applySelectionStep(grid, step, scale, work.within)
+    applySelectionStep(
+      grid,
+      step,
+      scale,
+      work.within,
+      work.inputs.loaded ?? NO_LOADED_INPUTS,
+    )
     return
   }
   switch (step.op) {

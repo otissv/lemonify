@@ -193,6 +193,16 @@ export const RenderProgram = {
    */
   SelectionMix: 'selection-mix',
   /**
+   * Steps clipped to a base put on the picture as `clippedResult` in
+   * `step-mask.ts` mixes them (masks decision 14): input 0 is the picture
+   * with the base drawn, input 1 the picture the clipped steps made from it,
+   * input 2 the base drawn alone on a clear picture. Where the base alone is
+   * opaque, the clipped pixel as it is; elsewhere the two mixed,
+   * premultiplied, by the base's alpha, written in whole 8-bit levels. No
+   * uniforms.
+   */
+  ClipMix: 'clip-mix',
+  /**
    * A Sharp colour step pixel by pixel, as libvips computes it on 8-bit
    * sRGB (`ColourOperation`): straight colour in and out. Uniforms: the
    * operation, then its numbers (see `ColourOperation`).
@@ -317,6 +327,7 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.HealRelax]: { inputs: 3, uniforms: 0, float: true },
   [RenderProgram.HealFinish]: { inputs: 5, uniforms: 7 },
   [RenderProgram.SelectionMix]: { inputs: 3, uniforms: 0 },
+  [RenderProgram.ClipMix]: { inputs: 3, uniforms: 0 },
   [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
   [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },
   [RenderProgram.FixedConvolve]: {

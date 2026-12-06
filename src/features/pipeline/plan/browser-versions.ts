@@ -7,6 +7,7 @@ import {
   MASK_LAYER_VERSION,
   PIXEL_LAYER_VERSION,
   PICTURE_VERSION,
+  CLIP_VERSION,
   STEP_MASK_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
 import { SHARP_COLOUR_VERSIONS } from '@/features/render-engine/versions/sharp/colour-versions'
@@ -62,6 +63,8 @@ export interface BrowserVersions {
   maskLayer: BrowserVersion | undefined
   /** A step drawn through its own mask (masks decisions 3 and 7). */
   stepMask: BrowserVersion | undefined
+  /** Steps clipped to a base (masks decision 14). */
+  clip: BrowserVersion | undefined
 }
 
 /** No step drawn in the browser. */
@@ -73,6 +76,7 @@ export const NO_BROWSER_VERSIONS: BrowserVersions = {
   aiStandIn: undefined,
   maskLayer: undefined,
   stepMask: undefined,
+  clip: undefined,
 }
 
 /** The steps the browser draws: layers, painted layers with every stroke tool and pictures of their own (section 5), and Sharp steps and the stand-in of an AI tool that changes the size (section 6). */
@@ -105,4 +109,5 @@ export const BROWSER_VERSIONS: BrowserVersions = {
   aiStandIn: AI_STAND_IN_VERSION,
   maskLayer: MASK_LAYER_VERSION,
   stepMask: STEP_MASK_VERSION,
+  clip: CLIP_VERSION,
 }

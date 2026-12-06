@@ -160,7 +160,7 @@ class BundleImport {
       this.#actor,
       this.#manifest.name,
       used.remap(this.#manifest.pipeline),
-      paintingChains(this.#strokes, this.#manifest.pipeline),
+      paintingChains(this.#strokes, this.#manifest.pipeline, ids),
     )
     this.#documentId = document.id
     const results = await this.#addResults(document.id)

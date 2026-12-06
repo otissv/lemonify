@@ -1,3 +1,4 @@
+import { maskSourceIds } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { MaskInputError } from '@/features/masks/mask-coverage'
 import type { MaskInputs, MaskPixels } from '@/features/masks/mask-coverage'
@@ -11,6 +12,7 @@ import type { Size } from '@/features/pipeline/layer-geometry'
 
 import { renderPainting } from './paint-renderer.ts'
 import type { PaintCheckpoints, PaintStroke } from './paint-renderer.ts'
+import { loadedMaskInputs } from './loaded-mask-inputs.ts'
 import { decode } from './raw-pixels.ts'
 
 /** Where the server finds what a mask reads. */
@@ -56,7 +58,19 @@ export async function renderMask(
   box: Box,
   { imagePath, painting, checkpoints, frame }: MaskRenderOptions,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const inputs: MaskInputs = { images: await decodedImages(mask, imagePath) }
+  const paths = new Map<string, string>()
+  for (const id of maskSourceIds(mask)) {
+    const file = await imagePath(id)
+    if (file !== undefined) paths.set(id, file)
+  }
+  const inputs: MaskInputs = {
+    images: await decodedImages(mask, imagePath),
+    loaded: await loadedMaskInputs(
+      mask.steps,
+      placedMaskScale(scale, frame),
+      (sourceId) => paths.get(sourceId),
+    ),
+  }
   const painted = mask.steps.some((step) => step.op === 'painting')
   if (painted) {
     if (painting === undefined)

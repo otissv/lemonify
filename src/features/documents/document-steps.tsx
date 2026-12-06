@@ -16,6 +16,7 @@ import type {
 import { overlayToolFor } from '@/features/overlay/overlay-tools'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { useDocument } from '@/features/documents/use-document'
+import { ClippedRow } from '@/features/documents/clipped-row'
 import { GroupRow } from '@/features/documents/group-row'
 import { StepRow } from '@/features/documents/step-row'
 import { StepRowMenu } from '@/features/documents/step-row-menu'
@@ -38,6 +39,20 @@ import {
 } from '@/features/pipeline/use-step-thumbnails'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { usePipelineStore } from '@/store/pipeline-store'
+
+/** A row as it is, or marked as clipped to the step below it. */
+function ShownClipped({
+  clipped,
+  label,
+  children,
+}: {
+  clipped: boolean
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  if (!clipped) return <>{children}</>
+  return <ClippedRow label={label}>{children}</ClippedRow>
+}
 
 /** Where a dragged step would land: at `index` among the steps of the container `parentId`, or of the top level. */
 interface DropPlace {
@@ -199,6 +214,11 @@ export function DocumentSteps({
     setOverParentId(undefined)
   }
 
+  /** Whether a step is shown clipped: clipped, with a step below it to clip to. */
+  function isClipped(step: PipelineStep, position: number): boolean {
+    return step.clipped === true && position > 0
+  }
+
   function renderStep(
     step: LeafStep,
     position: number,
@@ -212,6 +232,7 @@ export function DocumentSteps({
     return (
       <li
         key={step.id}
+        className={isClipped(step, position) ? 'ml-4' : undefined}
         draggable
         onDragStart={(event) => {
           handleDragStart(event, step.id)
@@ -224,32 +245,38 @@ export function DocumentSteps({
         }}
         onDragEnd={handleDragEnd}
       >
-        <StepRow
-          documentId={documentId}
-          step={step}
-          parentId={parent?.id}
-          marked={marked?.includes(step.id) ?? false}
-          position={position}
-          count={siblings.length}
-          selected={selectedId === step.id}
-          dragging={draggedId === step.id}
-          thumbnail={thumbnail}
-          pictures={picturesOf(step)}
-          names={names}
-          menu={menuOf(step)}
-          outOfDate={
-            (preview?.pending.includes(step.id) ?? false) ||
-            (preview?.waitingLayers.includes(step.id) ?? false)
-          }
-          skipped={
-            preview?.problems.find(({ stepId }) => stepId === step.id)?.message
-          }
-          run={run}
-          onSelect={handleSelect}
-          onToggle={handleToggle}
-          onDelete={handleDelete}
-          onMove={handleMove}
-        />
+        <ShownClipped
+          clipped={isClipped(step, position)}
+          label={pipelineStepTitle(step)}
+        >
+          <StepRow
+            documentId={documentId}
+            step={step}
+            parentId={parent?.id}
+            marked={marked?.includes(step.id) ?? false}
+            position={position}
+            count={siblings.length}
+            selected={selectedId === step.id}
+            dragging={draggedId === step.id}
+            thumbnail={thumbnail}
+            pictures={picturesOf(step)}
+            names={names}
+            menu={menuOf(step)}
+            outOfDate={
+              (preview?.pending.includes(step.id) ?? false) ||
+              (preview?.waitingLayers.includes(step.id) ?? false)
+            }
+            skipped={
+              preview?.problems.find(({ stepId }) => stepId === step.id)
+                ?.message
+            }
+            run={run}
+            onSelect={handleSelect}
+            onToggle={handleToggle}
+            onDelete={handleDelete}
+            onMove={handleMove}
+          />
+        </ShownClipped>
       </li>
     )
   }
@@ -271,6 +298,7 @@ export function DocumentSteps({
     return (
       <li
         key={container.id}
+        className={isClipped(container, position) ? 'ml-4' : undefined}
         draggable
         onDragStart={(event) => {
           handleDragStart(event, container.id)
@@ -283,30 +311,35 @@ export function DocumentSteps({
         }}
         onDragEnd={handleDragEnd}
       >
-        <GroupRow
-          group={container}
-          parentId={parent?.id}
-          position={position}
-          count={siblings.length}
-          selected={selectedId === container.id}
-          marked={marked?.includes(container.id) ?? false}
-          collapsed={collapsed}
-          dragging={draggedId === container.id}
-          menu={menuOf(container)}
-          receiving={
-            overParentId === container.id && draggedId !== container.id
-          }
-          thumbnail={thumbnail}
-          skipped={
-            preview?.problems.find(({ stepId }) => stepId === container.id)
-              ?.message
-          }
-          onSelect={handleSelect}
-          onCollapse={handleCollapse}
-          onToggle={handleToggle}
-          onDelete={handleDelete}
-          onMove={handleMove}
-        />
+        <ShownClipped
+          clipped={isClipped(container, position)}
+          label={pipelineStepTitle(container)}
+        >
+          <GroupRow
+            group={container}
+            parentId={parent?.id}
+            position={position}
+            count={siblings.length}
+            selected={selectedId === container.id}
+            marked={marked?.includes(container.id) ?? false}
+            collapsed={collapsed}
+            dragging={draggedId === container.id}
+            menu={menuOf(container)}
+            receiving={
+              overParentId === container.id && draggedId !== container.id
+            }
+            thumbnail={thumbnail}
+            skipped={
+              preview?.problems.find(({ stepId }) => stepId === container.id)
+                ?.message
+            }
+            onSelect={handleSelect}
+            onCollapse={handleCollapse}
+            onToggle={handleToggle}
+            onDelete={handleDelete}
+            onMove={handleMove}
+          />
+        </ShownClipped>
         {!collapsed && renderList(container.steps, container)}
       </li>
     )

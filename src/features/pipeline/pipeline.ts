@@ -17,6 +17,7 @@ import {
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   MAX_STEP_NAME_LENGTH,
+  stepClippedSchema,
   stepEnabledSchema,
   stepNameSchema,
 } from '@/features/pipeline/step-common'
@@ -75,6 +76,7 @@ const sharpStepSchema = z
     name,
     blend: stepBlendSchema.optional(),
     mask: StepMaskSchema.optional(),
+    clipped: stepClippedSchema,
   })
   .refine((step) => step.blend === undefined || supportsBlend(step.op), {
     message: 'Only filters and colour tools can have a blend.',
@@ -86,6 +88,7 @@ const aiStepOptions = aiStepSchema({
   enabled,
   name,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
 })
 
 /** A mask layer (decision 2 of the masks to-do): everything below it, in the container it is in, becomes transparent where its mask is black. Its mask lies over the canvas. */
@@ -95,6 +98,7 @@ const maskLayerStepSchema = z.strictObject({
   enabled,
   name,
   mask: MaskSchema,
+  clipped: stepClippedSchema,
 })
 
 /**
@@ -120,6 +124,7 @@ export const GroupStepSchema = z.strictObject({
   enabled,
   name,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   get steps() {
     return z.array(GroupMemberSchema).max(MAX_GROUP_STEPS)
   },
@@ -146,6 +151,7 @@ export const EmbeddedDocumentStepSchema = layerSettingsSchema.extend({
   enabled,
   name,
   mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   get steps() {
     return z.array(PipelineStepSchema).max(MAX_GROUP_STEPS)
   },
@@ -339,7 +345,79 @@ export interface MaskedSpan {
   steps: PlanStep[]
 }
 
-export type PlanStep = LeafStep | EmbeddedDocumentStep | MaskedSpan
+/** A layer or group with steps clipped to it, as the planner sees it (masks decision 14): the base drawn as usual, then the clipped steps, shown only where the base, drawn alone, has pixels. */
+export const CLIP_SPAN = 'clip-span'
+
+export interface ClipSpan {
+  kind: typeof CLIP_SPAN
+  /** The base's id. */
+  id: string
+  enabled: true
+  base: PlanStep[]
+  steps: PlanStep[]
+}
+
+export type PlanStep = LeafStep | EmbeddedDocumentStep | MaskedSpan | ClipSpan
+
+/** A step as the planner sees it, before clipping: a leaf, an embedded document layer, a group opened or masked, or a container that is off opened with everything in it off. */
+function stepUnits(step: PipelineStep): PlanStep[] {
+  if (!isContainerStep(step)) return [step]
+  if (!step.enabled) return switchedOff(step.steps)
+  if (step.kind !== PipelineStepKind.Group) return [step]
+  if (step.mask === undefined || !step.mask.enabled) return planSteps(step)
+  return [
+    {
+      kind: MASKED_SPAN,
+      id: step.id,
+      enabled: true,
+      mask: step.mask,
+      steps: planSteps(step),
+    },
+  ]
+}
+
+/** A step under a base that is off, so off too. */
+function offUnits(step: PipelineStep): PlanStep[] {
+  if (isContainerStep(step)) return switchedOff(step.steps)
+  return [{ ...step, enabled: false }]
+}
+
+interface Clipping {
+  base: PipelineStep
+  units: PlanStep[]
+  clipped: PlanStep[]
+}
+
+/** Whether a base clips by its own pixels: a layer, an embedded document layer or a group. Any other step has no pixels of its own and clips by its own mask, as an adjustment layer does in Photoshop. */
+function clipsByPixels(step: PipelineStep): boolean {
+  return isLayerStep(step) || isContainerStep(step)
+}
+
+function clippedUnits({ base, units, clipped }: Clipping): PlanStep[] {
+  if (clipped.length === 0 || !base.enabled) return [...units, ...clipped]
+  if (clipsByPixels(base))
+    return [
+      {
+        kind: CLIP_SPAN,
+        id: base.id,
+        enabled: true,
+        base: units,
+        steps: clipped,
+      },
+    ]
+  const mask = base.kind === PipelineStepKind.MaskLayer ? undefined : base.mask
+  if (mask === undefined || !mask.enabled) return [...units, ...clipped]
+  return [
+    ...units,
+    {
+      kind: MASKED_SPAN,
+      id: `${base.id}:clip`,
+      enabled: true,
+      mask,
+      steps: clipped,
+    },
+  ]
+}
 
 /**
  * The steps the picture is planned from, in order. A step under a container
@@ -348,32 +426,38 @@ export type PlanStep = LeafStep | EmbeddedDocumentStep | MaskedSpan
  * it were not there, at any depth, unless its mask is on: then it is one
  * masked span of its steps, opened the same way. An embedded document layer
  * that is on stays one step, and the planner makes its picture on its own.
+ * Steps clipped in a row to the step below them in the same container join
+ * it in one clip span (masks decision 14), or a masked span of its mask when
+ * it has no pixels of its own; switched off with it when it is off. A clipped
+ * step with no step below it is not clipped.
  */
 export function planSteps(pipeline: { steps: Steps }): PlanStep[] {
-  return pipeline.steps.flatMap((step): PlanStep[] => {
-    if (!isContainerStep(step)) return [step]
-    if (!step.enabled) return switchedOff(step.steps)
-    if (step.kind !== PipelineStepKind.Group) return [step]
-    if (step.mask === undefined || !step.mask.enabled) return planSteps(step)
-    return [
-      {
-        kind: MASKED_SPAN,
-        id: step.id,
-        enabled: true,
-        mask: step.mask,
-        steps: planSteps(step),
-      },
-    ]
-  })
+  const planned: PlanStep[] = []
+  let clipping: Clipping | undefined
+  for (const step of pipeline.steps) {
+    if (step.clipped === true && clipping !== undefined) {
+      clipping.clipped.push(
+        ...(clipping.base.enabled ? stepUnits(step) : offUnits(step)),
+      )
+      continue
+    }
+    if (clipping !== undefined) planned.push(...clippedUnits(clipping))
+    clipping = { base: step, units: stepUnits(step), clipped: [] }
+  }
+  if (clipping !== undefined) planned.push(...clippedUnits(clipping))
+  return planned
 }
 
-/** The steps the planner applies, with masked spans opened: every leaf step and embedded document layer, in order. */
+/** The steps the planner applies, with masked and clip spans opened: every leaf step and embedded document layer, in order. */
 export function openedPlanSteps(
   steps: ReadonlyArray<PlanStep>,
 ): Array<LeafStep | EmbeddedDocumentStep> {
-  return steps.flatMap((step) =>
-    step.kind === MASKED_SPAN ? openedPlanSteps(step.steps) : [step],
-  )
+  return steps.flatMap((step) => {
+    if (step.kind === MASKED_SPAN) return openedPlanSteps(step.steps)
+    if (step.kind === CLIP_SPAN)
+      return [...openedPlanSteps(step.base), ...openedPlanSteps(step.steps)]
+    return [step]
+  })
 }
 
 /**

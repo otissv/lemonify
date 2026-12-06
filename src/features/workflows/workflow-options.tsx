@@ -14,6 +14,7 @@ import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
 import type { AiContent } from '@/features/ai/ai-tools'
 import { CanvasForm } from '@/features/documents/canvas-form'
+import { ClipToggle } from '@/features/pipeline/clip-toggle'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { moveToChange, movePlaces } from '@/features/pipeline/move-places'
 import type { MovePlace } from '@/features/pipeline/move-places'
@@ -356,9 +357,15 @@ function StepActions({
   onRemove,
 }: StepActionsProps): React.JSX.Element {
   const label = stepLabel(step)
+  const clippable =
+    step.clipped === true || (findStep(pipeline, step.id)?.index ?? 0) > 0
 
   function handleToggle(): void {
     onChange({ type: 'set-enabled', stepId: step.id, enabled: !step.enabled })
+  }
+
+  function handleClip(clipped: boolean): void {
+    onChange({ type: 'set-clipped', stepId: step.id, clipped })
   }
 
   function handleEarlier(): void {
@@ -393,6 +400,13 @@ function StepActions({
             <RiEyeOffLine aria-hidden="true" />
           )}
         </Button>
+      )}
+      {clippable && (
+        <ClipToggle
+          label={label}
+          clipped={step.clipped === true}
+          onChange={handleClip}
+        />
       )}
       <Button
         variant="ghost"

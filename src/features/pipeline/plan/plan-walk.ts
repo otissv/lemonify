@@ -1,8 +1,12 @@
 import { AiStandInKind } from '@/features/ai/ai-stand-ins'
 import type { AiStandInRule } from '@/features/ai/ai-stand-ins'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
-import { MASKED_SPAN, PipelineStepKind } from '@/features/pipeline/pipeline'
-import type { AiStep, MaskedSpan } from '@/features/pipeline/pipeline'
+import {
+  CLIP_SPAN,
+  MASKED_SPAN,
+  PipelineStepKind,
+} from '@/features/pipeline/pipeline'
+import type { AiStep, ClipSpan, MaskedSpan } from '@/features/pipeline/pipeline'
 import type { PlannedStepMask } from '@/features/pipeline/plan/plan-mask'
 import type {
   AppliedStep,
@@ -30,6 +34,12 @@ export interface PlannedSpan {
   mask: PlannedStepMask
 }
 
+/** A clip span, planned (masks decision 14): the usable steps of its base and of the steps clipped to it. */
+export interface PlannedClip {
+  base: ReadonlyArray<AppliedStep>
+  steps: ReadonlyArray<AppliedStep>
+}
+
 /** What the walk reads of the usable steps. */
 export interface WalkSteps {
   identity: ReadonlyMap<string, KeyedStep>
@@ -37,6 +47,7 @@ export interface WalkSteps {
   resolved: ReadonlyMap<string, PlanEngineStep>
   subPlans: ReadonlyMap<string, PipelinePlan>
   spans: ReadonlyMap<string, PlannedSpan>
+  clips: ReadonlyMap<string, PlannedClip>
   /** The planned mask of each AI step whose mask is on. */
   aiMasks: ReadonlyMap<string, PlannedStepMask>
 }
@@ -86,10 +97,11 @@ export function identityOf(
   if (known !== undefined) return known
   if (
     step.kind === PipelineStepKind.EmbeddedDocument ||
-    step.kind === MASKED_SPAN
+    step.kind === MASKED_SPAN ||
+    step.kind === CLIP_SPAN
   ) {
     throw new Error(
-      'A picture of its own or a masked group was applied without being planned.',
+      'A picture of its own, a masked group or a clip was applied without being planned.',
     )
   }
   return step
@@ -204,6 +216,61 @@ async function walkSpan(
   walk.appliedIdentity.push(keyedMasked(planned.mask, inner.appliedIdentity))
 }
 
+/** A walk inside a span: from the picture so far, sharing what waits and stands in with the walk around it. */
+function spanWalk(walk: Walk): Walk {
+  return {
+    ...newWalk(walk.base),
+    pending: walk.pending,
+    standIns: walk.standIns,
+    inSpan: true,
+  }
+}
+
+/**
+ * A base with steps clipped to it (masks decision 14): the base walked onto
+ * the picture so far, then its clipped steps, which the engine shows only
+ * where the base drawn alone has pixels. With no clipped step drawn, the base
+ * is drawn as it is. AI steps wait or stand in as anywhere else.
+ */
+async function walkClipSpan(
+  walk: Walk,
+  span: ClipSpan,
+  prefix: ReadonlyArray<KeyedStep>,
+  context: WalkContext,
+): Promise<void> {
+  const planned = context.found.clips.get(span.id)
+  if (planned === undefined) {
+    throw new Error('A clip was applied without being planned.')
+  }
+  const held = context.options.standIn === undefined && walk.pending.length > 0
+  const keys = [...prefix]
+  const base = spanWalk(walk)
+  await walkSteps(base, planned.base, keys, context)
+  const clipped = spanWalk(walk)
+  await walkSteps(clipped, planned.steps, keys, context)
+  if (held || base.appliedIdentity.length === 0) return
+  walk.applied.push(...base.applied, ...clipped.applied)
+  if (clipped.appliedIdentity.length === 0) {
+    walk.steps.push(...base.steps)
+    walk.stepIds.push(...base.stepIds)
+    walk.appliedIdentity.push(...base.appliedIdentity)
+    return
+  }
+  walk.steps.push({
+    kind: 'clipped',
+    base: base.steps,
+    baseStepIds: base.stepIds,
+    steps: clipped.steps,
+    stepIds: clipped.stepIds,
+  })
+  walk.stepIds.push(span.id)
+  walk.appliedIdentity.push({
+    kind: 'clipped',
+    base: base.appliedIdentity,
+    steps: clipped.appliedIdentity,
+  })
+}
+
 /** Notes what a picture of its own waits on, and passes its waiting AI steps on. */
 function noteSubPlan(
   step: AppliedStep,
@@ -230,6 +297,11 @@ async function walkSteps(
 ): Promise<void> {
   const { found, baseKey, options } = context
   for (const step of usable) {
+    if (step.kind === CLIP_SPAN) {
+      await walkClipSpan(walk, step, prefix, context)
+      prefix.push(identityOf(found.identity, step))
+      continue
+    }
     if (step.kind === MASKED_SPAN) {
       await walkSpan(walk, step, prefix, context)
       prefix.push(identityOf(found.identity, step))
