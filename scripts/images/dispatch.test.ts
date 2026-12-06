@@ -124,6 +124,7 @@ describe('COMMANDS', () => {
       'document step paint',
       'document step clear-painting',
       'document step coordinates',
+      'document sample',
       'ai tools',
       'ai catalogue',
       'export',
