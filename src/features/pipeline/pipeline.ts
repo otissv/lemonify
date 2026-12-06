@@ -7,6 +7,8 @@ import {
   layerSettingsSchema,
 } from '@/features/pipeline/layer'
 import { canvasSchema } from '@/features/pipeline/canvas'
+import { MaskSchema } from '@/features/masks/mask'
+import type { Mask } from '@/features/masks/mask'
 import {
   LAYER_KIND_SCHEMAS,
   isPixelLayer,
@@ -36,6 +38,8 @@ export const PipelineStepKind = {
   Group: 'group',
   /** A document inside its parent's pipeline: a picture of its own, placed on the parent like a layer. */
   EmbeddedDocument: 'embedded-document',
+  /** A step of its own that holds no steps and makes the picture below it transparent where its mask is black (decision 2 of the masks to-do). */
+  MaskLayer: 'mask-layer',
 } as const
 
 /**
@@ -78,6 +82,15 @@ const sharpStepSchema = z
 
 const aiStepOptions = aiStepSchema({ id: z.uuid(), enabled, name })
 
+/** A mask layer (decision 2 of the masks to-do): everything below it, in the container it is in, becomes transparent where its mask is black. Its mask lies over the canvas. */
+const maskLayerStepSchema = z.strictObject({
+  id: z.uuid(),
+  kind: z.literal(PipelineStepKind.MaskLayer),
+  enabled,
+  name,
+  mask: MaskSchema,
+})
+
 /**
  * A step that does work: a Sharp tool, an AI tool or a layer, plus whether it
  * is switched on.
@@ -85,6 +98,7 @@ const aiStepOptions = aiStepSchema({ id: z.uuid(), enabled, name })
 export const LeafStepSchema = z.discriminatedUnion('kind', [
   sharpStepSchema,
   aiStepOptions,
+  maskLayerStepSchema,
   ...LAYER_KIND_SCHEMAS,
 ])
 
@@ -108,6 +122,7 @@ export const GroupStepSchema = z.strictObject({
 export const GroupMemberSchema = z.discriminatedUnion('kind', [
   sharpStepSchema,
   aiStepOptions,
+  maskLayerStepSchema,
   ...LAYER_KIND_SCHEMAS,
   GroupStepSchema,
 ])
@@ -132,6 +147,7 @@ export const EmbeddedDocumentStepSchema = layerSettingsSchema.extend({
 export const PipelineStepSchema = z.discriminatedUnion('kind', [
   sharpStepSchema,
   aiStepOptions,
+  maskLayerStepSchema,
   ...LAYER_KIND_SCHEMAS,
   GroupStepSchema,
   EmbeddedDocumentStepSchema,
@@ -155,6 +171,10 @@ export type {
   LayerStep,
 } from '@/features/pipeline/layer-kinds'
 export type AiStep = Extract<LeafStep, { kind: typeof AI_STEP_KIND }>
+export type MaskLayerStep = Extract<
+  LeafStep,
+  { kind: typeof PipelineStepKind.MaskLayer }
+>
 
 type Steps = ReadonlyArray<PipelineStep>
 
@@ -244,6 +264,16 @@ export function createEmbeddedDocumentStep(
     ...(documentName === undefined ? {} : { name: documentName }),
     ...DEFAULT_LAYER_SETTINGS,
     steps: [...steps],
+  }
+}
+
+/** A new mask layer with this mask. */
+export function createMaskLayerStep(mask: Mask): MaskLayerStep {
+  return {
+    id: crypto.randomUUID(),
+    kind: PipelineStepKind.MaskLayer,
+    enabled: true,
+    mask,
   }
 }
 

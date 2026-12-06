@@ -4,6 +4,7 @@ import type {
   StrokeVersion,
 } from '@/features/render-engine/browser-version'
 import {
+  MASK_LAYER_VERSION,
   PIXEL_LAYER_VERSION,
   PICTURE_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
@@ -56,6 +57,8 @@ export interface BrowserVersions {
   strokes: Readonly<Partial<Record<StrokeTool, StrokeVersion>>>
   /** The stand-in of an AI tool that changes the size (decision 7). */
   aiStandIn: BrowserVersion | undefined
+  /** A mask layer (decision 2 of the masks to-do). */
+  maskLayer: BrowserVersion | undefined
 }
 
 /** No step drawn in the browser. */
@@ -65,6 +68,7 @@ export const NO_BROWSER_VERSIONS: BrowserVersions = {
   pictures: {},
   strokes: {},
   aiStandIn: undefined,
+  maskLayer: undefined,
 }
 
 /** The steps the browser draws: layers, painted layers with every stroke tool and pictures of their own (section 5), and Sharp steps and the stand-in of an AI tool that changes the size (section 6). */
@@ -95,4 +99,5 @@ export const BROWSER_VERSIONS: BrowserVersions = {
     clear: CLEAR_VERSION,
   },
   aiStandIn: AI_STAND_IN_VERSION,
+  maskLayer: MASK_LAYER_VERSION,
 }

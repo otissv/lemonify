@@ -4,6 +4,10 @@ import type { BrowserVersion } from '@/features/render-engine/browser-version'
 import { paintedLayer } from '@/features/render-engine/pictures/painted-layer'
 import type { PaintedStroke } from '@/features/render-engine/pictures/painted-layer'
 import { placeLayer } from '@/features/render-engine/pictures/placed-layer'
+import {
+  maskReadsOnlyItself,
+  maskedPicture,
+} from '@/features/render-engine/pictures/masked-picture'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 
 /** The painting's strokes, each with the version the plan gave it. */
@@ -73,5 +77,24 @@ export const PICTURE_VERSION: BrowserVersion = {
       layerSettingsOf(picture),
       context.level,
     )
+  },
+}
+
+/**
+ * A mask layer (decision 2 of the masks to-do), drawn as the server draws
+ * it. It draws a mask worked out from the mask alone; one that reads a
+ * library image or a painting is drawn by the server (decision 31 of the
+ * browser preview to-do).
+ */
+export const MASK_LAYER_VERSION: BrowserVersion = {
+  accepts(step) {
+    return step.kind === 'mask' && maskReadsOnlyItself(step.mask)
+  },
+  draw(step, input, context) {
+    const mask = step.step
+    if (mask.kind !== 'mask') {
+      throw new RenderPlanError(`${step.stepId} is not a mask layer.`)
+    }
+    return maskedPicture(input, mask, context.level)
   },
 }

@@ -1,3 +1,5 @@
+import type { Mask } from '@/features/masks/mask'
+import { MaskOptions } from '@/features/masks/mask-options'
 import {
   RiArrowDownLine,
   RiArrowUpLine,
@@ -131,6 +133,10 @@ function StepOptions({
     onChange({ ...content, type: 'set-settings', stepId: step.id })
   }
 
+  function handleMask(mask: Mask): void {
+    onChange({ type: 'set-mask', stepId: step.id, mask })
+  }
+
   if (isLayerStep(step)) {
     return (
       <WorkflowLayerOptions
@@ -161,6 +167,8 @@ function StepOptions({
           onChange={handleSettings}
         />
       )
+    case PipelineStepKind.MaskLayer:
+      return <MaskOptions mask={step.mask} onChange={handleMask} />
   }
 }
 

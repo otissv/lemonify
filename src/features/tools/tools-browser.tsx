@@ -8,7 +8,10 @@ import type { AiToolSummary } from '@/features/ai/ai-tools'
 import { toolActionId } from '@/features/keybindings/actions'
 import { useActionHint } from '@/features/keybindings/use-action-hint'
 import { askForUsedLayer } from '@/features/create-from/add-used-layer'
-import { addEmptyPixelLayer } from '@/features/pipeline/pipeline-actions'
+import {
+  addEmptyPixelLayer,
+  addMaskLayer,
+} from '@/features/pipeline/pipeline-actions'
 import { addTool } from '@/features/tools/add-tool'
 import { LayerTool, LayerTools } from '@/features/tools/layer-tools'
 import { searchTools, toolGroups } from '@/features/tools/tool-catalogue'
@@ -186,7 +189,7 @@ interface DocumentLayerToolsProps {
   documentId: string
 }
 
-/** The layers a document adds from Tools: an empty pixel layer, or a layer that draws another document or a workflow, chosen in a picker. */
+/** The layers a document adds from Tools: an empty pixel layer, a layer that draws another document or a workflow, chosen in a picker, or a mask layer. */
 function DocumentLayerTools({
   documentId,
 }: DocumentLayerToolsProps): React.JSX.Element {
@@ -198,6 +201,9 @@ function DocumentLayerTools({
   }, [documentId])
   const handleWorkflowLayer = useCallback((): void => {
     askForUsedLayer(documentId, 'workflow')
+  }, [documentId])
+  const handleMaskLayer = useCallback((): void => {
+    addMaskLayer(documentId)
   }, [documentId])
 
   return (
@@ -216,6 +222,11 @@ function DocumentLayerTools({
         label="Workflow layer"
         actionId="edit.addWorkflowLayer"
         onAdd={handleWorkflowLayer}
+      />
+      <LayerTool
+        label="Mask layer"
+        actionId="edit.addMaskLayer"
+        onAdd={handleMaskLayer}
       />
     </LayerTools>
   )

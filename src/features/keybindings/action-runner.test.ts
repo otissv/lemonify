@@ -183,6 +183,22 @@ describe('edit actions', () => {
     ).toBe(false)
   })
 
+  it('add a mask layer for the document, only on its page', () => {
+    loadDocumentIntoEditor(documentView())
+    expect(runAction('edit.addMaskLayer', context())).toBe(true)
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'add-step',
+      step: expect.objectContaining({ kind: 'mask-layer' }),
+      index: 1,
+    })
+    expect(
+      runAction(
+        'edit.addMaskLayer',
+        context({ page: Page.Home, documentId: undefined }),
+      ),
+    ).toBe(false)
+  })
+
   it('insert and replace images, the latter only when there is a layer to replace', () => {
     loadDocumentIntoEditor(documentView())
     const page = context()

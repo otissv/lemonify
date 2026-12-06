@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+import { MaskSchema, REVEAL_ALL } from '../../../src/features/masks/mask.ts'
+import type { Mask } from '../../../src/features/masks/mask.ts'
+
 import { AiToolId, aiToolSchema } from '../../../src/features/ai/ai-tools.ts'
 import type { DocumentChange } from '../../../src/features/pipeline/document-change.ts'
 import { layerSettingsSchema } from '../../../src/features/pipeline/layer.ts'
@@ -16,6 +19,7 @@ import {
   childSteps,
   createAiStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
   findStep,
   isContainerStep,
@@ -94,7 +98,9 @@ function newStep(input: {
   pixelLayer?: { source: string | undefined }
   documentLayer?: string
   workflowLayer?: { workflowId: string; source: string | undefined }
+  maskLayer?: Mask
 }): LeafStep {
+  if (input.maskLayer !== undefined) return createMaskLayerStep(input.maskLayer)
   const layerSettings = (): LayerSettings =>
     layerSettingsSchema.parse(input.settings ?? {})
   if (input.pixelLayer !== undefined) {
@@ -129,9 +135,9 @@ function newStep(input: {
 export const documentStepAddCommand = defineAppCommand({
   name: 'document step add',
   summary:
-    'Add a Sharp, AI, pixel layer, document layer or workflow layer step, or a workflow, to a document',
+    'Add a Sharp, AI, pixel layer, document layer, workflow layer or mask layer step, or a workflow, to a document',
   synopsis:
-    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
+    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --mask-layer [--mask <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
   help: `Adds a step to the end of the pipeline, or at --index. A Sharp step is an operation by name
 (\`${'pnpm images sharp --help'}\` and \`pnpm images schema sharp\` list them) with its
 options; an AI step names a tool (${Object.values(AiToolId).join(', ')}) and its settings; an image
@@ -155,6 +161,15 @@ counting the documents and workflows layers use, goes at most 8 deep. A
 document or workflow that a layer uses cannot be deleted until the layer is
 removed.
 
+A mask layer makes everything below it transparent where its mask is black,
+partly where grey, and leaves the steps after it alone. In an embedded document
+layer it masks only that picture; in a group it acts as if the group were not
+there. Its --mask (default: shows everything) is a list of steps worked out in
+order from black, over the canvas: shapes, gradients and library images added,
+taken away or intersected, then invert, feather, grow, blur, levels and curves,
+and a density (100 hides fully, 0 hides nothing). \`pnpm images schema
+"document step add"\` describes it.
+
 A filter or colour step can be blended with the picture as it was before the
 step: --blend takes a mode (the same as a layer's blend) and an opacity (0-100),
 e.g. '{"mode":"multiply","opacity":50}'.
@@ -169,6 +184,8 @@ Options:
                        Add a layer that draws this document
   --workflow-layer <id>
                        Add a layer that draws this workflow on --source
+  --mask-layer         Add a mask layer
+  --mask <json>        The mask layer's mask (${JSON_VALUE})
   --workflow <id>      Add a copy of this workflow as an embedded document layer
                        named after it; --source fills its input layer (none: empty)
   --source <sourceId>  The source the new pixel layer shows (none: an empty layer),
@@ -191,6 +208,8 @@ ${PREVIEW_HELP}`,
     workflow: id.optional(),
     documentLayer: id.optional(),
     workflowLayer: id.optional(),
+    maskLayer: z.boolean().default(false),
+    mask: MaskSchema.optional(),
     index: z.coerce.number().int().nonnegative().optional(),
     into: id.optional(),
     ...PREVIEW_SHAPE,
@@ -207,6 +226,8 @@ ${PREVIEW_HELP}`,
     workflow: { type: 'string' },
     'document-layer': { type: 'string' },
     'workflow-layer': { type: 'string' },
+    'mask-layer': { type: 'boolean' },
+    mask: { type: 'string', json: true },
     index: { type: 'string' },
     into: { type: 'string' },
     ...PREVIEW_FLAGS,
@@ -225,6 +246,8 @@ ${PREVIEW_HELP}`,
       workflow,
       documentLayer,
       workflowLayer,
+      maskLayer,
+      mask,
     } = context.options
     const given = [
       op,
@@ -232,12 +255,16 @@ ${PREVIEW_HELP}`,
       pixelLayer ? true : undefined,
       documentLayer,
       workflowLayer,
+      maskLayer ? true : undefined,
       workflow,
     ].filter((value) => value !== undefined)
     if (given.length !== 1) {
       throw new ValidationError(
-        'Give one of --op, --ai, --pixel-layer, --document-layer, --workflow-layer or --workflow.',
+        'Give one of --op, --ai, --pixel-layer, --document-layer, --workflow-layer, --mask-layer or --workflow.',
       )
+    }
+    if (mask !== undefined && !maskLayer) {
+      throw new ValidationError('--mask goes with --mask-layer.')
     }
     if (workflow !== undefined) {
       return withPreview(context, async () => ({
@@ -266,6 +293,7 @@ ${PREVIEW_HELP}`,
       ...(workflowLayer === undefined
         ? {}
         : { workflowLayer: { workflowId: workflowLayer, source } }),
+      ...(maskLayer ? { maskLayer: mask ?? REVEAL_ALL } : {}),
     })
     return change(context, (current) => ({
       type: 'add-step',
@@ -330,9 +358,9 @@ ${PREVIEW_HELP}`,
 
 export const documentStepSetCommand = defineAppCommand({
   name: 'document step set',
-  summary: "Replace a step's options, blend, settings or image",
+  summary: "Replace a step's options, blend, settings, image or mask",
   synopsis:
-    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off>) [--preview <path>]',
+    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | --mask <json>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
 its default), or the image of a pixel layer or of a workflow layer, which
@@ -357,6 +385,7 @@ Options:
   --source <sourceId>  The source a pixel layer or a workflow layer's input layer shows
   --clear-source       Take the image away and leave the layer empty
   --embedded-document <on|off>  Whether a group is an embedded document layer
+  --mask <json>        A new mask for a mask layer (${JSON_VALUE}; its schema is in \`pnpm images schema "document step set"\`)
 ${PREVIEW_HELP}`,
   shape: {
     documentId: id,
@@ -367,6 +396,7 @@ ${PREVIEW_HELP}`,
     source: id.optional(),
     clearSource: z.boolean().default(false),
     embeddedDocument: z.enum(['on', 'off']).optional(),
+    mask: MaskSchema.optional(),
     ...PREVIEW_SHAPE,
   },
   positionals: ['documentId', 'stepId'],
@@ -378,6 +408,7 @@ ${PREVIEW_HELP}`,
     source: { type: 'string' },
     'clear-source': { type: 'boolean' },
     'embedded-document': { type: 'string' },
+    mask: { type: 'string', json: true },
   },
   run: (context) =>
     change(context, (current) => {
@@ -389,11 +420,14 @@ ${PREVIEW_HELP}`,
         source,
         clearSource,
         embeddedDocument,
+        mask,
       } = context.options
       if (source !== undefined && clearSource) {
         throw new ValidationError('Give --source or --clear-source, not both.')
       }
-      return setChange(requireStep(current, stepId), {
+      const step = requireStep(current, stepId)
+      if (mask !== undefined) return maskChange(step, mask)
+      return setChange(step, {
         options,
         blend,
         settings,
@@ -410,6 +444,12 @@ type Given = {
   /** An image for a pixel layer; null takes it away. */
   source: string | null | undefined
   embeddedDocument: 'on' | 'off' | undefined
+}
+
+function maskChange(step: PipelineStep, mask: Mask): DocumentChange {
+  if (step.kind !== PipelineStepKind.MaskLayer)
+    throw new ValidationError('--mask is for a mask layer.')
+  return { type: 'set-mask', stepId: step.id, mask }
 }
 
 function requireGiven<T>(value: T | undefined, flag: string, what: string): T {
@@ -480,6 +520,8 @@ function setChange(step: PipelineStep, given: Given): DocumentChange {
       const content = aiToolSchema({}).parse({ tool: step.tool, settings })
       return { type: 'set-settings', stepId, ...content }
     }
+    case PipelineStepKind.MaskLayer:
+      throw new ValidationError('Give --mask for a mask layer.')
   }
 }
 

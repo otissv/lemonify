@@ -26,6 +26,7 @@ import {
   compositeLayer,
 } from './layer-compositor.ts'
 import type { RawImage } from './layer-compositor.ts'
+import { maskedPicture } from './mask-layer.ts'
 import type { PaintCheckpoints } from './paint-renderer.ts'
 import type {
   PlanBase,
@@ -343,6 +344,12 @@ async function applySteps(
   for (const step of steps) {
     if (step.kind === 'scale') {
       pipeline = await scaled(pipeline, step.factor)
+      continue
+    }
+    if (step.kind === 'mask') {
+      pipeline = fromPixels(
+        await maskedPicture(await pixelsOf(pipeline), step, checkpoints),
+      )
       continue
     }
     if (step.kind === 'layer' || step.kind === 'embedded-document') {

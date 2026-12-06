@@ -41,7 +41,7 @@ interface WorkflowLayerToolsProps {
   onAdd: (choice: NewStepChoice) => void
 }
 
-/** The layers a workflow adds from Tools: an empty pixel layer, a group, or a layer that draws a document or another workflow, chosen in a picker. */
+/** The layers a workflow adds from Tools: an empty pixel layer, a layer that draws a document or another workflow, chosen in a picker, a mask layer, or a group. */
 function WorkflowLayerTools({
   workflowId,
   onAdd,
@@ -51,6 +51,9 @@ function WorkflowLayerTools({
   }, [onAdd])
   const handleGroup = useCallback((): void => {
     onAdd({ kind: 'group' })
+  }, [onAdd])
+  const handleMaskLayer = useCallback((): void => {
+    onAdd({ kind: 'mask-layer' })
   }, [onAdd])
   const handleDocumentLayer = useCallback((): void => {
     askForUsedLayer(workflowId, 'document')
@@ -75,6 +78,11 @@ function WorkflowLayerTools({
         label="Workflow layer"
         actionId="edit.addWorkflowLayer"
         onAdd={handleWorkflowLayer}
+      />
+      <LayerTool
+        label="Mask layer"
+        actionId="edit.addMaskLayer"
+        onAdd={handleMaskLayer}
       />
       <LayerTool label="Group" onAdd={handleGroup} />
     </LayerTools>

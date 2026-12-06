@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { maskSourceIds, withMaskSourceIds } from '@/features/masks/mask'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import {
   PipelineStepKind,
@@ -41,6 +42,7 @@ function layerIds(options: Record<string, unknown>): string[] {
 export function stepOperandSourceIds(step: PipelineStep): string[] {
   if (isContainerStep(step)) return step.steps.flatMap(stepOperandSourceIds)
   if (isLayerStep(step)) return layerKind(step).sourceIds(step)
+  if (step.kind === PipelineStepKind.MaskLayer) return maskSourceIds(step.mask)
   if (step.kind !== PipelineStepKind.Sharp) return []
   if (step.op === 'boolean') {
     const operand = OperandSchema.safeParse(step.options)
@@ -104,6 +106,8 @@ function remapOptions(
 /** The same step with every Source id it names replaced by its entry in `ids`. */
 export function remapStepSources(step: LeafStep, ids: SourceIds): LeafStep {
   if (isLayerStep(step)) return layerKind(step).withSourceIds(step, ids)
+  if (step.kind === PipelineStepKind.MaskLayer)
+    return { ...step, mask: withMaskSourceIds(step.mask, ids) }
   if (step.kind !== PipelineStepKind.Sharp) return step
   return { ...step, options: remapOptions(step, ids) as typeof step.options }
 }

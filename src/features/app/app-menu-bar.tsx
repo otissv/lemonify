@@ -117,6 +117,7 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
       { actionId: 'edit.addPixelLayer' },
       { actionId: 'edit.addDocumentLayer', label: 'Add document layer…' },
       { actionId: 'edit.addWorkflowLayer', label: 'Add workflow layer…' },
+      { actionId: 'edit.addMaskLayer' },
       { actionId: 'edit.insertImage' },
       { actionId: 'edit.insertWorkflow', label: 'Insert workflow…' },
       { actionId: 'edit.replaceImage' },

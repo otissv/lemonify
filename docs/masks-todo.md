@@ -26,13 +26,13 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 - [x] Tests first: the mask schema accepts every kind of part (decision 4) and refuses bad values and too many parts, with the field named; a mask renders to a greyscale picture the size of the canvas; invert, feather and grow or shrink change it as set; the same mask renders the same picture on the server for the preview, the export, a workflow run and the CLI.
 - [x] The mask schema, built on the selection's list of operations with gradient, brush stroke and library image parts (decision 8), with its limits beside the pipeline limits, and the mask coverage, worked out by shared CPU code for the server and both browser engines (decision 9).
 - [x] Density, from 100% down to 0%, which makes the whole mask hide less, and filters and adjustments on a mask (blur, levels, curves) as steps at the end of its list (decision 13).
-- [ ] Render keys include the mask, so changing a mask makes a new picture and an unchanged mask reuses the cached one. `maskKey` is built and tested; it joins each step's key when steps carry masks in sections 2 and 3.
+- [ ] Render keys include the mask, so changing a mask makes a new picture and an unchanged mask reuses the cached one. A mask layer's key holds its mask (`plan-mask.ts`); a step's own mask joins its key in section 3.
 
 ## 2. Mask layer
 
-- [ ] Tests first: a mask layer makes the picture below it transparent where its mask is black and leaves steps after it alone; in an embedded document layer it masks only that picture; in a group the picture is the same as with the group taken apart; switched off, it changes nothing; it is added, moved, switched, renamed, removed and undone like any step.
-- [ ] A new step kind, its sidebar row and its options, added from the Tools panel, in documents and on the workflow diagram.
-- [ ] CLI: `document step add <id> --mask-layer --mask <json>` and `document step set <id> <stepId> --mask <json>`, the `DocumentChange` kinds in `parity.ts`, and `schema` updated.
+- [x] Tests first: a mask layer makes the picture below it transparent where its mask is black and leaves steps after it alone; in an embedded document layer it masks only that picture; in a group the picture is the same as with the group taken apart; switched off, it changes nothing; it is added, moved, switched, renamed, removed and undone like any step.
+- [x] A new step kind, its sidebar row and its options, added from the Tools panel, in documents and on the workflow diagram.
+- [x] CLI: `document step add <id> --mask-layer --mask <json>` and `document step set <id> <stepId> --mask <json>`, the `DocumentChange` kinds in `parity.ts`, and `schema` updated.
 
 ## 3. Layer mask and step mask
 

@@ -183,6 +183,12 @@ function browserStep(
     }
     case 'embedded-document':
       return browserPicture(stepId, step, kind, plan, drawing)
+    case 'mask': {
+      const version = versions.maskLayer
+      if (version === undefined || version.accepts?.(step) === false)
+        return undefined
+      return { stepId, step, version }
+    }
     case PipelineStepKind.Sharp: {
       if (!isSharpOpName(step.op)) return undefined
       const version = versions.sharp[step.op]

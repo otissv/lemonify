@@ -611,6 +611,7 @@ describe('AppMenuBar', () => {
         'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',
+        'Add mask layer',
         'Insert image',
         'Insert workflow…',
         'Replace image',
@@ -877,6 +878,7 @@ describe('AppMenuBar', () => {
         'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',
+        'Add mask layer',
         'Canvas size…',
       ])
       await user.keyboard('{Escape}')

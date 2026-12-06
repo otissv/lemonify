@@ -17,8 +17,11 @@ import type {
   AiStep,
   ContainerStep,
   EmbeddedDocumentStep,
+  MaskLayerStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import type { Mask } from '@/features/masks/mask'
+import { MaskOptions } from '@/features/masks/mask-options'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import {
@@ -29,6 +32,7 @@ import {
   setSharpOptions,
   setStepBlend,
   setEmbedded,
+  setStepMask,
   ungroupSteps,
 } from '@/features/pipeline/pipeline-actions'
 import {
@@ -52,6 +56,25 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useUiStore } from '@/store/ui-store'
+
+interface MaskLayerStepOptionsProps {
+  documentId: string
+  step: MaskLayerStep
+}
+
+function MaskLayerStepOptions({
+  documentId,
+  step,
+}: MaskLayerStepOptionsProps): React.JSX.Element {
+  const stepId = step.id
+  const handleChange = useCallback(
+    (mask: Mask): void => {
+      setStepMask(documentId, stepId, mask)
+    },
+    [documentId, stepId],
+  )
+  return <MaskOptions mask={step.mask} onChange={handleChange} />
+}
 
 interface StepOptionsProps {
   documentId: string
@@ -293,6 +316,9 @@ export function StepOptions({
       )}
       {step.kind === PipelineStepKind.Sharp && (
         <SharpStepOptions key={step.id} documentId={documentId} step={step} />
+      )}
+      {step.kind === PipelineStepKind.MaskLayer && (
+        <MaskLayerStepOptions documentId={documentId} step={step} />
       )}
       {step.kind === PipelineStepKind.Ai &&
         step.tool === AiToolId.Upscale &&

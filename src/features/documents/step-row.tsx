@@ -1,3 +1,4 @@
+import { maskSummary } from '@/features/masks/mask-summary'
 import {
   RiArrowDownLine,
   RiArrowUpLine,
@@ -129,6 +130,9 @@ function statusOf(
         : `${count} ${count === 1 ? 'option' : 'options'} set`
     const parts = step.blend ? [options, blendSummary(step.blend)] : [options]
     return { text: parts.join(' · '), problem: false, running: false }
+  }
+  if (step.kind === PipelineStepKind.MaskLayer) {
+    return { text: maskSummary(step.mask), problem: false, running: false }
   }
   if (run?.stepId === step.id) return runStatus(run)
   if (outOfDate) return { text: 'Not run yet', problem: false, running: false }

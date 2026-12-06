@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { REVEAL_ALL } from '@/features/masks/mask'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { applyEdit, loadDocument } from '@/features/pipeline/pipeline-sync'
 import {
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   addEmptyPixelLayer,
+  addMaskLayer,
   addStepAfter,
+  setStepMask,
   copyStepToDocument,
   groupSteps,
   insertImage,
@@ -116,6 +120,41 @@ describe('addEmptyPixelLayer', () => {
     expect(call.step).not.toHaveProperty('sourceId')
     expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(call.step.id)
     expect(useUiStore.getState().activeTool).toBe('options')
+  })
+})
+
+describe('addMaskLayer', () => {
+  it('adds a mask layer that shows everything just after the selected step, and selects it', () => {
+    const blur = createSharpStep('blur')
+    loadDocumentIntoEditor(documentView([blur, createSharpStep('flip')]))
+    useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
+
+    addMaskLayer(DOCUMENT_ID)
+
+    const call = vi.mocked(applyEdit).mock.calls[0]?.[1]
+    if (call?.type !== 'add-step') throw new Error('no step added')
+    expect(call.index).toBe(2)
+    expect(call.step).toMatchObject({
+      kind: 'mask-layer',
+      enabled: true,
+      mask: REVEAL_ALL,
+    })
+    expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(call.step.id)
+  })
+})
+
+describe('setStepMask', () => {
+  it("sets a mask layer's mask as one change", () => {
+    const step = createMaskLayerStep(REVEAL_ALL)
+    loadDocumentIntoEditor(documentView([step]))
+
+    setStepMask(DOCUMENT_ID, step.id, { density: 50, steps: [] })
+
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'set-mask',
+      stepId: step.id,
+      mask: { density: 50, steps: [] },
+    })
   })
 })
 

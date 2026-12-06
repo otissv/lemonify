@@ -157,6 +157,55 @@ export const MaskSchema = z
   })
 export type Mask = z.output<typeof MaskSchema>
 
+/** A mask that shows everything, as a new mask layer starts (Photoshop's Reveal All). */
+export const REVEAL_ALL: Mask = { density: PERCENT, steps: [{ op: 'invert' }] }
+
+/** The library images a mask uses, in order of first use. */
+export function maskSourceIds(mask: Mask): string[] {
+  const ids = new Set<string>()
+  for (const step of mask.steps)
+    if (step.op === 'image') ids.add(step.image.sourceId)
+  return [...ids]
+}
+
+/** The same mask with each library image renamed by `ids`. Throws a RangeError naming an image that has no entry. */
+export function withMaskSourceIds(
+  mask: Mask,
+  ids: ReadonlyMap<string, string>,
+): Mask {
+  const steps: MaskStep[] = []
+  for (const step of mask.steps) {
+    if (step.op !== 'image') {
+      steps.push(step)
+      continue
+    }
+    const sourceId = ids.get(step.image.sourceId)
+    if (sourceId === undefined)
+      throw new RangeError(`The image "${step.image.sourceId}" is not known.`)
+    steps.push({ ...step, image: { ...step.image, sourceId } })
+  }
+  return { ...mask, steps }
+}
+
+/** A mask that hides everything (Photoshop's Hide All): black, with no steps. */
+export const HIDE_ALL: Mask = { density: PERCENT, steps: [] }
+
+/** The mask without its step at `index`; without the step where it is painted, its painting goes too. */
+export function withoutMaskStep(mask: Mask, index: number): Mask {
+  const removed = mask.steps[index]
+  const steps = mask.steps.filter((_step, at) => at !== index)
+  if (removed?.op !== 'painting') return { ...mask, steps }
+  const { painting: _painting, ...unpainted } = mask
+  return { ...unpainted, steps }
+}
+
+/** The same mask without its painting, as it goes where nothing is painted, such as a workflow. */
+export function unpaintedMask({ painting: _painting, ...mask }: Mask): Mask {
+  const steps: MaskStep[] = []
+  for (const step of mask.steps) if (step.op !== 'painting') steps.push(step)
+  return { ...mask, steps }
+}
+
 /** What is wrong with a mask, starting with the field it is in, or undefined when it can be saved. */
 export function maskProblem(candidate: unknown): string | undefined {
   const checked = MaskSchema.safeParse(candidate)

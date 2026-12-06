@@ -2,6 +2,7 @@ import type { Canvas } from '@/features/pipeline/canvas'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import type { SharpStep } from '@/features/pipeline/pipeline'
 import type { Stroke } from '@/features/painting/stroke'
+import type { Mask } from '@/features/masks/mask'
 
 /**
  * What a plan hands the engine that draws it. An image is named by where it
@@ -41,5 +42,21 @@ export interface PlanScale {
   factor: number
 }
 
+/** A mask layer for the engine (decision 2 of the masks to-do): the picture becomes transparent where the mask is black. The mask lies over `space`, the canvas, stretched over the picture when steps before it changed its size. */
+export interface PlanMask {
+  kind: 'mask'
+  mask: Mask
+  space: { width: number; height: number }
+  /** Each library image the mask uses, by source id, resolved to where it is read from. */
+  images: Readonly<Record<string, string>>
+  /** The mask's painting's strokes, first to last, when it is painted. */
+  painting?: ReadonlyArray<PaintStroke>
+}
+
 /** One thing the engine does to the picture, in order. */
-export type PlanEngineStep = SharpStep | PlanLayer | PlanPicture | PlanScale
+export type PlanEngineStep =
+  | SharpStep
+  | PlanLayer
+  | PlanPicture
+  | PlanScale
+  | PlanMask

@@ -19,9 +19,11 @@ import { layerSettingsOf } from '@/features/pipeline/layer'
 import type {
   AiStep,
   EmbeddedDocumentStep,
+  MaskLayerStep,
   PlanStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import { planMask } from '@/features/pipeline/plan/plan-mask'
 import { stepProblem } from '@/features/pipeline/step-problems'
 
 import { AiStandInKind } from '@/features/ai/ai-stand-ins'
@@ -38,7 +40,12 @@ import type { KeyedStep } from '@/features/pipeline/plan/render-key'
 import { resolveOperands } from '@/features/pipeline/plan/resolve-operands'
 
 /** A step that changes the picture: a Sharp tool, a layer drawn on it, an AI tool, or an embedded document layer placed on it like a layer. */
-export type AppliedStep = SharpStep | LayerStep | AiStep | EmbeddedDocumentStep
+export type AppliedStep =
+  | SharpStep
+  | LayerStep
+  | AiStep
+  | EmbeddedDocumentStep
+  | MaskLayerStep
 
 export interface PendingAiStep {
   step: AiStep
@@ -351,6 +358,17 @@ async function usableSteps(
       originalFrom ??= plan.path
       resolved.set(step.id, engineLayer(step, plan.path, strokes))
       identity.set(step.id, paintedIdentity(plan.identity, painting))
+    }
+    if (step.kind === PipelineStepKind.MaskLayer) {
+      const planned = await planMask(step.mask, canvas, imageOf, (head) =>
+        lookups.painting(head),
+      )
+      if (typeof planned === 'string') {
+        skipped.push({ stepId: step.id, message: planned })
+        continue
+      }
+      resolved.set(step.id, planned.engine)
+      identity.set(step.id, planned.identity)
     }
     if (step.kind === PipelineStepKind.Sharp) {
       const operands = await resolveOperands(step, pathOf)

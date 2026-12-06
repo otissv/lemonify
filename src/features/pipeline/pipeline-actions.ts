@@ -1,4 +1,6 @@
 import { applyEdit, loadDocument } from '@/features/pipeline/pipeline-sync'
+import { REVEAL_ALL } from '@/features/masks/mask'
+import type { Mask } from '@/features/masks/mask'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import { supportsBlend } from '@/features/pipeline/step-blend'
@@ -8,6 +10,7 @@ import {
   firstPixelLayer,
   copyStep,
   createGroupStep,
+  createMaskLayerStep,
   findStep,
   groupableSteps,
   isContainerStep,
@@ -180,6 +183,24 @@ export function addEmptyPixelLayer(documentId: string): void {
     createPixelLayerStep(),
     useUiStore.getState().selectedSteps[documentId],
   )
+}
+
+/** Adds a mask layer that shows everything in the same place, as one undoable change (decision 2 of the masks to-do). */
+export function addMaskLayer(documentId: string): void {
+  addStepAfter(
+    documentId,
+    createMaskLayerStep(REVEAL_ALL),
+    useUiStore.getState().selectedSteps[documentId],
+  )
+}
+
+/** Sets a mask layer's mask, as one undoable change. */
+export function setStepMask(
+  documentId: string,
+  stepId: string,
+  mask: Mask,
+): void {
+  applyStepChange(documentId, { type: 'set-mask', stepId, mask })
 }
 
 /** The step that replacing an image changes: the selected layer, or else the first layer that is on and has an image, or the first layer. */

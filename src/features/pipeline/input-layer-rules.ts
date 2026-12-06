@@ -1,5 +1,6 @@
 import { isPixelLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
 import {
+  PipelineStepKind,
   PipelineSchema,
   effectiveSteps,
   findStep,
@@ -58,11 +59,15 @@ function inputLayersOn(pipeline: Steps): boolean {
   return true
 }
 
-/** Whether any pixel layer in the steps, at any depth, is painted. */
+/** Whether any pixel layer or mask in the steps, at any depth, is painted. */
 export function holdsPainting(pipeline: Steps): boolean {
-  return leafSteps(pipeline).some(
-    (step) => isPixelLayer(step) && step.painting !== undefined,
-  )
+  return leafSteps(pipeline).some((step) => {
+    if (isPixelLayer(step)) return step.painting !== undefined
+    return (
+      step.kind === PipelineStepKind.MaskLayer &&
+      step.mask.painting !== undefined
+    )
+  })
 }
 
 /** A workflow's pipeline: one that holds exactly one input layer, at any depth, which is on, and no painting. */

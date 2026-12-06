@@ -19,9 +19,11 @@ import type {
   GroupMember,
   GroupStep,
   LeafStep,
+  MaskLayerStep,
   PipelineStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import { unpaintedMask } from '@/features/masks/mask'
 
 /** Where a copied step goes: a document, or a workflow. */
 export const CopyTarget = {
@@ -90,6 +92,17 @@ const INPUT_LAYER_COPY: StepKindDefinition<LayerStep> = {
   },
 }
 
+/** A workflow cannot be painted (decision 6 of the painting to-do), so a mask layer copied into one leaves its mask's painting behind. */
+const MASK_LAYER_COPY: StepKindDefinition<MaskLayerStep> = {
+  copy: {
+    [CopyTarget.Document]: newId,
+    [CopyTarget.Workflow]: (step) => ({
+      ...newId(step),
+      mask: unpaintedMask(step.mask),
+    }),
+  },
+}
+
 /** Every kind of step that is not a container, by its `kind`. Groups and embedded document layers are copied with what they hold. */
 const LAYER_COPY: StepKindDefinition<LayerStep> = {
   copy: { [CopyTarget.Document]: copyLayer, [CopyTarget.Workflow]: copyLayer },
@@ -99,6 +112,7 @@ const LAYER_COPY: StepKindDefinition<LayerStep> = {
 export const STEP_KINDS: {
   [PipelineStepKind.Sharp]: StepKindDefinition<SharpStep>
   [PipelineStepKind.Ai]: StepKindDefinition<AiStep>
+  [PipelineStepKind.MaskLayer]: StepKindDefinition<MaskLayerStep>
   [PIXEL_LAYER_KIND]: StepKindDefinition<LayerStep>
   [INPUT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [DOCUMENT_LAYER_KIND]: StepKindDefinition<LayerStep>
@@ -106,6 +120,7 @@ export const STEP_KINDS: {
 } = {
   [PipelineStepKind.Sharp]: { copy: asIs() },
   [PipelineStepKind.Ai]: { copy: asIs() },
+  [PipelineStepKind.MaskLayer]: MASK_LAYER_COPY,
   [PIXEL_LAYER_KIND]: LAYER_COPY,
   [INPUT_LAYER_KIND]: INPUT_LAYER_COPY,
   [DOCUMENT_LAYER_KIND]: LAYER_COPY,
@@ -119,6 +134,8 @@ function copyLeaf(step: LeafStep, context: CopyContext): LeafStep {
       return STEP_KINDS[PipelineStepKind.Sharp].copy[target](step, context)
     case PipelineStepKind.Ai:
       return STEP_KINDS[PipelineStepKind.Ai].copy[target](step, context)
+    case PipelineStepKind.MaskLayer:
+      return STEP_KINDS[PipelineStepKind.MaskLayer].copy[target](step, context)
     default:
       return STEP_KINDS[step.kind].copy[target](step, context)
   }

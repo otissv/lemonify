@@ -80,6 +80,14 @@ function browserSteps(
       drawn.push({ stepId, step, version })
       continue
     }
+    if (step.kind === 'mask') {
+      const version = versions.maskLayer
+      if (version === undefined || version.accepts?.(step) === false) {
+        throw new Error(`The browser does not draw the mask of ${stepId}.`)
+      }
+      drawn.push({ stepId, step, version })
+      continue
+    }
     if (step.kind === PipelineStepKind.Sharp) {
       const version = isSharpOpName(step.op)
         ? versions.sharp[step.op]

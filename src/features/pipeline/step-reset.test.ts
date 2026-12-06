@@ -14,8 +14,10 @@ import {
   createAiStep,
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
+import { REVEAL_ALL } from '@/features/masks/mask'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import { resetChangeFor, resetStep } from '@/features/pipeline/step-reset'
 import { pipelineOf } from '@/test/pipelines'
@@ -94,6 +96,17 @@ describe('reset-step', () => {
     const step = reset(pipeline, resetChangeFor(embedded))
 
     expect(step).toEqual({ ...embedded, ...DEFAULT_LAYER_SETTINGS })
+  })
+
+  it('puts a mask layer back to showing everything, as a new one starts, and one undo gives its mask back', () => {
+    const mask = createMaskLayerStep({
+      density: 40,
+      steps: [{ op: 'invert' }, { op: 'feather', radius: 2 }],
+    })
+
+    const step = reset(pipelineOf(mask), resetChangeFor(mask))
+
+    expect(step).toEqual({ ...mask, mask: REVEAL_ALL })
   })
 
   it('leaves a group as it is, since it has nothing to reset', () => {

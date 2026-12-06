@@ -14,6 +14,7 @@ import {
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import {
   addEmptyPixelLayer,
+  addMaskLayer,
   deleteStep,
   groupSteps,
   reorderStep,
@@ -405,6 +406,9 @@ function runDocumentAction(
       return
     case 'edit.addPixelLayer':
       addEmptyPixelLayer(documentId)
+      return
+    case 'edit.addMaskLayer':
+      addMaskLayer(documentId)
       return
     case 'edit.insertImage':
       context.opener.insertImage(documentId)

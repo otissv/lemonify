@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+
+import type { PlanMask } from '@/features/pipeline/plan/plan-steps'
+import { canvasPicture } from '@/features/render-engine/pictures/fill-picture'
+import {
+  maskReadsOnlyItself,
+  maskedPicture,
+} from '@/features/render-engine/pictures/masked-picture'
+import { RenderProgram } from '@/features/render-engine/programs'
+import { RenderNodeKind } from '@/features/render-engine/render-graph'
+import type { ImageNode, PassNode } from '@/features/render-engine/render-graph'
+
+const CANVAS = { width: 40, height: 20, background: '#ff0000' } as const
+const LEFT_HALF: PlanMask = {
+  kind: 'mask',
+  mask: {
+    density: 100,
+    steps: [
+      {
+        op: 'shape',
+        mode: 'add',
+        shape: { kind: 'rectangle', from: [0, 0], to: [20, 20] },
+      },
+    ],
+  },
+  space: { width: 40, height: 20 },
+  images: {},
+}
+
+function maskShares(
+  level: number,
+  area = { left: 0, top: 0, width: 10, height: 5 },
+): number[] {
+  const input = canvasPicture(CANVAS).at(level)
+  const { nodes } = maskedPicture(input, LEFT_HALF, level).region(area)
+  const image = nodes.find(
+    (node): node is ImageNode => node.kind === RenderNodeKind.Image,
+  )
+  const data =
+    image?.source?.kind === 'pixels'
+      ? image.source.pixels.data
+      : new Uint8Array()
+  const shares: number[] = []
+  for (let at = 0; at < data.length; at += 4) shares.push(data[at] ?? -1)
+  return shares
+}
+
+describe('a masked picture in the browser (masks decision 9)', () => {
+  it('mixes the picture with nothing by the mask, worked out for the region asked for', () => {
+    const input = canvasPicture(CANVAS).at(0)
+    const area = { left: 15, top: 0, width: 10, height: 4 }
+    const { nodes, drawn } = maskedPicture(input, LEFT_HALF, 0).region(area)
+    const pass = nodes.at(-1) as PassNode
+
+    expect(pass).toMatchObject({
+      kind: RenderNodeKind.Pass,
+      program: RenderProgram.SelectionMix,
+      width: 10,
+      height: 4,
+    })
+    expect(pass.inputs).toHaveLength(3)
+    expect(drawn).toEqual({ key: pass.key, width: 10, height: 4 })
+    expect(maskShares(0, area).slice(0, 10)).toEqual([
+      255, 255, 255, 255, 255, 0, 0, 0, 0, 0,
+    ])
+  })
+
+  it('works the mask out at the level drawn, the canvas halved at each', () => {
+    expect(maskShares(1, { left: 0, top: 0, width: 20, height: 1 })).toEqual([
+      ...Array<number>(10).fill(255),
+      ...Array<number>(10).fill(0),
+    ])
+  })
+
+  it('gives the same keys for the same region and other keys for another mask', () => {
+    const input = canvasPicture(CANVAS).at(0)
+    const area = { left: 0, top: 0, width: 8, height: 8 }
+    const one = maskedPicture(input, LEFT_HALF, 0).region(area).drawn.key
+    const again = maskedPicture(input, LEFT_HALF, 0).region(area).drawn.key
+    const other = maskedPicture(
+      input,
+      { ...LEFT_HALF, mask: { ...LEFT_HALF.mask, density: 50 } },
+      0,
+    ).region(area).drawn.key
+
+    expect(again).toBe(one)
+    expect(other).not.toBe(one)
+  })
+
+  it('refuses a region outside the picture', () => {
+    const input = canvasPicture(CANVAS).at(0)
+    expect(() =>
+      maskedPicture(input, LEFT_HALF, 0).region({
+        left: 35,
+        top: 0,
+        width: 10,
+        height: 2,
+      }),
+    ).toThrow()
+  })
+
+  it('works out only masks that read nothing but themselves', () => {
+    expect(maskReadsOnlyItself(LEFT_HALF.mask)).toBe(true)
+    expect(
+      maskReadsOnlyItself({
+        density: 100,
+        painting: { head: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a11', count: 1 },
+        steps: [{ op: 'painting' }],
+      }),
+    ).toBe(false)
+  })
+})

@@ -32,6 +32,12 @@ export interface KeyedUsedPicture extends LayerSettings {
   steps: ReadonlyArray<KeyedStep>
 }
 
+/** A mask layer as the key sees it: its mask with images named by content and its painting by what is painted (`maskIdentity`). */
+export interface KeyedMaskLayer {
+  kind: typeof PipelineStepKind.MaskLayer
+  mask: unknown
+}
+
 /** A step as the key sees it. A layer's `sourceId` must already be the image's content hash, so the key means the same wherever the image is stored. */
 export type KeyedStep =
   | SharpStep
@@ -39,10 +45,12 @@ export type KeyedStep =
   | AiStep
   | KeyedEmbeddedDocument
   | KeyedUsedPicture
+  | KeyedMaskLayer
   | PlanScale
 
 function stepIdentity(step: KeyedStep): unknown {
-  if (step.kind === 'scale') return step
+  if (step.kind === 'scale' || step.kind === PipelineStepKind.MaskLayer)
+    return step
   if (step.kind === USED_PICTURE) {
     return { ...step, steps: step.steps.map(stepIdentity) }
   }

@@ -1,4 +1,5 @@
 import { AI_TOOLS } from '@/features/ai/ai-tools'
+import { MASK_LAYER_LABEL } from '@/features/masks/mask-summary'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { LeafStep, PipelineStep } from '@/features/pipeline/pipeline'
@@ -42,6 +43,8 @@ export function pipelineStepLabel(step: PipelineStep): string {
       return opLabel(step.op)
     case PipelineStepKind.Ai:
       return AI_TOOLS[step.tool].label
+    case PipelineStepKind.MaskLayer:
+      return MASK_LAYER_LABEL
   }
 }
 

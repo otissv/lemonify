@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { REVEAL_ALL } from '@/features/masks/mask'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { PIXEL_LAYER_KIND } from '@/features/pipeline/layer-kinds'
@@ -25,6 +26,12 @@ const CATALOGUES: AiCatalogues = [
 ]
 
 describe('newWorkflowStep', () => {
+  it('makes a mask layer that shows everything', () => {
+    expect(newWorkflowStep({ kind: 'mask-layer' }, [])).toMatchObject({
+      step: { kind: 'mask-layer', enabled: true, mask: REVEAL_ALL },
+    })
+  })
+
   it('makes an empty pixel layer, a group and a Sharp step', () => {
     expect(newWorkflowStep({ kind: 'pixel-layer' }, [])).toMatchObject({
       step: { kind: PIXEL_LAYER_KIND, enabled: true },

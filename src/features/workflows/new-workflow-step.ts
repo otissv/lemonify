@@ -1,17 +1,23 @@
 import { catalogueFor, createAiStepFor } from '@/features/ai/ai-defaults'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
-import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
+import {
+  createGroupStep,
+  createMaskLayerStep,
+  createSharpStep,
+} from '@/features/pipeline/pipeline'
+import { REVEAL_ALL } from '@/features/masks/mask'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { NO_CATALOGUE } from '@/features/tools/add-tool'
 import type { ToolChoice } from '@/features/tools/tool-catalogue'
 import { startingSharpOptions } from '@/features/pipeline/sharp-starting-options'
 import { errorMessage } from '@/lib/error-message'
 
-/** What a workflow can add: any tool a document has, a pixel layer, or a group. */
+/** What a workflow can add: any tool a document has, a pixel layer, a mask layer, or a group. */
 export type NewStepChoice =
   | ToolChoice
   | { kind: 'pixel-layer' }
+  | { kind: 'mask-layer' }
   | { kind: 'group' }
 
 /** The new step for a choice, or why it cannot be made. */
@@ -22,6 +28,8 @@ export function newWorkflowStep(
   switch (choice.kind) {
     case 'pixel-layer':
       return { step: createPixelLayerStep() }
+    case 'mask-layer':
+      return { step: createMaskLayerStep(REVEAL_ALL) }
     case 'group':
       return { step: createGroupStep([]) }
     case 'sharp':
