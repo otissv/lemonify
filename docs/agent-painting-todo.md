@@ -40,8 +40,8 @@ Proposed on 2026-12-04. Decision 7 is deferred; the rest are decided.
 
 ## 4. Preview detail
 
-- [ ] Tests first: a cropped and scaled preview matches the same area of the full picture; the grid is drawn only on the preview file, never on the document (decision 6); a crop outside the canvas is refused.
-- [ ] The preview options in `scripts/images/preview-flag.ts`, `schema` and the CLI reference. The preview is a CLI output with the canvas as its website equivalent, so the grid gets a `screenOnly`-style reason in `parity.ts`.
+- [x] Tests first: a cropped and scaled preview matches the same area of the full picture; the grid is drawn only on the preview file, never on the document (decision 6); a crop outside the canvas is refused.
+- [x] The preview options in `scripts/images/preview-flag.ts`, `schema` and the CLI reference. The preview is a CLI output with the canvas as its website equivalent, so the grid gets a `screenOnly`-style reason in `parity.ts`.
 
 ## 5. Agent guide
 

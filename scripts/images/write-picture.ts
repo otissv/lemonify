@@ -5,6 +5,8 @@ import { Readable } from 'node:stream'
 import sharp from 'sharp'
 
 import { ValidationError } from '../../src/server/errors.ts'
+import { detailedPicture } from './preview-detail.ts'
+import type { DetailLayout } from './preview-detail.ts'
 import { cropBox } from './region.ts'
 import type { Region } from './region.ts'
 import { writeAtomically } from './save-result.ts'
@@ -28,6 +30,8 @@ export type PictureShape = {
   region?: Region
   /** Shrink the picture to this width; it is never made larger. */
   width?: number
+  /** A crop, scale and grid worked out against the picture's own size (agent painting decision 6); used instead of `region` and `width`. */
+  detail?: DetailLayout
 }
 
 export type WrittenPicture = {
@@ -60,6 +64,10 @@ async function reshaped(
   format: PictureFormat,
   shape: PictureShape,
 ): Promise<Readable> {
+  if (shape.detail !== undefined) {
+    const image = await detailedPicture(await collect(stream), shape.detail)
+    return Readable.from(await image.toFormat(format).toBuffer())
+  }
   let image = sharp(await collect(stream))
   if (shape.region !== undefined) {
     const { width, height } = await image.metadata()
@@ -93,7 +101,8 @@ export async function writePicture(
     picture.rendered &&
     format === NATIVE_FORMAT &&
     shape.width === undefined &&
-    shape.region === undefined
+    shape.region === undefined &&
+    shape.detail === undefined
   const content = unchanged
     ? picture.stream
     : await reshaped(picture.stream, format, shape)

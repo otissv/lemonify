@@ -5,6 +5,7 @@ import type { DocumentBundleService } from '../../../src/server/services/documen
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
+import type { PreviewDetail } from '../preview-detail.ts'
 import type { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import type { JobService } from '../../../src/server/services/job-service.ts'
 import type { RenderService } from '../../../src/server/services/render-service.ts'
@@ -107,6 +108,20 @@ export type Coverage =
   | { screenOnly: string }
   /** Used by other code, not something a person does. */
   | { internal: string }
+
+/**
+ * What a preview can be asked to show of a detail (agent painting decision
+ * 6). The preview is the command line's way of looking at the canvas, so each
+ * option is about looking, which the website does on the canvas itself.
+ */
+export const PREVIEW_DETAIL_COVERAGE = {
+  crop: { screenOnly: 'the website looks at part of the canvas by panning it' },
+  scale: { screenOnly: 'the website looks closely by zooming the canvas' },
+  grid: {
+    screenOnly:
+      'coordinates on the canvas are the readout of agent painting decision 7',
+  },
+} as const satisfies Record<keyof PreviewDetail, Coverage>
 
 /** The command that makes each kind of edit to a document's pipeline. */
 export const DOCUMENT_CHANGE_COMMANDS = {

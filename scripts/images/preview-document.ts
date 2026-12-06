@@ -1,11 +1,14 @@
-import type { Readable } from 'node:stream'
+import { Readable } from 'node:stream'
 
 import { JobKind } from '../../src/server/jobs/job-types.ts'
 import { RenderKind } from '../../src/server/tools/render-store.ts'
 import type { App } from '../../src/server/composition.ts'
 import type { Actor } from '../../src/server/domain/actor.ts'
 import { ValidationError } from '../../src/server/errors.ts'
+import { detailLayout } from './preview-detail.ts'
+import type { PixelBox, PreviewDetail, Size } from './preview-detail.ts'
 import type { Region } from './region.ts'
+import sharp from 'sharp'
 import { formatFor, writePicture } from './write-picture.ts'
 import type { PictureFormat } from './write-picture.ts'
 
@@ -18,6 +21,8 @@ export type PreviewOptions = {
   width?: number
   /** The picture this step acts on, made of the steps ahead of it, instead of the whole document. */
   beforeStepId?: string
+  /** A crop, scale and grid in the picture's own pixels, to look at a detail (agent painting decision 6). */
+  detail?: PreviewDetail
 }
 
 export type PreviewPicture = {
@@ -35,6 +40,12 @@ export type PreviewPicture = {
   pending: string[]
   /** Steps left out of the picture, with why. */
   problems: Array<{ stepId: string; message: string }>
+  /** The part of the picture written, in its own pixels, or null for all of it. */
+  crop: PixelBox | null
+  /** How many preview pixels each of the picture's own pixels takes, when --scale was given. */
+  scale: number | null
+  /** The spacing of the grid drawn on the file, in the picture's own pixels, or null for none. */
+  grid: number | null
 }
 
 /** The picture the canvas shows, made by the same preview the editor asks for, with its size in its own pixels and what it leaves out. The caller must have Job workers running. */
@@ -119,6 +130,7 @@ export async function writePreview(
   options: PreviewOptions = {},
 ): Promise<PreviewPicture> {
   formatFor(destination)
+  refuseMixedDetail(options)
   const original = options.original === true
   if (original && options.beforeStepId !== undefined) {
     throw new ValidationError(
@@ -135,11 +147,20 @@ export async function writePreview(
     : await renderedPicture(app, actor, documentId, options.beforeStepId)
 
   const name = (await app.documents.get(actor, documentId)).name
+  const { detail } = options
+  const measured =
+    detail === undefined
+      ? { stream: picture.stream, size: picture.size }
+      : await measuredPicture(picture.stream, picture.size)
+  const layout =
+    detail === undefined || measured.size === null
+      ? undefined
+      : detailLayout(measured.size, detail)
   const written = await writePicture(
-    { stream: picture.stream, rendered: !original },
+    { stream: measured.stream, rendered: !original },
     destination,
     name,
-    { region: options.region, width: options.width },
+    { region: options.region, width: options.width, detail: layout },
   )
   return {
     ...written,
@@ -149,5 +170,35 @@ export async function writePreview(
     region: options.region ?? null,
     pending: picture.pending,
     problems: picture.problems,
+    crop: layout?.crop ?? null,
+    scale: detail === undefined ? null : (detail.scale ?? 1),
+    grid: detail?.grid ?? null,
   }
+}
+
+/** Refuses a crop with a region, and a scale with a width: two ways of asking for the same thing. */
+function refuseMixedDetail(options: PreviewOptions): void {
+  const { detail } = options
+  if (detail?.crop !== undefined && options.region !== undefined) {
+    throw new ValidationError('Give --crop or --region, not both.')
+  }
+  if (detail?.scale !== undefined && options.width !== undefined) {
+    throw new ValidationError('Give --scale or --width, not both.')
+  }
+}
+
+/** The picture with its own size: the render's, or, for the image as opened, read from the image. */
+async function measuredPicture(
+  stream: Readable,
+  size: Size | null,
+): Promise<{ stream: Readable; size: Size }> {
+  if (size !== null) return { stream, size }
+  const chunks: Buffer[] = []
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk))
+  const bytes = Buffer.concat(chunks)
+  const { width, height } = await sharp(bytes).metadata()
+  if (width === undefined || height === undefined) {
+    throw new Error('The image has no size to look at a detail of.')
+  }
+  return { stream: Readable.from(bytes), size: { width, height } }
 }
