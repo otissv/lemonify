@@ -74,5 +74,5 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 
 ## 7. Documentation
 
-- [ ] [Layer pipeline](layer-pipeline.md): masks in the model, with the two kinds and how each works in a container.
-- [ ] Glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
+- [x] [Layer pipeline](layer-pipeline.md): masks in the model, with the two kinds and how each works in a container.
+- [x] Glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
