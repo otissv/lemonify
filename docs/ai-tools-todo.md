@@ -1,8 +1,23 @@
 # AI tools to-do
 
-A list of the AI tools Lemonify could add, with what each is for and how much graphics memory (VRAM) it needs, in the order they should be built. It is not a plan: no tool here is designed or agreed yet. Every tool runs a small open model on the person's own machine. None calls an online API.
+A list of the AI tools Lemonify could add, with what each is for and how much graphics memory (VRAM) it needs, in the order they should be built. It is not a plan: only the decisions below are agreed. Every tool runs a small open model on the person's own machine. None calls an online API.
 
 Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some of its models also remove noise, screen patterns from scans and JPEG damage, so those jobs may need no new tool.
+
+## Decisions
+
+Agreed on 2026-12-07, for the first tool and the engine the later tools share.
+
+| #   | Decision                              | Status  | Rule |
+| --- | ------------------------------------- | ------- | ---- |
+| 1   | First tool                            | Decided | Remove background, with BiRefNet lite (MIT, 1 to 2 GB VRAM), first in the build order. |
+| 2   | Engine for the new tools              | Decided | ONNX Runtime (`onnxruntime-node`, MIT) on its WebGPU backend, inside the existing GPU worker, as a new `OnnxEngine` behind `AiEngine`. Its Linux build carries Dawn over Vulkan, so one code path runs on AMD, Intel and NVIDIA GPUs; AMD is covered by testing on NVIDIA and on lavapipe (software Vulkan), with no AMD machine. Not yet run on this machine: the first task loads BiRefNet lite with it. |
+| 3   | Upscale's engine                      | Decided | Upscale keeps the Upscayl ncnn CLI. Each tool names one engine in its registry entry, and the two engines live side by side. |
+| 4   | AI steps in the browser               | Decided | Built with Remove background: `onnxruntime-web` on WebGPU runs the same model files in the browser. Exports, workflows and the CLI always run on the server. |
+| 5   | What Remove background outputs        | Decided | A mask on the layer, which the existing mask tools can correct. The original pixels stay. |
+| 6   | How the server gets model files       | Decided | Downloaded the first time a tool is used, from a fixed address, checked against its SHA-256 fingerprint, and kept on disk with its licence file. Each model's licence and any required credit are recorded in the model catalogue (a JSON file like `upscale-models.json`), which the Credits page is built from. |
+| 7   | Browser or server                     | Decided | A global switch (Server or Browser) and a per-tool switch that overrides it (Use global, Server, Browser), kept in this browser, with no CLI command (screen-only in `parity.ts`). The default is Server, so no model downloads until Browser is chosen. Browser is greyed out, with the reason, where WebGPU is missing. A browser downloads a model the first time its tool runs there, then keeps it. |
+| 8   | Licences and credits                  | Decided | A Credits page lists only the models whose licence requires credit (CC BY 4.0), each with its authors, a link and the licence named. No other model is listed, and licences are not shown anywhere else in the UI. The other models' licence files ship next to their weights. |
 
 ## Open models only
 
@@ -101,4 +116,4 @@ Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All o
 
 - **Upscale's models.** The Upscale catalogue (`src/lib/images/upscale-models.json`) does not record each model's licence. Many of Upscayl's models are CC BY 4.0, which is open but requires credit (`4xLSDIRCompactC3` is one), but each is to be checked, and any that is not open removed.
 - **Masks.** Built first, the traditional way, in the [masks to-do](masks-todo.md). A selection tool then makes the content of a mask.
-- **Engine.** Upscale runs on ncnn and Vulkan. Most models here are published for ONNX Runtime, so a second model engine is likely needed, chosen with the first tool.
+- **Engine.** Chosen: ONNX Runtime on WebGPU (decision 2). Upscale stays on ncnn (decision 3).
