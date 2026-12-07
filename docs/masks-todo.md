@@ -69,8 +69,8 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 
 ## 6. Seeing the mask
 
-- [ ] Tests first: while a mask is being edited the canvas shows it over the picture, tinted, and can show the mask alone; neither is saved in the document.
-- [ ] The tint and the "show the mask alone" view, screen-only, with their `parity.ts` reason.
+- [x] Tests first: while a mask is being edited the canvas shows it over the picture, tinted, and can show the mask alone; neither is saved in the document.
+- [x] The tint and the "show the mask alone" view, screen-only, with their `parity.ts` reason.
 
 ## 7. Documentation
 

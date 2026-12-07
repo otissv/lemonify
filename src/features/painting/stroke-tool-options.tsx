@@ -144,6 +144,8 @@ interface ToolSwitchProps {
   label: string
   checked: boolean
   disabled?: boolean
+  /** The keys that do the same, as `aria-keyshortcuts` names them. */
+  keyShortcuts?: string
   onCheckedChange: (checked: boolean) => void
 }
 
@@ -152,6 +154,7 @@ export function ToolSwitch({
   label,
   checked,
   disabled = false,
+  keyShortcuts,
   onCheckedChange,
 }: ToolSwitchProps): React.JSX.Element {
   const id = useId()
@@ -163,6 +166,7 @@ export function ToolSwitch({
         id={id}
         checked={checked}
         disabled={disabled}
+        aria-keyshortcuts={keyShortcuts}
         onCheckedChange={onCheckedChange}
       />
     </div>

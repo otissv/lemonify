@@ -21,7 +21,8 @@ export interface SelectionOutline {
   data: Uint8ClampedArray<ArrayBuffer>
 }
 
-function clipBox(
+/** The box of the layer's part on the canvas, in whole pixels at `scale`. */
+export function clipBox(
   clip: ReadonlyArray<readonly [number, number]>,
   scale: number,
 ): Box {

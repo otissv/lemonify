@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useRef } from 'react'
 
-import { canvasClip, layerToCanvas } from '@/features/painting/layer-space'
+import { canvasClip } from '@/features/painting/layer-space'
 import type { LayerFrame } from '@/features/painting/layer-space'
 import type { Selection } from '@/features/painting/selection'
+import {
+  clearPlaced,
+  drawPlaced,
+  pixelsPicture,
+  PLACED_SIDE,
+  placedBacking,
+} from '@/features/painting/placed-picture'
+import type { PicturePlace } from '@/features/painting/placed-picture'
 import { selectionOutline } from '@/features/painting/selection-outline'
-import type { SelectionOutline } from '@/features/painting/selection-outline'
 import { useLayerFrame } from '@/features/painting/use-layer-frame'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
@@ -16,71 +23,18 @@ import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/maske
 import { useUiStore } from '@/store/ui-store'
 
 /** The most pixels across the outline is worked out at, and drawn at. */
-const OUTLINE_SIDE = 2048
+const OUTLINE_SIDE = PLACED_SIDE
 
-/** The outline's backing size: the canvas, made smaller to at most `OUTLINE_SIDE` across. */
-function backingOf(canvas: Size): Size {
-  const shrink = Math.min(
-    1,
-    OUTLINE_SIDE / Math.max(canvas.width, canvas.height),
-  )
-  return {
-    width: Math.max(1, Math.round(canvas.width * shrink)),
-    height: Math.max(1, Math.round(canvas.height * shrink)),
-  }
-}
-
-/** Where an outline picture lies in the layer's coordinates. */
-type OutlinePlace = Pick<SelectionOutline, 'box' | 'scale'>
-
-/** The outline's dashes as a picture to draw. */
-function outlinePicture(
-  outline: SelectionOutline,
-): HTMLCanvasElement | undefined {
-  const picture = document.createElement('canvas')
-  picture.width = outline.width
-  picture.height = outline.height
-  const pictureContext = picture.getContext('2d')
-  if (pictureContext === null) return undefined
-  pictureContext.putImageData(
-    new ImageData(outline.data, outline.width, outline.height),
-    0,
-    0,
-  )
-  return picture
-}
-
-/** Draws the outline, worked out in the layer's coordinates, where the layer sits on the canvas, turned and scaled with it. */
+/** Draws the outline, worked out in the layer's coordinates, where the layer sits on the canvas. */
 function drawOutline(
   element: HTMLCanvasElement,
   picture: CanvasImageSource,
-  outline: OutlinePlace,
+  outline: PicturePlace,
   frame: LayerFrame,
   canvas: Size,
 ): void {
-  const context = element.getContext('2d')
-  if (context === null) return
-  const origin = layerToCanvas({ x: 0, y: 0 }, frame)
-  const across = layerToCanvas({ x: 1, y: 0 }, frame)
-  const down = layerToCanvas({ x: 0, y: 1 }, frame)
-  const ax = (across.x - origin.x) / outline.scale
-  const ay = (across.y - origin.y) / outline.scale
-  const dx = (down.x - origin.x) / outline.scale
-  const dy = (down.y - origin.y) / outline.scale
-  const { left, top } = outline.box
-  const fit = element.width / canvas.width
-  context.setTransform(1, 0, 0, 1, 0, 0)
-  context.clearRect(0, 0, element.width, element.height)
-  context.setTransform(
-    ax * fit,
-    ay * fit,
-    dx * fit,
-    dy * fit,
-    (origin.x + ax * left + dx * top) * fit,
-    (origin.y + ay * left + dy * top) * fit,
-  )
-  context.imageSmoothingEnabled = false
-  context.drawImage(picture, 0, 0)
+  clearPlaced(element)
+  drawPlaced(element, picture, outline, frame, canvas)
 }
 
 interface OutlineCanvasProps {
@@ -104,7 +58,7 @@ function useLocalOutline(
   )
   useEffect(() => {
     if (element.current === null || outline === undefined) return
-    const picture = outlinePicture(outline)
+    const picture = pixelsPicture(outline.data, outline.width, outline.height)
     if (picture !== undefined)
       drawOutline(element.current, picture, outline, frame, canvas)
   }, [element, outline, frame, canvas])
@@ -147,7 +101,7 @@ function useServerOutline(
 
 function OutlineCanvas(props: OutlineCanvasProps): React.JSX.Element {
   const element = useRef<HTMLCanvasElement>(null)
-  const backing = backingOf(props.canvas)
+  const backing = placedBacking(props.canvas)
   const local = stepsReadOnlyThemselves(props.selection.steps)
   useLocalOutline(element, props, local)
   useServerOutline(element, props, local)

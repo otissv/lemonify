@@ -196,6 +196,10 @@ export const MASK_COMMANDS = {
     screenOnly:
       'draws the edge of a selection on the canvas when it loads a mask only the server can read',
   },
+  maskView: {
+    screenOnly:
+      'tints a mask over the canvas, or shows it alone, while it is edited; nothing is saved',
+  },
 } as const satisfies Record<keyof MaskService, Coverage>
 
 export const COLOUR_RANGE_COMMANDS = {

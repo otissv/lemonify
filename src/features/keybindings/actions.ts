@@ -171,6 +171,12 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
     LAYER_TOOLS,
     DOCUMENT_ONLY,
   ),
+  action(
+    MASK_ACTIONS.showAlone,
+    'Show the mask alone, or tinted over the picture',
+    LAYER_TOOLS,
+    DOCUMENT_ONLY,
+  ),
   action(SELECT_ACTIONS.all, 'Select all', SELECT, DOCUMENT_ONLY),
   action(SELECT_ACTIONS.deselect, 'Deselect', SELECT, DOCUMENT_ONLY),
   action(SELECT_ACTIONS.invert, 'Invert the selection', SELECT, DOCUMENT_ONLY),

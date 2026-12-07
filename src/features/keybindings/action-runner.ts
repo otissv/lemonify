@@ -249,7 +249,11 @@ export function canRunAction(id: string, context: ActionContext): boolean {
   const layerToolAction = layerToolActionOf(id)
   if (layerToolAction !== undefined)
     return canRunLayerToolAction(layerToolAction, documentId)
-  if (id === MASK_ACTIONS.swapColours || id === MASK_ACTIONS.resetColours)
+  if (
+    id === MASK_ACTIONS.swapColours ||
+    id === MASK_ACTIONS.resetColours ||
+    id === MASK_ACTIONS.showAlone
+  )
     return currentLayerTarget(documentId)?.kind === 'mask'
   const now = snapshot(documentId)
   if (definition.tool !== undefined) {
@@ -580,6 +584,10 @@ export function runAction(id: string, context: ActionContext): boolean {
   }
   if (id === MASK_ACTIONS.resetColours) {
     store.resetMaskColours()
+    return true
+  }
+  if (id === MASK_ACTIONS.showAlone) {
+    store.toggleMaskAlone(documentId)
     return true
   }
   if (isSelectAction(id)) {

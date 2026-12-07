@@ -187,6 +187,8 @@ interface UiStateData {
   maskPicked: Keyed<boolean>
   /** Whether Quick Mask is on in each document: the mask tools paint the selected pixel layer's selection (masks decision 13). Not saved. */
   quickMask: Keyed<boolean>
+  /** Whether the canvas shows the mask being edited alone, as its greys, rather than tinted over the picture, by document (masks section 6). Not saved. */
+  maskAlone: Keyed<boolean>
   /** The steps picked together for grouping, by document or workflow; the selected step is always among them when there are any. */
   markedSteps: Keyed<ReadonlyArray<string>>
   /** The part of a workflow other than a step that its options panel shows, by workflow id. Selecting a step clears it, and focusing it clears the selected step, so one thing is selected at a time. */
@@ -282,6 +284,10 @@ interface UiStateActions {
   pickMask: (id: string, stepId: string) => void
   /** Turns Quick Mask on or off in a document. */
   toggleQuickMask: (id: string) => void
+  /** Shows the mask being edited alone, or tinted over the picture, in a document. */
+  setMaskAlone: (id: string, alone: boolean) => void
+  /** Switches between the mask alone and the mask tinted over the picture. */
+  toggleMaskAlone: (id: string) => void
   /** Replaces the steps picked together. */
   markSteps: (id: string, stepIds: ReadonlyArray<string>) => void
   /** Chooses what a workflow's options show: a step, its canvas, inputs or output, or nothing. */
@@ -342,6 +348,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   selectedSteps: {},
   maskPicked: {},
   quickMask: {},
+  maskAlone: {},
   markedSteps: {},
   workflowFocus: {},
   chosenInputs: {},
@@ -663,6 +670,14 @@ export const useUiStore = create<UiState>()(
       toggleQuickMask: (id) => {
         set(({ quickMask }) => ({
           quickMask: { ...quickMask, [id]: quickMask[id] !== true },
+        }))
+      },
+      setMaskAlone: (id, alone) => {
+        set(({ maskAlone }) => ({ maskAlone: { ...maskAlone, [id]: alone } }))
+      },
+      toggleMaskAlone: (id) => {
+        set(({ maskAlone }) => ({
+          maskAlone: { ...maskAlone, [id]: maskAlone[id] !== true },
         }))
       },
       pickMask: (id, stepId) => {

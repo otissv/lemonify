@@ -1,11 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { asStepMask } from '@/features/masks/mask'
+import { asStepMask, REVEAL_ALL } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import type { Selection } from '@/features/painting/selection'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
-import { createSharpStep } from '@/features/pipeline/pipeline'
+import {
+  createMaskLayerStep,
+  createSharpStep,
+} from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
@@ -62,6 +65,7 @@ async function setUp(steps: ReadonlyArray<PipelineStep>) {
     })
   return {
     view,
+    documents,
     service: new MaskService({
       documents: documentDao,
       sources,
@@ -224,5 +228,100 @@ describe('the edge of a selection whose loaded mask only the server can read (ma
     await expect(
       service.selectionOutline(ANN, foreign, CLIP, 40),
     ).rejects.toThrow(ValidationError)
+  })
+})
+
+describe('seeing a mask while it is edited, for a mask only the server can read (masks section 6)', () => {
+  const CLIP: ReadonlyArray<[number, number]> = [
+    [0, 0],
+    [40, 0],
+    [40, 20],
+    [0, 20],
+  ]
+  const HIDE_ROW = '00000000-0000-4000-8000-000000000001'
+
+  async function greysOf(png: string): Promise<Uint8Array> {
+    const { default: sharp } = await import('sharp')
+    const { data } = await sharp(Buffer.from(png, 'base64'))
+      .extractChannel(0)
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    return data
+  }
+
+  it("draws a mask's greys with its painting, read from the document as it is saved", async () => {
+    const maskLayer = createMaskLayerStep(REVEAL_ALL)
+    const { view, documents, service } = await setUp([maskLayer])
+    await documents.change(ANN, view.id, view.revision, {
+      type: 'add-mask-stroke',
+      stepId: maskLayer.id,
+      stroke: {
+        id: HIDE_ROW,
+        tool: 'paint',
+        colour: '#000000',
+        brush: { size: 4, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+        points: [
+          [0, 10, 1],
+          [40, 10, 1],
+        ],
+        clip: [
+          [0, 0],
+          [40, 0],
+          [40, 20],
+          [0, 20],
+        ],
+      },
+    })
+
+    const drawn = await service.maskView(
+      ANN,
+      view.id,
+      maskLayer.id,
+      'mask',
+      CLIP,
+      40,
+    )
+
+    expect(drawn).toMatchObject({
+      box: { left: 0, top: 0, right: 40, bottom: 20 },
+      scale: 1,
+      width: 40,
+      height: 20,
+    })
+    const greys = await greysOf(drawn.png)
+    expect(greys[10 * 40 + 20]).toBe(0)
+    expect(greys[2 * 40 + 20]).toBe(255)
+  })
+
+  it("draws a pixel layer's selection in Quick Mask, all hidden when nothing is selected", async () => {
+    const layer = createPixelLayerStep()
+    const { view, service } = await setUp([layer])
+
+    const drawn = await service.maskView(
+      ANN,
+      view.id,
+      layer.id,
+      'selection',
+      CLIP,
+      40,
+    )
+
+    expect((await greysOf(drawn.png)).every((grey) => grey === 0)).toBe(true)
+  })
+
+  it("refuses a step with no mask, Quick Mask on a step that is not a pixel layer, and another person's document", async () => {
+    const layer = createPixelLayerStep()
+    const blur = createSharpStep('blur', {})
+    const { view, service } = await setUp([layer, blur])
+
+    await expect(
+      service.maskView(ANN, view.id, layer.id, 'mask', CLIP, 40),
+    ).rejects.toThrow(/has no mask/)
+    await expect(
+      service.maskView(ANN, view.id, blur.id, 'selection', CLIP, 40),
+    ).rejects.toThrow(ValidationError)
+    await expect(
+      service.maskView(BEA, view.id, layer.id, 'selection', CLIP, 40),
+    ).rejects.toThrow(NotFoundError)
   })
 })

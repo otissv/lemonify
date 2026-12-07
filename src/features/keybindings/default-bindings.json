@@ -48,6 +48,7 @@
     "help.shortcuts": ["shift+slash"],
     "mask.swapColours": ["x"],
     "mask.resetColours": ["d"],
+    "mask.showAlone": ["alt+backslash"],
     "select.all": ["alt+a"],
     "select.deselect": ["alt+shift+a"],
     "select.invert": [],

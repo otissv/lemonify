@@ -849,6 +849,17 @@ describe('layer tool actions (agent painting decisions 10 and 11)', () => {
     })
   })
 
+  it('show the mask alone and back with Alt+\\, on a mask only, saving nothing (masks section 6)', () => {
+    expect(canRunAction(MASK_ACTIONS.showAlone, context())).toBe(false)
+
+    useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    expect(canRunAction(MASK_ACTIONS.showAlone, context())).toBe(true)
+    runAction(MASK_ACTIONS.showAlone, context())
+    expect(useUiStore.getState().maskAlone[DOCUMENT_ID]).toBe(true)
+    runAction(MASK_ACTIONS.showAlone, context())
+    expect(useUiStore.getState().maskAlone[DOCUMENT_ID]).toBe(false)
+  })
+
   it('pick a layer tool, keeping it picked when pressed again', () => {
     expect(runAction('layer.brush', context())).toBe(true)
     expect(useUiStore.getState().layerTool).toBe('brush')
