@@ -8,11 +8,7 @@ import {
 import type { BucketRequest as AreaRequest } from '@/features/painting/bucket-area'
 import type { BucketArea } from '@/features/painting/area-runs'
 import { strokeUnderSelection } from '@/features/painting/selection-strokes'
-import { canvasClip, layerFrame } from '@/features/painting/layer-space'
-import {
-  ONLY_PIXEL_LAYERS_PAINT,
-  PAINTING_GONE,
-} from '@/features/painting/painting'
+import { canvasClip } from '@/features/painting/layer-space'
 import {
   BucketRequestSchema,
   StrokeClipSchema,
@@ -25,25 +21,19 @@ import type {
   Stroke,
   WandRequest,
 } from '@/features/painting/stroke'
-import { layerSettingsOf } from '@/features/pipeline/layer'
-import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
-import { findStep } from '@/features/pipeline/pipeline'
 import type { DocumentDao } from '../dao/document-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { requireOwned } from '../domain/ownership.ts'
 import { ValidationError } from '../errors.ts'
-import { ownedImage } from '../render/used-pictures.ts'
-import { layerPixels } from '../tools/painted-layer.ts'
-import type { PaintStroke } from '../tools/paint-renderer.ts'
-import { decode } from '../tools/raw-pixels.ts'
-import type { RawImage } from '../tools/raw-pixels.ts'
 import type { SourceStore } from '../tools/source-store.ts'
+import {
+  pixelLayerIn,
+  readLayerPixels,
+} from '../painting/layer-pixels-reader.ts'
 
 const MISSING_DOCUMENT = 'Document not found.'
-const MISSING_STEP = 'That step is not in the pipeline.'
-const IMAGE_GONE = 'This image is no longer available.'
 
 export interface PaintBucketServiceDeps {
   documents: Pick<DocumentDao, 'findById' | 'strokeChain'>
@@ -112,14 +102,17 @@ export class PaintBucketService {
       MISSING_DOCUMENT,
     )
     const layer = pixelLayerIn(record.pipeline, stepId)
-    const image = await this.#image(actor, layer)
-    const painting = await this.#painting(documentId, layer)
     const { canvas } = record.pipeline
-    const settings = layerSettingsOf(layer)
-    const clip: Stroke['clip'] = StrokeClipSchema.parse(
-      canvasClip(canvas, layerFrame(canvas, image, settings)),
+    const { raster, frame } = await readLayerPixels(
+      this.#deps,
+      actor,
+      documentId,
+      canvas,
+      layer,
     )
-    const raster = await layerPixels(canvas, image, painting, settings)
+    const clip: Stroke['clip'] = StrokeClipSchema.parse(
+      canvasClip(canvas, frame),
+    )
     const picture =
       raster === undefined
         ? undefined
@@ -130,29 +123,6 @@ export class PaintBucketService {
       if (error instanceof BucketAreaError) return { layer, clip, area: error }
       throw error
     }
-  }
-
-  async #image(
-    actor: Actor,
-    layer: PixelLayerStep,
-  ): Promise<RawImage | undefined> {
-    if (layer.sourceId === undefined) return undefined
-    const source = await ownedImage(actor.userId, this.#deps)(layer.sourceId)
-    if (source === undefined) throw new ValidationError(IMAGE_GONE)
-    return decode(source.path)
-  }
-
-  async #painting(
-    documentId: string,
-    layer: PixelLayerStep,
-  ): Promise<PaintStroke[]> {
-    const head = layer.painting?.head
-    if (head === undefined) return []
-    const chain = await this.#deps.documents.strokeChain(documentId, head)
-    if (chain.length === 0) throw new ValidationError(PAINTING_GONE)
-    const strokes: PaintStroke[] = []
-    for (const { stroke, digest } of chain) strokes.push({ stroke, digest })
-    return strokes
   }
 }
 
@@ -171,17 +141,6 @@ const WAND_MESSAGES: Readonly<Record<BucketAreaProblem, string>> = {
 function bucketArea({ area }: FoundArea): BucketArea {
   if (area instanceof BucketAreaError) throw new ValidationError(area.message)
   return area
-}
-
-function pixelLayerIn(
-  pipeline: Parameters<typeof findStep>[0],
-  stepId: string,
-): PixelLayerStep {
-  const found = findStep(pipeline, stepId)
-  if (found === undefined) throw new ValidationError(MISSING_STEP)
-  if (!isPixelLayer(found.step))
-    throw new ValidationError(ONLY_PIXEL_LAYERS_PAINT)
-  return found.step
 }
 
 /** What is wrong with a request, at its field, as a stroke's problem is named. */

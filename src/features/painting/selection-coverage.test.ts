@@ -230,4 +230,48 @@ describe("a selection part's strength (masks decision 19)", () => {
 
     expect(at(coverage, 3, 3)).toBe(255)
   })
+
+  it('works the Select and Mask steps on the grid: contrast hardens a feathered edge, shift edge moves it out', () => {
+    const wide: Stroke['clip'] = [
+      [-100, -100],
+      [100, -100],
+      [100, 100],
+      [-100, 100],
+    ]
+    const box = { left: -20, top: 0, right: 40, bottom: 1 }
+    const soft: Selection = {
+      steps: [
+        {
+          op: 'shape',
+          mode: 'add',
+          strength: 100,
+          shape: { kind: 'rectangle', from: [0, -50], to: [20, 50] },
+        },
+        { op: 'feather', radius: 6 },
+      ],
+    }
+    const feathered = selectionCoverage(soft, wide, ONE, box)
+    const hard = selectionCoverage(
+      { steps: [...soft.steps, { op: 'contrast', amount: 100 }] },
+      wide,
+      ONE,
+      box,
+    )
+    const shifted = selectionCoverage(
+      { steps: [...soft.steps, { op: 'shift-edge', by: 60 }] },
+      wide,
+      ONE,
+      box,
+    )
+
+    const justOutside = 20 - 1
+    const justInside = 20 + 1
+    expect(at(feathered, justOutside, 0, 60)).toBeGreaterThan(0)
+    expect(at(feathered, justOutside, 0, 60)).toBeLessThan(255)
+    expect(at(hard, justOutside, 0, 60)).toBe(0)
+    expect(at(hard, justInside, 0, 60)).toBe(255)
+    expect(at(shifted, justOutside, 0, 60)).toBeGreaterThan(
+      at(feathered, justOutside, 0, 60),
+    )
+  })
 })

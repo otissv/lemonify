@@ -18,7 +18,7 @@ import {
   pointerPressure,
   strokePoint,
 } from '@/features/painting/stroke-builder'
-import type { PipelineStep } from '@/features/pipeline/pipeline'
+import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import { usePreview } from '@/features/pipeline/use-preview'
 
 /** How far an arrow key moves where the keyboard paints, in canvas pixels, and with Shift held. */
@@ -41,8 +41,8 @@ interface DrawnMaskStroke extends RoughStroke {
 
 interface MaskStrokeOverlayProps {
   documentId: string
-  /** The step whose mask, or the mask layer, is painted. */
-  step: PipelineStep
+  /** What is painted: a step's mask, a mask layer's, or the selection in Quick Mask. */
+  target: MaskTarget
   /** The brush's settings, painting one grey. */
   settings: Extract<StrokeSettings, { tool: 'paint' }>
   label: string
@@ -59,12 +59,12 @@ interface MaskStrokeOverlayProps {
  */
 export function MaskStrokeOverlay({
   documentId,
-  step,
+  target,
   settings,
   label,
   description,
 }: MaskStrokeOverlayProps): React.JSX.Element | null {
-  const space = useMaskSpace(documentId, step)
+  const space = useMaskSpace(documentId, target)
   const { size } = useOverlay()
   const preview = usePreview(documentId)
   const [live, setLive] = useState<ReadonlyArray<DrawnMaskStroke>>([])
@@ -144,10 +144,11 @@ export function MaskStrokeOverlay({
     drawing.current = undefined
     void paintMaskStroke(
       documentId,
-      step.id,
+      target,
       stroke.draft.finished(canvas, frame),
     ).then((saved) => {
-      if (!saved)
+      // A selection's edge shows the stroke once it is saved; a mask's picture does once it is drawn.
+      if (!saved || target.of === 'selection')
         setLive((current) => current.filter(({ id }) => id !== stroke.id))
     })
   }

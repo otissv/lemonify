@@ -12,6 +12,7 @@ import type { DrawSteps } from '@/features/documents/draw-timings'
 import { FrameRateMeter } from '@/features/documents/frame-rate'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
+import { useLayerTarget } from '@/features/layer-tools/use-layer-target'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
@@ -55,6 +56,19 @@ export function RenderingBadge({
   return (
     <p role="status" data-slot="rendering-badge" className={BADGE}>
       Rendering…
+    </p>
+  )
+}
+
+/** Says Quick Mask is on (masks decision 13): the mask tools paint the selected pixel layer's selection, white selecting and black taking away; Q turns it off. */
+export function QuickMaskBadge({
+  documentId,
+}: BadgeProps): React.JSX.Element | null {
+  const target = useLayerTarget(documentId)
+  if (target?.kind !== 'mask' || target.of !== 'selection') return null
+  return (
+    <p role="status" data-slot="quick-mask-badge" className={BADGE}>
+      Quick Mask: painting the selection
     </p>
   )
 }

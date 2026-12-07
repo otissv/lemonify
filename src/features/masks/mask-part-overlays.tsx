@@ -1,3 +1,5 @@
+import { maskTargetName } from '@/features/layer-tools/layer-target'
+import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import { useCallback, useEffect, useState } from 'react'
 
 import { addMaskPart } from '@/features/masks/mask-actions'
@@ -13,7 +15,6 @@ import { BoxEditor } from '@/features/overlay/box-editor'
 import type { Box } from '@/features/overlay/box-geometry'
 import { useOverlay } from '@/features/overlay/overlay-context'
 import type { Vector } from '@/features/painting/layer-space'
-import type { PipelineStep } from '@/features/pipeline/pipeline'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { useUiStore } from '@/store/ui-store'
 
@@ -35,8 +36,8 @@ const ARROWS: Readonly<Record<string, Vector>> = {
 
 interface MaskPartOverlayProps {
   documentId: string
-  /** The step whose mask, or the mask layer, the part is added to. */
-  step: PipelineStep
+  /** What the part is added to: a step's mask, a mask layer's, or the selection in Quick Mask. */
+  target: MaskTarget
 }
 
 function canvasPointOf(
@@ -154,10 +155,10 @@ interface MaskBoxOverlayProps extends MaskPartOverlayProps {
  */
 export function MaskBoxOverlay({
   documentId,
-  step,
+  target,
   kind,
 }: MaskBoxOverlayProps): React.JSX.Element | null {
-  const space = useMaskSpace(documentId, step)
+  const space = useMaskSpace(documentId, target)
   const { size } = useOverlay()
   const settings = useUiStore((state) => state.maskPart)
   const [box, setBox] = useState<Box>()
@@ -181,11 +182,11 @@ export function MaskBoxOverlay({
       }
       const part = shapePart(boxShape(kind, onCanvas, space.frame), settings)
       setNotice(
-        addMaskPart(documentId, step.id, part) ||
-          `${kind === 'rectangle' ? 'Rectangle' : 'Ellipse'} added to the mask.`,
+        addMaskPart(documentId, target, part) ||
+          `${kind === 'rectangle' ? 'Rectangle' : 'Ellipse'} added to ${maskTargetName(target)}.`,
       )
     },
-    [documentId, kind, settings, size.width, space, step.id],
+    [documentId, kind, settings, size.width, space, target],
   )
 
   useEffect(() => {
@@ -245,7 +246,9 @@ export function MaskBoxOverlay({
       width: drawn.width * toOverlay,
       height: drawn.height * toOverlay,
     })
-    setNotice('Press Enter to add it to the mask, or Escape to drop it.')
+    setNotice(
+      `Press Enter to add it to ${maskTargetName(target)}, or Escape to drop it.`,
+    )
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
@@ -266,8 +269,8 @@ export function MaskBoxOverlay({
   return (
     <div
       role="application"
-      aria-label={`Draw ${kind === 'rectangle' ? 'a rectangle' : 'an ellipse'} on the mask`}
-      aria-description="Drag to draw it, or press Enter to make one. Move and resize it, then press Enter to add it to the mask. Escape drops it."
+      aria-label={`Draw ${kind === 'rectangle' ? 'a rectangle' : 'an ellipse'} on ${maskTargetName(target)}`}
+      aria-description={`Drag to draw it, or press Enter to make one. Move and resize it, then press Enter to add it to ${maskTargetName(target)}. Escape drops it.`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the overlay is a drawing surface with its own keys
       tabIndex={0}
       data-slot="mask-box-overlay"
@@ -313,9 +316,9 @@ export function MaskBoxOverlay({
  */
 export function MaskPolygonOverlay({
   documentId,
-  step,
+  target,
 }: MaskPartOverlayProps): React.JSX.Element | null {
-  const space = useMaskSpace(documentId, step)
+  const space = useMaskSpace(documentId, target)
   const settings = useUiStore((state) => state.maskPart)
   const [corners, setCorners] = useState<ReadonlyArray<Vector>>([])
   const [cursor, setCursor] = useState<Vector>()
@@ -333,7 +336,8 @@ export function MaskPolygonOverlay({
     }
     const part = shapePart(polygonShape(drawn, frame), settings)
     setNotice(
-      addMaskPart(documentId, step.id, part) || 'Polygon added to the mask.',
+      addMaskPart(documentId, target, part) ||
+        `Polygon added to ${maskTargetName(target)}.`,
     )
   }
 
@@ -369,8 +373,8 @@ export function MaskPolygonOverlay({
   return (
     <div
       role="application"
-      aria-label="Draw a polygon on the mask"
-      aria-description="Click each corner, or move the point with the arrow keys and press Space. Double-click or press Enter to add it to the mask. Backspace takes the last corner back, Escape drops them all."
+      aria-label={`Draw a polygon on ${maskTargetName(target)}`}
+      aria-description={`Click each corner, or move the point with the arrow keys and press Space. Double-click or press Enter to add it to ${maskTargetName(target)}. Backspace takes the last corner back, Escape drops them all.`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the overlay is a drawing surface with its own keys
       tabIndex={0}
       data-slot="mask-polygon-overlay"
@@ -398,9 +402,9 @@ export function MaskPolygonOverlay({
  */
 export function MaskGradientOverlay({
   documentId,
-  step,
+  target,
 }: MaskPartOverlayProps): React.JSX.Element | null {
-  const space = useMaskSpace(documentId, step)
+  const space = useMaskSpace(documentId, target)
   const settings = useUiStore((state) => state.maskPart)
   const type = useUiStore((state) => state.gradient.type)
   const [from, setFrom] = useState<Vector>()
@@ -421,7 +425,8 @@ export function MaskGradientOverlay({
     }
     const part = gradientPart(gradientOf(type, start, end, frame), settings)
     setNotice(
-      addMaskPart(documentId, step.id, part) || 'Gradient added to the mask.',
+      addMaskPart(documentId, target, part) ||
+        `Gradient added to ${maskTargetName(target)}.`,
     )
   }
 
@@ -472,8 +477,8 @@ export function MaskGradientOverlay({
   return (
     <div
       role="application"
-      aria-label="Draw a gradient on the mask"
-      aria-description="Drag from where the mask shows fully to where it ends, or move the point with the arrow keys and press Space at each end. Escape drops it."
+      aria-label={`Draw a gradient on ${maskTargetName(target)}`}
+      aria-description={`Drag from where it shows fully to where it ends, or move the point with the arrow keys and press Space at each end. Escape drops it.`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the overlay is a drawing surface with its own keys
       tabIndex={0}
       data-slot="mask-gradient-overlay"

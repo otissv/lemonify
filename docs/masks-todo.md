@@ -62,10 +62,10 @@ A list of what needs doing, in build order, not a plan. A mask hides part of the
 
 ## 5. Selecting for masks
 
-- [ ] Tests first: each of these gives the same selection or mask on the website and the CLI.
-- [ ] Color Range: select or mask by colour across the picture (decision 13).
-- [ ] Quick Mask mode: paint a selection with the mask tools, then turn it back into a selection (decision 13).
-- [ ] Select and Mask: refine a selection's or mask's edge (smooth, feather, contrast, shift edge); the AI part of refining hard edges such as hair is in the [AI tools to-do](ai-tools-todo.md) (decision 13).
+- [x] Tests first: each of these gives the same selection or mask on the website and the CLI.
+- [x] Color Range: select or mask by colour across the picture (decision 13).
+- [x] Quick Mask mode: paint a selection with the mask tools, then turn it back into a selection (decision 13).
+- [x] Select and Mask: refine a selection's or mask's edge (smooth, feather, contrast, shift edge); the AI part of refining hard edges such as hair is in the [AI tools to-do](ai-tools-todo.md) (decision 13).
 
 ## 6. Seeing the mask
 

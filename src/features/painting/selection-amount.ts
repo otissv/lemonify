@@ -11,6 +11,9 @@ export interface SelectionAmountRequest {
   op: SelectionAmountOp
 }
 
+/** The selection Select and Mask refines: the layer it is on. */
+export type SelectAndMaskRequest = Omit<SelectionAmountRequest, 'op'>
+
 /** The edit an amount makes: feathered over `amount` pixels, or grown or shrunk by it. */
 export function amountEdit(
   op: SelectionAmountOp,

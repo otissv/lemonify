@@ -80,6 +80,27 @@ describe('a mask as a greyscale picture (masks decisions 8, 9 and 13)', () => {
     ).toBe(0)
   })
 
+  it('refines its edge as Select and Mask does: smooth, contrast and shift edge (decision 13)', () => {
+    const soft: MaskStep[] = [
+      rect([0, 0], [5, 10]),
+      { op: 'feather', radius: 2 },
+    ]
+    const hard = covered([...soft, { op: 'contrast', amount: 100 }])
+    expect(at(hard, 4, 5)).toBe(255)
+    expect(at(hard, 5, 5)).toBe(0)
+
+    const shifted = covered([...soft, { op: 'shift-edge', by: 50 }])
+    expect(at(shifted, 5, 5)).toBeGreaterThan(at(covered(soft), 5, 5))
+
+    const spur = covered([
+      rect([0, 0], [5, 10]),
+      rect([5, 5], [6, 6]),
+      { op: 'smooth', radius: 2 },
+    ])
+    expect(at(spur, 5, 5)).toBe(0)
+    expect(at(spur, 2, 5)).toBe(255)
+  })
+
   it('blurs by its radius, softening more than a feather of the same radius', () => {
     const edge = [rect([0, 0], [5, 10])]
     const blurred = covered([...edge, { op: 'blur', radius: 2 }])

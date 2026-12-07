@@ -28,6 +28,7 @@ import type { Scheduler } from './jobs/scheduler.ts'
 import { CreateFromService } from './services/create-from-service.ts'
 import { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
+import { ColourRangeService } from './services/colour-range-service.ts'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
@@ -75,6 +76,8 @@ export type App = {
   /** Finds the area a paint bucket fills, from a pixel layer's own pixels. */
   paintBucket: PaintBucketService
   masks: MaskService
+  /** Color Range: selections and mask parts by colour, from a pixel layer's own pixels (masks decision 13). */
+  colourRange: ColourRangeService
   results: ResultService
   /** The copies of uploaded images and AI results that the browser engines render from. */
   previewCopies: PreviewCopyService
@@ -255,6 +258,12 @@ export async function createApp(
     sources: daos.sources,
     sourceStore: stores.sources,
   })
+  const colourRange = new ColourRangeService({
+    documents: daos.documents,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+    library: sources,
+  })
   const bundles = new DocumentBundleService({
     documents: daos.documents,
     documentService: documents,
@@ -323,6 +332,7 @@ export async function createApp(
     documents,
     paintBucket,
     masks,
+    colourRange,
     results,
     previewCopies,
     renders,

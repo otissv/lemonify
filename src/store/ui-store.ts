@@ -51,7 +51,10 @@ import type {
   MaskPartSettings,
 } from '@/features/masks/mask-tool-settings'
 import type { SelectSettings } from '@/features/painting/select-settings'
-import type { SelectionAmountRequest } from '@/features/painting/selection-amount'
+import type {
+  SelectAndMaskRequest,
+  SelectionAmountRequest,
+} from '@/features/painting/selection-amount'
 import type { CloneSource } from '@/features/painting/clone-source'
 import type { SampledTool } from '@/features/painting/sampled-strokes'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
@@ -158,6 +161,10 @@ interface UiStateData {
   maskPart: MaskPartSettings
   /** The selection being feathered, grown or shrunk, whose amount is being asked for; none when nothing is. */
   selectionAmount: SelectionAmountRequest | undefined
+  /** The layer whose selection Select and Mask is refining; none when it is closed. */
+  selectAndMask: SelectAndMaskRequest | undefined
+  /** The layer Color Range is selecting on by colour; none when it is closed. */
+  colourRange: SelectAndMaskRequest | undefined
   /** The tool picked from each layer tool group last, by group id, which its toolbar button shows. Not saved. */
   toolGroupChoices: Readonly<Record<string, string>>
   /** The layer tool group whose menu of tools is open; undefined when none is. Not saved. */
@@ -178,6 +185,8 @@ interface UiStateData {
   selectedSteps: Keyed<string>
   /** Whether the selected step's mask was clicked in the sidebar, by document, so the layer tools work on the mask (painting decision 26). Not saved. */
   maskPicked: Keyed<boolean>
+  /** Whether Quick Mask is on in each document: the mask tools paint the selected pixel layer's selection (masks decision 13). Not saved. */
+  quickMask: Keyed<boolean>
   /** The steps picked together for grouping, by document or workflow; the selected step is always among them when there are any. */
   markedSteps: Keyed<ReadonlyArray<string>>
   /** The part of a workflow other than a step that its options panel shows, by workflow id. Selecting a step clears it, and focusing it clears the selected step, so one thing is selected at a time. */
@@ -247,6 +256,8 @@ interface UiStateActions {
   resetMaskColours: () => void
   setMaskPart: (changes: Partial<MaskPartSettings>) => void
   setSelectionAmount: (request: SelectionAmountRequest | undefined) => void
+  setSelectAndMask: (request: SelectAndMaskRequest | undefined) => void
+  setColourRange: (request: SelectAndMaskRequest | undefined) => void
   /** Remembers the tool picked from a layer tool group, which its button then shows. */
   chooseInToolGroup: (groupId: string, toolId: string) => void
   /** Opens a layer tool group's menu, or closes it when undefined. */
@@ -269,6 +280,8 @@ interface UiStateActions {
   selectStep: (id: string, stepId: string | undefined) => void
   /** Selects a step by clicking its mask in the sidebar, so the layer tools work on the mask. */
   pickMask: (id: string, stepId: string) => void
+  /** Turns Quick Mask on or off in a document. */
+  toggleQuickMask: (id: string) => void
   /** Replaces the steps picked together. */
   markSteps: (id: string, stepIds: ReadonlyArray<string>) => void
   /** Chooses what a workflow's options show: a step, its canvas, inputs or output, or nothing. */
@@ -315,6 +328,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   maskColours: DEFAULT_MASK_COLOURS,
   maskPart: DEFAULT_MASK_PART_SETTINGS,
   selectionAmount: undefined,
+  selectAndMask: undefined,
+  colourRange: undefined,
   toolGroupChoices: {},
   openToolGroup: undefined,
   clone: DEFAULT_CLONE_SETTINGS,
@@ -326,6 +341,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   expandedItems: {},
   selectedSteps: {},
   maskPicked: {},
+  quickMask: {},
   markedSteps: {},
   workflowFocus: {},
   chosenInputs: {},
@@ -580,6 +596,12 @@ export const useUiStore = create<UiState>()(
       setSelectionAmount: (selectionAmount) => {
         set({ selectionAmount })
       },
+      setSelectAndMask: (selectAndMask) => {
+        set({ selectAndMask })
+      },
+      setColourRange: (colourRange) => {
+        set({ colourRange })
+      },
       setBucket: (changes) => {
         set(({ bucket }) => ({
           bucket: BucketSettingsSchema.parse({ ...bucket, ...changes }),
@@ -636,6 +658,11 @@ export const useUiStore = create<UiState>()(
       setStepView: (documentId, part) => {
         set(({ stepViews }) => ({
           stepViews: { ...stepViews, [documentId]: part },
+        }))
+      },
+      toggleQuickMask: (id) => {
+        set(({ quickMask }) => ({
+          quickMask: { ...quickMask, [id]: quickMask[id] !== true },
         }))
       },
       pickMask: (id, stepId) => {

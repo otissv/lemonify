@@ -1,7 +1,11 @@
 import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { isLayerToolGroup } from '@/features/layer-tools/layer-tool'
 import { MASK_TOOL_IDS } from '@/features/masks/mask-tools'
-import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
+import {
+  isLayerStep,
+  isPixelLayer,
+  layerKind,
+} from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 
@@ -12,16 +16,25 @@ import type { PipelineStep } from '@/features/pipeline/pipeline'
  */
 export type LayerTarget =
   | { kind: 'layer'; step: PipelineStep }
-  | { kind: 'mask'; step: PipelineStep }
+  /** A mask the mask tools work on: the step's own or a mask layer's, or a pixel layer's selection made into one in Quick Mask (masks decision 13). */
+  | { kind: 'mask'; of: 'mask' | 'selection'; step: PipelineStep }
 
-/** What the tools work on with `step` selected and its mask clicked (`maskPicked`) or not; undefined when nothing is selected. */
+/** A mask the mask tools work on. */
+export type MaskTarget = Extract<LayerTarget, { kind: 'mask' }>
+
+/** What the tools work on with `step` selected, its mask clicked (`maskPicked`) or not, and Quick Mask on or off; undefined when nothing is selected. Quick Mask works on a pixel layer only. */
 export function layerTargetOf(
   step: PipelineStep | undefined,
   maskPicked: boolean,
+  quickMask: boolean,
 ): LayerTarget | undefined {
   if (step === undefined) return undefined
-  if (step.kind === PipelineStepKind.MaskLayer) return { kind: 'mask', step }
-  if (maskPicked && step.mask !== undefined) return { kind: 'mask', step }
+  if (quickMask && isPixelLayer(step))
+    return { kind: 'mask', of: 'selection', step }
+  if (step.kind === PipelineStepKind.MaskLayer)
+    return { kind: 'mask', of: 'mask', step }
+  if (maskPicked && step.mask !== undefined)
+    return { kind: 'mask', of: 'mask', step }
   return { kind: 'layer', step }
 }
 
@@ -50,4 +63,9 @@ export function layerToolsFor(
     if (first !== undefined) kept.push({ ...entry, tools: [first, ...rest] })
   }
   return kept
+}
+
+/** What the mask tools work on, as the screen names it: "the mask", or "the selection" in Quick Mask. */
+export function maskTargetName(target: MaskTarget): string {
+  return target.of === 'selection' ? 'the selection' : 'the mask'
 }

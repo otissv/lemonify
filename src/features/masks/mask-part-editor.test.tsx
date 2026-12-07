@@ -302,6 +302,76 @@ describe("editing each part of a mask's list (masks decision 18)", () => {
   })
 })
 
+describe("Select and Mask's refinements as parts of a mask's list (masks decision 13)", () => {
+  it('sets a smooth radius, a contrast and a shift of the edge by their numbers', async () => {
+    const onChange = show({
+      density: 100,
+      steps: [
+        { op: 'smooth', radius: 2 },
+        { op: 'contrast', amount: 40 },
+        { op: 'shift-edge', by: 25 },
+      ],
+    })
+
+    const smooth = await opened('Smooth 2 px')
+    await typed(
+      smooth.user,
+      within(smooth.part).getByRole('spinbutton', { name: 'Radius (px)' }),
+      '5',
+    )
+    const contrast = await opened('Contrast 40%')
+    await typed(
+      contrast.user,
+      within(contrast.part).getByRole('spinbutton', { name: 'Contrast (%)' }),
+      '70',
+    )
+    const shift = await opened('Shift edge +25%')
+    await typed(
+      shift.user,
+      within(shift.part).getByRole('spinbutton', {
+        name: 'Shift (%, below 0 moves it in)',
+      }),
+      '-30',
+    )
+
+    expect(onChange.mock.calls.map(([mask]) => mask.steps)).toEqual([
+      [
+        { op: 'smooth', radius: 5 },
+        { op: 'contrast', amount: 40 },
+        { op: 'shift-edge', by: 25 },
+      ],
+      [
+        { op: 'smooth', radius: 2 },
+        { op: 'contrast', amount: 70 },
+        { op: 'shift-edge', by: 25 },
+      ],
+      [
+        { op: 'smooth', radius: 2 },
+        { op: 'contrast', amount: 40 },
+        { op: 'shift-edge', by: -30 },
+      ],
+    ])
+  })
+})
+
+describe("refining a mask's edge from its options (Select and Mask, masks decision 13)", () => {
+  it('adds the refinements given to the end of the list, in Select and Mask order, as one change', async () => {
+    const user = userEvent.setup()
+    const onChange = show({ density: 100, steps: [RECT] })
+
+    await user.click(screen.getByRole('button', { name: 'Select and Mask' }))
+    await user.type(screen.getByLabelText('Shift edge (%)'), '10')
+    await user.type(screen.getByLabelText('Smooth (px)'), '1')
+    await user.click(screen.getByRole('button', { name: 'Refine edge' }))
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({
+      density: 100,
+      steps: [RECT, { op: 'smooth', radius: 1 }, { op: 'shift-edge', by: 10 }],
+    })
+  })
+})
+
 describe("inverting, feathering and growing or shrinking in the mask's options", () => {
   it('adds each to the end of the list as one change, then editable like any part', async () => {
     const user = userEvent.setup()

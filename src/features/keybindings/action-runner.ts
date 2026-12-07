@@ -476,8 +476,12 @@ function currentLayerTarget(documentId: string): LayerTarget | undefined {
     now.pipeline === undefined || now.selectedId === undefined
       ? undefined
       : findStep(now.pipeline, now.selectedId)?.step
-  const maskPicked = useUiStore.getState().maskPicked[documentId] ?? false
-  return layerTargetOf(step, maskPicked)
+  const { maskPicked, quickMask } = useUiStore.getState()
+  return layerTargetOf(
+    step,
+    maskPicked[documentId] ?? false,
+    quickMask[documentId] ?? false,
+  )
 }
 
 /** The layer tools that work on what is selected in the document now, a layer or its mask (painting decision 39). */

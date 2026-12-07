@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
+import { maskTargetName } from '@/features/layer-tools/layer-target'
 import { MaskStrokeOverlay } from '@/features/masks/mask-stroke-overlay'
 import { useOverlay } from '@/features/overlay/overlay-context'
 import { useLayerFrame } from '@/features/painting/use-layer-frame'
@@ -315,10 +316,10 @@ export function BrushOverlay({
     return (
       <MaskStrokeOverlay
         documentId={documentId}
-        step={step}
+        target={target}
         settings={maskSettings}
-        label="Paint on the mask"
-        description="Drag to paint the mask: black hides, white shows. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn."
+        label={`Paint on ${maskTargetName(target)}`}
+        description={`Drag to paint ${maskTargetName(target)}: black hides, white shows. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn.`}
       />
     )
   return (
@@ -353,10 +354,10 @@ export function EraserOverlay({
     return (
       <MaskStrokeOverlay
         documentId={documentId}
-        step={step}
+        target={target}
         settings={maskSettings}
-        label="Erase on the mask"
-        description="Drag to paint the mask's background grey. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn."
+        label={`Erase on ${maskTargetName(target)}`}
+        description={`Drag to paint ${maskTargetName(target)} in the background grey. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn.`}
       />
     )
   return (

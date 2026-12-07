@@ -138,6 +138,54 @@ describe('a selection (painting decisions 36 and 41)', () => {
 const BOX: SelectionShape = { kind: 'rectangle', from: [0, 0], to: [10, 10] }
 const DOT: SelectionShape = { kind: 'ellipse', centre: [5, 5], radii: [2, 2] }
 
+describe('refining the edge, as Select and Mask does (masks decision 13)', () => {
+  it('keeps smooth, contrast and shift edge steps, within their limits', () => {
+    const refined: Selection = {
+      steps: [
+        ...RECTANGLE.steps,
+        { op: 'smooth', radius: 3 },
+        { op: 'contrast', amount: 40 },
+        { op: 'shift-edge', by: -25 },
+      ],
+    }
+
+    expect(SelectionSchema.parse(refined)).toEqual(refined)
+    for (const step of [
+      { op: 'smooth', radius: 0 },
+      { op: 'contrast', amount: 0 },
+      { op: 'contrast', amount: 101 },
+      { op: 'shift-edge', by: 0 },
+      { op: 'shift-edge', by: 101 },
+    ])
+      expect(
+        SelectionSchema.safeParse({ steps: [...RECTANGLE.steps, step] })
+          .success,
+      ).toBe(false)
+  })
+
+  it('adds the refinements given in the order Select and Mask works them: smooth, feather, contrast, then shift edge', () => {
+    const next = editedSelection(RECTANGLE, {
+      shiftEdge: 20,
+      contrast: 30,
+      feather: 2,
+      smooth: 1,
+    })
+
+    expect(next.steps.slice(1)).toEqual([
+      { op: 'smooth', radius: 1 },
+      { op: 'feather', radius: 2 },
+      { op: 'contrast', amount: 30 },
+      { op: 'shift-edge', by: 20 },
+    ])
+  })
+
+  it('refuses refining when nothing is selected', () => {
+    expect(() => editedSelection(undefined, { contrast: 30 })).toThrow(
+      SelectionEditError,
+    )
+  })
+})
+
 describe('editing a selection, as both front doors do (painting decisions 37 and 41)', () => {
   it('starts a new selection from a shape, whatever was selected before', () => {
     const before = editedSelection(undefined, {

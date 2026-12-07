@@ -12,6 +12,7 @@ import {
   MaskPresets,
   MaskStepList,
 } from '@/features/masks/mask-options'
+import { MaskRefiner } from '@/features/masks/mask-refiner'
 
 /** What a change to a step's own mask sends: the new mask, or null to delete it. */
 type OwnMaskChange = (mask: StepMask | null) => void
@@ -80,6 +81,8 @@ interface StepMaskOptionsProps {
   onChange: OwnMaskChange
   /** More ways of adding a mask, beside Add mask, such as from a pixel layer's selection. */
   adding?: React.ReactNode
+  /** More ways of adding parts to the mask's list, such as Color Range in a document. */
+  parts?: React.ReactNode
   /** More actions on the mask, beside Delete mask, such as Apply mask on a pixel layer. */
   children?: React.ReactNode
 }
@@ -95,6 +98,7 @@ export function StepMaskOptions({
   pinnable,
   onChange,
   adding,
+  parts,
   children,
 }: StepMaskOptionsProps): React.JSX.Element {
   const headingId = useId()
@@ -147,7 +151,9 @@ export function StepMaskOptions({
           <MaskPresets mask={maskOf(mask)} onChange={handleMask} />
           <MaskDensityField mask={maskOf(mask)} onChange={handleMask} />
           <MaskAdjustButtons mask={maskOf(mask)} onChange={handleMask} />
+          <MaskRefiner mask={maskOf(mask)} onChange={handleMask} />
           <MaskImageAdder mask={maskOf(mask)} onChange={handleMask} />
+          {parts}
           <MaskStepList mask={maskOf(mask)} onChange={handleMask} />
           <div className="flex flex-wrap gap-2">
             {children}

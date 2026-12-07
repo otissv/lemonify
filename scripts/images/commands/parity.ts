@@ -5,6 +5,7 @@ import type { DocumentBundleService } from '../../../src/server/services/documen
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
 import type { MaskService } from '../../../src/server/services/mask-service.ts'
+import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
@@ -49,6 +50,7 @@ import {
   documentStepPaintCommand,
 } from './document-step-paint.ts'
 import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
+import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -195,6 +197,11 @@ export const MASK_COMMANDS = {
       'draws the edge of a selection on the canvas when it loads a mask only the server can read',
   },
 } as const satisfies Record<keyof MaskService, Coverage>
+
+export const COLOUR_RANGE_COMMANDS = {
+  selectionShape: [documentSelectCommand],
+  maskPart: [documentStepMaskColourRangeCommand],
+} as const satisfies Record<keyof ColourRangeService, Coverage>
 
 export const PAINT_BUCKET_COMMANDS = {
   stroke: [documentStepPaintCommand],

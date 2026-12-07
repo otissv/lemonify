@@ -90,7 +90,8 @@ const BLUR = createSharpStep('blur')
 function itemLabel(item: HTMLElement): string {
   const shortcut = item.querySelector('[data-slot="menubar-shortcut"]')
   const text = item.textContent ?? ''
-  return shortcut === null ? text : text.replace(shortcut.textContent ?? '', '')
+  const keys = shortcut?.textContent ?? ''
+  return keys !== '' && text.endsWith(keys) ? text.slice(0, -keys.length) : text
 }
 
 /** What each item of an open menu says, ticked items included. */
@@ -344,6 +345,23 @@ describe('AppMenuBar', () => {
           within(file).queryByRole('menuitem', { name }),
         ).not.toBeInTheDocument()
       }
+    })
+
+    it('offers Select and Mask, Color Range and Quick Mask in the Select menu', async () => {
+      vi.mocked(getDocument).mockResolvedValue(documentView())
+      const user = userEvent.setup()
+      await renderApp(`/documents/${DOCUMENT_ID}`)
+      await screen.findByRole('dialog', { name: 'Tools' })
+
+      const select = await openMenu(user, 'Select')
+
+      expect(itemLabels(select)).toEqual(
+        expect.arrayContaining([
+          'Select and Mask…',
+          'Color Range…',
+          'Quick Mask',
+        ]),
+      )
     })
 
     it('greys out Replace image when the document has no layer', async () => {

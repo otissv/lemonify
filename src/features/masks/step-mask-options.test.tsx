@@ -87,6 +87,34 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
     })
   })
 
+  it('refines the edge with Select and Mask, keeping whether it is on and pinned (masks decision 13)', async () => {
+    const user = userEvent.setup()
+    const onChange = show({ ...MASK, pinned: true })
+
+    await user.click(screen.getByRole('button', { name: 'Select and Mask' }))
+    await user.type(screen.getByLabelText('Contrast (%)'), '50')
+    await user.click(screen.getByRole('button', { name: 'Refine edge' }))
+
+    expect(onChange).toHaveBeenCalledWith({
+      ...MASK,
+      pinned: true,
+      steps: [...MASK.steps, { op: 'contrast', amount: 50 }],
+    })
+  })
+
+  it('shows the parts it is given, such as Color Range, beside the others', () => {
+    render(
+      <StepMaskOptions
+        mask={MASK}
+        pinnable
+        onChange={vi.fn()}
+        parts={<button type="button">Color Range</button>}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Color Range' })).toBeDefined()
+  })
+
   it('deletes the mask, giving the step back whole', async () => {
     const user = userEvent.setup()
     const onChange = show(MASK)

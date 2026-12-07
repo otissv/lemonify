@@ -76,6 +76,34 @@ describe('paintingHeads', () => {
 
     expect([...paintingHeads(value)].sort()).toEqual([A, B, C])
   })
+
+  it('leaves out the painting of an applied mask, which carries its strokes itself, as a quick mask in a selection does', () => {
+    const quickMask = {
+      mask: {
+        density: 100,
+        steps: [{ op: 'painting' }],
+        painting: { head: C, count: 1 },
+      },
+      painting: [stroke(C)],
+      canvas: { width: 100, height: 100 },
+    }
+    const value = {
+      kind: 'pixel-layer',
+      painting: { head: A, count: 1 },
+      selection: {
+        steps: [
+          {
+            op: 'shape',
+            mode: 'add',
+            strength: 100,
+            shape: { kind: 'mask', mask: quickMask },
+          },
+        ],
+      },
+    }
+
+    expect([...paintingHeads(value)]).toEqual([A])
+  })
 })
 
 describe('reachableStrokeIds', () => {

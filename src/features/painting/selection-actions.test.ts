@@ -134,6 +134,44 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
     expect(applyEdit).not.toHaveBeenCalled()
   })
 
+  it('opens Select and Mask on the selected layer once something is selected (masks decision 13)', () => {
+    load()
+    expect(canRunSelectAction(SELECT_ACTIONS.refine, DOCUMENT_ID)).toBe(false)
+    load(SELECTION)
+    expect(canRunSelectAction(SELECT_ACTIONS.refine, DOCUMENT_ID)).toBe(true)
+
+    runSelectAction(SELECT_ACTIONS.refine, DOCUMENT_ID)
+
+    expect(useUiStore.getState().selectAndMask).toEqual({
+      documentId: DOCUMENT_ID,
+      stepId: LAYER_ID,
+    })
+  })
+
+  it('opens Color Range on the selected pixel layer, with or without a selection (masks decision 13)', () => {
+    load()
+    expect(canRunSelectAction(SELECT_ACTIONS.colourRange, DOCUMENT_ID)).toBe(
+      true,
+    )
+
+    runSelectAction(SELECT_ACTIONS.colourRange, DOCUMENT_ID)
+
+    expect(useUiStore.getState().colourRange).toEqual({
+      documentId: DOCUMENT_ID,
+      stepId: LAYER_ID,
+    })
+  })
+
+  it('turns Quick Mask on and off on the selected pixel layer, selection or none (masks decision 13)', () => {
+    load()
+    expect(canRunSelectAction(SELECT_ACTIONS.quickMask, DOCUMENT_ID)).toBe(true)
+
+    runSelectAction(SELECT_ACTIONS.quickMask, DOCUMENT_ID)
+    expect(useUiStore.getState().quickMask[DOCUMENT_ID]).toBe(true)
+    runSelectAction(SELECT_ACTIONS.quickMask, DOCUMENT_ID)
+    expect(useUiStore.getState().quickMask[DOCUMENT_ID]).toBe(false)
+  })
+
   it('does nothing on a step that is not a pixel layer', () => {
     load(SELECTION)
     useUiStore.getState().selectStep(DOCUMENT_ID, 'no-such-step')

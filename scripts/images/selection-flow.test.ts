@@ -152,6 +152,139 @@ describe('selecting through the CLI (painting decisions 36, 37 and 41)', () => {
     ])
   })
 
+  it('refines the edge as Select and Mask does: smooth, feather, contrast, then shift edge (masks decision 13)', async () => {
+    const { documentId, layerId } = await layerDocument()
+
+    const refined = await cli<Doc>(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--rectangle',
+      '10,10,50,40',
+      '--shift-edge',
+      '-20',
+      '--contrast',
+      '30',
+      '--feather',
+      '2',
+      '--smooth',
+      '1.5',
+    )
+
+    expect(selectionOf(refined)?.steps.slice(1)).toEqual([
+      { op: 'smooth', radius: 1.5 },
+      { op: 'feather', radius: 2 },
+      { op: 'contrast', amount: 30 },
+      { op: 'shift-edge', by: -20 },
+    ])
+    await expect(
+      cli('document', 'select', documentId, layerId, '--contrast', '0'),
+    ).rejects.toThrow(/at least 1|too small|>=1/i)
+  })
+
+  it("selects by colour with --colour-range, from the layer's own pixels, and refuses --fuzziness without it (masks decision 13)", async () => {
+    const { documentId, layerId } = await layerDocument()
+
+    const selected = await cli<Doc>(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--colour-range',
+      '#dd3333',
+      '--fuzziness',
+      '20',
+    )
+
+    expect(selectionOf(selected)?.steps).toEqual([
+      {
+        op: 'shape',
+        mode: 'add',
+        strength: 100,
+        shape: { kind: 'mask', mask: expect.objectContaining({}) },
+      },
+    ])
+    await expect(
+      cli('document', 'select', documentId, layerId, '--fuzziness', '20'),
+    ).rejects.toThrow('Give --fuzziness with --colour-range only.')
+  })
+
+  it('paints the selection in Quick Mask with --paint, each stroke one change, and adds a part with --part (masks decision 13)', async () => {
+    const { documentId, layerId } = await layerDocument()
+    await cli(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--rectangle',
+      '0,0,20,20',
+    )
+    const white = {
+      tool: 'paint',
+      colour: '#ffffff',
+      brush: { size: 8, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+      points: [
+        [40, 30, 1],
+        [60, 30, 1],
+      ],
+    }
+
+    const painted = await cli<Doc>(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--paint',
+      JSON.stringify([white, { ...white, colour: '#000000' }]),
+    )
+    const parted = await cli<Doc>(
+      'document',
+      'select',
+      documentId,
+      layerId,
+      '--part',
+      JSON.stringify({
+        op: 'gradient',
+        mode: 'subtract',
+        strength: 50,
+        gradient: { type: 'linear', from: [0, 0], to: [64, 0] },
+      }),
+    )
+
+    const [loaded] = selectionOf(painted)?.steps ?? []
+    expect(loaded).toMatchObject({
+      op: 'shape',
+      shape: { kind: 'mask', mask: { mask: { painting: { count: 2 } } } },
+    })
+    expect(JSON.stringify(selectionOf(parted))).toContain('"gradient"')
+    await cli('document', 'undo', documentId)
+    await cli('document', 'undo', documentId)
+    const once = await cli<Doc>('document', 'show', documentId)
+    expect(JSON.stringify(selectionOf(once))).toContain('"count":1')
+    await expect(
+      cli(
+        'document',
+        'select',
+        documentId,
+        layerId,
+        '--paint',
+        JSON.stringify({ ...white, colour: '#ff0000' }),
+      ),
+    ).rejects.toThrow('A mask is painted in greys only.')
+    await expect(
+      cli(
+        'document',
+        'select',
+        documentId,
+        layerId,
+        '--part',
+        '{"op":"invert"}',
+        '--invert',
+      ),
+    ).rejects.toThrow('Give --paint or --part on their own.')
+  })
+
   it('joins a shape at the --strength given (masks decision 19)', async () => {
     const { documentId, layerId } = await layerDocument()
 

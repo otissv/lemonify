@@ -375,7 +375,7 @@ function ImageFields({
 function RadiusFields({
   step,
   onChange,
-}: PartFieldsProps<StepOf<'feather' | 'blur'>>): React.JSX.Element {
+}: PartFieldsProps<StepOf<'feather' | 'blur' | 'smooth'>>): React.JSX.Element {
   const handleRadius = useCallback(
     (_name: 'radius', radius: number): boolean => onChange({ ...step, radius }),
     [step, onChange],
@@ -403,6 +403,44 @@ function GrowFields({
     <MaskNumberField
       name="by"
       label="Pixels (below 0 shrinks)"
+      value={step.by}
+      onCommit={handleBy}
+    />
+  )
+}
+
+function ContrastFields({
+  step,
+  onChange,
+}: PartFieldsProps<StepOf<'contrast'>>): React.JSX.Element {
+  const handleAmount = useCallback(
+    (_name: 'amount', amount: number): boolean =>
+      onChange({ ...step, amount: Math.round(amount) }),
+    [step, onChange],
+  )
+  return (
+    <MaskNumberField
+      name="amount"
+      label="Contrast (%)"
+      value={step.amount}
+      onCommit={handleAmount}
+    />
+  )
+}
+
+function ShiftEdgeFields({
+  step,
+  onChange,
+}: PartFieldsProps<StepOf<'shift-edge'>>): React.JSX.Element {
+  const handleBy = useCallback(
+    (_name: 'by', by: number): boolean =>
+      onChange({ ...step, by: Math.round(by) }),
+    [step, onChange],
+  )
+  return (
+    <MaskNumberField
+      name="by"
+      label="Shift (%, below 0 moves it in)"
       value={step.by}
       onCommit={handleBy}
     />
@@ -513,9 +551,14 @@ export function MaskPartFields({
       return <ImageFields step={step} onChange={onChange} />
     case 'feather':
     case 'blur':
+    case 'smooth':
       return <RadiusFields step={step} onChange={onChange} />
     case 'grow':
       return <GrowFields step={step} onChange={onChange} />
+    case 'contrast':
+      return <ContrastFields step={step} onChange={onChange} />
+    case 'shift-edge':
+      return <ShiftEdgeFields step={step} onChange={onChange} />
     case 'levels':
       return <LevelsFields step={step} onChange={onChange} />
     case 'curves':

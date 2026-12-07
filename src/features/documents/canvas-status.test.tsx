@@ -7,6 +7,7 @@ import {
   CanvasBadges,
   DrawTimingBadge,
   FrameRateBadge,
+  QuickMaskBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
 import {
@@ -28,6 +29,7 @@ import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
+import { useUiStore } from '@/store/ui-store'
 import {
   DOCUMENT_ID,
   documentView,
@@ -261,5 +263,21 @@ describe('the draw timing badge', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'sizes 0 · plan 2 · send 18 · check 3 · draw 4 · read back 6 · show 6 ms',
     )
+  })
+})
+
+describe('the Quick Mask badge (masks decision 13)', () => {
+  it("says Quick Mask is on while the mask tools paint the selected pixel layer's selection", () => {
+    loadDocumentIntoEditor(documentView())
+    const layerId = documentView().pipeline.steps[0]?.id ?? ''
+    render(<QuickMaskBadge documentId={DOCUMENT_ID} />)
+    expect(screen.queryByText('Quick Mask')).toBeNull()
+
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, layerId)
+      useUiStore.getState().toggleQuickMask(DOCUMENT_ID)
+    })
+
+    expect(screen.getByRole('status').textContent).toMatch(/Quick Mask/)
   })
 })

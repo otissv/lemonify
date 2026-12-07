@@ -265,3 +265,67 @@ describe('moving and copying a mask through the CLI (masks decision 17)', () => 
     ).rejects.toThrow(/not both/)
   })
 })
+
+describe('Color Range on a mask through the CLI (masks decision 13)', () => {
+  it('adds a part that shows where the layer is the colour, saved as a library image, as one change undo takes back', async () => {
+    const { documentId, layerId, negateId, plain } = await negated()
+    await set(documentId, negateId, '--mask', JSON.stringify({ steps: [] }))
+
+    const { document } = await cli<Doc>(
+      'document',
+      'step',
+      'mask-colour-range',
+      documentId,
+      negateId,
+      '--from',
+      layerId,
+      '--colours',
+      '#dd3333',
+      '--fuzziness',
+      '10',
+    )
+    const shown = await exported(documentId)
+
+    expect(document.pipeline.steps.at(-1)?.mask).toMatchObject({
+      steps: [
+        {
+          op: 'image',
+          mode: 'add',
+          strength: 100,
+          image: { channel: 'brightness', fit: 'original' },
+        },
+      ],
+    })
+    expect(await pixel(shown, 5, 5)).not.toEqual(await pixel(plain, 5, 5))
+    const { sources } = await cli<{ sources: Array<{ fileName: string }> }>(
+      'source',
+      'list',
+    )
+    expect(
+      sources.some(({ fileName }) => fileName === 'colour-range.png'),
+    ).toBe(true)
+    await cli('document', 'undo', documentId)
+    const undone = await cli<Doc>('document', 'show', documentId)
+    expect(undone.document.pipeline.steps.at(-1)?.mask).toMatchObject({
+      steps: [],
+    })
+  })
+
+  it('refuses a step with no mask', async () => {
+    const { documentId, layerId, negateId } = await negated()
+
+    await expect(
+      cli(
+        'document',
+        'step',
+        'mask-colour-range',
+        documentId,
+        negateId,
+        '--from',
+        layerId,
+        '--colours',
+        '#dd3333',
+      ),
+    ).rejects.toThrow(/no mask/)
+  })
+})

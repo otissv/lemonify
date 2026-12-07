@@ -35,6 +35,7 @@ export function LayerToolOverlay({
   const maskPicked = useUiStore(
     (state) => state.maskPicked[documentId] ?? false,
   )
+  const quickMask = useUiStore((state) => state.quickMask[documentId] ?? false)
   const showOriginal = useUiStore(
     (state) => state.showOriginal[documentId] ?? false,
   )
@@ -46,7 +47,7 @@ export function LayerToolOverlay({
   if (showOriginal || preview.view !== undefined || selectedId === undefined)
     return null
   const step = findStep(preview.pipeline, selectedId)?.step
-  const target = layerTargetOf(step, maskPicked)
+  const target = layerTargetOf(step, maskPicked, quickMask)
   if (step === undefined || target === undefined) return null
   const tool = layerToolById(
     layerToolsFor(tools, targetToolIds(target)),

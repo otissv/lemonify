@@ -54,6 +54,7 @@ describe('the brush, the eraser, the smudge, the clone and the heal', () => {
   it('leave the brush and the eraser to paint a mask, but not the smudge, clone or heal (painting decision 27)', () => {
     const mask = {
       kind: 'mask',
+      of: 'mask',
       step: createMaskLayerStep(REVEAL_ALL),
     } as const
 
@@ -72,12 +73,13 @@ describe('the brush, the eraser, the smudge, the clone and the heal', () => {
     }
 
     for (const tool of [BRUSH_TOOL, ERASER_TOOL]) {
-      expect(tool.unusableReason?.({ kind: 'mask', step: embedded })).toBe(
-        PIN_MASK_TO_DRAW,
-      )
+      expect(
+        tool.unusableReason?.({ kind: 'mask', of: 'mask', step: embedded }),
+      ).toBe(PIN_MASK_TO_DRAW)
       expect(
         tool.unusableReason?.({
           kind: 'mask',
+          of: 'mask',
           step: { ...embedded, mask: asStepMask(REVEAL_ALL, true) },
         }),
       ).toBeUndefined()

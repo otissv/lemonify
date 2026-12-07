@@ -15,6 +15,7 @@ import { DOCUMENT_ID } from '@/test/document-fixtures'
 
 const ON_MASK: LayerTarget = {
   kind: 'mask',
+  of: 'mask',
   step: createMaskLayerStep(REVEAL_ALL),
 }
 

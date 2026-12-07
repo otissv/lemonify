@@ -18,6 +18,7 @@ import {
   MaskPartFields,
   isEditablePart,
 } from '@/features/masks/mask-part-fields'
+import { MaskRefiner } from '@/features/masks/mask-refiner'
 import { maskStepLabel } from '@/features/masks/mask-summary'
 import { PERCENT } from '@/lib/numbers'
 
@@ -312,13 +313,19 @@ export function MaskImageAdder({
 export function MaskOptions({
   mask,
   onChange,
-}: MaskPartProps): React.JSX.Element {
+  children,
+}: MaskPartProps & {
+  /** More ways of adding parts to the mask's list, such as Color Range in a document. */
+  children?: React.ReactNode
+}): React.JSX.Element {
   return (
     <div className="flex flex-col gap-4 px-4 pt-4">
       <MaskPresets mask={mask} onChange={onChange} />
       <MaskDensityField mask={mask} onChange={onChange} />
       <MaskAdjustButtons mask={mask} onChange={onChange} />
+      <MaskRefiner mask={mask} onChange={onChange} />
       <MaskImageAdder mask={mask} onChange={onChange} />
+      {children}
       <MaskStepList mask={mask} onChange={onChange} />
     </div>
   )

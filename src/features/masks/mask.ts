@@ -1,7 +1,10 @@
 import { z } from 'zod'
 
 import { PaintingSchema } from '@/features/painting/painting'
-import { SelectionStepSchema } from '@/features/painting/selection'
+import {
+  SelectionStepSchema,
+  isSelectionStep,
+} from '@/features/painting/selection'
 import type { Selection, SelectionStep } from '@/features/painting/selection'
 import type { AppliedMask, PlainStroke } from '@/features/painting/stroke'
 import {
@@ -248,15 +251,6 @@ export function maskNesting(steps: ReadonlyArray<MaskStep>): number {
     deepest = Math.max(deepest, inner + 1)
   }
   return deepest
-}
-
-function isSelectionStep(step: MaskStep): step is SelectionStep {
-  return (
-    step.op === 'shape' ||
-    step.op === 'invert' ||
-    step.op === 'feather' ||
-    step.op === 'grow'
-  )
 }
 
 function renamedLoaded(

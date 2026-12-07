@@ -5,11 +5,12 @@ import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
-import type { PipelineStep } from '@/features/pipeline/pipeline'
+import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import { usePreview } from '@/features/pipeline/use-preview'
 
-/** The pixel layer a step's mask follows, in the layer's own coordinates; undefined for a mask that lies over the canvas. */
-function followedLayer(step: PipelineStep): PixelLayerStep | undefined {
+/** The pixel layer a mask follows, in the layer's own coordinates: a layer's own mask that follows it, or its selection in Quick Mask; undefined for a mask that lies over the canvas. */
+function followedLayer({ of, step }: MaskTarget): PixelLayerStep | undefined {
+  if (of === 'selection') return isPixelLayer(step) ? step : undefined
   if (step.kind === PipelineStepKind.MaskLayer) return undefined
   if (step.mask?.pinned !== false || !isPixelLayer(step)) return undefined
   return step
@@ -18,10 +19,10 @@ function followedLayer(step: PipelineStep): PixelLayerStep | undefined {
 /** Where a step's mask lies, as drawing on it needs (masks decision 5): its layer's frame for a layer's mask that follows it, else the canvas; undefined until the document is known. */
 export function useMaskSpace(
   documentId: string,
-  step: PipelineStep,
+  target: MaskTarget,
 ): { frame: LayerFrame; canvas: Size } | undefined {
   const preview = usePreview(documentId)
-  const layer = followedLayer(step)
+  const layer = followedLayer(target)
   const placed = useLayerFrame(documentId, layer)
   if (layer !== undefined) return placed
   if (preview === undefined) return undefined

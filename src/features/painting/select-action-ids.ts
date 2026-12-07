@@ -6,6 +6,9 @@ export const SELECT_ACTIONS = {
   feather: 'select.feather',
   grow: 'select.grow',
   shrink: 'select.shrink',
+  refine: 'select.refine',
+  colourRange: 'select.colourRange',
+  quickMask: 'select.quickMask',
   delete: 'select.delete',
 } as const
 

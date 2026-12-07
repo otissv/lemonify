@@ -12,6 +12,11 @@ import {
   BUCKET_OFF_CANVAS,
   WAND_OFF_CANVAS,
 } from '@/features/painting/bucket-area'
+import {
+  quickMaskOf,
+  quickMaskSelection,
+  withQuickMaskStroke,
+} from '@/features/masks/quick-mask'
 import type { Selection } from '@/features/painting/selection'
 import { ONLY_PIXEL_LAYERS_PAINT } from '@/features/painting/painting'
 import { strokeProblem } from '@/features/painting/stroke'
@@ -326,6 +331,41 @@ describe('PaintBucketService under a selection and for the magic wand (painting 
     expect(reloaded.pipeline.steps[0]).toMatchObject({ selection: SELECTION })
     expect(published.eventsFor(ANN.userId).length).toBeGreaterThan(0)
     expect(undone.pipeline.steps[0]).not.toHaveProperty('selection')
+  })
+
+  it('saves a quick mask painted with the brush, whose strokes the selection carries itself (masks decision 13)', async () => {
+    const layer = createPixelLayerStep()
+    const view = await documentWith(layer)
+    const clip: Stroke['clip'] = [
+      [0, 0],
+      [WIDTH, 0],
+      [WIDTH, HEIGHT],
+      [0, HEIGHT],
+    ]
+    const painted = withQuickMaskStroke(
+      quickMaskOf(SELECTION, clip, { width: WIDTH, height: HEIGHT }),
+      {
+        id: randomUUID(),
+        tool: 'paint',
+        colour: '#ffffff',
+        brush: { size: 4, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+        points: [
+          [20, 15, 1],
+          [30, 15, 1],
+        ],
+        clip,
+      },
+    )
+
+    const selected = await documents.change(ANN, view.id, view.revision, {
+      type: 'set-selection',
+      stepId: layer.id,
+      selection: quickMaskSelection(painted),
+    })
+
+    expect(selected.pipeline.steps[0]).toMatchObject({
+      selection: quickMaskSelection(painted),
+    })
   })
 
   it('finds the area the magic wand selects as the bucket finds the one it fills', async () => {

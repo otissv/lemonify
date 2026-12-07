@@ -182,6 +182,9 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   ),
   action(SELECT_ACTIONS.grow, 'Grow the selection', SELECT, DOCUMENT_ONLY),
   action(SELECT_ACTIONS.shrink, 'Shrink the selection', SELECT, DOCUMENT_ONLY),
+  action(SELECT_ACTIONS.refine, 'Select and Mask…', SELECT, DOCUMENT_ONLY),
+  action(SELECT_ACTIONS.colourRange, 'Color Range…', SELECT, DOCUMENT_ONLY),
+  action(SELECT_ACTIONS.quickMask, 'Quick Mask', SELECT, DOCUMENT_ONLY),
   action(
     SELECT_ACTIONS.delete,
     'Delete the selected pixels',

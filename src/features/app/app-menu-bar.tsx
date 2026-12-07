@@ -58,6 +58,11 @@ const SELECT_SECTIONS: Sections = [
     { actionId: 'select.grow', label: 'Grow…' },
     { actionId: 'select.shrink', label: 'Shrink…' },
   ],
+  [
+    { actionId: 'select.refine', label: 'Select and Mask…' },
+    { actionId: 'select.colourRange', label: 'Color Range…' },
+    { actionId: 'select.quickMask', label: 'Quick Mask' },
+  ],
 ]
 
 const HELP_SECTIONS: Sections = [

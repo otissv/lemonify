@@ -13,6 +13,7 @@ import {
   MAX_STROKE_COORDINATE,
   PlaceSchema,
 } from '@/features/painting/stroke-limits'
+import { PERCENT } from '@/lib/numbers'
 
 /** The most steps one selection may have; a new selection starts the list again. */
 export const MAX_SELECTION_STEPS = 64
@@ -80,6 +81,26 @@ export const SelectionStepSchema = z.discriminatedUnion('op', [
     op: z.literal('feather'),
     radius: z.number().positive().max(MAX_SELECTION_RADIUS),
   }),
+  /** Rounds off a jagged edge over about this many layer pixels and leaves it hard (Select and Mask's Smooth, masks decision 13). */
+  z.strictObject({
+    op: z.literal('smooth'),
+    radius: z.number().positive().max(MAX_SELECTION_RADIUS),
+  }),
+  /** Sharpens a soft edge by this percentage about the middle grey; 100 leaves it hard (Select and Mask's Contrast). */
+  z.strictObject({
+    op: z.literal('contrast'),
+    amount: z.number().int().min(1).max(PERCENT),
+  }),
+  /** Moves a soft edge out by this percentage, or in when less than 0 (Select and Mask's Shift Edge). */
+  z.strictObject({
+    op: z.literal('shift-edge'),
+    by: z
+      .number()
+      .int()
+      .min(-PERCENT)
+      .max(PERCENT)
+      .refine((by) => by !== 0, 'Shift the edge by at least 1%.'),
+  }),
   /** Moves the edge out by this many whole layer pixels, or in when less than 0. */
   z.strictObject({
     op: z.literal('grow'),
@@ -92,6 +113,17 @@ export const SelectionStepSchema = z.discriminatedUnion('op', [
   }),
 ])
 export type SelectionStep = z.output<typeof SelectionStepSchema>
+
+const SELECTION_OPS: ReadonlySet<string> = new Set(
+  SelectionStepSchema.options.map((option) => option.shape.op.value),
+)
+
+/** Whether a step of a mask's list is one a selection has too, worked out by the selection code. */
+export function isSelectionStep<Step extends { op: string }>(
+  step: Step | SelectionStep,
+): step is SelectionStep {
+  return SELECTION_OPS.has(step.op)
+}
 
 /**
  * What is selected on a pixel layer (decisions 36 and 41 of the painting
@@ -141,13 +173,44 @@ export class SelectionEditError extends Error {
 export const SELECTION_SHAPE_MODES = ['new', ...SELECTION_MODES] as const
 export type SelectionShapeMode = (typeof SELECTION_SHAPE_MODES)[number]
 
-/** One edit to a selection, as the website's tools and Select menu and the `document select` command make it: a shape, then any of invert, feather and grow (shrink below 0), in that order. */
+/** One edit to a selection, as the website's tools, Select menu and Select and Mask and the `document select` command make it: a shape, then any of invert, smooth, feather, contrast, shift edge and grow (shrink below 0), in that order, the order Select and Mask works its refinements in. */
 export interface SelectionEdit {
   /** A shape, how it joins what is selected, and how strongly (masks decision 19). */
   shape?: { mode: SelectionShapeMode; shape: SelectionShape; strength: number }
   invert?: boolean
+  smooth?: number
   feather?: number
+  contrast?: number
+  shiftEdge?: number
   grow?: number
+}
+
+/** Select and Mask's refinements (masks decision 13): any of smooth, feather, contrast and shift edge. */
+export type Refinement = Pick<
+  SelectionEdit,
+  'smooth' | 'feather' | 'contrast' | 'shiftEdge'
+>
+
+/** The steps a refinement adds to a selection's or a mask's list, in the order Select and Mask works them: smooth, feather, contrast, then shift edge. */
+export function refinementSteps(edit: Refinement): SelectionStep[] {
+  const steps: SelectionStep[] = []
+  if (edit.smooth !== undefined)
+    steps.push({ op: 'smooth', radius: edit.smooth })
+  if (edit.feather !== undefined)
+    steps.push({ op: 'feather', radius: edit.feather })
+  if (edit.contrast !== undefined)
+    steps.push({ op: 'contrast', amount: edit.contrast })
+  if (edit.shiftEdge !== undefined)
+    steps.push({ op: 'shift-edge', by: edit.shiftEdge })
+  return steps
+}
+
+/** The steps an edit adds after its shape, in the order they are worked: invert, the refinements, then grow or shrink. */
+function refiningSteps(edit: SelectionEdit): SelectionStep[] {
+  const steps: SelectionStep[] = edit.invert === true ? [{ op: 'invert' }] : []
+  steps.push(...refinementSteps(edit))
+  if (edit.grow !== undefined) steps.push({ op: 'grow', by: edit.grow })
+  return steps
 }
 
 const NOTHING_SELECTED = 'Select an area first.'
@@ -180,21 +243,14 @@ export function editedSelection(
   selection: Selection | undefined,
   edit: SelectionEdit,
 ): Selection {
-  const { shape, invert = false, feather, grow } = edit
-  if (
-    shape === undefined &&
-    !invert &&
-    feather === undefined &&
-    grow === undefined
-  )
+  const { shape } = edit
+  const refining = refiningSteps(edit)
+  if (shape === undefined && refining.length === 0)
     throw new SelectionEditError(
-      'Give a shape, or invert, feather, grow or shrink the selection.',
+      'Give a shape, or invert, smooth, feather, contrast, shift the edge of, grow or shrink the selection.',
     )
   let next = shape === undefined ? selection : withShape(selection, shape)
-  if (invert) next = withStep(next, { op: 'invert' })
-  if (feather !== undefined)
-    next = withStep(next, { op: 'feather', radius: feather })
-  if (grow !== undefined) next = withStep(next, { op: 'grow', by: grow })
+  for (const step of refining) next = withStep(next, step)
   const problem = selectionProblem(next)
   if (problem !== undefined || next === undefined)
     throw new SelectionEditError(problem ?? NOTHING_SELECTED)

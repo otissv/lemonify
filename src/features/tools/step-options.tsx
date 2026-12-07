@@ -21,6 +21,7 @@ import type {
   PipelineStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import { maskOf } from '@/features/masks/mask'
 import type { Mask, StepMask } from '@/features/masks/mask'
 import { MaskOptions } from '@/features/masks/mask-options'
 import { StepMaskOptions } from '@/features/masks/step-mask-options'
@@ -29,9 +30,11 @@ import { MaskFromSelectionButtons } from '@/features/masks/mask-from-selection-b
 import { LoadMaskControl } from '@/features/masks/load-mask-control'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import {
+  colourSources,
   maskDestinations,
   selectionTargets,
 } from '@/features/masks/selection-targets'
+import { MaskColourRange } from '@/features/masks/mask-colour-range'
 import { MaskTransferControl } from '@/features/masks/mask-transfer-control'
 import type { MaskDestination } from '@/features/masks/mask-transfer-menu'
 import {
@@ -81,6 +84,8 @@ interface MaskLayerStepOptionsProps {
   step: MaskLayerStep
   targets: ReadonlyArray<SelectionTarget>
   destinations: ReadonlyArray<MaskDestination>
+  /** The pixel layers whose colours Color Range can read. */
+  sources: ReadonlyArray<SelectionTarget>
 }
 
 function MaskLayerStepOptions({
@@ -88,6 +93,7 @@ function MaskLayerStepOptions({
   step,
   targets,
   destinations,
+  sources,
 }: MaskLayerStepOptionsProps): React.JSX.Element {
   const stepId = step.id
   const handleChange = useCallback(
@@ -98,7 +104,15 @@ function MaskLayerStepOptions({
   )
   return (
     <>
-      <MaskOptions mask={step.mask} onChange={handleChange} />
+      <MaskOptions mask={step.mask} onChange={handleChange}>
+        <MaskColourRange
+          documentId={documentId}
+          stepId={stepId}
+          layers={sources}
+          mask={step.mask}
+          onChange={handleChange}
+        />
+      </MaskOptions>
       <div className="px-4 pt-4">
         <LoadMaskControl
           documentId={documentId}
@@ -125,6 +139,8 @@ interface OwnMaskOptionsProps {
   step: PipelineStep
   targets: ReadonlyArray<SelectionTarget>
   destinations: ReadonlyArray<MaskDestination>
+  /** The pixel layers whose colours Color Range can read. */
+  sources: ReadonlyArray<SelectionTarget>
 }
 
 /** The selected step's own mask (masks decisions 3, 5 and 7). */
@@ -133,6 +149,7 @@ function OwnMaskOptions({
   step,
   targets,
   destinations,
+  sources,
 }: OwnMaskOptionsProps): React.JSX.Element | null {
   const stepId = step.id
   const handleChange = useCallback(
@@ -140,6 +157,19 @@ function OwnMaskOptions({
       setOwnMask(documentId, stepId, mask)
     },
     [documentId, stepId],
+  )
+  const ownMask =
+    step.kind === PipelineStepKind.MaskLayer ? undefined : step.mask
+  const handleMaskParts = useCallback(
+    (next: Mask): void => {
+      if (ownMask === undefined) return
+      setOwnMask(documentId, stepId, {
+        ...next,
+        enabled: ownMask.enabled,
+        pinned: ownMask.pinned,
+      })
+    },
+    [documentId, stepId, ownMask],
   )
   const handleApply = useCallback((): void => {
     void applyMask(documentId, stepId)
@@ -151,11 +181,23 @@ function OwnMaskOptions({
     [documentId, stepId],
   )
   if (step.kind === PipelineStepKind.MaskLayer) return null
+  const { mask } = step
   return (
     <StepMaskOptions
-      mask={step.mask}
+      mask={mask}
       pinnable={isPlacedStep(step)}
       onChange={handleChange}
+      parts={
+        mask !== undefined && (
+          <MaskColourRange
+            documentId={documentId}
+            stepId={stepId}
+            layers={sources}
+            mask={maskOf(mask)}
+            onChange={handleMaskParts}
+          />
+        )
+      }
       adding={
         isPixelLayer(step) &&
         step.selection !== undefined && (
@@ -420,6 +462,7 @@ export function StepOptions({
           step={step}
           targets={selectionTargets(preview.pipeline, step.id)}
           destinations={maskDestinations(preview.pipeline, step.id)}
+          sources={colourSources(preview.pipeline, step)}
         />
       )}
       {step.kind === PipelineStepKind.Ai &&
@@ -435,6 +478,7 @@ export function StepOptions({
       <OwnMaskOptions
         targets={selectionTargets(preview.pipeline, step.id)}
         destinations={maskDestinations(preview.pipeline, step.id)}
+        sources={colourSources(preview.pipeline, step)}
         key={`mask-${step.id}`}
         documentId={documentId}
         step={step}

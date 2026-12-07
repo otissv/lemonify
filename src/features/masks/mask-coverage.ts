@@ -27,7 +27,7 @@ import {
   selectionStepReach,
 } from '@/features/painting/selection-coverage'
 import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
-import type { SelectionStep } from '@/features/painting/selection'
+import { isSelectionStep } from '@/features/painting/selection'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
@@ -51,15 +51,6 @@ export interface MaskInputs {
 /** A mask that cannot be worked out with the inputs given. */
 export class MaskInputError extends Error {
   override readonly name = 'MaskInputError'
-}
-
-function isSelectionStep(step: MaskStep): step is SelectionStep {
-  return (
-    step.op === 'shape' ||
-    step.op === 'invert' ||
-    step.op === 'feather' ||
-    step.op === 'grow'
-  )
 }
 
 function stepReach(

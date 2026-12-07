@@ -22,7 +22,7 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
 }))
 
 const MASK_LAYER = createMaskLayerStep(REVEAL_ALL)
-const TARGET: LayerTarget = { kind: 'mask', step: MASK_LAYER }
+const TARGET: LayerTarget = { kind: 'mask', of: 'mask', step: MASK_LAYER }
 
 function show(overlay: React.ReactNode): void {
   render(

@@ -48,6 +48,12 @@ export function maskStepLabel(step: MaskStep): string {
       return 'Invert'
     case 'feather':
       return `Feather ${step.radius} px`
+    case 'smooth':
+      return `Smooth ${step.radius} px`
+    case 'contrast':
+      return `Contrast ${step.amount}%`
+    case 'shift-edge':
+      return `Shift edge ${step.by > 0 ? '+' : ''}${step.by}%`
     case 'grow':
       return step.by > 0 ? `Grow ${step.by} px` : `Shrink ${-step.by} px`
     case 'blur':

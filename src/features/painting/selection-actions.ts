@@ -1,9 +1,5 @@
 import { SELECT_ACTIONS } from '@/features/painting/select-action-ids'
-import {
-  canvasClip,
-  findLayerImage,
-  layerFrame,
-} from '@/features/painting/layer-space'
+import { layerClipNow } from '@/features/painting/layer-clip'
 import {
   editSelection,
   paintStroke,
@@ -11,17 +7,11 @@ import {
 } from '@/features/painting/painting-actions'
 import { canvasSelection } from '@/features/painting/selection'
 import type { SelectionAmountOp } from '@/features/painting/selection-amount'
-import { StrokeClipSchema } from '@/features/painting/stroke'
 import type { Stroke } from '@/features/painting/stroke'
-import { layerSettingsOf } from '@/features/pipeline/layer'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { findStep } from '@/features/pipeline/pipeline'
-import {
-  currentPipeline,
-  documentSession,
-  usePipelineStore,
-} from '@/store/pipeline-store'
+import { currentPipeline, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 
 export {
@@ -39,29 +29,25 @@ const AMOUNT_OPS: Readonly<Record<string, SelectionAmountOp>> = {
 function selectedLayer(
   documentId: string,
 ): { layer: PixelLayerStep; clip: Stroke['clip'] } | undefined {
-  const pipelines = usePipelineStore.getState()
-  const pipeline = currentPipeline(pipelines, documentId)
-  const session = documentSession(pipelines, documentId)
+  const pipeline = currentPipeline(usePipelineStore.getState(), documentId)
   const stepId = useUiStore.getState().selectedSteps[documentId]
-  if (pipeline === undefined || session === undefined || stepId === undefined)
-    return undefined
+  if (pipeline === undefined || stepId === undefined) return undefined
   const step = findStep(pipeline, stepId)?.step
   if (step === undefined || !isPixelLayer(step)) return undefined
-  const found = findLayerImage(session.confirmed.sources, step.sourceId)
-  if (!found.found) return undefined
-  const { canvas } = pipeline
-  const frame = layerFrame(canvas, found.image, layerSettingsOf(step))
-  return {
-    layer: step,
-    clip: StrokeClipSchema.parse(canvasClip(canvas, frame)),
-  }
+  const clip = layerClipNow(documentId, step)
+  return clip === undefined ? undefined : { layer: step, clip }
 }
 
 /** Whether a Select menu action can be done now: Select all on any pixel layer, the others only on one with something selected. */
 export function canRunSelectAction(id: string, documentId: string): boolean {
   const selected = selectedLayer(documentId)
   if (selected === undefined) return false
-  if (id === SELECT_ACTIONS.all) return true
+  if (
+    id === SELECT_ACTIONS.all ||
+    id === SELECT_ACTIONS.colourRange ||
+    id === SELECT_ACTIONS.quickMask
+  )
+    return true
   return selected.layer.selection !== undefined
 }
 
@@ -77,6 +63,15 @@ export function runSelectAction(id: string, documentId: string): void {
     return
   }
   switch (id) {
+    case SELECT_ACTIONS.refine:
+      store.setSelectAndMask({ documentId, stepId: layer.id })
+      return
+    case SELECT_ACTIONS.colourRange:
+      store.setColourRange({ documentId, stepId: layer.id })
+      return
+    case SELECT_ACTIONS.quickMask:
+      store.toggleQuickMask(documentId)
+      return
     case SELECT_ACTIONS.all:
       setSelection(documentId, layer.id, canvasSelection(clip))
       return

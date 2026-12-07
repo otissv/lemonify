@@ -84,6 +84,10 @@ describe('the name of each mask step', () => {
       }),
     ).toBe('Curves')
     expect(maskStepLabel({ op: 'painting' })).toBe('Painting')
+    expect(maskStepLabel({ op: 'smooth', radius: 2 })).toBe('Smooth 2 px')
+    expect(maskStepLabel({ op: 'contrast', amount: 40 })).toBe('Contrast 40%')
+    expect(maskStepLabel({ op: 'shift-edge', by: 25 })).toBe('Shift edge +25%')
+    expect(maskStepLabel({ op: 'shift-edge', by: -25 })).toBe('Shift edge -25%')
   })
 })
 

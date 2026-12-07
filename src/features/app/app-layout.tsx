@@ -10,6 +10,8 @@ import { KeybindingsProvider } from '@/features/keybindings/keybindings-context'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { ShortcutsDialog } from '@/features/keybindings/shortcuts-dialog'
+import { ColourRangeDialog } from '@/features/painting/colour-range-dialog'
+import { SelectAndMaskDialog } from '@/features/painting/select-and-mask-dialog'
 import { SelectionAmountDialog } from '@/features/painting/selection-amount-dialog'
 import { MenuPanel } from '@/features/app/menu-panel'
 import { LiveStatus } from '@/features/realtime/live-status'
@@ -102,6 +104,8 @@ export function AppLayout(): React.JSX.Element {
           <AppSidebar />
           <ShortcutsDialog />
           <SelectionAmountDialog />
+          <SelectAndMaskDialog />
+          <ColourRangeDialog />
           <NewDocumentDialog />
           <CreateFromDialog />
         </SidebarProvider>

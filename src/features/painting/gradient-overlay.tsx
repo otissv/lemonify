@@ -78,7 +78,7 @@ export function GradientOverlay({
   target,
 }: LayerToolOverlayProps): React.JSX.Element | null {
   if (target.kind === 'mask')
-    return <MaskGradientOverlay documentId={documentId} step={step} />
+    return <MaskGradientOverlay documentId={documentId} target={target} />
   return <LayerGradientOverlay documentId={documentId} step={step} />
 }
 

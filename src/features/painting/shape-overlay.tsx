@@ -279,7 +279,7 @@ function RectangleOverlay(
     return (
       <MaskBoxOverlay
         documentId={props.documentId}
-        step={props.step}
+        target={props.target}
         kind="rectangle"
       />
     )
@@ -293,7 +293,7 @@ function EllipseOverlay(
     return (
       <MaskBoxOverlay
         documentId={props.documentId}
-        step={props.step}
+        target={props.target}
         kind="ellipse"
       />
     )
@@ -309,7 +309,7 @@ function PolylineOverlay(
 ): React.JSX.Element | null {
   if (props.target.kind === 'mask')
     return (
-      <MaskPolygonOverlay documentId={props.documentId} step={props.step} />
+      <MaskPolygonOverlay documentId={props.documentId} target={props.target} />
     )
   return <ShapeOverlay {...props} kind="polyline" />
 }

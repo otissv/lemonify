@@ -31,18 +31,51 @@ function ids(target: ReturnType<typeof layerTargetOf>): string[] {
 
 describe('what the layer toolbar works on (painting decisions 26 and 39)', () => {
   it("is the selected layer, or its mask once the mask is clicked, and a mask layer's mask always", () => {
-    expect(layerTargetOf(LAYER, false)).toEqual({ kind: 'layer', step: LAYER })
-    expect(layerTargetOf(LAYER, true)).toEqual({ kind: 'layer', step: LAYER })
-    expect(layerTargetOf(MASKED, true)).toEqual({ kind: 'mask', step: MASKED })
-    expect(layerTargetOf(MASK_LAYER, false)).toEqual({
+    expect(layerTargetOf(LAYER, false, false)).toEqual({
+      kind: 'layer',
+      step: LAYER,
+    })
+    expect(layerTargetOf(LAYER, true, false)).toEqual({
+      kind: 'layer',
+      step: LAYER,
+    })
+    expect(layerTargetOf(MASKED, true, false)).toEqual({
       kind: 'mask',
+      of: 'mask',
+      step: MASKED,
+    })
+    expect(layerTargetOf(MASK_LAYER, false, false)).toEqual({
+      kind: 'mask',
+      of: 'mask',
       step: MASK_LAYER,
     })
-    expect(layerTargetOf(undefined, true)).toBeUndefined()
+    expect(layerTargetOf(undefined, true, false)).toBeUndefined()
+  })
+
+  it("is the pixel layer's selection, painted with the mask tools, in Quick Mask (masks decision 13), and Quick Mask does nothing on another step", () => {
+    expect(layerTargetOf(LAYER, false, true)).toEqual({
+      kind: 'mask',
+      of: 'selection',
+      step: LAYER,
+    })
+    expect(layerTargetOf(MASKED, true, true)).toEqual({
+      kind: 'mask',
+      of: 'selection',
+      step: MASKED,
+    })
+    expect(layerTargetOf(BLUR, false, true)).toEqual({
+      kind: 'layer',
+      step: BLUR,
+    })
+    expect(ids(layerTargetOf(LAYER, false, true))).toEqual(
+      layerToolsIn(layerToolsFor(LAYER_TOOLS, MASK_TOOL_IDS)).map(
+        (tool) => tool.id,
+      ),
+    )
   })
 
   it("lists a pixel layer's tools from its layer-kinds entry: every tool there is today", () => {
-    expect(ids(layerTargetOf(LAYER, false))).toEqual(
+    expect(ids(layerTargetOf(LAYER, false, false))).toEqual(
       layerToolsIn(LAYER_TOOLS).map((tool) => tool.id),
     )
   })
@@ -50,7 +83,7 @@ describe('what the layer toolbar works on (painting decisions 26 and 39)', () =>
   it("lists a mask's own tools, sharing the brush, eraser, shape and gradient tools' definitions", () => {
     const tools = layerToolsFor(
       LAYER_TOOLS,
-      targetToolIds(layerTargetOf(MASK_LAYER, false)),
+      targetToolIds(layerTargetOf(MASK_LAYER, false, false)),
     )
 
     expect(layerToolsIn(tools).map((tool) => tool.id)).toEqual([
@@ -71,7 +104,7 @@ describe('what the layer toolbar works on (painting decisions 26 and 39)', () =>
   })
 
   it('lists nothing for a step that no layer tool works on, or when nothing is selected', () => {
-    expect(ids(layerTargetOf(BLUR, false))).toEqual([])
+    expect(ids(layerTargetOf(BLUR, false, false))).toEqual([])
     expect(ids(undefined)).toEqual([])
   })
 })

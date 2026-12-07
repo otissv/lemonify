@@ -8,6 +8,7 @@ import { DocumentBundleService } from '../../../src/server/services/document-bun
 import { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import { DocumentService } from '../../../src/server/services/document-service.ts'
 import { MaskService } from '../../../src/server/services/mask-service.ts'
+import { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
@@ -26,6 +27,7 @@ import {
   DOCUMENT_COMMANDS,
   PAINT_BUCKET_COMMANDS,
   MASK_COMMANDS,
+  COLOUR_RANGE_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
   PREVIEW_COPY_COMMANDS,
@@ -64,6 +66,7 @@ const SERVICES: ReadonlyArray<
   ['DocumentService', DocumentService, DOCUMENT_COMMANDS],
   ['PaintBucketService', PaintBucketService, PAINT_BUCKET_COMMANDS],
   ['MaskService', MaskService, MASK_COMMANDS],
+  ['ColourRangeService', ColourRangeService, COLOUR_RANGE_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],

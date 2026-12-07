@@ -123,6 +123,7 @@ describe('COMMANDS', () => {
       'document step run',
       'document step paint',
       'document step paint-mask',
+      'document step mask-colour-range',
       'document step clear-painting',
       'document select',
       'document step coordinates',

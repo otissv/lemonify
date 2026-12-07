@@ -15,6 +15,11 @@ import {
   appliedMaskScale,
 } from '@/features/masks/applied-mask'
 import type { MaskInputs } from '@/features/masks/mask-coverage'
+import {
+  contrasted,
+  shiftedEdge,
+  smoothed,
+} from '@/features/painting/edge-refinement'
 import { runsCoverage } from '@/features/painting/runs-coverage'
 import type {
   Selection,
@@ -74,7 +79,7 @@ export function selectionStepReach(
   if (step.op === 'grow') {
     return { x: growRadius(step.by, scale.x), y: growRadius(step.by, scale.y) }
   }
-  if (step.op !== 'feather') return { x: 0, y: 0 }
+  if (step.op !== 'feather' && step.op !== 'smooth') return { x: 0, y: 0 }
   return {
     x: blurReach(featherSigma(step.radius, scale.x)),
     y: blurReach(featherSigma(step.radius, scale.y)),
@@ -127,6 +132,19 @@ export function applySelectionStep(
         featherSigma(step.radius, scale.x),
         featherSigma(step.radius, scale.y),
       )
+      return
+    case 'smooth':
+      smoothed(
+        grid,
+        featherSigma(step.radius, scale.x),
+        featherSigma(step.radius, scale.y),
+      )
+      return
+    case 'contrast':
+      contrasted(grid, step.amount)
+      return
+    case 'shift-edge':
+      shiftedEdge(grid, step.by)
       return
     case 'grow':
       spread(

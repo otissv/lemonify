@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { z } from 'zod'
 
 import {
@@ -17,7 +19,31 @@ import type { App } from '../../../src/server/composition.ts'
 import type { Actor } from '../../../src/server/domain/actor.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import { PERCENT } from '../../../src/lib/numbers.ts'
+import {
+  DEFAULT_FUZZINESS,
+  MAX_FUZZINESS,
+  MAX_RANGE_COLOURS,
+} from '../../../src/features/masks/colour-range.ts'
+import {
+  QuickMaskError,
+  quickMaskOf,
+  quickMaskSelection,
+  withQuickMaskPart,
+  withQuickMaskStroke,
+} from '../../../src/features/masks/quick-mask.ts'
+import { MaskStepSchema } from '../../../src/features/masks/mask.ts'
+import type { MaskStep } from '../../../src/features/masks/mask.ts'
+import type { Selection } from '../../../src/features/painting/selection.ts'
+import {
+  PaintStrokeSchema,
+  StrokeClipSchema,
+} from '../../../src/features/painting/stroke.ts'
+import type {
+  AppliedMask,
+  Stroke,
+} from '../../../src/features/painting/stroke.ts'
 import { defineAppCommand } from '../app-command.ts'
+import { ColoursFlagSchema } from './document-step-mask-colour-range.ts'
 import {
   PREVIEW_FLAGS,
   PREVIEW_HELP,
@@ -50,15 +76,29 @@ const SHAPE_FLAGS = [
   'ellipse',
   'lasso',
   'wand',
+  'colourRange',
   'all',
   'loadMask',
 ] as const
 const ONE_SHAPE =
-  'Give one of --rectangle, --ellipse, --lasso, --wand, --all or --load-mask.'
+  'Give one of --rectangle, --ellipse, --lasso, --wand, --colour-range, --all or --load-mask.'
 const NONE_ALONE = 'Give --none on its own.'
 const GROW_OR_SHRINK = 'Give --grow or --shrink, not both.'
 const WAND_ONLY = 'Give --tolerance and --every-similar with --wand only.'
 const STRENGTH_WITH_SHAPE = 'Give --strength with a shape only.'
+const RANGE_ONLY = 'Give --fuzziness with --colour-range only.'
+const QUICK_MASK_ALONE = 'Give --paint or --part on their own.'
+
+/** A brush stroke in Quick Mask as the command line takes it: the id and the clip may be left out, and are then made as the website makes them. */
+const GivenStrokeSchema = PaintStrokeSchema.extend({
+  id: z.uuid().optional(),
+  clip: StrokeClipSchema.optional(),
+})
+
+const QuickStrokesSchema = z.preprocess(
+  (value) => (Array.isArray(value) ? value : [value]),
+  z.array(GivenStrokeSchema).min(1, 'Give at least one stroke.'),
+)
 
 interface SelectOptions {
   documentId: string
@@ -67,6 +107,8 @@ interface SelectOptions {
   ellipse?: number[] | undefined
   lasso?: Array<[number, number]> | undefined
   wand?: number[] | undefined
+  colourRange?: string[] | undefined
+  fuzziness?: number | undefined
   tolerance?: number | undefined
   everySimilar?: boolean | undefined
   all?: boolean | undefined
@@ -74,10 +116,85 @@ interface SelectOptions {
   none?: boolean | undefined
   mode: (typeof SELECTION_SHAPE_MODES)[number]
   strength?: number | undefined
+  paint?: z.output<typeof QuickStrokesSchema> | undefined
+  part?: MaskStep | undefined
   invert?: boolean | undefined
+  smooth?: number | undefined
   feather?: number | undefined
+  contrast?: number | undefined
+  shiftEdge?: number | undefined
   grow?: number | undefined
   shrink?: number | undefined
+}
+
+/** Whether the options change the selection besides a shape. */
+function hasEdits(options: SelectOptions): boolean {
+  return (
+    options.invert === true ||
+    options.smooth !== undefined ||
+    options.feather !== undefined ||
+    options.contrast !== undefined ||
+    options.shiftEdge !== undefined ||
+    options.grow !== undefined ||
+    options.shrink !== undefined
+  )
+}
+
+/** The selection after one Quick Mask edit, refused in the core's words when it cannot be made. */
+function quickMasked(
+  document: DocumentView,
+  layerId: string,
+  edit: (applied: AppliedMask) => AppliedMask,
+): Selection {
+  const layer = pixelLayer(document, layerId)
+  try {
+    const applied = quickMaskOf(
+      layer.selection,
+      clipNow(document, layer),
+      document.pipeline.canvas,
+    )
+    return quickMaskSelection(edit(applied))
+  } catch (error) {
+    if (error instanceof QuickMaskError)
+      throw new ValidationError(error.message)
+    throw error
+  }
+}
+
+/** Paints each stroke on the selection in Quick Mask, or adds the part, each as its own change, as the mask tools do in Quick Mask on the website. */
+async function quickMaskRun(
+  app: App,
+  actor: Actor,
+  options: SelectOptions,
+): Promise<DocumentView> {
+  let document = await app.documents.get(actor, options.documentId)
+  const layer = pixelLayer(document, options.stepId)
+  const edits: Array<(applied: AppliedMask) => AppliedMask> = []
+  const { part } = options
+  if (part !== undefined)
+    edits.push((applied) => withQuickMaskPart(applied, part))
+  for (const given of options.paint ?? []) {
+    const stroke: Stroke = {
+      ...given,
+      id: given.id ?? randomUUID(),
+      clip: given.clip ?? clipNow(document, layer),
+    }
+    edits.push((applied) => withQuickMaskStroke(applied, stroke))
+  }
+  for (const edit of edits) {
+    const selection = quickMasked(document, layer.id, edit)
+    document = await app.documents.change(
+      actor,
+      document.id,
+      document.revision,
+      {
+        type: 'set-selection',
+        stepId: layer.id,
+        selection,
+      },
+    )
+  }
+  return document
 }
 
 function given(options: SelectOptions): string[] {
@@ -92,12 +209,15 @@ function given(options: SelectOptions): string[] {
 /** Refuses options that cannot go together, before anything is looked up. */
 function checkOptions(options: SelectOptions): void {
   const shapes = given(options)
-  const edits =
-    shapes.length > 0 ||
-    options.invert === true ||
-    options.feather !== undefined ||
-    options.grow !== undefined ||
-    options.shrink !== undefined
+  const quick = options.paint !== undefined || options.part !== undefined
+  if (
+    quick &&
+    (shapes.length > 0 || options.none === true || hasEdits(options))
+  )
+    throw new ValidationError(QUICK_MASK_ALONE)
+  if (options.paint !== undefined && options.part !== undefined)
+    throw new ValidationError(QUICK_MASK_ALONE)
+  const edits = shapes.length > 0 || hasEdits(options)
   if (options.none === true && edits) throw new ValidationError(NONE_ALONE)
   if (shapes.length > 1) throw new ValidationError(ONE_SHAPE)
   if (options.strength !== undefined && shapes.length === 0)
@@ -108,6 +228,8 @@ function checkOptions(options: SelectOptions): void {
     options.tolerance !== undefined || options.everySimilar === true
   if (wandParts && options.wand === undefined)
     throw new ValidationError(WAND_ONLY)
+  if (options.fuzziness !== undefined && options.colourRange === undefined)
+    throw new ValidationError(RANGE_ONLY)
 }
 
 /** The shape the options give, in the layer's own coordinates; the magic wand's area found by the core (`PaintBucketService.selectArea`). */
@@ -132,6 +254,11 @@ async function shapeOf(
   if (masked !== undefined)
     return app.masks.loadedMaskShape(actor, document.id, masked, layer.id)
   if (options.all === true) return canvasShape(clipNow(document, layer))
+  if (options.colourRange !== undefined)
+    return app.colourRange.selectionShape(actor, document.id, layer.id, {
+      colours: options.colourRange,
+      fuzziness: options.fuzziness ?? DEFAULT_FUZZINESS,
+    })
   if (wand === undefined) return undefined
   const [x = 0, y = 0] = wand
   const area = await app.paintBucket.selectArea(actor, document.id, layer.id, {
@@ -154,7 +281,7 @@ function edited(
   shape: SelectionShape | undefined,
 ) {
   const layer = pixelLayer(document, options.stepId)
-  const feather = options.feather
+  const { smooth, feather, contrast, shiftEdge } = options
   const grow = growOf(options)
   const edit: SelectionEdit = {
     ...(shape === undefined
@@ -167,7 +294,10 @@ function edited(
           },
         }),
     ...(options.invert === true ? { invert: true } : {}),
+    ...(smooth === undefined ? {} : { smooth }),
     ...(feather === undefined ? {} : { feather }),
+    ...(contrast === undefined ? {} : { contrast }),
+    ...(shiftEdge === undefined ? {} : { shiftEdge }),
     ...(grow === undefined ? {} : { grow }),
   }
   try {
@@ -183,7 +313,7 @@ export const documentSelectCommand = defineAppCommand({
   name: 'document select',
   summary: 'Select part of a pixel layer, which painting is then kept to',
   synopsis:
-    '<documentId> <stepId> (--rectangle x1,y1,x2,y2 | --ellipse x,y,across,down | --lasso <json> | --wand x,y | --all | --load-mask <stepId> | --none) [--mode new|add|subtract|intersect] [--strength 0-100] [--invert] [--feather r] [--grow n | --shrink n] [--preview <path>]',
+    '<documentId> <stepId> (--rectangle x1,y1,x2,y2 | --ellipse x,y,across,down | --lasso <json> | --wand x,y | --colour-range <#rrggbb,...> | --all | --load-mask <stepId> | --none) [--mode new|add|subtract|intersect] [--strength 0-100] [--invert] [--smooth r] [--feather r] [--contrast p] [--shift-edge p] [--grow n | --shrink n] [--preview <path>]',
   help: `Sets what is selected on a pixel layer, as the selection tools and the
 Select menu on the website do (painting decisions 36, 37 and 41). Every stroke
 painted after it, by 'document step paint' or on the website, changes only
@@ -201,6 +331,13 @@ A shape, in the layer's own coordinates (see 'document step coordinates'):
     --tolerance n             How far each channel may be from the point's, 0 to
                               ${MAX_BUCKET_TOLERANCE} (default ${DEFAULT_WAND_TOLERANCE})
     --every-similar           Every similar pixel, not only those joined to the point
+  --colour-range <#rrggbb,...>
+                              Color Range (masks decision 13): every pixel by how
+                              near it is to 1 to ${MAX_RANGE_COLOURS} colours, greys
+                              included, from the layer's own pixels, kept as an
+                              image in the library (colour-range.png)
+    --fuzziness n             How far from them a pixel still shows, 0 to
+                              ${MAX_FUZZINESS} (default ${DEFAULT_FUZZINESS})
   --all                       All of the layer over the canvas
   --load-mask <stepId>        What a step's mask shows, greys included, as Load mask
                               as selection does (masks decision 16): the layer's own
@@ -214,9 +351,27 @@ much, so 50 selects it half way (masks decision 19).
 
 Then, in this order, on the selection:
   --invert                    Select what was not selected, over the canvas
+  --smooth r                  Round off a jagged edge over about r layer pixels,
+                              leaving it hard (up to 250)
   --feather r                 Soften the edge over about r layer pixels (up to 250)
+  --contrast p                Sharpen a soft edge by p percent (1 to 100); 100
+                              makes it hard
+  --shift-edge p              Move a soft edge out by p percent, or in when below
+                              0 (-100 to 100, not 0)
+Smooth, feather, contrast and shift edge are Select and Mask's refinements
+(masks decision 13), worked in that order.
   --grow n | --shrink n       Move the edge out or in by n whole pixels (1 to 250)
 --none selects nothing, so painting reaches the whole layer again.
+
+Quick Mask (masks decision 13), each on its own, as the mask tools do on the
+website in Quick Mask: the selection becomes a mask over the layer, greys
+included, which they change, and stays a selection.
+  --paint <json>              Brush strokes in greys, one change each: white
+                              selects, black takes away, greys select partly;
+                              as 'document step paint-mask' takes them, in the
+                              layer's own coordinates (inline, @file.json, or -)
+  --part <json>               A part added to the end of its list, as a mask's
+                              list takes it: a shape, a gradient or an image
 
 Options:
 ${PREVIEW_HELP}`,
@@ -227,6 +382,8 @@ ${PREVIEW_HELP}`,
     ellipse: numbers(4, 'x,y,across,down').optional(),
     lasso: PointsSchema.optional(),
     wand: numbers(2, 'x,y').optional(),
+    colourRange: ColoursFlagSchema.optional(),
+    fuzziness: z.coerce.number().int().optional(),
     tolerance: z.coerce.number().int().optional(),
     everySimilar: z.boolean().optional(),
     all: z.boolean().optional(),
@@ -234,8 +391,13 @@ ${PREVIEW_HELP}`,
     none: z.boolean().optional(),
     mode: z.enum(SELECTION_SHAPE_MODES).default('new'),
     strength: z.coerce.number().min(0).max(PERCENT).optional(),
+    paint: QuickStrokesSchema.optional(),
+    part: z.lazy(() => MaskStepSchema).optional(),
     invert: z.boolean().optional(),
+    smooth: z.coerce.number().optional(),
     feather: z.coerce.number().optional(),
+    contrast: z.coerce.number().int().optional(),
+    shiftEdge: z.coerce.number().int().optional(),
     grow: z.coerce.number().int().optional(),
     shrink: z.coerce.number().int().optional(),
     ...PREVIEW_SHAPE,
@@ -246,6 +408,8 @@ ${PREVIEW_HELP}`,
     ellipse: { type: 'string' },
     lasso: { type: 'string', json: true },
     wand: { type: 'string' },
+    'colour-range': { type: 'string' },
+    fuzziness: { type: 'string' },
     tolerance: { type: 'string' },
     'every-similar': { type: 'boolean' },
     all: { type: 'boolean' },
@@ -253,8 +417,13 @@ ${PREVIEW_HELP}`,
     none: { type: 'boolean' },
     mode: { type: 'string' },
     strength: { type: 'string' },
+    paint: { type: 'string', json: true },
+    part: { type: 'string', json: true },
     invert: { type: 'boolean' },
+    smooth: { type: 'string' },
     feather: { type: 'string' },
+    contrast: { type: 'string' },
+    'shift-edge': { type: 'string' },
     grow: { type: 'string' },
     shrink: { type: 'string' },
     ...PREVIEW_FLAGS,
@@ -264,6 +433,8 @@ ${PREVIEW_HELP}`,
     checkOptions(options)
     return withPreview(context, async () => {
       const { app, actor } = context
+      if (options.paint !== undefined || options.part !== undefined)
+        return { document: await quickMaskRun(app, actor, options) }
       const current = await app.documents.get(actor, options.documentId)
       const layer = pixelLayer(current, options.stepId)
       const selection =

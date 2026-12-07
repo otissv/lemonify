@@ -11,5 +11,9 @@ export function useLayerTarget(documentId: string): LayerTarget | undefined {
   const maskPicked = useUiStore(
     (state) => state.maskPicked[documentId] ?? false,
   )
-  return useMemo(() => layerTargetOf(step, maskPicked), [step, maskPicked])
+  const quickMask = useUiStore((state) => state.quickMask[documentId] ?? false)
+  return useMemo(
+    () => layerTargetOf(step, maskPicked, quickMask),
+    [step, maskPicked, quickMask],
+  )
 }
