@@ -87,19 +87,18 @@ async function alphaAt(page: Page, x: number, y: number): Promise<number> {
   return alpha ?? -1
 }
 
-test('the brush is greyed out on a step that is not a pixel layer, saying why', async ({
+test("the layer toolbar lists only the selected layer kind's tools: none for a step that is not a layer (painting decision 39)", async ({
   page,
 }) => {
   await brushOnPixelLayer(page)
-  await page.getByRole('button', { name: /^Blur/ }).first().click()
-
   const brush = page
     .getByRole('toolbar', { name: 'Layer tools' })
     .getByRole('button', { name: 'Brush' })
-  await expect(brush).toHaveAttribute('aria-disabled', 'true')
-  await expect(brush).toHaveAccessibleDescription(
-    'Painting is on the pixel layers only.',
-  )
+  await expect(brush).toBeVisible()
+
+  await page.getByRole('button', { name: /^Blur/ }).first().click()
+
+  await expect(brush).toHaveCount(0)
 })
 
 test('a stroke drawn on the canvas is saved when the pen lifts and shows in the picture; Clear painting takes it away', async ({

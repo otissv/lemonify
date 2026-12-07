@@ -52,6 +52,9 @@ test("the default keys work: panels, the shortcuts dialog and the layer tools' P
   await page.keyboard.press('Alt+1')
   await selected(page, 'Tools')
 
+  const show = page.getByRole('button', { name: /^Show steps of/ }).first()
+  if (await show.isVisible()) await show.click()
+  await page.getByRole('button', { name: 'Pixel layer', exact: true }).click()
   const layerTools = page.getByRole('toolbar', { name: 'Layer tools' })
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('KeyB')
