@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { MAX_FUZZINESS, MAX_RANGE_COLOURS } from '@/features/masks/colour-range'
 import type { ColourRange } from '@/features/masks/colour-range'
+import { PaintColour } from '@/features/painting/brush-options'
 
 /** What a new Color Range starts from, and the colour a new sample starts at. */
 export const NEW_COLOUR = '#ffffff'
@@ -18,6 +19,7 @@ interface ColourRowProps {
   onRemove: (index: number) => void
 }
 
+/** One sampled colour, as the colour control every colour uses, so it can be typed, chosen or picked from the picture with the eyedropper. */
 function ColourRow({
   index,
   colour,
@@ -25,33 +27,30 @@ function ColourRow({
   onColour,
   onRemove,
 }: ColourRowProps): React.JSX.Element {
-  const handleInput = useCallback(
-    (event: React.FormEvent<HTMLInputElement>): void => {
-      onColour(index, event.currentTarget.value)
+  const handleColour = useCallback(
+    ({ colour: picked }: { colour: string }): void => {
+      onColour(index, picked)
     },
     [index, onColour],
   )
   const handleRemove = useCallback((): void => {
     onRemove(index)
   }, [index, onRemove])
-  const name = `colour ${index + 1}`
   return (
-    <li className="flex items-center gap-2">
-      <input
-        type="color"
-        aria-label={`Colour ${index + 1}`}
-        value={colour}
-        onInput={handleInput}
-        onChange={handleInput}
-        className="h-8 w-12 cursor-pointer rounded border border-border bg-transparent"
-      />
-      <span className="font-mono text-caption">{colour}</span>
+    <li className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <PaintColour
+          hex={colour}
+          label={`Colour ${index + 1}`}
+          onChange={handleColour}
+        />
+      </div>
       {removable && (
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={`Remove ${name}`}
+          aria-label={`Remove colour ${index + 1}`}
           onClick={handleRemove}
         >
           <RiCloseLine aria-hidden="true" className="size-4" />

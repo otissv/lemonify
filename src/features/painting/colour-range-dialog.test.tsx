@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useColourPickStore } from '@/features/colour/colour-pick'
 import { colourRangeShape } from '@/features/masks/colour-range-functions'
 import type { SelectionShape } from '@/features/painting/selection'
 import { resetStores } from '@/store/reset-stores'
@@ -25,6 +26,7 @@ const SHAPE: SelectionShape = {
 describe('Color Range on a selection, from the Select menu (masks decision 13)', () => {
   beforeEach(() => {
     resetStores()
+    useColourPickStore.getState().reset()
     vi.mocked(editSelection).mockClear()
     vi.mocked(colourRangeShape).mockReset()
   })
@@ -56,6 +58,33 @@ describe('Color Range on a selection, from the Select menu (masks decision 13)',
       },
     })
     expect(useUiStore.getState().colourRange).toBeUndefined()
+  })
+
+  it('lets a colour be picked from the canvas while it is open, staying open', async () => {
+    const user = userEvent.setup()
+    act(() => {
+      useColourPickStore.getState().addSurface()
+    })
+    useUiStore.getState().setColourRange({ documentId: 'doc', stepId: 'layer' })
+    render(
+      <>
+        <button type="button">Canvas</button>
+        <ColourRangeDialog />
+      </>,
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: 'Pick a colour from the picture' }),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Canvas' }))
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    act(() => {
+      useColourPickStore.getState().finish({ r: 0, g: 0, b: 0, alpha: 1 })
+    })
+
+    expect(screen.getByRole('dialog', { name: 'Color Range' })).toBeVisible()
+    expect(screen.getByLabelText('Colour 1')).toHaveValue('#000000')
   })
 
   it('stays open saying why when the core refuses', async () => {

@@ -175,6 +175,7 @@ export function ColourEyedropper(): React.JSX.Element {
   return (
     <>
       <Button
+        type="button"
         variant="ghost"
         size="icon"
         aria-label="Pick a colour from the picture"
@@ -206,6 +207,7 @@ export function ColourClear({
   if (clear === undefined || colour === undefined) return null
   return (
     <Button
+      type="button"
       variant="ghost"
       size="xs"
       aria-label={`Clear ${label}`}

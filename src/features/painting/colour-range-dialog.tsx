@@ -29,6 +29,11 @@ const START: ColourRange = {
   fuzziness: DEFAULT_FUZZINESS,
 }
 
+/** The canvas stays usable while Color Range is open, so its colours can be sampled from the picture with the eyedropper, as in Photoshop; × and Escape close it. */
+function keepOpen(event: Event): void {
+  event.preventDefault()
+}
+
 /** Color Range on a pixel layer's selection (masks decision 13), from the Select menu: the core works out the shape from the layer's own pixels, as `document select --colour-range` does, and it joins the selection as the mode says. */
 export function ColourRangeDialog(): React.JSX.Element | null {
   const request = useUiStore((state) => state.colourRange)
@@ -83,8 +88,8 @@ export function ColourRangeDialog(): React.JSX.Element | null {
 
   if (request === undefined) return null
   return (
-    <Dialog open onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+    <Dialog open modal={false} onOpenChange={handleOpenChange}>
+      <DialogContent className="sm:max-w-sm" onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>Color Range</DialogTitle>
           <DialogDescription>

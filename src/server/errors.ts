@@ -25,9 +25,20 @@ export const ERROR_REPORTING: Record<
   [ErrorKind.Unavailable]: { httpStatus: 503, exitCode: 7 },
 }
 
+/**
+ * Marks an app error by a registered symbol rather than by its class, so an
+ * error raised by another copy of this module is still known: the dev server
+ * loads a fresh copy after a reload while the app it keeps on `globalThis`
+ * still raises errors from the first.
+ */
+const APP_ERROR = Symbol.for('lemonify.app-error')
+
+const ERROR_KINDS: ReadonlySet<unknown> = new Set(Object.values(ErrorKind))
+
 /** Base of every error a service raises on purpose; the message is safe to show. */
 export class AppError extends Error {
   readonly kind: ErrorKind
+  readonly [APP_ERROR] = true
 
   constructor(kind: ErrorKind, message: string, options?: ErrorOptions) {
     super(message, options)
@@ -81,7 +92,14 @@ export class UnavailableError extends AppError {
 }
 
 export function isAppError(error: unknown): error is AppError {
-  return error instanceof AppError
+  if (error instanceof AppError) return true
+  return (
+    error instanceof Error &&
+    APP_ERROR in error &&
+    error[APP_ERROR] === true &&
+    'kind' in error &&
+    ERROR_KINDS.has(error.kind)
+  )
 }
 
 /** Stored data does not match its schema; reported as unreadable, never converted. */
