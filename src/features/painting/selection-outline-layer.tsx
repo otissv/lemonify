@@ -20,6 +20,7 @@ import { usePreview } from '@/features/pipeline/use-preview'
 import { selectionOutlineImage } from '@/features/painting/select-functions'
 import { StrokeClipSchema } from '@/features/painting/stroke'
 import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/masked-picture'
+import { useStableValue } from '@/lib/use-stable-value'
 import { useUiStore } from '@/store/ui-store'
 
 /** The most pixels across the outline is worked out at, and drawn at. */
@@ -143,7 +144,7 @@ export function SelectionOutlineLayer({
       ? undefined
       : findStep(preview.pipeline, selectedId)?.step
   const layer = step !== undefined && isPixelLayer(step) ? step : undefined
-  const placed = useLayerFrame(documentId, layer)
+  const placed = useStableValue(useLayerFrame(documentId, layer))
   if (
     layer?.selection === undefined ||
     placed === undefined ||

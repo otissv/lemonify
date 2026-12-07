@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 
 import { asStepMask, REVEAL_ALL } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
+import {
+  quickMaskOf,
+  quickMaskSelection,
+  withQuickMaskStroke,
+} from '@/features/masks/quick-mask'
 import type { Selection } from '@/features/painting/selection'
+import type { Stroke } from '@/features/painting/stroke'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createMaskLayerStep,
@@ -307,6 +313,49 @@ describe('seeing a mask while it is edited, for a mask only the server can read 
     )
 
     expect((await greysOf(drawn.png)).every((grey) => grey === 0)).toBe(true)
+  })
+
+  it('draws a Quick Mask painted with the brush, its strokes carried in the selection', async () => {
+    const layer = createPixelLayerStep()
+    const { view, documents, service } = await setUp([layer])
+    const clip: Stroke['clip'] = [
+      [0, 0],
+      [40, 0],
+      [40, 20],
+      [0, 20],
+    ]
+    const painted = withQuickMaskStroke(
+      quickMaskOf(undefined, clip, { width: 40, height: 20 }),
+      {
+        id: HIDE_ROW,
+        tool: 'paint',
+        colour: '#ffffff',
+        brush: { size: 4, hardness: 100, opacity: 100, flow: 100, spacing: 10 },
+        points: [
+          [0, 10, 1],
+          [40, 10, 1],
+        ],
+        clip,
+      },
+    )
+    await documents.change(ANN, view.id, view.revision, {
+      type: 'set-selection',
+      stepId: layer.id,
+      selection: quickMaskSelection(painted),
+    })
+
+    const drawn = await service.maskView(
+      ANN,
+      view.id,
+      layer.id,
+      'selection',
+      CLIP,
+      40,
+    )
+
+    const greys = await greysOf(drawn.png)
+    expect(greys[10 * 40 + 20]).toBe(255)
+    expect(greys[2 * 40 + 20]).toBe(0)
   })
 
   it("refuses a step with no mask, Quick Mask on a step that is not a pixel layer, and another person's document", async () => {

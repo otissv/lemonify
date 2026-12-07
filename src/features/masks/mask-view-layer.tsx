@@ -29,6 +29,7 @@ import type { Size } from '@/features/pipeline/layer-geometry'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/masked-picture'
+import { useStableValue } from '@/lib/use-stable-value'
 import { useUiStore } from '@/store/ui-store'
 
 /** What shows outside the mask's space while the mask is shown alone: nothing there shows. */
@@ -186,7 +187,7 @@ function MaskViewSpace({
   target,
   alone,
 }: MaskViewSpaceProps): React.JSX.Element | null {
-  const space = useMaskSpace(documentId, target)
+  const space = useStableValue(useMaskSpace(documentId, target))
   if (space === undefined) return null
   return (
     <MaskViewCanvas

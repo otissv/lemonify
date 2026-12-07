@@ -114,6 +114,21 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     expect(shown(container)).toBeNull()
   })
 
+  it('asks the server once for a mask it draws, not again on each render while the mask is unchanged', async () => {
+    vi.mocked(maskViewImage).mockReturnValue(new Promise(() => undefined))
+    const id = load((layer) => ({ ...layer, mask: asStepMask(PAINTED) }))
+    useUiStore.getState().pickMask(DOCUMENT_ID, id)
+
+    const { rerender } = render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    await waitFor(() => {
+      expect(maskViewImage).toHaveBeenCalledTimes(1)
+    })
+    rerender(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    rerender(<MaskViewLayer documentId={DOCUMENT_ID} />)
+
+    expect(maskViewImage).toHaveBeenCalledTimes(1)
+  })
+
   it('asks the server to draw a mask only it can read, its painting or library images', async () => {
     vi.mocked(maskViewImage).mockReturnValue(new Promise(() => undefined))
     const id = load((layer) => ({ ...layer, mask: asStepMask(PAINTED) }))
