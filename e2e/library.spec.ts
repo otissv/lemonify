@@ -187,6 +187,28 @@ test('searches and sorts, and shows one image’s details', async ({ page }) => 
   ).toBeVisible()
 })
 
+test('keeps the search in the address and the sort in this browser after a reload (UI persistence decisions 1 to 3)', async ({
+  page,
+}) => {
+  await openLibrary(page)
+  await page.getByRole('searchbox', { name: 'Search the library' }).fill('re')
+  await expect(page).toHaveURL(/[?&]q=re(&|$)/)
+  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('Name')
+  await grid(page).getByRole('button', { name: 'Select red.png' }).click()
+
+  await page.reload()
+  await expect(
+    page.getByRole('searchbox', { name: 'Search the library' }),
+  ).toHaveValue('re')
+  await expect(grid(page).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue(
+    'name',
+  )
+  await expect(
+    details(page).getByRole('heading', { name: 'red.png' }),
+  ).toHaveCount(0)
+})
+
 test('opens an image as a new document, which then uses it', async ({
   page,
 }) => {

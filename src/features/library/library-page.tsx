@@ -17,8 +17,10 @@ import {
 import type { SelectMode } from '@/features/library/library-selection'
 import { LibraryToolbar } from '@/features/library/library-toolbar'
 import { LibraryUploads } from '@/features/library/library-uploads'
-import { LibrarySort, shownSources } from '@/features/library/library-view'
+import { shownSources } from '@/features/library/library-view'
+import { useLibraryQuery } from '@/features/library/use-library-query'
 import { useLibrarySources } from '@/features/library/use-library-sources'
+import { useUiStore } from '@/store/ui-store'
 import { useUploadStore } from '@/store/upload-store'
 
 /** The kinds of item the library holds, one tab each. Documents are to join later. */
@@ -48,7 +50,9 @@ function selectedSources(
 /**
  * The library page: the User's uploaded images, to search, sort, upload to
  * and look after. Its floating panel holds the menu and the selected images'
- * details. What is selected, searched and sorted is screen-only. Only images
+ * details. What is selected, searched and sorted is screen-only: the search is
+ * kept in the page address, the sort in this browser, and the selection
+ * nowhere (UI persistence decisions 1 to 3). Only images
  * shown can be selected, so a search lets go of the ones it hides, and an
  * image deleted elsewhere goes from the selection with the list.
  */
@@ -57,8 +61,9 @@ export function LibraryPage(): React.JSX.Element {
   const uploads = useUploadStore((state) => state.items)
   const addUploads = useUploadStore((state) => state.add)
   const clearFinishedUploads = useUploadStore((state) => state.clearFinished)
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState(LibrarySort.Newest)
+  const [query, handleQueryChange] = useLibraryQuery()
+  const sort = useUiStore((state) => state.librarySort)
+  const setSort = useUiStore((state) => state.setLibrarySort)
   const [selection, setSelection] = useState(NO_SELECTION)
   /** Raised each time the person chooses images, so what the last action said goes; a selection that only shrinks keeps it. */
   const [choice, setChoice] = useState(0)
@@ -116,7 +121,7 @@ export function LibraryPage(): React.JSX.Element {
               <LibraryToolbar
                 query={query}
                 sort={sort}
-                onQueryChange={setQuery}
+                onQueryChange={handleQueryChange}
                 onSortChange={setSort}
                 onFiles={addUploads}
               />

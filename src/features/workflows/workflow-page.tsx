@@ -53,12 +53,12 @@ import { useShownName } from '@/store/pending-edits-store'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
 import { findStep } from '@/features/pipeline/pipeline'
 import { stepLabel } from '@/features/workflows/workflow-steps'
+import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
 import {
   DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
-  SidePanelTab,
-  Tool,
-  useUiStore,
-} from '@/store/ui-store'
+  MAX_WORKFLOW_SIDE_PANEL_SHARE,
+  MIN_WORKFLOW_SIDE_PANEL_SHARE,
+} from '@/features/workflows/side-panel-share'
 
 interface WorkflowPageProps {
   id: string
@@ -66,8 +66,6 @@ interface WorkflowPageProps {
 }
 
 const SAMPLE_NAME = 'photo.jpg'
-const MIN_SIDE_PANEL_SHARE = 0.2
-const MAX_SIDE_PANEL_SHARE = 0.8
 
 const FOCUS_LABELS = {
   canvas: 'Canvas',
@@ -331,8 +329,8 @@ export function WorkflowPage({
             label="Resize side panel"
             value={sidePanelShare}
             defaultValue={DEFAULT_WORKFLOW_SIDE_PANEL_SHARE}
-            min={MIN_SIDE_PANEL_SHARE}
-            max={MAX_SIDE_PANEL_SHARE}
+            min={MIN_WORKFLOW_SIDE_PANEL_SHARE}
+            max={MAX_WORKFLOW_SIDE_PANEL_SHARE}
             panelSide="end"
             boundsRef={splitRef}
             onChange={setSidePanelShare}

@@ -12,16 +12,15 @@ type Pair<Value> = readonly [
   Value | number | undefined,
 ]
 
-/** The proportion being kept, and the pair it was last taken from or written as. */
+/** The proportion being kept, the pair it was last taken from or written as, and whether it was locked then. */
 interface Tracked<Value> {
   proportion: number | undefined
+  locked: boolean
   first: Pair<Value>[0]
   second: Pair<Value>[1]
 }
 
 export interface KeptProportion<Value> {
-  locked: boolean
-  setLocked: (locked: boolean) => void
   /** The pair after one side becomes `value`: while locked, and once a proportion is known, the other side follows it. */
   change: (side: PairSide, value: Value | undefined) => Pair<Value>
 }
@@ -29,7 +28,8 @@ export interface KeptProportion<Value> {
 interface KeptProportionOptions {
   /** Round the side that follows to a whole number. */
   integers: boolean
-  initiallyLocked?: boolean
+  /** Whether the proportion is kept; it is taken again each time this turns on. */
+  locked: boolean
 }
 
 /**
@@ -43,25 +43,23 @@ interface KeptProportionOptions {
 export function useKeptProportion<Value>(
   first: Value | undefined,
   second: Value | undefined,
-  { integers, initiallyLocked = true }: KeptProportionOptions,
+  { integers, locked }: KeptProportionOptions,
 ): KeptProportion<Value> {
-  const [locked, setLockedState] = useState(initiallyLocked)
   const [tracked, setTracked] = useState<Tracked<Value>>(() => ({
     proportion: proportionOf(first, second),
+    locked,
     first,
     second,
   }))
-  if (!Object.is(tracked.first, first) || !Object.is(tracked.second, second)) {
-    const proportion = proportionOf(first, second) ?? tracked.proportion
-    setTracked({ proportion, first, second })
-  }
-
-  function setLocked(next: boolean): void {
-    if (next) {
-      const proportion = proportionOf(first, second) ?? tracked.proportion
-      setTracked({ proportion, first, second })
-    }
-    setLockedState(next)
+  const valuesChanged =
+    !Object.is(tracked.first, first) || !Object.is(tracked.second, second)
+  const lockedNow = locked && !tracked.locked
+  if (valuesChanged || lockedNow || tracked.locked !== locked) {
+    const proportion =
+      valuesChanged || lockedNow
+        ? (proportionOf(first, second) ?? tracked.proportion)
+        : tracked.proportion
+    setTracked({ proportion, locked, first, second })
   }
 
   function followed(side: PairSide, value: Value | undefined): Pair<Value> {
@@ -77,11 +75,12 @@ export function useKeptProportion<Value>(
     const pair = followed(side, value)
     setTracked({
       proportion: tracked.proportion,
+      locked,
       first: pair[0],
       second: pair[1],
     })
     return pair
   }
 
-  return { locked, setLocked, change }
+  return { change }
 }

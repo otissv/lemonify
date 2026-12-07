@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -12,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
+import { resetStores } from '@/store/reset-stores'
+import { useUiStore } from '@/store/ui-store'
 
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
@@ -76,7 +78,7 @@ function show(op: string, initial: Options = {}): void {
 
 describe('option controls', () => {
   beforeEach(() => {
-    useLibraryStore.setState(INITIAL_LIBRARY_STATE)
+    resetStores()
     vi.mocked(listSources).mockResolvedValue([])
   })
 
@@ -166,6 +168,38 @@ describe('option controls', () => {
       await user.type(screen.getByLabelText(/^Height/), '100')
 
       expect(latest).toMatchObject({ width: 800, height: 100 })
+    })
+
+    it('is one setting shared by every size, remembered between visits (UI persistence decision 5)', async () => {
+      const user = userEvent.setup()
+      show('resize', { width: 800, height: 600 })
+      await user.click(screen.getByRole('button', { name: 'Keep proportions' }))
+      expect(useUiStore.getState().keepProportions).toBe(false)
+
+      show('resize', { width: 800, height: 600 })
+      for (const chain of screen.getAllByRole('button', {
+        name: 'Keep proportions',
+      })) {
+        expect(chain).toHaveAttribute('aria-pressed', 'false')
+      }
+    })
+
+    it('takes the proportion again when another size locks it', async () => {
+      const user = userEvent.setup()
+      useUiStore.getState().setKeepProportions(false)
+      show('resize', { width: 800, height: 600 })
+      const height = screen.getByLabelText(/^Height/)
+      await user.clear(height)
+      await user.type(height, '800')
+
+      act(() => {
+        useUiStore.getState().setKeepProportions(true)
+      })
+      const width = screen.getByLabelText(/^Width/)
+      await user.clear(width)
+      await user.type(width, '100')
+
+      expect(latest).toMatchObject({ width: 100, height: 100 })
     })
 
     it('is not offered for pairs that are not the size of a picture, such as the sides of an extend or the size of a kernel', () => {

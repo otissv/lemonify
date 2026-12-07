@@ -6,26 +6,26 @@ Search boxes, text drafts, busy flags, notices, dialog fields and auth fields st
 
 ## Decisions
 
-Proposed on 2026-12-07; all decided on 2026-12-07.
+Proposed on 2026-12-07; all decided on 2026-12-07; decision 4 answered again the same day.
 
-| #   | Decision                                | Status                            | Proposal                                                                                                                     |
-| --- | --------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Save the library `sort`?                | Decided: save it                  | Move it from `library-page.tsx` to `useUiStore` and add it to `StoredPreferences`.                                           |
-| 2   | Put the library `query` in the URL?     | Decided: put it in the URL        | Keep it in the `/library` search params, so back, forward and reload restore it and the view can be linked.                  |
-| 3   | Put the library `selection` in the URL? | Decided: do not keep it           | The selection stays in the component and is not saved, as library page decision 4 says.                                      |
-| 4   | Save the output panel `mode`?           | Decided: save it                  | Move it from `output-panel.tsx` to `useUiStore` and add it to `StoredPreferences`.                                           |
-| 5   | Save the aspect-ratio `locked`?         | Decided: one shared saved setting | Move it from `use-kept-proportion.ts` to `useUiStore` and add it to `StoredPreferences`; every form with the lock shares it. |
-| 6   | Save `panelCollapsed`?                  | Decided: save it                  | Add it to `StoredPreferences`.                                                                                               |
-| 7   | Save `workflowSidePanelShare`?          | Decided: save it                  | Add it to `StoredPreferences`, clamped when read back, as `sidebarWidth` is.                                                 |
+| #   | Decision                                | Status                             | Proposal                                                                                                                     |
+| --- | --------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Save the library `sort`?                | Decided: save it                   | Move it from `library-page.tsx` to `useUiStore` and add it to `StoredPreferences`.                                           |
+| 2   | Put the library `query` in the URL?     | Decided: put it in the URL         | Keep it in the `/library` search params, so back, forward and reload restore it and the view can be linked.                  |
+| 3   | Put the library `selection` in the URL? | Decided: do not keep it            | The selection stays in the component and is not saved, as library page decision 4 says.                                      |
+| 4   | Save the output panel `mode`?           | Decided 2026-12-07: do not save it | The Size select (Keep size or Responsive widths) keeps following the workflow's saved `widths`; nothing is saved.            |
+| 5   | Save the aspect-ratio `locked`?         | Decided: one shared saved setting  | Move it from `use-kept-proportion.ts` to `useUiStore` and add it to `StoredPreferences`; every form with the lock shares it. |
+| 6   | Save `panelCollapsed`?                  | Decided: save it                   | Add it to `StoredPreferences`.                                                                                               |
+| 7   | Save `workflowSidePanelShare`?          | Decided: save it                   | Add it to `StoredPreferences`, clamped when read back, as `sidebarWidth` is.                                                 |
 
 ## 1. Saved preferences
 
-- [ ] Tests first: each of `sort` (decision 1), output `mode` (decision 4), `locked` (decision 5), `panelCollapsed` (decision 6) and `workflowSidePanelShare` (decision 7) is written to `lemonify-preferences` and read back on rehydration; a stored value that is out of range or unknown is brought back to the default in `mergePreferences`.
-- [ ] Move `sort`, `mode` and `locked` from their components into `useUiStore` with setters, and add all five to `StoredPreferences` and `partialize`.
-- [ ] Parity: register any new store method as `screenOnly` in `scripts/images/commands/parity.ts` if the tables cover it; confirm `parity.test.ts` passes.
+- [x] Tests first: each of `sort` (decision 1), `locked` (decision 5), `panelCollapsed` (decision 6) and `workflowSidePanelShare` (decision 7) is written to `lemonify-preferences` and read back on rehydration; a stored value that is out of range or unknown is brought back to the default in `mergePreferences`.
+- [x] Move `sort` and `locked` from their components into `useUiStore` (`librarySort`, `keepProportions`) with setters, and add them, `panelCollapsed` and `workflowSidePanelShare` to `StoredPreferences` and `partialize`; the share is clamped by `clampSidePanelShare` (`src/features/workflows/side-panel-share.ts`) when set and when read back.
+- [x] Parity: the tables in `scripts/images/commands/parity.ts` cover services and `DocumentChange` kinds, not stores, so nothing is registered; `parity.test.ts` is unchanged.
 
 ## 2. Library search in the URL
 
-- [ ] Tests first (component, then Playwright): `/library?q=…` shows the filtered list and keeps it after reload, back and forward (decision 2); an invalid `q` is ignored; the selection is still not kept (decision 3).
-- [ ] Validate the `/library` search params with a Zod schema in the route, and read and write `query` there instead of `useState`.
+- [x] Tests first (component, then Playwright): `/library?q=…` shows the filtered list and keeps it after reload, back and forward (decision 2); an invalid `q` is ignored; the selection is still not kept (decision 3).
+- [x] Validate the `/library` search params with a Zod schema in the route, and read and write `query` there instead of `useState` (`src/features/library/library-search.ts`). The box keeps its own text and writes the address 250 ms after the last key (`use-library-query.ts`), so quick typing loses no letter, and follows the address when back or forward changes it.
 - [ ] Screenshots of the library page restored from a URL with a search.

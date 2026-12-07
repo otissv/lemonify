@@ -7,6 +7,7 @@ import type { OpField } from '@/features/workflows/sharp-op-fields'
 import type { SharpStep } from '@/features/pipeline/pipeline'
 import { PairSide } from '@/lib/kept-proportion'
 import { useKeptProportion } from '@/lib/use-kept-proportion'
+import { useUiStore } from '@/store/ui-store'
 
 /** The values of several options at once; undefined clears one. */
 export type OptionsPatch = Readonly<Record<string, JsonValue | undefined>>
@@ -19,7 +20,7 @@ interface LinkedSizeRowProps {
   onChange: (patch: OptionsPatch) => void
 }
 
-/** Two options that make one size, such as width and height, with the chain between them that keeps their proportion while it is locked. */
+/** Two options that make one size, such as width and height, with the chain between them that keeps their proportion while it is locked. The lock is one setting for every pair, kept in this browser (UI persistence decision 5). */
 export function LinkedSizeRow({
   first,
   second,
@@ -27,7 +28,10 @@ export function LinkedSizeRow({
   problems,
   onChange,
 }: LinkedSizeRowProps): React.JSX.Element {
+  const locked = useUiStore((state) => state.keepProportions)
+  const setLocked = useUiStore((state) => state.setKeepProportions)
   const kept = useKeptProportion(options[first.name], options[second.name], {
+    locked,
     integers:
       first.kind === OpFieldKind.Integer && second.kind === OpFieldKind.Integer,
   })
@@ -49,8 +53,8 @@ export function LinkedSizeRow({
       />
       <ProportionLock
         label="Keep proportions"
-        locked={kept.locked}
-        onLockedChange={kept.setLocked}
+        locked={locked}
+        onLockedChange={setLocked}
         className="mt-6"
       />
       <SharpOptionField

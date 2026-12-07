@@ -63,6 +63,11 @@ import {
   clampSidebarWidth,
 } from '@/features/app/sidebar-width'
 import type { StepViewPart } from '@/features/overlay/step-view'
+import { LibrarySort, isLibrarySort } from '@/features/library/library-view'
+import {
+  DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+  clampSidePanelShare,
+} from '@/features/workflows/side-panel-share'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { PersistStorage } from 'zustand/middleware'
@@ -105,7 +110,6 @@ export enum SidebarTab {
 
 export const MAX_RECENT_UPSCALE_MODELS = 10
 export const PREFERENCES_STORAGE_KEY = 'lemonify-preferences'
-export const DEFAULT_WORKFLOW_SIDE_PANEL_SHARE = 0.5
 
 /** What the panel beside a workflow's diagram shows. */
 export enum SidePanelTab {
@@ -127,9 +131,9 @@ interface UiStateData {
   sidebarResizing: boolean
   sidebarTab: SidebarTab
   panelPosition: PanelPosition | null
-  /** Whether the tools panel shows only its menu. */
+  /** Whether the tools panel shows only its menu. Kept in this browser. */
   panelCollapsed: boolean
-  /** The share of a workflow page's width, from 0 to 1, that the panel beside the diagram takes. Not saved. */
+  /** The share of a workflow page's width, from 0 to 1, that the panel beside the diagram takes. Kept in this browser. */
   workflowSidePanelShare: number
   /** Whether a workflow page shows the panel beside the diagram. Not saved. */
   workflowSidePanelOpen: boolean
@@ -177,6 +181,10 @@ interface UiStateData {
   sources: Readonly<Partial<Record<SampledTool, CloneSource>>>
   /** The tool whose "Set source" was pressed, whose next press on the canvas sets its source rather than drawing; undefined when none. Not saved. */
   pickingSource: SampledTool | undefined
+  /** How the library page orders the images. Kept in this browser. */
+  librarySort: LibrarySort
+  /** Whether a width and height chain keeps their proportion; one setting for every such pair. Kept in this browser. */
+  keepProportions: boolean
   /** Whether the screen shows debugging information, such as the canvas's frame rate. Set from the page address with `debug=true` or `debug=false`, and kept in this browser. */
   debug: boolean
   /** Documents and workflows whose steps are listed in the sidebar. */
@@ -273,6 +281,8 @@ interface UiStateActions {
   /** Has the tool's next press on the canvas set its source; undefined stops picking. */
   pickSourceFor: (tool: SampledTool | undefined) => void
   setDebug: (debug: boolean) => void
+  setLibrarySort: (sort: LibrarySort) => void
+  setKeepProportions: (keep: boolean) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
   setViewport: (documentId: string, viewport: Viewport) => void
@@ -343,6 +353,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   sources: {},
   pickingSource: undefined,
   debug: false,
+  librarySort: LibrarySort.Newest,
+  keepProportions: true,
   visitTrail: [],
   expandedItems: {},
   selectedSteps: {},
@@ -392,9 +404,13 @@ type StoredPreferences = Pick<
   | 'clone'
   | 'heal'
   | 'debug'
+  | 'librarySort'
+  | 'keepProportions'
+  | 'panelCollapsed'
+  | 'workflowSidePanelShare'
 >
 
-/** The stored preferences merged into the state, with a stored sidebar width that is out of range brought back into it. */
+/** The stored preferences merged into the state, with a stored width or share that is out of range brought back into it and any other value that is not valid read as its default. */
 function mergePreferences(persisted: unknown, current: UiState): UiState {
   if (typeof persisted !== 'object' || persisted === null) return current
   const stored: Partial<StoredPreferences> = persisted
@@ -416,6 +432,20 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     clone: storedCloneSettings(stored.clone),
     heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
+    librarySort:
+      typeof stored.librarySort === 'string' &&
+      isLibrarySort(stored.librarySort)
+        ? stored.librarySort
+        : INITIAL_UI_STATE.librarySort,
+    keepProportions:
+      typeof stored.keepProportions === 'boolean'
+        ? stored.keepProportions
+        : INITIAL_UI_STATE.keepProportions,
+    panelCollapsed: stored.panelCollapsed === true,
+    workflowSidePanelShare:
+      typeof stored.workflowSidePanelShare === 'number'
+        ? clampSidePanelShare(stored.workflowSidePanelShare)
+        : INITIAL_UI_STATE.workflowSidePanelShare,
   }
 }
 
@@ -506,8 +536,8 @@ export const useUiStore = create<UiState>()(
       setPanelCollapsed: (panelCollapsed) => {
         set({ panelCollapsed })
       },
-      setWorkflowSidePanelShare: (workflowSidePanelShare) => {
-        set({ workflowSidePanelShare })
+      setWorkflowSidePanelShare: (share) => {
+        set({ workflowSidePanelShare: clampSidePanelShare(share) })
       },
       setWorkflowSidePanelOpen: (workflowSidePanelOpen) => {
         set({ workflowSidePanelOpen })
@@ -649,6 +679,12 @@ export const useUiStore = create<UiState>()(
       setDebug: (debug) => {
         set({ debug })
       },
+      setLibrarySort: (librarySort) => {
+        set({ librarySort })
+      },
+      setKeepProportions: (keepProportions) => {
+        set({ keepProportions })
+      },
       setOverlayGuide: (overlayGuide) => {
         set({ overlayGuide })
       },
@@ -780,6 +816,10 @@ export const useUiStore = create<UiState>()(
         clone,
         heal,
         debug,
+        librarySort,
+        keepProportions,
+        panelCollapsed,
+        workflowSidePanelShare,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
@@ -794,6 +834,10 @@ export const useUiStore = create<UiState>()(
         clone,
         heal,
         debug,
+        librarySort,
+        keepProportions,
+        panelCollapsed,
+        workflowSidePanelShare,
       }),
       merge: mergePreferences,
       skipHydration: true,

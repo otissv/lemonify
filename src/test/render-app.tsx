@@ -14,6 +14,7 @@ import { guardSession } from '@/features/app/session-guard'
 import { DocumentPage } from '@/features/documents/document-page'
 import { HomePage } from '@/features/app/home-page'
 import { LibraryPage } from '@/features/library/library-page'
+import { LibrarySearchSchema } from '@/features/library/library-search'
 import { AI_CATALOGUES, AI_TOOLS_OFFERED } from '@/test/document-fixtures'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
 import type { Actor } from '@/server/domain/actor'
@@ -47,6 +48,7 @@ const indexRoute = createRoute({
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/library',
+  validateSearch: LibrarySearchSchema,
   component: LibraryPage,
 })
 

@@ -35,6 +35,12 @@ import {
   DEFAULT_SHAPE_TOOL_SETTINGS,
 } from '@/features/painting/brush-settings'
 import { chosenSource } from '@/features/painting/clone-source'
+import { LibrarySort } from '@/features/library/library-view'
+import {
+  DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+  MAX_WORKFLOW_SIDE_PANEL_SHARE,
+  MIN_WORKFLOW_SIDE_PANEL_SHARE,
+} from '@/features/workflows/side-panel-share'
 
 const StoredPreferencesSchema = z.object({
   state: z.record(z.string(), z.unknown()),
@@ -160,7 +166,88 @@ describe('useUiStore', () => {
         clone: DEFAULT_CLONE_SETTINGS,
         heal: DEFAULT_HEAL_SETTINGS,
         debug: false,
+        librarySort: LibrarySort.Newest,
+        keepProportions: true,
+        panelCollapsed: false,
+        workflowSidePanelShare: DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
       })
+    })
+  })
+
+  describe('the screen preferences kept in this browser (UI persistence decisions 1, 5, 6 and 7)', () => {
+    it('are kept when changed and read back on the next visit', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setLibrarySort(LibrarySort.Largest)
+      useUiStore.getState().setKeepProportions(false)
+      useUiStore.getState().setPanelCollapsed(true)
+      useUiStore.getState().setWorkflowSidePanelShare(0.3)
+
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        librarySort: LibrarySort.Largest,
+        keepProportions: false,
+        panelCollapsed: true,
+        workflowSidePanelShare: 0.3,
+      })
+
+      const kept = localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? ''
+      resetStores()
+      localStorage.setItem(PREFERENCES_STORAGE_KEY, kept)
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState()).toMatchObject({
+        librarySort: LibrarySort.Largest,
+        keepProportions: false,
+        panelCollapsed: true,
+        workflowSidePanelShare: 0.3,
+      })
+    })
+
+    it('read back a stored value that is not valid as its default, and a share out of range as the nearest it can be', async () => {
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: {
+            librarySort: 'shuffled',
+            keepProportions: 'yes',
+            panelCollapsed: 1,
+            workflowSidePanelShare: 5,
+          },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+
+      expect(useUiStore.getState()).toMatchObject({
+        librarySort: LibrarySort.Newest,
+        keepProportions: true,
+        panelCollapsed: false,
+        workflowSidePanelShare: MAX_WORKFLOW_SIDE_PANEL_SHARE,
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: { workflowSidePanelShare: 'wide' },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().workflowSidePanelShare).toBe(
+        DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+      )
+    })
+
+    it('keeps the side panel share within its range when it is set', () => {
+      useUiStore.getState().setWorkflowSidePanelShare(0.01)
+      expect(useUiStore.getState().workflowSidePanelShare).toBe(
+        MIN_WORKFLOW_SIDE_PANEL_SHARE,
+      )
+      useUiStore.getState().setWorkflowSidePanelShare(Number.NaN)
+      expect(useUiStore.getState().workflowSidePanelShare).toBe(
+        DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+      )
     })
   })
 

@@ -13,6 +13,7 @@ import { useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
 import { SidebarTab, useUiStore } from '@/store/ui-store'
 import { renderApp } from '@/test/render-app'
+import { LibrarySort } from '@/features/library/library-view'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/document-functions', () => ({
@@ -138,6 +139,97 @@ describe('the library page', () => {
     expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
     await user.selectOptions(sort, 'Oldest first')
     expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
+  })
+
+  it('keeps the search in the page address, so it is there again after a reload (UI persistence decision 2)', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library')
+    await screen.findByRole('button', { name: 'Select cat.png' })
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'png',
+    )
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: 'png' })
+    })
+    await user.clear(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({})
+    })
+  })
+
+  it('keeps every letter typed quickly, before the address has caught up', async () => {
+    const { router } = await renderApp('/library')
+    const box = await screen.findByRole('searchbox', {
+      name: 'Search the library',
+    })
+
+    for (const text of ['o', 'ow', 'owl']) {
+      fireEvent.change(box, { target: { value: text } })
+    }
+
+    expect(box).toHaveValue('owl')
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: 'owl' })
+    })
+    expect(box).toHaveValue('owl')
+    expect(shownNames()).toEqual(['owl.png'])
+  })
+
+  it('follows the address when it changes, as on back and forward', async () => {
+    const { router } = await renderApp('/library?q=owl')
+    await screen.findByRole('button', { name: 'Select owl.png' })
+
+    await act(async () => {
+      await router.navigate({ to: '/library', search: { q: 'dog' } })
+    })
+
+    expect(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+    ).toHaveValue('dog')
+    expect(shownNames()).toEqual(['dog.jpg'])
+  })
+
+  it('shows the search given in the page address', async () => {
+    await renderApp('/library?q=owl')
+    await screen.findByRole('button', { name: 'Select owl.png' })
+
+    expect(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+    ).toHaveValue('owl')
+    expect(shownNames()).toEqual(['owl.png'])
+  })
+
+  it('ignores a search in the address that is not text', async () => {
+    await renderApp('/library?q=%7B%22a%22%3A1%7D')
+    await screen.findByRole('button', { name: 'Select cat.png' })
+
+    expect(shownNames()).toHaveLength(3)
+  })
+
+  it('does not keep the selection in the address (UI persistence decision 3)', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Select cat.png' }),
+    )
+
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it('remembers the sort chosen (UI persistence decision 1)', async () => {
+    useUiStore.getState().setLibrarySort(LibrarySort.Largest)
+    const user = await openLibrary()
+    expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Sort by' }),
+      'Name',
+    )
+    expect(useUiStore.getState().librarySort).toBe(LibrarySort.Name)
   })
 
   it('says when no image matches the search', async () => {
