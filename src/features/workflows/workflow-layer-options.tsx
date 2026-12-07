@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -11,7 +13,9 @@ import type {
 } from '@/features/pipeline/pipeline'
 import { useLayerNames } from '@/features/documents/item-names'
 import {
+  COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
   PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
@@ -32,6 +36,8 @@ import {
   UsedItemSummary,
 } from '@/features/tools/used-item'
 import { ImagePicker } from '@/features/workflows/fields/image-picker'
+import type { Fill, FillLayerStep } from '@/features/pipeline/fill-layer-kinds'
+import { FillLayerOptions } from '@/features/tools/fill-layer-options'
 
 type ChangeHandler = (change: DocumentChange) => void
 
@@ -207,6 +213,20 @@ function WorkflowLayerKindOptions({
   )
 }
 
+function FillLayerKindOptions({
+  step,
+  onChange,
+}: KindProps<FillLayerStep>): React.JSX.Element {
+  const stepId = step.id
+  const handleCommit = useCallback(
+    (fill: Fill): void => {
+      onChange({ type: 'set-fill', stepId, fill })
+    },
+    [onChange, stepId],
+  )
+  return <FillLayerOptions step={step} onCommit={handleCommit} />
+}
+
 /** What each kind of layer adds in a workflow. */
 function KindOptions(props: LayerOptionsProps): React.JSX.Element {
   const { step } = props
@@ -219,6 +239,9 @@ function KindOptions(props: LayerOptionsProps): React.JSX.Element {
       return <DocumentLayerKindOptions {...props} step={step} />
     case WORKFLOW_LAYER_KIND:
       return <WorkflowLayerKindOptions {...props} step={step} />
+    case GRADIENT_LAYER_KIND:
+    case COLOUR_LAYER_KIND:
+      return <FillLayerKindOptions {...props} step={step} />
   }
 }
 

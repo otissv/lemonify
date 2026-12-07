@@ -457,7 +457,7 @@ async function usableSteps(
       continue
     }
     if (isLayerStep(step)) {
-      const plan = await layerKind(step).plan(step, imageOf)
+      const plan = await layerKind(step).plan(step, imageOf, canvas)
       if (plan.state === 'gone') {
         skipped.push({ stepId: step.id, message: IMAGE_GONE })
         continue
@@ -476,6 +476,12 @@ async function usableSteps(
         if (strokes === undefined) continue
         resolved.set(step.id, engineLayer(step, undefined, strokes))
         identity.set(step.id, paintedIdentity(step, painting))
+        usable.push(step)
+        continue
+      }
+      if (plan.state === 'painted') {
+        resolved.set(step.id, engineLayer(step, undefined, plan.strokes))
+        identity.set(step.id, plan.identity)
         usable.push(step)
         continue
       }

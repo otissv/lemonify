@@ -36,6 +36,14 @@ import {
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  FillSchema,
+  GradientFillSchema,
+  ColourFillSchema,
+  isFillLayer,
+  isGradientLayer,
+} from '@/features/pipeline/fill-layer-kinds'
+import type { Fill, FillLayerStep } from '@/features/pipeline/fill-layer-kinds'
 import type {
   ContainerStep,
   EmbeddedDocumentStep,
@@ -121,6 +129,12 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('set-layer'),
     stepId: z.string().min(1),
     settings: layerSettingsSchema,
+  }),
+  /** Sets what a fill layer draws: a gradient layer's gradient or a colour layer's colour (fill layers to-do). */
+  z.strictObject({
+    type: z.literal('set-fill'),
+    stepId: z.string().min(1),
+    fill: FillSchema,
   }),
   /** Makes a group an embedded document layer (placed with the default settings), or one a group again (its placement dropped). */
   z.strictObject({
@@ -420,6 +434,12 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         settings: layerSettingsOf(step),
       }
     }
+    case 'set-fill':
+      return {
+        type: 'set-fill',
+        stepId: change.stepId,
+        fill: requireFillLayer(pipeline, change.stepId).fill,
+      }
     case 'set-embedded':
       return {
         type: 'restore-step',
@@ -615,6 +635,27 @@ function requireEmbedded(
   return step
 }
 
+function requireFillLayer(pipeline: Pipeline, stepId: string): FillLayerStep {
+  const { step } = requireStep(pipeline, stepId)
+  if (!isFillLayer(step)) throw wrongKind()
+  return step
+}
+
+/** The fill checked against the layer's kind: a gradient for a gradient layer, a colour for a colour layer. */
+function fillFor(step: FillLayerStep, fill: Fill): FillLayerStep {
+  const parsed = isGradientLayer(step)
+    ? GradientFillSchema.safeParse(fill)
+    : ColourFillSchema.safeParse(fill)
+  if (!parsed.success) {
+    throw new InvalidChangeError(
+      isGradientLayer(step)
+        ? `A gradient layer needs a gradient: ${parsed.error.issues[0]?.message ?? 'its type, ends and colour stops'}.`
+        : `A colour layer needs a colour: ${parsed.error.issues[0]?.message ?? 'one colour'}.`,
+    )
+  }
+  return { ...step, fill: parsed.data } as FillLayerStep
+}
+
 function wrongKind(): InvalidChangeError {
   return new InvalidChangeError('That step does not have those settings.')
 }
@@ -756,6 +797,11 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
       if (!hasPlacement(step)) throw wrongKind()
       return replaceStep(pipeline, { ...step, ...change.settings })
     }
+    case 'set-fill':
+      return replaceStep(
+        pipeline,
+        fillFor(requireFillLayer(pipeline, change.stepId), change.fill),
+      )
     case 'set-embedded':
       return setEmbedded(pipeline, change.stepId, change.embedded)
     case 'set-image': {

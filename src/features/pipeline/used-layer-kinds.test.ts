@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TEST_CANVAS } from '@/test/pipelines'
 
 import {
   DOCUMENT_LAYER_KIND,
@@ -59,7 +60,7 @@ describe('a document layer', () => {
   })
 
   it('plans to draw the document it uses', async () => {
-    expect(await kind.plan(layer, lookup({}))).toEqual({
+    expect(await kind.plan(layer, lookup({}), TEST_CANVAS)).toEqual({
       state: 'used',
       item: { kind: 'document', documentId: 'd1' },
     })
@@ -121,14 +122,16 @@ describe('a workflow layer', () => {
 
   it('plans to draw the workflow on its image, or reports the image gone', async () => {
     const images = lookup({ s1: { path: '/data/s1', contentHash: 'h1' } })
-    expect(await kind.plan(layer, images)).toEqual({
+    expect(await kind.plan(layer, images, TEST_CANVAS)).toEqual({
       state: 'used',
       item: { kind: 'workflow', workflowId: 'w1', sourceId: 's1' },
     })
-    expect(await kind.plan(empty, images)).toEqual({
+    expect(await kind.plan(empty, images, TEST_CANVAS)).toEqual({
       state: 'used',
       item: { kind: 'workflow', workflowId: 'w1' },
     })
-    expect(await kind.plan(layer, lookup({}))).toEqual({ state: 'gone' })
+    expect(await kind.plan(layer, lookup({}), TEST_CANVAS)).toEqual({
+      state: 'gone',
+    })
   })
 })

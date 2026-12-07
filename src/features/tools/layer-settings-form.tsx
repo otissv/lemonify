@@ -50,7 +50,7 @@ interface NumberFieldProps {
  * until the field is left, and only a complete number inside the limits is
  * passed on.
  */
-function NumberField({
+export function NumberField({
   label,
   value,
   min,

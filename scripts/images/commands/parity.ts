@@ -141,6 +141,7 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'set-enabled': [documentStepEnableCommand, documentStepDisableCommand],
   'set-blend': [documentStepSetCommand],
   'set-layer': [documentStepSetCommand],
+  'set-fill': [documentStepSetCommand],
   'set-options': [documentStepSetCommand],
   'set-settings': [documentStepSetCommand],
   'set-image': [documentStepSetCommand],

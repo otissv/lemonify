@@ -87,6 +87,8 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('edit.addDocumentLayer', 'Add document layer', EDIT, EDITING),
   action('edit.addWorkflowLayer', 'Add workflow layer', EDIT, EDITING),
   action('edit.addMaskLayer', 'Add mask layer', EDIT, EDITING),
+  action('edit.addGradientLayer', 'Add gradient layer', EDIT, EDITING),
+  action('edit.addColourLayer', 'Add colour layer', EDIT, EDITING),
   action('edit.insertImage', 'Insert image', EDIT, DOCUMENT_ONLY),
   action('edit.insertWorkflow', 'Insert workflow', EDIT, DOCUMENT_ONLY),
   action('edit.replaceImage', 'Replace image', EDIT, DOCUMENT_ONLY),

@@ -42,7 +42,7 @@ interface GradientTypePickerProps {
 }
 
 /** Whether the gradient runs along its line or outwards from its start. */
-function GradientTypePicker({
+export function GradientTypePicker({
   value,
   onChange,
 }: GradientTypePickerProps): React.JSX.Element {
@@ -148,7 +148,10 @@ interface StopListProps {
 }
 
 /** The gradient's colour stops in order, each editable, with adding and taking away stops. */
-function StopList({ stops, onChange }: StopListProps): React.JSX.Element {
+export function StopList({
+  stops,
+  onChange,
+}: StopListProps): React.JSX.Element {
   const handleStopChange = useCallback(
     (index: number, changes: Partial<GradientStop>): void => {
       onChange({ stops: withStopChanged(stops, index, changes) })

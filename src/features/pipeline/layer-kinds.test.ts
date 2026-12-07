@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
+  COLOUR_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
   PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
@@ -15,7 +17,7 @@ import {
 } from '@/features/pipeline/layer-kinds'
 import { layerNames } from '@/features/pipeline/layer-names'
 import { PipelineSchema, createSharpStep } from '@/features/pipeline/pipeline'
-import { pipelineOf } from '@/test/pipelines'
+import { TEST_CANVAS, pipelineOf } from '@/test/pipelines'
 
 const IMAGES = new Map([['a', 'hash-a']])
 
@@ -30,6 +32,8 @@ describe('the layer kinds', () => {
       INPUT_LAYER_KIND,
       DOCUMENT_LAYER_KIND,
       WORKFLOW_LAYER_KIND,
+      GRADIENT_LAYER_KIND,
+      COLOUR_LAYER_KIND,
     ])
     expect(PIXEL_LAYER_KIND).toBe('pixel-layer')
     expect(DOCUMENT_LAYER_KIND).toBe('document-layer')
@@ -126,6 +130,7 @@ describe('the layer kinds', () => {
       const plan = await kind.plan(
         layer,
         lookup({ a: { path: '/data/a', contentHash: 'hash-a' } }),
+        TEST_CANVAS,
       )
       expect(plan).toEqual({
         state: 'ready',
@@ -135,10 +140,14 @@ describe('the layer kinds', () => {
     })
 
     it('plans to skip an empty layer without saying anything, and to report a missing image', async () => {
-      expect(await kind.plan(createPixelLayerStep(), lookup({}))).toEqual({
+      expect(
+        await kind.plan(createPixelLayerStep(), lookup({}), TEST_CANVAS),
+      ).toEqual({
         state: 'empty',
       })
-      expect(await kind.plan(createPixelLayerStep('a'), lookup({}))).toEqual({
+      expect(
+        await kind.plan(createPixelLayerStep('a'), lookup({}), TEST_CANVAS),
+      ).toEqual({
         state: 'gone',
       })
     })

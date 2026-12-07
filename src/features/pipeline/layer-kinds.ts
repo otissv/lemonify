@@ -23,6 +23,20 @@ import {
 } from '@/features/pipeline/input-layer'
 import type { InputLayerStep } from '@/features/pipeline/input-layer'
 import {
+  COLOUR_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  colourLayerKind,
+  colourLayerStepSchema,
+  gradientLayerKind,
+  gradientLayerStepSchema,
+  isColourLayer,
+  isGradientLayer,
+} from '@/features/pipeline/fill-layer-kinds'
+import type {
+  ColourLayerStep,
+  GradientLayerStep,
+} from '@/features/pipeline/fill-layer-kinds'
+import {
   DOCUMENT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   documentLayerKind,
@@ -59,6 +73,18 @@ export {
   createInputLayerStep,
 } from '@/features/pipeline/input-layer'
 export type { InputLayerStep } from '@/features/pipeline/input-layer'
+export {
+  COLOUR_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  createColourLayerStep,
+  createGradientLayerStep,
+  isFillLayer,
+} from '@/features/pipeline/fill-layer-kinds'
+export type {
+  ColourLayerStep,
+  FillLayerStep,
+  GradientLayerStep,
+} from '@/features/pipeline/fill-layer-kinds'
 
 /** The kind of step that draws an image over the picture as it stands. */
 export const PIXEL_LAYER_KIND = 'pixel-layer'
@@ -90,6 +116,8 @@ export const LAYER_KIND_SCHEMAS = [
   inputLayerStepSchema,
   documentLayerStepSchema,
   workflowLayerStepSchema,
+  gradientLayerStepSchema,
+  colourLayerStepSchema,
 ] as const
 
 export type PixelLayerStep = z.output<typeof pixelLayerStepSchema>
@@ -171,11 +199,15 @@ export const LAYER_KINDS: {
   [INPUT_LAYER_KIND]: LayerKindDefinition<InputLayerStep>
   [DOCUMENT_LAYER_KIND]: LayerKindDefinition<DocumentLayerStep>
   [WORKFLOW_LAYER_KIND]: LayerKindDefinition<WorkflowLayerStep>
+  [GRADIENT_LAYER_KIND]: LayerKindDefinition<GradientLayerStep>
+  [COLOUR_LAYER_KIND]: LayerKindDefinition<ColourLayerStep>
 } = {
   [PIXEL_LAYER_KIND]: pixelLayerKind,
   [INPUT_LAYER_KIND]: inputLayerKind,
   [DOCUMENT_LAYER_KIND]: documentLayerKind,
   [WORKFLOW_LAYER_KIND]: workflowLayerKind,
+  [GRADIENT_LAYER_KIND]: gradientLayerKind,
+  [COLOUR_LAYER_KIND]: colourLayerKind,
 }
 
 /** Whether a step is a layer of one of the registered kinds. */
@@ -210,7 +242,7 @@ function forAnyLayer<Step extends LayerStep>(
     withUsedIds: (step, ids) => definition.withUsedIds(own(step), ids),
     problem: (step) => definition.problem(own(step)),
     display: (step, names) => definition.display(own(step), names),
-    plan: (step, lookup) => definition.plan(own(step), lookup),
+    plan: (step, lookup, canvas) => definition.plan(own(step), lookup, canvas),
   }
 }
 
@@ -237,6 +269,8 @@ const ANY_LAYER: Record<LayerStepKind, LayerKindDefinition<LayerStep>> = {
   [INPUT_LAYER_KIND]: forAnyLayer(inputLayerKind, isInputLayer),
   [DOCUMENT_LAYER_KIND]: forAnyLayer(documentLayerKind, isDocumentLayer),
   [WORKFLOW_LAYER_KIND]: forAnyLayer(workflowLayerKind, isWorkflowLayer),
+  [GRADIENT_LAYER_KIND]: forAnyLayer(gradientLayerKind, isGradientLayer),
+  [COLOUR_LAYER_KIND]: forAnyLayer(colourLayerKind, isColourLayer),
 }
 
 /** The definition of the kind of a layer. */

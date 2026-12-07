@@ -1,6 +1,12 @@
 import { strokeVersion } from '@/features/render-engine/versions/selected-versions'
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
 import type { Canvas } from '@/features/pipeline/canvas'
+import {
+  COLOUR_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  INPUT_LAYER_KIND,
+  PIXEL_LAYER_KIND,
+} from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { PlanStep } from '@/features/pipeline/pipeline'
 import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
@@ -95,7 +101,12 @@ function stepKinds(plan: PipelinePlan): ReadonlyMap<string, string> {
 }
 
 function isPixelLayerKind(kind: string): kind is PixelLayerKind {
-  return kind === 'pixel-layer' || kind === 'input-layer'
+  return (
+    kind === PIXEL_LAYER_KIND ||
+    kind === INPUT_LAYER_KIND ||
+    kind === GRADIENT_LAYER_KIND ||
+    kind === COLOUR_LAYER_KIND
+  )
 }
 
 function isPictureKind(kind: string): kind is PictureKind {

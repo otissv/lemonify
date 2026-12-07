@@ -32,6 +32,23 @@ describe('newWorkflowStep', () => {
     })
   })
 
+  it('makes a gradient layer and a colour layer as a document starts them (fill layers to-do)', () => {
+    expect(newWorkflowStep({ kind: 'gradient-layer' }, [])).toMatchObject({
+      step: {
+        kind: 'gradient-layer',
+        enabled: true,
+        fill: { type: 'linear', from: [0, 50], to: [100, 50] },
+      },
+    })
+    expect(newWorkflowStep({ kind: 'colour-layer' }, [])).toMatchObject({
+      step: {
+        kind: 'colour-layer',
+        enabled: true,
+        fill: { colour: '#000000' },
+      },
+    })
+  })
+
   it('makes an empty pixel layer, a group and a Sharp step', () => {
     expect(newWorkflowStep({ kind: 'pixel-layer' }, [])).toMatchObject({
       step: { kind: PIXEL_LAYER_KIND, enabled: true },

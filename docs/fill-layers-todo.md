@@ -12,14 +12,14 @@ Added and decided on 2026-12-06.
 
 ## 1. Gradient layer
 
-- [ ] Tests first: a gradient layer draws the gradient its settings give (type, start and end, colour stops) on the canvas, placed and blended like any layer, the same on the server and in both browser engines as the gradient tool's gradient for the same settings; changing its settings is one change that undo takes back; a layer mask limits where it shows.
-- [ ] A new layer kind in `src/features/pipeline/layer-kinds`, its sidebar row and its options, added from the Tools panel and the **Edit** menu, in documents and workflows.
-- [ ] CLI: `document step add <id> --gradient-layer --settings <json>` and `document step set`, the `DocumentChange` kinds in `parity.ts`, and `schema`.
-- [ ] [Layer pipeline](layer-pipeline.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
+- [x] Tests first: a gradient layer draws the gradient its settings give (type, start and end, colour stops) on the canvas, placed and blended like any layer, the same on the server and in both browser engines as the gradient tool's gradient for the same settings; changing its settings is one change that undo takes back; a layer mask limits where it shows.
+- [x] A new layer kind in `src/features/pipeline/layer-kinds`, its sidebar row and its options, added from the Tools panel and the **Edit** menu, in documents and workflows.
+- [x] CLI: `document step add <id> --gradient-layer --settings <json>` and `document step set`, the `DocumentChange` kinds in `parity.ts`, and `schema`.
+- [x] [Layer pipeline](layer-pipeline.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
 
 ## 2. Solid colour layer
 
-- [ ] Tests first: a solid colour layer covers the canvas with its colour and opacity, placed and blended like any layer, the same on the server and in both browser engines; changing its colour is one change that undo takes back; a layer mask limits where it shows (decision 1).
-- [ ] The layer kind in `src/features/pipeline/layer-kinds`, reusing the fill layer's sidebar row, options, Tools panel and **Edit** menu entries, in documents and workflows.
-- [ ] CLI: `document step add <id> --colour-layer --settings <json>` and `document step set`, `parity.ts` and `schema`.
-- [ ] [Layer pipeline](layer-pipeline.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
+- [x] Tests first: a solid colour layer covers the canvas with its colour and opacity, placed and blended like any layer, the same on the server and in both browser engines; changing its colour is one change that undo takes back; a layer mask limits where it shows (decision 1).
+- [x] The layer kind in `src/features/pipeline/layer-kinds`, reusing the fill layer's sidebar row, options, Tools panel and **Edit** menu entries, in documents and workflows.
+- [x] CLI: `document step add <id> --colour-layer --settings <json>` and `document step set`, `parity.ts` and `schema`.
+- [x] [Layer pipeline](layer-pipeline.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).

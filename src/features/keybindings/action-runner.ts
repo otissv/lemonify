@@ -14,6 +14,8 @@ import {
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import {
   addEmptyPixelLayer,
+  addColourLayer,
+  addGradientLayer,
   addMaskLayer,
   deleteStep,
   groupSteps,
@@ -426,6 +428,12 @@ function runDocumentAction(
       return
     case 'edit.addMaskLayer':
       addMaskLayer(documentId)
+      return
+    case 'edit.addGradientLayer':
+      addGradientLayer(documentId)
+      return
+    case 'edit.addColourLayer':
+      addColourLayer(documentId)
       return
     case 'edit.insertImage':
       context.opener.insertImage(documentId)

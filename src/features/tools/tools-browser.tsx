@@ -10,6 +10,8 @@ import { useActionHint } from '@/features/keybindings/use-action-hint'
 import { askForUsedLayer } from '@/features/create-from/add-used-layer'
 import {
   addEmptyPixelLayer,
+  addColourLayer,
+  addGradientLayer,
   addMaskLayer,
 } from '@/features/pipeline/pipeline-actions'
 import { addTool } from '@/features/tools/add-tool'
@@ -205,6 +207,12 @@ function DocumentLayerTools({
   const handleMaskLayer = useCallback((): void => {
     addMaskLayer(documentId)
   }, [documentId])
+  const handleGradientLayer = useCallback((): void => {
+    addGradientLayer(documentId)
+  }, [documentId])
+  const handleColourLayer = useCallback((): void => {
+    addColourLayer(documentId)
+  }, [documentId])
 
   return (
     <LayerTools>
@@ -227,6 +235,16 @@ function DocumentLayerTools({
         label="Mask layer"
         actionId="edit.addMaskLayer"
         onAdd={handleMaskLayer}
+      />
+      <LayerTool
+        label="Gradient layer"
+        actionId="edit.addGradientLayer"
+        onAdd={handleGradientLayer}
+      />
+      <LayerTool
+        label="Colour layer"
+        actionId="edit.addColourLayer"
+        onAdd={handleColourLayer}
       />
     </LayerTools>
   )

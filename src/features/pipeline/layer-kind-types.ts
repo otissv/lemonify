@@ -1,3 +1,6 @@
+import type { Size } from '@/features/pipeline/layer-geometry'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
+
 /** A stored image as planning needs it. */
 export interface ResolvedImage {
   path: string
@@ -11,13 +14,19 @@ export type UsedItem =
   | { kind: 'document'; documentId: string }
   | { kind: 'workflow'; workflowId: string; sourceId?: string }
 
-/** What planning decides about a layer: draw it from a file, draw the picture of another item, leave it out because it has nothing to draw yet, or report that what it draws is gone. */
+/** What planning decides about a layer: draw it from a file, draw it as strokes on a layer with no image (a fill layer), draw the picture of another item, leave it out because it has nothing to draw yet, or report that what it draws is gone. */
 export type LayerPlan<Identity> =
   | { state: 'empty' }
   | { state: 'gone' }
   /** `identity` is the layer as a render key sees it, its images named by content. */
   | { state: 'ready'; path: string; identity: Identity }
   | { state: 'used'; item: UsedItem }
+  /** Drawn as an empty layer painted with these strokes, worked out from the layer's settings and the canvas. */
+  | {
+      state: 'painted'
+      strokes: ReadonlyArray<PaintStroke>
+      identity: Identity
+    }
 
 /** What a sidebar row says about a layer. */
 export interface LayerDisplay {
@@ -55,7 +64,12 @@ export interface LayerKindDefinition<Step, Identity = Step> {
   /** Why the layer cannot be drawn yet, or undefined when it is set up. */
   problem(step: Step): string | undefined
   display(step: Step, names: LayerNames): LayerDisplay
-  plan(step: Step, lookup: ImageLookup): Promise<LayerPlan<Identity>>
+  /** How the layer is drawn on a canvas of this size. */
+  plan(
+    step: Step,
+    lookup: ImageLookup,
+    canvas: Size,
+  ): Promise<LayerPlan<Identity>>
 }
 
 export function mappedId(id: string, ids: ReadonlyMap<string, string>): string {

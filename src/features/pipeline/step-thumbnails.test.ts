@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  createColourLayerStep,
+  createGradientLayerStep,
+  createPixelLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import {
   createEmbeddedDocumentStep,
   createGroupStep,
@@ -144,6 +148,27 @@ describe('what each small picture shows', () => {
     )
 
     expect(shown?.picture?.canvas).toEqual(TEST_CANVAS)
+    expect(layerCanvas).not.toHaveBeenCalled()
+  })
+
+  it('shows a fill layer, unplaced, on the document’s canvas, which it covers (fill layers to-do)', async () => {
+    const gradient = { ...createGradientLayerStep(), x: 4 }
+    const colour = createColourLayerStep()
+    const layerCanvas = vi.fn()
+
+    const shown = await thumbnailPictures(
+      pipelineOf(gradient, colour),
+      { stepIds: [gradient.id, colour.id], beforeStepIds: [] },
+      layerCanvas,
+    )
+
+    expect(shown.map(({ picture }) => picture?.canvas)).toEqual([
+      TEST_CANVAS,
+      TEST_CANVAS,
+    ])
+    expect(shown[0]?.picture?.steps).toEqual([
+      { ...gradient, ...DEFAULT_LAYER_SETTINGS },
+    ])
     expect(layerCanvas).not.toHaveBeenCalled()
   })
 

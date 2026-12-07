@@ -120,6 +120,8 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
     ])
     expect(BROWSER_VERSIONS.aiStandIn).toBe(AI_STAND_IN_VERSION)
     expect(Object.keys(BROWSER_VERSIONS.layers).sort()).toEqual([
+      'colour-layer',
+      'gradient-layer',
       'input-layer',
       'pixel-layer',
     ])

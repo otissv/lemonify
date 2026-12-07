@@ -88,7 +88,7 @@ describe('ToolsBrowser', () => {
       screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
     ).toEqual(['Layers', ...GROUPS])
     await expandAll(user)
-    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(43)
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(45)
     expect(
       screen.queryByRole('button', { name: 'Add Jpeg' }),
     ).not.toBeInTheDocument()
@@ -252,6 +252,8 @@ describe('ToolsBrowser', () => {
         'Document layer',
         'Workflow layer',
         'Mask layer',
+        'Gradient layer',
+        'Colour layer',
       ])
     })
 

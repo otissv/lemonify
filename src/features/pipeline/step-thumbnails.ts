@@ -1,7 +1,11 @@
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas, PictureSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { isPixelLayer, isLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  isFillLayer,
+  isPixelLayer,
+  isLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind, isContainerStep } from '@/features/pipeline/pipeline'
 import type { Pipeline, PlanStep } from '@/features/pipeline/pipeline'
@@ -66,7 +70,8 @@ export function thumbnailSize(size: PictureSize): PictureSize {
  * its image, or the document or workflow it uses. A painted pixel layer
  * shows its image and painting together on a canvas the size of the
  * document's, where its strokes were made, since paint may go past the
- * image. Undefined for a layer with nothing to show.
+ * image. A fill layer shows its fill on a canvas the document's size too,
+ * which its fill covers. Undefined for a layer with nothing to show.
  */
 async function ownImage(
   layer: LayerStep,
@@ -74,7 +79,10 @@ async function ownImage(
   layerCanvas: LayerCanvas,
 ): Promise<ThumbnailPicture | undefined> {
   const unplaced = { ...layer, ...DEFAULT_LAYER_SETTINGS }
-  if (isPixelLayer(layer) && layer.painting !== undefined) {
+  if (
+    (isPixelLayer(layer) && layer.painting !== undefined) ||
+    isFillLayer(layer)
+  ) {
     const { width, height } = pipeline.canvas
     return { canvas: canvasOfSize(width, height), steps: [unplaced] }
   }

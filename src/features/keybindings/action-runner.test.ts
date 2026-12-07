@@ -204,6 +204,28 @@ describe('edit actions', () => {
     ).toBe(false)
   })
 
+  it('add a gradient layer and a colour layer for the document (fill layers to-do)', () => {
+    loadDocumentIntoEditor(documentView())
+    expect(runAction('edit.addGradientLayer', context())).toBe(true)
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'add-step',
+      step: expect.objectContaining({ kind: 'gradient-layer' }),
+      index: 1,
+    })
+    expect(runAction('edit.addColourLayer', context())).toBe(true)
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'add-step',
+      step: expect.objectContaining({ kind: 'colour-layer' }),
+      index: 1,
+    })
+    expect(
+      runAction(
+        'edit.addGradientLayer',
+        context({ page: Page.Home, documentId: undefined }),
+      ),
+    ).toBe(false)
+  })
+
   it('insert and replace images, the latter only when there is a layer to replace', () => {
     loadDocumentIntoEditor(documentView())
     const page = context()

@@ -1,6 +1,10 @@
 import { catalogueFor, createAiStepFor } from '@/features/ai/ai-defaults'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
-import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  createColourLayerStep,
+  createGradientLayerStep,
+  createPixelLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import {
   createGroupStep,
   createMaskLayerStep,
@@ -13,11 +17,13 @@ import type { ToolChoice } from '@/features/tools/tool-catalogue'
 import { startingSharpOptions } from '@/features/pipeline/sharp-starting-options'
 import { errorMessage } from '@/lib/error-message'
 
-/** What a workflow can add: any tool a document has, a pixel layer, a mask layer, or a group. */
+/** What a workflow can add: any tool a document has, a pixel layer, a mask layer, a gradient or colour layer, or a group. */
 export type NewStepChoice =
   | ToolChoice
   | { kind: 'pixel-layer' }
   | { kind: 'mask-layer' }
+  | { kind: 'gradient-layer' }
+  | { kind: 'colour-layer' }
   | { kind: 'group' }
 
 /** The new step for a choice, or why it cannot be made. */
@@ -30,6 +36,10 @@ export function newWorkflowStep(
       return { step: createPixelLayerStep() }
     case 'mask-layer':
       return { step: createMaskLayerStep(REVEAL_ALL) }
+    case 'gradient-layer':
+      return { step: createGradientLayerStep() }
+    case 'colour-layer':
+      return { step: createColourLayerStep() }
     case 'group':
       return { step: createGroupStep([]) }
     case 'sharp':

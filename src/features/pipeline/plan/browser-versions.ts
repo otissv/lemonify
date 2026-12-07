@@ -28,7 +28,9 @@ import {
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
 import {
+  COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
   PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
@@ -36,8 +38,12 @@ import {
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { SharpOp } from '@/lib/images/sharp/ops'
 
-/** The kinds of layer drawn from an image of their own. */
-export type PixelLayerKind = typeof PIXEL_LAYER_KIND | typeof INPUT_LAYER_KIND
+/** The kinds of layer drawn as a layer: from an image of their own, painted or not, or, for a fill layer, as an empty layer painted from its settings. */
+export type PixelLayerKind =
+  | typeof PIXEL_LAYER_KIND
+  | typeof INPUT_LAYER_KIND
+  | typeof GRADIENT_LAYER_KIND
+  | typeof COLOUR_LAYER_KIND
 
 /** The kinds of step drawn as a picture of their own, placed like a layer. */
 export type PictureKind =
@@ -89,6 +95,8 @@ export const BROWSER_VERSIONS: BrowserVersions = {
   layers: {
     [PIXEL_LAYER_KIND]: PIXEL_LAYER_VERSION,
     [INPUT_LAYER_KIND]: PIXEL_LAYER_VERSION,
+    [GRADIENT_LAYER_KIND]: PIXEL_LAYER_VERSION,
+    [COLOUR_LAYER_KIND]: PIXEL_LAYER_VERSION,
   },
   pictures: {
     [PipelineStepKind.EmbeddedDocument]: PICTURE_VERSION,

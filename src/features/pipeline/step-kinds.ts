@@ -1,5 +1,7 @@
 import {
+  COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
   PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
@@ -117,6 +119,8 @@ export const STEP_KINDS: {
   [INPUT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [DOCUMENT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [WORKFLOW_LAYER_KIND]: StepKindDefinition<LayerStep>
+  [GRADIENT_LAYER_KIND]: StepKindDefinition<LayerStep>
+  [COLOUR_LAYER_KIND]: StepKindDefinition<LayerStep>
 } = {
   [PipelineStepKind.Sharp]: { copy: asIs() },
   [PipelineStepKind.Ai]: { copy: asIs() },
@@ -125,6 +129,8 @@ export const STEP_KINDS: {
   [INPUT_LAYER_KIND]: INPUT_LAYER_COPY,
   [DOCUMENT_LAYER_KIND]: LAYER_COPY,
   [WORKFLOW_LAYER_KIND]: LAYER_COPY,
+  [GRADIENT_LAYER_KIND]: LAYER_COPY,
+  [COLOUR_LAYER_KIND]: LAYER_COPY,
 }
 
 function copyLeaf(step: LeafStep, context: CopyContext): LeafStep {

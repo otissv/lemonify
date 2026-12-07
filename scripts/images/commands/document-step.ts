@@ -16,6 +16,15 @@ import {
 } from '../../../src/features/pipeline/layer-kinds.ts'
 import { stepBlendSchema } from '../../../src/features/pipeline/step-blend.ts'
 import {
+  COLOUR_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  fillLayerFromSettings,
+  fillOfKind,
+  isFillLayer,
+  splitFillSettings,
+} from '../../../src/features/pipeline/fill-layer-kinds.ts'
+import type { FillLayerStep } from '../../../src/features/pipeline/fill-layer-kinds.ts'
+import {
   childSteps,
   createAiStep,
   createGroupStep,
@@ -108,8 +117,12 @@ function newStep(input: {
   documentLayer?: string
   workflowLayer?: { workflowId: string; source: string | undefined }
   maskLayer?: Mask
+  fillLayer?: FillLayerStep['kind']
 }): LeafStep {
   if (input.maskLayer !== undefined) return createMaskLayerStep(input.maskLayer)
+  if (input.fillLayer !== undefined) {
+    return fillLayerFromSettings(input.fillLayer, input.settings ?? {})
+  }
   const layerSettings = (): LayerSettings =>
     layerSettingsSchema.parse(input.settings ?? {})
   if (input.pixelLayer !== undefined) {
@@ -144,9 +157,9 @@ function newStep(input: {
 export const documentStepAddCommand = defineAppCommand({
   name: 'document step add',
   summary:
-    'Add a Sharp, AI, pixel layer, document layer, workflow layer or mask layer step, or a workflow, to a document',
+    'Add a Sharp, AI, pixel layer, document layer, workflow layer, mask layer, gradient layer or colour layer step, or a workflow, to a document',
   synopsis:
-    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --mask-layer [--mask <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
+    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --mask-layer [--mask <json>] | --gradient-layer [--settings <json>] | --colour-layer [--settings <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
   help: `Adds a step to the end of the pipeline, or at --index. A Sharp step is an operation by name
 (\`${'pnpm images sharp --help'}\` and \`pnpm images schema sharp\` list them) with its
 options; an AI step names a tool (${Object.values(AiToolId).join(', ')}) and its settings; an image
@@ -179,6 +192,17 @@ taken away or intersected, then invert, feather, grow, blur, levels and curves,
 and a density (100 hides fully, 0 hides nothing). \`pnpm images schema
 "document step add"\` describes it.
 
+A gradient layer and a colour layer are fill layers: each covers the whole of
+the layer, the canvas at its natural size, with what its settings give, so it
+stays editable. Their --settings take the fill beside the pixel layer settings.
+A gradient layer's fill is type (linear or radial), from and to (where it
+starts and ends, [across, down] as a percentage of the canvas from -1000 to
+1000: [0,50] is the middle of the left edge) and stops (2 to 16 colour stops,
+each {"colour":"#rrggbb","at":0-100}, in order); it starts as black to white
+from left to right. A colour layer's fill is a colour (#rrggbb), black to
+start; how much it covers is the layer's opacity, e.g.
+'{"colour":"#ff8000","opacity":50}'. A layer mask limits where either shows.
+
 A filter or colour step can be blended with the picture as it was before the
 step: --blend takes a mode (the same as a layer's blend) and an opacity (0-100),
 e.g. '{"mode":"multiply","opacity":50}'.
@@ -195,6 +219,8 @@ Options:
                        Add a layer that draws this workflow on --source
   --mask-layer         Add a mask layer
   --mask <json>        The mask layer's mask (${JSON_VALUE})
+  --gradient-layer     Add a gradient layer; --settings gives its fill and placement
+  --colour-layer       Add a colour layer; --settings gives its colour and placement
   --workflow <id>      Add a copy of this workflow as an embedded document layer
                        named after it; --source fills its input layer (none: empty)
   --source <sourceId>  The source the new pixel layer shows (none: an empty layer),
@@ -219,6 +245,8 @@ ${PREVIEW_HELP}`,
     workflowLayer: id.optional(),
     maskLayer: z.boolean().default(false),
     mask: MaskSchema.optional(),
+    gradientLayer: z.boolean().default(false),
+    colourLayer: z.boolean().default(false),
     index: z.coerce.number().int().nonnegative().optional(),
     into: id.optional(),
     ...PREVIEW_SHAPE,
@@ -237,6 +265,8 @@ ${PREVIEW_HELP}`,
     'workflow-layer': { type: 'string' },
     'mask-layer': { type: 'boolean' },
     mask: { type: 'string', json: true },
+    'gradient-layer': { type: 'boolean' },
+    'colour-layer': { type: 'boolean' },
     index: { type: 'string' },
     into: { type: 'string' },
     ...PREVIEW_FLAGS,
@@ -257,6 +287,8 @@ ${PREVIEW_HELP}`,
       workflowLayer,
       maskLayer,
       mask,
+      gradientLayer,
+      colourLayer,
     } = context.options
     const given = [
       op,
@@ -265,11 +297,13 @@ ${PREVIEW_HELP}`,
       documentLayer,
       workflowLayer,
       maskLayer ? true : undefined,
+      gradientLayer ? true : undefined,
+      colourLayer ? true : undefined,
       workflow,
     ].filter((value) => value !== undefined)
     if (given.length !== 1) {
       throw new ValidationError(
-        'Give one of --op, --ai, --pixel-layer, --document-layer, --workflow-layer, --mask-layer or --workflow.',
+        'Give one of --op, --ai, --pixel-layer, --document-layer, --workflow-layer, --mask-layer, --gradient-layer, --colour-layer or --workflow.',
       )
     }
     if (mask !== undefined && !maskLayer) {
@@ -303,6 +337,8 @@ ${PREVIEW_HELP}`,
         ? {}
         : { workflowLayer: { workflowId: workflowLayer, source } }),
       ...(maskLayer ? { maskLayer: mask ?? REVEAL_ALL } : {}),
+      ...(gradientLayer ? { fillLayer: GRADIENT_LAYER_KIND } : {}),
+      ...(colourLayer ? { fillLayer: COLOUR_LAYER_KIND } : {}),
     })
     return change(context, (current) => ({
       type: 'add-step',
@@ -372,7 +408,8 @@ export const documentStepSetCommand = defineAppCommand({
     '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --apply-mask | --mask-from-selection <reveal|hide> | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
-its default), or the image of a pixel layer or of a workflow layer, which
+its default), the fill of a gradient or colour layer (its --settings with only
+fill settings: those given replace the fill's, the rest are kept), or the image of a pixel layer or of a workflow layer, which
 goes in its workflow's input layer (--source, or --clear-source to leave it
 empty); a document layer has no
 image of its own. A blend of {} takes the blend away.
@@ -551,6 +588,26 @@ function requireGiven<T>(value: T | undefined, flag: string, what: string): T {
   return value
 }
 
+/** A fill layer's new fill when its settings name only fill settings, or undefined when they name only placement settings. */
+function fillChange(
+  step: FillLayerStep,
+  settings: Readonly<Record<string, unknown>>,
+): DocumentChange | undefined {
+  const { fill, placement } = splitFillSettings(step.kind, settings)
+  const fillGiven = Object.keys(fill).length > 0
+  if (!fillGiven) return undefined
+  if (Object.keys(placement).length > 0) {
+    throw new ValidationError(
+      `Give a ${layerKind(step).title.toLowerCase()}'s fill and its placement in separate --settings.`,
+    )
+  }
+  return {
+    type: 'set-fill',
+    stepId: step.id,
+    fill: fillOfKind(step, { ...step.fill, ...fill }),
+  }
+}
+
 function setChange(step: PipelineStep, given: Given): DocumentChange {
   const stepId = step.id
   if (given.blend !== undefined) {
@@ -559,6 +616,10 @@ function setChange(step: PipelineStep, given: Given): DocumentChange {
       stepId,
       blend: stepBlendSchema.parse(given.blend),
     }
+  }
+  if (isFillLayer(step) && given.settings !== undefined) {
+    const fill = fillChange(step, given.settings)
+    if (fill !== undefined) return fill
   }
   if (isLayerStep(step)) {
     if (given.source !== undefined) {

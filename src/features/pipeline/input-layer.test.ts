@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { TEST_CANVAS } from '@/test/pipelines'
 
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
@@ -79,8 +80,10 @@ describe('the input layer', () => {
   })
 
   it('draws nothing on its own: each input image is put in it when a workflow is drawn', async () => {
-    const plan = await kind.plan(createInputLayerStep(), () =>
-      Promise.resolve(undefined),
+    const plan = await kind.plan(
+      createInputLayerStep(),
+      () => Promise.resolve(undefined),
+      TEST_CANVAS,
     )
 
     expect(plan).toEqual({ state: 'empty' })

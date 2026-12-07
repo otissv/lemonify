@@ -24,6 +24,12 @@ import type {
   SharpStep,
 } from '@/features/pipeline/pipeline'
 import {
+  createColourLayerStep,
+  createGradientLayerStep,
+  isFillLayer,
+} from '@/features/pipeline/fill-layer-kinds'
+import type { Fill } from '@/features/pipeline/fill-layer-kinds'
+import {
   createPixelLayerStep,
   isPixelLayer,
   isLayerStep,
@@ -192,6 +198,35 @@ export function addEmptyPixelLayer(documentId: string): void {
     createPixelLayerStep(),
     useUiStore.getState().selectedSteps[documentId],
   )
+}
+
+/** Adds a gradient layer, black to white from left to right, after the selected step, as one undoable change (fill layers section 1). */
+export function addGradientLayer(documentId: string): void {
+  addStepAfter(
+    documentId,
+    createGradientLayerStep(),
+    useUiStore.getState().selectedSteps[documentId],
+  )
+}
+
+/** Adds a black colour layer after the selected step, as one undoable change (fill layers section 2). */
+export function addColourLayer(documentId: string): void {
+  addStepAfter(
+    documentId,
+    createColourLayerStep(),
+    useUiStore.getState().selectedSteps[documentId],
+  )
+}
+
+/** Sets what a fill layer draws, as one undoable change; nothing if the step is gone or is not a fill layer. */
+export function setLayerFill(
+  documentId: string,
+  stepId: string,
+  fill: Fill,
+): void {
+  const step = stepOf(documentId, stepId)
+  if (step === undefined || !isFillLayer(step)) return
+  void applyEdit(documentId, { type: 'set-fill', stepId, fill })
 }
 
 /** Adds a mask layer that shows everything in the same place, as one undoable change (decision 2 of the masks to-do). */
