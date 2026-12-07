@@ -21,3 +21,21 @@ describe('useStableValue', () => {
     expect(result.current).toBe(moved)
   })
 })
+
+describe('useStableValue with no value', () => {
+  it('gives back undefined, and a value given after it', () => {
+    const { result, rerender } = renderHook(
+      ({ value }: { value: { x: number } | undefined }) =>
+        useStableValue(value),
+      { initialProps: { value: undefined as { x: number } | undefined } },
+    )
+    expect(result.current).toBeUndefined()
+    const first = { x: 1 }
+    rerender({ value: first })
+    expect(result.current).toBe(first)
+    rerender({ value: { x: 1 } })
+    expect(result.current).toBe(first)
+    rerender({ value: undefined })
+    expect(result.current).toBeUndefined()
+  })
+})
