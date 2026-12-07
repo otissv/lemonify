@@ -14,6 +14,7 @@ import {
 import type { Stroke } from '../../../src/features/painting/stroke.ts'
 import type { DocumentView } from '../../../src/features/documents/document.ts'
 import { InvalidChangeError } from '../../../src/features/pipeline/document-change.ts'
+import { PipelineStepKind } from '../../../src/features/pipeline/pipeline.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import { defineAppCommand } from '../app-command.ts'
 import {
@@ -39,6 +40,8 @@ const StrokesSchema = z.preprocess(
 /** The corners of the mask's space over the canvas, as the website cuts a stroke on it made now: the canvas, or for a layer's own mask the canvas in the layer's coordinates. */
 function maskClip(current: DocumentView, stepId: string): Stroke['clip'] {
   const step = requireStep(current, stepId)
+  if (step.kind !== PipelineStepKind.MaskLayer && step.mask === undefined)
+    return canvasClip(current)
   try {
     const { space } = maskAndSpace(step)
     if (space.kind === 'layer') return clipNow(current, space.layer)
@@ -47,6 +50,11 @@ function maskClip(current: DocumentView, stepId: string): Stroke['clip'] {
       throw new ValidationError(error.message)
     throw error
   }
+  return canvasClip(current)
+}
+
+/** The canvas's corners: the clip of a stroke on a mask over the canvas. */
+function canvasClip(current: DocumentView): Stroke['clip'] {
   const { width, height } = current.pipeline.canvas
   return [
     [0, 0],
