@@ -13,6 +13,7 @@ import { FrameRateMeter } from '@/features/documents/frame-rate'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import { useLayerTarget } from '@/features/layer-tools/use-layer-target'
+import { MaskViewOptions } from '@/features/masks/mask-view-options'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
@@ -70,6 +71,19 @@ export function QuickMaskBadge({
     <p role="status" data-slot="quick-mask-badge" className={BADGE}>
       Quick Mask: painting the selection
     </p>
+  )
+}
+
+/** The switch between the mask tinted over the picture and the mask alone, on the canvas while a mask is edited, with or without a tool picked (masks section 6). */
+export function MaskViewBadge({
+  documentId,
+}: BadgeProps): React.JSX.Element | null {
+  const target = useLayerTarget(documentId)
+  if (target?.kind !== 'mask') return null
+  return (
+    <div data-slot="mask-view-badge" className={`${BADGE} pointer-events-auto`}>
+      <MaskViewOptions documentId={documentId} />
+    </div>
   )
 }
 

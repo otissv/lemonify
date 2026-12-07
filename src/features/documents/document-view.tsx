@@ -12,6 +12,7 @@ import {
   CanvasBadges,
   DrawTimingBadge,
   FrameRateBadge,
+  MaskViewBadge,
   QuickMaskBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
@@ -95,6 +96,7 @@ export function DocumentView({
         <CanvasBadges>
           <RenderingBadge documentId={id} />
           <QuickMaskBadge documentId={id} />
+          <MaskViewBadge documentId={id} />
           <AiGeneratingBadge documentId={id} />
           {debug ? <FrameRateBadge picture={picture} /> : null}
           {debug ? <DrawTimingBadge /> : null}

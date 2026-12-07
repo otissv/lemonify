@@ -7,6 +7,7 @@ import {
   CanvasBadges,
   DrawTimingBadge,
   FrameRateBadge,
+  MaskViewBadge,
   QuickMaskBadge,
   RenderingBadge,
 } from '@/features/documents/canvas-status'
@@ -279,5 +280,23 @@ describe('the Quick Mask badge (masks decision 13)', () => {
     })
 
     expect(screen.getByRole('status').textContent).toMatch(/Quick Mask/)
+  })
+
+  it('offers to show the mask alone on the canvas whenever a mask is edited, with no tool picked (masks section 6)', () => {
+    loadDocumentIntoEditor(documentView())
+    const layerId = documentView().pipeline.steps[0]?.id ?? ''
+    render(<MaskViewBadge documentId={DOCUMENT_ID} />)
+    expect(
+      screen.queryByRole('switch', { name: 'Show the mask alone' }),
+    ).toBeNull()
+
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, layerId)
+      useUiStore.getState().toggleQuickMask(DOCUMENT_ID)
+    })
+
+    expect(
+      screen.getByRole('switch', { name: 'Show the mask alone' }),
+    ).toBeVisible()
   })
 })

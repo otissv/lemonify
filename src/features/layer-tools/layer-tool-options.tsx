@@ -1,6 +1,5 @@
 import type { LayerTarget } from '@/features/layer-tools/layer-target'
 import type { LayerToolDefinition } from '@/features/layer-tools/layer-tool'
-import { MaskViewOptions } from '@/features/masks/mask-view-options'
 
 interface LayerToolOptionsProps {
   documentId: string
@@ -28,9 +27,6 @@ export function LayerToolOptions({
         {tool.label}
       </h3>
       <Options documentId={documentId} target={target} />
-      {target?.kind === 'mask' ? (
-        <MaskViewOptions documentId={documentId} />
-      ) : null}
     </section>
   )
 }
