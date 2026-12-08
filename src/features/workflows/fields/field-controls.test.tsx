@@ -273,7 +273,9 @@ describe('option controls', () => {
       show('opacity', { percent: 40 })
 
       expect(screen.getByRole('slider', { name: 'Percent' })).toBeVisible()
-      expect(screen.getByText('40')).toBeVisible()
+      expect(
+        screen.getByRole('textbox', { name: 'Percent value' }),
+      ).toHaveValue('40')
 
       screen.getByRole('slider', { name: 'Percent' }).focus()
       await user.keyboard('{ArrowRight}')

@@ -8,7 +8,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Slider } from '@/components/ui/slider'
+import {
+  NumberSlider,
+  NumberSliderHeader,
+  NumberSliderInput,
+  NumberSliderLabel,
+  NumberSliderTrack,
+} from '@/components/ui/number-slider'
 import {
   LAYER_BLENDS,
   MAX_LAYER_OPACITY,
@@ -104,28 +110,19 @@ export function OpacitySlider({
   value,
   onChange,
 }: OpacitySliderProps): React.JSX.Element {
-  const id = useId()
-
-  function handleValueChange(values: Array<number>): void {
-    const opacity = values.at(0)
-    if (opacity !== undefined) onChange(opacity)
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <Label id={id}>Opacity</Label>
-        <span className="text-body-md text-muted-foreground">{value}%</span>
-      </div>
-      <Slider
-        thumbLabel="Opacity"
-        aria-describedby={id}
-        min={MIN_LAYER_OPACITY}
-        max={MAX_LAYER_OPACITY}
-        step={1}
-        value={[value]}
-        onValueChange={handleValueChange}
-      />
-    </div>
+    <NumberSlider
+      label="Opacity"
+      value={value}
+      min={MIN_LAYER_OPACITY}
+      max={MAX_LAYER_OPACITY}
+      onValueChange={onChange}
+    >
+      <NumberSliderHeader>
+        <NumberSliderLabel />
+        <NumberSliderInput unit="%" />
+      </NumberSliderHeader>
+      <NumberSliderTrack />
+    </NumberSlider>
   )
 }

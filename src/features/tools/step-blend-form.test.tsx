@@ -20,7 +20,9 @@ describe('StepBlendForm', () => {
     expect(
       screen.getByRole('combobox', { name: 'Blend mode' }),
     ).toHaveTextContent('Multiply')
-    expect(screen.getByText('40%')).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Opacity value' })).toHaveValue(
+      '40',
+    )
     expect(screen.getByRole('slider', { name: 'Opacity' })).toBeVisible()
   })
 
