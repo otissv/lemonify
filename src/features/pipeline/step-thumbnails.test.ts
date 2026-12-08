@@ -151,6 +151,27 @@ describe('what each small picture shows', () => {
     expect(layerCanvas).not.toHaveBeenCalled()
   })
 
+  it('shows a pixel layer with its own mask on the document’s canvas, where the mask lies', async () => {
+    const layer = {
+      ...createPixelLayerStep('image'),
+      x: 9,
+      mask: { density: 100, steps: [], enabled: true, pinned: false },
+    }
+    const layerCanvas = vi.fn()
+
+    const [shown] = await thumbnailPictures(
+      pipelineOf(layer),
+      { stepIds: [layer.id], beforeStepIds: [] },
+      layerCanvas,
+    )
+
+    expect(shown?.picture).toEqual({
+      canvas: TEST_CANVAS,
+      steps: [{ ...layer, ...DEFAULT_LAYER_SETTINGS }],
+    })
+    expect(layerCanvas).not.toHaveBeenCalled()
+  })
+
   it('shows a fill layer, unplaced, on the document’s canvas, which it covers (fill layers to-do)', async () => {
     const gradient = { ...createGradientLayerStep(), x: 4 }
     const colour = createColourLayerStep()

@@ -91,6 +91,9 @@ describe('MaskRemoveBackground', () => {
     expect(
       screen.getByRole('progressbar', { name: 'Downloading the model' }),
     ).toHaveAttribute('aria-valuenow', '40')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Downloading the model… 40%',
+    )
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(signal?.aborted).toBe(true)
     expect(

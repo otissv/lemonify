@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import { NO_WEBGPU, runsInBrowser } from '@/features/ai/ai-run-place'
 import { AiToolId } from '@/features/ai/ai-tools'
 import {
@@ -23,7 +24,7 @@ const PHASE_LABELS: Readonly<Record<RemoveBackgroundPhase, string>> = {
   [RemoveBackgroundPhase.Working]: 'Removing the background',
 }
 
-interface Progress {
+interface RunProgress {
   phase: RemoveBackgroundPhase
   fraction: number
 }
@@ -38,7 +39,7 @@ interface MaskRemoveBackgroundProps {
 }
 
 interface ProgressRowProps {
-  progress: Progress
+  progress: RunProgress
   onCancel: () => void
 }
 
@@ -49,23 +50,23 @@ function ProgressRow({
   const percent = Math.round(progress.fraction * PERCENT)
   const label = PHASE_LABELS[progress.phase]
   return (
-    <div className="flex items-center gap-3">
-      <div
-        role="progressbar"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={PERCENT}
-        aria-valuenow={percent}
-        className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
-      >
-        <div
-          className="h-full bg-primary transition-[width]"
-          style={{ width: `${percent}%` }}
+    <div className="flex flex-col gap-1.5">
+      <p role="status" className="text-caption text-muted-foreground">
+        {label}… {percent}%
+      </p>
+      <div className="flex items-center gap-3">
+        <Progress
+          value={percent}
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={PERCENT}
+          aria-valuenow={percent}
+          className="h-1.5 flex-1"
         />
+        <Button variant="secondary" size="xs" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
-      <Button variant="secondary" size="xs" onClick={onCancel}>
-        Cancel
-      </Button>
     </div>
   )
 }
@@ -96,7 +97,7 @@ export function MaskRemoveBackground({
 }: MaskRemoveBackgroundProps): React.JSX.Element | null {
   const [fromId, setFromId] = useState(layers[0]?.id ?? '')
   const [mode, setMode] = useState<SelectionMode>('add')
-  const [progress, setProgress] = useState<Progress | undefined>(undefined)
+  const [progress, setProgress] = useState<RunProgress | undefined>(undefined)
   const [problem, setProblem] = useState('')
   const running = useRef<AbortController | undefined>(undefined)
   const { browser, blocked } = useRunPlace()

@@ -70,7 +70,8 @@ export function thumbnailSize(size: PictureSize): PictureSize {
  * its image, or the document or workflow it uses. A painted pixel layer
  * shows its image and painting together on a canvas the size of the
  * document's, where its strokes were made, since paint may go past the
- * image. A fill layer shows its fill on a canvas the document's size too,
+ * image; a pixel layer with a mask does too, since its mask is laid out on
+ * the document's canvas with the layer where it sits unmoved. A fill layer shows its fill on a canvas the document's size too,
  * which its fill covers. Undefined for a layer with nothing to show.
  */
 async function ownImage(
@@ -80,7 +81,8 @@ async function ownImage(
 ): Promise<ThumbnailPicture | undefined> {
   const unplaced = { ...layer, ...DEFAULT_LAYER_SETTINGS }
   if (
-    (isPixelLayer(layer) && layer.painting !== undefined) ||
+    (isPixelLayer(layer) &&
+      (layer.painting !== undefined || layer.mask !== undefined)) ||
     isFillLayer(layer)
   ) {
     const { width, height } = pipeline.canvas
