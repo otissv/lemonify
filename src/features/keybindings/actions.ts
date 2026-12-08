@@ -1,4 +1,4 @@
-import { AI_TOOLS, AI_TOOL_IDS } from '@/features/ai/ai-tools'
+import { AI_TOOLS, AI_TOOL_IDS, isAiStepTool } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
 import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { SELECT_ACTIONS } from '@/features/painting/select-action-ids'
@@ -161,6 +161,8 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('panel.document', 'Show Document', PANELS, DOCUMENT_ONLY),
   action('panel.navigator', 'Show Navigator', PANELS, DOCUMENT_ONLY),
   action('help.shortcuts', 'Show keyboard shortcuts', HELP, EVERYWHERE),
+  action('help.credits', 'Show the credits', HELP, EVERYWHERE),
+  action('edit.aiTools', 'Choose where the AI tools run', EDIT, EDITING),
   action(
     MASK_ACTIONS.swapColours,
     "Swap the mask's foreground and background greys",
@@ -212,6 +214,7 @@ export function toolActionId(kind: 'sharp' | 'ai', value: string): string {
 function toolActions(): ActionDefinition[] {
   const tools: ActionDefinition[] = []
   for (const id of AI_TOOL_IDS) {
+    if (!isAiStepTool(id)) continue
     tools.push(
       toolAction(
         { kind: 'ai', value: id },

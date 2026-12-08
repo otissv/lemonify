@@ -2,8 +2,17 @@ import type { Knex } from 'knex'
 
 import type { WorkerPool } from '@/features/ai/ai-tools'
 
-import { AiToolRegistry, upscaleEntry } from '../ai/ai-tool-registry.ts'
-import type { AiEngine } from '../ai/ai-engine.ts'
+import path from 'node:path'
+
+import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
+
+import {
+  AiToolRegistry,
+  removeBackgroundEntry,
+  upscaleEntry,
+} from '../ai/ai-tool-registry.ts'
+import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
+import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
 import {
   renderCacheDir,
@@ -21,6 +30,7 @@ import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
 import { AnnouncedJobDao } from '../jobs/announced-job-dao.ts'
+import { AiMaskHandler } from '../jobs/handlers/ai-mask-handler.ts'
 import { AiStepHandler } from '../jobs/handlers/ai-step-handler.ts'
 import { ExportHandler } from '../jobs/handlers/export-handler.ts'
 import { PreviewCopyHandler } from '../jobs/handlers/preview-copy-handler.ts'
@@ -35,7 +45,12 @@ import { Scheduler } from '../jobs/scheduler.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { DocumentPlanner } from '../render/document-planner.ts'
 import { WorkflowPlanner } from '../render/workflow-planner.ts'
+import { DocumentService } from '../services/document-service.ts'
+import { MaskPartPlacer } from '../services/mask-part-placer.ts'
+import { MatteMasks } from '../services/matte-masks.ts'
 import { JobService } from '../services/job-service.ts'
+import { SourceService } from '../services/source-service.ts'
+import { SharpImageInspector } from '../tools/image-inspector.ts'
 import {
   PREVIEW_COPY_WAIT_MS,
   PreviewCopyService,
@@ -60,7 +75,9 @@ export type JobCoreDeps = {
   /** Sharp unless a test stands in for it. */
   imageEngine?: ImageEngine
   /** Upscayl unless a test stands in for it. */
-  aiEngine?: AiEngine
+  aiEngine?: AiStepEngine
+  /** ONNX Runtime, for Remove background, unless a test stands in for it. */
+  maskEngine?: AiEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -84,6 +101,14 @@ export type JobCore = {
   results: ResultService
   previewCopies: PreviewCopyService
   usedItems: UsedItems
+  /** The library, which AI mask tools save their mattes to (AI tools decision 5). */
+  sources: SourceService
+  /** Documents, which AI mask tools change as their owner (AI tools decision 5). */
+  documents: DocumentService
+  /** Makes mask parts from greys worked out on a pixel layer: Color Range's and AI mattes. */
+  maskParts: MaskPartPlacer
+  /** Adds AI mattes to masks, from the GPU worker or the browser (AI tools decision 5). */
+  mattes: MatteMasks
   aiTools: AiToolRegistry
   planner: DocumentPlanner
   workflowPlanner: WorkflowPlanner
@@ -101,7 +126,9 @@ function batchLimitOf(
 ): number {
   const { payload } = job
   if (
-    (payload.kind === JobKind.AiStep || payload.kind === JobKind.RunItem) &&
+    (payload.kind === JobKind.AiStep ||
+      payload.kind === JobKind.RunItem ||
+      payload.kind === JobKind.AiMask) &&
     payload.tool !== undefined
   ) {
     return Math.min(
@@ -170,6 +197,12 @@ function buildHandlers(
       usedItems: parts.usedItems,
       changes,
     }),
+    [JobKind.AiMask]: new AiMaskHandler({
+      mattes: parts.mattes,
+      registry: parts.aiTools,
+      workRoot,
+      logger,
+    }),
     [JobKind.PreviewCopy]: new PreviewCopyHandler({
       sources: daos.sources,
       sourceStore: stores.sources,
@@ -231,9 +264,45 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     documents: daos.documents,
     workflows: daos.workflows,
   })
+  const sources = new SourceService({
+    sources: daos.sources,
+    documents: daos.documents,
+    workflows: daos.workflows,
+    store: stores.sources,
+    inspector: new SharpImageInspector(),
+    clock,
+    ids,
+    maxUploadBytes: config.maxUploadBytes,
+    changes,
+    previewCopies,
+  })
+  const documents = new DocumentService({
+    documents: daos.documents,
+    sources: daos.sources,
+    clock,
+    ids,
+    cleanup: results,
+    changes,
+    usedItems,
+    strokeByteLimit: config.maxStrokeBytesPerUser,
+  })
+  const maskParts = new MaskPartPlacer({
+    documents: daos.documents,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+    library: sources,
+  })
+  const mattes = new MatteMasks({ placer: maskParts, documents })
   const aiTools = new AiToolRegistry([
     upscaleEntry(
       deps.aiEngine ?? new UpscaylCliEngine({ workRoot: workDir(config) }),
+    ),
+    removeBackgroundEntry(
+      deps.maskEngine ??
+        new OnnxEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
     ),
   ])
   const planner = new DocumentPlanner({
@@ -268,6 +337,10 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     results,
     previewCopies,
     usedItems,
+    sources,
+    documents,
+    maskParts,
+    mattes,
     aiTools,
     planner,
     workflowPlanner,

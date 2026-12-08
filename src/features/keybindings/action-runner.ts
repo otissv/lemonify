@@ -245,6 +245,8 @@ export function canRunAction(id: string, context: ActionContext): boolean {
     case 'view.stepPreview':
     case 'view.runPanel':
     case 'help.shortcuts':
+    case 'help.credits':
+    case 'edit.aiTools':
       return true
   }
   if (documentId === undefined) return false
@@ -572,6 +574,12 @@ export function runAction(id: string, context: ActionContext): boolean {
       return true
     case 'help.shortcuts':
       store.setShortcutsOpen(!store.shortcutsOpen)
+      return true
+    case 'help.credits':
+      store.setCreditsOpen(true)
+      return true
+    case 'edit.aiTools':
+      store.setAiToolsOpen(true)
       return true
   }
   const { documentId, catalogues } = context

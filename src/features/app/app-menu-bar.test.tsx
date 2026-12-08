@@ -637,6 +637,7 @@ describe('AppMenuBar', () => {
         'Replace image',
         'Canvas size…',
         'Show original',
+        'AI tools…',
       ])
       await user.click(
         within(edit).getByRole('menuitem', { name: /Canvas size/ }),
@@ -902,6 +903,7 @@ describe('AppMenuBar', () => {
         'Add gradient layer',
         'Add colour layer',
         'Canvas size…',
+        'AI tools…',
       ])
       await user.keyboard('{Escape}')
 

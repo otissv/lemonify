@@ -6,7 +6,7 @@ Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some
 
 ## Decisions
 
-Agreed on 2026-12-07, for the first tool and the engine the later tools share.
+Decisions 1 to 8 agreed on 2026-12-07 and 9 to 10 on 2026-12-08, for the first tool and the engine the later tools share.
 
 | #   | Decision                        | Status  | Rule                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --- | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,6 +18,23 @@ Agreed on 2026-12-07, for the first tool and the engine the later tools share.
 | 6   | How the server gets model files | Decided | Downloaded the first time a tool is used, from a fixed address, checked against its SHA-256 fingerprint, and kept on disk with its licence file. Each model's licence and any required credit are recorded in the model catalogue (a JSON file like `upscale-models.json`), which the Credits page is built from.                                                                                          |
 | 7   | Browser or server               | Decided | A global switch (Server or Browser) and a per-tool switch that overrides it (Use global, Server, Browser), kept in this browser, with no CLI command (screen-only in `parity.ts`). The default is Server, so no model downloads until Browser is chosen. Browser is greyed out, with the reason, where WebGPU is missing. A browser downloads a model the first time its tool runs there, then keeps it.   |
 | 8   | Licences and credits            | Decided | A Credits page lists only the models whose licence requires credit (CC BY 4.0), each with its authors, a link and the licence named. No other model is listed, and licences are not shown anywhere else in the UI. The other models' licence files ship next to their weights.                                                                                                                             |
+| 9   | Credits as built                | Decided | Agreed 2026-12-08: rework commit `cebbe68` to match decision 8. Remove the credit line under the model picker and the licence columns from `pnpm images models`; add the Credits page with only the CC BY 4.0 models, and a CLI `credits` command for parity. Licence data stays in the catalogue.                                                                                                         |
+| 10  | How Remove background is built  | Decided | Agreed 2026-12-08: in one change, server and browser together (decisions 1 to 7), not in two parts.                                                                                                                                                                                                                                                                                                        |
+
+## Remove background build
+
+Checklist for decisions 1 to 10, built in one change (decision 10). Model: BiRefNet lite, `onnx-community/BiRefNet_lite-ONNX` at commit `de15b22`, `onnx/model_fp16.onnx` (114.5 MB, float32 input `input_image` [1,3,1024,1024] normalised with ImageNet mean and std, output `output_image` [1,1,1024,1024] logits that need a sigmoid). On this machine's CPU it takes about 26 s per image.
+
+- [x] Credits reworked to decision 8 (decision 9): Credits page and `credits` command list only CC BY 4.0 models; no licence shown elsewhere.
+- [x] ONNX model catalogue (`onnx-models.json`): files and licence file pinned by SHA-256, downloaded on first use (decision 6).
+- [x] `OnnxEngine` behind `AiEngine` on onnxruntime-node, WebGPU by default (decision 2); matte pre- and post-processing shared with the browser.
+- [x] Remove background in the AI tool registry with mask output; a GPU job that makes the matte, saves it to the library and adds it to the layer's mask as an image part (decision 5), shared with Color Range's placement.
+- [x] CLI command (`document step remove-background`) and parity entries.
+- [x] Website: Remove background on a pixel layer and in the mask options.
+- [x] Browser runtime on onnxruntime-web and WebGPU (decision 4), model kept in the browser after its first download.
+- [x] Server or Browser switch (Edit > AI tools), global and per tool, kept in this browser, Browser greyed out without WebGPU (decision 7).
+- [x] Docs: [remove background](remove-background.md), the CLI guide and the README.
+- [ ] VRAM measured on this machine's GPU, and the WebGPU run checked on it (the sandbox has no GPU).
 
 ## Open models only
 
@@ -114,7 +131,7 @@ Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All o
 
 ## Before the first tool
 
-- **Upscale's models.** Licences checked on 2026-12-08 and recorded in [Upscale model licences](#upscale-model-licences) below. The 9 that are not open or have no licence are removed. Every model is credited (author, licence and source) in `pnpm images models`, under the website's model picker and in [model credits](../doc/model-credits.md).
+- **Upscale's models.** Licences checked on 2026-12-08 and recorded in [Upscale model licences](#upscale-model-licences) below. The 9 that are not open or have no licence are removed. Credits were built for every model in `pnpm images models`, under the website's model picker and in [model credits](../doc/model-credits.md); to be reworked to decision 8 (decision 9).
 - **Masks.** Built first, the traditional way, in the [masks to-do](masks-todo.md). A selection tool then makes the content of a mask.
 - **Engine.** Chosen: ONNX Runtime on WebGPU (decision 2). Upscale stays on ncnn (decision 3).
 

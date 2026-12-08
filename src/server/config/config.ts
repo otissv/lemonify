@@ -19,6 +19,10 @@ const MAX_SOCKET_PATH_BYTES = 103
 const MEGABYTE = 1024 * 1024
 const GIGABYTE = 1024 * MEGABYTE
 
+/** Where the ONNX tools can run (AI tools decision 2). */
+export const ONNX_DEVICES = ['webgpu', 'cpu'] as const
+export type OnnxDevice = (typeof ONNX_DEVICES)[number]
+
 const positiveInteger = (max: number) => z.coerce.number().int().min(1).max(max)
 
 /** How many worker processes of a pool the web server starts (decision 2, pool shape). */
@@ -60,6 +64,7 @@ const EnvironmentSchema = z.object({
   LEMONIFY_DATABASE_POOL_SIZE: positiveInteger(1000).default(10),
   LEMONIFY_CPU_WORKERS: workerProcesses(64).optional(),
   LEMONIFY_GPU_WORKERS: workerProcesses(16).default(1),
+  LEMONIFY_ONNX_DEVICE: z.enum(ONNX_DEVICES).default('webgpu'),
   LEMONIFY_GROUP_SHARE: positiveInteger(100).default(50),
   LEMONIFY_MAX_WAITING_JOBS_PER_USER: positiveInteger(100_000).default(200),
   LEMONIFY_MAX_UPLOAD_BYTES: positiveInteger(Number.MAX_SAFE_INTEGER).default(
@@ -115,6 +120,8 @@ export type Config = {
   cpuWorkers: number
   /** How many GPU worker processes the web server starts while there is AI work. */
   gpuWorkers: number
+  /** Where the ONNX tools run: the GPU through WebGPU (AI tools decision 2), or the CPU, for a machine with no GPU. */
+  onnxDevice: OnnxDevice
   groupSharePercent: number
   maxWaitingJobsPerUser: number
   maxUploadBytes: number
@@ -251,6 +258,7 @@ export function loadConfig(
     },
     cpuWorkers: env.LEMONIFY_CPU_WORKERS ?? defaultCpuWorkers(cpuCount),
     gpuWorkers: env.LEMONIFY_GPU_WORKERS,
+    onnxDevice: env.LEMONIFY_ONNX_DEVICE,
     groupSharePercent: env.LEMONIFY_GROUP_SHARE,
     maxWaitingJobsPerUser: env.LEMONIFY_MAX_WAITING_JOBS_PER_USER,
     maxUploadBytes: env.LEMONIFY_MAX_UPLOAD_BYTES,

@@ -2,6 +2,7 @@ import type { ImageCommand } from '../cli.ts'
 import { formatsCommand } from './formats.ts'
 import { infoCommand } from './info.ts'
 import { modelsCommand } from './models.ts'
+import { creditsCommand } from './credits.ts'
 import { schemaCommand } from './schema.ts'
 import { sharpCommand } from './sharp.ts'
 import { upscaleCommand } from './upscale.ts'
@@ -40,6 +41,7 @@ import {
 } from './document-step-paint.ts'
 import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
+import { documentStepRemoveBackgroundCommand } from './document-step-remove-background.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -92,6 +94,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   infoCommand,
   upscaleCommand,
   modelsCommand,
+  creditsCommand,
   formatsCommand,
   schemaCommand,
   userListCommand,
@@ -132,6 +135,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepPaintCommand,
   documentStepPaintMaskCommand,
   documentStepMaskColourRangeCommand,
+  documentStepRemoveBackgroundCommand,
   documentStepClearPaintingCommand,
   documentSelectCommand,
   documentStepCoordinatesCommand,

@@ -7,8 +7,6 @@ import {
   modelInstallState,
 } from '../../../src/lib/images/model-install.ts'
 import type { ModelInstallState } from '../../../src/lib/images/model-install.ts'
-import { modelCredit } from '../../../src/lib/images/model-credit.ts'
-import type { ModelCredit } from '../../../src/lib/images/model-credit.ts'
 import { parseWithSchema } from '../../../src/lib/images/validation.ts'
 import {
   MODELS_ROOT,
@@ -29,17 +27,13 @@ const NAME_COLUMN = 52
 const CATEGORY_COLUMN = 18
 const SCALES_COLUMN = 10
 const SIZE_COLUMN = 9
-const STATE_COLUMN = 12
-const LICENCE_COLUMN = 14
-const CREDITS_PAGE = 'doc/model-credits.md'
 
 const USAGE = `Usage: ${PROGRAM} models [options]
 
 Lists every model \`${PROGRAM} upscale\` can run: AI upscalers and 1x
 restoration models (${MODEL_CATEGORIES.join(', ')}), with their scales,
-denoise levels, download size, whether they are installed in
-${MODELS_ROOT}, and the licence and author each is credited to (with
-links in --json and ${CREDITS_PAGE}). Each file is pinned by SHA-256.
+denoise levels, download size and whether they are installed in
+${MODELS_ROOT}. Each file is pinned by SHA-256.
 
 Options:
   --category <name>    Only list one category
@@ -89,7 +83,6 @@ interface ModelEntry {
   noise: number[] | null
   bytes: number
   state: ModelInstallState
-  credit: ModelCredit
 }
 
 function selectedForInstall(options: ModelsOptions): PinnedModel[] {
@@ -118,7 +111,6 @@ async function describeModel(
     noise: model.noise,
     bytes,
     state: await modelInstallState(root, model),
-    credit: modelCredit(model),
   }
 }
 
@@ -135,15 +127,14 @@ async function run(options: ModelsOptions): Promise<ModelEntry[]> {
 
 function format(entries: ModelEntry[]): string {
   const lines = [
-    `${'model'.padEnd(NAME_COLUMN)}${'category'.padEnd(CATEGORY_COLUMN)}${'scales'.padEnd(SCALES_COLUMN)}${'size'.padEnd(SIZE_COLUMN)}${'state'.padEnd(STATE_COLUMN)}${'licence'.padEnd(LICENCE_COLUMN)}by`,
+    `${'model'.padEnd(NAME_COLUMN)}${'category'.padEnd(CATEGORY_COLUMN)}${'scales'.padEnd(SCALES_COLUMN)}${'size'.padEnd(SIZE_COLUMN)}state`,
   ]
   for (const entry of entries) {
     const megabytes = `${(entry.bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`
     lines.push(
-      `${entry.name.padEnd(NAME_COLUMN)}${entry.category.padEnd(CATEGORY_COLUMN)}${entry.scales.join('/').padEnd(SCALES_COLUMN)}${megabytes.padEnd(SIZE_COLUMN)}${entry.state.padEnd(STATE_COLUMN)}${entry.credit.licence.padEnd(LICENCE_COLUMN)}${entry.credit.author}`,
+      `${entry.name.padEnd(NAME_COLUMN)}${entry.category.padEnd(CATEGORY_COLUMN)}${entry.scales.join('/').padEnd(SCALES_COLUMN)}${megabytes.padEnd(SIZE_COLUMN)}${entry.state}`,
     )
   }
-  lines.push('', `Licence and source links for every model: ${CREDITS_PAGE}`)
   return lines.join('\n')
 }
 

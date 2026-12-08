@@ -9,7 +9,7 @@ import { pyramidBytes } from '@/lib/images/tile-pyramid'
 import { AiCancelledError, AiEngineError } from '../ai/ai-engine.ts'
 import type {
   AiBatch,
-  AiEngine,
+  AiStepEngine,
   AiProgressListener,
   RunningAi,
 } from '../ai/ai-engine.ts'
@@ -283,7 +283,7 @@ export class RecordingPreviewCopies implements PreviewCopyRequests {
 }
 
 /** An AiEngine that writes a small file per image and records every batch; it can be held, failed or cancelled. */
-export class FakeAiEngine implements AiEngine {
+export class FakeAiEngine implements AiStepEngine {
   readonly batches: AiBatch[] = []
   /** How many times a running batch was told to stop. */
   cancelled = 0

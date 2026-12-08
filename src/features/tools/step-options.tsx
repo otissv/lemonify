@@ -35,6 +35,7 @@ import {
   selectionTargets,
 } from '@/features/masks/selection-targets'
 import { MaskColourRange } from '@/features/masks/mask-colour-range'
+import { MaskRemoveBackground } from '@/features/masks/mask-remove-background'
 import { MaskTransferControl } from '@/features/masks/mask-transfer-control'
 import type { MaskDestination } from '@/features/masks/mask-transfer-menu'
 import {
@@ -112,6 +113,12 @@ function MaskLayerStepOptions({
           mask={step.mask}
           onChange={handleChange}
         />
+        <MaskRemoveBackground
+          documentId={documentId}
+          stepId={stepId}
+          layers={sources}
+          joinable
+        />
       </MaskOptions>
       <div className="px-4 pt-4">
         <LoadMaskControl
@@ -141,6 +148,14 @@ interface OwnMaskOptionsProps {
   destinations: ReadonlyArray<MaskDestination>
   /** The pixel layers whose colours Color Range can read. */
   sources: ReadonlyArray<SelectionTarget>
+}
+
+/** The pixel layer a step's new mask, which follows it, is made from: the layer itself. */
+function ownLayer(
+  sources: ReadonlyArray<SelectionTarget>,
+  stepId: string,
+): SelectionTarget[] {
+  return sources.filter((source) => source.id === stepId)
 }
 
 /** The selected step's own mask (masks decisions 3, 5 and 7). */
@@ -189,19 +204,35 @@ function OwnMaskOptions({
       onChange={handleChange}
       parts={
         mask !== undefined && (
-          <MaskColourRange
-            documentId={documentId}
-            stepId={stepId}
-            layers={sources}
-            mask={maskOf(mask)}
-            onChange={handleMaskParts}
-          />
+          <>
+            <MaskColourRange
+              documentId={documentId}
+              stepId={stepId}
+              layers={sources}
+              mask={maskOf(mask)}
+              onChange={handleMaskParts}
+            />
+            <MaskRemoveBackground
+              documentId={documentId}
+              stepId={stepId}
+              layers={sources}
+              joinable
+            />
+          </>
         )
       }
       adding={
-        isPixelLayer(step) &&
-        step.selection !== undefined && (
-          <MaskFromSelectionButtons onMask={handleFromSelection} />
+        isPixelLayer(step) && (
+          <>
+            {step.selection !== undefined && (
+              <MaskFromSelectionButtons onMask={handleFromSelection} />
+            )}
+            <MaskRemoveBackground
+              documentId={documentId}
+              stepId={stepId}
+              layers={ownLayer(sources, stepId)}
+            />
+          </>
         )
       }
     >

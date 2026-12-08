@@ -1,4 +1,9 @@
-import type { ModelLicence } from '../../src/lib/images/upscale-models.ts'
+import path from 'node:path'
+
+import type { ModelLicence } from '../../src/lib/models/pinned.ts'
+
+/** The generated page that credits the models whose licence requires it. */
+export const MODEL_CREDITS_DOC = path.resolve('doc/model-credits.md')
 
 /**
  * Licences of the models `pin-models.ts` pins, checked by hand on

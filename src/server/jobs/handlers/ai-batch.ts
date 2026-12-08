@@ -1,4 +1,4 @@
-import type { AiSettings, AiToolId } from '@/features/ai/ai-tools'
+import type { AiToolId, AiToolSettings } from '@/features/ai/ai-tools'
 
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
 import type { JobItem } from '../job-handler.ts'
@@ -33,7 +33,7 @@ function cancelWhenAllAbort(
 export async function runAiBatch(
   registry: AiToolRegistry,
   tool: AiToolId,
-  settings: AiSettings,
+  settings: AiToolSettings,
   entries: ReadonlyArray<AiBatchEntry>,
 ): Promise<void> {
   const running = registry.get(tool).engine.run(

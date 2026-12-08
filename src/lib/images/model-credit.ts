@@ -1,62 +1,68 @@
-import path from 'node:path'
-
+import { onnxModelManifest } from '../ai/onnx-catalogue.ts'
 import { modelManifest } from './upscale-models.ts'
-import type { ModelLicenceName, PinnedModel } from './upscale-models.ts'
+import type { ModelLicence, ModelLicenceName } from '../models/pinned.ts'
 
 /**
- * Credit for the models Lemonify runs. CC BY 4.0 requires the author, the
- * licence with a link to it, and where the work came from; every model is
- * credited the same way, whatever its licence, so no front door has to
- * decide which ones need it. The models are used as published (no changes
- * to indicate).
+ * Credit for the models Lemonify runs (AI tools decision 8): only the models
+ * whose licence requires it, CC BY 4.0, are listed, each with its authors, a
+ * link to where it is published and the licence named. No other model is
+ * listed, and licences are shown nowhere else. The models are used as
+ * published, so there are no changes to indicate.
  */
 
-export const LICENCE_DETAILS: Readonly<
-  Record<ModelLicenceName, { label: string; url: string }>
+/** The licences that require credit, with how each is named and linked. */
+const CREDIT_LICENCES: Readonly<
+  Partial<Record<ModelLicenceName, { label: string; url: string }>>
 > = {
   'CC-BY-4.0': {
     label: 'CC BY 4.0',
     url: 'https://creativecommons.org/licenses/by/4.0/',
   },
-  'BSD-3-Clause': {
-    label: 'BSD 3-Clause',
-    url: 'https://opensource.org/license/bsd-3-clause',
-  },
-  MIT: { label: 'MIT', url: 'https://opensource.org/license/mit' },
-  WTFPL: { label: 'WTFPL', url: 'https://www.wtfpl.net/about/' },
-  'GPL-3.0-only': {
-    label: 'GPL 3.0',
-    url: 'https://www.gnu.org/licenses/gpl-3.0.html',
-  },
 }
 
-/** The generated page that credits every model, kept in step by a test. */
-export const MODEL_CREDITS_DOC = path.resolve('doc/model-credits.md')
-
-export interface ModelCredit {
-  text: string
+export interface CreditedModel {
+  name: string
+  description: string
+  author: string
   licence: string
   licenceUrl: string
-  author: string
   source: string
 }
 
-export function modelCredit(
-  model: Pick<PinnedModel, 'description' | 'licence'>,
-): ModelCredit {
-  const { label, url } = LICENCE_DETAILS[model.licence.name]
+interface LicensedModel {
+  name: string
+  description: string
+  licence: ModelLicence
+}
+
+function creditOf(model: LicensedModel): CreditedModel | undefined {
+  const licence = CREDIT_LICENCES[model.licence.name]
+  if (licence === undefined) return undefined
   return {
-    text: `${model.description} by ${model.licence.author}, licensed under ${label}`,
-    licence: label,
-    licenceUrl: url,
+    name: model.name,
+    description: model.description,
     author: model.licence.author,
+    licence: licence.label,
+    licenceUrl: licence.url,
     source: model.licence.source,
   }
 }
 
-function creditRow(model: PinnedModel): string {
-  const credit = modelCredit(model)
-  return `| \`${model.name}\` | ${model.description} | ${credit.author} | [${credit.licence}](${credit.licenceUrl}) | [source](${credit.source}) |`
+/** The models that must be credited, from every catalogue (Upscale's, then the ONNX tools'), in catalogue order. */
+export function creditedModels(): CreditedModel[] {
+  const credited: CreditedModel[] = []
+  for (const model of [
+    ...modelManifest().models,
+    ...onnxModelManifest().models,
+  ]) {
+    const credit = creditOf(model)
+    if (credit !== undefined) credited.push(credit)
+  }
+  return credited
+}
+
+function creditRow(model: CreditedModel): string {
+  return `| \`${model.name}\` | ${model.description} | ${model.author} | [${model.licence}](${model.licenceUrl}) | [source](${model.source}) |`
 }
 
 /** The text of `doc/model-credits.md`; `scripts/images/pin-models.ts` writes it. */
@@ -64,13 +70,13 @@ export function modelCreditsMarkdown(): string {
   const lines = [
     '# Model credits',
     '',
-    'Generated from `src/lib/images/upscale-models.json` by `scripts/images/pin-models.ts`; do not edit by hand.',
+    'Generated from the model catalogues by `scripts/images/pin-models.ts`; do not edit by hand.',
     '',
-    'Lemonify downloads and runs these models unchanged. Each is credited to its author under its licence, with a link to where it is published.',
+    'The models below are licensed under CC BY 4.0, which requires credit. Lemonify downloads and runs them unchanged. The same list is under Help > Credits on the website and `pnpm images credits` on the command line.',
     '',
     '| Model | Name | Author | Licence | Source |',
     '|---|---|---|---|---|',
   ]
-  for (const model of modelManifest().models) lines.push(creditRow(model))
+  for (const model of creditedModels()) lines.push(creditRow(model))
   return `${lines.join('\n')}\n`
 }

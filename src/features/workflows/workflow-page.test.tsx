@@ -135,13 +135,6 @@ const CATALOGUE: UpscaleCatalogue = {
       description: 'NMKD Siax',
       scales: [2, 3, 4],
       noise: null,
-      credit: {
-        text: 'NMKD Siax by Nmkd, licensed under WTFPL',
-        licence: 'WTFPL',
-        licenceUrl: 'http://www.wtfpl.net/about/',
-        author: 'Nmkd',
-        source: 'https://openmodeldb.info/models/4x-NMKD-Siax-CX',
-      },
     },
   ],
 }

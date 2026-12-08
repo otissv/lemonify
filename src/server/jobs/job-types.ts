@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import { AiToolId } from '@/features/ai/ai-tools'
+import {
+  AiToolId,
+  RemoveBackgroundSettingsSchema,
+} from '@/features/ai/ai-tools'
+import { ColourRangeJoinSchema } from '@/features/masks/colour-range'
 import type { WorkerPool } from '@/features/ai/ai-tools'
 import { ExportSettingsSchema } from '@/features/export/export-settings'
 import { pictureSizeSchema } from '@/features/pipeline/canvas'
@@ -15,6 +19,8 @@ export enum JobKind {
   RunItem = 'run-item',
   /** An uploaded image or AI result as the browser engines read it (decision 4 of the browser preview to-do). */
   PreviewCopy = 'preview-copy',
+  /** An AI tool's matte of a pixel layer, added to a step's mask (AI tools decision 5). */
+  AiMask = 'ai-mask',
 }
 
 export enum JobState {
@@ -41,6 +47,7 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.AiStep]: 2,
   [JobKind.RunItem]: 3,
   [JobKind.PreviewCopy]: 1,
+  [JobKind.AiMask]: 0,
 }
 
 /**
@@ -152,6 +159,18 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     kind: z.literal(JobKind.PreviewCopy),
     image: PreviewCopyImageSchema,
   }),
+  z.strictObject({
+    kind: z.literal(JobKind.AiMask),
+    documentId: id,
+    /** The step whose mask the matte is added to; it is given one when it has none. */
+    stepId: id,
+    /** The pixel layer the matte is worked out from. */
+    fromId: id,
+    tool: z.literal(AiToolId.RemoveBackground),
+    settings: RemoveBackgroundSettingsSchema,
+    join: ColourRangeJoinSchema,
+    batchKey: z.string().min(1),
+  }),
 ])
 
 export type JobPayload = z.output<typeof JobPayloadSchema>
@@ -233,6 +252,12 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     /** The name of the copy in the render cache. */
     key: PreviewCopyKeySchema,
   }),
+  z.strictObject({
+    kind: z.literal(JobKind.AiMask),
+    documentId: id,
+    /** The revision the matte's change made. */
+    revision,
+  }),
 ])
 
 export type JobResult = z.output<typeof JobResultSchema>
@@ -275,5 +300,6 @@ export function batchKeyOf(job: JobRecord): string | undefined {
   const { payload } = job
   if (payload.kind === JobKind.AiStep) return payload.batchKey
   if (payload.kind === JobKind.RunItem) return payload.batchKey
+  if (payload.kind === JobKind.AiMask) return payload.batchKey
   return undefined
 }

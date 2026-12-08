@@ -10,7 +10,8 @@ import { ModelChecksumError, ModelDownloadError } from './errors.ts'
 import { installModelFiles, modelInstallState } from './model-install.ts'
 import type { Fetcher } from './model-install.ts'
 import { modelManifest } from './upscale-models.ts'
-import type { PinnedFile, PinnedModel } from './upscale-models.ts'
+import type { PinnedFile } from '../models/pinned.ts'
+import type { PinnedModel } from './upscale-models.ts'
 
 const URL_BASE = 'https://models.test/'
 

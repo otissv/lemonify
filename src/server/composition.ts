@@ -3,7 +3,7 @@ import type { Knex } from 'knex'
 import { WorkerPool } from '@/features/ai/ai-tools'
 
 import type { AiToolRegistry } from './ai/ai-tool-registry.ts'
-import type { AiEngine } from './ai/ai-engine.ts'
+import type { AiEngine, AiStepEngine } from './ai/ai-engine.ts'
 import type { AuthGateway } from './auth/auth-gateway.ts'
 import { resolveAuthSecret } from './auth/auth-secret.ts'
 import { BetterAuthGateway } from './auth/better-auth-gateway.ts'
@@ -26,16 +26,17 @@ import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
 import { CreateFromService } from './services/create-from-service.ts'
-import { DocumentService } from './services/document-service.ts'
+import type { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
 import { ColourRangeService } from './services/colour-range-service.ts'
+import { RemoveBackgroundService } from './services/remove-background-service.ts'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
 import { RenderService } from './services/render-service.ts'
 import type { PreviewCopyService } from './services/preview-copy-service.ts'
 import type { ResultService } from './services/result-service.ts'
-import { SourceService } from './services/source-service.ts'
+import type { SourceService } from './services/source-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { UserService } from './services/user-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
@@ -78,6 +79,8 @@ export type App = {
   masks: MaskService
   /** Color Range: selections and mask parts by colour, from a pixel layer's own pixels (masks decision 13). */
   colourRange: ColourRangeService
+  /** Remove background: an AI matte of a pixel layer added to a step's mask (AI tools decisions 1 and 5). */
+  removeBackground: RemoveBackgroundService
   results: ResultService
   /** The copies of uploaded images and AI results that the browser engines render from. */
   previewCopies: PreviewCopyService
@@ -123,7 +126,9 @@ export type AppOverrides = {
   role?: AppRole
   auth?: AuthGateway
   imageEngine?: ImageEngine
-  aiEngine?: AiEngine
+  aiEngine?: AiStepEngine
+  /** Stands in for ONNX Runtime, for Remove background. */
+  maskEngine?: AiEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -203,6 +208,7 @@ export async function createApp(
     changes,
     imageEngine: overrides.imageEngine,
     aiEngine: overrides.aiEngine,
+    maskEngine: overrides.maskEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -224,30 +230,10 @@ export async function createApp(
     jobs,
     workflows,
     aiTools,
+    sources,
+    documents,
   } = core
   const inspector = new SharpImageInspector()
-  const sources = new SourceService({
-    sources: daos.sources,
-    documents: daos.documents,
-    workflows: daos.workflows,
-    store: stores.sources,
-    inspector,
-    clock,
-    ids,
-    maxUploadBytes: config.maxUploadBytes,
-    changes,
-    previewCopies,
-  })
-  const documents = new DocumentService({
-    documents: daos.documents,
-    sources: daos.sources,
-    clock,
-    ids,
-    cleanup: results,
-    changes,
-    usedItems,
-    strokeByteLimit: config.maxStrokeBytesPerUser,
-  })
   const paintBucket = new PaintBucketService({
     documents: daos.documents,
     sources: daos.sources,
@@ -258,11 +244,11 @@ export async function createApp(
     sources: daos.sources,
     sourceStore: stores.sources,
   })
-  const colourRange = new ColourRangeService({
-    documents: daos.documents,
-    sources: daos.sources,
-    sourceStore: stores.sources,
-    library: sources,
+  const colourRange = new ColourRangeService({ placer: core.maskParts })
+  const removeBackground = new RemoveBackgroundService({
+    mattes: core.mattes,
+    registry: aiTools,
+    jobs,
   })
   const bundles = new DocumentBundleService({
     documents: daos.documents,
@@ -333,6 +319,7 @@ export async function createApp(
     paintBucket,
     masks,
     colourRange,
+    removeBackground,
     results,
     previewCopies,
     renders,
@@ -364,6 +351,7 @@ export async function createApp(
         if (maintenanceTimer !== undefined) clearInterval(maintenanceTimer)
         await workers?.stop()
         await running.stop({ abort: true })
+        await aiTools.close()
         await channel?.close()
         await auth.close()
         await database.destroy()

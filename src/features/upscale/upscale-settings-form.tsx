@@ -22,7 +22,6 @@ import type {
   UpscaleModelSummary,
   UpscaleSettings,
 } from '@/features/upscale/upscale-settings'
-import { ModelCreditLine } from '@/features/upscale/model-credit-line'
 import { useUiStore } from '@/store/ui-store'
 
 interface UpscaleSettingsFormProps {
@@ -147,12 +146,6 @@ export function UpscaleSettingsForm({
             ))}
           </SelectContent>
         </Select>
-        {model && (
-          <ModelCreditLine
-            credit={model.credit}
-            modelName={model.description}
-          />
-        )}
       </div>
 
       <div className="flex flex-col gap-2">

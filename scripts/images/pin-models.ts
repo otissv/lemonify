@@ -3,7 +3,7 @@
  * and size, and writes `src/lib/images/upscale-models.json`, which
  * `pnpm images upscale` and `pnpm images models` verify downloads against.
  *
- * It also writes `doc/model-credits.md`. Each model needs a checked licence
+ * It also writes `doc/model-credits.md`, the models that need credit. Each model needs a checked licence
  * in `model-licences.ts`; models listed there as excluded are skipped.
  *
  * Run after upgrading `opencomic-ai-bin` or moving the Upscayl pin:
@@ -18,16 +18,17 @@ import type {
   ModelManifest,
   PinnedModel,
 } from '../../src/lib/images/upscale-models.ts'
-import {
-  MODEL_CREDITS_DOC,
-  modelCreditsMarkdown,
-} from '../../src/lib/images/model-credit.ts'
+import { modelCreditsMarkdown } from '../../src/lib/images/model-credit.ts'
 import {
   MODEL_CATEGORIES,
   OPENCOMIC_MODELS_URL,
   UPSCAYL_MODELS_URL,
 } from '../../src/lib/images/upscale-models.ts'
-import { EXCLUDED_MODELS, licenceFor } from './model-licences.ts'
+import {
+  EXCLUDED_MODELS,
+  MODEL_CREDITS_DOC,
+  licenceFor,
+} from './model-licences.ts'
 
 const MANIFEST = path.resolve('src/lib/images/upscale-models.json')
 const CONCURRENT_DOWNLOADS = 4

@@ -6,9 +6,9 @@ import { parseUpscaleOptions, resolveModel } from './upscale-options.ts'
 import {
   DEFAULT_UPSCALE_MODEL,
   MODEL_CATEGORIES,
-  MODEL_LICENCES,
   modelManifest,
 } from './upscale-models.ts'
+import { MODEL_LICENCES } from '../models/pinned.ts'
 
 const PATHS = { source: 'in', destination: 'out' }
 

@@ -1,18 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
 
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
-import { getAiCatalogue, listAiTools } from '@/features/ai/ai-functions'
+import { listAiTools } from '@/features/ai/ai-functions'
+import { loadAiToolEntries } from '@/features/workflows/ai-tool-entries'
 import { DocumentPage } from '@/features/documents/document-page'
 
 export const Route = createFileRoute('/documents/$id')({
   loader: async () => {
-    const tools = await listAiTools()
-    const catalogues: AiCatalogues = await Promise.all(
-      tools.map(async ({ id }) => ({
-        tool: id,
-        catalogue: await getAiCatalogue({ data: { tool: id } }),
-      })),
-    )
+    const [tools, entries] = await Promise.all([
+      listAiTools(),
+      loadAiToolEntries(),
+    ])
+    const catalogues: AiCatalogues = entries.map((entry) => ({
+      tool: entry.tool.id,
+      catalogue: entry.catalogue,
+    }))
     return { tools, catalogues }
   },
   staleTime: Infinity,

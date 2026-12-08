@@ -6,6 +6,7 @@ import type { CreateFromService } from '../../../src/server/services/create-from
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
 import type { MaskService } from '../../../src/server/services/mask-service.ts'
 import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
+import type { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
@@ -51,6 +52,7 @@ import {
 } from './document-step-paint.ts'
 import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
+import { documentStepRemoveBackgroundCommand } from './document-step-remove-background.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -207,6 +209,18 @@ export const COLOUR_RANGE_COMMANDS = {
   selectionShape: [documentSelectCommand],
   maskPart: [documentStepMaskColourRangeCommand],
 } as const satisfies Record<keyof ColourRangeService, Coverage>
+
+export const REMOVE_BACKGROUND_COMMANDS = {
+  queue: [documentStepRemoveBackgroundCommand],
+  layerPicture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch works the matte out there (AI tools decision 7); the CLI always works it out on the server (decision 4)",
+  },
+  addMatte: {
+    internal:
+      "adds a matte the browser worked out (AI tools decision 7); the CLI's command adds the server's the same way",
+  },
+} as const satisfies Record<keyof RemoveBackgroundService, Coverage>
 
 export const PAINT_BUCKET_COMMANDS = {
   stroke: [documentStepPaintCommand],
@@ -366,4 +380,5 @@ export const AI_TOOL_COMMANDS = {
   list: [aiToolsCommand],
   catalogue: [aiCatalogueCommand],
   get: { internal: 'the services look a tool up to run or batch it' },
+  close: { internal: 'the app frees the loaded models when it shuts down' },
 } as const satisfies Record<keyof AiToolRegistry, Coverage>

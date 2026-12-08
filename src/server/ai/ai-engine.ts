@@ -1,4 +1,8 @@
-import type { AiCatalogue, AiSettings, AiToolId } from '@/features/ai/ai-tools'
+import type {
+  AiCatalogue,
+  AiToolId,
+  AiToolSettings,
+} from '@/features/ai/ai-tools'
 
 /** One image for an AI tool: where to read it and where to write the finished PNG. */
 export interface AiImageRequest {
@@ -11,7 +15,7 @@ export interface AiImageRequest {
 /** Images that share a tool and settings, so an engine can load its model once for all of them. */
 export interface AiBatch {
   tool: AiToolId
-  settings: AiSettings
+  settings: AiToolSettings
   requests: ReadonlyArray<AiImageRequest>
 }
 
@@ -30,9 +34,15 @@ export interface RunningAi {
 /** Called with how much of the batch is done, from 0 to 1. */
 export type AiProgressListener = (fraction: number) => void
 
-/** Runs AI tools. One adapter exists per tool family; Upscayl is the first. */
+/** Runs AI tools. One adapter exists per tool family: Upscayl for Upscale, ONNX Runtime for the tools after it (AI tools decisions 2 and 3). */
 export interface AiEngine {
   run(batch: AiBatch, onProgress: AiProgressListener): RunningAi
+  /** Frees what the engine holds, such as loaded models; it is not used again. */
+  close?(): Promise<void>
+}
+
+/** An engine whose tools are AI steps, which also lists the models a step can choose. */
+export interface AiStepEngine extends AiEngine {
   /** The models a tool offers and its default, for the Tools panel and the CLI. */
   catalogue(tool: AiToolId): Promise<AiCatalogue>
 }
@@ -47,8 +57,12 @@ export class AiCancelledError extends Error {
 
 /** The AI tool could not process the images; the message says why in plain words. */
 export class AiEngineError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
+  /** What went wrong and what the server's owner can do, for the log only; the message is what the person is shown. */
+  readonly detail: string | undefined
+
+  constructor(message: string, options?: ErrorOptions & { detail?: string }) {
     super(message, options)
     this.name = 'AiEngineError'
+    this.detail = options?.detail
   }
 }

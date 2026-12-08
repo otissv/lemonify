@@ -26,7 +26,10 @@ export const WORKER_DATABASE_POOL_SIZE = 2
 const WORKER_SLOTS = 1
 
 /** Parts a test can replace; the real ones are built from the configuration. */
-export type WorkerOverrides = Pick<JobCoreDeps, 'imageEngine' | 'aiEngine'> & {
+export type WorkerOverrides = Pick<
+  JobCoreDeps,
+  'imageEngine' | 'aiEngine' | 'maskEngine'
+> & {
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -83,7 +86,7 @@ export async function createWorker(
   })
   const logger = overrides.logger ?? consoleLogger
   const outbox = changesOf(config, logger, overrides.changes)
-  const { scheduler } = buildJobCore({
+  const { scheduler, aiTools } = buildJobCore({
     config,
     database,
     clock: overrides.clock ?? systemClock,
@@ -92,6 +95,7 @@ export async function createWorker(
     changes: outbox.changes,
     imageEngine: overrides.imageEngine,
     aiEngine: overrides.aiEngine,
+    maskEngine: overrides.maskEngine,
     slots: slotsFor(pool),
   })
   let closing: Promise<void> | undefined
@@ -103,6 +107,7 @@ export async function createWorker(
     close() {
       closing ??= (async () => {
         await scheduler.stop()
+        await aiTools.close()
         await outbox.close()
         await database.destroy()
       })()

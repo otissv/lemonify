@@ -9,6 +9,7 @@ import type {
 /** The ids of the AI tools a Step can run. Adding a tool adds an id, a settings schema and a row in `AI_TOOLS`. */
 export enum AiToolId {
   Upscale = 'upscale',
+  RemoveBackground = 'remove-background',
 }
 
 export enum WorkerPool {
@@ -16,9 +17,10 @@ export enum WorkerPool {
   Gpu = 'gpu',
 }
 
-/** What a tool's output is. Only finished images exist today; the field is the room left for masks. */
+/** What a tool's output is: a finished picture, which an AI step shows, or a mask, which a tool adds to a layer's mask (AI tools decision 5). */
 export enum AiOutput {
   Image = 'image',
+  Mask = 'mask',
 }
 
 export interface AiToolSummary {
@@ -36,9 +38,22 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     pool: WorkerPool.Gpu,
     output: AiOutput.Image,
   },
+  [AiToolId.RemoveBackground]: {
+    id: AiToolId.RemoveBackground,
+    label: 'Remove background',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Mask,
+  },
 }
 
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
+
+/** The tools an AI step runs: those whose output is a picture. A mask tool adds to a layer's mask instead. */
+export type AiStepToolId = AiToolId.Upscale
+
+export function isAiStepTool(tool: AiToolId): tool is AiStepToolId {
+  return AI_TOOLS[tool].output === AiOutput.Image
+}
 
 export const AI_STEP_KIND = 'ai'
 
@@ -62,8 +77,19 @@ export function aiStepSchema<Shape extends z.ZodRawShape>(shape: Shape) {
   return aiToolSchema({ ...shape, kind: z.literal(AI_STEP_KIND) })
 }
 
-/** The settings of any AI tool. */
+/** The settings of any AI step's tool. */
 export type AiSettings = z.output<ReturnType<typeof aiStepSchema>>['settings']
+
+/** Remove background's settings: the model, from the ONNX catalogue (AI tools decision 1). */
+export const RemoveBackgroundSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+})
+export type RemoveBackgroundSettings = z.output<
+  typeof RemoveBackgroundSettingsSchema
+>
+
+/** The settings any AI tool runs with: an AI step's, or a mask tool's. */
+export type AiToolSettings = AiSettings | RemoveBackgroundSettings
 
 /** The tool and settings of an AI step or node, as one value so the two always match. */
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =

@@ -1,31 +1,33 @@
 import { AI_TOOLS, AiToolId } from '@/features/ai/ai-tools'
 import type {
   AiCatalogue,
-  AiSettings,
+  AiToolSettings,
   AiToolSummary,
 } from '@/features/ai/ai-tools'
 
 import { ValidationError } from '../errors.ts'
-import type { AiEngine } from './ai-engine.ts'
+import type { AiEngine, AiStepEngine } from './ai-engine.ts'
 
 /** A tool the server can run: what the client knows, plus the engine and how its images batch. */
 export interface AiToolEntry {
   summary: AiToolSummary
   engine: AiEngine
   /** Images whose steps give equal keys can run in one batch. */
-  batchKey(settings: AiSettings): string
+  batchKey(settings: AiToolSettings): string
   /** A lower cap than the configured batch size, for tools that need one. */
   maxBatch?: number
+  /** The models an AI step's tool offers; a mask tool has none to choose. */
+  catalogue?: () => Promise<AiCatalogue>
 }
 
 /** Batching by identical settings, which is right for any tool that has one model load per settings. */
 export function batchBySettings(
   tool: AiToolId,
-): (settings: AiSettings) => string {
+): (settings: AiToolSettings) => string {
   return (settings) => `${tool}:${JSON.stringify(sortedEntries(settings))}`
 }
 
-function sortedEntries(settings: AiSettings): Array<[string, unknown]> {
+function sortedEntries(settings: AiToolSettings): Array<[string, unknown]> {
   return Object.entries(settings).sort(([a], [b]) => a.localeCompare(b))
 }
 
@@ -54,14 +56,36 @@ export class AiToolRegistry {
 
   /** The models a tool offers and which one a new step starts with. */
   async catalogue(tool: AiToolId): Promise<AiCatalogue> {
-    return this.get(tool).engine.catalogue(tool)
+    const { catalogue } = this.get(tool)
+    if (catalogue === undefined)
+      throw new ValidationError(
+        `The AI tool "${tool}" is not a step and has no models to choose.`,
+      )
+    return catalogue()
+  }
+
+  /** Lets each engine free what it holds, such as loaded models. */
+  async close(): Promise<void> {
+    const engines = new Set<AiEngine>()
+    for (const entry of this.#entries.values()) engines.add(entry.engine)
+    for (const engine of engines) await engine.close?.()
   }
 }
 
-export function upscaleEntry(engine: AiEngine): AiToolEntry {
+export function upscaleEntry(engine: AiStepEngine): AiToolEntry {
   return {
     summary: AI_TOOLS[AiToolId.Upscale],
     engine,
     batchKey: batchBySettings(AiToolId.Upscale),
+    catalogue: () => engine.catalogue(AiToolId.Upscale),
+  }
+}
+
+/** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
+export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.RemoveBackground],
+    engine,
+    batchKey: batchBySettings(AiToolId.RemoveBackground),
   }
 }

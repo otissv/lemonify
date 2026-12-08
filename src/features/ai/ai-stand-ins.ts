@@ -1,4 +1,5 @@
 import { AiToolId } from '@/features/ai/ai-tools'
+import type { AiStepToolId } from '@/features/ai/ai-tools'
 import type { AiContent } from '@/features/ai/ai-tools'
 import type { AiStep } from '@/features/pipeline/pipeline'
 
@@ -18,7 +19,7 @@ export type AiStandIn =
 export type AiStandInRule = (step: AiContent<AiStep>) => AiStandIn
 
 /** The stand-in of each AI tool; adding a tool adds an entry here. */
-const AI_STAND_INS: { [Tool in AiToolId]: AiStandInRule } = {
+const AI_STAND_INS: { [Tool in AiStepToolId]: AiStandInRule } = {
   [AiToolId.Upscale]: (step) => ({
     kind: AiStandInKind.Scale,
     factor: step.settings.scale,

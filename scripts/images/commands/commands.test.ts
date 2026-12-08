@@ -116,7 +116,7 @@ describe('models', () => {
     })
   })
 
-  it('credits each model with its licence and author', () => {
+  it('shows no licences, which only the Credits list names (AI tools decision 8)', () => {
     const output = modelsCommand.format([
       {
         name: '4xNomos8kSC',
@@ -127,18 +127,10 @@ describe('models', () => {
         noise: null,
         bytes: 67_000_000,
         state: 'missing',
-        credit: {
-          text: 'Nomos 8k SC by Helaman, licensed under CC BY 4.0',
-          licence: 'CC BY 4.0',
-          licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
-          author: 'Helaman',
-          source: 'https://openmodeldb.info/models/4x-Nomos8kSC',
-        },
       },
     ])
-    expect(output).toMatch(/licence\s+by\s*$/m)
-    expect(output).toMatch(/^4xNomos8kSC .*CC BY 4\.0\s+Helaman$/m)
-    expect(output).toContain('doc/model-credits.md')
+    expect(output).toMatch(/^4xNomos8kSC .*67\.0 MB\s+missing$/m)
+    expect(output).not.toMatch(/licen|CC BY|Helaman/i)
   })
 
   it('rejects positional arguments, unknown models and conflicting installs', () => {

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  AiRunPlace,
+  BROWSER_AI_TOOLS,
+  ToolRunChoice,
+  runsInBrowser,
+  storedRunChoices,
+  storedRunPlace,
+} from '@/features/ai/ai-run-place'
+import { AiToolId } from '@/features/ai/ai-tools'
+
+describe('where an AI tool runs (AI tools decision 7)', () => {
+  it('runs on the server by default, so no model downloads until Browser is chosen', () => {
+    expect(
+      runsInBrowser(AiToolId.RemoveBackground, AiRunPlace.Server, {}),
+    ).toBe(false)
+  })
+
+  it('follows the global switch unless the tool overrides it', () => {
+    expect(
+      runsInBrowser(AiToolId.RemoveBackground, AiRunPlace.Browser, {}),
+    ).toBe(true)
+    expect(
+      runsInBrowser(AiToolId.RemoveBackground, AiRunPlace.Browser, {
+        [AiToolId.RemoveBackground]: ToolRunChoice.Server,
+      }),
+    ).toBe(false)
+    expect(
+      runsInBrowser(AiToolId.RemoveBackground, AiRunPlace.Server, {
+        [AiToolId.RemoveBackground]: ToolRunChoice.Browser,
+      }),
+    ).toBe(true)
+    expect(
+      runsInBrowser(AiToolId.RemoveBackground, AiRunPlace.Browser, {
+        [AiToolId.RemoveBackground]: ToolRunChoice.Global,
+      }),
+    ).toBe(true)
+  })
+
+  it('keeps a tool the browser cannot run on the server, whatever the switches say', () => {
+    expect(BROWSER_AI_TOOLS).not.toContain(AiToolId.Upscale)
+    expect(
+      runsInBrowser(AiToolId.Upscale, AiRunPlace.Browser, {
+        [AiToolId.Upscale]: ToolRunChoice.Browser,
+      }),
+    ).toBe(false)
+  })
+
+  it('reads stored switches back, and anything not valid as the default', () => {
+    expect(storedRunPlace('browser')).toBe(AiRunPlace.Browser)
+    expect(storedRunPlace('gpu')).toBe(AiRunPlace.Server)
+    expect(storedRunPlace(undefined)).toBe(AiRunPlace.Server)
+    expect(
+      storedRunChoices({
+        [AiToolId.RemoveBackground]: 'browser',
+        nope: 'server',
+        [AiToolId.Upscale]: 'browser',
+      }),
+    ).toEqual({ [AiToolId.RemoveBackground]: ToolRunChoice.Browser })
+    expect(storedRunChoices('nonsense')).toEqual({})
+  })
+})

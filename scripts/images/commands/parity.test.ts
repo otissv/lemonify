@@ -9,6 +9,7 @@ import { CreateFromService } from '../../../src/server/services/create-from-serv
 import { DocumentService } from '../../../src/server/services/document-service.ts'
 import { MaskService } from '../../../src/server/services/mask-service.ts'
 import { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
+import { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
 import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
@@ -28,6 +29,7 @@ import {
   PAINT_BUCKET_COMMANDS,
   MASK_COMMANDS,
   COLOUR_RANGE_COMMANDS,
+  REMOVE_BACKGROUND_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
   PREVIEW_COPY_COMMANDS,
@@ -67,6 +69,11 @@ const SERVICES: ReadonlyArray<
   ['PaintBucketService', PaintBucketService, PAINT_BUCKET_COMMANDS],
   ['MaskService', MaskService, MASK_COMMANDS],
   ['ColourRangeService', ColourRangeService, COLOUR_RANGE_COMMANDS],
+  [
+    'RemoveBackgroundService',
+    RemoveBackgroundService,
+    REMOVE_BACKGROUND_COMMANDS,
+  ],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],

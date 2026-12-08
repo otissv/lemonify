@@ -1,3 +1,10 @@
+import {
+  AiRunPlace,
+  storedRunChoices,
+  storedRunPlace,
+} from '@/features/ai/ai-run-place'
+import type { ToolRunChoice, ToolRunChoices } from '@/features/ai/ai-run-place'
+import type { AiToolId } from '@/features/ai/ai-tools'
 import type { CreateFromRequest } from '@/features/create-from/create-from-request'
 import {
   BrushSettingsSchema,
@@ -222,6 +229,14 @@ interface UiStateData {
   liveNotice: string | undefined
   /** Whether the keyboard shortcuts dialog is showing. */
   shortcutsOpen: boolean
+  /** Help > Credits (AI tools decision 8). */
+  creditsOpen: boolean
+  /** Edit > AI tools: where the AI tools run (AI tools decision 7). */
+  aiToolsOpen: boolean
+  /** Where the AI tools that can run in the browser run, unless a tool says otherwise; kept in this browser. */
+  aiRunPlace: AiRunPlace
+  /** Each tool's own switch; kept in this browser. */
+  aiToolRunChoices: ToolRunChoices
   /** Whether the new document dialog is showing. */
   newDocumentOpen: boolean
   /** The new workflow or document being made from the one on screen; its dialog shows while it is set. */
@@ -310,6 +325,10 @@ interface UiStateActions {
   setRealtime: (status: RealtimeStatus) => void
   setLiveNotice: (notice: string | undefined) => void
   setShortcutsOpen: (open: boolean) => void
+  setCreditsOpen: (open: boolean) => void
+  setAiToolsOpen: (open: boolean) => void
+  setAiRunPlace: (place: AiRunPlace) => void
+  setToolRunChoice: (tool: AiToolId, choice: ToolRunChoice) => void
   setNewDocumentOpen: (open: boolean) => void
   setCreateFrom: (request: CreateFromRequest | undefined) => void
   visitItem: (id: string) => void
@@ -374,6 +393,10 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   realtime: RealtimeStatus.Stopped,
   liveNotice: undefined,
   shortcutsOpen: false,
+  creditsOpen: false,
+  aiToolsOpen: false,
+  aiRunPlace: AiRunPlace.Server,
+  aiToolRunChoices: {},
   newDocumentOpen: false,
   createFrom: undefined,
 }
@@ -408,6 +431,8 @@ type StoredPreferences = Pick<
   | 'keepProportions'
   | 'panelCollapsed'
   | 'workflowSidePanelShare'
+  | 'aiRunPlace'
+  | 'aiToolRunChoices'
 >
 
 /** The stored preferences merged into the state, with a stored width or share that is out of range brought back into it and any other value that is not valid read as its default. */
@@ -446,6 +471,8 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
       typeof stored.workflowSidePanelShare === 'number'
         ? clampSidePanelShare(stored.workflowSidePanelShare)
         : INITIAL_UI_STATE.workflowSidePanelShare,
+    aiRunPlace: storedRunPlace(stored.aiRunPlace),
+    aiToolRunChoices: storedRunChoices(stored.aiToolRunChoices),
   }
 }
 
@@ -768,6 +795,20 @@ export const useUiStore = create<UiState>()(
       setLiveNotice: (liveNotice) => {
         set({ liveNotice })
       },
+      setCreditsOpen: (creditsOpen) => {
+        set({ creditsOpen })
+      },
+      setAiToolsOpen: (aiToolsOpen) => {
+        set({ aiToolsOpen })
+      },
+      setAiRunPlace: (aiRunPlace) => {
+        set({ aiRunPlace })
+      },
+      setToolRunChoice: (tool, choice) => {
+        set((state) => ({
+          aiToolRunChoices: { ...state.aiToolRunChoices, [tool]: choice },
+        }))
+      },
       setShortcutsOpen: (shortcutsOpen) => {
         set({ shortcutsOpen })
       },
@@ -820,6 +861,8 @@ export const useUiStore = create<UiState>()(
         keepProportions,
         panelCollapsed,
         workflowSidePanelShare,
+        aiRunPlace,
+        aiToolRunChoices,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
@@ -838,6 +881,8 @@ export const useUiStore = create<UiState>()(
         keepProportions,
         panelCollapsed,
         workflowSidePanelShare,
+        aiRunPlace,
+        aiToolRunChoices,
       }),
       merge: mergePreferences,
       skipHydration: true,

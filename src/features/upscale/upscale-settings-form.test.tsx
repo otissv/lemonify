@@ -13,19 +13,12 @@ const CATALOGUE: UpscaleCatalogue = {
       description: 'Nomos 8k SC',
       scales: [4],
       noise: null,
-      credit: {
-        text: 'Nomos 8k SC by Helaman, licensed under CC BY 4.0',
-        licence: 'CC BY 4.0',
-        licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
-        author: 'Helaman',
-        source: 'https://openmodeldb.info/models/4x-Nomos8kSC',
-      },
     },
   ],
 }
 
 describe('UpscaleSettingsForm', () => {
-  it('credits the chosen model with its author, licence and source', () => {
+  it('shows no licence, which only the Credits dialog names (AI tools decision 8)', () => {
     render(
       <UpscaleSettingsForm
         catalogue={CATALOGUE}
@@ -33,13 +26,7 @@ describe('UpscaleSettingsForm', () => {
         onChange={vi.fn()}
       />,
     )
-    expect(screen.getByText(/By Helaman/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
-      'href',
-      'https://creativecommons.org/licenses/by/4.0/',
-    )
-    expect(
-      screen.getByRole('link', { name: 'Source of Nomos 8k SC' }),
-    ).toHaveAttribute('href', 'https://openmodeldb.info/models/4x-Nomos8kSC')
+    expect(screen.queryByText(/CC BY|licen/i)).toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
   })
 })

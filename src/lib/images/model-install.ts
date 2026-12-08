@@ -4,7 +4,8 @@ import path from 'node:path'
 
 import { ModelChecksumError, ModelDownloadError } from './errors.ts'
 import { modelDirectory } from './upscale-models.ts'
-import type { PinnedFile, PinnedModel } from './upscale-models.ts'
+import type { PinnedFile } from '../models/pinned.ts'
+import type { PinnedModel } from './upscale-models.ts'
 
 export type Fetcher = (url: string) => Promise<Response>
 

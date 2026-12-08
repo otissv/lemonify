@@ -1,0 +1,189 @@
+import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
+
+import { matteFromOutput, modelInput } from '@/lib/ai/matte'
+import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+import { onnxSessionOptions } from '@/lib/ai/onnx-session-options'
+
+/** The browser cache the model files are kept in after their first download (AI tools decision 7). */
+export const MODEL_CACHE = 'lemonify-models'
+
+type OrtWeb = typeof import('onnxruntime-web/webgpu')
+type Session = Awaited<ReturnType<OrtWeb['InferenceSession']['create']>>
+
+/** A model download that failed or did not match its pinned fingerprint. */
+export class BrowserModelError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'BrowserModelError'
+  }
+}
+
+/** How far a step of the work is, from 0 to 1. */
+export type ModelProgress = (fraction: number) => void
+
+let runtime: Promise<OrtWeb> | undefined
+const sessions = new Map<string, Promise<Session>>()
+
+/** Whether this browser can run the AI tools: it has WebGPU and an adapter. */
+export async function webGpuAvailable(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || navigator.gpu === undefined)
+    return false
+  try {
+    return (await navigator.gpu.requestAdapter()) !== null
+  } catch {
+    return false
+  }
+}
+
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  let hex = ''
+  for (const byte of digest) hex += byte.toString(16).padStart(2, '0')
+  return hex
+}
+
+async function readWithProgress(
+  response: Response,
+  bytes: number,
+  onProgress: ModelProgress,
+): Promise<ArrayBuffer> {
+  const reader = response.body?.getReader()
+  if (reader === undefined) return response.arrayBuffer()
+  const data = new Uint8Array(bytes)
+  let received = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (received + value.byteLength > bytes)
+      throw new BrowserModelError(
+        'The model download is larger than it should be.',
+      )
+    data.set(value, received)
+    received += value.byteLength
+    onProgress(received / bytes)
+  }
+  return data.buffer.slice(0, received)
+}
+
+/**
+ * The model file, from this browser's cache, or downloaded from its pinned
+ * address the first time and kept (decision 7). Either way it is checked
+ * against its SHA-256 fingerprint, and a cached copy that does not match is
+ * thrown away and downloaded again.
+ */
+export async function cachedModelFile(
+  model: OnnxModel,
+  onProgress: ModelProgress,
+): Promise<ArrayBuffer> {
+  const { url, sha256, bytes } = model.file
+  const cache = await caches.open(MODEL_CACHE)
+  const cached = await cache.match(url)
+  if (cached !== undefined) {
+    const kept = await cached.arrayBuffer()
+    if ((await sha256Hex(kept)) === sha256) {
+      onProgress(1)
+      return kept
+    }
+    await cache.delete(url)
+  }
+  let response: Response
+  try {
+    response = await fetch(url)
+  } catch (error) {
+    throw new BrowserModelError(
+      `${model.description} could not be downloaded.`,
+      {
+        cause: error,
+      },
+    )
+  }
+  if (!response.ok)
+    throw new BrowserModelError(
+      `${model.description} could not be downloaded (the server answered ${response.status}).`,
+    )
+  const data = await readWithProgress(response, bytes, onProgress)
+  if ((await sha256Hex(data)) !== sha256)
+    throw new BrowserModelError(
+      `The downloaded ${model.description} does not match its fingerprint, so it was not used.`,
+    )
+  await cache.put(url, new Response(data))
+  return data
+}
+
+function loadRuntime(): Promise<OrtWeb> {
+  runtime ??= import('onnxruntime-web/webgpu').then((ort) => {
+    ort.env.wasm.wasmPaths = { wasm: wasmUrl }
+    ort.env.wasm.numThreads = 1
+    ort.env.logLevel = 'error'
+    return ort
+  })
+  return runtime
+}
+
+async function session(
+  model: OnnxModel,
+  onDownload: ModelProgress,
+): Promise<Session> {
+  const loaded = sessions.get(model.name)
+  if (loaded !== undefined) return loaded
+  const loading = (async () => {
+    const [ort, file] = await Promise.all([
+      loadRuntime(),
+      cachedModelFile(model, onDownload),
+    ])
+    return ort.InferenceSession.create(file, {
+      ...onnxSessionOptions('webgpu'),
+      graphOptimizationLevel: 'all',
+    })
+  })()
+  sessions.set(model.name, loading)
+  loading.catch(() => sessions.delete(model.name))
+  return loading
+}
+
+/**
+ * The matte of an RGBA picture, worked out in this browser on WebGPU with
+ * the same model and the same pixel work as the server's (decision 4), as
+ * greys of the picture's size.
+ */
+export async function browserMatte(
+  model: OnnxModel,
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  onDownload: ModelProgress,
+): Promise<Uint8Array> {
+  const loaded = await session(model, onDownload)
+  const ort = await loadRuntime()
+  const input = new ort.Tensor(
+    'float32',
+    modelInput(pixels, width, height, model),
+    [1, 3, model.input.height, model.input.width],
+  )
+  try {
+    const outputs = await loaded.run({ [model.input.name]: input })
+    const output = outputs[model.output.name]
+    if (output === undefined)
+      throw new BrowserModelError(`${model.description} gave no matte.`)
+    try {
+      const data = await output.getData()
+      if (!(data instanceof Float32Array))
+        throw new BrowserModelError(
+          `${model.description} gave a matte of the wrong kind.`,
+        )
+      return matteFromOutput(data, model, pixels, width, height)
+    } finally {
+      output.dispose()
+    }
+  } finally {
+    input.dispose()
+  }
+}
+
+/** Frees the models loaded in this browser, as when the page goes away. */
+export async function releaseBrowserModels(): Promise<void> {
+  const loading = [...sessions.values()]
+  sessions.clear()
+  for (const settled of await Promise.allSettled(loading))
+    if (settled.status === 'fulfilled') await settled.value.release()
+}

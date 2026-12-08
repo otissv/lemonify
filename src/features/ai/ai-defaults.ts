@@ -1,4 +1,5 @@
 import { AiToolId } from '@/features/ai/ai-tools'
+import type { AiStepToolId } from '@/features/ai/ai-tools'
 import type { AiCatalogue } from '@/features/ai/ai-tools'
 import type { AiStarting } from '@/features/pipeline/step-reset'
 import { createAiStep } from '@/features/pipeline/pipeline'
@@ -7,7 +8,7 @@ import { defaultUpscaleSettings } from '@/features/upscale/upscale-settings'
 
 /** The tool and the settings its catalogue starts a new step with, which a reset goes back to. */
 export function startingAiContent(
-  tool: AiToolId,
+  tool: AiStepToolId,
   catalogue: AiCatalogue,
 ): AiStarting {
   switch (tool) {
@@ -18,7 +19,7 @@ export function startingAiContent(
 
 /** A new step for an AI tool, with the settings that tool's catalogue starts from. */
 export function createAiStepFor(
-  tool: AiToolId,
+  tool: AiStepToolId,
   catalogue: AiCatalogue,
 ): AiStep {
   return createAiStep(startingAiContent(tool, catalogue))

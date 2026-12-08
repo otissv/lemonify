@@ -267,13 +267,17 @@ pnpm images upscale photo.jpg ./out --model-path ./my-models --model-name my-mod
 
 ### `models`: the model catalogue
 
-`models` lists every model `upscale` can run, with its category, scales, download size, whether it is installed, and the licence and author it is credited to (`credit` in `--json` adds the licence and source links). The website shows the same credit under the model picker. Installed means every file is present with the expected size; the full checksum is verified whenever a model is installed or used.
+`models` lists every model `upscale` can run, with its category, scales, download size and whether it is installed. Installed means every file is present with the expected size; the full checksum is verified whenever a model is installed or used.
 
 | Option              | Meaning                                                      |
 | ------------------- | ------------------------------------------------------------ |
 | `--category <name>` | Only list `upscale`, `descreen` or `artifact-removal` models |
 | `--install <name>`  | Download and verify a model; repeat for several              |
 | `--install-all`     | Download and verify every model (about 1.1 GB)               |
+
+### `credits`: models that need credit
+
+`credits` lists the models whose licence requires credit (CC BY 4.0), each with its authors, the licence and where it is published, the same list as Help > Credits on the website (AI tools decision 8). Models under other licences need no credit and are not listed.
 
 ### `keys`: key bindings
 
@@ -308,6 +312,10 @@ The website also shows the mask being edited on the canvas, tinted or alone (mas
 ### `document step mask-colour-range`: masking by colour
 
 `document step mask-colour-range <documentId> <stepId> --from <layerId> --colours <#rrggbb,...> [--fuzziness n] [--mode add|subtract|intersect] [--strength n]` adds Color Range (masks decision 13) to the end of a step's mask's list, or a mask layer's, as one change that `document undo` takes back, as Color Range in the mask's options does on the website. Each pixel shows by how near pixel layer `--from` is there to 1 to 8 colours, fully at them and not at all past `--fuzziness` (0 to 200, default 40). The greys are worked out once from the layer as it is saved and kept as an image in your library named `colour-range.png`, which the part reads by its brightness. A layer's own mask that follows it takes its colours from that layer only; a mask layer, a pinned mask and the mask of a step that is not a layer take them from any pixel layer, laid over the canvas where it lies. A step with no mask is refused. Takes `--preview <path>`.
+
+### `document step remove-background`: removing the background with AI
+
+`document step remove-background <documentId> <stepId> [--from <layerId>] [--model <name>] [--mode add|subtract|intersect] [--strength n]` works out which pixels of a pixel layer are its subject with BiRefNet lite on the server's GPU, and adds that matte to a step's mask as one change that `document undo` takes back, as Remove background in the mask options does on the website (AI tools decisions 1 and 5). The layer's own pixels are never changed: the mask hides the background, and every mask tool can correct it. A step with no mask is given one that shows only the subject. The matte is worked out from pixel layer `--from`, the step itself when it is a pixel layer; a layer's own mask that follows it is made from that layer only, while a mask layer, a pinned mask and the mask of a step that is not a layer take any pixel layer, laid over the canvas where it lies. The matte is kept as an image in your library named `remove-background.png`, which the part reads by its brightness. The command queues a GPU job and waits for it, so a running web server's GPU worker does it when there is one. The model (115 MB) is downloaded into `.tools/onnx-models` the first time, checked against its SHA-256 fingerprint and kept with its licence file. It runs on the GPU through WebGPU, or on the CPU with `LEMONIFY_ONNX_DEVICE=cpu` (about 25 s for a picture on a desktop CPU). Takes `--preview <path>`.
 
 ### `document step paint-mask`: painting a mask
 
@@ -428,7 +436,7 @@ The catalogue has 50 models in three categories. All of them run on `upscayl-bin
 
 The models come from two sources. Forty-six come from the [opencomic-ai-models](https://github.com/ollm/opencomic-ai-models) repository, at the commit `opencomic-ai-bin` 1.6.1 is built against. They are a mix of OpenComic's own models (`opencomic-ai-*`, trained for comics and manga), the Real-ESRGAN, Real-CUGAN and waifu2x families, and community ESRGAN models such as Siax and Nomos. Models from that repository that are not open, or whose licence could not be found, are left out (`EXCLUDED_MODELS` in `scripts/images/model-licences.ts`). The other four are Upscayl's own models (`upscayl-standard-4x`, `upscayl-lite-4x`, `high-fidelity-4x` and `digital-art-4x`), taken from the [Upscayl repository](https://github.com/upscayl/upscayl) at a fixed commit.
 
-Every model is credited to its author under its open licence in [model-credits.md](model-credits.md), which `scripts/images/pin-models.ts` generates with the catalogue.
+Every model is under an open licence. The ones whose licence requires credit (CC BY 4.0) are listed by `credits` below, under Help > Credits on the website, and in [model-credits.md](model-credits.md), which `scripts/images/pin-models.ts` generates with the catalogue.
 
 Some reasonable starting points are `4x_NMKD-Siax_200k` (the default) or `upscayl-standard-4x` for photos, `realcugan` or `realesrgan-x4plus-anime` for anime and illustrations, `opencomic-ai-upscale-balanced-v3` for comics, `RealESRGAN_General_x4_v3` when speed matters, and `1x_NMKD-Jaywreck3-Lite_320k` for heavily compressed JPEGs. Within the OpenComic families, `compact` and `fast` versions are the smallest and quickest, the unsuffixed or `quality` versions are the largest and best, and `lite` and `balanced` versions sit in between.
 

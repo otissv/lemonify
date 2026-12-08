@@ -1,32 +1,31 @@
-import { AI_TOOLS } from '@/features/ai/ai-tools'
-import type { AiToolId, AiToolSummary } from '@/features/ai/ai-tools'
+import { AI_TOOLS, isAiStepTool } from '@/features/ai/ai-tools'
+import type { AiStepToolId, AiToolSummary } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
 import { SHARP_OP_GROUPS, opLabel } from '@/features/workflows/sharp-op-fields'
 
 /** A tool that can be added to a document's pipeline as a step: a Sharp operation or an AI tool. */
 export type ToolEntry =
   | { kind: 'sharp'; value: string; label: string }
-  | { kind: 'ai'; value: AiToolId; label: string }
+  | { kind: 'ai'; value: AiStepToolId; label: string }
 
 /** Which tool to add: a Sharp operation by name, or an AI tool by id. */
 export type ToolChoice =
   | { kind: 'sharp'; value: string }
-  | { kind: 'ai'; value: AiToolId }
+  | { kind: 'ai'; value: AiStepToolId }
 
 export interface ToolGroup {
   label: string
   tools: ReadonlyArray<ToolEntry>
 }
 
+/** The AI tools that add a step; a mask tool such as Remove background is in a layer's mask options instead. */
 function aiGroup(tools: ReadonlyArray<AiToolSummary>): ToolGroup {
-  return {
-    label: 'AI',
-    tools: tools.map(({ id }) => ({
-      kind: 'ai',
-      value: id,
-      label: AI_TOOLS[id].label,
-    })),
+  const entries: ToolEntry[] = []
+  for (const { id } of tools) {
+    if (!isAiStepTool(id)) continue
+    entries.push({ kind: 'ai', value: id, label: AI_TOOLS[id].label })
   }
+  return { label: 'AI', tools: entries }
 }
 
 function editingGroups(): Array<ToolGroup> {

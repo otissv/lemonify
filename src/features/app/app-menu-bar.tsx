@@ -66,7 +66,10 @@ const SELECT_SECTIONS: Sections = [
 ]
 
 const HELP_SECTIONS: Sections = [
-  [{ actionId: 'help.shortcuts', label: 'Keyboard shortcuts…' }],
+  [
+    { actionId: 'help.shortcuts', label: 'Keyboard shortcuts…' },
+    { actionId: 'help.credits', label: 'Credits…' },
+  ],
 ]
 
 interface AppMenuBarProps {
@@ -131,6 +134,7 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
     ],
     [{ actionId: 'edit.setCanvas', label: 'Canvas size…' }],
     [{ actionId: 'edit.showOriginal', checked: showOriginal }],
+    [{ actionId: 'edit.aiTools', label: 'AI tools…' }],
   ]
   const viewSections: Sections = [
     PANEL_SECTION,

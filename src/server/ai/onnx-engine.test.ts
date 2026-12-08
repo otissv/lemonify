@@ -1,0 +1,236 @@
+// @vitest-environment node
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import sharp from 'sharp'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { AiToolId } from '@/features/ai/ai-tools'
+import { onnxModelManifest } from '@/lib/ai/onnx-catalogue'
+import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+
+import { AiCancelledError, AiEngineError } from './ai-engine.ts'
+import { OnnxEngine } from './onnx-engine.ts'
+import type { OnnxSession, OnnxSessionFactory } from './onnx-engine.ts'
+
+const MODEL: OnnxModel = {
+  ...onnxModelManifest().models[0],
+  input: {
+    name: 'input_image',
+    width: 4,
+    height: 4,
+    mean: [0, 0, 0],
+    std: [1, 1, 1],
+  },
+}
+
+/** A model that selects the left half of what it is given. */
+class LeftHalfSession implements OnnxSession {
+  runs = 0
+  released = false
+  async run(input: Float32Array): Promise<Float32Array> {
+    this.runs += 1
+    expect(input).toHaveLength(3 * 16)
+    const output = new Float32Array(16)
+    for (let index = 0; index < 16; index += 1)
+      output[index] = index % 4 < 2 ? 30 : -30
+    return output
+  }
+  async release(): Promise<void> {
+    this.released = true
+  }
+}
+
+describe('OnnxEngine', () => {
+  let root = ''
+  let session: LeftHalfSession
+  let loads: string[]
+
+  const factory: OnnxSessionFactory = async (file, device) => {
+    loads.push(`${device}:${file}`)
+    return session
+  }
+
+  function engine(
+    options: Partial<ConstructorParameters<typeof OnnxEngine>[0]> = {},
+  ) {
+    return new OnnxEngine({
+      modelsRoot: root,
+      device: 'cpu',
+      models: [MODEL],
+      install: async (_root, model) => path.join(root, model.file.name),
+      createSession: factory,
+      ...options,
+    })
+  }
+
+  async function picture(name: string, width: number, height: number) {
+    const file = path.join(root, name)
+    await sharp({
+      create: { width, height, channels: 4, background: '#808080ff' },
+    })
+      .png()
+      .toFile(file)
+    return file
+  }
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'onnx-engine-'))
+    session = new LeftHalfSession()
+    loads = []
+  })
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it("writes each picture's matte as greys at the picture's size, loading the model once", async () => {
+    const input = await picture('in.png', 8, 2)
+    const running = engine().run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: MODEL.name },
+        requests: [
+          { id: 'a', input, output: path.join(root, 'a.png') },
+          { id: 'b', input, output: path.join(root, 'b.png') },
+        ],
+      },
+      () => {},
+    )
+    expect(await running.result).toEqual([
+      { id: 'a', width: 8, height: 2 },
+      { id: 'b', width: 8, height: 2 },
+    ])
+    const written = path.join(root, 'a.png')
+    expect((await sharp(written).metadata()).channels).toBe(1)
+    const { data } = await sharp(written)
+      .extractChannel(0)
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    expect(data[0]).toBe(255)
+    expect(data[7]).toBe(0)
+    expect(loads).toEqual([`cpu:${path.join(root, MODEL.file.name)}`])
+    expect(session.runs).toBe(2)
+  })
+
+  it('says how far the batch is', async () => {
+    const input = await picture('in.png', 4, 4)
+    const seen: number[] = []
+    await engine().run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: MODEL.name },
+        requests: [
+          { id: 'a', input, output: path.join(root, 'a.png') },
+          { id: 'b', input, output: path.join(root, 'b.png') },
+        ],
+      },
+      (fraction) => seen.push(fraction),
+    ).result
+    expect(seen.at(-1)).toBe(1)
+    expect(seen).toContain(0.5)
+  })
+
+  it('refuses a model the catalogue does not have for the tool', async () => {
+    const running = engine().run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: 'nope' },
+        requests: [],
+      },
+      () => {},
+    )
+    await expect(running.result).rejects.toThrow(AiEngineError)
+  })
+
+  it('stops between pictures when cancelled', async () => {
+    const input = await picture('in.png', 4, 4)
+    const running = engine().run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: MODEL.name },
+        requests: [
+          { id: 'a', input, output: path.join(root, 'a.png') },
+          { id: 'b', input, output: path.join(root, 'b.png') },
+        ],
+      },
+      () => {},
+    )
+    running.cancel()
+    await expect(running.result).rejects.toThrow(AiCancelledError)
+    expect(session.runs).toBe(0)
+  })
+
+  it('tells the person only that the tool failed when the GPU cannot load the model, and keeps the cause for the log', async () => {
+    const input = await picture('in.png', 4, 4)
+    const running = engine({
+      device: 'webgpu',
+      createSession: async () => {
+        throw new Error('no adapter')
+      },
+    }).run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: MODEL.name },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+    )
+    const error = await running.result.then(
+      () => undefined,
+      (reason: unknown) => reason,
+    )
+    expect(error).toBeInstanceOf(AiEngineError)
+    if (!(error instanceof AiEngineError)) return
+    expect(error.message).toBe('Remove background failed.')
+    expect(error.detail).toMatch(
+      /could not load BiRefNet lite on the GPU.*LEMONIFY_ONNX_DEVICE=cpu.*no adapter/,
+    )
+  })
+
+  it('frees the loaded models when closed', async () => {
+    const input = await picture('in.png', 4, 4)
+    const onnx = engine()
+    await onnx.run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: MODEL.name },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+    ).result
+    await onnx.close()
+    expect(session.released).toBe(true)
+  })
+
+  it('tells the person only that the tool failed when the model fails while it runs, and keeps the cause for the log', async () => {
+    const input = await picture('in.png', 4, 4)
+    const failing: OnnxSession = {
+      run: async () => {
+        throw new Error('Too many storage buffers in shader')
+      },
+      release: async () => {},
+    }
+    const running = engine({
+      device: 'webgpu',
+      createSession: async () => failing,
+    }).run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: MODEL.name },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+    )
+    const error = await running.result.then(
+      () => undefined,
+      (reason: unknown) => reason,
+    )
+    expect(error).toBeInstanceOf(AiEngineError)
+    if (!(error instanceof AiEngineError)) return
+    expect(error.message).toBe('Remove background failed.')
+    expect(error.detail).toMatch(
+      /BiRefNet lite failed while running on the GPU.*LEMONIFY_ONNX_DEVICE=cpu.*Too many storage buffers/,
+    )
+  })
+})

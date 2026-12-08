@@ -12,12 +12,11 @@ import {
   DEFAULT_UPSCALE_MODEL,
   modelManifest,
 } from '@/lib/images/upscale-models'
-import { modelCredit } from '@/lib/images/model-credit'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
   AiBatch,
-  AiEngine,
+  AiStepEngine,
   AiProgressListener,
   RunningAi,
 } from './ai-engine.ts'
@@ -209,7 +208,6 @@ function modelSummaries(): AiModelSummary[] {
       description,
       scales,
       noise,
-      credit: modelCredit(model),
     })
   }
   return models
@@ -227,7 +225,7 @@ export interface UpscaylCliEngineOptions {
  * where its request asked. The CLI is a separate process so a GPU crash or a
  * cancel never touches the server.
  */
-export class UpscaylCliEngine implements AiEngine {
+export class UpscaylCliEngine implements AiStepEngine {
   readonly #workRoot: string
   readonly #command: CliCommandBuilder
 

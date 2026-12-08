@@ -1,7 +1,6 @@
 import { useCallback, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { DEFAULT_FUZZINESS } from '@/features/masks/colour-range'
 import type { ColourRange } from '@/features/masks/colour-range'
 import {
@@ -12,6 +11,7 @@ import { colourRangeMaskPart } from '@/features/masks/colour-range-functions'
 import { JOIN_CHOICES } from '@/features/masks/colour-range-join'
 import { maskIssue, withAddedMaskStep } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
+import { LayerPicker } from '@/features/masks/layer-picker'
 import { MaskChoice } from '@/features/masks/mask-fields'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import type { SelectionMode } from '@/features/painting/selection-modes'
@@ -31,43 +31,6 @@ interface MaskColourRangeProps {
   layers: ReadonlyArray<SelectionTarget>
   mask: Mask
   onChange: (mask: Mask) => void
-}
-
-interface LayerPickerProps {
-  layers: ReadonlyArray<SelectionTarget>
-  value: string
-  onPick: (id: string) => void
-}
-
-function LayerPicker({
-  layers,
-  value,
-  onPick,
-}: LayerPickerProps): React.JSX.Element {
-  const id = useId()
-  const handleChange = useCallback(
-    (event: React.ChangeEvent<HTMLSelectElement>): void => {
-      onPick(event.target.value)
-    },
-    [onPick],
-  )
-  return (
-    <div className="flex flex-col gap-1">
-      <Label htmlFor={id}>Colours from</Label>
-      <select
-        id={id}
-        value={value}
-        onChange={handleChange}
-        className="h-9 rounded-md border border-border bg-transparent px-2 text-body-sm"
-      >
-        {layers.map((layer) => (
-          <option key={layer.id} value={layer.id}>
-            {layer.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
 }
 
 /** Color Range in a document's mask options (masks decision 13): the core makes the part from a pixel layer's colours, as `document step mask-colour-range` does, and it is added to the end of the mask's list as one change. */
@@ -143,7 +106,12 @@ export function MaskColourRange({
           onSubmit={handleSubmit}
         >
           {layers.length > 1 && (
-            <LayerPicker layers={layers} value={fromId} onPick={setFromId} />
+            <LayerPicker
+              label="Colours from"
+              layers={layers}
+              value={fromId}
+              onPick={setFromId}
+            />
           )}
           <ColourRangeFields value={range} onChange={setRange} />
           <MaskChoice

@@ -25,6 +25,7 @@ import { NotFoundError, ValidationError } from '../errors'
 import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
 import { FileSourceStore } from '../tools/source-store'
 import { ColourRangeService } from './colour-range-service'
+import { MaskPartPlacer } from './mask-part-placer.ts'
 import { DocumentService } from './document-service'
 import { UsedItems } from './used-items'
 
@@ -141,17 +142,19 @@ beforeEach(async () => {
   })
   uploads = []
   service = new ColourRangeService({
-    documents: documentDao,
-    sources,
-    sourceStore: new FileSourceStore(root),
-    library: {
-      async upload(actor, body, fileName) {
-        const chunks: Uint8Array[] = []
-        for await (const chunk of body) chunks.push(chunk)
-        uploads.push(fileName)
-        return storedImage(Buffer.concat(chunks), actor, fileName)
+    placer: new MaskPartPlacer({
+      documents: documentDao,
+      sources,
+      sourceStore: new FileSourceStore(root),
+      library: {
+        async upload(actor, body, fileName) {
+          const chunks: Uint8Array[] = []
+          for await (const chunk of body) chunks.push(chunk)
+          uploads.push(fileName)
+          return storedImage(Buffer.concat(chunks), actor, fileName)
+        },
       },
-    },
+    }),
   })
 })
 
