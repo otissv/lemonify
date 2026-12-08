@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
 import { AI_TOOLS } from '@/features/ai/ai-tools'
@@ -7,7 +7,7 @@ import { matteFromOutput, modelInput } from '@/lib/ai/matte'
 import { onnxModelManifest } from '@/lib/ai/onnx-catalogue'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 import { installOnnxModel } from '@/lib/ai/onnx-models'
-import { onnxSessionOptions } from '@/lib/ai/onnx-session-options'
+import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
 
 import type { OnnxDevice } from '../config/config.ts'
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
@@ -72,8 +72,13 @@ const onnxRuntimeSession: OnnxSessionFactory = async (file, device, model) => {
   // ONNX Runtime reports usage to Microsoft unless told not to, read when it first loads; Lemonify sends nothing about its users anywhere.
   process.env.ORT_DISABLE_TELEMETRY = '1'
   const ort = await import('onnxruntime-node')
-  const session = await ort.InferenceSession.create(file, {
-    ...onnxSessionOptions(device, model),
+  const bytes = new Uint8Array(await readFile(file))
+  const graph =
+    device === 'webgpu'
+      ? narrowWideSplits(bytes, WEBGPU_MAX_SPLIT_OUTPUTS)
+      : bytes
+  const session = await ort.InferenceSession.create(graph, {
+    executionProviders: [device],
     graphOptimizationLevel: 'all',
     logSeverityLevel: 3,
   })

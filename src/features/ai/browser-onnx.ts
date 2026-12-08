@@ -2,7 +2,7 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
 import { matteFromOutput, modelInput } from '@/lib/ai/matte'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
-import { onnxSessionOptions } from '@/lib/ai/onnx-session-options'
+import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
 
 /** The browser cache the model files are kept in after their first download (AI tools decision 7). */
 export const MODEL_CACHE = 'lemonify-models'
@@ -131,8 +131,12 @@ async function session(
       loadRuntime(),
       cachedModelFile(model, onDownload),
     ])
-    return ort.InferenceSession.create(file, {
-      ...onnxSessionOptions('webgpu', model),
+    const graph = narrowWideSplits(
+      new Uint8Array(file),
+      WEBGPU_MAX_SPLIT_OUTPUTS,
+    )
+    return ort.InferenceSession.create(graph, {
+      executionProviders: ['webgpu'],
       graphOptimizationLevel: 'all',
     })
   })()

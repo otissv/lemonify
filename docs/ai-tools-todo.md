@@ -34,7 +34,9 @@ Checklist for decisions 1 to 10, built in one change (decision 10). Model: BiRef
 - [x] Browser runtime on onnxruntime-web and WebGPU (decision 4), model kept in the browser after its first download.
 - [x] Server or Browser switch (Edit > AI tools), global and per tool, kept in this browser, Browser greyed out without WebGPU (decision 7).
 - [x] Docs: [remove background](remove-background.md), the CLI guide and the README.
-- [ ] VRAM measured on this machine's GPU, and the WebGPU run checked on it (the sandbox has no GPU).
+- [x] Server run on this machine's GPU (RTX 3080, WebGPU): about 8 s for a 600 × 400 picture.
+- [x] VRAM measured on 2026-12-08: the Node process holding BiRefNet lite on the RTX 3080 used 4637 MiB after a run, against the 1 to 2 GB estimate (decision 1). The model stays loaded in the worker after it runs.
+- [ ] Browser run on WebGPU: in Playwright's WebGPU browser (Intel adapter) the model downloaded, then Remove background failed, and a second run hung the browser.
 
 ## Open models only
 

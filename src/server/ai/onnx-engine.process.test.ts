@@ -8,17 +8,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { defaultOnnxModel } from '@/lib/ai/onnx-catalogue'
 import { installOnnxModel, ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
-import { onnxGraphNodes } from '@/test/onnx-graph'
+import {
+  WEBGPU_MAX_SPLIT_OUTPUTS,
+  narrowWideSplits,
+  onnxGraphNodes,
+} from '@/lib/ai/onnx-graph'
 
 import { ONNX_DEVICES } from '../config/config.ts'
 import { OnnxEngine } from './onnx-engine.ts'
 
 const SIZE = 512
 const LOAD_AND_RUN_MS = 300_000
-/** WebGPU's storage buffers per shader; ONNX Runtime for Node cannot be given more (its binding applies the setting after it creates the provider). */
-const WEBGPU_STORAGE_BUFFERS = 16
-/** A Split reads one tensor and writes each part to its own buffer. */
-const SPLIT_INPUT_BUFFERS = 1
 
 const device =
   ONNX_DEVICES.find(
@@ -72,17 +72,19 @@ describe('Remove background with BiRefNet lite', () => {
     LOAD_AND_RUN_MS,
   )
 
-  it('runs on the CPU every node of the model that needs more storage buffers than WebGPU allows', async () => {
+  it('narrows every Split of the model that writes more parts than one WebGPU shader can', async () => {
     const model = defaultOnnxModel(AiToolId.RemoveBackground)
     const file = await installOnnxModel(path.resolve(ONNX_MODELS_ROOT), model)
-    const tooWide: string[] = []
-    for (const node of onnxGraphNodes(new Uint8Array(await readFile(file))))
-      if (
-        node.op === 'Split' &&
-        SPLIT_INPUT_BUFFERS + node.outputs > WEBGPU_STORAGE_BUFFERS
-      )
-        tooWide.push(node.name)
-    expect(tooWide.length).toBeGreaterThan(0)
-    expect([...model.cpuNodes].sort()).toEqual(tooWide.sort())
+    const bytes = new Uint8Array(await readFile(file))
+    const wide = onnxGraphNodes(bytes).filter(
+      (node) => node.op === 'Split' && node.outputs > WEBGPU_MAX_SPLIT_OUTPUTS,
+    )
+    expect(wide.length).toBeGreaterThan(0)
+    const narrowed = onnxGraphNodes(
+      narrowWideSplits(bytes, WEBGPU_MAX_SPLIT_OUTPUTS),
+    ).filter(
+      (node) => node.op === 'Split' && node.outputs > WEBGPU_MAX_SPLIT_OUTPUTS,
+    )
+    expect(narrowed).toEqual([])
   })
 })
