@@ -4,7 +4,7 @@ import sharp from 'sharp'
 import { AI_TOOLS } from '@/features/ai/ai-tools'
 import type { RemoveBackgroundSettings } from '@/features/ai/ai-tools'
 import { matteFromOutput, modelInput } from '@/lib/ai/matte'
-import { onnxModelManifest } from '@/lib/ai/onnx-catalogue'
+import { OnnxRunsOn, onnxModelManifest } from '@/lib/ai/onnx-catalogue'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 import { installOnnxModel } from '@/lib/ai/onnx-models'
 import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
@@ -146,7 +146,10 @@ export class OnnxEngine implements AiEngine {
     const name = settingsModel(batch)
     const models = this.#options.models ?? onnxModelManifest().models
     const model = models.find(
-      (candidate) => candidate.tool === batch.tool && candidate.name === name,
+      (candidate) =>
+        candidate.tool === batch.tool &&
+        candidate.name === name &&
+        candidate.runsOn === OnnxRunsOn.Server,
     )
     if (model === undefined)
       throw new AiEngineError(`There is no model "${name}" for ${batch.tool}.`)

@@ -19,6 +19,7 @@ import { Route as DocumentsIdRouteImport } from './routes/documents.$id'
 import { Route as WorkflowsIdRouteImport } from './routes/workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiDocumentsImportRouteImport } from './routes/api/documents.import'
+import { Route as ApiOnnxModelsNameRouteImport } from './routes/api/onnx-models.$name'
 import { Route as ApiResultsIdRouteImport } from './routes/api/results.$id'
 import { Route as ApiSourcesIdRouteImport } from './routes/api/sources.$id'
 import { Route as ApiDocumentsIdBundleRouteImport } from './routes/api/documents.$id.bundle'
@@ -82,6 +83,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiDocumentsImportRoute = ApiDocumentsImportRouteImport.update({
   id: '/api/documents/import',
   path: '/api/documents/import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOnnxModelsNameRoute = ApiOnnxModelsNameRouteImport.update({
+  id: '/api/onnx-models/$name',
+  path: '/api/onnx-models/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiResultsIdRoute = ApiResultsIdRouteImport.update({
@@ -177,6 +183,7 @@ export interface FileRoutesByFullPath {
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/documents/import': typeof ApiDocumentsImportRoute
+  '/api/onnx-models/$name': typeof ApiOnnxModelsNameRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
@@ -203,6 +210,7 @@ export interface FileRoutesByTo {
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/documents/import': typeof ApiDocumentsImportRoute
+  '/api/onnx-models/$name': typeof ApiOnnxModelsNameRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
@@ -230,6 +238,7 @@ export interface FileRoutesById {
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/documents/import': typeof ApiDocumentsImportRoute
+  '/api/onnx-models/$name': typeof ApiOnnxModelsNameRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
@@ -258,6 +267,7 @@ export interface FileRouteTypes {
     | '/workflows/$id'
     | '/api/auth/$'
     | '/api/documents/import'
+    | '/api/onnx-models/$name'
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
@@ -284,6 +294,7 @@ export interface FileRouteTypes {
     | '/workflows/$id'
     | '/api/auth/$'
     | '/api/documents/import'
+    | '/api/onnx-models/$name'
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
@@ -310,6 +321,7 @@ export interface FileRouteTypes {
     | '/workflows/$id'
     | '/api/auth/$'
     | '/api/documents/import'
+    | '/api/onnx-models/$name'
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
@@ -337,6 +349,7 @@ export interface RootRouteChildren {
   WorkflowsIdRoute: typeof WorkflowsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiDocumentsImportRoute: typeof ApiDocumentsImportRoute
+  ApiOnnxModelsNameRoute: typeof ApiOnnxModelsNameRoute
   ApiResultsIdRoute: typeof ApiResultsIdRoute
   ApiDocumentsIdBundleRoute: typeof ApiDocumentsIdBundleRoute
   ApiWorkflowRunsIdArchiveRoute: typeof ApiWorkflowRunsIdArchiveRoute
@@ -422,6 +435,13 @@ declare module '@tanstack/react-router' {
       path: '/api/documents/import'
       fullPath: '/api/documents/import'
       preLoaderRoute: typeof ApiDocumentsImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/onnx-models/$name': {
+      id: '/api/onnx-models/$name'
+      path: '/api/onnx-models/$name'
+      fullPath: '/api/onnx-models/$name'
+      preLoaderRoute: typeof ApiOnnxModelsNameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/results/$id': {
@@ -548,6 +568,7 @@ const rootRouteChildren: RootRouteChildren = {
   WorkflowsIdRoute: WorkflowsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiDocumentsImportRoute: ApiDocumentsImportRoute,
+  ApiOnnxModelsNameRoute: ApiOnnxModelsNameRoute,
   ApiResultsIdRoute: ApiResultsIdRoute,
   ApiDocumentsIdBundleRoute: ApiDocumentsIdBundleRoute,
   ApiWorkflowRunsIdArchiveRoute: ApiWorkflowRunsIdArchiveRoute,

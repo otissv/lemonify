@@ -6,7 +6,8 @@ import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { defaultOnnxModel } from '@/lib/ai/onnx-catalogue'
+import { OnnxRunsOn, defaultOnnxModel } from '@/lib/ai/onnx-catalogue'
+import { matteFromOutput, modelInput } from '@/lib/ai/matte'
 import { installOnnxModel, ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import {
   WEBGPU_MAX_SPLIT_OUTPUTS,
@@ -56,7 +57,12 @@ describe('Remove background with BiRefNet lite', () => {
       const done = await engine.run(
         {
           tool: AiToolId.RemoveBackground,
-          settings: { model: defaultOnnxModel(AiToolId.RemoveBackground).name },
+          settings: {
+            model: defaultOnnxModel(
+              AiToolId.RemoveBackground,
+              OnnxRunsOn.Server,
+            ).name,
+          },
           requests: [{ id: 'disc', input, output }],
         },
         () => {},
@@ -73,7 +79,7 @@ describe('Remove background with BiRefNet lite', () => {
   )
 
   it('narrows every Split of the model that writes more parts than one WebGPU shader can', async () => {
-    const model = defaultOnnxModel(AiToolId.RemoveBackground)
+    const model = defaultOnnxModel(AiToolId.RemoveBackground, OnnxRunsOn.Server)
     const file = await installOnnxModel(path.resolve(ONNX_MODELS_ROOT), model)
     const bytes = new Uint8Array(await readFile(file))
     const wide = onnxGraphNodes(bytes).filter(
@@ -87,4 +93,53 @@ describe('Remove background with BiRefNet lite', () => {
     )
     expect(narrowed).toEqual([])
   })
+})
+
+describe('Remove background with ISNet general-use, as the browser runs it (decision 11)', () => {
+  it(
+    "selects a red disc and leaves the grey around it out, with the browser's pixel work",
+    async () => {
+      const model = defaultOnnxModel(
+        AiToolId.RemoveBackground,
+        OnnxRunsOn.Browser,
+      )
+      const file = await installOnnxModel(path.resolve(ONNX_MODELS_ROOT), model)
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}"><rect width="${SIZE}" height="${SIZE}" fill="#8a9bb0"/><circle cx="256" cy="280" r="150" fill="#d22"/></svg>`
+      const { data, info } = await sharp(Buffer.from(svg))
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      const pixels = new Uint8Array(
+        data.buffer,
+        data.byteOffset,
+        data.byteLength,
+      )
+      process.env.ORT_DISABLE_TELEMETRY = '1'
+      const ort = await import('onnxruntime-node')
+      const session = await ort.InferenceSession.create(file)
+      try {
+        const input = new ort.Tensor(
+          'float32',
+          modelInput(pixels, info.width, info.height, model),
+          [1, 3, model.input.height, model.input.width],
+        )
+        const outputs = await session.run({ [model.input.name]: input })
+        const output = outputs[model.output.name]?.data
+        if (!(output instanceof Float32Array))
+          throw new Error('ISNet gave no matte.')
+        const greys = matteFromOutput(
+          output,
+          model,
+          pixels,
+          info.width,
+          info.height,
+        )
+        expect(greys[280 * SIZE + 256]).toBeGreaterThan(200)
+        expect(greys[10 * SIZE + 10]).toBeLessThan(30)
+      } finally {
+        await session.release()
+      }
+    },
+    LOAD_AND_RUN_MS,
+  )
 })

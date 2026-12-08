@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   BrowserModelError,
   MODEL_CACHE,
+  browserModelAddress,
   cachedModelFile,
 } from '@/features/ai/browser-onnx'
 import { onnxModelManifest } from '@/lib/ai/onnx-catalogue'
@@ -74,7 +75,8 @@ describe('cachedModelFile', () => {
     const file = await cachedModelFile(model, (fraction) => seen.push(fraction))
     expect(new Uint8Array(file)).toEqual(WEIGHTS)
     expect(opened).toEqual([MODEL_CACHE])
-    expect(cache.entries.has(model.file.url)).toBe(true)
+    expect(fetched).toEqual([`/api/onnx-models/${model.name}`])
+    expect(cache.entries.has(browserModelAddress(model))).toBe(true)
     expect(seen.at(-1)).toBe(1)
     await cachedModelFile(model, () => {})
     expect(fetched).toHaveLength(1)
@@ -90,7 +92,10 @@ describe('cachedModelFile', () => {
 
   it('downloads again when the kept copy no longer matches', async () => {
     const model = modelOf(WEIGHTS)
-    cache.entries.set(model.file.url, new TextEncoder().encode('broken').buffer)
+    cache.entries.set(
+      browserModelAddress(model),
+      new TextEncoder().encode('broken').buffer,
+    )
     const file = await cachedModelFile(model, () => {})
     expect(new Uint8Array(file)).toEqual(WEIGHTS)
     expect(fetched).toHaveLength(1)

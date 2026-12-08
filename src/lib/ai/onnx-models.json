@@ -4,6 +4,7 @@
       "name": "birefnet-lite",
       "tool": "remove-background",
       "description": "BiRefNet lite",
+      "runsOn": "server",
       "directory": "birefnet-lite",
       "file": {
         "name": "model_fp16.onnx",
@@ -32,6 +33,41 @@
       "output": {
         "name": "output_image",
         "activation": "sigmoid"
+      }
+    },
+    {
+      "name": "isnet-general-use",
+      "tool": "remove-background",
+      "description": "ISNet general-use",
+      "runsOn": "browser",
+      "directory": "isnet-general-use",
+      "file": {
+        "name": "isnet-general-use.onnx",
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
+        "sha256": "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a",
+        "bytes": 178648008
+      },
+      "licenceFile": {
+        "name": "LICENSE.md",
+        "url": "https://raw.githubusercontent.com/xuebinqin/DIS/b6764e20381f6f42a70f83fa3324181529ed1403/LICENSE.md",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Xuebin Qin, Hang Dai, Xiaobin Hu, Deng-Ping Fan, Ling Shao and Luc Van Gool",
+        "source": "https://github.com/xuebinqin/DIS"
+      },
+      "input": {
+        "name": "input_image",
+        "width": 1024,
+        "height": 1024,
+        "mean": [0.5, 0.5, 0.5],
+        "std": [1, 1, 1]
+      },
+      "output": {
+        "name": "output_image",
+        "activation": "none"
       }
     }
   ]

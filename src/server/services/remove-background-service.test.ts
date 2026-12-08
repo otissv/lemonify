@@ -54,6 +54,7 @@ let jobDao: MemoryJobDao
 let engine: LeftHalfEngine
 let handler: AiMaskHandler
 let logger: MemoryLogger
+let installed: string[]
 
 async function storedImage(png: Buffer, owner: Actor, fileName: string) {
   const contentHash = createHash('sha256').update(png).digest('hex')
@@ -229,9 +230,16 @@ beforeEach(async () => {
     workRoot: root,
     logger,
   })
+  installed = []
   service = new RemoveBackgroundService({
     mattes,
     registry,
+    installModel: async (model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, 'weights')
+      return file
+    },
     jobs: new JobService({
       jobs: jobDao,
       clock: new FixedClock(),
@@ -365,6 +373,18 @@ describe('Remove background', () => {
     ).rejects.toThrow(/no model "nope"/)
   })
 
+  it('refuses a model that only runs in the browser (decision 11)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    await expect(
+      service.queue(ANN, {
+        documentId: document.id,
+        stepId: layer.id,
+        model: 'isnet-general-use',
+      }),
+    ).rejects.toThrow(/no model "isnet-general-use"/)
+  })
+
   it("does not reach another person's document", async () => {
     const layer = createPixelLayerStep(await halves())
     const document = await documentWith([layer])
@@ -474,5 +494,26 @@ describe('Remove background worked out in the browser (decision 7)', () => {
         matte,
       ),
     ).rejects.toThrow(ValidationError)
+  })
+
+  it("serves the browser's model from the server's checked copy, so the browser fetches it from this site (decision 11)", async () => {
+    const served = await service.browserModel('isnet-general-use')
+    expect(installed).toEqual(['isnet-general-use'])
+    expect(served).toMatchObject({
+      mediaType: 'application/octet-stream',
+      bytes: 7,
+      immutable: true,
+    })
+    const chunks: Buffer[] = []
+    for await (const chunk of served.stream) chunks.push(Buffer.from(chunk))
+    expect(Buffer.concat(chunks).toString()).toBe('weights')
+  })
+
+  it('serves no model that does not run in the browser', async () => {
+    await expect(service.browserModel('birefnet-lite')).rejects.toThrow(
+      NotFoundError,
+    )
+    await expect(service.browserModel('nope')).rejects.toThrow(NotFoundError)
+    expect(installed).toEqual([])
   })
 })

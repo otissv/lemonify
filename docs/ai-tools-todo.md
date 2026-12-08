@@ -37,8 +37,8 @@ Checklist for decisions 1 to 10, built in one change (decision 10). Model: BiRef
 - [x] Docs: [remove background](remove-background.md), the CLI guide and the README.
 - [x] Server run on this machine's GPU (RTX 3080, WebGPU): about 8 s for a 600 × 400 picture.
 - [x] VRAM measured on 2026-12-08: the Node process holding BiRefNet lite on the RTX 3080 used 4637 MiB after a run, against the 1 to 2 GB estimate (decision 1). The model stays loaded in the worker after it runs.
-- [ ] Browser run on WebGPU: BiRefNet lite fails in the browser (680 deformable-attention nodes have no WebGPU kernel and run out of WebAssembly memory). Replaced by decision 11.
-- [ ] ISNet general-use in the browser (decision 11): catalogue entry pinned by SHA-256 with its licence file, the browser runs it, the server keeps BiRefNet lite. Tested in Playwright's WebGPU browser: fully on WebGPU, 300 ms per picture at 1024 × 1024 on the Intel iGPU.
+- [x] Browser run on WebGPU: BiRefNet lite fails in the browser (680 deformable-attention nodes have no WebGPU kernel and run out of WebAssembly memory). Replaced by decision 11.
+- [x] ISNet general-use in the browser (decision 11): catalogue entry pinned by SHA-256 with its licence file, served to the browser by `GET /api/onnx-models/<name>` from the server's checked copy (GitHub release downloads have no CORS), the server keeps BiRefNet lite. Tested in Playwright's WebGPU browser: fully on WebGPU, 300 ms per picture at 1024 × 1024 on the Intel iGPU.
 
 ## Open models only
 

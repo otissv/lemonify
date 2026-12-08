@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { ModelChecksumError } from '@/lib/images/errors'
 import {
+  OnnxRunsOn,
   defaultOnnxModel,
   findOnnxModel,
   onnxModelManifest,
@@ -26,8 +27,8 @@ function pinned(name: string, content: string) {
 }
 
 describe('the ONNX model catalogue', () => {
-  it('pins BiRefNet lite for Remove background with its licence file (decisions 1 and 6)', () => {
-    const model = defaultOnnxModel(AiToolId.RemoveBackground)
+  it('pins BiRefNet lite for Remove background on the server, with its licence file (decisions 1 and 6)', () => {
+    const model = defaultOnnxModel(AiToolId.RemoveBackground, OnnxRunsOn.Server)
     expect(model.name).toBe('birefnet-lite')
     expect(model.file.url).toContain(
       '/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/',
@@ -44,12 +45,54 @@ describe('the ONNX model catalogue', () => {
     })
   })
 
-  it('finds a model by name and refuses a model of another tool', () => {
-    expect(findOnnxModel(AiToolId.RemoveBackground, 'birefnet-lite')).toBe(
-      onnxModelManifest().models[0],
+  it('pins ISNet general-use for Remove background in the browser, which runs it fully on WebGPU (decision 11)', () => {
+    const model = defaultOnnxModel(
+      AiToolId.RemoveBackground,
+      OnnxRunsOn.Browser,
     )
-    expect(findOnnxModel(AiToolId.RemoveBackground, 'nope')).toBeUndefined()
-    expect(findOnnxModel(AiToolId.Upscale, 'birefnet-lite')).toBeUndefined()
+    expect(model.name).toBe('isnet-general-use')
+    expect(model.file).toEqual({
+      name: 'isnet-general-use.onnx',
+      url: 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx',
+      sha256:
+        '60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a',
+      bytes: 178648008,
+    })
+    expect(model.licence.name).toBe('Apache-2.0')
+    expect(model.licenceFile.url).toContain(
+      '/b6764e20381f6f42a70f83fa3324181529ed1403/',
+    )
+    expect(model.input).toEqual({
+      name: 'input_image',
+      width: 1024,
+      height: 1024,
+      mean: [0.5, 0.5, 0.5],
+      std: [1, 1, 1],
+    })
+    expect(model.output).toEqual({ name: 'output_image', activation: 'none' })
+  })
+
+  it('finds a model by name where it runs, and refuses one of another tool or place', () => {
+    const server = OnnxRunsOn.Server
+    expect(
+      findOnnxModel(AiToolId.RemoveBackground, 'birefnet-lite', server),
+    ).toBe(defaultOnnxModel(AiToolId.RemoveBackground, server))
+    expect(
+      findOnnxModel(AiToolId.RemoveBackground, 'isnet-general-use', server),
+    ).toBeUndefined()
+    expect(
+      findOnnxModel(
+        AiToolId.RemoveBackground,
+        'birefnet-lite',
+        OnnxRunsOn.Browser,
+      ),
+    ).toBeUndefined()
+    expect(
+      findOnnxModel(AiToolId.RemoveBackground, 'nope', server),
+    ).toBeUndefined()
+    expect(
+      findOnnxModel(AiToolId.Upscale, 'birefnet-lite', server),
+    ).toBeUndefined()
   })
 })
 

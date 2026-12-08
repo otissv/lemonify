@@ -10,10 +10,18 @@ import manifestJson from './onnx-models.json' with { type: 'json' }
  * The catalogue of models the ONNX tools run (AI tools decision 6), read by
  * the server and the browser alike: each model's file and licence file,
  * pinned by SHA-256, its licence, and what it takes and gives. The server
- * downloads a model the first time its tool is used (`onnx-models.ts`); the
- * browser downloads the same file the first time the tool runs there
- * (decision 7).
+ * downloads a model the first time its tool is used (`onnx-models.ts`). Each
+ * model runs in one place: Remove background runs BiRefNet lite on the
+ * server and ISNet general-use in the browser, since BiRefNet's deformable
+ * attention has no WebGPU kernels in the browser (decision 11). The browser
+ * gets its model from this site, which serves the server's checked copy.
  */
+/** Where a model runs: the server's GPU worker, or the browser on WebGPU (AI tools decision 11). */
+export enum OnnxRunsOn {
+  Server = 'server',
+  Browser = 'browser',
+}
+
 const unit = z.number().min(0).max(1)
 const channels = z.tuple([unit, unit, unit])
 
@@ -21,6 +29,7 @@ export const onnxModelSchema = z.strictObject({
   name: z.string().min(1),
   tool: z.enum(AiToolId),
   description: z.string().min(1),
+  runsOn: z.enum(OnnxRunsOn),
   /** Folder below `ONNX_MODELS_ROOT` holding the model and its licence file. */
   directory: z.string().regex(/^[a-z0-9-]+$/),
   file: pinnedFileSchema,
@@ -59,27 +68,34 @@ export function onnxModelManifest(): OnnxModelManifest {
   return manifest
 }
 
-/** The models a tool offers, in catalogue order. */
-export function onnxModelsFor(tool: AiToolId): OnnxModel[] {
+/** The models a tool offers where it runs, in catalogue order. */
+export function onnxModelsFor(tool: AiToolId, runsOn: OnnxRunsOn): OnnxModel[] {
   const models: OnnxModel[] = []
   for (const model of onnxModelManifest().models)
-    if (model.tool === tool) models.push(model)
+    if (model.tool === tool && model.runsOn === runsOn) models.push(model)
   return models
 }
 
 export function findOnnxModel(
   tool: AiToolId,
   name: string,
+  runsOn: OnnxRunsOn,
 ): OnnxModel | undefined {
   return onnxModelManifest().models.find(
-    (model) => model.tool === tool && model.name === name,
+    (model) =>
+      model.tool === tool && model.name === name && model.runsOn === runsOn,
   )
 }
 
-/** The model a tool starts with: the first it offers. Throws for a tool with no ONNX model. */
-export function defaultOnnxModel(tool: AiToolId): OnnxModel {
-  const [first] = onnxModelsFor(tool)
+/** The model a tool starts with where it runs: the first it offers there. Throws for a tool with no ONNX model there. */
+export function defaultOnnxModel(
+  tool: AiToolId,
+  runsOn: OnnxRunsOn,
+): OnnxModel {
+  const [first] = onnxModelsFor(tool, runsOn)
   if (first === undefined)
-    throw new RangeError(`The AI tool "${tool}" has no ONNX model.`)
+    throw new RangeError(
+      `The AI tool "${tool}" has no ONNX model for the ${runsOn}.`,
+    )
   return first
 }

@@ -1,3 +1,6 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+
 import sharp from 'sharp'
 
 import { AiToolId } from '@/features/ai/ai-tools'
@@ -7,10 +10,16 @@ import {
 } from '@/features/ai/remove-background'
 import type { RemoveBackgroundRequest } from '@/features/ai/remove-background'
 import type { DocumentView } from '@/features/documents/document'
-import { defaultOnnxModel, findOnnxModel } from '@/lib/ai/onnx-catalogue'
+import {
+  OnnxRunsOn,
+  defaultOnnxModel,
+  findOnnxModel,
+} from '@/lib/ai/onnx-catalogue'
+import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { Actor } from '../domain/actor.ts'
-import { ValidationError } from '../errors.ts'
+import { NotFoundError, ValidationError } from '../errors.ts'
+import type { StreamedFile } from '../http/stream-response.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
@@ -23,6 +32,8 @@ export interface RemoveBackgroundServiceDeps {
   mattes: MatteMasks
   registry: AiToolRegistry
   jobs: JobService
+  /** Downloads a model unless it is kept with its pinned fingerprint, and gives its file. */
+  installModel: (model: OnnxModel) => Promise<string>
 }
 
 function checked(request: RemoveBackgroundRequest) {
@@ -34,8 +45,8 @@ function checked(request: RemoveBackgroundRequest) {
 }
 
 function modelName(asked: string | undefined): string {
-  if (asked === undefined) return defaultOnnxModel(TOOL).name
-  if (findOnnxModel(TOOL, asked) === undefined)
+  if (asked === undefined) return defaultOnnxModel(TOOL, OnnxRunsOn.Server).name
+  if (findOnnxModel(TOOL, asked, OnnxRunsOn.Server) === undefined)
     throw new ValidationError(
       `There is no model "${asked}" for Remove background.`,
     )
@@ -131,5 +142,24 @@ export class RemoveBackgroundService {
       { mode: asked.mode, strength: asked.strength },
       REMOVE_BACKGROUND_IMAGE,
     )
+  }
+
+  /**
+   * The model the browser runs (decision 11), from the server's copy checked
+   * against its pinned fingerprint, so the browser fetches it from this site
+   * rather than from where it is published.
+   */
+  async browserModel(name: string): Promise<StreamedFile> {
+    const model = findOnnxModel(TOOL, name, OnnxRunsOn.Browser)
+    if (model === undefined)
+      throw new NotFoundError(`There is no model "${name}" for the browser.`)
+    const file = await this.#deps.installModel(model)
+    const { size } = await stat(file)
+    return {
+      stream: createReadStream(file),
+      mediaType: 'application/octet-stream',
+      bytes: size,
+      immutable: true,
+    }
   }
 }

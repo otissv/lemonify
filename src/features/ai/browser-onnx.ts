@@ -18,6 +18,11 @@ export class BrowserModelError extends Error {
   }
 }
 
+/** Where this browser gets a model: from this site, which serves the server's copy checked against its pinned fingerprint (AI tools decision 11). */
+export function browserModelAddress(model: OnnxModel): string {
+  return `/api/onnx-models/${encodeURIComponent(model.name)}`
+}
+
 /** How far a step of the work is, from 0 to 1. */
 export type ModelProgress = (fraction: number) => void
 
@@ -66,16 +71,17 @@ async function readWithProgress(
 }
 
 /**
- * The model file, from this browser's cache, or downloaded from its pinned
- * address the first time and kept (decision 7). Either way it is checked
- * against its SHA-256 fingerprint, and a cached copy that does not match is
- * thrown away and downloaded again.
+ * The model file, from this browser's cache, or downloaded from this site
+ * the first time and kept (decisions 7 and 11). Either way it is checked
+ * against its pinned SHA-256 fingerprint, and a cached copy that does not
+ * match is thrown away and downloaded again.
  */
 export async function cachedModelFile(
   model: OnnxModel,
   onProgress: ModelProgress,
 ): Promise<ArrayBuffer> {
-  const { url, sha256, bytes } = model.file
+  const { sha256, bytes } = model.file
+  const url = browserModelAddress(model)
   const cache = await caches.open(MODEL_CACHE)
   const cached = await cache.match(url)
   if (cached !== undefined) {

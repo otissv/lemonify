@@ -8,7 +8,11 @@ import type { RemoveBackgroundRequest } from '@/features/ai/remove-background'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { cancelJob } from '@/features/jobs/job-functions'
 import { followJob } from '@/features/jobs/follow-job'
-import { defaultOnnxModel, findOnnxModel } from '@/lib/ai/onnx-catalogue'
+import {
+  OnnxRunsOn,
+  defaultOnnxModel,
+  findOnnxModel,
+} from '@/lib/ai/onnx-catalogue'
 import { JobState } from '@/server/jobs/job-types'
 
 const FAILED = 'Remove background failed.'
@@ -118,8 +122,12 @@ async function inBrowser(
 ): Promise<void> {
   const model =
     request.model === undefined
-      ? defaultOnnxModel(AiToolId.RemoveBackground)
-      : findOnnxModel(AiToolId.RemoveBackground, request.model)
+      ? defaultOnnxModel(AiToolId.RemoveBackground, OnnxRunsOn.Browser)
+      : findOnnxModel(
+          AiToolId.RemoveBackground,
+          request.model,
+          OnnxRunsOn.Browser,
+        )
   if (model === undefined)
     throw new RemoveBackgroundError(`There is no model "${request.model}".`)
   const picture = await removeBackgroundLayerPicture({

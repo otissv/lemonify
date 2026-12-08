@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import type { Knex } from 'knex'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
@@ -30,6 +32,7 @@ import type { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
 import { ColourRangeService } from './services/colour-range-service.ts'
 import { RemoveBackgroundService } from './services/remove-background-service.ts'
+import { installOnnxModel, ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
@@ -249,6 +252,8 @@ export async function createApp(
     mattes: core.mattes,
     registry: aiTools,
     jobs,
+    installModel: (model) =>
+      installOnnxModel(path.resolve(ONNX_MODELS_ROOT), model),
   })
   const bundles = new DocumentBundleService({
     documents: daos.documents,

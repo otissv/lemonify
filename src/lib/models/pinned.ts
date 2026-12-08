@@ -10,6 +10,7 @@ import { z } from 'zod'
 /** Open licences a model may carry; a model without one is not in the catalogue. */
 export const MODEL_LICENCES = [
   'CC-BY-4.0',
+  'Apache-2.0',
   'BSD-3-Clause',
   'MIT',
   'WTFPL',

@@ -220,6 +220,10 @@ export const REMOVE_BACKGROUND_COMMANDS = {
     internal:
       "adds a matte the browser worked out (AI tools decision 7); the CLI's command adds the server's the same way",
   },
+  browserModel: {
+    internal:
+      "serves the model the browser runs from the server's checked copy (AI tools decision 11); the CLI always runs the server's model (decision 4)",
+  },
 } as const satisfies Record<keyof RemoveBackgroundService, Coverage>
 
 export const PAINT_BUCKET_COMMANDS = {

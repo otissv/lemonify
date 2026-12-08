@@ -143,6 +143,18 @@ describe('OnnxEngine', () => {
     await expect(running.result).rejects.toThrow(AiEngineError)
   })
 
+  it('refuses a model that only runs in the browser (decision 11)', async () => {
+    const running = engine({ models: undefined }).run(
+      {
+        tool: AiToolId.RemoveBackground,
+        settings: { model: 'isnet-general-use' },
+        requests: [],
+      },
+      () => {},
+    )
+    await expect(running.result).rejects.toThrow(AiEngineError)
+  })
+
   it('stops between pictures when cancelled', async () => {
     const input = await picture('in.png', 4, 4)
     const running = engine().run(

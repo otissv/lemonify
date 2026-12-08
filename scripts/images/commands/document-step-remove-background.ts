@@ -1,6 +1,9 @@
 import { z } from 'zod'
 
-import { onnxModelsFor } from '../../../src/lib/ai/onnx-catalogue.ts'
+import {
+  OnnxRunsOn,
+  onnxModelsFor,
+} from '../../../src/lib/ai/onnx-catalogue.ts'
 import { AiToolId } from '../../../src/features/ai/ai-tools.ts'
 import { SELECTION_MODES } from '../../../src/features/painting/selection-modes.ts'
 import { REMOVE_BACKGROUND_IMAGE } from '../../../src/features/ai/remove-background.ts'
@@ -20,7 +23,10 @@ const FAILED = 'Remove background did not finish.'
 
 function modelNames(): string {
   const names: string[] = []
-  for (const model of onnxModelsFor(AiToolId.RemoveBackground))
+  for (const model of onnxModelsFor(
+    AiToolId.RemoveBackground,
+    OnnxRunsOn.Server,
+  ))
     names.push(model.name)
   return names.join(', ')
 }
