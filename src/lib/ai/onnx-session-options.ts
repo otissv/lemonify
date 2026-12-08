@@ -1,30 +1,31 @@
+import type { OnnxModel } from './onnx-catalogue.ts'
+
 /** Where an ONNX model runs: on the GPU through WebGPU, or on the CPU. */
 export type OnnxSessionDevice = 'webgpu' | 'cpu'
 
-/**
- * Storage buffers one WebGPU shader may use. WebGPU's default is 16, and
- * ONNX Runtime asks for no more unless told; BiRefNet's decoder splits a
- * tensor into enough parts that one shader needs 17. Desktop Vulkan drivers
- * allow far more, so 32 leaves room for the models after it.
- */
-const WEBGPU_STORAGE_BUFFERS_PER_SHADER = 32
+export type OnnxExecutionProvider =
+  | 'cpu'
+  | { name: 'webgpu'; forceCpuNodeNames: string[] }
 
 export interface OnnxSessionOptions {
-  executionProviders: OnnxSessionDevice[]
-  extra: Record<string, string>
+  executionProviders: OnnxExecutionProvider[]
 }
 
-/** How a session is opened on each device, the same on the server and in the browser. */
+/**
+ * How a session is opened on each device, the same on the server and in the
+ * browser. On WebGPU, the nodes that need more storage buffers in one shader
+ * than WebGPU allows run on the CPU and the rest on the GPU: ONNX Runtime
+ * for Node cannot raise the limit, because its binding copies the setting in
+ * after it has created the WebGPU provider.
+ */
 export function onnxSessionOptions(
   device: OnnxSessionDevice,
+  model: OnnxModel,
 ): OnnxSessionOptions {
-  if (device === 'cpu') return { executionProviders: ['cpu'], extra: {} }
+  if (device === 'cpu') return { executionProviders: ['cpu'] }
   return {
-    executionProviders: ['webgpu'],
-    extra: {
-      'ep.webgpuexecutionprovider.maxStorageBuffersPerShaderStage': String(
-        WEBGPU_STORAGE_BUFFERS_PER_SHADER,
-      ),
-    },
+    executionProviders: [
+      { name: 'webgpu', forceCpuNodeNames: [...model.cpuNodes] },
+    ],
   }
 }

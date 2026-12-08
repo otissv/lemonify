@@ -132,7 +132,7 @@ async function session(
       cachedModelFile(model, onDownload),
     ])
     return ort.InferenceSession.create(file, {
-      ...onnxSessionOptions('webgpu'),
+      ...onnxSessionOptions('webgpu', model),
       graphOptimizationLevel: 'all',
     })
   })()

@@ -72,10 +72,8 @@ const onnxRuntimeSession: OnnxSessionFactory = async (file, device, model) => {
   // ONNX Runtime reports usage to Microsoft unless told not to, read when it first loads; Lemonify sends nothing about its users anywhere.
   process.env.ORT_DISABLE_TELEMETRY = '1'
   const ort = await import('onnxruntime-node')
-  const { executionProviders, extra } = onnxSessionOptions(device)
   const session = await ort.InferenceSession.create(file, {
-    executionProviders,
-    extra,
+    ...onnxSessionOptions(device, model),
     graphOptimizationLevel: 'all',
     logSeverityLevel: 3,
   })

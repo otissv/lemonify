@@ -38,6 +38,8 @@ export const onnxModelSchema = z.strictObject({
       z.number().positive(),
     ]),
   }),
+  /** Nodes run on the CPU when the model runs on WebGPU, because each needs more storage buffers in one shader than WebGPU allows (16); the process test checks the list against the model. */
+  cpuNodes: z.array(z.string().min(1)),
   /** The one-channel matte the model gives, at the input's size, and what turns its values into 0-1. */
   output: z.strictObject({
     name: z.string().min(1),
