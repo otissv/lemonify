@@ -1,3 +1,4 @@
+import { TEST_MODEL_CREDIT } from '@/test/document-fixtures'
 import { describe, expect, it } from 'vitest'
 
 import { REVEAL_ALL } from '@/features/masks/mask'
@@ -19,6 +20,7 @@ const CATALOGUES: AiCatalogues = [
           description: 'NMKD Siax',
           scales: [2, 4],
           noise: null,
+          credit: TEST_MODEL_CREDIT,
         },
       ],
     },

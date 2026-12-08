@@ -45,7 +45,12 @@
           "sha256": "4d5a836a9832739101d666799effa34a9fa10fb151813ec26b91eb9e7741dbb3",
           "bytes": 22925
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale-balanced-v3",
@@ -92,7 +97,12 @@
           "sha256": "ab17238199259e179b0549f97e1258a9071eac586c71958d993e4f88e43a1bd4",
           "bytes": 34143
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale-compact-v2",
@@ -139,7 +149,12 @@
           "sha256": "d35d3bba1528d153f496a8433bfb55fcc383cde80cd0ac1dc2a6c9aea04a935e",
           "bytes": 2975
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale-lite-v2",
@@ -186,7 +201,12 @@
           "sha256": "6baa80903c5f017f9d7ceb27aa60043304c69be4170cfac777e9af647f47b016",
           "bytes": 46056
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale-v2",
@@ -233,7 +253,12 @@
           "sha256": "bd0a1271aa30b8c5d02187f5e446c07d750088a96a4ad0678744e98358dd83a7",
           "bytes": 89417
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale-compact",
@@ -280,7 +305,12 @@
           "sha256": "6f876a7dd18e5b860e3f3d2661024dfd4c367395459bd0a3391d400422fc2630",
           "bytes": 3837
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale-lite",
@@ -327,7 +357,12 @@
           "sha256": "7a7f6beb03fabed9dc5f255c74253f1093436e13ff9798860ca6e7651586ab26",
           "bytes": 86300
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-upscale",
@@ -374,7 +409,12 @@
           "sha256": "0332002123306541c803cd675280eee7f9cdd96f0804a47129f86ebbf9ed4174",
           "bytes": 165579
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "realcugan",
@@ -493,7 +533,12 @@
           "sha256": "63e8f6a5a57acb4b7678fd928612538ae7208c836223becdb66ffb82bd2aab9b",
           "bytes": 5078
         }
-      ]
+      ],
+      "licence": {
+        "name": "MIT",
+        "author": "bilibili",
+        "source": "https://github.com/bilibili/ailab/tree/main/Real-CUGAN"
+      }
     },
     {
       "name": "realesr-animevideov3",
@@ -540,7 +585,12 @@
           "sha256": "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e",
           "bytes": 3077
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "realesrgan-x4plus",
@@ -563,7 +613,12 @@
           "sha256": "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86",
           "bytes": 116029
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "realesrgan-x4plus-anime",
@@ -586,7 +641,12 @@
           "sha256": "2b8fb6e0ae4d2d85704ca08c119a2f5ea40add4f2ecd512eb7f4cd44b6127ed4",
           "bytes": 30290
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "realesrnet-x4plus",
@@ -609,7 +669,12 @@
           "sha256": "35330ececcea33b6c397a72548e788d5d53becee4734c50b7fada36e89f10a86",
           "bytes": 116029
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "waifu2x-models-cunet",
@@ -680,7 +745,12 @@
           "sha256": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a",
           "bytes": 7249
         }
-      ]
+      ],
+      "licence": {
+        "name": "MIT",
+        "author": "nagadomi",
+        "source": "https://github.com/nagadomi/waifu2x"
+      }
     },
     {
       "name": "waifu2x-models-upconv",
@@ -751,7 +821,12 @@
           "sha256": "413195ffde05b4d43807792c6c020c916cecdf25dcf002ee83f5e28d5cc246c6",
           "bytes": 1047
         }
-      ]
+      ],
+      "licence": {
+        "name": "MIT",
+        "author": "nagadomi",
+        "source": "https://github.com/nagadomi/waifu2x"
+      }
     },
     {
       "name": "4x-WTP-ColorDS",
@@ -774,99 +849,12 @@
           "sha256": "0332002123306541c803cd675280eee7f9cdd96f0804a47129f86ebbf9ed4174",
           "bytes": 165579
         }
-      ]
-    },
-    {
-      "name": "remacri-4x",
-      "source": "opencomic",
-      "category": "upscale",
-      "description": "Remacri",
-      "directory": "upscale/models",
-      "scales": [2, 3, 4],
-      "noise": null,
-      "files": [
-        {
-          "name": "remacri-4x.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/remacri-4x.bin",
-          "sha256": "a43be595c0d743314c30b50fe7ef188be0c61cc55c46ce81adb79ba4b3c3fb7a",
-          "bytes": 33424520
-        },
-        {
-          "name": "remacri-4x.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/remacri-4x.param",
-          "sha256": "859ecba5b3592ecf3e76c93bed65e9f627b5236dd696aae5a84ecf8c93ab65ce",
-          "bytes": 140295
-        }
-      ]
-    },
-    {
-      "name": "ultramix-balanced-4x",
-      "source": "opencomic",
-      "category": "upscale",
-      "description": "Ultramix Balanced",
-      "directory": "upscale/models",
-      "scales": [2, 3, 4],
-      "noise": null,
-      "files": [
-        {
-          "name": "ultramix-balanced-4x.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/ultramix-balanced-4x.bin",
-          "sha256": "171cae5968485d366b4fb575d232f98d117d94b766b15f22849cfccde40d2050",
-          "bytes": 33424520
-        },
-        {
-          "name": "ultramix-balanced-4x.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/ultramix-balanced-4x.param",
-          "sha256": "859ecba5b3592ecf3e76c93bed65e9f627b5236dd696aae5a84ecf8c93ab65ce",
-          "bytes": 140295
-        }
-      ]
-    },
-    {
-      "name": "ultrasharp-4x",
-      "source": "opencomic",
-      "category": "upscale",
-      "description": "Ultrasharp",
-      "directory": "upscale/models",
-      "scales": [2, 3, 4],
-      "noise": null,
-      "files": [
-        {
-          "name": "ultrasharp-4x.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/ultrasharp-4x.bin",
-          "sha256": "fb3e279d40d4cddb44db4e684d59e68d0aa39852c8cc14dc3f23ccc7e6eee9c1",
-          "bytes": 33424520
-        },
-        {
-          "name": "ultrasharp-4x.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/ultrasharp-4x.param",
-          "sha256": "0136ca83686809a8f17f7111f11b951e8db93610e24b7f4137c9ffe4dbc4a806",
-          "bytes": 116029
-        }
-      ]
-    },
-    {
-      "name": "4xInt-RemAnime",
-      "source": "opencomic",
-      "category": "upscale",
-      "description": "Int-RemAnime",
-      "directory": "upscale/models",
-      "scales": [2, 3, 4],
-      "noise": null,
-      "files": [
-        {
-          "name": "4xInt-RemAnime.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/4xInt-RemAnime.bin",
-          "sha256": "e355c6816f90fb4c5e7cbb869e4a65b8fad8e4f59f675a66b664aa7b6a000c8f",
-          "bytes": 33424520
-        },
-        {
-          "name": "4xInt-RemAnime.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/4xInt-RemAnime.param",
-          "sha256": "0332002123306541c803cd675280eee7f9cdd96f0804a47129f86ebbf9ed4174",
-          "bytes": 165579
-        }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "umzi.x.dead",
+        "source": "https://openmodeldb.info/models/4x-WTP-ColorDS"
+      }
     },
     {
       "name": "AI-Forever_x4plus",
@@ -889,7 +877,12 @@
           "sha256": "0332002123306541c803cd675280eee7f9cdd96f0804a47129f86ebbf9ed4174",
           "bytes": 165579
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "ai-forever",
+        "source": "https://github.com/ai-forever/Real-ESRGAN"
+      }
     },
     {
       "name": "4xNomosWebPhoto_esrgan",
@@ -912,7 +905,12 @@
           "sha256": "0332002123306541c803cd675280eee7f9cdd96f0804a47129f86ebbf9ed4174",
           "bytes": 165579
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Helaman",
+        "source": "https://openmodeldb.info/models/4x-NomosWebPhoto-esrgan"
+      }
     },
     {
       "name": "4xHFA2k",
@@ -935,7 +933,12 @@
           "sha256": "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
           "bytes": 108039
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Helaman",
+        "source": "https://openmodeldb.info/models/4x-HFA2k"
+      }
     },
     {
       "name": "4xLSDIRCompactC3",
@@ -958,7 +961,12 @@
           "sha256": "6e3795fb5b6c68b2c39822e78bf83b575c918f96e9db6c36934a79e7d491d5e1",
           "bytes": 2767
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Helaman",
+        "source": "https://openmodeldb.info/models/4x-LSDIRCompactC3"
+      }
     },
     {
       "name": "4xLSDIRplusC",
@@ -981,7 +989,12 @@
           "sha256": "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
           "bytes": 108039
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Helaman",
+        "source": "https://openmodeldb.info/models/4x-LSDIRplusC"
+      }
     },
     {
       "name": "4x_NMKD-Siax_200k",
@@ -1004,7 +1017,12 @@
           "sha256": "519bffb4912e295155d3cb5d6a29639d217ccca55f80962d8f677ef777a65b7a",
           "bytes": 108037
         }
-      ]
+      ],
+      "licence": {
+        "name": "WTFPL",
+        "author": "Nmkd",
+        "source": "https://openmodeldb.info/models/4x-NMKD-Siax-CX"
+      }
     },
     {
       "name": "4xNomos8kSC",
@@ -1027,7 +1045,12 @@
           "sha256": "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
           "bytes": 108039
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Helaman",
+        "source": "https://openmodeldb.info/models/4x-Nomos8kSC"
+      }
     },
     {
       "name": "RealESRGAN_General_WDN_x4_v3",
@@ -1050,7 +1073,12 @@
           "sha256": "22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714",
           "bytes": 5019
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "RealESRGAN_General_x4_v3",
@@ -1073,53 +1101,12 @@
           "sha256": "22174924330297357434ad21ed0af7f4b820008d2a502b492754d130d4142714",
           "bytes": 5019
         }
-      ]
-    },
-    {
-      "name": "uniscale_restore_x4",
-      "source": "opencomic",
-      "category": "upscale",
-      "description": "Uniscale Restore x4",
-      "directory": "upscale/models",
-      "scales": [2, 3, 4],
-      "noise": null,
-      "files": [
-        {
-          "name": "uniscale_restore_x4.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/uniscale_restore_x4.bin",
-          "sha256": "444397498efed02b5ea83094547456eba736d6aa41378f54b2e33c1f1ab25717",
-          "bytes": 33424520
-        },
-        {
-          "name": "uniscale_restore_x4.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/uniscale_restore_x4.param",
-          "sha256": "4576ed5c2fc5fa250d3c3d585ef02248f26abdfc1867088078f501fe71e5d61e",
-          "bytes": 108039
-        }
-      ]
-    },
-    {
-      "name": "unknown-2.0.1",
-      "source": "opencomic",
-      "category": "upscale",
-      "description": "Unknown 2.0.1",
-      "directory": "upscale/models",
-      "scales": [2, 3, 4],
-      "noise": null,
-      "files": [
-        {
-          "name": "unknown-2.0.1.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/unknown-2.0.1.bin",
-          "sha256": "ffed11ae7b684812b78decc59fd8469086211c2ea22a6cdd8142cd81c21a7da7",
-          "bytes": 33424520
-        },
-        {
-          "name": "unknown-2.0.1.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/upscale/models/unknown-2.0.1.param",
-          "sha256": "859ecba5b3592ecf3e76c93bed65e9f627b5236dd696aae5a84ecf8c93ab65ce",
-          "bytes": 140295
-        }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-fast-v4-preview",
@@ -1142,7 +1129,12 @@
           "sha256": "84163b4f2923ca6abb75a6c2ff52aff4eb349f23eee767f253da98c374fdb287",
           "bytes": 113907
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-balanced-v4-preview",
@@ -1165,7 +1157,12 @@
           "sha256": "d30bd606f46cc50892176dc058eadd9dc7009199e37c1c220f6377b40a636254",
           "bytes": 72475
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-fast-v3-256",
@@ -1188,7 +1185,12 @@
           "sha256": "6d3bdd193effcf56ab5bde4ae09ebb25d914bd14484b97fbdd2719142dda5d54",
           "bytes": 22760
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-balanced-v3-256",
@@ -1211,7 +1213,12 @@
           "sha256": "f49bc2af0631f36b2f756b19dd8e89f20b6ca8f690f4e8c62a1abc06cf3139f1",
           "bytes": 33979
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-compact-v2",
@@ -1234,7 +1241,12 @@
           "sha256": "0c40c98b871c693facbd34d01f44753ef25a00bd76d4b150b3983a16307d178e",
           "bytes": 2875
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-lite-v2",
@@ -1257,7 +1269,12 @@
           "sha256": "e99cca83ed0905342dad5e147cf618216f8047bdc43b9b25ddbe341d4204ec73",
           "bytes": 45640
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-v2",
@@ -1280,7 +1297,12 @@
           "sha256": "da63a33e4b6ed07806992d03a31fe9f91cb092820a8155f1f72ea6e5853fdb77",
           "bytes": 88991
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-compact",
@@ -1303,7 +1325,12 @@
           "sha256": "d892912a9ebf7b8e19b61773b1c543d7fbf0fbd9464a6b620355f7580f797cb9",
           "bytes": 3801
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard-lite",
@@ -1326,7 +1353,12 @@
           "sha256": "78b2040aad77ba0412d835b7cbbb81a7e2de31e7d69c476a896dabfde17e2366",
           "bytes": 85780
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-descreen-hard",
@@ -1349,53 +1381,12 @@
           "sha256": "74b2c0227bfa9d8c9ff28d12cd6056d40b75911a08d156cc49ae5afb07663b6b",
           "bytes": 165057
         }
-      ]
-    },
-    {
-      "name": "1x_halftone_patch_060000_G",
-      "source": "opencomic",
-      "category": "descreen",
-      "description": "Halftone Patch 060000 G",
-      "directory": "descreen/models",
-      "scales": [1],
-      "noise": null,
-      "files": [
-        {
-          "name": "1x_halftone_patch_060000_G.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/descreen/models/1x_halftone_patch_060000_G.bin",
-          "sha256": "812a067b4083c4369e898494f223dfed7ef5acc9dfa18ba3adb3d6a0ec494b4d",
-          "bytes": 33276544
-        },
-        {
-          "name": "1x_halftone_patch_060000_G.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/descreen/models/1x_halftone_patch_060000_G.param",
-          "sha256": "74b2c0227bfa9d8c9ff28d12cd6056d40b75911a08d156cc49ae5afb07663b6b",
-          "bytes": 165057
-        }
-      ]
-    },
-    {
-      "name": "1x_wtp_descreenton_compact",
-      "source": "opencomic",
-      "category": "descreen",
-      "description": "WTP DescreenTon Compact",
-      "directory": "descreen/models",
-      "scales": [1],
-      "noise": null,
-      "files": [
-        {
-          "name": "1x_wtp_descreenton_compact.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/descreen/models/1x_wtp_descreenton_compact.bin",
-          "sha256": "21a3e110b7a846a56f76306f9b3805ec693e36bac9ac9765e9a1e73a6a6d8985",
-          "bytes": 1195348
-        },
-        {
-          "name": "1x_wtp_descreenton_compact.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/descreen/models/1x_wtp_descreenton_compact.param",
-          "sha256": "d892912a9ebf7b8e19b61773b1c543d7fbf0fbd9464a6b620355f7580f797cb9",
-          "bytes": 3801
-        }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-balanced-v3-ps",
@@ -1418,7 +1409,12 @@
           "sha256": "5a2be4c0f4b55fdf5aa325ec7549d07e843d9c2e3ef88eb5432f92221120c858",
           "bytes": 34114
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-quality-v3-ps",
@@ -1441,7 +1437,12 @@
           "sha256": "5dcba31cafe0e1f5630ec87beca8f750ca007a3191f2b468b1a2648e8d27d0d4",
           "bytes": 68861
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-compact-v2",
@@ -1464,7 +1465,12 @@
           "sha256": "0c40c98b871c693facbd34d01f44753ef25a00bd76d4b150b3983a16307d178e",
           "bytes": 2875
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-lite-v2",
@@ -1487,7 +1493,12 @@
           "sha256": "e99cca83ed0905342dad5e147cf618216f8047bdc43b9b25ddbe341d4204ec73",
           "bytes": 45640
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-v2",
@@ -1510,7 +1521,12 @@
           "sha256": "da63a33e4b6ed07806992d03a31fe9f91cb092820a8155f1f72ea6e5853fdb77",
           "bytes": 88991
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-compact",
@@ -1533,7 +1549,12 @@
           "sha256": "d892912a9ebf7b8e19b61773b1c543d7fbf0fbd9464a6b620355f7580f797cb9",
           "bytes": 3801
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal-lite",
@@ -1556,7 +1577,12 @@
           "sha256": "78b2040aad77ba0412d835b7cbbb81a7e2de31e7d69c476a896dabfde17e2366",
           "bytes": 85780
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "opencomic-ai-artifact-removal",
@@ -1579,7 +1605,12 @@
           "sha256": "74b2c0227bfa9d8c9ff28d12cd6056d40b75911a08d156cc49ae5afb07663b6b",
           "bytes": 165057
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Oleguer Llopart Mora",
+        "source": "https://github.com/ollm/opencomic-ai-training"
+      }
     },
     {
       "name": "1x_NMKD-Jaywreck3-Lite_320k",
@@ -1602,7 +1633,12 @@
           "sha256": "78b2040aad77ba0412d835b7cbbb81a7e2de31e7d69c476a896dabfde17e2366",
           "bytes": 85780
         }
-      ]
+      ],
+      "licence": {
+        "name": "WTFPL",
+        "author": "Nmkd",
+        "source": "https://openmodeldb.info/models/1x-NMKD-Jaywreck3-Lite"
+      }
     },
     {
       "name": "1x_NMKD-Jaywreck3-Soft-Lite_320k",
@@ -1625,30 +1661,12 @@
           "sha256": "78b2040aad77ba0412d835b7cbbb81a7e2de31e7d69c476a896dabfde17e2366",
           "bytes": 85780
         }
-      ]
-    },
-    {
-      "name": "1x-SaiyaJin-DeJpeg",
-      "source": "opencomic",
-      "category": "artifact-removal",
-      "description": "SaiyaJin DeJpeg",
-      "directory": "artifact-removal/models",
-      "scales": [1],
-      "noise": null,
-      "files": [
-        {
-          "name": "1x-SaiyaJin-DeJpeg.bin",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/artifact-removal/models/1x-SaiyaJin-DeJpeg.bin",
-          "sha256": "d2663e5ffbdb1caee44ed1c668821c22203c25b325712cfe8e633d5a2a3e0815",
-          "bytes": 33276544
-        },
-        {
-          "name": "1x-SaiyaJin-DeJpeg.param",
-          "url": "https://raw.githubusercontent.com/ollm/opencomic-ai-models/ca1c17faabcb029a14b8bcabfc864227d6b9e2b2/models/artifact-removal/models/1x-SaiyaJin-DeJpeg.param",
-          "sha256": "74b2c0227bfa9d8c9ff28d12cd6056d40b75911a08d156cc49ae5afb07663b6b",
-          "bytes": 165057
-        }
-      ]
+      ],
+      "licence": {
+        "name": "WTFPL",
+        "author": "Nmkd",
+        "source": "https://openmodeldb.info/models/1x-NMKD-Jaywreck3-Soft-Lite"
+      }
     },
     {
       "name": "1x_JPEGDestroyerV2_96000G",
@@ -1671,7 +1689,12 @@
           "sha256": "74b2c0227bfa9d8c9ff28d12cd6056d40b75911a08d156cc49ae5afb07663b6b",
           "bytes": 165057
         }
-      ]
+      ],
+      "licence": {
+        "name": "GPL-3.0-only",
+        "author": "BlackScout",
+        "source": "https://openmodeldb.info/models/1x-JPEGDestroyer"
+      }
     },
     {
       "name": "upscayl-standard-4x",
@@ -1694,7 +1717,12 @@
           "sha256": "713ee713b0353afaa27976f0563a64a5043bd70b9bd8936c2e26e25ebcdbcddf",
           "bytes": 33424520
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "upscayl-lite-4x",
@@ -1717,7 +1745,12 @@
           "sha256": "85ee266b632a765a725425ba6a5620c088c8aa2939a03063b2d83b3462724cc1",
           "bytes": 2435272
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     },
     {
       "name": "high-fidelity-4x",
@@ -1740,7 +1773,12 @@
           "sha256": "8a135402b4f39286121b76abb47601a6b7b7e8d4f3e999a5aaa45ed277824fb4",
           "bytes": 33424520
         }
-      ]
+      ],
+      "licence": {
+        "name": "CC-BY-4.0",
+        "author": "Helaman",
+        "source": "https://openmodeldb.info/models/4x-HFA2k"
+      }
     },
     {
       "name": "digital-art-4x",
@@ -1763,7 +1801,12 @@
           "sha256": "fe01c269cfd10cdef8e018ab66ebe750cf79c7af4d1f9c16c737e1295229bacc",
           "bytes": 8943500
         }
-      ]
+      ],
+      "licence": {
+        "name": "BSD-3-Clause",
+        "author": "Xintao Wang",
+        "source": "https://github.com/xinntao/Real-ESRGAN"
+      }
     }
   ]
 }

@@ -12,6 +12,7 @@ import {
   DEFAULT_UPSCALE_MODEL,
   modelManifest,
 } from '@/lib/images/upscale-models'
+import { modelCredit } from '@/lib/images/model-credit'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
@@ -200,9 +201,16 @@ async function stageInputs(batch: AiBatch, inputs: string): Promise<void> {
 
 function modelSummaries(): AiModelSummary[] {
   const models: AiModelSummary[] = []
-  for (const { name, category, description, scales, noise } of modelManifest()
-    .models) {
-    models.push({ name, category, description, scales, noise })
+  for (const model of modelManifest().models) {
+    const { name, category, description, scales, noise } = model
+    models.push({
+      name,
+      category,
+      description,
+      scales,
+      noise,
+      credit: modelCredit(model),
+    })
   }
   return models
 }

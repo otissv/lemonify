@@ -255,7 +255,7 @@ pnpm images info ./photos --recursive --stats --json
 pnpm images upscale cover.png ./out --model realcugan --scale 2 --noise 0 --iterations 2
 
 # Remove JPEG artifacts without changing the size
-pnpm images upscale ./scans ./clean --recursive --model 1x-SaiyaJin-DeJpeg
+pnpm images upscale ./scans ./clean --recursive --model 1x_NMKD-Jaywreck3-Lite_320k
 
 # Upscale for print: Upscayl's own model, then an exact 4000 px wide TIFF
 pnpm images upscale photo.jpg ./print --model upscayl-standard-4x \
@@ -267,13 +267,13 @@ pnpm images upscale photo.jpg ./out --model-path ./my-models --model-name my-mod
 
 ### `models`: the model catalogue
 
-`models` lists every model `upscale` can run, with its category, scales, download size and whether it is installed. Installed means every file is present with the expected size; the full checksum is verified whenever a model is installed or used.
+`models` lists every model `upscale` can run, with its category, scales, download size, whether it is installed, and the licence and author it is credited to (`credit` in `--json` adds the licence and source links). The website shows the same credit under the model picker. Installed means every file is present with the expected size; the full checksum is verified whenever a model is installed or used.
 
 | Option              | Meaning                                                      |
 | ------------------- | ------------------------------------------------------------ |
 | `--category <name>` | Only list `upscale`, `descreen` or `artifact-removal` models |
 | `--install <name>`  | Download and verify a model; repeat for several              |
-| `--install-all`     | Download and verify every model (about 1.4 GB)               |
+| `--install-all`     | Download and verify every model (about 1.1 GB)               |
 
 ### `keys`: key bindings
 
@@ -418,17 +418,19 @@ Use `pnpm -s` (silent) when another program reads the output, so pnpm does not p
 
 ## Upscale models
 
-The catalogue has 59 models in three categories. All of them run on `upscayl-bin`, and every file is pinned by SHA-256 in `src/lib/images/upscale-models.json`.
+The catalogue has 50 models in three categories. All of them run on `upscayl-bin`, and every file is pinned by SHA-256 in `src/lib/images/upscale-models.json`.
 
 | Category           | Models | What they do                                                                     |
 | ------------------ | ------ | -------------------------------------------------------------------------------- |
-| `upscale`          | 35     | Enlarge images by 2×, 3× or 4× (waifu2x models: 2×, 4× or 8×)                    |
-| `descreen`         | 12     | Remove halftone and screentone dot patterns from scanned print, at the same size |
-| `artifact-removal` | 12     | Repair JPEG and compression damage, at the same size                             |
+| `upscale`          | 29     | Enlarge images by 2×, 3× or 4× (waifu2x models: 2×, 4× or 8×)                    |
+| `descreen`         | 10     | Remove halftone and screentone dot patterns from scanned print, at the same size |
+| `artifact-removal` | 11     | Repair JPEG and compression damage, at the same size                             |
 
-The models come from two sources. Fifty-five come from the [opencomic-ai-models](https://github.com/ollm/opencomic-ai-models) repository, at the commit `opencomic-ai-bin` 1.6.1 is built against. They are a mix of OpenComic's own models (`opencomic-ai-*`, trained for comics and manga), the Real-ESRGAN, Real-CUGAN and waifu2x families, and community ESRGAN models such as Remacri, UltraSharp, Siax and Nomos. The other four are Upscayl's own models (`upscayl-standard-4x`, `upscayl-lite-4x`, `high-fidelity-4x` and `digital-art-4x`), taken from the [Upscayl repository](https://github.com/upscayl/upscayl) at a fixed commit.
+The models come from two sources. Forty-six come from the [opencomic-ai-models](https://github.com/ollm/opencomic-ai-models) repository, at the commit `opencomic-ai-bin` 1.6.1 is built against. They are a mix of OpenComic's own models (`opencomic-ai-*`, trained for comics and manga), the Real-ESRGAN, Real-CUGAN and waifu2x families, and community ESRGAN models such as Siax and Nomos. Models from that repository that are not open, or whose licence could not be found, are left out (`EXCLUDED_MODELS` in `scripts/images/model-licences.ts`). The other four are Upscayl's own models (`upscayl-standard-4x`, `upscayl-lite-4x`, `high-fidelity-4x` and `digital-art-4x`), taken from the [Upscayl repository](https://github.com/upscayl/upscayl) at a fixed commit.
 
-Some reasonable starting points are `4x_NMKD-Siax_200k` (the default) or `upscayl-standard-4x` for photos, `realcugan` or `realesrgan-x4plus-anime` for anime and illustrations, `opencomic-ai-upscale-balanced-v3` for comics, `RealESRGAN_General_x4_v3` when speed matters, and `1x-SaiyaJin-DeJpeg` for heavily compressed JPEGs. Within the OpenComic families, `compact` and `fast` versions are the smallest and quickest, the unsuffixed or `quality` versions are the largest and best, and `lite` and `balanced` versions sit in between.
+Every model is credited to its author under its open licence in [model-credits.md](model-credits.md), which `scripts/images/pin-models.ts` generates with the catalogue.
+
+Some reasonable starting points are `4x_NMKD-Siax_200k` (the default) or `upscayl-standard-4x` for photos, `realcugan` or `realesrgan-x4plus-anime` for anime and illustrations, `opencomic-ai-upscale-balanced-v3` for comics, `RealESRGAN_General_x4_v3` when speed matters, and `1x_NMKD-Jaywreck3-Lite_320k` for heavily compressed JPEGs. Within the OpenComic families, `compact` and `fast` versions are the smallest and quickest, the unsuffixed or `quality` versions are the largest and best, and `lite` and `balanced` versions sit in between.
 
 Licences differ by model, so check them before commercial use. The opencomic-ai-models repository is MIT-licensed. OpenComic's own models are licensed CC BY 4.0, which requires crediting "OpenComic AI by Oleguer Llopart Mora" wherever their output is used or shared. Upscayl's four models are in an AGPL-3.0 repository. The community models each have their own licence, listed on [OpenModelDB](https://openmodeldb.info/), and some of them are non-commercial.
 

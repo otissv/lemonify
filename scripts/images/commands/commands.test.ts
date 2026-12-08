@@ -109,11 +109,36 @@ describe('models', () => {
         '--install',
         'realcugan',
         '--install',
-        'remacri-4x',
+        '4xNomos8kSC',
       ]),
     ).toMatchObject({
-      options: { category: 'descreen', install: ['realcugan', 'remacri-4x'] },
+      options: { category: 'descreen', install: ['realcugan', '4xNomos8kSC'] },
     })
+  })
+
+  it('credits each model with its licence and author', () => {
+    const output = modelsCommand.format([
+      {
+        name: '4xNomos8kSC',
+        category: 'upscale',
+        source: 'opencomic',
+        description: 'Nomos 8k SC',
+        scales: [4],
+        noise: null,
+        bytes: 67_000_000,
+        state: 'missing',
+        credit: {
+          text: 'Nomos 8k SC by Helaman, licensed under CC BY 4.0',
+          licence: 'CC BY 4.0',
+          licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
+          author: 'Helaman',
+          source: 'https://openmodeldb.info/models/4x-Nomos8kSC',
+        },
+      },
+    ])
+    expect(output).toMatch(/licence\s+by\s*$/m)
+    expect(output).toMatch(/^4xNomos8kSC .*CC BY 4\.0\s+Helaman$/m)
+    expect(output).toContain('doc/model-credits.md')
   })
 
   it('rejects positional arguments, unknown models and conflicting installs', () => {

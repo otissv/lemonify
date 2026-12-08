@@ -7,6 +7,14 @@ import {
 } from '@/features/upscale/upscale-settings'
 import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
 
+const CREDIT = {
+  text: 'credit',
+  licence: 'MIT',
+  licenceUrl: 'https://opensource.org/license/mit',
+  author: 'author',
+  source: 'https://example.com/model',
+}
+
 const CATALOGUE: UpscaleCatalogue = {
   defaultModel: 'siax',
   models: [
@@ -16,6 +24,7 @@ const CATALOGUE: UpscaleCatalogue = {
       description: 'NMKD Siax',
       scales: [2, 3, 4],
       noise: null,
+      credit: CREDIT,
     },
     {
       name: 'waifu',
@@ -23,6 +32,7 @@ const CATALOGUE: UpscaleCatalogue = {
       description: 'Waifu2x CUnet',
       scales: [2, 4, 8],
       noise: [-1, 0, 1, 2, 3],
+      credit: CREDIT,
     },
     {
       name: 'descreen',
@@ -30,6 +40,7 @@ const CATALOGUE: UpscaleCatalogue = {
       description: 'Descreen',
       scales: [1],
       noise: null,
+      credit: CREDIT,
     },
   ],
 }

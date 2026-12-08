@@ -34,6 +34,15 @@ export const AI_TOOLS_OFFERED: ReadonlyArray<AiToolSummary> = [
   },
 ]
 
+/** A model credit for catalogue fixtures. */
+export const TEST_MODEL_CREDIT = {
+  text: 'NMKD Siax by Nmkd, licensed under WTFPL',
+  licence: 'WTFPL',
+  licenceUrl: 'https://www.wtfpl.net/about/',
+  author: 'Nmkd',
+  source: 'https://openmodeldb.info/models/4x-NMKD-Siax-CX',
+}
+
 export const AI_CATALOGUES: AiCatalogues = [
   {
     tool: AiToolId.Upscale,
@@ -46,6 +55,7 @@ export const AI_CATALOGUES: AiCatalogues = [
           description: 'NMKD Siax',
           scales: [2, 3, 4],
           noise: null,
+          credit: TEST_MODEL_CREDIT,
         },
         {
           name: 'waifu',
@@ -53,6 +63,7 @@ export const AI_CATALOGUES: AiCatalogues = [
           description: 'Waifu2x CUnet',
           scales: [2, 4, 8],
           noise: [-1, 0, 1, 2, 3],
+          credit: TEST_MODEL_CREDIT,
         },
       ],
     },

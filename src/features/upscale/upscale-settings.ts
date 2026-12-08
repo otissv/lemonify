@@ -1,13 +1,17 @@
 import { z } from 'zod'
 
 import { defaultUpscaleScale } from '@/lib/images/upscale-scale'
+import type { ModelCredit } from '@/lib/images/model-credit'
 import type { PinnedModel } from '@/lib/images/upscale-models'
 
 /** What the browser needs to know about a model; download details stay on the server. */
 export type UpscaleModelSummary = Pick<
   PinnedModel,
   'name' | 'category' | 'description' | 'scales' | 'noise'
->
+> & {
+  /** Who made the model and under which licence, shown wherever it is chosen. */
+  credit: ModelCredit
+}
 
 export interface UpscaleCatalogue {
   defaultModel: string

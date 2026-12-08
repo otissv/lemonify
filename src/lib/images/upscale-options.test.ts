@@ -6,6 +6,7 @@ import { parseUpscaleOptions, resolveModel } from './upscale-options.ts'
 import {
   DEFAULT_UPSCALE_MODEL,
   MODEL_CATEGORIES,
+  MODEL_LICENCES,
   modelManifest,
 } from './upscale-models.ts'
 
@@ -108,7 +109,7 @@ describe('resolveModel', () => {
   it('uses scale 1 for restoration models', () => {
     expect(
       resolveModel(
-        parseUpscaleOptions({ ...PATHS, model: '1x-SaiyaJin-DeJpeg' }),
+        parseUpscaleOptions({ ...PATHS, model: '1x_NMKD-Jaywreck3-Lite_320k' }),
       ),
     ).toMatchObject({ model: { kind: 'pinned' }, scale: 1 })
   })
@@ -128,12 +129,36 @@ describe('the model catalogue', () => {
       'upscayl-lite-4x',
       'high-fidelity-4x',
       'digital-art-4x',
-      'remacri-4x',
-      'ultrasharp-4x',
       'realesr-animevideov3',
       DEFAULT_UPSCALE_MODEL,
     ]) {
       expect(names).toContain(name)
+    }
+  })
+
+  it('records an open licence, an author and a source for every model', () => {
+    for (const model of modelManifest().models) {
+      expect(MODEL_LICENCES).toContain(model.licence.name)
+      expect(model.licence.author).not.toBe('')
+      expect(model.licence.source).toMatch(/^https:\/\//)
+    }
+  })
+
+  it('leaves out models that are not open or have no licence', () => {
+    const names = new Set<string>()
+    for (const model of modelManifest().models) names.add(model.name)
+    for (const name of [
+      'remacri-4x',
+      'ultrasharp-4x',
+      'uniscale_restore_x4',
+      '1x-SaiyaJin-DeJpeg',
+      'ultramix-balanced-4x',
+      '4xInt-RemAnime',
+      'unknown-2.0.1',
+      '1x_halftone_patch_060000_G',
+      '1x_wtp_descreenton_compact',
+    ]) {
+      expect(names).not.toContain(name)
     }
   })
 })

@@ -29,6 +29,24 @@ export const OPENCOMIC_MODELS_URL =
 export const UPSCAYL_MODELS_URL =
   'https://raw.githubusercontent.com/upscayl/upscayl/e1aeaf1217b6061b4212b87c9fd421984f73e437/resources/models/'
 
+/** Open licences a model may carry; a model without one is not in the catalogue. */
+export const MODEL_LICENCES = [
+  'CC-BY-4.0',
+  'BSD-3-Clause',
+  'MIT',
+  'WTFPL',
+  'GPL-3.0-only',
+] as const
+export type ModelLicenceName = (typeof MODEL_LICENCES)[number]
+
+export const modelLicenceSchema = z.strictObject({
+  name: z.enum(MODEL_LICENCES),
+  author: z.string().min(1),
+  /** Where the model is published, which the credit links to. */
+  source: z.url({ protocol: /^https$/ }),
+})
+export type ModelLicence = z.infer<typeof modelLicenceSchema>
+
 /** Project-relative folder that holds the downloaded model files. */
 export const MODELS_ROOT = '.tools/upscayl-models'
 
@@ -53,6 +71,7 @@ export const pinnedModelSchema = z.strictObject({
   /** Denoise levels the model offers, or null when it has none. */
   noise: z.array(z.number().int()).nullable(),
   files: z.array(pinnedFileSchema).min(2),
+  licence: modelLicenceSchema,
 })
 export type PinnedModel = z.infer<typeof pinnedModelSchema>
 

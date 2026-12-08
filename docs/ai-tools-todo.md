@@ -8,16 +8,16 @@ Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some
 
 Agreed on 2026-12-07, for the first tool and the engine the later tools share.
 
-| #   | Decision                              | Status  | Rule |
-| --- | ------------------------------------- | ------- | ---- |
-| 1   | First tool                            | Decided | Remove background, with BiRefNet lite (MIT, 1 to 2 GB VRAM), first in the build order. |
-| 2   | Engine for the new tools              | Decided | ONNX Runtime (`onnxruntime-node`, MIT) on its WebGPU backend, inside the existing GPU worker, as a new `OnnxEngine` behind `AiEngine`. Its Linux build carries Dawn over Vulkan, so one code path runs on AMD, Intel and NVIDIA GPUs; AMD is covered by testing on NVIDIA and on lavapipe (software Vulkan), with no AMD machine. Not yet run on this machine: the first task loads BiRefNet lite with it. |
-| 3   | Upscale's engine                      | Decided | Upscale keeps the Upscayl ncnn CLI. Each tool names one engine in its registry entry, and the two engines live side by side. |
-| 4   | AI steps in the browser               | Decided | Built with Remove background: `onnxruntime-web` on WebGPU runs the same model files in the browser. Exports, workflows and the CLI always run on the server. |
-| 5   | What Remove background outputs        | Decided | A mask on the layer, which the existing mask tools can correct. The original pixels stay. |
-| 6   | How the server gets model files       | Decided | Downloaded the first time a tool is used, from a fixed address, checked against its SHA-256 fingerprint, and kept on disk with its licence file. Each model's licence and any required credit are recorded in the model catalogue (a JSON file like `upscale-models.json`), which the Credits page is built from. |
-| 7   | Browser or server                     | Decided | A global switch (Server or Browser) and a per-tool switch that overrides it (Use global, Server, Browser), kept in this browser, with no CLI command (screen-only in `parity.ts`). The default is Server, so no model downloads until Browser is chosen. Browser is greyed out, with the reason, where WebGPU is missing. A browser downloads a model the first time its tool runs there, then keeps it. |
-| 8   | Licences and credits                  | Decided | A Credits page lists only the models whose licence requires credit (CC BY 4.0), each with its authors, a link and the licence named. No other model is listed, and licences are not shown anywhere else in the UI. The other models' licence files ship next to their weights. |
+| #   | Decision                        | Status  | Rule                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --- | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | First tool                      | Decided | Remove background, with BiRefNet lite (MIT, 1 to 2 GB VRAM), first in the build order.                                                                                                                                                                                                                                                                                                                     |
+| 2   | Engine for the new tools        | Decided | ONNX Runtime (`onnxruntime-node`, MIT) on its WebGPU backend, inside the existing GPU worker, as a new `OnnxEngine` behind `AiEngine`. Its Linux build carries Dawn over Vulkan, so one code path runs on AMD, Intel and NVIDIA GPUs; AMD is covered by testing on NVIDIA and on lavapipe (software Vulkan), with no AMD machine. Not yet run on this machine: the first task loads BiRefNet lite with it. |
+| 3   | Upscale's engine                | Decided | Upscale keeps the Upscayl ncnn CLI. Each tool names one engine in its registry entry, and the two engines live side by side.                                                                                                                                                                                                                                                                               |
+| 4   | AI steps in the browser         | Decided | Built with Remove background: `onnxruntime-web` on WebGPU runs the same model files in the browser. Exports, workflows and the CLI always run on the server.                                                                                                                                                                                                                                               |
+| 5   | What Remove background outputs  | Decided | A mask on the layer, which the existing mask tools can correct. The original pixels stay.                                                                                                                                                                                                                                                                                                                  |
+| 6   | How the server gets model files | Decided | Downloaded the first time a tool is used, from a fixed address, checked against its SHA-256 fingerprint, and kept on disk with its licence file. Each model's licence and any required credit are recorded in the model catalogue (a JSON file like `upscale-models.json`), which the Credits page is built from.                                                                                          |
+| 7   | Browser or server               | Decided | A global switch (Server or Browser) and a per-tool switch that overrides it (Use global, Server, Browser), kept in this browser, with no CLI command (screen-only in `parity.ts`). The default is Server, so no model downloads until Browser is chosen. Browser is greyed out, with the reason, where WebGPU is missing. A browser downloads a model the first time its tool runs there, then keeps it.   |
+| 8   | Licences and credits            | Decided | A Credits page lists only the models whose licence requires credit (CC BY 4.0), each with its authors, a link and the licence named. No other model is listed, and licences are not shown anywhere else in the UI. The other models' licence files ship next to their weights.                                                                                                                             |
 
 ## Open models only
 
@@ -114,6 +114,65 @@ Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All o
 
 ## Before the first tool
 
-- **Upscale's models.** The Upscale catalogue (`src/lib/images/upscale-models.json`) does not record each model's licence. Many of Upscayl's models are CC BY 4.0, which is open but requires credit (`4xLSDIRCompactC3` is one), but each is to be checked, and any that is not open removed.
+- **Upscale's models.** Licences checked on 2026-12-08 and recorded in [Upscale model licences](#upscale-model-licences) below. The 9 that are not open or have no licence are removed. Every model is credited (author, licence and source) in `pnpm images models`, under the website's model picker and in [model credits](../doc/model-credits.md).
 - **Masks.** Built first, the traditional way, in the [masks to-do](masks-todo.md). A selection tool then makes the content of a mask.
 - **Engine.** Chosen: ONNX Runtime on WebGPU (decision 2). Upscale stays on ncnn (decision 3).
+
+## Upscale model licences
+
+Checked on 2026-12-08 for every model in `src/lib/images/upscale-models.json`, from each model's source: the OpenComic AI models' `LICENSE_MODELS`, OpenModelDB's entry, or the upstream repository. Upscayl's four own models are byte-identical (same sha256) to models listed here, so they carry those models' licences.
+
+| Model                                            | Licence                                             | Open?                 |
+| ------------------------------------------------ | --------------------------------------------------- | --------------------- |
+| `opencomic-ai-upscale-fast-v3`                   | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale-balanced-v3`               | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale-compact-v2`                | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale-lite-v2`                   | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale-v2`                        | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale-compact`                   | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale-lite`                      | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-upscale`                           | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `realcugan`                                      | MIT (bilibili Real-CUGAN)                           | Open                  |
+| `realesr-animevideov3`                           | BSD-3-Clause (xinntao Real-ESRGAN)                  | Open                  |
+| `realesrgan-x4plus`                              | BSD-3-Clause (xinntao Real-ESRGAN)                  | Open                  |
+| `realesrgan-x4plus-anime`                        | BSD-3-Clause (xinntao Real-ESRGAN)                  | Open                  |
+| `realesrnet-x4plus`                              | BSD-3-Clause (xinntao Real-ESRGAN)                  | Open                  |
+| `waifu2x-models-cunet`                           | MIT (nagadomi waifu2x)                              | Open                  |
+| `waifu2x-models-upconv`                          | MIT (nagadomi waifu2x)                              | Open                  |
+| `4x-WTP-ColorDS`                                 | CC BY 4.0 (umzi-x-dead)                             | Open, credit required |
+| `AI-Forever_x4plus`                              | BSD-3-Clause (ai-forever Real-ESRGAN)               | Open                  |
+| `4xNomosWebPhoto_esrgan`                         | CC BY 4.0 (helaman)                                 | Open, credit required |
+| `4xHFA2k`                                        | CC BY 4.0 (helaman)                                 | Open, credit required |
+| `4xLSDIRCompactC3`                               | CC BY 4.0 (helaman)                                 | Open, credit required |
+| `4xLSDIRplusC`                                   | CC BY 4.0 (helaman)                                 | Open, credit required |
+| `4x_NMKD-Siax_200k`                              | WTFPL (nmkd)                                        | Open                  |
+| `4xNomos8kSC`                                    | CC BY 4.0 (helaman)                                 | Open, credit required |
+| `RealESRGAN_General_WDN_x4_v3`                   | BSD-3-Clause (xinntao Real-ESRGAN)                  | Open                  |
+| `RealESRGAN_General_x4_v3`                       | BSD-3-Clause (xinntao Real-ESRGAN)                  | Open                  |
+| `opencomic-ai-descreen-hard-fast-v4-preview`     | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-balanced-v4-preview` | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-fast-v3-256`         | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-balanced-v3-256`     | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-compact-v2`          | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-lite-v2`             | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-v2`                  | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-compact`             | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard-lite`                | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-descreen-hard`                     | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-balanced-v3-ps`   | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-quality-v3-ps`    | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-compact-v2`       | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-lite-v2`          | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-v2`               | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-compact`          | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal-lite`             | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `opencomic-ai-artifact-removal`                  | CC BY 4.0 (OpenComic AI, Oleguer Llopart Mora)      | Open, credit required |
+| `1x_NMKD-Jaywreck3-Lite_320k`                    | WTFPL (nmkd)                                        | Open                  |
+| `1x_NMKD-Jaywreck3-Soft-Lite_320k`               | WTFPL (nmkd)                                        | Open                  |
+| `1x_JPEGDestroyerV2_96000G`                      | GPL-3.0-only (blackscout)                           | Open, copyleft        |
+| `upscayl-standard-4x`                            | BSD-3-Clause; same file as realesrgan-x4plus        | Open                  |
+| `upscayl-lite-4x`                                | BSD-3-Clause; same file as RealESRGAN_General_x4_v3 | Open                  |
+| `high-fidelity-4x`                               | CC BY 4.0 (helaman); same file as 4xHFA2k           | Open, credit required |
+| `digital-art-4x`                                 | BSD-3-Clause; same file as realesrgan-x4plus-anime  | Open                  |
+
+Removed from the catalogue on 2026-12-08 as not open (CC BY-NC-SA 4.0): `remacri-4x`, `ultrasharp-4x`, `uniscale_restore_x4`, `1x-SaiyaJin-DeJpeg`. Removed as having no licence: `ultramix-balanced-4x`, `4xInt-RemAnime`, `unknown-2.0.1`, `1x_halftone_patch_060000_G`, `1x_wtp_descreenton_compact`.

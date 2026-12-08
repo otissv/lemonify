@@ -214,7 +214,7 @@ Shapes are `{"kind": "line", "from", "to"}`, `{"kind": "polyline", "points", "cl
   - `realcugan` or `realesrgan-x4plus-anime` for anime and illustration;
   - `opencomic-ai-upscale-balanced-v3` for comics;
   - `RealESRGAN_General_x4_v3` when speed matters;
-  - `1x-SaiyaJin-DeJpeg` or the `artifact-removal` category to repair JPEG damage at the same size;
+  - `1x_NMKD-Jaywreck3-Lite_320k` or the `artifact-removal` category to repair JPEG damage at the same size;
   - the `descreen` category for scanned print.
 - **Your own ncnn model** goes in `customModel` instead of `model`: `{ "directory", "name", "scale" }`, where `directory` holds `<name>.param` and `<name>.bin` and `scale` is the model's native factor (1–16). Setting both `model` and `customModel` is an error, and `name` must not match a catalogue model. Custom models are not checksummed, and a dry run reports `modelStatus: "custom"` without checking the files.
 - **Licences differ by model**, and some community models are non-commercial. Mention this when the output is for commercial use; `doc/cli.md` has the details.

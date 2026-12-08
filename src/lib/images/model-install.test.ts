@@ -137,6 +137,11 @@ describe('modelInstallState', () => {
     scales: [4],
     noise: null,
     files: [pinned('demo.param', 'p'), pinned('demo.bin', 'weights')],
+    licence: {
+      name: 'MIT',
+      author: 'Demo',
+      source: 'https://example.com/demo',
+    },
   }
 
   beforeEach(async () => {
