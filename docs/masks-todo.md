@@ -102,4 +102,5 @@ The mask implementation goes against decision 23 and the opening of this to-do (
 - [x] Tests first: a rectangle (and every other shape tool) drawn on a mask makes the mask, not only a selection of it: the picture is hidden or shown by it at once.
 - [x] The rectangle drawn on a mask adds a mask part, as decision 18 says, instead of showing only the selection.
 - [x] Every mask change previews live in the browser; Remove background shows a preview, but not a live one (decision 23); a test lists the mask steps and checks each one's browser version accepts it.
+- [x] A masked step, a masked group or a clip whose steps change the picture's size is drawn in the browser, the picture before stretched to match as the server stretches it (decision 23).
 - [x] [layer-pipeline.md](layer-pipeline.md) updated: the server no longer draws masks that read images or paintings for the canvas, and Apply mask is gone.

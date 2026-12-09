@@ -20,8 +20,8 @@ import type {
   Area,
   LevelPicture,
 } from '@/features/render-engine/pictures/level-picture'
+import { stretchedLike } from '@/features/render-engine/pictures/resized-picture'
 import { coverageImage } from '@/features/render-engine/pictures/masked-picture'
-import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { RenderProgram } from '@/features/render-engine/programs'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderNode } from '@/features/render-engine/render-graph'
@@ -85,7 +85,8 @@ function stepMaskImage(
 /**
  * The picture a step made, shown only where its own mask shows, as the
  * server mixes it (`maskedResult` in `step-mask.ts`, masks decisions 3, 5
- * and 7): `before` where the mask is black, `after` where white, mixed by
+ * and 7): `before`, stretched to the size of `after` when the step changed
+ * it, where the mask is black, `after` where white, mixed by
  * `SelectionMix` in between. The mask's coverage is worked out by shared CPU
  * code for each region at the level it is drawn at (decision 9), following
  * its layer, whose image is `layerImage` in size, when it has a placement.
@@ -98,20 +99,13 @@ export function stepMaskedPicture(
   level: number,
   read: MaskImageRead,
 ): LevelPicture {
-  if (
-    before.drawn.width !== after.drawn.width ||
-    before.drawn.height !== after.drawn.height
-  ) {
-    throw new RenderPlanError(
-      'A step drawn through its mask in the browser must keep the size of the picture.',
-    )
-  }
+  const stretched = stretchedLike(before, after)
   return {
     size: after.size,
     drawn: after.drawn,
     region(area) {
       checkArea(after.drawn, area)
-      const was = before.region(area)
+      const was = stretched.region(area)
       const now = after.region(area)
       const coverage = stepMaskImage(mask, after, layerImage, level, area, read)
       const key = nodeKey(

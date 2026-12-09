@@ -150,17 +150,17 @@ function useMaskGreys({
     [local, planned, selection, clip],
   )
   const [served, setServed] = useState<MaskViewPicture | undefined>(undefined)
-  const viewed = target.step
-  const { of } = target
+  /** What the server draws from, kept while it is the same, so a render that changes nothing asks it nothing. */
+  const asked = useStableValue({ step: target.step, of: target.of, clip })
   useEffect(() => {
     if (local) return
     let current = true
     void maskViewImage({
       data: {
         documentId,
-        stepId: viewed.id,
-        of,
-        clip: StrokeClipSchema.parse(clip),
+        stepId: asked.step.id,
+        of: asked.of,
+        clip: StrokeClipSchema.parse(asked.clip),
         longestSide: PLACED_SIDE,
       },
     })
@@ -174,7 +174,7 @@ function useMaskGreys({
     return () => {
       current = false
     }
-  }, [documentId, viewed, of, clip, local])
+  }, [documentId, asked, local])
   if (planned !== undefined) return plannedPicture
   return local ? localPicture : served
 }

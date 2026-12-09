@@ -137,7 +137,25 @@ const NEGATE: PlanEngineStep = {
   enabled: true,
 }
 
+const RESIZE: PlanEngineStep = {
+  kind: 'sharp',
+  id: 'resize',
+  op: 'resize',
+  options: { width: 200, height: 120, fit: 'fill' },
+  enabled: true,
+}
+
 const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
+  {
+    name: 'a resize through a feathered ellipse, the picture before it stretched to match',
+    render: render(masked(ELLIPSE, [RESIZE, NEGATE])),
+  },
+  {
+    name: 'a resize through a painted mask',
+    render: render(
+      masked(PAINTED, [RESIZE], undefined, { painting: PAINTING }),
+    ),
+  },
   {
     name: "a group's steps through a mask that reads a library image",
     render: render(

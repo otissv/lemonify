@@ -361,6 +361,24 @@ export function resizedPicture(
 }
 
 /**
+ * The picture stretched to the size `like` is drawn at, as the server
+ * stretches the picture before steps that changed its size so the two can be
+ * mixed pixel for pixel (Sharp's resize with fit fill); the picture itself
+ * when it is already that size.
+ */
+export function stretchedLike(
+  picture: LevelPicture,
+  like: LevelPicture,
+): LevelPicture {
+  if (
+    picture.drawn.width === like.drawn.width &&
+    picture.drawn.height === like.drawn.height
+  )
+    return picture
+  return { ...resizedPicture(picture, like.drawn), size: like.size }
+}
+
+/**
  * A picture resampled to `size` by the shrink libvips is told for each side,
  * as Sharp's resize tells it a scale worked out from the size asked for
  * (`ResolveShrink`), which the size it gives is rounded from. As

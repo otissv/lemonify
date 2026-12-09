@@ -14,8 +14,6 @@ import type { LevelPicture } from '@/features/render-engine/pictures/level-pictu
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import type { DrawContext } from '@/features/render-engine/browser-version'
 import type { Size } from '@/features/pipeline/layer-geometry'
-import type { PlanEngineStep } from '@/features/pipeline/plan/plan-steps'
-import { PipelineStepKind } from '@/features/pipeline/pipeline'
 
 /** The painting's strokes, each with the version the plan gave it. */
 function paintedStrokes(step: BrowserStep): ReadonlyArray<PaintedStroke> {
@@ -107,23 +105,6 @@ export const MASK_LAYER_VERSION: BrowserVersion = {
   },
 }
 
-/** Sharp operations that can change the size of the picture; the browser mixes a step through its mask only when the picture keeps its size. */
-const RESIZING_OPS: ReadonlySet<string> = new Set([
-  'resize',
-  'scale',
-  'extend',
-  'extract',
-  'trim',
-  'rotate',
-  'affine',
-])
-
-function keepsSize(step: PlanEngineStep): boolean {
-  if (step.kind === 'scale') return false
-  if (step.kind === PipelineStepKind.Sharp) return !RESIZING_OPS.has(step.op)
-  return true
-}
-
 /** The size of the image a step's mask follows: its layer's image, or the picture of its own it places. */
 function placedImageSize(
   step: BrowserStep,
@@ -150,13 +131,12 @@ function placedImageSize(
  * A step drawn through its own mask (masks decisions 3, 5 and 7), as the
  * server draws it: its inner steps drawn on the picture, then mixed with the
  * picture before them by the mask, its library images and painting read in
- * the browser (masks decision 23). Steps that change the picture's size are
- * drawn through their mask by the server (decision 31 of the browser
- * preview to-do).
+ * the browser (masks decision 23). When the steps change the picture's size,
+ * the picture before them is stretched to match, as the server stretches it.
  */
 export const STEP_MASK_VERSION: BrowserVersion = {
   accepts(step) {
-    return step.kind === 'masked' && step.steps.every(keepsSize)
+    return step.kind === 'masked'
   },
   draw(step, input, context) {
     const masked = step.step
@@ -216,17 +196,12 @@ function startOf(input: LevelPicture, context: DrawContext): StartAt {
 /**
  * Steps clipped to a base (masks decision 14), as the server draws them: the
  * base drawn on the picture, the clipped steps drawn on that, then the two
- * mixed by the alpha of the base drawn alone on a clear picture. It draws
- * clips whose steps keep the picture's size; anything else is drawn by the
- * server (decision 31 of the browser preview to-do).
+ * mixed by the alpha of the base drawn alone on a clear picture, the
+ * pictures before stretched to match when the steps change the size.
  */
 export const CLIP_VERSION: BrowserVersion = {
   accepts(step) {
-    return (
-      step.kind === 'clipped' &&
-      step.base.every(keepsSize) &&
-      step.steps.every(keepsSize)
-    )
+    return step.kind === 'clipped'
   },
   draw(step, input, context) {
     if (step.step.kind !== 'clipped') {

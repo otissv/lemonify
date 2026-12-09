@@ -69,7 +69,7 @@ describe('the browser draws steps clipped to a layer (masks decision 14)', () =>
     ])
   })
 
-  it('leaves to the server a clip whose steps change the size, or with no version', async () => {
+  it('draws a clip whose steps change the size (masks decision 23), and leaves one with no version to the server', async () => {
     const base = createPixelLayerStep(SOURCE)
     const resize = clipped(createSharpStep('resize', { width: 32 }))
     const blur = clipped(createSharpStep('blur', { sigma: 2 }))
@@ -80,10 +80,10 @@ describe('the browser draws steps clipped to a layer (masks decision 14)', () =>
       clip: undefined,
     })
 
-    expect(sized.start).toMatchObject({
-      kind: BrowserStartKind.Server,
-      throughStepId: base.id,
-    })
+    expect(sized.start.kind).toBe(BrowserStartKind.Canvas)
+    expect(sized.steps).toEqual([
+      expect.objectContaining({ version: CLIP_VERSION }),
+    ])
     expect(none.start).toMatchObject({
       kind: BrowserStartKind.Server,
       throughStepId: base.id,

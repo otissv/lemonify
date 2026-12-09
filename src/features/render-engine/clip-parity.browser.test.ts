@@ -62,7 +62,19 @@ function render(step: PlanEngineStep): SharpRender {
   return { input: { kind: 'file', path: SharpPicture.Fade }, steps: [step] }
 }
 
+const RESIZE: PlanEngineStep = {
+  kind: 'sharp',
+  id: 'resize',
+  op: 'resize',
+  options: { width: 200, height: 120, fit: 'fill' },
+  enabled: true,
+}
+
 const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
+  {
+    name: 'a resize clipped to a placed layer, the pictures before it stretched to match',
+    render: render(clipped([OVERLAY], [RESIZE, NEGATE])),
+  },
   {
     name: 'a negate clipped to a placed layer',
     render: render(clipped([OVERLAY], [NEGATE])),

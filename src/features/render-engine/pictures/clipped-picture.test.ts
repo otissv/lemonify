@@ -46,10 +46,25 @@ describe('a clipped picture in the browser (masks decision 14)', () => {
     )
   })
 
-  it('refuses pictures of different sizes, which the server would stretch', () => {
+  it('stretches the pictures before to the size the steps left, as the server does (masks decision 23)', () => {
     const small = canvasPicture({ ...RED, width: 20 }).at(0)
     const red = canvasPicture(RED).at(0)
 
-    expect(() => clippedPicture(red, small, red)).toThrow(/size/)
+    const clipped = clippedPicture(red, small, red)
+
+    expect(clipped.drawn).toEqual(small.drawn)
+    const { nodes } = clipped.region({ left: 0, top: 0, width: 20, height: 4 })
+    expect(nodes.at(-1)).toMatchObject({
+      program: RenderProgram.ClipMix,
+      width: 20,
+      height: 4,
+    })
+    expect(
+      nodes.some(
+        (node) =>
+          node.kind === RenderNodeKind.Pass &&
+          node.program !== RenderProgram.ClipMix,
+      ),
+    ).toBe(true)
   })
 })
