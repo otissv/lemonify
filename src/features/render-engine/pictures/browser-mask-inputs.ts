@@ -9,6 +9,12 @@ import type {
 import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
 import type { AppliedMask, Stroke } from '@/features/painting/stroke'
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+import { growthOf } from '@/features/painting/stroke-growth'
+import { livePainting } from '@/features/render-engine/pictures/live-painting'
+import {
+  markOf,
+  markPainting,
+} from '@/features/render-engine/pictures/painting-changes'
 import type { PaintScale } from '@/features/painting/stroke-geometry'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import {
@@ -67,8 +73,65 @@ function strokesOf(
   return strokes
 }
 
-/** A mask's painting drawn at `scale`, from the last whole group of its strokes the browser keeps. */
+/** How many paintings drawn whole the browser keeps, by the digest of their last stroke and the scale, so the regions of one drawing share one; the least lately used is forgotten first, so the paintings each drawing reads stay while a stroke being drawn adds one at every move. */
+const KEPT_PAINTINGS = 16
+
+const PAINTINGS = new Map<string, MaskPainting>()
+
+/**
+ * A mask's painting drawn at `scale`, from the last whole group of its
+ * strokes the browser keeps, worked out once for every region drawn of it.
+ * A stroke being drawn last on it is drawn where it changed since the last
+ * move only (`livePainting`).
+ */
 export function paintingAt(
+  painting: ReadonlyArray<PaintStroke>,
+  scale: PaintScale,
+): MaskPainting {
+  const last = painting.at(-1)
+  if (last === undefined) return NOTHING_PAINTED
+  const name = `${last.digest}@${scaleKey(scale)}`
+  const known = PAINTINGS.get(name)
+  if (known !== undefined) {
+    PAINTINGS.delete(name)
+    PAINTINGS.set(name, known)
+    return known
+  }
+  const growth = growthOf(last.stroke)
+  const drawn =
+    growth === undefined
+      ? drawnPainting(painting, scale)
+      : livePaintingAt(painting.slice(0, -1), last.stroke, growth.line, scale)
+  if (markOf(drawn) === undefined)
+    markPainting(drawn, { serial: 0, name: last.digest })
+  PAINTINGS.set(name, drawn)
+  for (const oldest of PAINTINGS.keys()) {
+    if (PAINTINGS.size <= KEPT_PAINTINGS) break
+    PAINTINGS.delete(oldest)
+  }
+  return drawn
+}
+
+function livePaintingAt(
+  saved: ReadonlyArray<PaintStroke>,
+  live: Stroke,
+  line: object,
+  scale: PaintScale,
+): MaskPainting {
+  const whole = Math.floor(saved.length / CHECKPOINT_EVERY) * CHECKPOINT_EVERY
+  const start = drawnPainting(saved.slice(0, whole), scale)
+  return livePainting(
+    strokesOf(saved, whole, saved.length),
+    live,
+    line,
+    scale,
+    start,
+    saved.at(-1)?.digest ?? '',
+  )
+}
+
+/** A painting with no stroke being drawn on it, from the last whole group of its strokes the browser keeps. */
+function drawnPainting(
   painting: ReadonlyArray<PaintStroke>,
   scale: PaintScale,
 ): MaskPainting {

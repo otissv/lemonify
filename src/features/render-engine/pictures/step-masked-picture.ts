@@ -1,7 +1,10 @@
 import {
   placedMaskCoverage,
+  placedMaskBox,
   placedMaskScale,
 } from '@/features/masks/placed-mask'
+import { maskReach } from '@/features/masks/mask-coverage'
+import { paintedRegion } from '@/features/render-engine/pictures/mask-regions'
 import {
   browserMaskInputs,
   maskReadsName,
@@ -44,41 +47,43 @@ function stepMaskImage(
     x: (scale * picture.size.width) / mask.canvas.width,
     y: (scale * picture.size.height) / mask.canvas.height,
   }
-  const coverage = placedMaskCoverage(
+  const maskScale = placedMaskScale(drawnAt, frame)
+  const inputs = browserMaskInputs(
     mask.mask,
-    browserMaskInputs(
-      mask.mask,
-      mask.images,
-      mask.painting,
-      placedMaskScale(drawnAt, frame),
-      read,
-    ),
-    mask.canvas,
-    drawnAt,
-    {
-      left: area.left,
-      top: area.top,
-      right: area.left + area.width,
-      bottom: area.top + area.height,
-    },
-    frame,
+    mask.images,
+    mask.painting,
+    maskScale,
+    read,
   )
-  return coverageImage(
-    coverage,
-    area,
-    nodeKey(
-      'step-mask',
-      JSON.stringify(mask.mask),
-      maskReadsName(mask.images, mask.painting),
-      JSON.stringify(mask.placement ?? null),
-      layerImage === undefined
-        ? '-'
-        : `${layerImage.width}x${layerImage.height}`,
-      `${mask.canvas.width}x${mask.canvas.height}`,
-      `${picture.size.width}x${picture.size.height}`,
-      String(level),
-      areaName(area),
-    ),
+  const box = {
+    left: area.left,
+    top: area.top,
+    right: area.left + area.width,
+    bottom: area.top + area.height,
+  }
+  const region = nodeKey(
+    'step-mask',
+    JSON.stringify(mask.mask),
+    JSON.stringify(mask.images),
+    JSON.stringify(mask.placement ?? null),
+    layerImage === undefined ? '-' : `${layerImage.width}x${layerImage.height}`,
+    `${mask.canvas.width}x${mask.canvas.height}`,
+    `${picture.size.width}x${picture.size.height}`,
+    String(level),
+    areaName(area),
+  )
+  return paintedRegion(
+    region,
+    inputs.painting,
+    maskReach(mask.mask, maskScale),
+    placedMaskBox(box, drawnAt, frame),
+    nodeKey(region, maskReadsName(mask.images, mask.painting)),
+    (key) =>
+      coverageImage(
+        placedMaskCoverage(mask.mask, inputs, mask.canvas, drawnAt, box, frame),
+        area,
+        key,
+      ),
   )
 }
 

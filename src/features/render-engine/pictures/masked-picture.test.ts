@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { Stroke } from '@/features/painting/stroke'
 import type { PlanMask } from '@/features/pipeline/plan/plan-steps'
 import { canvasPicture } from '@/features/render-engine/pictures/fill-picture'
-import { maskedPicture } from '@/features/render-engine/pictures/masked-picture'
+import { canvasFrame } from '@/features/painting/layer-space'
+import { StrokeDraft, strokePoint } from '@/features/painting/stroke-builder'
+import { maskCoverage } from '@/features/masks/mask-coverage'
+import {
+  coverageImage,
+  maskedPicture,
+} from '@/features/render-engine/pictures/masked-picture'
+import { paintingRaster } from '@/features/render-engine/pictures/painting-raster'
 import { RenderProgram } from '@/features/render-engine/programs'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { ImageNode, PassNode } from '@/features/render-engine/render-graph'
@@ -149,5 +156,81 @@ describe('a masked picture in the browser (masks decision 9)', () => {
         height: 2,
       }),
     ).toThrow()
+  })
+})
+
+describe('a mask layer while a stroke is painted on it (masks decision 23)', () => {
+  const SPACE = { width: 400, height: 200 }
+  const PAINTED: PlanMask = {
+    kind: 'mask',
+    mask: {
+      density: 100,
+      painting: { head: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a64', count: 1 },
+      steps: [{ op: 'painting' }, { op: 'feather', radius: 2 }],
+    },
+    space: SPACE,
+    images: {},
+  }
+  const NEAR = { left: 0, top: 0, width: 128, height: 128 }
+  const FAR = { left: 256, top: 0, width: 128, height: 128 }
+
+  function coverageOf(
+    step: PlanMask,
+    area: typeof NEAR,
+  ): ImageNode | undefined {
+    const input = canvasPicture({ ...SPACE, background: '#ff0000' }).at(0)
+    return maskedPicture(input, step, 0, NO_IMAGES)
+      .region(area)
+      .nodes.find(
+        (node): node is ImageNode => node.kind === RenderNodeKind.Image,
+      )
+  }
+
+  it('works out again only the regions a move reached, each as working it out afresh gives', () => {
+    const frame = canvasFrame(SPACE)
+    const draft = new StrokeDraft('2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a64', {
+      tool: 'paint',
+      colour: '#ffffff',
+      size: 12,
+      hardness: 80,
+      opacity: 100,
+      flow: 100,
+      spacing: 10,
+      pressure: false,
+    })
+    const farKeys = new Set<string>()
+    for (let move = 0; move < 30; move += 1) {
+      draft.add(strokePoint({ x: 10 + move * 3, y: 40 + move }, 1, frame))
+      const live = draft.saved(SPACE, frame)
+      const drawing = {
+        ...PAINTED,
+        painting: [{ stroke: live, digest: `move-${move}` }],
+      }
+      const painting = paintingRaster([structuredClone(live)], { x: 1, y: 1 })
+      for (const area of [NEAR, FAR]) {
+        const drawn = coverageOf(drawing, area)
+        const afresh = coverageImage(
+          maskCoverage(
+            PAINTED.mask,
+            SPACE,
+            { images: new Map(), painting },
+            { x: 1, y: 1 },
+            {
+              left: area.left,
+              top: area.top,
+              right: area.left + area.width,
+              bottom: area.top + area.height,
+            },
+          ),
+          area,
+          'afresh',
+        )
+        expect(drawn?.source).toEqual(
+          afresh.kind === RenderNodeKind.Image ? afresh.source : undefined,
+        )
+        if (area === FAR && drawn !== undefined) farKeys.add(drawn.key)
+      }
+    }
+    expect(farKeys.size).toBe(1)
   })
 })

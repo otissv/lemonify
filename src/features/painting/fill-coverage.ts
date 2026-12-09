@@ -85,6 +85,57 @@ function coverSampleRow(
   }
 }
 
+/** The box of four corners that make a rectangle with level and upright sides, in either order round; undefined for any other shape. */
+function levelRectangle(corners: ReadonlyArray<Corner>): Box | undefined {
+  if (corners.length !== 4) return undefined
+  const [a, b, c, d] = corners
+  if (a === undefined || b === undefined || c === undefined || d === undefined)
+    return undefined
+  const levelFirst =
+    a[1] === b[1] && b[0] === c[0] && c[1] === d[1] && d[0] === a[0]
+  const uprightFirst =
+    a[0] === b[0] && b[1] === c[1] && c[0] === d[0] && d[1] === a[1]
+  if (!levelFirst && !uprightFirst) return undefined
+  return {
+    left: Math.min(a[0], c[0]),
+    top: Math.min(a[1], c[1]),
+    right: Math.max(a[0], c[0]),
+    bottom: Math.max(a[1], c[1]),
+  }
+}
+
+/**
+ * What `polygonCoverage` gives for a rectangle with level and upright sides,
+ * worked out once for each row: every sample row inside it covers the same
+ * span, so a row's cover is that span added once for each of them, in the
+ * same 32-bit steps the sampled rows take.
+ */
+function rectangleCoverage(
+  rectangle: Box,
+  width: number,
+  height: number,
+): Float32Array {
+  const coverage = new Float32Array(width * height)
+  const rows = new Map<number, Float32Array>()
+  for (let y = 0; y < height; y += 1) {
+    let samples = 0
+    for (let sample = 0; sample < ROWS; sample += 1) {
+      const sampleY = y + (sample + 0.5) / ROWS
+      if (sampleY >= rectangle.top && sampleY < rectangle.bottom) samples += 1
+    }
+    if (samples === 0) continue
+    let row = rows.get(samples)
+    if (row === undefined) {
+      row = new Float32Array(width)
+      for (let sample = 0; sample < samples; sample += 1)
+        addSpan(row, rectangle.left, rectangle.right, 1 / ROWS)
+      rows.set(samples, row)
+    }
+    coverage.set(row, y * width)
+  }
+  return coverage
+}
+
 /**
  * How much of each pixel of a `width` by `height` picture a polygon covers,
  * from 0 to 1, by the non-zero rule, as cairo's rasteriser covers a path:
@@ -97,6 +148,9 @@ export function polygonCoverage(
   width: number,
   height: number,
 ): Float32Array {
+  const rectangle = levelRectangle(corners)
+  if (rectangle !== undefined)
+    return rectangleCoverage(rectangle, width, height)
   const coverage = new Float32Array(width * height)
   const edges = edgesOf(corners)
   let next = 0

@@ -87,6 +87,16 @@ export function placedMaskScale(
   return { x: scale.x * frame.scale.x, y: scale.y * frame.scale.y }
 }
 
+/** The box of the mask's own pixels, at the scale it is worked out at (`placedMaskScale`), that a step's mask reads for `box` of the drawn picture: `box` itself when the mask lies over the canvas. */
+export function placedMaskBox(
+  box: Box,
+  scale: PaintScale,
+  frame?: LayerFrame,
+): Box {
+  if (frame === undefined) return box
+  return ownBox(box, scale, frame, placedMaskScale(scale, frame))
+}
+
 /**
  * How much a step's mask shows at each pixel of `box` in the picture as it
  * is drawn, from 0 to 255, for the server and both browser engines alike

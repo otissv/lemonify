@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { areaPixels } from './area-paint'
-import { fillCoverage } from './fill-coverage'
+import { fillCoverage, polygonCoverage } from './fill-coverage'
 import type { FillStroke } from './stroke'
 
 const WIDE: FillStroke['clip'] = [
@@ -128,5 +128,54 @@ describe('how much a fill covers each pixel', () => {
     ])
     const outside = (0 * 8 + 0) * 4
     expect([...pixels.subarray(outside, outside + 4)]).toEqual([0, 0, 0, 0])
+  })
+})
+
+describe('how much a level rectangle covers each pixel', () => {
+  const RECTANGLES: ReadonlyArray<readonly [number, number, number, number]> = [
+    [0, 0, 40, 30],
+    [2.3, 1.7, 17.9, 22.05],
+    [-5.5, -3.25, 12.4, 9.6],
+    [10.01, 12.99, 55, 41],
+    [7, 7, 7.4, 7.2],
+    [3.5, 4.5, 3.5, 20],
+  ]
+
+  it('gives exactly what the sampled rows give, either way round', () => {
+    for (const [left, top, right, bottom] of RECTANGLES) {
+      const clockwise = polygonCoverage(
+        [
+          [left, top],
+          [right, top],
+          [right, bottom],
+          [left, bottom],
+        ],
+        40,
+        30,
+      )
+      const anticlockwise = polygonCoverage(
+        [
+          [left, top],
+          [left, bottom],
+          [right, bottom],
+          [right, top],
+        ],
+        40,
+        30,
+      )
+      const sampled = polygonCoverage(
+        [
+          [left, top],
+          [(left + right) / 2, top],
+          [right, top],
+          [right, bottom],
+          [left, bottom],
+        ],
+        40,
+        30,
+      )
+      expect(clockwise).toEqual(sampled)
+      expect(anticlockwise).toEqual(sampled)
+    }
   })
 })

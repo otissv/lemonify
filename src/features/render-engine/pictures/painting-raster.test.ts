@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import type { Stroke } from '@/features/painting/stroke'
 import type { PaintScale } from '@/features/painting/stroke-geometry'
+import { canvasFrame } from '@/features/painting/layer-space'
+import { StrokeDraft, strokePoint } from '@/features/painting/stroke-builder'
+import { growthOf } from '@/features/painting/stroke-growth'
+import { livePainting } from '@/features/render-engine/pictures/live-painting'
 import { paintingRaster } from '@/features/render-engine/pictures/painting-raster'
 import { compareWithSharp } from '@/features/render-engine/parity'
 import type { ParityResult } from '@/features/render-engine/parity'
@@ -134,5 +138,96 @@ describe('a mask painting drawn in the browser (masks decisions 9 and 23)', () =
         y: 1,
       }),
     ).toThrow(/plain brush strokes/)
+  })
+})
+
+describe('a stroke being painted on a mask, drawn at each move (masks decision 23)', () => {
+  const PAINTED_ON = { width: 320, height: 240 }
+  const frame = canvasFrame(PAINTED_ON)
+
+  function drawnMoveByMove(
+    settings: { size: number; hardness: number; spacing: number },
+    scale: PaintScale,
+  ): void {
+    const draft = new StrokeDraft('00000000-0000-4000-8000-000000000009', {
+      tool: 'paint',
+      colour: '#ffffff',
+      opacity: 100,
+      flow: 80,
+      pressure: false,
+      ...settings,
+    })
+    const under = paintingRaster(STROKES, scale)
+    for (let move = 0; move < 60; move += 1) {
+      draft.add(
+        strokePoint(
+          { x: 10 + move * 4.8, y: 120 + Math.sin(move / 8) * 80 },
+          1,
+          frame,
+        ),
+      )
+      const live = draft.saved(PAINTED_ON, frame)
+      if (move % 10 !== 0 && move !== 59) {
+        paintingRaster([live], scale, under)
+        continue
+      }
+      const kept = paintingRaster([live], scale, under)
+      const whole = paintingRaster([structuredClone(live)], scale, under)
+      expect(kept).toEqual(whole)
+    }
+  }
+
+  it('keeps the dabs that stay from one move to the next, and gives the same pixels as the whole stroke drawn afresh', () => {
+    drawnMoveByMove({ size: 24, hardness: 60, spacing: 10 }, { x: 1, y: 1 })
+  })
+
+  it('works out only what each move changed on the painting under it, and gives the same pixels as drawing it all afresh', () => {
+    for (const scale of [
+      { x: 1, y: 1 },
+      { x: 0.5, y: 0.75 },
+    ]) {
+      const draft = new StrokeDraft('00000000-0000-4000-8000-00000000000a', {
+        tool: 'paint',
+        colour: '#ffffff',
+        size: 18,
+        hardness: 50,
+        opacity: 70,
+        flow: 90,
+        spacing: 10,
+        pressure: false,
+      })
+      for (let move = 0; move < 45; move += 1) {
+        draft.add(
+          strokePoint(
+            { x: 300 - move * 6.4, y: 30 + move * 4 + Math.cos(move / 5) * 12 },
+            1,
+            frame,
+          ),
+        )
+        const live = draft.saved(PAINTED_ON, frame)
+        const line = growthOf(live)?.line
+        if (line === undefined)
+          throw new Error('A stroke being drawn says how it grew.')
+        const drawn = livePainting(
+          STROKES,
+          live,
+          line,
+          scale,
+          { left: 0, top: 0, width: 0, height: 0, data: new Uint8Array() },
+          'saved',
+        )
+        if (move % 11 !== 0 && move !== 44) continue
+        expect(drawn).toEqual(
+          paintingRaster([...STROKES, structuredClone(live)], scale),
+        )
+      }
+    }
+  })
+
+  it('does the same for a small brush, at another scale', () => {
+    drawnMoveByMove(
+      { size: 5, hardness: 100, spacing: 25 },
+      { x: 0.5, y: 0.75 },
+    )
   })
 })

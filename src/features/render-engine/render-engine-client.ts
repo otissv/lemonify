@@ -56,7 +56,7 @@ export type ImageSupply = (
 /** How many times one render may ask for images or strokes before it fails: once, and again if the worker freed one while they were on their way. */
 const SEND_ROUNDS = 3
 
-/** The most strokes nodes the client remembers sending, the oldest forgotten first: forgetting one only sends its strokes again. */
+/** The most nodes the client remembers sending the strokes or pixels of, the oldest forgotten first: forgetting one only sends them again. */
 const REMEMBERED_STROKES = 4096
 
 /** How long a render took: the worker's part, and all of it from when it was asked for until its frames came back, in milliseconds. */
@@ -188,6 +188,34 @@ function withStrokes(
   return { nodes, targets: request.targets }
 }
 
+/** The request without the pixels its images carry, but those `send` names: the worker keeps what it drew of the others under their keys. */
+function withCarriedPixels(
+  request: RenderRequest,
+  send: (key: string) => boolean,
+): RenderRequest {
+  const nodes = request.nodes.map((node) =>
+    node.kind === RenderNodeKind.Image &&
+    node.source?.kind === PixelSourceKind.Pixels &&
+    !send(node.key)
+      ? { kind: node.kind, key: node.key }
+      : node,
+  )
+  return { nodes, targets: request.targets }
+}
+
+/** The keys of the images whose pixels a request carries. */
+function carriedKeys(request: RenderRequest): Set<string> {
+  const keys = new Set<string>()
+  for (const node of request.nodes) {
+    if (
+      node.kind === RenderNodeKind.Image &&
+      node.source?.kind === PixelSourceKind.Pixels
+    )
+      keys.add(node.key)
+  }
+  return keys
+}
+
 /** The keys of the nodes that carry strokes: strokes and laid nodes. */
 function strokesKeys(request: RenderRequest): Set<string> {
   const keys = new Set<string>()
@@ -278,8 +306,8 @@ class HeldDabs {
   }
 }
 
-/** The keys of the strokes nodes whose strokes the worker was sent and drew, oldest first, so a render sends them again only if the worker asks. */
-class SentStrokes {
+/** The keys of the nodes whose strokes or carried pixels the worker was sent and drew, oldest first, so a render sends them again only if the worker asks. */
+class SentKeys {
   readonly #keys = new Set<string>()
 
   has(key: string): boolean {
@@ -332,7 +360,8 @@ export function createRenderEngineClient(
   let reported: EngineStatus | undefined
   let nextId = 0
   const waiting = new Map<number, Waiting>()
-  const sentStrokes = new SentStrokes()
+  const sentStrokes = new SentKeys()
+  const sentPixels = new SentKeys()
   const heldDabs = new HeldDabs()
 
   function report(status: EngineStatus): void {
@@ -434,8 +463,12 @@ export function createRenderEngineClient(
       for (const bitmap of requestBitmaps(request)) bitmap.close()
     }
     const strokes = strokesKeys(request)
+    const carried = carriedKeys(request)
     let sent = heldDabs.without(
-      withStrokes(request, (key) => !sentStrokes.has(key)),
+      withStrokes(
+        withCarriedPixels(request, (key) => !sentPixels.has(key)),
+        (key) => !sentStrokes.has(key),
+      ),
       () => false,
     )
     let supplied: ReadonlyMap<string, PixelSource> = new Map()
@@ -452,20 +485,29 @@ export function createRenderEngineClient(
         reply.type === WorkerReplyType.Shown
       ) {
         sentStrokes.remember(strokes)
+        sentPixels.remember(carried)
         heldDabs.drew(request, sending)
         return reply
       }
       if (reply.type !== WorkerReplyType.Missing) throw unexpected(reply)
       if (round >= SEND_ROUNDS) throw new UnsentNodesError(reply.keys)
       const asked = new Set(reply.keys)
-      const images = reply.keys.filter((key) => !strokes.has(key))
+      const images = reply.keys.filter(
+        (key) => !strokes.has(key) && !carried.has(key),
+      )
       supplied =
         images.length === 0
           ? new Map<string, PixelSource>()
           : await suppliedImages(images, supply)
       sent = heldDabs.without(
         withStrokes(
-          withImages(request, supplied),
+          withImages(
+            withCarriedPixels(
+              request,
+              (key) => asked.has(key) || !sentPixels.has(key),
+            ),
+            supplied,
+          ),
           (key) => asked.has(key) || !sentStrokes.has(key),
         ),
         (key) => asked.has(key),

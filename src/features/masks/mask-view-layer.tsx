@@ -12,12 +12,17 @@ import {
   maskViewPicture,
   maskViewSelection,
   plannedMaskViewPicture,
+  viewPartsSince,
+  viewPixelsInto,
 } from '@/features/masks/mask-view'
 import {
   usePlannedMask,
   usePlannedMaskImages,
 } from '@/features/masks/use-planned-mask'
-import type { MaskViewPicture } from '@/features/masks/mask-view'
+import type {
+  MaskViewPicture,
+  PlannedMaskView,
+} from '@/features/masks/mask-view'
 import { useMaskSpace } from '@/features/masks/use-mask-space'
 import { canvasClip } from '@/features/painting/layer-space'
 import type { LayerFrame } from '@/features/painting/layer-space'
@@ -25,7 +30,6 @@ import {
   clearPlaced,
   drawPlaced,
   pixelsPicture,
-  PLACED_SIDE,
   placedBacking,
 } from '@/features/painting/placed-picture'
 import type { Selection } from '@/features/painting/selection'
@@ -120,7 +124,10 @@ function useMaskGreys({
   target,
   frame,
   canvas,
-}: MaskViewCanvasProps): MaskViewPicture | undefined {
+}: MaskViewCanvasProps): MaskViewPicture | PlannedMaskView | undefined {
+  /** The view is worked out no finer than the canvas it is drawn on. */
+  const backing = placedBacking(canvas)
+  const longestSide = Math.max(backing.width, backing.height)
   const selection = useMemo(
     () => viewedSelection(target, canvas),
     [target, canvas],
@@ -128,26 +135,27 @@ function useMaskGreys({
   const clip = useMemo(() => canvasClip(canvas, frame), [canvas, frame])
   const planned = usePlannedMask(documentId, target)
   const plannedImages = usePlannedMaskImages(planned)
-  const plannedPicture = useMemo(
-    () =>
-      planned === undefined || plannedImages === undefined
-        ? undefined
-        : plannedMaskViewPicture(
-            planned,
-            canvas,
-            clip,
-            PLACED_SIDE,
-            readFrom(plannedImages),
-          ),
-    [planned, plannedImages, canvas, clip],
-  )
+  const lastPlanned = useRef<PlannedMaskView | undefined>(undefined)
+  const plannedPicture = useMemo(() => {
+    if (planned === undefined || plannedImages === undefined) return undefined
+    const drawn = plannedMaskViewPicture(
+      planned,
+      canvas,
+      clip,
+      longestSide,
+      readFrom(plannedImages),
+      lastPlanned.current,
+    )
+    lastPlanned.current = drawn
+    return drawn
+  }, [planned, plannedImages, canvas, clip, longestSide])
   const local = planned !== undefined || readsOnlyItself(selection)
   const localPicture = useMemo(
     () =>
       local && planned === undefined
-        ? maskViewPicture(selection, clip, PLACED_SIDE)
+        ? maskViewPicture(selection, clip, longestSide)
         : undefined,
-    [local, planned, selection, clip],
+    [local, planned, selection, clip, longestSide],
   )
   const [served, setServed] = useState<MaskViewPicture | undefined>(undefined)
   /** What the server draws from, kept while it is the same, so a render that changes nothing asks it nothing. */
@@ -161,7 +169,7 @@ function useMaskGreys({
         stepId: asked.step.id,
         of: asked.of,
         clip: StrokeClipSchema.parse(asked.clip),
-        longestSide: PLACED_SIDE,
+        longestSide,
       },
     })
       .then(async (drawn) => {
@@ -174,25 +182,95 @@ function useMaskGreys({
     return () => {
       current = false
     }
-  }, [documentId, asked, local])
+  }, [documentId, asked, local, longestSide])
   if (planned !== undefined) return plannedPicture
   return local ? localPicture : served
 }
 
+/** The view's pixels as drawn last, kept so a view worked out from it redraws only the parts that changed. */
+interface ShownView {
+  serial: number | undefined
+  alone: boolean
+  pixels: Uint8ClampedArray<ArrayBuffer>
+  picture: HTMLCanvasElement
+}
+
+/** The view's picture with only `parts` written again, when it follows the one shown; undefined when it must be made whole. */
+function updatedView(
+  shown: ShownView | undefined,
+  picture: MaskViewPicture | PlannedMaskView,
+  alone: boolean,
+): ShownView | undefined {
+  if (
+    shown?.serial === undefined ||
+    shown.alone !== alone ||
+    !('serial' in picture) ||
+    shown.picture.width !== picture.width ||
+    shown.picture.height !== picture.height
+  )
+    return undefined
+  const parts = viewPartsSince(picture, shown.serial)
+  if (parts === undefined) return undefined
+  const context = shown.picture.getContext('2d')
+  if (context === null) return undefined
+  const image = new ImageData(shown.pixels, picture.width, picture.height)
+  for (const part of parts) {
+    const inPicture = {
+      left: part.left - picture.box.left,
+      top: part.top - picture.box.top,
+      right: part.right - picture.box.left,
+      bottom: part.bottom - picture.box.top,
+    }
+    viewPixelsInto(shown.pixels, picture.greys, picture.width, inPicture, alone)
+    context.putImageData(
+      image,
+      0,
+      0,
+      inPicture.left,
+      inPicture.top,
+      inPicture.right - inPicture.left,
+      inPicture.bottom - inPicture.top,
+    )
+  }
+  return { ...shown, serial: picture.serial }
+}
+
+function wholeView(
+  picture: MaskViewPicture | PlannedMaskView,
+  alone: boolean,
+): ShownView | undefined {
+  const pixels = alone
+    ? maskAlonePixels(picture.greys)
+    : maskTintPixels(picture.greys)
+  const made = pixelsPicture(pixels, picture.width, picture.height)
+  if (made === undefined) return undefined
+  return {
+    serial: 'serial' in picture ? picture.serial : undefined,
+    alone,
+    pixels,
+    picture: made,
+  }
+}
+
 function MaskViewCanvas(props: MaskViewCanvasProps): React.JSX.Element {
   const element = useRef<HTMLCanvasElement>(null)
+  const shownView = useRef<ShownView | undefined>(undefined)
   const picture = useMaskGreys(props)
   const { alone, frame, canvas } = props
   useEffect(() => {
     const drawn = element.current
     if (drawn === null) return
     clearPlaced(drawn, alone ? HIDDEN : undefined)
-    if (picture === undefined) return
-    const pixels = alone
-      ? maskAlonePixels(picture.greys)
-      : maskTintPixels(picture.greys)
-    const shown = pixelsPicture(pixels, picture.width, picture.height)
-    if (shown !== undefined) drawPlaced(drawn, shown, picture, frame, canvas)
+    if (picture === undefined) {
+      shownView.current = undefined
+      return
+    }
+    const shown =
+      updatedView(shownView.current, picture, alone) ??
+      wholeView(picture, alone)
+    shownView.current = shown
+    if (shown !== undefined)
+      drawPlaced(drawn, shown.picture, picture, frame, canvas)
   }, [picture, alone, frame, canvas])
   const backing = placedBacking(canvas)
   return (

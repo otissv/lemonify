@@ -177,6 +177,20 @@ function applyMaskStep(grid: Grid, step: MaskStep, work: Work): void {
  * in; an invert shows what was hidden within `space`; and its density is
  * applied last.
  */
+/** How far the mask's steps read past a pixel, in pixels drawn at `scale`: a change to the mask's parts changes its coverage that far around it. */
+export function maskReach(
+  mask: Mask,
+  scale: PaintScale,
+): { x: number; y: number } {
+  const reach = { x: 0, y: 0 }
+  for (const step of mask.steps) {
+    const each = stepReach(step, scale)
+    reach.x += each.x
+    reach.y += each.y
+  }
+  return { x: Math.ceil(reach.x) + 1, y: Math.ceil(reach.y) + 1 }
+}
+
 export function maskCoverage(
   mask: Mask,
   space: Size,

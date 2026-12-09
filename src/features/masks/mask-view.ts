@@ -13,10 +13,15 @@ import {
 import type { Stroke } from '@/features/painting/stroke'
 import type { Box } from '@/features/painting/stroke-geometry'
 import type { Size } from '@/features/pipeline/layer-geometry'
-import { maskCoverage } from '@/features/masks/mask-coverage'
+import { maskCoverage, maskReach } from '@/features/masks/mask-coverage'
 import type { PlannedMask } from '@/features/pipeline/plan/planned-mask'
 import { browserMaskInputs } from '@/features/render-engine/pictures/browser-mask-inputs'
 import type { MaskImageRead } from '@/features/render-engine/pictures/browser-mask-inputs'
+import {
+  changedParts,
+  markOf,
+} from '@/features/render-engine/pictures/painting-changes'
+import type { PaintingMark } from '@/features/render-engine/pictures/painting-changes'
 import { BYTE_MAX } from '@/lib/numbers'
 
 const CHANNELS = 4
@@ -107,7 +112,8 @@ export function plannedMaskViewPicture(
   clip: ReadonlyArray<readonly [number, number]>,
   longestSide: number,
   read: MaskImageRead,
-): MaskViewPicture {
+  before?: PlannedMaskView,
+): PlannedMaskView {
   const scale = selectionOutlineScale(clip, longestSide)
   const box = clipBox(clip, scale)
   const drawnAt = { x: scale, y: scale }
@@ -118,12 +124,139 @@ export function plannedMaskViewPicture(
     drawnAt,
     read,
   )
-  return {
+  const mark =
+    inputs.painting === undefined ? undefined : markOf(inputs.painting)
+  const picture = {
     box,
     scale,
     width: box.right - box.left,
     height: box.bottom - box.top,
-    greys: maskCoverage(planned.mask, space, inputs, drawnAt, box),
+    maskName: JSON.stringify([planned.mask, planned.images, space]),
+    ...(mark === undefined ? {} : { mark }),
+  }
+  viewSerial += 1
+  const serial = viewSerial
+  const parts = changedSince(before, picture)
+  if (parts === undefined || before === undefined)
+    return {
+      ...picture,
+      serial,
+      greys: maskCoverage(planned.mask, space, inputs, drawnAt, box),
+    }
+  const redrawnParts: Box[] = []
+  const greys = before.greys.slice()
+  const reach = maskReach(planned.mask, drawnAt)
+  for (const part of parts) {
+    const redrawn = {
+      left: Math.max(box.left, part.left - reach.x),
+      top: Math.max(box.top, part.top - reach.y),
+      right: Math.min(box.right, part.right + reach.x),
+      bottom: Math.min(box.bottom, part.bottom + reach.y),
+    }
+    if (redrawn.right <= redrawn.left || redrawn.bottom <= redrawn.top) continue
+    redrawnParts.push(redrawn)
+    const patch = maskCoverage(planned.mask, space, inputs, drawnAt, redrawn)
+    const across = redrawn.right - redrawn.left
+    for (let row = redrawn.top; row < redrawn.bottom; row += 1)
+      greys.set(
+        patch.subarray(
+          (row - redrawn.top) * across,
+          (row - redrawn.top + 1) * across,
+        ),
+        (row - box.top) * picture.width + (redrawn.left - box.left),
+      )
+  }
+  recordViewChange(serial, before.serial, redrawnParts)
+  return { ...picture, serial, greys }
+}
+
+/** A mask view the browser plan draws, with what it was worked out from, so the next can work out again only what a stroke being painted changed. */
+export interface PlannedMaskView extends MaskViewPicture {
+  maskName: string
+  mark?: PaintingMark
+  /** Names this view; a view worked out from it says so in `from`. */
+  serial: number
+}
+
+/** How many views back the parts each one changed are remembered. */
+const VIEW_CHANGES_KEPT = 64
+
+/** Each view worked out from another: the one it came from and the parts that changed, in the view's pixels. */
+const VIEW_CHANGES = new Map<number, { from: number; parts: Box[] }>()
+
+let viewSerial = 0
+
+function recordViewChange(serial: number, from: number, parts: Box[]): void {
+  VIEW_CHANGES.set(serial, { from, parts })
+  for (const oldest of VIEW_CHANGES.keys()) {
+    if (VIEW_CHANGES.size <= VIEW_CHANGES_KEPT) break
+    VIEW_CHANGES.delete(oldest)
+  }
+}
+
+/** The parts of `view` that changed since the view numbered `since`, in the view's pixels; undefined when it was not worked out from that view or that is no longer remembered. */
+export function viewPartsSince(
+  view: PlannedMaskView,
+  since: number,
+): Box[] | undefined {
+  const parts: Box[] = []
+  let serial = view.serial
+  while (serial !== since) {
+    const change = VIEW_CHANGES.get(serial)
+    if (change === undefined) return undefined
+    parts.push(...change.parts)
+    serial = change.from
+  }
+  return parts
+}
+
+/** Where the painting changed since `before`, for a view of the same mask over the same box; undefined when it must be worked out whole. */
+function changedSince(
+  before: PlannedMaskView | undefined,
+  now: Omit<PlannedMaskView, 'greys' | 'serial'>,
+): Box[] | undefined {
+  if (
+    before === undefined ||
+    before.maskName !== now.maskName ||
+    before.scale !== now.scale ||
+    before.box.left !== now.box.left ||
+    before.box.top !== now.box.top ||
+    before.box.right !== now.box.right ||
+    before.box.bottom !== now.box.bottom ||
+    before.mark === undefined ||
+    now.mark === undefined
+  )
+    return undefined
+  return changedParts(before.mark, now.mark)
+}
+
+/** Writes the view of the greys in `part` of a picture `width` across into `pixels`: the mask alone as its greys, or the tint over what it hides. */
+export function viewPixelsInto(
+  pixels: Uint8ClampedArray,
+  greys: Uint8Array,
+  width: number,
+  part: { left: number; top: number; right: number; bottom: number },
+  alone: boolean,
+): void {
+  for (let row = part.top; row < part.bottom; row += 1) {
+    for (let column = part.left; column < part.right; column += 1) {
+      const index = row * width + column
+      const grey = greys[index] ?? 0
+      const at = index * CHANNELS
+      if (alone) {
+        pixels[at] = grey
+        pixels[at + 1] = grey
+        pixels[at + 2] = grey
+        pixels[at + 3] = BYTE_MAX
+        continue
+      }
+      pixels[at] = MASK_TINT.red
+      pixels[at + 1] = MASK_TINT.green
+      pixels[at + 2] = MASK_TINT.blue
+      pixels[at + 3] = Math.round(
+        (MASK_TINT.alpha * (BYTE_MAX - grey)) / BYTE_MAX,
+      )
+    }
   }
 }
 

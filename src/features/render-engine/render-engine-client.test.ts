@@ -311,6 +311,71 @@ describe('the render engine client', () => {
     await expect(rendered).resolves.toEqual(new Map())
   })
 
+  it('leaves out the pixels a request carries once the worker drew them, and sends them again when it asks', async () => {
+    const { worker, client } = started()
+    const carried = solidPixels({ width: 1, height: 1 }, [9, 8, 7, 6])
+    const mask = {
+      kind: RenderNodeKind.Image,
+      key: 'mask',
+      source: { kind: PixelSourceKind.Pixels, pixels: carried },
+    } as const
+    const request: RenderRequest = { nodes: [mask], targets: ['mask'] }
+    const answer = (): void => {
+      worker.reply({
+        type: WorkerReplyType.Rendered,
+        id: requestId(worker.last),
+        frames: [],
+        timing: TIMING,
+      })
+    }
+    const first = client.render(request)
+    expect(worker.last).toMatchObject({ request: { nodes: [mask] } })
+    answer()
+    await first
+
+    const again = client.render(request)
+    expect(worker.last).toMatchObject({
+      request: { nodes: [{ kind: RenderNodeKind.Image, key: 'mask' }] },
+    })
+    expect(worker.last).not.toMatchObject({
+      request: { nodes: [{ source: expect.anything() }] },
+    })
+    worker.reply({
+      type: WorkerReplyType.Missing,
+      id: requestId(worker.last),
+      keys: ['mask'],
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(worker.posted.at(-1)?.message).toMatchObject({
+      request: { nodes: [mask] },
+    })
+    expect(worker.posted.at(-1)?.transfer).toEqual([])
+    answer()
+    await expect(again).resolves.toEqual(new Map())
+  })
+
+  it('keeps sending the pixels of a render the worker did not draw', async () => {
+    const { worker, client } = started()
+    const mask = {
+      kind: RenderNodeKind.Image,
+      key: 'mask',
+      source: {
+        kind: PixelSourceKind.Pixels,
+        pixels: solidPixels({ width: 1, height: 1 }, [9, 8, 7, 6]),
+      },
+    } as const
+    const request: RenderRequest = { nodes: [mask], targets: ['mask'] }
+    const failed = client.render(request)
+    worker.reply({
+      type: WorkerReplyType.Failed,
+      id: requestId(worker.last),
+      error: { name: 'RenderEngineError', message: 'Lost the context.' },
+    })
+    await expect(failed).rejects.toThrow()
+    void client.render(request).catch(() => undefined)
+    expect(worker.last).toMatchObject({ request: { nodes: [mask] } })
+  })
+
   describe('strokes', () => {
     const PAINTED: RenderRequest = {
       nodes: [

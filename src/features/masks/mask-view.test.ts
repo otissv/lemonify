@@ -7,8 +7,13 @@ import {
   maskViewPicture,
   maskViewSelection,
   plannedMaskViewPicture,
+  viewPartsSince,
+  viewPixelsInto,
 } from '@/features/masks/mask-view'
+import type { PlannedMaskView } from '@/features/masks/mask-view'
 import type { MaskPixels } from '@/features/masks/mask-image'
+import { canvasFrame } from '@/features/painting/layer-space'
+import { StrokeDraft, strokePoint } from '@/features/painting/stroke-builder'
 import type { Mask } from '@/features/masks/mask'
 import type { Selection } from '@/features/painting/selection'
 
@@ -132,7 +137,7 @@ describe('seeing a mask the browser draws, its library images and painting inclu
         throw new Error('This mask reads no image.')
       },
     )
-    expect(planned).toEqual(
+    expect(planned).toMatchObject(
       maskViewPicture(maskViewSelection(LEFT_HALF, CANVAS), CLIP, 40),
     )
   })
@@ -222,5 +227,136 @@ describe('seeing a mask the browser draws, its library images and painting inclu
     )
     expect(greyAt(picture, 7, 10)).toBe(255)
     expect(greyAt(picture, 30, 10)).toBe(0)
+  })
+})
+
+describe('seeing a mask while a stroke is painted on it (masks decision 23)', () => {
+  const SPACE = { width: 400, height: 300 }
+  const WHOLE: ReadonlyArray<[number, number]> = [
+    [0, 0],
+    [400, 0],
+    [400, 300],
+    [0, 300],
+  ]
+  const BLURRED: Mask = {
+    density: 90,
+    painting: { head: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a63', count: 1 },
+    steps: [
+      {
+        op: 'shape',
+        mode: 'add',
+        strength: 100,
+        shape: { kind: 'rectangle', from: [0, 0], to: [200, 300] },
+      },
+      { op: 'painting' },
+      { op: 'blur', radius: 3 },
+    ],
+  }
+
+  it('works out again only what each move changed, and gives what working it out whole gives', () => {
+    const frame = canvasFrame(SPACE)
+    const draft = new StrokeDraft('2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a63', {
+      tool: 'paint',
+      colour: '#000000',
+      size: 16,
+      hardness: 70,
+      opacity: 100,
+      flow: 100,
+      spacing: 10,
+      pressure: false,
+    })
+    let before: PlannedMaskView | undefined
+    for (let move = 0; move < 60; move += 1) {
+      draft.add(
+        strokePoint(
+          { x: 20 + move * 6, y: 150 + Math.sin(move / 6) * 90 },
+          1,
+          frame,
+        ),
+      )
+      const planned = {
+        mask: BLURRED,
+        images: {},
+        painting: [
+          { stroke: draft.saved(SPACE, frame), digest: `view-move-${move}` },
+        ],
+      }
+      const read = (): never => {
+        throw new Error('This mask reads no image.')
+      }
+      const drawn = plannedMaskViewPicture(
+        planned,
+        SPACE,
+        WHOLE,
+        300,
+        read,
+        before,
+      )
+      if (move % 9 === 0 || move === 59)
+        expect(drawn.greys).toEqual(
+          plannedMaskViewPicture(planned, SPACE, WHOLE, 300, read).greys,
+        )
+      before = drawn
+    }
+  })
+
+  it('redraws only the parts it says changed, and they make the whole picture again', () => {
+    const frame = canvasFrame(SPACE)
+    const draft = new StrokeDraft('2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a63', {
+      tool: 'paint',
+      colour: '#000000',
+      size: 16,
+      hardness: 70,
+      opacity: 100,
+      flow: 100,
+      spacing: 10,
+      pressure: false,
+    })
+    const read = (): never => {
+      throw new Error('This mask reads no image.')
+    }
+    let before: PlannedMaskView | undefined
+    let tint: Uint8ClampedArray | undefined
+    let alone: Uint8ClampedArray | undefined
+    for (let move = 0; move < 30; move += 1) {
+      draft.add(strokePoint({ x: 30 + move * 10, y: 120 }, 1, frame))
+      const drawn = plannedMaskViewPicture(
+        {
+          mask: BLURRED,
+          images: {},
+          painting: [
+            { stroke: draft.saved(SPACE, frame), digest: `parts-move-${move}` },
+          ],
+        },
+        SPACE,
+        WHOLE,
+        300,
+        read,
+        before,
+      )
+      if (tint === undefined || alone === undefined) {
+        expect(before).toBeUndefined()
+        tint = maskTintPixels(drawn.greys)
+        alone = maskAlonePixels(drawn.greys)
+      } else {
+        const parts = before && viewPartsSince(drawn, before.serial)
+        if (parts === undefined) throw new Error('The view forgot its parts.')
+        for (const part of parts) {
+          const inPicture = {
+            left: part.left - drawn.box.left,
+            top: part.top - drawn.box.top,
+            right: part.right - drawn.box.left,
+            bottom: part.bottom - drawn.box.top,
+          }
+          viewPixelsInto(tint, drawn.greys, drawn.width, inPicture, false)
+          viewPixelsInto(alone, drawn.greys, drawn.width, inPicture, true)
+        }
+      }
+      before = drawn
+    }
+    if (before === undefined) throw new Error('No move was drawn.')
+    expect(viewPartsSince(before, -1)).toBeUndefined()
+    expect(tint).toEqual(maskTintPixels(before.greys))
+    expect(alone).toEqual(maskAlonePixels(before.greys))
   })
 })
