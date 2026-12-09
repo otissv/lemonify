@@ -5,6 +5,7 @@ import {
 } from '@/features/ai/ai-run-place'
 import type { ToolRunChoice, ToolRunChoices } from '@/features/ai/ai-run-place'
 import type { AiToolId } from '@/features/ai/ai-tools'
+import type { MaskAddWay } from '@/features/masks/mask-add-ways'
 import type { CreateFromRequest } from '@/features/create-from/create-from-request'
 import {
   BrushSettingsSchema,
@@ -200,6 +201,8 @@ interface UiStateData {
   selectedSteps: Keyed<string>
   /** Whether the selected step's mask was clicked in the sidebar, by document, so the layer tools work on the mask (painting decision 26). Not saved. */
   maskPicked: Keyed<boolean>
+  /** The way of adding to the mask whose settings the mask's options show, by document (masks decision 20). Not saved. */
+  maskAdding: Keyed<MaskAddWay | undefined>
   /** Whether Quick Mask is on in each document: the mask tools paint the selected pixel layer's selection (masks decision 13). Not saved. */
   quickMask: Keyed<boolean>
   /** Whether the canvas shows the mask being edited alone, as its greys, rather than tinted over the picture, by document (masks section 6). Not saved. */
@@ -307,6 +310,8 @@ interface UiStateActions {
   selectStep: (id: string, stepId: string | undefined) => void
   /** Selects a step by clicking its mask in the sidebar, so the layer tools work on the mask. */
   pickMask: (id: string, stepId: string) => void
+  openMaskAdding: (id: string, way: MaskAddWay) => void
+  closeMaskAdding: (id: string) => void
   /** Turns Quick Mask on or off in a document. */
   toggleQuickMask: (id: string) => void
   /** Shows the mask being edited alone, or tinted over the picture, in a document. */
@@ -378,6 +383,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   expandedItems: {},
   selectedSteps: {},
   maskPicked: {},
+  maskAdding: {},
   quickMask: {},
   maskAlone: {},
   markedSteps: {},
@@ -524,6 +530,7 @@ function stepSelected(
     | 'workflowFocus'
     | 'stepViews'
     | 'maskPicked'
+    | 'maskAdding'
   >,
   id: string,
   stepId: string | undefined,
@@ -538,6 +545,7 @@ function stepSelected(
     selectedSteps: { ...selectedSteps, [id]: stepId },
     markedSteps: { ...markedSteps, [id]: stepId === undefined ? [] : [stepId] },
     maskPicked: { ...state.maskPicked, [id]: maskPicked },
+    maskAdding: { ...state.maskAdding, [id]: undefined },
   }
 }
 
@@ -745,6 +753,14 @@ export const useUiStore = create<UiState>()(
       },
       pickMask: (id, stepId) => {
         set((state) => stepSelected(state, id, stepId, true))
+      },
+      openMaskAdding: (id, way) => {
+        set(({ maskAdding }) => ({ maskAdding: { ...maskAdding, [id]: way } }))
+      },
+      closeMaskAdding: (id) => {
+        set(({ maskAdding }) => ({
+          maskAdding: { ...maskAdding, [id]: undefined },
+        }))
       },
       selectStep: (id, stepId) => {
         set((state) => stepSelected(state, id, stepId, false))

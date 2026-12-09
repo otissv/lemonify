@@ -142,7 +142,19 @@ interface LayerToolGroupButtonProps {
   shortcut?: string
   /** Every key that picks the shown tool, as `aria-keyshortcuts` writes them. */
   ariaKeyShortcuts?: string
+  /** The button's size: the toolbar's, or the smaller one of a sidebar row. */
+  size?: GroupButtonSize
+  /** Which side of the button its menu opens on. */
+  menuSide?: 'left' | 'bottom'
 }
+
+/** The sizes a group's button comes in, with its icon's. */
+const GROUP_BUTTON_SIZES = {
+  icon: 'size-5',
+  'icon-sm': 'size-4',
+} as const
+
+type GroupButtonSize = keyof typeof GROUP_BUTTON_SIZES
 
 /**
  * Tools sharing one button in the layer toolbar: the button shows one of
@@ -160,6 +172,8 @@ export function LayerToolGroupButton({
   onChoose,
   shortcut,
   ariaKeyShortcuts,
+  size = 'icon',
+  menuSide = 'left',
 }: LayerToolGroupButtonProps): React.JSX.Element {
   const reasonId = useId()
   const holding = useRef<number | undefined>(undefined)
@@ -218,7 +232,7 @@ export function LayerToolGroupButton({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
+          size={size}
           aria-label={shown.label}
           aria-pressed={picked}
           aria-disabled={unusable ? true : undefined}
@@ -233,7 +247,7 @@ export function LayerToolGroupButton({
           onContextMenu={handleContextMenu}
           onKeyDown={handleKeyDown}
         >
-          <Icon aria-hidden="true" className="size-5" />
+          <Icon aria-hidden="true" className={GROUP_BUTTON_SIZES[size]} />
           <svg
             data-slot="tool-group-corner"
             aria-hidden="true"
@@ -250,8 +264,8 @@ export function LayerToolGroupButton({
         </span>
       )}
       <DropdownMenuContent
-        side="left"
-        align="start"
+        side={menuSide}
+        align={menuSide === 'left' ? 'start' : 'end'}
         aria-label={label}
         aria-labelledby={undefined}
       >

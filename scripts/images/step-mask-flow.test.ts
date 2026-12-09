@@ -165,28 +165,11 @@ describe("a step's own mask through the CLI (masks decisions 3, 5 and 7)", () =>
   })
 })
 
-describe('Apply mask through the CLI (masks decision 15)', () => {
-  it('makes the mask permanent on the layer as one change, and undo brings the mask back', async () => {
+describe('no Apply mask through the CLI (masks decision 23)', () => {
+  it('refuses --apply-mask as an unknown flag', async () => {
     const { documentId, layerId } = await negated()
     await set(documentId, layerId, '--mask', JSON.stringify(LEFT_HALF))
-    const masked = await exported(documentId)
-
-    const { document } = await set(documentId, layerId, '--apply-mask')
-    const applied = await exported(documentId)
-
-    expect(document.pipeline.steps[0]).not.toHaveProperty('mask')
-    expect(document.pipeline.steps[0]?.painting).toBeDefined()
-    expect(await pixel(applied, 10, 10)).toEqual(await pixel(masked, 10, 10))
-    expect(await pixel(applied, 50, 10)).toEqual(await pixel(masked, 50, 10))
-    const undone = await cli<Doc>('document', 'undo', documentId)
-    expect(undone.document.pipeline.steps[0]?.mask).toMatchObject(LEFT_HALF)
-  })
-
-  it('refuses a layer with no mask', async () => {
-    const { documentId, layerId } = await negated()
-    await expect(set(documentId, layerId, '--apply-mask')).rejects.toThrow(
-      /no mask to apply/,
-    )
+    await expect(set(documentId, layerId, '--apply-mask')).rejects.toThrow()
   })
 })
 

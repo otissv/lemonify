@@ -18,15 +18,14 @@ import type {
   ContainerStep,
   EmbeddedDocumentStep,
   MaskLayerStep,
+  Pipeline,
   PipelineStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
-import { maskOf } from '@/features/masks/mask'
 import type { Mask, StepMask } from '@/features/masks/mask'
+import { DocumentMaskAdder } from '@/features/masks/document-mask-adder'
 import { MaskOptions } from '@/features/masks/mask-options'
 import { StepMaskOptions } from '@/features/masks/step-mask-options'
-import { ApplyMaskButton } from '@/features/masks/apply-mask-button'
-import { MaskFromSelectionButtons } from '@/features/masks/mask-from-selection-buttons'
 import { LoadMaskControl } from '@/features/masks/load-mask-control'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import {
@@ -34,15 +33,8 @@ import {
   maskDestinations,
   selectionTargets,
 } from '@/features/masks/selection-targets'
-import { MaskColourRange } from '@/features/masks/mask-colour-range'
-import { MaskRemoveBackground } from '@/features/masks/mask-remove-background'
 import { MaskTransferControl } from '@/features/masks/mask-transfer-control'
 import type { MaskDestination } from '@/features/masks/mask-transfer-menu'
-import {
-  applyMask,
-  maskFromSelection,
-} from '@/features/painting/painting-actions'
-import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { isPlacedStep } from '@/features/pipeline/placed-step'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
@@ -68,7 +60,10 @@ import { StepBlendForm } from '@/features/tools/step-blend-form'
 import { StepNameField } from '@/features/tools/step-name-field'
 import { LayerSettingsForm } from '@/features/tools/layer-settings-form'
 import { LayerStepOptions } from '@/features/tools/layer-step-options'
-import { pipelineStepLabel } from '@/features/pipeline/step-problems'
+import {
+  pipelineStepLabel,
+  pipelineStepTitle,
+} from '@/features/pipeline/step-problems'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { useStepDraft } from '@/features/pipeline/use-step-draft'
 import { usePictureSizeBefore } from '@/features/pipeline/use-step-thumbnails'
@@ -104,35 +99,32 @@ function MaskLayerStepOptions({
     [documentId, stepId],
   )
   return (
-    <>
-      <MaskOptions mask={step.mask} onChange={handleChange}>
-        <MaskColourRange
+    <div className="px-4 pt-4 pb-4">
+      <MaskOptions
+        mask={step.mask}
+        onChange={handleChange}
+        actions={
+          <>
+            <LoadMaskControl
+              documentId={documentId}
+              stepId={stepId}
+              targets={targets}
+            />
+            <MaskTransferControl
+              documentId={documentId}
+              stepId={stepId}
+              steps={destinations}
+            />
+          </>
+        }
+      >
+        <DocumentMaskAdder
           documentId={documentId}
           stepId={stepId}
-          layers={sources}
-          mask={step.mask}
-          onChange={handleChange}
-        />
-        <MaskRemoveBackground
-          documentId={documentId}
-          stepId={stepId}
-          layers={sources}
-          joinable
+          sources={sources}
         />
       </MaskOptions>
-      <div className="px-4 pt-4">
-        <LoadMaskControl
-          documentId={documentId}
-          stepId={stepId}
-          targets={targets}
-        />
-        <MaskTransferControl
-          documentId={documentId}
-          stepId={stepId}
-          steps={destinations}
-        />
-      </div>
-    </>
+    </div>
   )
 }
 
@@ -150,14 +142,6 @@ interface OwnMaskOptionsProps {
   sources: ReadonlyArray<SelectionTarget>
 }
 
-/** The pixel layer a step's new mask, which follows it, is made from: the layer itself. */
-function ownLayer(
-  sources: ReadonlyArray<SelectionTarget>,
-  stepId: string,
-): SelectionTarget[] {
-  return sources.filter((source) => source.id === stepId)
-}
-
 /** The selected step's own mask (masks decisions 3, 5 and 7). */
 function OwnMaskOptions({
   documentId,
@@ -173,28 +157,6 @@ function OwnMaskOptions({
     },
     [documentId, stepId],
   )
-  const ownMask =
-    step.kind === PipelineStepKind.MaskLayer ? undefined : step.mask
-  const handleMaskParts = useCallback(
-    (next: Mask): void => {
-      if (ownMask === undefined) return
-      setOwnMask(documentId, stepId, {
-        ...next,
-        enabled: ownMask.enabled,
-        pinned: ownMask.pinned,
-      })
-    },
-    [documentId, stepId, ownMask],
-  )
-  const handleApply = useCallback((): void => {
-    void applyMask(documentId, stepId)
-  }, [documentId, stepId])
-  const handleFromSelection = useCallback(
-    (hide: boolean): void => {
-      maskFromSelection(documentId, stepId, hide)
-    },
-    [documentId, stepId],
-  )
   if (step.kind === PipelineStepKind.MaskLayer) return null
   const { mask } = step
   return (
@@ -202,50 +164,25 @@ function OwnMaskOptions({
       mask={mask}
       pinnable={isPlacedStep(step)}
       onChange={handleChange}
-      parts={
-        mask !== undefined && (
-          <>
-            <MaskColourRange
-              documentId={documentId}
-              stepId={stepId}
-              layers={sources}
-              mask={maskOf(mask)}
-              onChange={handleMaskParts}
-            />
-            <MaskRemoveBackground
-              documentId={documentId}
-              stepId={stepId}
-              layers={sources}
-              joinable
-            />
-          </>
-        )
-      }
-      adding={
-        isPixelLayer(step) && (
-          <>
-            {step.selection !== undefined && (
-              <MaskFromSelectionButtons onMask={handleFromSelection} />
-            )}
-            <MaskRemoveBackground
-              documentId={documentId}
-              stepId={stepId}
-              layers={ownLayer(sources, stepId)}
-            />
-          </>
-        )
+      actions={
+        <>
+          <LoadMaskControl
+            documentId={documentId}
+            stepId={stepId}
+            targets={targets}
+          />
+          <MaskTransferControl
+            documentId={documentId}
+            stepId={stepId}
+            steps={destinations}
+          />
+        </>
       }
     >
-      {isPixelLayer(step) && <ApplyMaskButton onApply={handleApply} />}
-      <LoadMaskControl
+      <DocumentMaskAdder
         documentId={documentId}
         stepId={stepId}
-        targets={targets}
-      />
-      <MaskTransferControl
-        documentId={documentId}
-        stepId={stepId}
-        steps={destinations}
+        sources={sources}
       />
     </StepMaskOptions>
   )
@@ -419,12 +356,44 @@ function ContainerStepOptions({
   )
 }
 
-/** The options of the step selected in the sidebar. */
+interface MaskEditorProps {
+  documentId: string
+  step: PipelineStep
+  pipeline: Pipeline
+}
+
+/** The options of a step's own mask while it is edited, in place of the step's (painting decision 26). */
+function MaskEditor({
+  documentId,
+  step,
+  pipeline,
+}: MaskEditorProps): React.JSX.Element {
+  return (
+    <div className="flex flex-col">
+      <h2 className="px-4 pt-4 text-title-sm">
+        Mask of {pipelineStepTitle(step)}
+      </h2>
+      <OwnMaskOptions
+        key={`mask-${step.id}`}
+        documentId={documentId}
+        step={step}
+        targets={selectionTargets(pipeline, step.id)}
+        destinations={maskDestinations(pipeline, step.id)}
+        sources={colourSources(pipeline, step)}
+      />
+    </div>
+  )
+}
+
+/** The options of the step selected in the sidebar, or of its mask while that is edited. */
 export function StepOptions({
   documentId,
   catalogues,
 }: StepOptionsProps): React.JSX.Element {
   const selectedId = useUiStore((state) => state.selectedSteps[documentId])
+  const maskPicked = useUiStore(
+    (state) => state.maskPicked[documentId] ?? false,
+  )
   const preview = usePreview(documentId)
   const step =
     preview && selectedId !== undefined
@@ -447,6 +416,18 @@ export function StepOptions({
       <p className="p-4 text-body-md text-muted-foreground">
         Select a step in the sidebar, or add one from Tools.
       </p>
+    )
+  }
+
+  const ownMask =
+    step.kind === PipelineStepKind.MaskLayer ? undefined : step.mask
+  if (maskPicked && ownMask !== undefined) {
+    return (
+      <MaskEditor
+        documentId={documentId}
+        step={step}
+        pipeline={preview.pipeline}
+      />
     )
   }
 
@@ -506,14 +487,6 @@ export function StepOptions({
             catalogue={catalogue}
           />
         )}
-      <OwnMaskOptions
-        targets={selectionTargets(preview.pipeline, step.id)}
-        destinations={maskDestinations(preview.pipeline, step.id)}
-        sources={colourSources(preview.pipeline, step)}
-        key={`mask-${step.id}`}
-        documentId={documentId}
-        step={step}
-      />
       <StepResetButton
         pipeline={preview.pipeline}
         step={step}

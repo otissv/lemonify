@@ -5,10 +5,7 @@ import type { StrokeVersion } from '@/features/render-engine/browser-version'
 import { StrokeDrawKind } from '@/features/render-engine/stroke-draws'
 import type { StrokeDraw } from '@/features/render-engine/stroke-draws'
 import { workedOutOnce } from '@/features/render-engine/versions/stroke-versions'
-import {
-  maskReadsOnlyItself,
-  stepsReadOnlyThemselves,
-} from '@/features/render-engine/pictures/masked-picture'
+import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/masked-picture'
 
 const SELECTED = new WeakMap<StrokeVersion, StrokeVersion>()
 
@@ -55,12 +52,6 @@ export function strokeVersion(
   stroke: Stroke,
 ): StrokeVersion | undefined {
   const version = strokes[stroke.tool]
-  if (
-    stroke.tool === 'clear' &&
-    stroke.mask !== undefined &&
-    !maskReadsOnlyItself(stroke.mask.mask)
-  )
-    return undefined
   if (version === undefined || stroke.selection === undefined) return version
   if (!stepsReadOnlyThemselves(stroke.selection.steps)) return undefined
   return selectedVersion(version)

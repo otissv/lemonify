@@ -90,6 +90,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         plan({ start: { kind: BrowserStartKind.Canvas, canvas } }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
       ),
       {
         level: 2,
@@ -126,7 +127,12 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
 
   it('fills a transparent canvas with nothing', () => {
     const render = engineRender(
-      enginePicture(plan({}), { kind: StartPictureKind.Canvas }, NO_IMAGES),
+      enginePicture(
+        plan({}),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+        new Map(),
+      ),
       { level: 0, tiles: [FIRST] },
     )
 
@@ -152,6 +158,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           image: { key: 'server:abc', size: { width: 100, height: 50 } },
         },
         NO_IMAGES,
+        new Map(),
       ),
       { level: 0, tiles: [FIRST] },
     )
@@ -174,6 +181,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
       ),
       { level: 0, tiles: [FIRST] },
     )
@@ -209,6 +217,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
       ),
       { level: 1, tiles: [{ level: 1, column: 0, row: 0 }] },
     )
@@ -227,6 +236,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           plan({ start: { kind: BrowserStartKind.Image, path: '/copy' } }),
           { kind: StartPictureKind.Canvas },
           NO_IMAGES,
+          new Map(),
         ),
         { level: 0, tiles: [FIRST] },
       ),
@@ -236,13 +246,23 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
   it('refuses a tile the level does not have', () => {
     expect(() =>
       engineRender(
-        enginePicture(plan({}), { kind: StartPictureKind.Canvas }, NO_IMAGES),
+        enginePicture(
+          plan({}),
+          { kind: StartPictureKind.Canvas },
+          NO_IMAGES,
+          new Map(),
+        ),
         { level: 0, tiles: [{ level: 0, column: 1, row: 0 }] },
       ),
     ).toThrow(RenderPlanError)
     expect(() =>
       engineRender(
-        enginePicture(plan({}), { kind: StartPictureKind.Canvas }, NO_IMAGES),
+        enginePicture(
+          plan({}),
+          { kind: StartPictureKind.Canvas },
+          NO_IMAGES,
+          new Map(),
+        ),
         { level: 0, tiles: [{ level: 1, column: 0, row: 0 }] },
       ),
     ).toThrow(RenderPlanError)
@@ -255,6 +275,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         plan({ steps: [stepOf(createSharpStep('flip', {}), nothing)] }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
       ),
       { level: 0, tiles: [FIRST] },
     )
@@ -272,6 +293,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         new Map([['/copy', IMAGE]]),
+        new Map(),
       ),
       { level: 0, tiles: [FIRST] },
     )
@@ -292,6 +314,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           }),
           { kind: StartPictureKind.Canvas },
           new Map([['/copy', IMAGE]]),
+          new Map(),
         ),
         { level: 0, tiles: [FIRST] },
       ),
@@ -323,6 +346,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
       ),
       { level: 1, tiles: [{ level: 1, column: 0, row: 0 }] },
     )
@@ -419,6 +443,7 @@ describe('drawing only what the screen does not keep already', () => {
     plan({ start: { kind: BrowserStartKind.Canvas, canvas } }),
     { kind: StartPictureKind.Canvas },
     NO_IMAGES,
+    new Map(),
   )
   const BOTH = {
     level: 0,
@@ -480,6 +505,7 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
       }),
       { kind: StartPictureKind.Canvas },
       NO_IMAGES,
+      new Map(),
     )
 
     const render = thumbnailRender(picture)
@@ -502,6 +528,7 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
       }),
       { kind: StartPictureKind.Canvas },
       NO_IMAGES,
+      new Map(),
     )
     const full = engineRender(picture, {
       level: 0,
@@ -534,6 +561,7 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
           }),
           { kind: StartPictureKind.Canvas },
           NO_IMAGES,
+          new Map(),
         ),
       ).key
 

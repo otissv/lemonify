@@ -4,7 +4,10 @@ import { commands } from 'vitest/browser'
 import type { Mask } from '@/features/masks/mask'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
-import type { PlanEngineStep } from '@/features/pipeline/plan/plan-steps'
+import type {
+  PaintStroke,
+  PlanEngineStep,
+} from '@/features/pipeline/plan/plan-steps'
 import {
   compareWithSharp,
   compareZoomedOut,
@@ -41,17 +44,25 @@ const ELLIPSE: Mask = {
   ],
 }
 
+/** What a mask reads besides itself: its library images by source id, and its painting's strokes. */
+interface MaskReads {
+  images?: Readonly<Record<string, string>>
+  painting?: ReadonlyArray<PaintStroke>
+}
+
 function masked(
   mask: Mask,
   steps: ReadonlyArray<PlanEngineStep>,
   placement?: LayerSettings,
+  reads: MaskReads = {},
 ): PlanEngineStep {
   return {
     kind: 'masked',
     mask: {
       mask,
       canvas: CANVAS,
-      images: {},
+      images: reads.images ?? {},
+      ...(reads.painting === undefined ? {} : { painting: reads.painting }),
       ...(placement === undefined ? {} : { placement }),
     },
     steps,
@@ -65,7 +76,96 @@ function render(step: PlanEngineStep): SharpRender {
 
 const PLACED = { ...DEFAULT_LAYER_SETTINGS, scale: 60, x: 30, rotation: 20 }
 
+const CUTOUT_ID = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a71'
+const PAINTING_HEAD = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a72'
+
+const READS_CUTOUT: Mask = {
+  density: 100,
+  steps: [
+    {
+      op: 'image',
+      mode: 'add',
+      strength: 100,
+      image: {
+        sourceId: CUTOUT_ID,
+        channel: 'alpha',
+        fit: 'inside',
+        anchor: 'centre',
+        x: 0,
+        y: 0,
+        scale: 100,
+        rotation: 0,
+      },
+    },
+  ],
+}
+
+const PAINTED: Mask = {
+  density: 100,
+  painting: { head: PAINTING_HEAD, count: 1 },
+  steps: [{ op: 'painting' }],
+}
+
+const PAINTING: ReadonlyArray<PaintStroke> = [
+  {
+    digest: 'step-mask-painting',
+    stroke: {
+      tool: 'paint',
+      id: PAINTING_HEAD,
+      colour: '#ffffff',
+      brush: { size: 28, hardness: 60, opacity: 100, flow: 100, spacing: 25 },
+      points: [
+        [20, 20, 1],
+        [130, 70, 1],
+        [236, 24, 0.7],
+      ],
+      clip: [
+        [0, 0],
+        [CANVAS.width, 0],
+        [CANVAS.width, CANVAS.height],
+        [0, CANVAS.height],
+      ],
+    },
+  },
+]
+
+const NEGATE: PlanEngineStep = {
+  kind: 'sharp',
+  id: 'negate',
+  op: 'negate',
+  options: {},
+  enabled: true,
+}
+
 const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
+  {
+    name: "a group's steps through a mask that reads a library image",
+    render: render(
+      masked(
+        READS_CUTOUT,
+        [NEGATE, { kind: 'layer', path: SharpPicture.Overlay, ...PLACED }],
+        undefined,
+        { images: { [CUTOUT_ID]: SharpPicture.Cutout } },
+      ),
+    ),
+  },
+  {
+    name: 'a negate through a painted mask',
+    render: render(
+      masked(PAINTED, [NEGATE], undefined, { painting: PAINTING }),
+    ),
+  },
+  {
+    name: 'a layer through a painted mask that moves, scales and turns with it',
+    render: render(
+      masked(
+        PAINTED,
+        [{ kind: 'layer', path: SharpPicture.Overlay, ...PLACED }],
+        PLACED,
+        { painting: PAINTING },
+      ),
+    ),
+  },
   {
     name: "a group's steps through the group's mask",
     render: render(

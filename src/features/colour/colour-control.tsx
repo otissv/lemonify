@@ -83,10 +83,10 @@ export function ColourSwatch({
         <button
           type="button"
           aria-label={`${label} picker`}
-          className="size-9 shrink-0 cursor-pointer rounded-md border border-input p-1 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="size-9 shrink-0 cursor-pointer overflow-hidden rounded-md border border-input p-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <span
-            className="block size-full rounded-sm"
+            className="block size-full"
             style={{ background: colourOverChecker(colour, SWATCH_SQUARE) }}
           />
         </button>

@@ -1,0 +1,85 @@
+import {
+  RiBrushAiLine,
+  RiCheckboxBlankFill,
+  RiCheckboxBlankLine,
+  RiFocus3Fill,
+  RiFocus3Line,
+  RiImageLine,
+  RiMagicLine,
+  RiPaletteLine,
+} from '@remixicon/react'
+import type { RemixiconComponentType } from '@remixicon/react'
+
+/** The ways of giving a step a mask or adding a part to one (masks decision 20). The values are kept as the sidebar's remembered choice. */
+export enum MaskAddWay {
+  Reveal = 'mask-reveal',
+  Hide = 'mask-hide',
+  RemoveBackground = 'mask-remove-background',
+  ColourRange = 'mask-colour-range',
+  Image = 'mask-image',
+  SelectAndMask = 'mask-select-and-mask',
+  RevealSelection = 'mask-reveal-selection',
+  HideSelection = 'mask-hide-selection',
+}
+
+export interface MaskAddWayEntry {
+  label: string
+  Icon: RemixiconComponentType
+}
+
+export const MASK_ADD_WAYS: Readonly<Record<MaskAddWay, MaskAddWayEntry>> = {
+  [MaskAddWay.Reveal]: { label: 'Add mask', Icon: RiCheckboxBlankLine },
+  [MaskAddWay.Hide]: { label: 'Add hiding mask', Icon: RiCheckboxBlankFill },
+  [MaskAddWay.RemoveBackground]: {
+    label: 'Remove background',
+    Icon: RiBrushAiLine,
+  },
+  [MaskAddWay.ColourRange]: { label: 'Color Range', Icon: RiPaletteLine },
+  [MaskAddWay.Image]: { label: 'Image', Icon: RiImageLine },
+  [MaskAddWay.SelectAndMask]: { label: 'Select and Mask', Icon: RiMagicLine },
+  [MaskAddWay.RevealSelection]: {
+    label: 'Reveal selection',
+    Icon: RiFocus3Line,
+  },
+  [MaskAddWay.HideSelection]: { label: 'Hide selection', Icon: RiFocus3Fill },
+}
+
+/** Every way, in the order the sidebar's mask menu lists them. */
+export const SIDEBAR_WAYS: ReadonlyArray<MaskAddWay> = [
+  MaskAddWay.Reveal,
+  MaskAddWay.Hide,
+  MaskAddWay.RemoveBackground,
+  MaskAddWay.ColourRange,
+  MaskAddWay.Image,
+  MaskAddWay.SelectAndMask,
+  MaskAddWay.RevealSelection,
+  MaskAddWay.HideSelection,
+]
+
+/** The ways that add a part to a mask, each with settings of its own, in the order Add to mask lists them. */
+export const PART_WAYS: ReadonlyArray<MaskAddWay> = [
+  MaskAddWay.RemoveBackground,
+  MaskAddWay.ColourRange,
+  MaskAddWay.Image,
+  MaskAddWay.SelectAndMask,
+]
+
+/** The ways that read only the mask and the library, so a workflow's masks have them too. */
+export const LIBRARY_WAYS: ReadonlyArray<MaskAddWay> = [
+  MaskAddWay.Image,
+  MaskAddWay.SelectAndMask,
+]
+
+/** The ways that read a pixel layer's picture, so they need one. */
+export const PICTURE_WAYS: ReadonlySet<MaskAddWay> = new Set([
+  MaskAddWay.RemoveBackground,
+  MaskAddWay.ColourRange,
+])
+
+export function isMaskAddWay(id: string): id is MaskAddWay {
+  return Object.values<string>(MaskAddWay).includes(id)
+}
+
+export function isPartWay(way: MaskAddWay): boolean {
+  return PART_WAYS.includes(way)
+}

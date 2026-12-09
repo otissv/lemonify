@@ -10,9 +10,13 @@ import {
   clipBox,
   selectionOutlineScale,
 } from '@/features/painting/selection-outline'
-import type { PlainStroke } from '@/features/painting/stroke'
+import type { Stroke } from '@/features/painting/stroke'
 import type { Box } from '@/features/painting/stroke-geometry'
 import type { Size } from '@/features/pipeline/layer-geometry'
+import { maskCoverage } from '@/features/masks/mask-coverage'
+import type { PlannedMask } from '@/features/pipeline/plan/planned-mask'
+import { browserMaskInputs } from '@/features/render-engine/pictures/browser-mask-inputs'
+import type { MaskImageRead } from '@/features/render-engine/pictures/browser-mask-inputs'
 import { BYTE_MAX } from '@/lib/numbers'
 
 const CHANNELS = 4
@@ -49,7 +53,7 @@ export type MaskViewOf = (typeof MASK_VIEW_OF)[number]
 export function maskViewSelection(
   mask: Mask,
   canvas: Size,
-  painting?: ReadonlyArray<PlainStroke>,
+  painting?: ReadonlyArray<Stroke>,
 ): Selection {
   return selectionOf({
     kind: 'mask',
@@ -88,6 +92,39 @@ export function maskViewPicture(
           inputsOf,
         )
   return { box, scale, width, height, greys }
+}
+
+/**
+ * A mask the browser plan draws, its greys over the part of its space on
+ * the canvas (masks decisions 9 and 23): its library images as `read`
+ * decoded them and its painting, a stroke being painted included, worked out
+ * with the coverage the picture is masked with; at no more than
+ * `longestSide` pixels across.
+ */
+export function plannedMaskViewPicture(
+  planned: PlannedMask,
+  space: Size,
+  clip: ReadonlyArray<readonly [number, number]>,
+  longestSide: number,
+  read: MaskImageRead,
+): MaskViewPicture {
+  const scale = selectionOutlineScale(clip, longestSide)
+  const box = clipBox(clip, scale)
+  const drawnAt = { x: scale, y: scale }
+  const inputs = browserMaskInputs(
+    planned.mask,
+    planned.images,
+    planned.painting,
+    drawnAt,
+    read,
+  )
+  return {
+    box,
+    scale,
+    width: box.right - box.left,
+    height: box.bottom - box.top,
+    greys: maskCoverage(planned.mask, space, inputs, drawnAt, box),
+  }
 }
 
 /** The tint over what the greys hide: red, half see-through where hidden, less where grey, clear where shown. */

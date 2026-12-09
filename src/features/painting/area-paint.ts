@@ -12,11 +12,6 @@ import { runsCoverage } from '@/features/painting/runs-coverage'
 import { areaOpacity } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import { BYTE_MAX } from '@/lib/numbers'
-import { appliedMaskClearing } from '@/features/masks/applied-mask'
-import type { MaskInputs } from '@/features/masks/mask-coverage'
-
-/** What a mask that reads only itself is given: no images and no painting. */
-export const NO_MASK_INPUTS: MaskInputs = { images: new Map() }
 
 const CHANNELS = 4
 const RGB = 3
@@ -164,7 +159,6 @@ export function areaPaint(
   stroke: AreaStroke,
   scale: PaintScale,
   area: Box,
-  inputs: MaskInputs = NO_MASK_INPUTS,
 ): AreaPaint {
   switch (stroke.tool) {
     case 'fill': {
@@ -178,11 +172,6 @@ export function areaPaint(
     case 'clear': {
       const { width, height } = sizeOf(area)
       const full = new Float32Array(width * height).fill(1)
-      if (stroke.mask !== undefined) {
-        const cleared = appliedMaskClearing(stroke.mask, inputs, scale, area)
-        for (const [index, share] of cleared.entries())
-          full[index] = share / BYTE_MAX
-      }
       return {
         coverage: toBytes(full, clipCoverage(stroke, scale, area)),
         colours: new Uint8Array(width * height * RGB),
@@ -201,7 +190,7 @@ export function areaPixels(
   scale: PaintScale,
   area: Box,
 ): Uint8Array<ArrayBuffer> {
-  const { coverage, colours } = areaPaint(stroke, scale, area, NO_MASK_INPUTS)
+  const { coverage, colours } = areaPaint(stroke, scale, area)
   const pixels = new Uint8Array(coverage.length * CHANNELS)
   for (let index = 0; index < coverage.length; index += 1) {
     const alpha = coverage[index] ?? 0
@@ -229,9 +218,8 @@ export function areaOverlay(
   stroke: AreaStroke,
   scale: PaintScale,
   area: Box,
-  inputs: MaskInputs = NO_MASK_INPUTS,
 ): Uint8Array<ArrayBuffer> {
-  const { coverage, colours } = areaPaint(stroke, scale, area, inputs)
+  const { coverage, colours } = areaPaint(stroke, scale, area)
   const opacity = Math.round((areaOpacity(stroke) / PERCENT) * BYTE_MAX)
   const pixels = new Uint8Array(coverage.length * CHANNELS)
   for (let index = 0; index < coverage.length; index += 1) {

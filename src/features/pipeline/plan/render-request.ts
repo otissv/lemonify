@@ -1,3 +1,4 @@
+import type { MaskPixels } from '@/features/masks/mask-coverage'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type {
@@ -83,7 +84,10 @@ class GraphBuilder {
 
 /** Draws plans as pictures any region of which can be drawn at any level; what a browser version draws with, as `DrawContext`. */
 class PlanDrawing {
-  constructor(private readonly images: ReadonlyMap<string, TiledImageSource>) {}
+  constructor(
+    private readonly images: ReadonlyMap<string, TiledImageSource>,
+    private readonly maskImages: ReadonlyMap<string, MaskPixels>,
+  ) {}
 
   /** What the step at `index` of `steps` draws with, at `level`. */
   context(
@@ -95,6 +99,7 @@ class PlanDrawing {
     return {
       level,
       image: (path) => tiledImage(this.#image(path)),
+      maskImage: (path) => this.#maskImage(path),
       picture: (base, inner) => this.picture(this.start(base), inner),
       before: (at) => this.at(start, steps.slice(0, index), at),
     }
@@ -128,6 +133,14 @@ class PlanDrawing {
     return base.kind === 'canvas'
       ? canvasPicture(base.canvas)
       : tiledImage(this.#image(base.path))
+  }
+
+  #maskImage(path: string): MaskPixels {
+    const pixels = this.maskImages.get(path)
+    if (pixels === undefined) {
+      throw new RenderPlanError(`The mask's image at ${path} is not read.`)
+    }
+    return pixels
   }
 
   #image(path: string): TiledImageSource {
@@ -177,8 +190,12 @@ export function enginePicture(
   plan: BrowserRenderPlan,
   start: LoadedStart,
   images: ReadonlyMap<string, TiledImageSource>,
+  maskImages: ReadonlyMap<string, MaskPixels>,
 ): LeveledPicture {
-  return new PlanDrawing(images).picture(startOf(plan, start), plan.steps)
+  return new PlanDrawing(images, maskImages).picture(
+    startOf(plan, start),
+    plan.steps,
+  )
 }
 
 /**
@@ -286,5 +303,26 @@ function addImagePaths(
 export function planImagePaths(plan: BrowserRenderPlan): string[] {
   const paths = new Set<string>()
   addImagePaths(plan.steps, paths)
+  return [...paths]
+}
+
+function addMaskImagePaths(
+  steps: ReadonlyArray<BrowserStep>,
+  paths: Set<string>,
+): void {
+  for (const { step, base, inner } of steps) {
+    if (step.kind === 'mask')
+      for (const path of Object.values(step.images)) paths.add(path)
+    if (step.kind === 'masked')
+      for (const path of Object.values(step.mask.images)) paths.add(path)
+    addMaskImagePaths(base ?? [], paths)
+    addMaskImagePaths(inner ?? [], paths)
+  }
+}
+
+/** Where the library images the plan's masks read are read, each once, which the browser decodes for the shared mask code (masks decision 23). */
+export function planMaskImagePaths(plan: BrowserRenderPlan): string[] {
+  const paths = new Set<string>()
+  addMaskImagePaths(plan.steps, paths)
   return [...paths]
 }

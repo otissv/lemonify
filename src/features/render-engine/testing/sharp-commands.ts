@@ -74,6 +74,18 @@ function baseFiles(base: PlanBase, folder: string): PlanBase {
     : base
 }
 
+/** A mask's images, each test picture's name made its file. */
+function imageFiles(
+  images: Readonly<Record<string, string>>,
+  folder: string,
+): Record<string, string> {
+  const files: Record<string, string> = {}
+  for (const [sourceId, name] of Object.entries(images)) {
+    files[sourceId] = fileOf(name, folder)
+  }
+  return files
+}
+
 /** The steps with each test picture's name made its file. */
 function stepFiles(
   steps: ReadonlyArray<PlanEngineStep>,
@@ -98,7 +110,15 @@ function stepFiles(
       continue
     }
     if (step.kind === 'masked') {
-      resolved.push({ ...step, steps: stepFiles(step.steps, folder) })
+      resolved.push({
+        ...step,
+        mask: { ...step.mask, images: imageFiles(step.mask.images, folder) },
+        steps: stepFiles(step.steps, folder),
+      })
+      continue
+    }
+    if (step.kind === 'mask') {
+      resolved.push({ ...step, images: imageFiles(step.images, folder) })
       continue
     }
     if (step.kind === 'clipped') {

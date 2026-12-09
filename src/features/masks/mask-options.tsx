@@ -1,7 +1,24 @@
-import { RiDeleteBinLine, RiEqualizerLine } from '@remixicon/react'
-import { useCallback, useId, useState } from 'react'
+import {
+  RiBlurOffLine,
+  RiCollapseDiagonalLine,
+  RiContrastLine,
+  RiDeleteBinLine,
+  RiEqualizerLine,
+  RiExpandDiagonalLine,
+  RiMoreLine,
+} from '@remixicon/react'
+import type { RemixiconComponentType } from '@remixicon/react'
+import { useCallback, useEffect, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import {
+  NumberSlider,
+  NumberSliderHeader,
+  NumberSliderInput,
+  NumberSliderLabel,
+  NumberSliderTrack,
+} from '@/components/ui/number-slider'
 import {
   HIDE_ALL,
   REVEAL_ALL,
@@ -11,68 +28,49 @@ import {
   withoutMaskStep,
 } from '@/features/masks/mask'
 import type { Mask, MaskStep } from '@/features/masks/mask'
-import { MaskNumberField } from '@/features/masks/mask-fields'
-import { imagePart } from '@/features/masks/mask-part-geometry'
-import { ImagePicker } from '@/features/workflows/fields/image-picker'
+import { MaskActionBar, MaskActionMenu } from '@/features/masks/mask-action-bar'
+import {
+  MaskEditingProvider,
+  useMaskEditing,
+} from '@/features/masks/mask-editing'
 import {
   MaskPartFields,
   isEditablePart,
 } from '@/features/masks/mask-part-fields'
-import { MaskRefiner } from '@/features/masks/mask-refiner'
 import { maskStepLabel } from '@/features/masks/mask-summary'
 import { PERCENT } from '@/lib/numbers'
 
-interface MaskPartProps {
-  mask: Mask
-  onChange: (mask: Mask) => void
-}
+/** The mask's density, from 100% (hides fully) to 0% (hides nothing): the slider follows the pointer and the mask changes once, when it is let go or a value is typed, so a drag is one undo entry. */
+function MaskDensitySlider(): React.JSX.Element {
+  const { mask, onChange } = useMaskEditing('MaskDensitySlider')
+  const [draft, setDraft] = useState(mask.density)
 
-/** Makes the whole mask show everything or hide everything, keeping its density, as Photoshop's Reveal All and Hide All. */
-export function MaskPresets({
-  mask,
-  onChange,
-}: MaskPartProps): React.JSX.Element {
-  function handleShowAll(): void {
-    onChange({ ...REVEAL_ALL, density: mask.density })
-  }
+  useEffect(() => {
+    setDraft(mask.density)
+  }, [mask.density])
 
-  function handleHideAll(): void {
-    onChange({ ...HIDE_ALL, density: mask.density })
-  }
-
-  return (
-    <div className="flex gap-2">
-      <Button type="button" variant="outline" size="sm" onClick={handleShowAll}>
-        Show all
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={handleHideAll}>
-        Hide all
-      </Button>
-    </div>
-  )
-}
-
-/** The mask's density, from 100% (hides fully) to 0% (hides nothing), set when the field is left or Enter is pressed, so typing is one undo entry. */
-export function MaskDensityField({
-  mask,
-  onChange,
-}: MaskPartProps): React.JSX.Element {
-  const handleDensity = useCallback(
-    (_name: 'density', density: number): boolean => {
-      onChange({ ...mask, density })
-      return true
+  const handleCommit = useCallback(
+    (density: number): void => {
+      if (density !== mask.density) onChange({ ...mask, density })
     },
     [mask, onChange],
   )
+
   return (
-    <MaskNumberField
-      name="density"
-      label="Density (%)"
-      value={mask.density}
+    <NumberSlider
+      label="Density"
+      value={draft}
       min={0}
       max={PERCENT}
-      onCommit={handleDensity}
-    />
+      onValueChange={setDraft}
+      onValueCommit={handleCommit}
+    >
+      <NumberSliderHeader>
+        <NumberSliderLabel />
+        <NumberSliderInput unit="%" />
+      </NumberSliderHeader>
+      <NumberSliderTrack />
+    </NumberSlider>
   )
 }
 
@@ -162,10 +160,8 @@ function MaskStepRow({
 }
 
 /** The steps that make the mask, in the order they are worked out, each removable and editable as one change (masks decision 18). */
-export function MaskStepList({
-  mask,
-  onChange,
-}: MaskPartProps): React.JSX.Element {
+function MaskStepList(): React.JSX.Element {
+  const { mask, onChange } = useMaskEditing('MaskStepList')
   const headingId = useId()
 
   const handleRemove = useCallback(
@@ -217,37 +213,63 @@ const NEW_FEATHER_RADIUS = 2
 /** How far a new Grow or Shrink step moves the edge, in the mask's pixels. */
 const NEW_GROW_BY = 1
 
-const ADJUSTMENTS: ReadonlyArray<{ label: string; step: MaskStep }> = [
-  { label: 'Invert', step: { op: 'invert' } },
-  { label: 'Feather', step: { op: 'feather', radius: NEW_FEATHER_RADIUS } },
-  { label: 'Grow', step: { op: 'grow', by: NEW_GROW_BY } },
-  { label: 'Shrink', step: { op: 'grow', by: -NEW_GROW_BY } },
+const ADJUSTMENTS: ReadonlyArray<{
+  label: string
+  Icon: RemixiconComponentType
+  step: MaskStep
+}> = [
+  { label: 'Invert', Icon: RiContrastLine, step: { op: 'invert' } },
+  {
+    label: 'Feather',
+    Icon: RiBlurOffLine,
+    step: { op: 'feather', radius: NEW_FEATHER_RADIUS },
+  },
+  {
+    label: 'Grow',
+    Icon: RiExpandDiagonalLine,
+    step: { op: 'grow', by: NEW_GROW_BY },
+  },
+  {
+    label: 'Shrink',
+    Icon: RiCollapseDiagonalLine,
+    step: { op: 'grow', by: -NEW_GROW_BY },
+  },
 ]
+
+interface AdjustButtonProps {
+  label: string
+  Icon: RemixiconComponentType
+  step: MaskStep
+  onAdd: (step: MaskStep) => void
+}
 
 function AdjustButton({
   label,
+  Icon,
   step,
   onAdd,
-}: {
-  label: string
-  step: MaskStep
-  onAdd: (step: MaskStep) => void
-}): React.JSX.Element {
+}: AdjustButtonProps): React.JSX.Element {
   function handleClick(): void {
     onAdd(step)
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={handleClick}>
-      {label}
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      className="rounded-none first:rounded-l-md last:rounded-r-md"
+      onClick={handleClick}
+    >
+      <Icon aria-hidden="true" className="size-4" />
     </Button>
   )
 }
 
-/** Inverts, feathers, grows or shrinks the mask, each a step added at the end of its list as one change, then edited like any step. */
-export function MaskAdjustButtons({
-  mask,
-  onChange,
-}: MaskPartProps): React.JSX.Element {
+/** Invert, Feather, Grow and Shrink as one group of icons (masks decision 22), each a step added at the end of the mask's list as one change, then edited like any step. */
+function MaskAdjustments(): React.JSX.Element {
+  const { mask, onChange } = useMaskEditing('MaskAdjustments')
   const [problem, setProblem] = useState<string>()
   const handleAdd = useCallback(
     (step: MaskStep): void => {
@@ -260,7 +282,10 @@ export function MaskAdjustButtons({
   )
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
+      <fieldset
+        aria-label="Adjust mask"
+        className="m-0 inline-flex w-fit divide-x divide-border rounded-md border border-border p-0"
+      >
         {ADJUSTMENTS.map((adjustment) => (
           <AdjustButton
             key={adjustment.label}
@@ -268,7 +293,7 @@ export function MaskAdjustButtons({
             onAdd={handleAdd}
           />
         ))}
-      </div>
+      </fieldset>
       {problem !== undefined && (
         <p role="alert" className="text-caption text-destructive">
           {problem}
@@ -278,55 +303,60 @@ export function MaskAdjustButtons({
   )
 }
 
-/** Adds a library image to the mask's list, by its brightness and placed as a layer is (masks decision 12), as one change; refused past the images a mask may use. */
-export function MaskImageAdder({
-  mask,
-  onChange,
-}: MaskPartProps): React.JSX.Element {
-  const [problem, setProblem] = useState<string>()
-  const handlePick = useCallback(
-    (sourceId: string): void => {
-      const next = withAddedMaskStep(mask, imagePart(sourceId))
-      const refused = maskIssue(next)
-      setProblem(refused)
-      if (refused === undefined) onChange(next)
-    },
-    [mask, onChange],
-  )
+/** Resets the whole mask to show or hide everything, keeping its density, as Photoshop's Reveal All and Hide All (masks decision 21). */
+function MaskResetMenu(): React.JSX.Element {
+  const { mask, onChange } = useMaskEditing('MaskResetMenu')
+
+  function handleShowAll(): void {
+    onChange({ ...REVEAL_ALL, density: mask.density })
+  }
+
+  function handleHideAll(): void {
+    onChange({ ...HIDE_ALL, density: mask.density })
+  }
+
   return (
-    <div className="flex flex-col gap-2">
-      <ImagePicker
-        label="Mask image"
-        uploadLabel="Upload a mask image…"
-        onPick={handlePick}
-      />
-      {problem !== undefined && (
-        <p role="alert" className="text-caption text-destructive">
-          {problem}
-        </p>
-      )}
+    <div className="ml-auto">
+      <MaskActionMenu label="More mask actions" Icon={RiMoreLine} align="end">
+        <DropdownMenuItem onSelect={handleShowAll}>
+          Reset to Show all
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={handleHideAll}>
+          Reset to Hide all
+        </DropdownMenuItem>
+      </MaskActionMenu>
     </div>
   )
 }
 
-/** A mask's options, for a mask layer in a document or a workflow alike: Show all and Hide all, its density, invert, feather and grow or shrink, an image from the library, and the steps that make it. */
+interface MaskOptionsProps {
+  mask: Mask
+  onChange: (mask: Mask) => void
+  /** Add to mask, with the ways this mask can be added to. */
+  children?: React.ReactNode
+  /** More actions for the bar at the bottom, such as Load as selection or Delete mask. */
+  actions?: React.ReactNode
+}
+
+/** A mask's options, for a step's mask, a mask layer, in a document or a workflow alike: its density, Invert, Feather, Grow and Shrink, the ways of adding to it given as children, the steps that make it, and its actions. */
 export function MaskOptions({
   mask,
   onChange,
   children,
-}: MaskPartProps & {
-  /** More ways of adding parts to the mask's list, such as Color Range in a document. */
-  children?: React.ReactNode
-}): React.JSX.Element {
+  actions,
+}: MaskOptionsProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-4 px-4 pt-4">
-      <MaskPresets mask={mask} onChange={onChange} />
-      <MaskDensityField mask={mask} onChange={onChange} />
-      <MaskAdjustButtons mask={mask} onChange={onChange} />
-      <MaskRefiner mask={mask} onChange={onChange} />
-      <MaskImageAdder mask={mask} onChange={onChange} />
-      {children}
-      <MaskStepList mask={mask} onChange={onChange} />
-    </div>
+    <MaskEditingProvider mask={mask} onChange={onChange}>
+      <div className="flex flex-col gap-4">
+        <MaskDensitySlider />
+        <MaskAdjustments />
+        {children}
+        <MaskStepList />
+        <MaskActionBar>
+          {actions}
+          <MaskResetMenu />
+        </MaskActionBar>
+      </div>
+    </MaskEditingProvider>
   )
 }

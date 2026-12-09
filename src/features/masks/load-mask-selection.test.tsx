@@ -11,12 +11,13 @@ describe('Load mask as selection in the mask options (masks decision 16)', () =>
     render(
       <LoadMaskSelection
         layers={[{ id: 'layer', name: 'Photo' }]}
-        notice=""
         onLoad={onLoad}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Load as selection' }))
+    const trigger = screen.getByRole('button', { name: 'Load as selection' })
+    expect(trigger).toHaveTextContent('')
+    await user.click(trigger)
     await user.click(screen.getByRole('menuitem', { name: 'New selection' }))
     await user.click(screen.getByRole('button', { name: 'Load as selection' }))
     await user.click(
@@ -29,7 +30,7 @@ describe('Load mask as selection in the mask options (masks decision 16)', () =>
     ])
   })
 
-  it('names each pixel layer it can load onto when there are several, and says why it could not', async () => {
+  it('names each pixel layer it can load onto when there are several', async () => {
     const user = userEvent.setup()
     const onLoad = vi.fn()
     render(
@@ -38,7 +39,6 @@ describe('Load mask as selection in the mask options (masks decision 16)', () =>
           { id: 'a', name: 'Photo' },
           { id: 'b', name: 'Sky' },
         ]}
-        notice="Select an area first."
         onLoad={onLoad}
       />,
     )
@@ -49,14 +49,11 @@ describe('Load mask as selection in the mask options (masks decision 16)', () =>
     )
 
     expect(onLoad).toHaveBeenCalledWith('b', 'add')
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Select an area first.',
-    )
   })
 
   it('shows nothing when there is no pixel layer to load onto', () => {
     const { container } = render(
-      <LoadMaskSelection layers={[]} notice="" onLoad={vi.fn()} />,
+      <LoadMaskSelection layers={[]} onLoad={vi.fn()} />,
     )
 
     expect(container).toBeEmptyDOMElement()

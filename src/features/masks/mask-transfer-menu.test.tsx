@@ -13,9 +13,11 @@ describe('moving or copying a mask in the mask options (masks decision 17)', () 
   it('copies the mask to another step, or moves it there', async () => {
     const user = userEvent.setup()
     const onTransfer = vi.fn()
-    render(<MaskTransferMenu steps={STEPS} notice="" onTransfer={onTransfer} />)
+    render(<MaskTransferMenu steps={STEPS} onTransfer={onTransfer} />)
 
-    await user.click(screen.getByRole('button', { name: 'Copy or move mask' }))
+    const trigger = screen.getByRole('button', { name: 'Copy or move mask' })
+    expect(trigger).toHaveTextContent('')
+    await user.click(trigger)
     await user.click(screen.getByRole('menuitem', { name: 'Copy to Blur' }))
     await user.click(screen.getByRole('button', { name: 'Copy or move mask' }))
     await user.click(screen.getByRole('menuitem', { name: 'Move to Photo' }))
@@ -26,19 +28,10 @@ describe('moving or copying a mask in the mask options (masks decision 17)', () 
     ])
   })
 
-  it('says why it could not, and shows nothing with no other step', () => {
-    const { container, rerender } = render(
-      <MaskTransferMenu
-        steps={STEPS}
-        notice="That step has no mask."
-        onTransfer={vi.fn()}
-      />,
+  it('shows nothing with no other step', () => {
+    const { container } = render(
+      <MaskTransferMenu steps={[]} onTransfer={vi.fn()} />,
     )
-
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'That step has no mask.',
-    )
-    rerender(<MaskTransferMenu steps={[]} notice="" onTransfer={vi.fn()} />)
     expect(container).toBeEmptyDOMElement()
   })
 })

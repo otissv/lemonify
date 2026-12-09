@@ -6,7 +6,7 @@ import {
   isSelectionStep,
 } from '@/features/painting/selection'
 import type { Selection, SelectionStep } from '@/features/painting/selection'
-import type { AppliedMask, PlainStroke } from '@/features/painting/stroke'
+import type { AppliedMask, Stroke } from '@/features/painting/stroke'
 import {
   MAX_SELECTION_RADIUS,
   SELECTION_MODES,
@@ -262,7 +262,7 @@ function renamedLoaded(
     mask: withMaskSourceIds(loaded.mask, ids),
   }
   if (loaded.painting === undefined) return renamed
-  const painting: PlainStroke[] = []
+  const painting: Stroke[] = []
   for (const stroke of loaded.painting)
     painting.push(
       stroke.selection === undefined

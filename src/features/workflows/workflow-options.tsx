@@ -1,5 +1,6 @@
 import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
+import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { MaskOptions } from '@/features/masks/mask-options'
 import {
   RiArrowDownLine,
@@ -171,7 +172,13 @@ function StepOptions({
         />
       )
     case PipelineStepKind.MaskLayer:
-      return <MaskOptions mask={step.mask} onChange={handleMask} />
+      return (
+        <div className="px-4 pt-4 pb-4">
+          <MaskOptions mask={step.mask} onChange={handleMask}>
+            <LibraryMaskAdder />
+          </MaskOptions>
+        </div>
+      )
   }
 }
 

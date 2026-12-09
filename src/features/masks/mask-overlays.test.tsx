@@ -183,7 +183,7 @@ describe('the brush and eraser on a mask (masks decisions 6 and 10)', () => {
 })
 
 describe('shapes and gradients drawn on a mask (masks decision 18)', () => {
-  it('adds a dragged rectangle to the mask list on Enter, joined as the settings say', () => {
+  it('adds a dragged rectangle to the mask list as soon as the drag ends, joined as the settings say (masks decision 23)', () => {
     useUiStore.getState().setMaskPart({ mode: 'subtract', strength: 40 })
     const Rectangle = SHAPE_KIND_OVERLAYS.rectangle
     show(
@@ -191,9 +191,8 @@ describe('shapes and gradients drawn on a mask (masks decision 18)', () => {
     )
 
     drag(surfaceNamed('Draw a rectangle on the mask'), [120, 220], [160, 260])
-    expect(applyEdit).not.toHaveBeenCalled()
-    fireEvent.keyDown(window, { key: 'Enter' })
 
+    expect(sentChanges()).toHaveLength(1)
     expect(addedPart()).toEqual({
       op: 'shape',
       mode: 'subtract',
@@ -202,22 +201,69 @@ describe('shapes and gradients drawn on a mask (masks decision 18)', () => {
     })
   })
 
-  it('drops a box on Escape, and makes one in the middle from the keyboard', () => {
+  it('moves the rectangle it added by changing that part of the mask, not adding another', () => {
+    const Rectangle = SHAPE_KIND_OVERLAYS.rectangle
+    show(
+      <Rectangle documentId={DOCUMENT_ID} step={MASK_LAYER} target={TARGET} />,
+    )
+    drag(surfaceNamed('Draw a rectangle on the mask'), [120, 220], [160, 260])
+    const added = addedPart()
+    act(() => {
+      loadDocumentIntoEditor(
+        documentView([
+          {
+            ...MASK_LAYER,
+            mask: { ...REVEAL_ALL, steps: [...REVEAL_ALL.steps, added] },
+          } as typeof MASK_LAYER,
+        ]),
+      )
+    })
+
+    fireEvent.keyDown(
+      screen.getByRole('button', { name: 'Move mask rectangle' }),
+      {
+        key: 'ArrowRight',
+      },
+    )
+
+    const moved = sentChanges().at(-1) as { mask: { steps: unknown[] } }
+    expect(moved.mask.steps).toHaveLength(REVEAL_ALL.steps.length + 1)
+    expect(moved.mask.steps.at(-1)).toMatchObject({
+      shape: { kind: 'rectangle', from: [3, 2], to: [7, 6] },
+    })
+  })
+
+  it('stops editing the box on Escape, keeping the part, and adds one in the middle from the keyboard', () => {
     const Ellipse = SHAPE_KIND_OVERLAYS.ellipse
     show(<Ellipse documentId={DOCUMENT_ID} step={MASK_LAYER} target={TARGET} />)
     const surface = surfaceNamed('Draw an ellipse on the mask')
 
     drag(surface, [120, 220], [160, 260])
     fireEvent.keyDown(window, { key: 'Escape' })
-    fireEvent.keyDown(window, { key: 'Enter' })
-    expect(applyEdit).not.toHaveBeenCalled()
+    expect(sentChanges()).toHaveLength(1)
+    expect(
+      screen.queryByRole('button', { name: 'Move mask ellipse' }),
+    ).toBeNull()
 
     fireEvent.keyDown(surface, { key: 'Enter' })
-    fireEvent.keyDown(window, { key: 'Enter' })
+    expect(sentChanges()).toHaveLength(2)
     expect(addedPart()).toMatchObject({
       op: 'shape',
       shape: { kind: 'ellipse', centre: [5, 5], radii: [2.5, 2.5] },
     })
+  })
+
+  it('leaves the picture outside the box undimmed, so the mask shows as it is drawn', () => {
+    const Rectangle = SHAPE_KIND_OVERLAYS.rectangle
+    show(
+      <Rectangle documentId={DOCUMENT_ID} step={MASK_LAYER} target={TARGET} />,
+    )
+    drag(surfaceNamed('Draw a rectangle on the mask'), [120, 220], [160, 260])
+
+    expect(document.querySelector('[data-slot="overlay-box-shade"]')).toBeNull()
+    expect(
+      document.querySelector('[data-slot="overlay-box-outline"]'),
+    ).not.toBeNull()
   })
 
   it('closes a polygon clicked corner by corner, or placed with the arrow keys and Space', () => {

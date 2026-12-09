@@ -12,6 +12,7 @@ import {
   INITIAL_BROWSER_PICTURE_STATE,
   useBrowserPictureStore,
 } from '@/store/browser-picture-store'
+import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
 
 const frame = testFrame
 
@@ -196,6 +197,7 @@ describe('the pictures the browser draws, as the tab holds them', () => {
     const store = useBrowserPictureStore.getState()
     const live = {
       stepId: 'layer',
+      on: LiveStrokeOn.Layer,
       revision: 1,
       stroke: {
         tool: 'eraser' as const,

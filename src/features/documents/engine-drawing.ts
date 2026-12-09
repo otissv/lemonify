@@ -6,7 +6,9 @@ import type {
 } from '@/features/documents/document-render'
 import type { DrawTiming } from '@/features/documents/draw-timings'
 import type { PictureAddress } from '@/features/documents/image-urls'
+import { maskImagesOf } from '@/features/documents/mask-image-loader'
 import type { PictureLoader } from '@/features/documents/picture-loader'
+import type { MaskPixels } from '@/features/masks/mask-coverage'
 import { engineViews } from '@/features/documents/screen-tiles'
 import type { EngineViews, ScreenView } from '@/features/documents/screen-tiles'
 import type { StepView } from '@/features/overlay/step-view'
@@ -19,6 +21,7 @@ import {
   enginePicture,
   engineRender,
   planImagePaths,
+  planMaskImagePaths,
 } from '@/features/pipeline/plan/render-request'
 import type {
   EngineRender,
@@ -142,6 +145,8 @@ export interface Reading {
   images: Map<string, TiledImageSource>
   /** The address of each image's tiles, by the key the engine keeps them under. */
   pictures: Map<string, string>
+  /** The library images the plan's masks read, decoded, by where they are read (masks decision 23). */
+  maskImages: Map<string, MaskPixels>
 }
 
 async function sizeOf(
@@ -159,7 +164,11 @@ async function describeAll(
   signal: AbortSignal,
 ): Promise<Reading> {
   const paths = planImagePaths(input.plan)
+  const maskPaths = planMaskImagePaths(input.plan)
   const { start } = input
+  const maskReads = Promise.all(
+    maskPaths.map((path) => maskImagesOf(pictures).pixels(path, signal)),
+  )
   const [startSize, ...sizes] = await Promise.all([
     start.kind === StartSourceKind.Tiled
       ? sizeOf(start.picture, start.size, pictures, signal)
@@ -170,6 +179,11 @@ async function describeAll(
     start: { kind: StartPictureKind.Canvas },
     images: new Map(),
     pictures: new Map(),
+    maskImages: new Map(),
+  }
+  for (const [index, pixels] of (await maskReads).entries()) {
+    const path = maskPaths[index]
+    if (path !== undefined) reading.maskImages.set(path, pixels)
   }
   for (const [index, path] of paths.entries()) {
     const size = sizes[index]
@@ -300,7 +314,12 @@ export async function planned(
   const reading = await describeAll(input, pictures, signal)
   if (signal.aborted) return undefined
   const sized = performance.now()
-  const picture = enginePicture(input.plan, reading.start, reading.images)
+  const picture = enginePicture(
+    input.plan,
+    reading.start,
+    reading.images,
+    reading.maskImages,
+  )
   const views = engineViews(picture.size, input.screen)
   return { reading, picture, views, began, sized }
 }

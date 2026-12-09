@@ -1,9 +1,11 @@
-import { DropdownButton } from '@/components/ui/dropdown-button'
+import { RiFileCopyLine } from '@remixicon/react'
+
 import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
+import { MaskActionMenu } from '@/features/masks/mask-action-bar'
 
 /** A step a mask can be moved or copied to. */
 export interface MaskDestination {
@@ -14,8 +16,6 @@ export interface MaskDestination {
 interface MaskTransferMenuProps {
   /** The other steps of the same picture, in pipeline order. */
   steps: ReadonlyArray<MaskDestination>
-  /** Why the last move or copy could not be made, or '' when it was. */
-  notice: string
   onTransfer: (stepId: string, move: boolean) => void
 }
 
@@ -51,36 +51,30 @@ function DestinationItem({
  */
 export function MaskTransferMenu({
   steps,
-  notice,
   onTransfer,
 }: MaskTransferMenuProps): React.JSX.Element | null {
   if (steps.length === 0) return null
   return (
-    <div className="flex flex-col gap-1">
-      <DropdownButton label="Copy or move mask">
-        <DropdownMenuLabel>Copy to</DropdownMenuLabel>
-        {steps.map((step) => (
-          <DestinationItem
-            key={`copy-${step.id}`}
-            step={step}
-            move={false}
-            onTransfer={onTransfer}
-          />
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>Move to</DropdownMenuLabel>
-        {steps.map((step) => (
-          <DestinationItem
-            key={`move-${step.id}`}
-            step={step}
-            move
-            onTransfer={onTransfer}
-          />
-        ))}
-      </DropdownButton>
-      <p role="status" className="text-caption text-muted-foreground">
-        {notice}
-      </p>
-    </div>
+    <MaskActionMenu label="Copy or move mask" Icon={RiFileCopyLine}>
+      <DropdownMenuLabel>Copy to</DropdownMenuLabel>
+      {steps.map((step) => (
+        <DestinationItem
+          key={`copy-${step.id}`}
+          step={step}
+          move={false}
+          onTransfer={onTransfer}
+        />
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>Move to</DropdownMenuLabel>
+      {steps.map((step) => (
+        <DestinationItem
+          key={`move-${step.id}`}
+          step={step}
+          move
+          onTransfer={onTransfer}
+        />
+      ))}
+    </MaskActionMenu>
   )
 }

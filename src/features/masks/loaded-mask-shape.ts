@@ -3,8 +3,8 @@ import {
   cornersOf,
   maskPainting,
   pixelLayerFrame,
-} from '@/features/masks/applied-mask-stroke'
-import type { AppliedMaskReads } from '@/features/masks/applied-mask-stroke'
+} from '@/features/masks/mask-reads'
+import type { MaskReads } from '@/features/masks/mask-reads'
 import { maskOf } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { canvasToLayer, layerToCanvas } from '@/features/painting/layer-space'
@@ -64,7 +64,7 @@ export function maskAndSpace(step: PipelineStep): {
 
 /** Where the corners of another layer's own space, the canvas's size, lie on `target`. */
 async function layerOnLayer(
-  reads: AppliedMaskReads,
+  reads: MaskReads,
   canvas: Size,
   source: PixelLayerStep,
   target: PixelLayerStep,
@@ -86,7 +86,7 @@ async function layerOnLayer(
 
 /** Where the corners of a layer's own space, the canvas's size, lie on the canvas. */
 async function layerOnCanvas(
-  reads: AppliedMaskReads,
+  reads: MaskReads,
   canvas: Size,
   source: PixelLayerStep,
 ): Promise<Stroke['clip']> {
@@ -106,7 +106,7 @@ async function layerOnCanvas(
 
 /** Where the corners of space `from` lie in space `to`, or undefined when they are the same space. */
 export async function spaceCorners(
-  reads: AppliedMaskReads,
+  reads: MaskReads,
   canvas: Size,
   from: MaskSpace,
   to: MaskSpace,
@@ -122,7 +122,7 @@ export async function spaceCorners(
 
 /** A mask carried whole as a selection shape or a loaded mask, painting's strokes included, lying where `over` says in the space it goes to. */
 export async function carriedMask(
-  reads: AppliedMaskReads,
+  reads: MaskReads,
   canvas: Size,
   mask: Mask,
   over: Stroke['clip'] | undefined,
@@ -156,7 +156,7 @@ export function canvasSize(pipeline: Pipeline): Size {
  * size is known only once it is drawn.
  */
 export async function loadedMaskShape(
-  reads: AppliedMaskReads,
+  reads: MaskReads,
   pipeline: Pipeline,
   stepId: string,
   layerId: string,

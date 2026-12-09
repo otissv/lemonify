@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { StepMask } from '@/features/masks/mask'
+import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { StepMaskOptions } from '@/features/masks/step-mask-options'
 
 const MASK: StepMask = {
@@ -22,7 +23,9 @@ const MASK: StepMask = {
 function show(mask: StepMask | undefined, pinnable = true) {
   const onChange = vi.fn()
   render(
-    <StepMaskOptions mask={mask} pinnable={pinnable} onChange={onChange} />,
+    <StepMaskOptions mask={mask} pinnable={pinnable} onChange={onChange}>
+      <LibraryMaskAdder />
+    </StepMaskOptions>,
   )
   return onChange
 }
@@ -58,6 +61,13 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
     expect(onChange).toHaveBeenCalledWith({ ...MASK, enabled: false })
   })
 
+  it('names its switches without explaining them', () => {
+    show(MASK)
+
+    expect(screen.queryByText(/the mask is kept/)).toBeNull()
+    expect(screen.queryByText(/when the layer moves/)).toBeNull()
+  })
+
   it("pins a layer's mask to the canvas, and offers no pin on a step that is not placed", async () => {
     const user = userEvent.setup()
     const onChange = show(MASK)
@@ -77,7 +87,10 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
     const user = userEvent.setup()
     const onChange = show({ ...MASK, pinned: true, enabled: false })
 
-    await user.click(screen.getByRole('button', { name: 'Hide all' }))
+    await user.click(screen.getByRole('button', { name: 'More mask actions' }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Reset to Hide all' }),
+    )
 
     expect(onChange).toHaveBeenCalledWith({
       density: 100,
@@ -91,7 +104,8 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
     const user = userEvent.setup()
     const onChange = show({ ...MASK, pinned: true })
 
-    await user.click(screen.getByRole('button', { name: 'Select and Mask' }))
+    await user.click(screen.getByRole('button', { name: 'Add to mask' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Select and Mask' }))
     await user.type(screen.getByLabelText('Contrast (%)'), '50')
     await user.click(screen.getByRole('button', { name: 'Refine edge' }))
 
@@ -102,36 +116,32 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
     })
   })
 
-  it('shows the parts it is given, such as Color Range, beside the others', () => {
+  it('deletes the mask, giving the step back whole', async () => {
+    const user = userEvent.setup()
+    const onChange = show(MASK)
+
+    const remove = screen.getByRole('button', { name: 'Delete mask' })
+    expect(remove).toHaveTextContent('')
+    await user.click(remove)
+
+    expect(onChange).toHaveBeenCalledWith(null)
+  })
+
+  it('shows the actions it is given at the bottom, beside Delete mask (masks decision 22)', () => {
     render(
       <StepMaskOptions
         mask={MASK}
         pinnable
         onChange={vi.fn()}
-        parts={<button type="button">Color Range</button>}
+        actions={<button type="button">Copy mask</button>}
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Color Range' })).toBeDefined()
-  })
-
-  it('deletes the mask, giving the step back whole', async () => {
-    const user = userEvent.setup()
-    const onChange = show(MASK)
-
-    await user.click(screen.getByRole('button', { name: 'Delete mask' }))
-
-    expect(onChange).toHaveBeenCalledWith(null)
-  })
-
-  it('shows the actions it is given beside Delete mask', () => {
-    render(
-      <StepMaskOptions mask={MASK} pinnable onChange={vi.fn()}>
-        <button type="button">Apply mask</button>
-      </StepMaskOptions>,
-    )
-
-    expect(screen.getByRole('button', { name: 'Apply mask' })).toBeVisible()
+    const bar = screen.getByRole('toolbar', { name: 'Mask actions' })
+    expect(within(bar).getByRole('button', { name: 'Copy mask' })).toBeVisible()
+    expect(
+      within(bar).getByRole('button', { name: 'Delete mask' }),
+    ).toBeVisible()
   })
 
   it('shows the ways of adding it is given beside Add mask, only while there is no mask', () => {

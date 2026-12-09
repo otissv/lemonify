@@ -134,62 +134,17 @@ describe('mask layers in a document (masks section 2)', () => {
   })
 })
 
-describe('Apply mask on a document (masks decisions 13 and 15)', () => {
-  it("makes a layer's mask permanent with a stored clear stroke, keeps its image from deletion, and undo and redo take it back and forth", async () => {
+describe('no Apply mask on a document (masks decision 23)', () => {
+  it('refuses an apply-mask change, and changes nothing', async () => {
     const view = await documents.createBlank(
       ANN,
       { width: 10, height: 10, background: 'transparent' },
       'Apply',
     )
-    const layerImage = await imageOf(ANN.userId)
-    const maskImage = await imageOf(ANN.userId)
     const layer = {
-      ...createPixelLayerStep(layerImage),
-      mask: asStepMask(imageMask(maskImage)),
+      ...createPixelLayerStep(await imageOf(ANN.userId)),
+      mask: asStepMask(imageMask(await imageOf(ANN.userId))),
     }
-    const added = await documents.change(ANN, view.id, view.revision, {
-      type: 'add-step',
-      step: layer,
-      index: 0,
-    })
-    const strokeId = randomUUID()
-
-    const applied = await documents.change(ANN, view.id, added.revision, {
-      type: 'apply-mask',
-      stepId: layer.id,
-      strokeId,
-    })
-
-    expect(applied.pipeline.steps[0]).not.toHaveProperty('mask')
-    expect(applied.pipeline.steps[0]).toMatchObject({
-      painting: { head: strokeId, count: 1, sources: [maskImage] },
-    })
-    expect(
-      (await documentDao.findStroke(view.id, strokeId))?.stroke,
-    ).toMatchObject({
-      tool: 'clear',
-      mask: { mask: imageMask(maskImage), canvas: { width: 10, height: 10 } },
-    })
-    await expect(sources.delete(maskImage)).rejects.toThrow()
-
-    const undone = await documents.undo(ANN, view.id, applied.revision)
-    expect(undone.pipeline.steps[0]).toMatchObject({
-      mask: asStepMask(imageMask(maskImage)),
-    })
-    expect(undone.pipeline.steps[0]).not.toHaveProperty('painting')
-    const redone = await documents.redo(ANN, view.id, undone.revision)
-    expect(redone.pipeline.steps[0]).toMatchObject({
-      painting: { head: strokeId },
-    })
-  })
-
-  it('refuses a layer with no mask, and changes nothing', async () => {
-    const view = await documents.createBlank(
-      ANN,
-      { width: 10, height: 10, background: 'transparent' },
-      'Apply',
-    )
-    const layer = createPixelLayerStep(await imageOf(ANN.userId))
     const added = await documents.change(ANN, view.id, view.revision, {
       type: 'add-step',
       step: layer,
@@ -201,8 +156,8 @@ describe('Apply mask on a document (masks decisions 13 and 15)', () => {
         type: 'apply-mask',
         stepId: layer.id,
         strokeId: randomUUID(),
-      }),
-    ).rejects.toThrow('That layer has no mask to apply.')
+      } as never),
+    ).rejects.toThrow()
     expect((await documents.get(ANN, view.id)).revision).toBe(added.revision)
   })
 })

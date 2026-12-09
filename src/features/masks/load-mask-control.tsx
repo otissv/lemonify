@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 
 import { LoadMaskSelection } from '@/features/masks/load-mask-selection'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
+import { useMaskNotice } from '@/features/masks/mask-action-bar'
 import { loadMaskAsSelection } from '@/features/painting/painting-actions'
 import type { SelectionShapeMode } from '@/features/painting/selection'
 import { useUiStore } from '@/store/ui-store'
@@ -18,7 +19,7 @@ export function LoadMaskControl({
   stepId,
   targets,
 }: LoadMaskControlProps): React.JSX.Element {
-  const [notice, setNotice] = useState('')
+  const report = useMaskNotice()
   const handleLoad = useCallback(
     (layerId: string, mode: SelectionShapeMode): void => {
       const { strength } = useUiStore.getState().select
@@ -28,11 +29,9 @@ export function LoadMaskControl({
         layerId,
         mode,
         strength,
-      ).then(setNotice)
+      ).then(report)
     },
-    [documentId, stepId],
+    [documentId, stepId, report],
   )
-  return (
-    <LoadMaskSelection layers={targets} notice={notice} onLoad={handleLoad} />
-  )
+  return <LoadMaskSelection layers={targets} onLoad={handleLoad} />
 }

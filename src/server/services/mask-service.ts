@@ -1,8 +1,8 @@
 import sharp from 'sharp'
 import { z } from 'zod'
 
-import { maskPainting } from '@/features/masks/applied-mask-stroke'
-import type { AppliedMaskReads } from '@/features/masks/applied-mask-stroke'
+import { maskPainting } from '@/features/masks/mask-reads'
+import type { MaskReads } from '@/features/masks/mask-reads'
 import { loadedMaskShape } from '@/features/masks/loaded-mask-shape'
 import { transferredMask } from '@/features/masks/mask-transfer'
 import type { StepMask } from '@/features/masks/mask'
@@ -115,7 +115,7 @@ export class MaskService {
   }
 
   /** What making a mask's shape reads of the document: its strokes, and the sizes of its owner's images. */
-  #reads(record: DocumentRecord): AppliedMaskReads {
+  #reads(record: DocumentRecord): MaskReads {
     const { documents, sources } = this.#deps
     return {
       strokeChain: (head) => documents.strokeChain(record.id, head),

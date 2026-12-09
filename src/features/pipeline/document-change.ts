@@ -2,7 +2,6 @@ import {
   StepMaskSchema,
   asStepMask,
   maskOf,
-  maskSourceIds,
   selectionMask,
 } from '@/features/masks/mask'
 import type { StepMask } from '@/features/masks/mask'
@@ -198,17 +197,6 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('set-painting'),
     stepId: z.string().min(1),
     painting: PaintingSchema.nullable(),
-  }),
-  /**
-   * Makes a pixel layer's mask permanent (Apply mask, masks decisions 13 and
-   * 15): the stored clear stroke `strokeId` that carries the mask is added
-   * to the layer's painting and the mask is taken away, as one change. The
-   * stroke is made by the core around the document, from the mask as it is.
-   */
-  z.strictObject({
-    type: z.literal('apply-mask'),
-    stepId: z.string().min(1),
-    strokeId: z.uuid(),
   }),
   /** Gives a pixel layer a mask that shows what is selected on it, or with `hide` hides it, and selects nothing, as one change (masks decisions 11 and 13). */
   z.strictObject({
@@ -495,7 +483,6 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         type: 'convert-step',
         step: requireEmbedded(pipeline, change.step.id),
       }
-    case 'apply-mask':
     case 'mask-from-selection':
       return {
         type: 'restore-step',
@@ -597,18 +584,6 @@ function paintedWith(
     count: (step.painting?.count ?? 0) + 1,
     ...(read.length === 0 ? {} : { sources: read }),
   }
-}
-
-const NO_MASK_TO_APPLY = 'That layer has no mask to apply.'
-
-/** The layer with its mask made permanent by the stroke `strokeId`, which clears where the mask hid it, and the mask taken away. */
-function maskApplied(step: PixelLayerStep, strokeId: string): PixelLayerStep {
-  if (step.mask === undefined) throw new InvalidChangeError(NO_MASK_TO_APPLY)
-  const { mask, ...unmasked } = step
-  return withPainting(
-    unmasked,
-    paintedWith(step, strokeId, maskSourceIds(maskOf(mask))),
-  )
 }
 
 const HAS_MASK_ALREADY =
@@ -879,11 +854,6 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
         pipeline,
         withMaskStroke(requireMasked(pipeline, change.stepId), change.stroke),
       )
-    case 'apply-mask':
-      return replaceStep(
-        pipeline,
-        maskApplied(requirePaintable(pipeline, change.stepId), change.strokeId),
-      )
     case 'mask-from-selection':
       return replaceStep(
         pipeline,
@@ -995,8 +965,6 @@ export function planChange(
 
 /** The change as the Edit history keeps it: a stroke as the painting it makes, since the stroke itself is stored beside the document. */
 function recorded(next: Pipeline, change: DocumentChange): DocumentChange {
-  if (change.type === 'apply-mask')
-    return { type: 'restore-step', step: requirePaintable(next, change.stepId) }
   if (change.type === 'add-mask-stroke')
     return {
       type: 'set-mask',

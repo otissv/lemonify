@@ -29,6 +29,7 @@ import {
 } from '@/features/painting/source-crosshair'
 import { pictureSourceId } from '@/features/documents/picture-source'
 import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
+import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
 import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { useUiStore } from '@/store/ui-store'
 
@@ -165,6 +166,7 @@ export function StrokeOverlay({
   function liveOf(stroke: Rough): LiveStroke {
     return {
       stepId,
+      on: LiveStrokeOn.Layer,
       stroke: stroke.draft.saved(canvas, frame),
       revision: stroke.draft.length,
     }

@@ -19,6 +19,9 @@ import {
   strokePoint,
 } from '@/features/painting/stroke-builder'
 import type { MaskTarget } from '@/features/layer-tools/layer-target'
+import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
+import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
+import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { usePreview } from '@/features/pipeline/use-preview'
 
 /** How far an arrow key moves where the keyboard paints, in canvas pixels, and with Shift held. */
@@ -37,7 +40,12 @@ const KEY_ARROWS: Readonly<Record<string, Vector>> = {
 interface DrawnMaskStroke extends RoughStroke {
   canvasPoints: Vector[]
   draft: StrokeDraft
+  /** The stroke on the mask as it will be saved, for the engine to draw. */
+  live: LiveStroke
 }
+
+/** Quick Mask's strokes show on the selection's edge, which the engine does not draw. */
+const NOT_DRAWN: ReadonlyArray<DrawnMaskStroke> = []
 
 interface MaskStrokeOverlayProps {
   documentId: string
@@ -54,8 +62,10 @@ interface MaskStrokeOverlayProps {
  * decision 26): a stroke runs from the pen going down to it lifting, in the
  * mask's own coordinates, and is saved then as one change on the mask's
  * painting; Escape drops it first. At the keyboard, the arrow keys move the
- * point it paints at, and holding Space paints from there as it moves. Its
- * rough line shows until the picture with it comes back.
+ * point it paints at, and holding Space paints from there as it moves. The
+ * engine draws the picture through the mask with the stroke as it grows
+ * (masks decision 23); where it cannot, and in Quick Mask, a rough line shows
+ * until the picture or the selection with it comes back.
  */
 export function MaskStrokeOverlay({
   documentId,
@@ -71,6 +81,12 @@ export function MaskStrokeOverlay({
   const drawing = useRef<DrawnMaskStroke | undefined>(undefined)
   const roughLines = useRef<SVGSVGElement>(null)
   const cursor = useRef<SVGGElement>(null)
+  const drawsOnPicture = target.of !== 'selection'
+  const engine = useEngineStrokes(
+    documentId,
+    drawsOnPicture ? live : NOT_DRAWN,
+    setLive,
+  )
   /** Where the keyboard paints, moved with the arrow keys; the middle of the canvas until it moves. */
   const [keyPoint, setKeyPoint] = useState<Vector>()
   const pictureId =
@@ -121,18 +137,31 @@ export function MaskStrokeOverlay({
     pressure: number,
   ): boolean {
     const added = stroke.draft.add(strokePoint(at, pressure, frame))
-    if (added) stroke.canvasPoints.push(at)
-    return added
+    if (!added) return false
+    stroke.canvasPoints.push(at)
+    stroke.live = liveOf(stroke)
+    return true
+  }
+
+  function liveOf(stroke: Omit<DrawnMaskStroke, 'live'>): LiveStroke {
+    return {
+      stepId: target.step.id,
+      on: LiveStrokeOn.Mask,
+      stroke: stroke.draft.saved(canvas, frame),
+      revision: stroke.draft.length,
+    }
+  }
+
+  function grow(stroke: DrawnMaskStroke, at: Vector): void {
+    growRoughLine(roughLines.current, stroke.id, at)
+    engine.changed()
   }
 
   function start(at: Vector, pressure: number): void {
     const id = crypto.randomUUID()
-    const stroke: DrawnMaskStroke = {
-      id,
-      canvasPoints: [],
-      settings,
-      draft: new StrokeDraft(id, settings),
-    }
+    const draft = new StrokeDraft(id, settings)
+    const rough = { id, canvasPoints: [], settings, draft }
+    const stroke: DrawnMaskStroke = { ...rough, live: liveOf(rough) }
     addPoint(stroke, at, pressure)
     drawing.current = stroke
     setLive((current) => [...current, stroke])
@@ -175,7 +204,7 @@ export function MaskStrokeOverlay({
       showCursorAt(cursor.current, moved)
       const stroke = drawing.current
       if (stroke !== undefined && addPoint(stroke, moved, FULL_PRESSURE))
-        growRoughLine(roughLines.current, stroke.id, moved)
+        grow(stroke, moved)
       return
     }
     if (event.key !== ' ' || event.repeat) return
@@ -198,8 +227,7 @@ export function MaskStrokeOverlay({
     const stroke = drawing.current
     if (stroke === undefined) return
     event.stopPropagation()
-    if (addPoint(stroke, at, pointerPressure(event, settings)))
-      growRoughLine(roughLines.current, stroke.id, at)
+    if (addPoint(stroke, at, pointerPressure(event, settings))) grow(stroke, at)
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLElement>): void {
@@ -240,7 +268,9 @@ export function MaskStrokeOverlay({
         width={size.width}
         height={size.height}
       >
-        <LiveStrokes strokes={live} scale={scale} />
+        {drawsOnPicture && engine.draws ? null : (
+          <LiveStrokes strokes={live} scale={scale} />
+        )}
         <BrushCursor ref={cursor} radius={(settings.size / 2) * scale} />
       </svg>
     </div>

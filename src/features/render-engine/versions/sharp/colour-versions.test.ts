@@ -35,6 +35,9 @@ const CONTEXT: DrawContext = {
   picture() {
     throw new Error('A colour step draws no picture of its own.')
   },
+  maskImage(): never {
+    throw new Error('This step reads no mask image.')
+  },
   before(level) {
     if (level !== 0)
       throw new Error(

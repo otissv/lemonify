@@ -1,5 +1,9 @@
 import { strokeVersion } from '@/features/render-engine/versions/selected-versions'
+import type { Mask } from '@/features/masks/mask'
+import { paintedMask } from '@/features/masks/mask-painting'
 import type { Stroke } from '@/features/painting/stroke'
+import { paintsMask } from '@/features/render-engine/pictures/painting-raster'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import type {
   BrowserRenderPlan,
   BrowserStep,
@@ -7,15 +11,85 @@ import type {
 import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
 import type { BrowserVersions } from '@/features/pipeline/plan/browser-versions'
 
-/** The stroke being drawn on a layer, as it will be saved, and how many times it has changed, which names each change. */
+/** What a stroke being drawn is painted on: a pixel layer's own painting, or the painting of a step's mask or a mask layer's. */
+export enum LiveStrokeOn {
+  Layer = 'layer',
+  Mask = 'mask',
+}
+
+/** The stroke being drawn on a step, as it will be saved, and how many times it has changed, which names each change. */
 export interface LiveStroke {
   stepId: string
+  on: LiveStrokeOn
   stroke: Stroke
   revision: number
 }
 
-/** The step with the stroke added, or undefined when it is not the layer the stroke is on, or cannot draw it. */
+/** The painting with the live stroke after it, named anew at each change and by the painting under it. */
+function paintedWith(
+  painting: ReadonlyArray<PaintStroke>,
+  live: LiveStroke,
+): PaintStroke[] {
+  const under = painting.at(-1)?.digest ?? ''
+  return [
+    ...painting,
+    {
+      stroke: live.stroke,
+      digest: `${under}/live/${live.stroke.id}/${live.revision}`,
+    },
+  ]
+}
+
+function hasStroke(
+  painting: ReadonlyArray<PaintStroke>,
+  live: LiveStroke,
+): boolean {
+  return painting.some(({ stroke }) => stroke.id === live.stroke.id)
+}
+
+/** The mask with the live stroke painted on it, its painting read last when it was not read before (masks decision 23). */
+function maskWith<
+  T extends { mask: Mask; painting?: ReadonlyArray<PaintStroke> },
+>(owner: T, live: LiveStroke): T | 'saved' {
+  const painting = owner.painting ?? []
+  if (hasStroke(painting, live)) return 'saved'
+  return {
+    ...owner,
+    mask: paintedMask(owner.mask, live.stroke.id),
+    painting: paintedWith(painting, live),
+  }
+}
+
+/** The mask layer or masked step with the stroke on its mask, or undefined when it is not the one the stroke is on, or its mask cannot have it. */
+function withMaskStroke(
+  step: BrowserStep,
+  live: LiveStroke,
+): BrowserStep | 'saved' | undefined {
+  if (step.stepId !== live.stepId || !paintsMask(live.stroke)) return undefined
+  const drawn = step.step
+  if (drawn.kind === 'mask') {
+    const painted = maskWith(drawn, live)
+    return painted === 'saved' ? painted : { ...step, step: painted }
+  }
+  if (drawn.kind !== 'masked') return undefined
+  const painted = maskWith(drawn.mask, live)
+  return painted === 'saved'
+    ? painted
+    : { ...step, step: { ...drawn, mask: painted } }
+}
+
+/** The step with the stroke added, or undefined when it is not the step the stroke is on, or cannot draw it. */
 function withStroke(
+  step: BrowserStep,
+  live: LiveStroke,
+  versions: BrowserVersions,
+): BrowserStep | 'saved' | undefined {
+  if (live.on === LiveStrokeOn.Mask) return withMaskStroke(step, live)
+  return withLayerStroke(step, live, versions)
+}
+
+/** The pixel layer with the stroke added to its painting, or undefined when it is not the layer the stroke is on, or cannot draw it. */
+function withLayerStroke(
   step: BrowserStep,
   live: LiveStroke,
   versions: BrowserVersions,
@@ -23,23 +97,12 @@ function withStroke(
   const layer = step.step
   if (step.stepId !== live.stepId || layer.kind !== 'layer') return undefined
   const painting = layer.painting ?? []
-  if (painting.some(({ stroke }) => stroke.id === live.stroke.id))
-    return 'saved'
+  if (hasStroke(painting, live)) return 'saved'
   const version = strokeVersion(versions.strokes, live.stroke)
   if (version === undefined) return undefined
-  const under = painting.at(-1)?.digest ?? ''
   return {
     ...step,
-    step: {
-      ...layer,
-      painting: [
-        ...painting,
-        {
-          stroke: live.stroke,
-          digest: `${under}/live/${live.stroke.id}/${live.revision}`,
-        },
-      ],
-    },
+    step: { ...layer, painting: paintedWith(painting, live) },
     strokes: [...(step.strokes ?? []), version],
   }
 }

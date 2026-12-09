@@ -13,7 +13,9 @@ import {
 } from '@/features/documents/engine-drawing'
 import type { PlannedThumbnail } from '@/features/documents/engine-thumbnails'
 import type { PictureAddress } from '@/features/documents/image-urls'
+import { maskImagesOf } from '@/features/documents/mask-image-loader'
 import type { PictureLoader } from '@/features/documents/picture-loader'
+import type { MaskPixels } from '@/features/masks/mask-coverage'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
@@ -22,6 +24,7 @@ import {
   combinedRequest,
   enginePicture,
   planImagePaths,
+  planMaskImagePaths,
   thumbnailRender,
 } from '@/features/pipeline/plan/render-request'
 import type {
@@ -107,6 +110,8 @@ interface Reading {
   sizes: Map<string, PictureSize>
   /** The address of each picture by the key the engine keeps it under. */
   addresses: Map<string, string>
+  /** The library images the plans' masks read, decoded, by where they are read (masks decision 23). */
+  maskImages: Map<string, MaskPixels>
 }
 
 async function readAll(
@@ -127,6 +132,17 @@ async function readAll(
       addresses.set(imageKey(path), path)
     }
   }
+  const maskPaths = new Set<string>()
+  for (const { plan } of drawables)
+    for (const path of planMaskImagePaths(plan)) maskPaths.add(path)
+  const maskReads = Promise.all(
+    [...maskPaths].map(
+      async (path): Promise<[string, MaskPixels]> => [
+        path,
+        await maskImagesOf(pictures).pixels(path, signal),
+      ],
+    ),
+  )
   const entries = [...known.entries()]
   const sizes = await Promise.all(
     entries.map(([picture, size]) => size ?? pictures.size(picture, signal)),
@@ -136,7 +152,7 @@ async function readAll(
     const size = sizes[index]
     if (size !== undefined) read.set(picture, size)
   }
-  return { sizes: read, addresses }
+  return { sizes: read, addresses, maskImages: new Map(await maskReads) }
 }
 
 function tiledSource(
@@ -176,7 +192,9 @@ function planRender(drawable: Drawable, reading: Reading): ThumbnailRender {
         kind: StartPictureKind.Image,
         image: tiledSource(start.tiled.picture, start.tiled.key, reading.sizes),
       }
-  return thumbnailRender(enginePicture(plan, loaded, images))
+  return thumbnailRender(
+    enginePicture(plan, loaded, images, reading.maskImages),
+  )
 }
 
 function revokeAll(urls: Iterable<string>): void {

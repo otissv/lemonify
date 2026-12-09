@@ -1,9 +1,11 @@
-import { DropdownButton } from '@/components/ui/dropdown-button'
+import { RiShapeLine } from '@remixicon/react'
+
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
+import { MaskActionMenu } from '@/features/masks/mask-action-bar'
 import type { SelectionShapeMode } from '@/features/painting/selection'
 
 const MODE_LABELS: Readonly<Record<SelectionShapeMode, string>> = {
@@ -29,8 +31,6 @@ export interface SelectionTarget {
 interface LoadMaskSelectionProps {
   /** The pixel layers the mask can be loaded onto, the most likely first. */
   layers: ReadonlyArray<SelectionTarget>
-  /** Why the last load could not be made, or '' when it was. */
-  notice: string
   onLoad: (layerId: string, mode: SelectionShapeMode) => void
 }
 
@@ -69,32 +69,26 @@ function ModeItem({
  */
 export function LoadMaskSelection({
   layers,
-  notice,
   onLoad,
 }: LoadMaskSelectionProps): React.JSX.Element | null {
   if (layers.length === 0) return null
   const named = layers.length > 1
   return (
-    <div className="flex flex-col gap-1">
-      <DropdownButton label="Load as selection">
-        {layers.map((layer) => (
-          <DropdownMenuGroup key={layer.id} aria-label={layer.name}>
-            {named && <DropdownMenuLabel>{layer.name}</DropdownMenuLabel>}
-            {MODES.map((mode) => (
-              <ModeItem
-                key={mode}
-                layer={layer}
-                mode={mode}
-                named={named}
-                onLoad={onLoad}
-              />
-            ))}
-          </DropdownMenuGroup>
-        ))}
-      </DropdownButton>
-      <p role="status" className="text-caption text-muted-foreground">
-        {notice}
-      </p>
-    </div>
+    <MaskActionMenu label="Load as selection" Icon={RiShapeLine}>
+      {layers.map((layer) => (
+        <DropdownMenuGroup key={layer.id} aria-label={layer.name}>
+          {named && <DropdownMenuLabel>{layer.name}</DropdownMenuLabel>}
+          {MODES.map((mode) => (
+            <ModeItem
+              key={mode}
+              layer={layer}
+              mode={mode}
+              named={named}
+              onLoad={onLoad}
+            />
+          ))}
+        </DropdownMenuGroup>
+      ))}
+    </MaskActionMenu>
   )
 }

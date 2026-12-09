@@ -13,14 +13,18 @@ import {
   NO_BROWSER_VERSIONS,
 } from '@/features/pipeline/plan/browser-versions'
 import {
+  LiveStrokeOn,
   drawsLive,
   isSavedIn,
   withLiveStrokes,
 } from '@/features/pipeline/plan/live-stroke'
+import type { Mask } from '@/features/masks/mask'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import {
+  MASK_LAYER_VERSION,
   PIXEL_LAYER_VERSION,
   PICTURE_VERSION,
+  STEP_MASK_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
 import {
   PAINT_VERSION,
@@ -83,7 +87,7 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
   it("is added to its layer's painting after the strokes saved, with its tool's version", () => {
     const plan = planOf([layerStep('layer')])
     const drawn = withLiveStrokes(plan, [
-      { stepId: 'layer', stroke: DRAWING, revision: 3 },
+      { stepId: 'layer', on: LiveStrokeOn.Layer, stroke: DRAWING, revision: 3 },
     ])
 
     const [step] = drawn?.steps ?? []
@@ -98,7 +102,12 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     const digestAt = (revision: number, steps = [layerStep('layer')]) => {
       const [step] =
         withLiveStrokes(planOf(steps), [
-          { stepId: 'layer', stroke: DRAWING, revision },
+          {
+            stepId: 'layer',
+            on: LiveStrokeOn.Layer,
+            stroke: DRAWING,
+            revision,
+          },
         ])?.steps ?? []
       return step?.step.kind === 'layer'
         ? step.step.painting?.at(-1)?.digest
@@ -124,7 +133,7 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
       inner: [layerStep('inner')],
     }
     const drawn = withLiveStrokes(planOf([picture]), [
-      { stepId: 'inner', stroke: DRAWING, revision: 1 },
+      { stepId: 'inner', on: LiveStrokeOn.Layer, stroke: DRAWING, revision: 1 },
     ])
     expect(drawn?.steps[0]?.inner?.[0]?.strokes).toHaveLength(2)
   })
@@ -145,10 +154,10 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     }
 
     const onBase = withLiveStrokes(planOf([clip]), [
-      { stepId: 'base', stroke: DRAWING, revision: 1 },
+      { stepId: 'base', on: LiveStrokeOn.Layer, stroke: DRAWING, revision: 1 },
     ])
     const onTop = withLiveStrokes(planOf([clip]), [
-      { stepId: 'top', stroke: DRAWING, revision: 1 },
+      { stepId: 'top', on: LiveStrokeOn.Layer, stroke: DRAWING, revision: 1 },
     ])
 
     expect(onBase?.steps[0]?.base?.[0]?.strokes).toHaveLength(2)
@@ -163,14 +172,24 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     ])
     expect(
       withLiveStrokes(plan, [
-        { stepId: 'layer', stroke: DRAWING, revision: 9 },
+        {
+          stepId: 'layer',
+          on: LiveStrokeOn.Layer,
+          stroke: DRAWING,
+          revision: 9,
+        },
       ]),
     ).toBe(plan)
   })
 
   it('is not drawn by the engine when the browser does not draw its layer, or not with its tool', () => {
     const plan = planOf([layerStep('layer')])
-    const live = { stepId: 'other', stroke: DRAWING, revision: 1 }
+    const live = {
+      stepId: 'other',
+      on: LiveStrokeOn.Layer,
+      stroke: DRAWING,
+      revision: 1,
+    }
     expect(withLiveStrokes(plan, [live])).toBeUndefined()
     expect(drawsLive(plan, [live])).toBe(false)
     expect(
@@ -195,7 +214,14 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     const [step] =
       withLiveStrokes(
         planOf([layerStep('layer')]),
-        [{ stepId: 'layer', stroke: smudge, revision: 1 }],
+        [
+          {
+            stepId: 'layer',
+            on: LiveStrokeOn.Layer,
+            stroke: smudge,
+            revision: 1,
+          },
+        ],
         BROWSER_VERSIONS,
       )?.steps ?? []
     expect(step?.strokes?.at(-1)).toBe(SMUDGE_VERSION)
@@ -205,8 +231,13 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     const next = paint('00000000-0000-4000-8000-000000000003')
     const [step] =
       withLiveStrokes(planOf([layerStep('layer')]), [
-        { stepId: 'layer', stroke: DRAWING, revision: 4 },
-        { stepId: 'layer', stroke: next, revision: 1 },
+        {
+          stepId: 'layer',
+          on: LiveStrokeOn.Layer,
+          stroke: DRAWING,
+          revision: 4,
+        },
+        { stepId: 'layer', on: LiveStrokeOn.Layer, stroke: next, revision: 1 },
       ])?.steps ?? []
     const painting =
       step?.step.kind === 'layer' ? step.step.painting : undefined
@@ -226,8 +257,13 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
     ])
     const [step] =
       withLiveStrokes(plan, [
-        { stepId: 'layer', stroke: DRAWING, revision: 4 },
-        { stepId: 'layer', stroke: next, revision: 1 },
+        {
+          stepId: 'layer',
+          on: LiveStrokeOn.Layer,
+          stroke: DRAWING,
+          revision: 4,
+        },
+        { stepId: 'layer', on: LiveStrokeOn.Layer, stroke: next, revision: 1 },
       ])?.steps ?? []
     const painting =
       step?.step.kind === 'layer' ? step.step.painting : undefined
@@ -248,17 +284,188 @@ describe('the stroke being drawn, drawn by the engine (section 5.2 of the browse
       layerStep('layer', [SAVED, { stroke: DRAWING, digest: 'kept' }]),
     ])
     expect(
-      isSavedIn(plan, { stepId: 'layer', stroke: DRAWING, revision: 1 }),
+      isSavedIn(plan, {
+        stepId: 'layer',
+        on: LiveStrokeOn.Layer,
+        stroke: DRAWING,
+        revision: 1,
+      }),
     ).toBe(true)
     expect(
       isSavedIn(planOf([layerStep('layer')]), {
         stepId: 'layer',
+        on: LiveStrokeOn.Layer,
         stroke: DRAWING,
         revision: 1,
       }),
     ).toBe(false)
     expect(
-      isSavedIn(plan, { stepId: 'other', stroke: DRAWING, revision: 1 }),
+      isSavedIn(plan, {
+        stepId: 'other',
+        on: LiveStrokeOn.Layer,
+        stroke: DRAWING,
+        revision: 1,
+      }),
     ).toBe(false)
+  })
+})
+
+const SHAPE_MASK: Mask = {
+  density: 100,
+  steps: [
+    {
+      op: 'shape',
+      mode: 'add',
+      strength: 100,
+      shape: { kind: 'rectangle', from: [0, 0], to: [5, 5] },
+    },
+  ],
+}
+const PAINTED_MASK: Mask = {
+  density: 100,
+  painting: { head: SAVED.stroke.id, count: 1 },
+  steps: [{ op: 'painting' }],
+}
+
+function maskLayerStep(mask: Mask, painting?: PaintStroke[]): BrowserStep {
+  return {
+    stepId: 'mask-layer',
+    step: {
+      kind: 'mask',
+      mask,
+      space: { width: 10, height: 10 },
+      images: {},
+      ...(painting === undefined ? {} : { painting }),
+    },
+    version: MASK_LAYER_VERSION,
+  }
+}
+
+function maskedLayerStep(mask: Mask, painting?: PaintStroke[]): BrowserStep {
+  return {
+    stepId: 'layer',
+    step: {
+      kind: 'masked',
+      mask: {
+        mask,
+        canvas: { width: 10, height: 10 },
+        images: {},
+        ...(painting === undefined ? {} : { painting }),
+      },
+      steps: [layerStep('layer').step],
+      stepIds: ['layer'],
+    },
+    version: STEP_MASK_VERSION,
+    inner: [layerStep('layer')],
+  }
+}
+
+function maskOf(step: BrowserStep | undefined): {
+  mask: Mask
+  painting?: ReadonlyArray<PaintStroke>
+} {
+  if (step?.step.kind === 'mask') return step.step
+  if (step?.step.kind === 'masked') return step.step.mask
+  throw new Error('Not a mask.')
+}
+
+describe('a stroke being painted on a mask, drawn by the engine (masks decision 23)', () => {
+  it("is added to a mask layer's painting, which the mask then reads", () => {
+    const drawn = withLiveStrokes(planOf([maskLayerStep(SHAPE_MASK)]), [
+      {
+        stepId: 'mask-layer',
+        on: LiveStrokeOn.Mask,
+        stroke: DRAWING,
+        revision: 2,
+      },
+    ])
+    const { mask, painting } = maskOf(drawn?.steps[0])
+    expect(painting?.map(({ stroke }) => stroke.id)).toEqual([DRAWING.id])
+    expect(mask.steps.at(-1)).toEqual({ op: 'painting' })
+    expect(mask.painting).toEqual({ head: DRAWING.id, count: 1 })
+  })
+
+  it("is added after the strokes saved on a step's own mask, leaving the step's layer as it is", () => {
+    const drawn = withLiveStrokes(
+      planOf([maskedLayerStep(PAINTED_MASK, [SAVED])]),
+      [
+        {
+          stepId: 'layer',
+          on: LiveStrokeOn.Mask,
+          stroke: DRAWING,
+          revision: 1,
+        },
+      ],
+    )
+    const [step] = drawn?.steps ?? []
+    const { mask, painting } = maskOf(step)
+    expect(painting?.map(({ stroke }) => stroke.id)).toEqual([
+      SAVED.stroke.id,
+      DRAWING.id,
+    ])
+    expect(mask.steps).toEqual([{ op: 'painting' }])
+    expect(mask.painting).toEqual({ head: DRAWING.id, count: 2 })
+    expect(step?.inner?.[0]?.strokes).toHaveLength(1)
+  })
+
+  it('is named anew at each change and by the painting under it', () => {
+    const digestAt = (revision: number, under: PaintStroke[]) =>
+      maskOf(
+        withLiveStrokes(planOf([maskLayerStep(PAINTED_MASK, under)]), [
+          {
+            stepId: 'mask-layer',
+            on: LiveStrokeOn.Mask,
+            stroke: DRAWING,
+            revision,
+          },
+        ])?.steps[0],
+      ).painting?.at(-1)?.digest
+    expect(digestAt(1, [SAVED])).not.toBe(digestAt(2, [SAVED]))
+    expect(digestAt(1, [SAVED])).not.toBe(
+      digestAt(1, [{ ...SAVED, digest: 'other' }]),
+    )
+  })
+
+  it("is not put on the layer's own painting, nor a layer stroke on its mask", () => {
+    const masked = planOf([maskedLayerStep(SHAPE_MASK)])
+    const onLayer = withLiveStrokes(masked, [
+      { stepId: 'layer', on: LiveStrokeOn.Layer, stroke: DRAWING, revision: 1 },
+    ])
+    expect(maskOf(onLayer?.steps[0]).painting).toBeUndefined()
+    expect(onLayer?.steps[0]?.inner?.[0]?.strokes).toHaveLength(2)
+    expect(
+      withLiveStrokes(planOf([layerStep('layer')]), [
+        {
+          stepId: 'layer',
+          on: LiveStrokeOn.Mask,
+          stroke: DRAWING,
+          revision: 1,
+        },
+      ]),
+    ).toBeUndefined()
+  })
+
+  it('leaves the plan as it is once the stroke is saved on the mask', () => {
+    const plan = planOf([
+      maskLayerStep(PAINTED_MASK, [SAVED, { stroke: DRAWING, digest: 'kept' }]),
+    ])
+    const live = {
+      stepId: 'mask-layer',
+      on: LiveStrokeOn.Mask,
+      stroke: DRAWING,
+      revision: 5,
+    }
+    expect(withLiveStrokes(plan, [live])).toBe(plan)
+    expect(isSavedIn(plan, live)).toBe(true)
+  })
+
+  it('is not drawn by the engine when it is not a plain brush stroke', () => {
+    const live = {
+      stepId: 'mask-layer',
+      on: LiveStrokeOn.Mask,
+      stroke: { ...DRAWING, tool: 'eraser' } as Stroke,
+      revision: 1,
+    }
+    expect(drawsLive(planOf([maskLayerStep(SHAPE_MASK)]), [live])).toBe(false)
   })
 })

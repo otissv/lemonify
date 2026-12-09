@@ -7,6 +7,7 @@ import {
   createSharpStep,
 } from '../../../src/features/pipeline/pipeline.ts'
 import {
+  MASK_FLAGS_HELP,
   maskFlagsChange,
   transferChange,
   transferSource,
@@ -85,20 +86,8 @@ describe('the mask flags of document step set (masks decisions 3, 5 and 7)', () 
     )
   })
 
-  it("applies a pixel layer's mask with a stroke of its own, on its own", () => {
-    const layer = {
-      ...createPixelLayerStep(),
-      mask: { ...REVEAL_ALL, enabled: true, pinned: false },
-    }
-
-    expect(maskFlagsChange(layer, { ...NONE, applyMask: true })).toEqual({
-      type: 'apply-mask',
-      stepId: layer.id,
-      strokeId: expect.stringMatching(/^[0-9a-f-]{36}$/),
-    })
-    expect(() =>
-      maskFlagsChange(layer, { ...NONE, applyMask: true, maskPinned: 'on' }),
-    ).toThrow(/--apply-mask/)
+  it('has no --apply-mask flag (masks decision 23)', () => {
+    expect(MASK_FLAGS_HELP).not.toMatch(/--apply-mask/)
   })
 
   it("makes a pixel layer's mask from its selection, revealing or hiding it, on its own", () => {

@@ -40,6 +40,7 @@ describe("Color Range in a mask's options (masks decision 13)", () => {
     const user = userEvent.setup()
     vi.mocked(colourRangeMaskPart).mockResolvedValue(PART)
     const onChange = vi.fn()
+    const onAdded = vi.fn()
     render(
       <MaskColourRange
         documentId="doc"
@@ -47,10 +48,10 @@ describe("Color Range in a mask's options (masks decision 13)", () => {
         layers={LAYERS}
         mask={MASK}
         onChange={onChange}
+        onAdded={onAdded}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Color Range' }))
     await user.selectOptions(screen.getByLabelText('Colours from'), 'sea')
     await user.click(screen.getByRole('radio', { name: 'Subtract' }))
     await user.click(screen.getByRole('button', { name: 'Add by colour' }))
@@ -58,6 +59,7 @@ describe("Color Range in a mask's options (masks decision 13)", () => {
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith({ density: 100, steps: [PART] })
     })
+    expect(onAdded).toHaveBeenCalledTimes(1)
     expect(colourRangeMaskPart).toHaveBeenCalledWith({
       data: {
         documentId: 'doc',
@@ -82,10 +84,10 @@ describe("Color Range in a mask's options (masks decision 13)", () => {
         layers={[{ id: 'sky', name: 'Sky' }]}
         mask={MASK}
         onChange={onChange}
+        onAdded={vi.fn()}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: 'Color Range' }))
     expect(screen.queryByLabelText('Colours from')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Add by colour' }))
 

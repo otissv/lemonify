@@ -14,6 +14,7 @@ interface NumberSliderContextValue {
   max: number
   step: number
   onValueChange: (value: number) => void
+  onValueCommit: ((value: number) => void) | undefined
 }
 
 const NumberSliderContext = createContext<NumberSliderContextValue | null>(null)
@@ -50,6 +51,8 @@ interface NumberSliderProps {
   max: number
   step?: number
   onValueChange: (value: number) => void
+  /** Called once a value is settled: a slider move let go, a key step, or a value typed and committed. */
+  onValueCommit?: (value: number) => void
   className?: string
   children: React.ReactNode
 }
@@ -62,13 +65,23 @@ function NumberSlider({
   max,
   step = 1,
   onValueChange,
+  onValueCommit,
   className,
   children,
 }: NumberSliderProps): React.JSX.Element {
   const labelId = useId()
   return (
     <NumberSliderContext
-      value={{ label, labelId, value, min, max, step, onValueChange }}
+      value={{
+        label,
+        labelId,
+        value,
+        min,
+        max,
+        step,
+        onValueChange,
+        onValueCommit,
+      }}
     >
       <div
         data-slot="number-slider"
@@ -121,6 +134,7 @@ function NumberSliderInput({
     max: sliderMax,
     step,
     onValueChange,
+    onValueCommit,
   } = useNumberSlider('NumberSliderInput')
   const max = typedMax ?? sliderMax
   const shown = value === undefined ? '' : String(value)
@@ -138,12 +152,16 @@ function NumberSliderInput({
     }
     const next = roundToStep(clamp(typed, min, max), step)
     setDraft(String(next))
-    if (next !== value) onValueChange(next)
+    if (next === value) return
+    onValueChange(next)
+    onValueCommit?.(next)
   }
 
   function nudge(direction: number): void {
     const from = value ?? min
-    onValueChange(roundToStep(clamp(from + direction * step, min, max), step))
+    const next = roundToStep(clamp(from + direction * step, min, max), step)
+    onValueChange(next)
+    onValueCommit?.(next)
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
@@ -190,12 +208,25 @@ function NumberSliderTrack(
     'aria-describedby' | 'aria-invalid' | 'aria-required'
   >,
 ): React.JSX.Element {
-  const { label, labelId, value, min, max, step, onValueChange } =
-    useNumberSlider('NumberSliderTrack')
+  const {
+    label,
+    labelId,
+    value,
+    min,
+    max,
+    step,
+    onValueChange,
+    onValueCommit,
+  } = useNumberSlider('NumberSliderTrack')
 
   function handleValueChange(values: Array<number>): void {
     const next = values.at(0)
     if (next !== undefined) onValueChange(roundToStep(next, step))
+  }
+
+  function handleValueCommit(values: Array<number>): void {
+    const next = values.at(0)
+    if (next !== undefined) onValueCommit?.(roundToStep(next, step))
   }
 
   return (
@@ -209,6 +240,7 @@ function NumberSliderTrack(
       step={step}
       value={[value ?? min]}
       onValueChange={handleValueChange}
+      onValueCommit={handleValueCommit}
       className="relative flex h-4 w-full touch-none items-start select-none data-[disabled]:opacity-50"
     >
       <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full bg-muted">

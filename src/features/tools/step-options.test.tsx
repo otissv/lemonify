@@ -17,6 +17,8 @@ import {
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
+import { MaskAddWay } from '@/features/masks/mask-add-ways'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { listSources } from '@/features/sources/source-functions'
@@ -79,6 +81,140 @@ describe('StepOptions', () => {
 
   afterEach(() => {
     vi.resetAllMocks()
+  })
+
+  describe("a step's own mask", () => {
+    beforeEach(() => {
+      vi.mocked(listSources).mockResolvedValue([])
+    })
+
+    function showMasked(picked: boolean): PipelineStep {
+      const step = { ...createSharpStep('blur'), mask: asStepMask(REVEAL_ALL) }
+      showOptionsOf(step)
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        if (picked) useUiStore.getState().pickMask(DOCUMENT_ID, added.id)
+        else useUiStore.getState().selectStep(DOCUMENT_ID, added.id)
+      })
+      return added
+    }
+
+    it("leaves the mask's options out of the step's options", async () => {
+      showMasked(false)
+
+      expect(await screen.findByLabelText('Name')).toBeVisible()
+      expect(screen.queryByRole('switch', { name: 'Mask on' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Delete mask' })).toBeNull()
+    })
+
+    it("shows only the mask's options while the mask is edited", async () => {
+      showMasked(true)
+
+      expect(
+        await screen.findByRole('switch', { name: 'Mask on' }),
+      ).toBeVisible()
+      expect(
+        screen.getByRole('heading', { name: 'Mask of Blur' }),
+      ).toBeVisible()
+      expect(screen.queryByLabelText('Name')).toBeNull()
+    })
+
+    it('shows only the way of adding picked in the sidebar, and every way in Add to mask (masks decision 20)', async () => {
+      const user = userEvent.setup()
+      const step = {
+        ...createPixelLayerStep('src-photo'),
+        mask: asStepMask(REVEAL_ALL),
+      }
+      showOptionsOf(step)
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        useUiStore.getState().pickMask(DOCUMENT_ID, added.id)
+        useUiStore
+          .getState()
+          .openMaskAdding(DOCUMENT_ID, MaskAddWay.ColourRange)
+      })
+
+      const form = await screen.findByRole('group', { name: 'Color Range' })
+      expect(
+        within(form).getByRole('button', { name: 'Add by colour' }),
+      ).toBeVisible()
+      expect(
+        screen.queryByRole('button', { name: 'Remove background' }),
+      ).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Refine edge' })).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: 'Add to mask' }))
+      const names = screen
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+      expect(names).toEqual([
+        'Remove background',
+        'Color Range',
+        'Image',
+        'Select and Mask',
+      ])
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Remove background' }),
+      )
+      expect(screen.queryByRole('group', { name: 'Color Range' })).toBeNull()
+      expect(
+        within(
+          screen.getByRole('group', { name: 'Remove background' }),
+        ).getByRole('button', { name: 'Remove background' }),
+      ).toBeVisible()
+    })
+
+    it('puts Load as selection, Copy or move and Delete at the bottom as icons, with no Apply mask (masks decisions 22 and 23)', async () => {
+      const step = {
+        ...createPixelLayerStep('src-photo'),
+        mask: asStepMask(REVEAL_ALL),
+      }
+      showOptionsOf(step)
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        useUiStore.getState().pickMask(DOCUMENT_ID, added.id)
+      })
+
+      const bar = await screen.findByRole('toolbar', { name: 'Mask actions' })
+      expect(
+        within(bar).queryByRole('button', { name: 'Apply mask' }),
+      ).toBeNull()
+      for (const name of [
+        'Load as selection',
+        'Delete mask',
+        'More mask actions',
+      ])
+        expect(within(bar).getByRole('button', { name })).toHaveTextContent('')
+    })
+
+    it('forgets the way of adding when another step is selected', () => {
+      act(() => {
+        useUiStore.getState().openMaskAdding(DOCUMENT_ID, MaskAddWay.Image)
+        useUiStore.getState().selectStep(DOCUMENT_ID, 'other')
+      })
+      expect(useUiStore.getState().maskAdding[DOCUMENT_ID]).toBeUndefined()
+    })
+
+    it('offers no way of adding a mask, which the sidebar row does', async () => {
+      showOptionsOf(createSharpStep('blur'))
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        useUiStore.getState().selectStep(DOCUMENT_ID, added.id)
+      })
+
+      expect(await screen.findByLabelText('Name')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Add mask' })).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Add hiding mask' }),
+      ).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Remove background' }),
+      ).toBeNull()
+    })
   })
 
   it('asks for a step to be selected when none is', () => {

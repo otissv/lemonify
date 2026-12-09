@@ -3,13 +3,9 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { Blend, OverlayOptions } from 'sharp'
 
-import { NO_MASK_INPUTS, areaOverlay } from '@/features/painting/area-paint'
-import { appliedMaskScale } from '@/features/masks/applied-mask'
-import { MaskInputError } from '@/features/masks/mask-coverage'
-import type { MaskInputs, MaskPixels } from '@/features/masks/mask-coverage'
+import { areaOverlay } from '@/features/painting/area-paint'
 import { isAreaStroke } from '@/features/painting/stroke'
 import type {
-  AppliedMask,
   AreaStroke,
   SmudgeStroke,
   Stroke,
@@ -34,7 +30,7 @@ import {
   rasterBox,
   writePremultiplied,
 } from './premultiplied-area.ts'
-import { CHANNELS, decode } from './raw-pixels.ts'
+import { CHANNELS } from './raw-pixels.ts'
 import { BYTE_MAX } from '@/lib/numbers'
 import { smudge } from './smudge.ts'
 import { strokeSvg } from './stroke-svg.ts'
@@ -74,12 +70,11 @@ function runOverlay(
   box: Box,
   scale: PaintScale,
   target: PaintRaster,
-  inputs: MaskInputs,
 ): OverlayOptions {
   const place = { left: box.left - target.left, top: box.top - target.top }
   if (isAreaStroke(stroke)) {
     return {
-      input: Buffer.from(areaOverlay(stroke, scale, box, inputs).buffer),
+      input: Buffer.from(areaOverlay(stroke, scale, box).buffer),
       raw: {
         width: box.right - box.left,
         height: box.bottom - box.top,
@@ -98,7 +93,6 @@ async function layDown(
   { raster, owned }: Drawn,
   run: ReadonlyArray<RunStroke>,
   scale: PaintScale,
-  inputs: MaskInputs = NO_MASK_INPUTS,
 ): Promise<Drawn> {
   let next = raster
   let ownsNext = owned
@@ -123,7 +117,7 @@ async function layDown(
     const bottom = Math.min(box.bottom, target.top + target.image.height)
     if (right <= left || bottom <= top) continue
     overlays.push(
-      runOverlay(stroke, { left, top, right, bottom }, scale, target, inputs),
+      runOverlay(stroke, { left, top, right, bottom }, scale, target),
     )
   }
   if (overlays.length === 0) return { raster: target, owned: ownsNext }
@@ -269,13 +263,6 @@ async function drawGroup(
   let run: LaidStroke[] = []
   for (const paint of group) {
     const { stroke } = paint
-    if (stroke.tool === 'clear' && stroke.mask !== undefined) {
-      if (run.length > 0) drawn = await layDown(drawn, run, scale)
-      run = []
-      const inputs = await appliedMaskInputs(paint, stroke.mask, scale)
-      drawn = await layDown(drawn, [stroke], scale, inputs)
-      continue
-    }
     if (
       stroke.selection === undefined &&
       (stroke.tool === 'paint' || stroke.tool === 'eraser')
@@ -292,42 +279,6 @@ async function drawGroup(
   }
   if (run.length > 0) drawn = await layDown(drawn, run, scale)
   return drawn.raster
-}
-
-/** What an applied mask reads (masks decision 15): its library images, decoded from the files the plan gave the stroke, and its painting drawn at the scale the mask is worked out at. */
-async function appliedMaskInputs(
-  paint: PaintStroke,
-  applied: AppliedMask,
-  scale: PaintScale,
-): Promise<MaskInputs> {
-  const images = new Map<string, MaskPixels>()
-  for (const step of applied.mask.steps) {
-    if (step.op !== 'image' || images.has(step.image.sourceId)) continue
-    const file = paint.maskImages?.[step.image.sourceId]
-    if (file === undefined)
-      throw new MaskInputError(
-        `The mask's image ${step.image.sourceId} is no longer available.`,
-      )
-    images.set(step.image.sourceId, await decode(file))
-  }
-  const inputs: MaskInputs = {
-    images,
-    loaded: await loadedMaskInputs(
-      applied.mask.steps,
-      appliedMaskScale(applied, scale),
-      (sourceId) => paint.maskImages?.[sourceId],
-    ),
-  }
-  if (!applied.mask.steps.some((step) => step.op === 'painting')) return inputs
-  const strokes: PaintStroke[] = []
-  for (const stroke of applied.painting ?? [])
-    strokes.push({ stroke, digest: '' })
-  const raster = await renderPainting(strokes, appliedMaskScale(applied, scale))
-  inputs.painting =
-    raster === undefined
-      ? { left: 0, top: 0, width: 0, height: 0, data: new Uint8Array() }
-      : { left: raster.left, top: raster.top, ...raster.image }
-  return inputs
 }
 
 /** What a painting is drawn on, before its first stroke: the layer's image, sized and placed, by content and place. Empty when it starts blank. */

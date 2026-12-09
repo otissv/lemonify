@@ -1,6 +1,11 @@
 import { loadedMasks } from '@/features/masks/mask'
-import type { Mask, MaskStep } from '@/features/masks/mask'
+import type { MaskStep } from '@/features/masks/mask'
 import { maskCoverage } from '@/features/masks/mask-coverage'
+import {
+  browserMaskInputs,
+  maskReadsName,
+} from '@/features/render-engine/pictures/browser-mask-inputs'
+import type { MaskImageRead } from '@/features/render-engine/pictures/browser-mask-inputs'
 import type { PlanMask } from '@/features/pipeline/plan/plan-steps'
 import { nodeKey } from '@/features/render-engine/passes/node-key'
 import { clearRegion } from '@/features/render-engine/pictures/fill-picture'
@@ -19,11 +24,6 @@ import type { RenderNode } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 
 const CHANNELS = 4
-
-/** Whether the browser works a mask out from the mask alone: no library image and no painting, which only the server reads. */
-export function maskReadsOnlyItself(mask: Mask): boolean {
-  return stepsReadOnlyThemselves(mask.steps)
-}
 
 /** Whether mask or selection steps need nothing but themselves to be worked out: no library image and no painting, in the masks loaded in them too. */
 export function stepsReadOnlyThemselves(
@@ -63,16 +63,18 @@ function maskImage(
   picture: LevelPicture,
   level: number,
   area: Area,
+  read: MaskImageRead,
 ): RenderNode {
   const scale = levelScale(level)
+  const drawnAt = {
+    x: (scale * picture.size.width) / step.space.width,
+    y: (scale * picture.size.height) / step.space.height,
+  }
   const coverage = maskCoverage(
     step.mask,
     step.space,
-    { images: new Map() },
-    {
-      x: (scale * picture.size.width) / step.space.width,
-      y: (scale * picture.size.height) / step.space.height,
-    },
+    browserMaskInputs(step.mask, step.images, step.painting, drawnAt, read),
+    drawnAt,
     {
       left: area.left,
       top: area.top,
@@ -86,6 +88,7 @@ function maskImage(
     nodeKey(
       'mask',
       JSON.stringify(step.mask),
+      maskReadsName(step.images, step.painting),
       `${step.space.width}x${step.space.height}`,
       `${picture.size.width}x${picture.size.height}`,
       String(level),
@@ -105,6 +108,7 @@ export function maskedPicture(
   input: LevelPicture,
   step: PlanMask,
   level: number,
+  read: MaskImageRead,
 ): LevelPicture {
   return {
     size: input.size,
@@ -113,7 +117,7 @@ export function maskedPicture(
       checkArea(input.drawn, area)
       const clear = clearRegion(area)
       const picture = input.region(area)
-      const mask = maskImage(step, input, level, area)
+      const mask = maskImage(step, input, level, area, read)
       const key = nodeKey(
         RenderProgram.SelectionMix,
         clear.drawn.key,

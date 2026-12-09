@@ -5,7 +5,6 @@ import { canvasClip, layerFrame } from '@/features/painting/layer-space'
 import { shapeCorners } from '@/features/painting/shapes'
 import type { Selection } from '@/features/painting/selection'
 import type {
-  AppliedMask,
   BucketStroke,
   GradientStroke,
   Brush,
@@ -84,7 +83,6 @@ type StrokeShape = (
   | Omit<GradientStroke, 'id' | 'clip'>
   | Omit<BucketStroke, 'id' | 'clip'>
   | { tool: 'clear' }
-  | { tool: 'clear'; applied: Omit<AppliedMask, 'over'>; pinned: boolean }
 ) & { selection?: Selection }
 
 interface PaintedCase {
@@ -131,17 +129,7 @@ function painting(test: PaintedCase): PaintStroke[] {
   }
   return test.strokes.map((shape, index): PaintStroke => {
     const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
-    const stroke: Stroke =
-      'applied' in shape
-        ? {
-            tool: 'clear',
-            id,
-            clip: [a, b, c, d],
-            mask: shape.pinned
-              ? { ...shape.applied, over: [a, b, c, d] }
-              : shape.applied,
-          }
-        : { ...shape, id, clip: [a, b, c, d] }
+    const stroke: Stroke = { ...shape, id, clip: [a, b, c, d] }
     return { stroke, digest: `${test.name}/${index}` }
   })
 }
@@ -556,49 +544,7 @@ const SELECTED_CASES: ReadonlyArray<PaintedCase> = [
   },
 ]
 
-/** Masks applied to a layer by a clear stroke (masks decision 15), which take it away where the mask hid it. */
-const APPLIED_MASK: Omit<AppliedMask, 'over'> = {
-  mask: {
-    density: 85,
-    steps: [
-      {
-        op: 'shape',
-        mode: 'add',
-        strength: 100,
-        shape: { kind: 'ellipse', centre: [120, 50], radii: [80, 30] },
-      },
-      { op: 'feather', radius: 5 },
-      {
-        op: 'gradient',
-        mode: 'subtract',
-        strength: 100,
-        gradient: { type: 'linear', from: [0, 0], to: [256, 0] },
-      },
-    ],
-  },
-  canvas: PICTURE_SIZES[CANVAS],
-}
-
-const APPLIED_MASK_CASES: ReadonlyArray<PaintedCase> = [
-  {
-    name: 'applies a mask that followed a turned layer to its image and paint',
-    image: SharpPicture.Overlay,
-    settings: { rotation: 15 },
-    strokes: [
-      { tool: 'paint', colour: '#e74c3c', brush: HARD, points: ZIGZAG },
-      { tool: 'clear', applied: APPLIED_MASK, pinned: false },
-    ],
-  },
-  {
-    name: 'applies a mask pinned to the canvas to a moved and scaled layer',
-    image: SharpPicture.Overlay,
-    settings: { x: 30, scale: 70 },
-    strokes: [{ tool: 'clear', applied: APPLIED_MASK, pinned: true }],
-  },
-]
-
 const PAINTED_CASES: ReadonlyArray<PaintedCase> = [
-  ...APPLIED_MASK_CASES,
   ...SELECTED_CASES,
   ...AREA_CASES,
   ...FILL_CASES,

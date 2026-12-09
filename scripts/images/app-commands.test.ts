@@ -112,6 +112,12 @@ describe('ai tools', () => {
       result: {
         tools: [
           { id: 'upscale', label: 'Upscale', pool: 'gpu', output: 'image' },
+          {
+            id: 'remove-background',
+            label: 'Remove background',
+            pool: 'gpu',
+            output: 'mask',
+          },
         ],
       },
     })

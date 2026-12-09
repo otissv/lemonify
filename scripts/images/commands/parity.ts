@@ -158,7 +158,6 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'set-painting': [documentUndoCommand, documentRedoCommand],
   'set-selection': [documentSelectCommand],
   'set-mask': [documentStepSetCommand],
-  'apply-mask': [documentStepSetCommand],
   'mask-from-selection': [documentStepSetCommand],
   'set-masks': [documentStepSetCommand],
   'set-clipped': [documentStepSetCommand],

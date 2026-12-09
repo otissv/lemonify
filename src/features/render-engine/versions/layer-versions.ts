@@ -4,10 +4,7 @@ import type { BrowserVersion } from '@/features/render-engine/browser-version'
 import { paintedLayer } from '@/features/render-engine/pictures/painted-layer'
 import type { PaintedStroke } from '@/features/render-engine/pictures/painted-layer'
 import { placeLayer } from '@/features/render-engine/pictures/placed-layer'
-import {
-  maskReadsOnlyItself,
-  maskedPicture,
-} from '@/features/render-engine/pictures/masked-picture'
+import { maskedPicture } from '@/features/render-engine/pictures/masked-picture'
 import { stepMaskedPicture } from '@/features/render-engine/pictures/step-masked-picture'
 import {
   clearPictureLike,
@@ -92,20 +89,21 @@ export const PICTURE_VERSION: BrowserVersion = {
 
 /**
  * A mask layer (decision 2 of the masks to-do), drawn as the server draws
- * it. It draws a mask worked out from the mask alone; one that reads a
- * library image or a painting is drawn by the server (decision 31 of the
- * browser preview to-do).
+ * it, its library images and painting read in the browser (masks decision
+ * 23).
  */
 export const MASK_LAYER_VERSION: BrowserVersion = {
   accepts(step) {
-    return step.kind === 'mask' && maskReadsOnlyItself(step.mask)
+    return step.kind === 'mask'
   },
   draw(step, input, context) {
     const mask = step.step
     if (mask.kind !== 'mask') {
       throw new RenderPlanError(`${step.stepId} is not a mask layer.`)
     }
-    return maskedPicture(input, mask, context.level)
+    return maskedPicture(input, mask, context.level, (path) =>
+      context.maskImage(path),
+    )
   },
 }
 
@@ -151,17 +149,14 @@ function placedImageSize(
 /**
  * A step drawn through its own mask (masks decisions 3, 5 and 7), as the
  * server draws it: its inner steps drawn on the picture, then mixed with the
- * picture before them by the mask. It draws a mask worked out from the mask
- * alone over steps that keep the picture's size; anything else is drawn by
- * the server (decision 31 of the browser preview to-do).
+ * picture before them by the mask, its library images and painting read in
+ * the browser (masks decision 23). Steps that change the picture's size are
+ * drawn through their mask by the server (decision 31 of the browser
+ * preview to-do).
  */
 export const STEP_MASK_VERSION: BrowserVersion = {
   accepts(step) {
-    return (
-      step.kind === 'masked' &&
-      maskReadsOnlyItself(step.mask.mask) &&
-      step.steps.every(keepsSize)
-    )
+    return step.kind === 'masked' && step.steps.every(keepsSize)
   },
   draw(step, input, context) {
     const masked = step.step
@@ -180,6 +175,7 @@ export const STEP_MASK_VERSION: BrowserVersion = {
       masked.mask,
       placedImageSize(step, context),
       context.level,
+      (path) => context.maskImage(path),
     )
   },
 }
@@ -203,6 +199,7 @@ function drawSteps(
     const inner: DrawContext = {
       level,
       image: (path) => context.image(path),
+      maskImage: (path) => context.maskImage(path),
       picture: (start, nested) => context.picture(start, nested),
       before: (at) => drawSteps(steps.slice(0, index), startAt, at, context),
     }

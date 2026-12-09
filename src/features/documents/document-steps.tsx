@@ -18,7 +18,9 @@ import { overlayToolFor } from '@/features/overlay/overlay-tools'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { useDocument } from '@/features/documents/use-document'
 import { ClippedRow } from '@/features/documents/clipped-row'
-import { MaskChip } from '@/features/masks/mask-chip'
+import { colourSources } from '@/features/masks/selection-targets'
+import { StepMaskButton } from '@/features/masks/step-mask-button'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { GroupRow } from '@/features/documents/group-row'
 import { StepRow } from '@/features/documents/step-row'
 import { StepRowMenu } from '@/features/documents/step-row-menu'
@@ -187,14 +189,20 @@ export function DocumentSteps({
     }
   }
 
-  function maskChipOf(step: PipelineStep): React.ReactNode {
-    if (step.mask === undefined || step.kind === PipelineStepKind.MaskLayer)
-      return undefined
+  function maskButtonOf(step: PipelineStep): React.ReactNode {
+    if (step.kind === PipelineStepKind.MaskLayer) return undefined
+    const pixelLayer = isPixelLayer(step)
     return (
-      <MaskChip
+      <StepMaskButton
         documentId={documentId}
         stepId={step.id}
         label={pipelineStepTitle(step)}
+        masked={step.mask !== undefined}
+        pixelLayer={pixelLayer}
+        selected={pixelLayer && step.selection !== undefined}
+        colourReadable={
+          preview ? colourSources(preview.pipeline, step).length > 0 : false
+        }
       />
     )
   }
@@ -276,7 +284,7 @@ export function DocumentSteps({
             pictures={picturesOf(step)}
             names={names}
             menu={menuOf(step)}
-            mask={maskChipOf(step)}
+            mask={maskButtonOf(step)}
             outOfDate={
               (preview?.pending.includes(step.id) ?? false) ||
               (preview?.waitingLayers.includes(step.id) ?? false)
@@ -340,7 +348,7 @@ export function DocumentSteps({
             collapsed={collapsed}
             dragging={draggedId === container.id}
             menu={menuOf(container)}
-            mask={maskChipOf(container)}
+            mask={maskButtonOf(container)}
             receiving={
               overParentId === container.id && draggedId !== container.id
             }

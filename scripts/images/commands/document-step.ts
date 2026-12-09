@@ -405,7 +405,7 @@ export const documentStepSetCommand = defineAppCommand({
   name: 'document step set',
   summary: "Replace a step's options, blend, settings, image, mask or clip",
   synopsis:
-    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --apply-mask | --mask-from-selection <reveal|hide> | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
+    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --mask-from-selection <reveal|hide> | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
 its default), the fill of a gradient or colour layer (its --settings with only
@@ -454,7 +454,6 @@ ${PREVIEW_HELP}`,
     noMask: z.boolean().default(false),
     maskEnabled: z.enum(['on', 'off']).optional(),
     maskPinned: z.enum(['on', 'off']).optional(),
-    applyMask: z.boolean().default(false),
     maskFromSelection: z.enum(['reveal', 'hide']).optional(),
     copyMaskFrom: z.string().min(1).optional(),
     moveMaskFrom: z.string().min(1).optional(),
@@ -474,7 +473,6 @@ ${PREVIEW_HELP}`,
     'no-mask': { type: 'boolean' },
     'mask-enabled': { type: 'string' },
     'mask-pinned': { type: 'string' },
-    'apply-mask': { type: 'boolean' },
     'mask-from-selection': { type: 'string' },
     'copy-mask-from': { type: 'string' },
     'move-mask-from': { type: 'string' },
@@ -496,7 +494,6 @@ ${PREVIEW_HELP}`,
         noMask,
         maskEnabled,
         maskPinned,
-        applyMask,
         maskFromSelection,
         clipped,
       } = context.options
@@ -516,7 +513,6 @@ ${PREVIEW_HELP}`,
         if (
           clearSource ||
           noMask ||
-          applyMask ||
           [...others, ...maskFlags].some((given) => given !== undefined)
         )
           throw new ValidationError(
@@ -535,14 +531,13 @@ ${PREVIEW_HELP}`,
         noMask,
         maskEnabled,
         maskPinned,
-        applyMask,
         maskFromSelection,
       })
       if (masked !== undefined) {
         const others = [options, blend, settings, source, embeddedDocument]
         if (clearSource || others.some((given) => given !== undefined))
           throw new ValidationError(
-            'Give --mask, --no-mask, --mask-enabled, --mask-pinned, --apply-mask and --mask-from-selection without the other settings.',
+            'Give --mask, --no-mask, --mask-enabled, --mask-pinned and --mask-from-selection without the other settings.',
           )
         return masked
       }

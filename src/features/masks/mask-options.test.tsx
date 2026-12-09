@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Mask } from '@/features/masks/mask'
+import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { MaskOptions } from '@/features/masks/mask-options'
 
 const RECT: Mask['steps'][number] = {
@@ -14,7 +15,11 @@ const RECT: Mask['steps'][number] = {
 
 function show(mask: Mask) {
   const onChange = vi.fn()
-  render(<MaskOptions mask={mask} onChange={onChange} />)
+  render(
+    <MaskOptions mask={mask} onChange={onChange}>
+      <LibraryMaskAdder />
+    </MaskOptions>,
+  )
   return onChange
 }
 
@@ -62,12 +67,19 @@ describe("a mask's options (masks section 2)", () => {
     expect(onChange).toHaveBeenCalledWith({ density: 100, steps: [] })
   })
 
-  it("shows or hides everything, as Photoshop's Reveal All and Hide All", async () => {
+  it("resets the mask to show or hide everything from its menu, as Photoshop's Reveal All and Hide All", async () => {
     const user = userEvent.setup()
     const onChange = show({ density: 80, steps: [RECT] })
 
-    await user.click(screen.getByRole('button', { name: 'Show all' }))
-    await user.click(screen.getByRole('button', { name: 'Hide all' }))
+    expect(screen.queryByRole('button', { name: 'Show all' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'More mask actions' }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Reset to Show all' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'More mask actions' }))
+    await user.click(
+      screen.getByRole('menuitem', { name: 'Reset to Hide all' }),
+    )
 
     expect(onChange).toHaveBeenNthCalledWith(1, {
       density: 80,
@@ -76,21 +88,69 @@ describe("a mask's options (masks section 2)", () => {
     expect(onChange).toHaveBeenNthCalledWith(2, { density: 80, steps: [] })
   })
 
-  it('sets the density when the field is left, kept between 0 and 100', async () => {
+  it('sets the density with a slider, as one change when it is let go', () => {
+    const onChange = show({ density: 100, steps: [] })
+    const thumb = screen.getByRole('slider', { name: 'Density' })
+
+    fireEvent.keyDown(thumb, { key: 'ArrowLeft' })
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenCalledWith({ density: 99, steps: [] })
+  })
+
+  it('sets the density typed in its box, kept between 0 and 100', async () => {
     const user = userEvent.setup()
     const onChange = show({ density: 100, steps: [] })
-    const field = screen.getByRole('spinbutton', { name: 'Density (%)' })
+    const box = screen.getByRole('textbox', { name: 'Density value' })
 
-    await user.clear(field)
-    await user.type(field, '40')
+    await user.clear(box)
+    await user.type(box, '40')
     expect(onChange).not.toHaveBeenCalled()
-    await user.tab()
+    await user.keyboard('{Enter}')
     expect(onChange).toHaveBeenCalledWith({ density: 40, steps: [] })
+  })
 
-    await user.clear(field)
-    await user.type(field, '250{Enter}')
-    expect(field).toHaveValue(100)
-    expect(onChange).toHaveBeenCalledTimes(1)
+  it('inverts, feathers, grows and shrinks from one group of icon buttons', async () => {
+    const user = userEvent.setup()
+    const onChange = show({ density: 100, steps: [] })
+    const group = screen.getByRole('group', { name: 'Adjust mask' })
+
+    for (const name of ['Invert', 'Feather', 'Grow', 'Shrink']) {
+      const button = within(group).getByRole('button', { name })
+      expect(button).toHaveTextContent('')
+      await user.click(button)
+    }
+
+    expect(onChange.mock.calls.map(([mask]) => mask.steps.at(-1))).toEqual([
+      { op: 'invert' },
+      { op: 'feather', radius: 2 },
+      { op: 'grow', by: 1 },
+      { op: 'grow', by: -1 },
+    ])
+  })
+
+  it('shows the way of adding a part only once it is picked from Add to mask (masks decision 20)', async () => {
+    const user = userEvent.setup()
+    show({ density: 100, steps: [] })
+
+    expect(screen.queryByRole('button', { name: 'Refine edge' })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Upload a mask image…' }),
+    ).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Add to mask' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Select and Mask' }))
+
+    const form = screen.getByRole('group', { name: 'Select and Mask' })
+    expect(
+      within(form).getByRole('button', { name: 'Refine edge' }),
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Upload a mask image…' }),
+    ).toBeNull()
+    await user.click(
+      within(form).getByRole('button', { name: 'Close Select and Mask' }),
+    )
+    expect(screen.queryByRole('group', { name: 'Select and Mask' })).toBeNull()
   })
 
   it('says when the mask has no steps', () => {

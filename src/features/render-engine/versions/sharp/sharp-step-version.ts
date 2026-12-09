@@ -169,6 +169,7 @@ function atLevel(context: DrawContext, level: number): DrawContext {
   return {
     level,
     image: (path) => context.image(path),
+    maskImage: (path) => context.maskImage(path),
     picture: (start, steps) => context.picture(start, steps),
     before: (level) => context.before(level),
   }

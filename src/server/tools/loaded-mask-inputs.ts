@@ -4,7 +4,7 @@ import type { MaskStep } from '@/features/masks/mask'
 import { MaskInputError } from '@/features/masks/mask-coverage'
 import type { MaskInputs, MaskPixels } from '@/features/masks/mask-coverage'
 import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
-import type { AppliedMask, PlainStroke } from '@/features/painting/stroke'
+import type { AppliedMask, Stroke } from '@/features/painting/stroke'
 import type { PaintScale } from '@/features/painting/stroke-geometry'
 
 import { renderPainting } from './paint-renderer.ts'
@@ -79,7 +79,7 @@ class LoadedReads {
     return pixels
   }
 
-  #paths(stroke: PlainStroke): Record<string, string> {
+  #paths(stroke: Stroke): Record<string, string> {
     const paths: Record<string, string> = {}
     for (const id of stepsSourceIds(stroke.selection?.steps ?? [])) {
       const file = this.#imagePath(id)

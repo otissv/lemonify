@@ -5,12 +5,18 @@ import { useLayerTarget } from '@/features/layer-tools/use-layer-target'
 import { maskOf } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { maskViewImage } from '@/features/masks/mask-functions'
+import type { MaskPixels } from '@/features/masks/mask-image'
 import {
   maskAlonePixels,
   maskTintPixels,
   maskViewPicture,
   maskViewSelection,
+  plannedMaskViewPicture,
 } from '@/features/masks/mask-view'
+import {
+  usePlannedMask,
+  usePlannedMaskImages,
+} from '@/features/masks/use-planned-mask'
 import type { MaskViewPicture } from '@/features/masks/mask-view'
 import { useMaskSpace } from '@/features/masks/use-mask-space'
 import { canvasClip } from '@/features/painting/layer-space'
@@ -52,7 +58,7 @@ function viewedSelection(
   return mask === undefined ? undefined : maskViewSelection(mask, canvas)
 }
 
-/** Whether the browser can work the mask out itself: it reads no painting and no library image, which only the server reads. */
+/** Whether the browser can work out a mask its plan does not draw from the mask alone: it reads no painting and no library image. */
 function readsOnlyItself(selection: Selection | undefined): boolean {
   if (selection === undefined) return true
   for (const step of selection.steps) {
@@ -97,7 +103,18 @@ interface MaskViewCanvasProps {
   canvas: Size
 }
 
-/** The mask's greys: worked out here for a mask that reads only itself, else drawn by the server and kept until newer ones arrive. */
+function readFrom(
+  images: ReadonlyMap<string, MaskPixels>,
+): (path: string) => MaskPixels {
+  return (path) => {
+    const pixels = images.get(path)
+    if (pixels === undefined)
+      throw new Error(`The mask's image at ${path} was not read.`)
+    return pixels
+  }
+}
+
+/** The mask's greys: worked out here for a mask the browser plan draws, with the strokes being painted on it, or one that reads only itself; else drawn by the server and kept until newer ones arrive. */
 function useMaskGreys({
   documentId,
   target,
@@ -109,10 +126,28 @@ function useMaskGreys({
     [target, canvas],
   )
   const clip = useMemo(() => canvasClip(canvas, frame), [canvas, frame])
-  const local = readsOnlyItself(selection)
+  const planned = usePlannedMask(documentId, target)
+  const plannedImages = usePlannedMaskImages(planned)
+  const plannedPicture = useMemo(
+    () =>
+      planned === undefined || plannedImages === undefined
+        ? undefined
+        : plannedMaskViewPicture(
+            planned,
+            canvas,
+            clip,
+            PLACED_SIDE,
+            readFrom(plannedImages),
+          ),
+    [planned, plannedImages, canvas, clip],
+  )
+  const local = planned !== undefined || readsOnlyItself(selection)
   const localPicture = useMemo(
-    () => (local ? maskViewPicture(selection, clip, PLACED_SIDE) : undefined),
-    [local, selection, clip],
+    () =>
+      local && planned === undefined
+        ? maskViewPicture(selection, clip, PLACED_SIDE)
+        : undefined,
+    [local, planned, selection, clip],
   )
   const [served, setServed] = useState<MaskViewPicture | undefined>(undefined)
   const viewed = target.step
@@ -140,6 +175,7 @@ function useMaskGreys({
       current = false
     }
   }, [documentId, viewed, of, clip, local])
+  if (planned !== undefined) return plannedPicture
   return local ? localPicture : served
 }
 

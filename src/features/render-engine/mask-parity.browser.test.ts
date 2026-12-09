@@ -3,7 +3,10 @@ import { commands } from 'vitest/browser'
 
 import type { Mask } from '@/features/masks/mask'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import type { PlanEngineStep } from '@/features/pipeline/plan/plan-steps'
+import type {
+  PaintStroke,
+  PlanEngineStep,
+} from '@/features/pipeline/plan/plan-steps'
 import {
   compareWithSharp,
   compareZoomedOut,
@@ -37,7 +40,96 @@ function masked(
   }
 }
 
+const CUTOUT_ID = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a51'
+const PAINTING_HEAD = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a52'
+
+function maskStroke(
+  index: number,
+  colour: string,
+  size: number,
+  points: Array<[number, number, number]>,
+): PaintStroke {
+  return {
+    digest: `mask-painting-${index}`,
+    stroke: {
+      tool: 'paint',
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+      clip: [
+        [0, 0],
+        [SPACE.width, 0],
+        [SPACE.width, SPACE.height],
+        [0, SPACE.height],
+      ],
+      colour,
+      brush: { size, hardness: 70, opacity: 100, flow: 100, spacing: 25 },
+      points,
+    },
+  }
+}
+
 const CASES: ReadonlyArray<{ name: string; render: SharpRender }> = [
+  {
+    name: 'a library image read by its alpha',
+    render: {
+      input: { kind: 'file', path: SharpPicture.Fade },
+      steps: [
+        {
+          kind: 'mask',
+          space: SPACE,
+          images: { [CUTOUT_ID]: SharpPicture.Cutout },
+          mask: {
+            density: 100,
+            steps: [
+              {
+                op: 'image',
+                mode: 'add',
+                strength: 100,
+                image: {
+                  sourceId: CUTOUT_ID,
+                  channel: 'alpha',
+                  fit: 'inside',
+                  anchor: 'centre',
+                  x: 0,
+                  y: 0,
+                  scale: 100,
+                  rotation: 0,
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    name: 'a painting',
+    render: {
+      input: { kind: 'file', path: SharpPicture.Fade },
+      steps: [
+        {
+          kind: 'mask',
+          space: SPACE,
+          images: {},
+          painting: [
+            maskStroke(1, '#ffffff', 30, [
+              [20, 20, 1],
+              [120, 70, 1],
+              [230, 30, 0.7],
+            ]),
+            maskStroke(2, '#000000', 10, [
+              [60, 10, 1],
+              [60, 90, 1],
+            ]),
+          ],
+          mask: {
+            density: 100,
+            painting: { head: PAINTING_HEAD, count: 2 },
+            steps: [{ op: 'painting' }],
+          },
+        },
+      ],
+    },
+  },
   {
     name: 'a hard rectangle',
     render: masked({

@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { DEFAULT_FUZZINESS } from '@/features/masks/colour-range'
@@ -31,6 +31,8 @@ interface MaskColourRangeProps {
   layers: ReadonlyArray<SelectionTarget>
   mask: Mask
   onChange: (mask: Mask) => void
+  /** Called once the part is added, so the settings can close. */
+  onAdded: () => void
 }
 
 /** Color Range in a document's mask options (masks decision 13): the core makes the part from a pixel layer's colours, as `document step mask-colour-range` does, and it is added to the end of the mask's list as one change. */
@@ -40,18 +42,13 @@ export function MaskColourRange({
   layers,
   mask,
   onChange,
+  onAdded,
 }: MaskColourRangeProps): React.JSX.Element | null {
-  const [open, setOpen] = useState(false)
   const [range, setRange] = useState<ColourRange>(START)
   const [mode, setMode] = useState<SelectionMode>('add')
   const [fromId, setFromId] = useState(layers[0]?.id ?? '')
   const [problem, setProblem] = useState('')
   const [working, setWorking] = useState(false)
-  const formId = useId()
-
-  const handleToggle = useCallback((): void => {
-    setOpen((current) => !current)
-  }, [])
 
   const handleApply = useCallback(async (): Promise<void> => {
     setWorking(true)
@@ -70,13 +67,13 @@ export function MaskColourRange({
       setProblem(refused ?? '')
       if (refused !== undefined) return
       onChange(next)
-      setOpen(false)
+      onAdded()
     } catch (error) {
       setProblem(errorMessage(error, FAILED))
     } finally {
       setWorking(false)
     }
-  }, [documentId, stepId, fromId, range, mode, mask, onChange])
+  }, [documentId, stepId, fromId, range, mode, mask, onChange, onAdded])
 
   const handleSubmit = useCallback(
     (event: React.FormEvent<HTMLFormElement>): void => {
@@ -88,48 +85,30 @@ export function MaskColourRange({
 
   if (layers.length === 0) return null
   return (
-    <div className="flex flex-col gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-expanded={open}
-        aria-controls={formId}
-        onClick={handleToggle}
-      >
-        Color Range
-      </Button>
-      {open && (
-        <form
-          id={formId}
-          className="flex flex-col gap-3"
-          onSubmit={handleSubmit}
-        >
-          {layers.length > 1 && (
-            <LayerPicker
-              label="Colours from"
-              layers={layers}
-              value={fromId}
-              onPick={setFromId}
-            />
-          )}
-          <ColourRangeFields value={range} onChange={setRange} />
-          <MaskChoice
-            label="Joins the mask"
-            value={mode}
-            choices={JOIN_CHOICES}
-            onChoose={setMode}
-          />
-          {problem === '' ? null : (
-            <p role="alert" className="text-caption text-destructive">
-              {problem}
-            </p>
-          )}
-          <Button type="submit" disabled={working}>
-            Add by colour
-          </Button>
-        </form>
+    <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+      {layers.length > 1 && (
+        <LayerPicker
+          label="Colours from"
+          layers={layers}
+          value={fromId}
+          onPick={setFromId}
+        />
       )}
-    </div>
+      <ColourRangeFields value={range} onChange={setRange} />
+      <MaskChoice
+        label="Joins the mask"
+        value={mode}
+        choices={JOIN_CHOICES}
+        onChoose={setMode}
+      />
+      {problem === '' ? null : (
+        <p role="alert" className="text-caption text-destructive">
+          {problem}
+        </p>
+      )}
+      <Button type="submit" size="sm" disabled={working}>
+        Add by colour
+      </Button>
+    </form>
   )
 }

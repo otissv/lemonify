@@ -13,7 +13,6 @@ export interface MaskFlags {
   noMask: boolean
   maskEnabled?: Switch | undefined
   maskPinned?: Switch | undefined
-  applyMask?: boolean | undefined
   maskFromSelection?: 'reveal' | 'hide' | undefined
 }
 
@@ -24,8 +23,6 @@ export const MASK_FLAGS_HELP = `  --mask <json>        A new mask: a mask layer'
   --mask-enabled <on|off>  Switch the step's own mask on or off, keeping it
   --mask-pinned <on|off>   Pin a layer's own mask to the canvas, so it stays put when the layer
                        moves, scales or turns; off, it follows the layer
-  --apply-mask         Make a pixel layer's mask permanent: the layer is cleared where the mask
-                       hides it, by a stroke added to its painting, and the mask is deleted
   --mask-from-selection <reveal|hide>  Give a pixel layer with no mask a mask that shows (reveal)
                        or hides (hide) what is selected on it, and select nothing
   --copy-mask-from <stepId>  Give the step a copy of another step's mask, lying where it shows on
@@ -46,31 +43,15 @@ export function maskFlagsChange(
   step: PipelineStep,
   flags: MaskFlags,
 ): DocumentChange | undefined {
-  const {
-    mask,
-    noMask,
-    maskEnabled,
-    maskPinned,
-    applyMask = false,
-    maskFromSelection,
-  } = flags
+  const { mask, noMask, maskEnabled, maskPinned, maskFromSelection } = flags
   const switched = maskEnabled !== undefined || maskPinned !== undefined
   if (maskFromSelection !== undefined) {
-    if (mask !== undefined || noMask || switched || applyMask)
+    if (mask !== undefined || noMask || switched)
       throw new ValidationError('Give --mask-from-selection on its own.')
     return {
       type: 'mask-from-selection',
       stepId: step.id,
       hide: maskFromSelection === 'hide',
-    }
-  }
-  if (applyMask) {
-    if (mask !== undefined || noMask || switched)
-      throw new ValidationError('Give --apply-mask on its own.')
-    return {
-      type: 'apply-mask',
-      stepId: step.id,
-      strokeId: crypto.randomUUID(),
     }
   }
   if (noMask) {

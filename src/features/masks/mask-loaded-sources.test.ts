@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { maskSourceIds, withMaskSourceIds } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
-import { maskReadsOnlyItself } from '@/features/render-engine/pictures/masked-picture'
 
 const OLD = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a41'
 const NEW = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a42'
@@ -49,6 +48,5 @@ describe('the library images of a mask holding a loaded mask (masks decision 16)
     expect(
       maskSourceIds(withMaskSourceIds(OUTER, new Map([[OLD, NEW]]))),
     ).toEqual([NEW])
-    expect(maskReadsOnlyItself(OUTER)).toBe(false)
   })
 })

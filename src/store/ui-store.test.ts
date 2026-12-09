@@ -1,3 +1,4 @@
+import { AiRunPlace } from '@/features/ai/ai-run-place'
 import { DEFAULT_SELECT_SETTINGS } from '@/features/painting/select-settings'
 import {
   MAX_SIDEBAR_WIDTH,
@@ -170,6 +171,8 @@ describe('useUiStore', () => {
         keepProportions: true,
         panelCollapsed: false,
         workflowSidePanelShare: DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+        aiRunPlace: AiRunPlace.Server,
+        aiToolRunChoices: {},
       })
     })
   })

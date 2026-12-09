@@ -51,6 +51,9 @@ function contextAt(level: number): DrawContext & { asked: number[] } {
     picture() {
       throw new Error('A geometry step draws no picture of its own.')
     },
+    maskImage(): never {
+      throw new Error('This step reads no mask image.')
+    },
     before(at) {
       asked.push(at)
       return pictureAt(at)

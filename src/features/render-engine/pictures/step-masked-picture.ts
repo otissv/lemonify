@@ -1,4 +1,12 @@
-import { placedMaskCoverage } from '@/features/masks/placed-mask'
+import {
+  placedMaskCoverage,
+  placedMaskScale,
+} from '@/features/masks/placed-mask'
+import {
+  browserMaskInputs,
+  maskReadsName,
+} from '@/features/render-engine/pictures/browser-mask-inputs'
+import type { MaskImageRead } from '@/features/render-engine/pictures/browser-mask-inputs'
 import { layerFrame } from '@/features/painting/layer-space'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import type { PlanStepMask } from '@/features/pipeline/plan/plan-steps'
@@ -25,20 +33,28 @@ function stepMaskImage(
   layerImage: Size | undefined,
   level: number,
   area: Area,
+  read: MaskImageRead,
 ): RenderNode {
   const scale = levelScale(level)
   const frame =
     mask.placement === undefined
       ? undefined
       : layerFrame(mask.canvas, layerImage, mask.placement)
+  const drawnAt = {
+    x: (scale * picture.size.width) / mask.canvas.width,
+    y: (scale * picture.size.height) / mask.canvas.height,
+  }
   const coverage = placedMaskCoverage(
     mask.mask,
-    { images: new Map() },
+    browserMaskInputs(
+      mask.mask,
+      mask.images,
+      mask.painting,
+      placedMaskScale(drawnAt, frame),
+      read,
+    ),
     mask.canvas,
-    {
-      x: (scale * picture.size.width) / mask.canvas.width,
-      y: (scale * picture.size.height) / mask.canvas.height,
-    },
+    drawnAt,
     {
       left: area.left,
       top: area.top,
@@ -53,6 +69,7 @@ function stepMaskImage(
     nodeKey(
       'step-mask',
       JSON.stringify(mask.mask),
+      maskReadsName(mask.images, mask.painting),
       JSON.stringify(mask.placement ?? null),
       layerImage === undefined
         ? '-'
@@ -79,6 +96,7 @@ export function stepMaskedPicture(
   mask: PlanStepMask,
   layerImage: Size | undefined,
   level: number,
+  read: MaskImageRead,
 ): LevelPicture {
   if (
     before.drawn.width !== after.drawn.width ||
@@ -95,7 +113,7 @@ export function stepMaskedPicture(
       checkArea(after.drawn, area)
       const was = before.region(area)
       const now = after.region(area)
-      const coverage = stepMaskImage(mask, after, layerImage, level, area)
+      const coverage = stepMaskImage(mask, after, layerImage, level, area, read)
       const key = nodeKey(
         RenderProgram.SelectionMix,
         was.drawn.key,

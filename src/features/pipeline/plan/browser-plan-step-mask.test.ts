@@ -110,7 +110,7 @@ describe('the browser draws a step through its own mask (masks decisions 3, 7 an
     ])
   })
 
-  it('leaves to the server a mask that reads a library image, a step that changes the size, and every masked step with no version', async () => {
+  it('draws a mask that reads a library image (masks decision 23), and leaves to the server a step that changes the size and every masked step with no version', async () => {
     const blur = { ...createSharpStep('blur', { sigma: 2 }), mask: WITH_IMAGE }
     const resize = { ...createSharpStep('resize', { width: 32 }), mask: SHAPED }
     const plain = { ...createSharpStep('blur', { sigma: 2 }), mask: SHAPED }
@@ -136,10 +136,10 @@ describe('the browser draws a step through its own mask (masks decisions 3, 7 an
       NO_BROWSER_VERSIONS,
     )
 
-    expect(image.start).toMatchObject({
-      kind: BrowserStartKind.Server,
-      throughStepId: blur.id,
-    })
+    expect(image.start.kind).toBe(BrowserStartKind.Canvas)
+    expect(image.steps).toEqual([
+      expect.objectContaining({ stepId: blur.id, version: STEP_MASK_VERSION }),
+    ])
     expect(sized.start).toMatchObject({
       kind: BrowserStartKind.Server,
       throughStepId: resize.id,

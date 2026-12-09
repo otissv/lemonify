@@ -1,6 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 
 import { transferMask } from '@/features/masks/mask-actions'
+import { useMaskNotice } from '@/features/masks/mask-action-bar'
 import { MaskTransferMenu } from '@/features/masks/mask-transfer-menu'
 import type { MaskDestination } from '@/features/masks/mask-transfer-menu'
 
@@ -16,18 +17,12 @@ export function MaskTransferControl({
   stepId,
   steps,
 }: MaskTransferControlProps): React.JSX.Element {
-  const [notice, setNotice] = useState('')
+  const report = useMaskNotice()
   const handleTransfer = useCallback(
     (toId: string, move: boolean): void => {
-      void transferMask(documentId, stepId, toId, move).then(setNotice)
+      void transferMask(documentId, stepId, toId, move).then(report)
     },
-    [documentId, stepId],
+    [documentId, stepId, report],
   )
-  return (
-    <MaskTransferMenu
-      steps={steps}
-      notice={notice}
-      onTransfer={handleTransfer}
-    />
-  )
+  return <MaskTransferMenu steps={steps} onTransfer={handleTransfer} />
 }

@@ -43,6 +43,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
 
 vi.mock('@/features/documents/load-picture', () => ({
   loadPictureInfo: vi.fn(),
@@ -460,20 +461,26 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       expect(strokesKeys()).toEqual([])
 
       act(() => {
-        useBrowserPictureStore
-          .getState()
-          .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: strokeAt(1), revision: 1 },
-          ])
+        useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+          {
+            stepId: LAYER_ID,
+            on: LiveStrokeOn.Layer,
+            stroke: strokeAt(1),
+            revision: 1,
+          },
+        ])
       })
       await waitFor(() => expect(strokesKeys()).toHaveLength(1))
 
       act(() => {
-        useBrowserPictureStore
-          .getState()
-          .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: strokeAt(2), revision: 2 },
-          ])
+        useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+          {
+            stepId: LAYER_ID,
+            on: LiveStrokeOn.Layer,
+            stroke: strokeAt(2),
+            revision: 2,
+          },
+        ])
       })
       await waitFor(() => expect(new Set(strokesKeys()).size).toBe(2))
     })
@@ -492,11 +499,14 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       const before = renders
 
       for (const revision of [1, 2]) {
-        useBrowserPictureStore
-          .getState()
-          .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: strokeAt(revision), revision },
-          ])
+        useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+          {
+            stepId: LAYER_ID,
+            on: LiveStrokeOn.Layer,
+            stroke: strokeAt(revision),
+            revision,
+          },
+        ])
         await waitFor(() => expect(new Set(strokesKeys()).size).toBe(revision))
       }
       await waitFor(() => expect(engine.render).toHaveBeenCalledTimes(3))
@@ -525,11 +535,14 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       )
       const live = (revision: number) => {
         act(() => {
-          useBrowserPictureStore
-            .getState()
-            .setLiveStrokes(DOCUMENT_ID, [
-              { stepId: LAYER_ID, stroke: strokeAt(revision), revision },
-            ])
+          useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+            {
+              stepId: LAYER_ID,
+              on: LiveStrokeOn.Layer,
+              stroke: strokeAt(revision),
+              revision,
+            },
+          ])
         })
       }
       const framesShown: unknown[][] = []
@@ -571,11 +584,14 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
           }),
       )
       act(() => {
-        useBrowserPictureStore
-          .getState()
-          .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: LAYER_ID, stroke: strokeAt(1), revision: 1 },
-          ])
+        useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+          {
+            stepId: LAYER_ID,
+            on: LiveStrokeOn.Layer,
+            stroke: strokeAt(1),
+            revision: 1,
+          },
+        ])
       })
       await waitFor(() => expect(finish).toBeDefined())
 
@@ -636,11 +652,14 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
 
   function paint(revision: number): void {
     act(() => {
-      useBrowserPictureStore
-        .getState()
-        .setLiveStrokes(DOCUMENT_ID, [
-          { stepId: LAYER_ID, stroke: strokeAt(revision), revision },
-        ])
+      useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+        {
+          stepId: LAYER_ID,
+          on: LiveStrokeOn.Layer,
+          stroke: strokeAt(revision),
+          revision,
+        },
+      ])
     })
   }
 

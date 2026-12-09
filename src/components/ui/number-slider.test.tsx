@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   NumberSlider,
@@ -11,7 +11,13 @@ import {
   NumberSliderTrack,
 } from '@/components/ui/number-slider'
 
-function Harness({ step = 1 }: { step?: number }): React.JSX.Element {
+function Harness({
+  step = 1,
+  onValueCommit,
+}: {
+  step?: number
+  onValueCommit?: (value: number) => void
+}): React.JSX.Element {
   const [value, setValue] = useState(4)
   return (
     <NumberSlider
@@ -21,6 +27,7 @@ function Harness({ step = 1 }: { step?: number }): React.JSX.Element {
       max={500}
       step={step}
       onValueChange={setValue}
+      onValueCommit={onValueCommit}
     >
       <NumberSliderHeader>
         <NumberSliderLabel />
@@ -99,5 +106,18 @@ describe('NumberSlider', () => {
     await user.clear(box())
     await user.type(box(), '2.345{Enter}')
     expect(box()).toHaveValue('2.3')
+  })
+
+  it('commits once a slider move ends, and each value typed', async () => {
+    const user = userEvent.setup()
+    const onValueCommit = vi.fn()
+    render(<Harness onValueCommit={onValueCommit} />)
+
+    fireEvent.keyDown(thumb(), { key: 'ArrowRight' })
+    expect(onValueCommit).toHaveBeenLastCalledWith(5)
+    await user.clear(box())
+    await user.type(box(), '40{Enter}')
+    expect(onValueCommit).toHaveBeenLastCalledWith(40)
+    expect(onValueCommit).toHaveBeenCalledTimes(2)
   })
 })

@@ -2,7 +2,8 @@ import { maskTargetName } from '@/features/layer-tools/layer-target'
 import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import { useCallback, useEffect, useState } from 'react'
 
-import { addMaskPart } from '@/features/masks/mask-actions'
+import { addMaskPart, replaceMaskPart } from '@/features/masks/mask-actions'
+import type { MaskStep } from '@/features/masks/mask'
 import {
   boxShape,
   gradientOf,
@@ -11,7 +12,7 @@ import {
   shapePart,
 } from '@/features/masks/mask-part-geometry'
 import { useMaskSpace } from '@/features/masks/use-mask-space'
-import { BoxEditor } from '@/features/overlay/box-editor'
+import { BoxEditor, BoxOutline } from '@/features/overlay/box-editor'
 import type { Box } from '@/features/overlay/box-geometry'
 import { useOverlay } from '@/features/overlay/overlay-context'
 import type { Vector } from '@/features/painting/layer-space'
@@ -146,12 +147,19 @@ interface MaskBoxOverlayProps extends MaskPartOverlayProps {
   kind: 'rectangle' | 'ellipse'
 }
 
+/** A box added to the mask, in the overlay's pixels, and the part it made, which a move or resize replaces. */
+interface AddedBox {
+  box: Box
+  part: MaskStep
+}
+
 /**
- * A rectangle or ellipse drawn on a mask (masks decision 18): dragged out on
- * the canvas, or with nothing drawn Enter makes one in the middle, then moved
- * and resized with `BoxEditor`'s handles and arrow keys. Enter adds it to the
- * mask's list as one change, joined as the tool's settings say; Escape drops
- * it.
+ * A rectangle or ellipse drawn on a mask (masks decisions 18 and 23): dragged
+ * out on the canvas, or with Enter made in the middle, and added to the
+ * mask's list as one change the moment it is drawn, joined as the tool's
+ * settings say, so the picture shows it at once. It stays on the canvas to be
+ * moved and resized with `BoxEditor`'s handles and arrow keys, each move one
+ * change to that part; Enter or Escape stops editing it.
  */
 export function MaskBoxOverlay({
   documentId,
@@ -161,18 +169,14 @@ export function MaskBoxOverlay({
   const space = useMaskSpace(documentId, target)
   const { size } = useOverlay()
   const settings = useUiStore((state) => state.maskPart)
-  const [box, setBox] = useState<Box>()
+  const [added, setAdded] = useState<AddedBox>()
   const [drag, setDrag] = useState<{ from: Vector; to: Vector }>()
   const [notice, setNotice] = useState('')
+  const label = kind === 'rectangle' ? 'Rectangle' : 'Ellipse'
 
-  const add = useCallback(
-    (drawn: Box): void => {
-      if (space === undefined) return
-      setBox(undefined)
-      if (drawn.width <= 0 || drawn.height <= 0) {
-        setNotice(NO_SIZE)
-        return
-      }
+  const partOf = useCallback(
+    (drawn: Box): MaskStep | undefined => {
+      if (space === undefined) return undefined
       const toCanvas = space.canvas.width / size.width
       const onCanvas = {
         left: drawn.left * toCanvas,
@@ -180,31 +184,61 @@ export function MaskBoxOverlay({
         width: drawn.width * toCanvas,
         height: drawn.height * toCanvas,
       }
-      const part = shapePart(boxShape(kind, onCanvas, space.frame), settings)
-      setNotice(
-        addMaskPart(documentId, target, part) ||
-          `${kind === 'rectangle' ? 'Rectangle' : 'Ellipse'} added to ${maskTargetName(target)}.`,
-      )
+      return shapePart(boxShape(kind, onCanvas, space.frame), settings)
     },
-    [documentId, kind, settings, size.width, space, target],
+    [kind, settings, size.width, space],
+  )
+
+  const add = useCallback(
+    (drawn: Box): void => {
+      const part = partOf(drawn)
+      if (part === undefined) return
+      const problem = addMaskPart(documentId, target, part)
+      if (problem !== '') {
+        setAdded(undefined)
+        setNotice(problem)
+        return
+      }
+      setAdded({ box: drawn, part })
+      setNotice(`${label} added to ${maskTargetName(target)}.`)
+    },
+    [documentId, label, partOf, target],
+  )
+
+  const handleCommit = useCallback(
+    (moved: Box): void => {
+      if (added === undefined) return
+      const part = partOf(moved)
+      if (part === undefined) return
+      const problem = replaceMaskPart(documentId, target, added.part, part)
+      if (problem !== '') {
+        setAdded(undefined)
+        setNotice(problem)
+        return
+      }
+      setAdded({ box: moved, part })
+    },
+    [added, documentId, partOf, target],
   )
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape' && (box !== undefined || drag !== undefined)) {
+      if (event.key === 'Escape' && drag !== undefined) {
         event.stopPropagation()
-        setBox(undefined)
         setDrag(undefined)
-      } else if (event.key === 'Enter' && box !== undefined) {
+      } else if (
+        (event.key === 'Escape' || event.key === 'Enter') &&
+        added !== undefined
+      ) {
         event.stopPropagation()
-        add(box)
+        setAdded(undefined)
       }
     }
     window.addEventListener('keydown', handleKeyDown, true)
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true)
     }
-  }, [add, box, drag])
+  }, [added, drag])
 
   if (space === undefined) return null
   const { canvas } = space
@@ -215,6 +249,7 @@ export function MaskBoxOverlay({
     event.stopPropagation()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
+    setAdded(undefined)
     const at = canvasPointOf(event, canvas)
     setDrag({ from: at, to: at })
   }
@@ -240,22 +275,19 @@ export function MaskBoxOverlay({
       setNotice(NO_SIZE)
       return
     }
-    setBox({
+    add({
       left: drawn.left * toOverlay,
       top: drawn.top * toOverlay,
       width: drawn.width * toOverlay,
       height: drawn.height * toOverlay,
     })
-    setNotice(
-      `Press Enter to add it to ${maskTargetName(target)}, or Escape to drop it.`,
-    )
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
-    if (event.key !== 'Enter' || box !== undefined) return
+    if (event.key !== 'Enter' || added !== undefined) return
     event.preventDefault()
     event.stopPropagation()
-    setBox({
+    add({
       left: (size.width * (1 - KEYBOARD_BOX_SHARE)) / 2,
       top: (size.height * (1 - KEYBOARD_BOX_SHARE)) / 2,
       width: size.width * KEYBOARD_BOX_SHARE,
@@ -263,19 +295,18 @@ export function MaskBoxOverlay({
     })
   }
 
-  const label = kind === 'rectangle' ? 'Rectangle' : 'Ellipse'
   const dragged =
     drag === undefined ? undefined : boxBetween(drag.from, drag.to)
   return (
     <div
       role="application"
       aria-label={`Draw ${kind === 'rectangle' ? 'a rectangle' : 'an ellipse'} on ${maskTargetName(target)}`}
-      aria-description={`Drag to draw it, or press Enter to make one. Move and resize it, then press Enter to add it to ${maskTargetName(target)}. Escape drops it.`}
+      aria-description={`Drag to draw it, or press Enter to make one in the middle; it is added to ${maskTargetName(target)} at once. Move and resize it after; Enter or Escape stops.`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the overlay is a drawing surface with its own keys
       tabIndex={0}
       data-slot="mask-box-overlay"
       className="pointer-events-auto absolute inset-0 touch-none outline-none"
-      onPointerDown={box === undefined ? handlePointerDown : undefined}
+      onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onKeyDown={handleKeyDown}
@@ -296,12 +327,14 @@ export function MaskBoxOverlay({
           ]}
         />
       )}
-      {box === undefined ? null : (
+      {added === undefined ? null : (
         <BoxEditor
           label={`Mask ${label.toLowerCase()}`}
-          box={box}
-          onCommit={setBox}
-        />
+          box={added.box}
+          onCommit={handleCommit}
+        >
+          <BoxOutline />
+        </BoxEditor>
       )}
       <PartNotice notice={notice} />
     </div>

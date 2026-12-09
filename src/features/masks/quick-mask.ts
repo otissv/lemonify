@@ -3,10 +3,7 @@ import type { MaskStep } from '@/features/masks/mask'
 import { canvasShape, selectionOf } from '@/features/painting/selection'
 import type { Selection, SelectionStep } from '@/features/painting/selection'
 import { FULL_STRENGTH } from '@/features/painting/selection-modes'
-import {
-  AppliedMaskSchema,
-  PlainStrokeSchema,
-} from '@/features/painting/stroke'
+import { AppliedMaskSchema, StrokeSchema } from '@/features/painting/stroke'
 import type { AppliedMask, Stroke } from '@/features/painting/stroke'
 import type { Size } from '@/features/pipeline/layer-geometry'
 
@@ -78,7 +75,7 @@ export function withQuickMaskStroke(
 ): AppliedMask {
   const problem = maskStrokeProblem(stroke)
   if (problem !== undefined) throw new QuickMaskError(problem)
-  const plain = PlainStrokeSchema.parse(stroke)
+  const plain = StrokeSchema.parse(stroke)
   return checked({
     ...applied,
     mask: paintedMask(applied.mask, stroke.id),

@@ -4,6 +4,7 @@ import {
   maskIssue,
   maskOf,
   withAddedMaskStep,
+  withMaskStep,
 } from '@/features/masks/mask'
 import type { MaskStep, StepMask } from '@/features/masks/mask'
 import { transferredMask } from '@/features/masks/mask-functions'
@@ -32,6 +33,15 @@ import {
 const NOT_MOVED = 'The mask could not be moved or copied. Try again.'
 const NO_MASK = 'That step has no mask.'
 const NO_LAYER = 'Quick Mask works on a pixel layer whose image is known.'
+const PART_GONE = 'That part is no longer in the mask.'
+
+/** Where `part` is in `steps`, the last place it is found, or -1 when it is not there. */
+function placeOf(steps: ReadonlyArray<MaskStep>, part: MaskStep): number {
+  const wanted = JSON.stringify(part)
+  for (let index = steps.length - 1; index >= 0; index -= 1)
+    if (JSON.stringify(steps[index]) === wanted) return index
+  return -1
+}
 
 /** Moves or copies step `fromId`'s mask to step `toId` as one undoable change (masks decision 17), lying where it shows on the canvas now; the core makes the mask. Answers why it could not be made, or '' once it is sent. */
 export async function transferMask(
@@ -167,6 +177,47 @@ export function addMaskPart(
     type: 'set-mask',
     stepId,
     mask: { ...next, enabled: mask.enabled, pinned: mask.pinned },
+  })
+  return ''
+}
+
+/**
+ * Puts `next` in place of `previous`, a part added to what the mask tools
+ * work on, as one undoable change: a box drawn on a mask moved or resized
+ * after it was added (masks decisions 18 and 23). Answers why it could not,
+ * or '' once it is sent.
+ */
+export function replaceMaskPart(
+  documentId: string,
+  target: MaskTarget,
+  previous: MaskStep,
+  next: MaskStep,
+): string {
+  const stepId = target.step.id
+  if (target.of === 'selection') {
+    let gone = false
+    const problem = editQuickMask(documentId, stepId, (applied) => {
+      const at = placeOf(applied.mask.steps, previous)
+      if (at < 0) {
+        gone = true
+        return applied
+      }
+      return { ...applied, mask: withMaskStep(applied.mask, at, next) }
+    })
+    return gone ? PART_GONE : problem
+  }
+  const pipeline = currentPipeline(usePipelineStore.getState(), documentId)
+  const mask = stepMaskOf(stepIn(pipeline, stepId))
+  if (mask === undefined) return NO_MASK
+  const at = placeOf(mask.steps, previous)
+  if (at < 0) return PART_GONE
+  const edited = withMaskStep(maskOf(mask), at, next)
+  const problem = maskIssue(edited)
+  if (problem !== undefined) return problem
+  void applyEdit(documentId, {
+    type: 'set-mask',
+    stepId,
+    mask: { ...edited, enabled: mask.enabled, pinned: mask.pinned },
   })
   return ''
 }

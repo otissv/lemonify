@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { BoxEditor } from '@/features/overlay/box-editor'
+import { BoxEditor, BoxShade } from '@/features/overlay/box-editor'
 import { OverlayContext } from '@/features/overlay/overlay-context'
 import { OverlayGuide, guidePath } from '@/features/overlay/grid-guides'
 import { resetStores } from '@/store/reset-stores'
@@ -18,7 +18,9 @@ function setup(box: Box = BOX, scale = 1) {
   const onCommit = vi.fn()
   render(
     <OverlayContext value={{ size: { width: 1000, height: 500 }, scale }}>
-      <BoxEditor label="Extract region" box={box} onCommit={onCommit} />
+      <BoxEditor label="Extract region" box={box} onCommit={onCommit}>
+        <BoxShade />
+      </BoxEditor>
     </OverlayContext>,
   )
   return { onCommit }
@@ -204,7 +206,9 @@ describe('BoxEditor', () => {
         <OverlayContext
           value={{ size: { width: 1000, height: 500 }, scale: 1 }}
         >
-          <BoxEditor label="Extract region" box={BOX} onCommit={vi.fn()} />
+          <BoxEditor label="Extract region" box={BOX} onCommit={vi.fn()}>
+            <BoxShade />
+          </BoxEditor>
         </OverlayContext>
       </div>,
     )
@@ -219,7 +223,9 @@ describe('BoxEditor', () => {
     const context = { size: { width: 1000, height: 500 }, scale: 1 }
     const { rerender } = render(
       <OverlayContext value={context}>
-        <BoxEditor label="Extract region" box={BOX} onCommit={onCommit} />
+        <BoxEditor label="Extract region" box={BOX} onCommit={onCommit}>
+          <BoxShade />
+        </BoxEditor>
       </OverlayContext>,
     )
     rerender(
@@ -228,7 +234,9 @@ describe('BoxEditor', () => {
           label="Extract region"
           box={{ left: 500, top: 0, width: 500, height: 250 }}
           onCommit={onCommit}
-        />
+        >
+          <BoxShade />
+        </BoxEditor>
       </OverlayContext>,
     )
     expect(screen.getByTestId('overlay-box').style.left).toBe('50%')

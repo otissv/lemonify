@@ -11,6 +11,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
 
 const drawn = vi.hoisted(() => ({ view: 0, tools: 0, toolbar: 0 }))
 
@@ -78,11 +79,14 @@ describe('the page of a document', () => {
 
     for (let revision = 1; revision <= 3; revision += 1) {
       act(() => {
-        useBrowserPictureStore
-          .getState()
-          .setLiveStrokes(DOCUMENT_ID, [
-            { stepId: 'step-1', stroke: STROKE, revision },
-          ])
+        useBrowserPictureStore.getState().setLiveStrokes(DOCUMENT_ID, [
+          {
+            stepId: 'step-1',
+            on: LiveStrokeOn.Layer,
+            stroke: STROKE,
+            revision,
+          },
+        ])
       })
     }
 

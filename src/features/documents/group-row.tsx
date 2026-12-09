@@ -40,7 +40,7 @@ export interface GroupRowProps {
   receiving: boolean
   /** The row's ⋯ menu. */
   menu?: React.ReactNode
-  /** The group's own mask, for a group that has one. */
+  /** The button that adds the group's own mask or edits it. */
   mask?: React.ReactNode
   onSelect: (stepId: string, modifiers: SelectModifiers) => void
   onCollapse: (groupId: string, collapsed: boolean) => void

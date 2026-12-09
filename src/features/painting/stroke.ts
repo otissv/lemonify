@@ -284,41 +284,26 @@ export const BucketRequestSchema = BucketStrokeSchema.omit({
 })
 export type BucketRequest = z.output<typeof BucketRequestSchema>
 
-/** A stroke as a mask's painting holds it: any stroke but one that applies a mask. */
-export const PlainStrokeSchema = z.discriminatedUnion('tool', [
-  PaintStrokeSchema,
-  EraserStrokeSchema,
-  SmudgeStrokeSchema,
-  CloneStrokeSchema,
-  HealStrokeSchema,
-  FillStrokeSchema,
-  GradientStrokeSchema,
-  BucketStrokeSchema,
-  PlainClearStrokeSchema,
-])
-export type PlainStroke = z.output<typeof PlainStrokeSchema>
-
-/** The most strokes an applied mask's painting carries. */
+/** The most strokes a mask carried whole holds of its painting. */
 export const MAX_APPLIED_MASK_STROKES = 10_000
 
 /**
- * A mask made permanent on a pixel layer (Apply mask, masks decision 15): the
- * mask, its painting's strokes first to last, carried whole so the stroke
- * needs nothing else of the document, and the size of the canvas the mask
- * lies over. A layer mask that followed the layer is in the layer's own
- * coordinates; one pinned to the canvas is in the canvas's, and `over` is
- * where the canvas's corners were in the layer's coordinates when it was
- * applied (top left, top right, bottom right, bottom left).
+ * A mask carried whole by a selection (a mask loaded as a selection, Color
+ * Range, Quick Mask; masks decision 16): the mask, its painting's strokes
+ * first to last, so it needs nothing else of the document, and the size of
+ * the canvas the mask lies over. A layer mask that followed the layer is in
+ * the layer's own coordinates; one pinned to the canvas is in the canvas's,
+ * and `over` is where the canvas's corners were in the layer's coordinates
+ * when it was loaded (top left, top right, bottom right, bottom left).
  */
 export const AppliedMaskSchema = z
   .strictObject({
     get mask() {
       return MaskSchema
     },
-    painting: z
-      .array(PlainStrokeSchema)
-      .max(MAX_APPLIED_MASK_STROKES)
-      .optional(),
+    get painting() {
+      return z.array(StrokeSchema).max(MAX_APPLIED_MASK_STROKES).optional()
+    },
     canvas: z.strictObject({
       width: z.number().int().positive(),
       height: z.number().int().positive(),
@@ -337,15 +322,13 @@ export const AppliedMaskSchema = z
       context.addIssue({
         code: 'custom',
         path: ['painting'],
-        message: "An applied mask carries every stroke of the mask's painting.",
+        message:
+          "A mask carried whole holds every stroke of the mask's painting.",
       })
   })
 export type AppliedMask = z.output<typeof AppliedMaskSchema>
 
-/** Takes the layer's image and painting away inside its selection (decision 41 of the painting to-do), or, carrying a mask, where that mask hides it and partly where grey (Apply mask, masks decision 15). */
-export const ClearStrokeSchema = PlainClearStrokeSchema.extend({
-  mask: AppliedMaskSchema.optional(),
-})
+export const ClearStrokeSchema = PlainClearStrokeSchema
 export type ClearStroke = z.output<typeof ClearStrokeSchema>
 
 /** A stroke made with a brush, from the moment the pen goes down to when it lifts; or a fill, a gradient or a bucket fill. */

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -135,6 +135,24 @@ describe('MaskRemoveBackground', () => {
     expect(
       screen.getByRole('button', { name: 'Remove background' }),
     ).toBeDisabled()
+  })
+
+  it('says when the matte is added, so the form can close', async () => {
+    const user = userEvent.setup()
+    run.runRemoveBackground.mockResolvedValue(undefined)
+    const onAdded = vi.fn()
+    render(
+      <MaskRemoveBackground
+        documentId="doc"
+        stepId="layer-1"
+        layers={[LAYER]}
+        onAdded={onAdded}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Remove background' }))
+    await waitFor(() => {
+      expect(onAdded).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('lets a mask take any pixel layer, and say how the matte joins it', async () => {

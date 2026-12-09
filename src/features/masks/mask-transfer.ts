@@ -1,4 +1,4 @@
-import type { AppliedMaskReads } from '@/features/masks/applied-mask-stroke'
+import type { MaskReads } from '@/features/masks/mask-reads'
 import {
   canvasSize,
   carriedMask,
@@ -42,7 +42,7 @@ function targetSpace(step: PipelineStep): {
  * space lies on the other step, so every part lands exactly where it was.
  */
 export async function transferredMask(
-  reads: AppliedMaskReads,
+  reads: MaskReads,
   pipeline: Pipeline,
   fromId: string,
   toId: string,

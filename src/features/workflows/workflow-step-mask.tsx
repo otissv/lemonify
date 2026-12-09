@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 
 import type { StepMask } from '@/features/masks/mask'
+import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { StepMaskOptions } from '@/features/masks/step-mask-options'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { isPlacedStep } from '@/features/pipeline/placed-step'
@@ -30,6 +31,8 @@ export function WorkflowStepMask({
       mask={step.mask}
       pinnable={isPlacedStep(step)}
       onChange={handleChange}
-    />
+    >
+      <LibraryMaskAdder />
+    </StepMaskOptions>
   )
 }

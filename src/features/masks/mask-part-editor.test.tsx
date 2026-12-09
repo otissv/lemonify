@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Mask, MaskStep } from '@/features/masks/mask'
+import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { MaskOptions } from '@/features/masks/mask-options'
 import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 
@@ -36,7 +37,11 @@ const IMAGE: MaskStep = {
 
 function show(mask: Mask) {
   const onChange = vi.fn()
-  render(<MaskOptions mask={mask} onChange={onChange} />)
+  render(
+    <MaskOptions mask={mask} onChange={onChange}>
+      <LibraryMaskAdder />
+    </MaskOptions>,
+  )
   return onChange
 }
 
@@ -359,7 +364,8 @@ describe("refining a mask's edge from its options (Select and Mask, masks decisi
     const user = userEvent.setup()
     const onChange = show({ density: 100, steps: [RECT] })
 
-    await user.click(screen.getByRole('button', { name: 'Select and Mask' }))
+    await user.click(screen.getByRole('button', { name: 'Add to mask' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Select and Mask' }))
     await user.type(screen.getByLabelText('Shift edge (%)'), '10')
     await user.type(screen.getByLabelText('Smooth (px)'), '1')
     await user.click(screen.getByRole('button', { name: 'Refine edge' }))
@@ -369,6 +375,7 @@ describe("refining a mask's edge from its options (Select and Mask, masks decisi
       density: 100,
       steps: [RECT, { op: 'smooth', radius: 1 }, { op: 'shift-edge', by: 10 }],
     })
+    expect(screen.queryByRole('group', { name: 'Select and Mask' })).toBeNull()
   })
 })
 
@@ -407,6 +414,8 @@ describe('an image from the library as a mask (masks decision 12)', () => {
     const user = userEvent.setup()
     const onChange = show({ density: 100, steps: [RECT] })
 
+    await user.click(screen.getByRole('button', { name: 'Add to mask' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Image' }))
     await user.click(
       screen.getByRole('button', { name: 'Choose an image for mask image' }),
     )
