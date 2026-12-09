@@ -22,7 +22,7 @@ import {
 import { parseHex, toHex } from '@/features/colour/colour-value'
 import type { Rgba } from '@/features/colour/colour-value'
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
-import { MaskColourOptions } from '@/features/masks/mask-tool-options'
+import { BrushGrey } from '@/features/masks/mask-tool-options'
 import {
   ClearPainting,
   StrokeShapeSettings,
@@ -80,7 +80,7 @@ export function PaintColour({
   )
 }
 
-/** The brush's settings in the Tool options tab: its colour and shape, and clearing the layer's painting; on a mask, the mask's greys and its shape. */
+/** The brush's settings in the Tool options tab: its colour and shape, and clearing the layer's painting; on a mask, the grey it paints and its shape. */
 export function BrushOptions({
   documentId,
   target,
@@ -91,7 +91,7 @@ export function BrushOptions({
   if (target?.kind === 'mask')
     return (
       <div className="flex flex-col gap-4">
-        <MaskColourOptions />
+        <BrushGrey />
         <StrokeShapeSettings settings={brush} onChange={setBrush} />
       </div>
     )

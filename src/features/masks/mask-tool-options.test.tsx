@@ -24,39 +24,47 @@ beforeEach(() => {
 })
 
 describe("the layer tools' options on a mask (masks decisions 10 and 18)", () => {
-  it("gives the brush the mask's greys in place of its colour, swapped and set back with buttons", async () => {
+  it("gives the brush the grey it paints in place of its colour, and nothing of the eraser's", async () => {
     const user = userEvent.setup()
     render(<BrushOptions documentId={DOCUMENT_ID} target={ON_MASK} />)
 
     expect(screen.queryByRole('button', { name: 'Colour' })).toBeNull()
-    expect(screen.getByRole('slider', { name: 'Foreground' })).toHaveAttribute(
+    expect(screen.getByRole('slider', { name: 'Grey' })).toHaveAttribute(
       'aria-valuenow',
       '0',
     )
-    expect(screen.getByRole('slider', { name: 'Background' })).toHaveAttribute(
-      'aria-valuenow',
-      '255',
-    )
-    await user.click(screen.getByRole('button', { name: 'Swap' }))
+    expect(screen.queryByRole('slider', { name: 'Foreground' })).toBeNull()
+    expect(screen.queryByRole('slider', { name: 'Background' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Swap' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Black and white' })).toBeNull()
+
+    screen.getByRole('slider', { name: 'Grey' }).focus()
+    await user.keyboard('{ArrowRight}')
     expect(useUiStore.getState().maskColours).toEqual({
-      foreground: '#ffffff',
-      background: '#000000',
-    })
-    await user.click(screen.getByRole('button', { name: 'Black and white' }))
-    expect(useUiStore.getState().maskColours).toEqual({
-      foreground: '#000000',
+      foreground: '#010101',
       background: '#ffffff',
     })
   })
 
-  it('sets a grey with its slider, from the keyboard', async () => {
+  it("gives the eraser the grey it paints, and nothing of the brush's", async () => {
     const user = userEvent.setup()
     render(<EraserOptions documentId={DOCUMENT_ID} target={ON_MASK} />)
 
-    screen.getByRole('slider', { name: 'Background' }).focus()
-    await user.keyboard('{ArrowLeft}')
+    expect(screen.getByRole('slider', { name: 'Grey' })).toHaveAttribute(
+      'aria-valuenow',
+      '255',
+    )
+    expect(screen.queryByRole('slider', { name: 'Foreground' })).toBeNull()
+    expect(screen.queryByRole('slider', { name: 'Background' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Swap' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Black and white' })).toBeNull()
 
-    expect(useUiStore.getState().maskColours.background).toBe('#fefefe')
+    screen.getByRole('slider', { name: 'Grey' }).focus()
+    await user.keyboard('{ArrowLeft}')
+    expect(useUiStore.getState().maskColours).toEqual({
+      foreground: '#000000',
+      background: '#fefefe',
+    })
   })
 
   it('gives the shapes and the gradient how their part joins and its strength', async () => {

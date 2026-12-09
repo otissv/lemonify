@@ -1,5 +1,5 @@
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
-import { MaskColourOptions } from '@/features/masks/mask-tool-options'
+import { EraserGrey } from '@/features/masks/mask-tool-options'
 import {
   ClearPainting,
   StrokeShapeSettings,
@@ -7,7 +7,7 @@ import {
 } from '@/features/painting/stroke-tool-options'
 import { useUiStore } from '@/store/ui-store'
 
-/** The eraser's settings in the Tool options tab: what it does, its shape, and clearing the layer's painting; on a mask, the mask's greys, since it paints the background one there. */
+/** The eraser's settings in the Tool options tab: what it does, its shape, and clearing the layer's painting; on a mask, the grey it paints and its shape. */
 export function EraserOptions({
   documentId,
   target,
@@ -18,7 +18,7 @@ export function EraserOptions({
   if (target?.kind === 'mask')
     return (
       <div className="flex flex-col gap-4">
-        <MaskColourOptions />
+        <EraserGrey />
         <StrokeShapeSettings settings={eraser} onChange={setEraser} />
       </div>
     )

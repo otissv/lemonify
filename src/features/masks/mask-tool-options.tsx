@@ -1,7 +1,5 @@
-import { RiArrowLeftRightLine } from '@remixicon/react'
 import { useCallback } from 'react'
 
-import { Button } from '@/components/ui/button'
 import { MaskChoice } from '@/features/masks/mask-fields'
 import type { MaskColours } from '@/features/masks/mask-tool-settings'
 import { ToolHint, ToolSlider } from '@/features/painting/stroke-tool-options'
@@ -59,40 +57,41 @@ function GreySlider({ which, label }: GreySliderProps): React.JSX.Element {
   )
 }
 
-/** The greys a mask is painted with (masks decision 10): the brush's and the eraser's, swapped with X and set back to black and white with D. */
-export function MaskColourOptions(): React.JSX.Element {
-  const swapMaskColours = useUiStore((state) => state.swapMaskColours)
-  const resetMaskColours = useUiStore((state) => state.resetMaskColours)
+interface MaskGreyProps {
+  which: keyof MaskColours
+  children: React.ReactNode
+}
+
+/** The grey a mask tool paints, as a slider with a hint of what it does (masks decision 10); the grey the other tool paints is not shown. */
+export function MaskGrey({
+  which,
+  children,
+}: MaskGreyProps): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3">
-      <ToolHint>
-        Black hides, white shows and greys show partly. The brush paints the
-        foreground and the eraser the background.
-      </ToolHint>
-      <GreySlider which="foreground" label="Foreground" />
-      <GreySlider which="background" label="Background" />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-keyshortcuts="X"
-          onClick={swapMaskColours}
-        >
-          <RiArrowLeftRightLine aria-hidden="true" className="size-4" />
-          Swap
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-keyshortcuts="D"
-          onClick={resetMaskColours}
-        >
-          Black and white
-        </Button>
-      </div>
+      <ToolHint>{children}</ToolHint>
+      <GreySlider which={which} label="Grey" />
     </div>
+  )
+}
+
+/** What the brush paints on a mask. */
+export function BrushGrey(): React.JSX.Element {
+  return (
+    <MaskGrey which="foreground">
+      The brush paints the mask in this grey. Black hides, white shows and greys
+      show partly.
+    </MaskGrey>
+  )
+}
+
+/** What the eraser paints on a mask. */
+export function EraserGrey(): React.JSX.Element {
+  return (
+    <MaskGrey which="background">
+      The eraser paints the mask in this grey. White shows, black hides and
+      greys show partly.
+    </MaskGrey>
   )
 }
 
