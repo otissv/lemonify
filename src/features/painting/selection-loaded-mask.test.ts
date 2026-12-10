@@ -5,7 +5,7 @@ import type { Mask } from '@/features/masks/mask'
 import { selectionProblem } from '@/features/painting/selection'
 import type { Selection } from '@/features/painting/selection'
 import { selectionCoverage } from '@/features/painting/selection-coverage'
-import type { AppliedMask } from '@/features/painting/stroke'
+import type { CarriedMask } from '@/features/painting/stroke'
 import { MAX_MASK_NESTING } from '@/features/pipeline/pipeline-limits'
 
 const CANVAS = { width: 20, height: 20 }
@@ -38,7 +38,7 @@ const GREY: Mask = {
   ],
 }
 
-function loaded(mask: Mask, over?: AppliedMask['over']): Selection {
+function loaded(mask: Mask, over?: CarriedMask['over']): Selection {
   return {
     steps: [
       {

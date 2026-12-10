@@ -6,6 +6,7 @@ import type { CreateFromService } from '../../../src/server/services/create-from
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
 import type { MaskService } from '../../../src/server/services/mask-service.ts'
 import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
+import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
 import type { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
@@ -208,6 +209,10 @@ export const COLOUR_RANGE_COMMANDS = {
   selectionShape: [documentSelectCommand],
   maskPart: [documentStepMaskColourRangeCommand],
 } as const satisfies Record<keyof ColourRangeService, Coverage>
+
+export const TRANSPARENCY_MASK_COMMANDS = {
+  mask: [documentStepSetCommand],
+} as const satisfies Record<keyof TransparencyMaskService, Coverage>
 
 export const REMOVE_BACKGROUND_COMMANDS = {
   queue: [documentStepRemoveBackgroundCommand],

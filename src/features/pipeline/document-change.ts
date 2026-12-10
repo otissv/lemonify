@@ -586,7 +586,7 @@ function paintedWith(
   }
 }
 
-const HAS_MASK_ALREADY =
+export const HAS_MASK_ALREADY =
   'That layer has a mask already; delete it first, or change it.'
 
 /** The layer with a mask made from its selection, which it then no longer has. */

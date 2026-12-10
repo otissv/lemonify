@@ -7,7 +7,7 @@ import {
   SELECTION_MODES,
   StrengthSchema,
 } from '@/features/painting/selection-modes'
-import { AppliedMaskSchema } from '@/features/painting/stroke'
+import { CarriedMaskSchema } from '@/features/painting/stroke'
 import {
   MAX_FILL_CORNERS,
   MAX_STROKE_COORDINATE,
@@ -60,7 +60,7 @@ export const SelectionShapeSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('mask'),
     get mask() {
-      return AppliedMaskSchema
+      return CarriedMaskSchema
     },
   }),
 ])

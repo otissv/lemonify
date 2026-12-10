@@ -20,9 +20,10 @@ describe('CreditsList', () => {
     const item = screen.getByRole('listitem')
     expect(item).toHaveTextContent('Nomos 8k SC')
     expect(item).toHaveTextContent('Helaman')
-    expect(
-      screen.getByRole('link', { name: 'Nomos 8k SC' }),
-    ).toHaveAttribute('href', 'https://openmodeldb.info/models/4x-Nomos8kSC')
+    expect(screen.getByRole('link', { name: 'Nomos 8k SC' })).toHaveAttribute(
+      'href',
+      'https://openmodeldb.info/models/4x-Nomos8kSC',
+    )
     expect(screen.getByRole('link', { name: 'CC BY 4.0' })).toHaveAttribute(
       'href',
       'https://creativecommons.org/licenses/by/4.0/',

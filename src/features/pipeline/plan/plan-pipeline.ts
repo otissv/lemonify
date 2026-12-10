@@ -247,7 +247,7 @@ type PaintingPlan =
   | { state: 'images-gone' }
   | { state: 'ready'; strokes: ReadonlyArray<PaintStroke>; digest: string }
 
-/** The strokes with each applied mask's library images resolved to files (masks decision 15), or undefined when one is gone. */
+/** The strokes with the library images of each carried mask resolved to files (masks decision 16), or undefined when one is gone. */
 async function withMaskImages(
   strokes: ReadonlyArray<PaintStroke>,
   imageOf: ImageLookup,

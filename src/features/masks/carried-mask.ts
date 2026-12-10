@@ -2,14 +2,14 @@ import { maskCoverage } from '@/features/masks/mask-coverage'
 import type { MaskInputs } from '@/features/masks/mask-coverage'
 import { sampled } from '@/features/masks/placed-mask'
 import type { Vector } from '@/features/painting/layer-space'
-import type { AppliedMask } from '@/features/painting/stroke'
+import type { CarriedMask } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import { BYTE_MAX } from '@/lib/numbers'
 
 /** Grid pixels kept past the corners the box maps to, so bilinear sampling has both neighbours. */
 const SAMPLE_MARGIN = 2
 
-/** The map from the canvas to the layer's own coordinates where a pinned mask was applied, and back. */
+/** The map from the canvas to the layer's own coordinates where a pinned mask was loaded, and back. */
 interface CanvasToLayer {
   origin: Vector
   /** Layer units along the layer's axes per canvas unit across, and per canvas unit down. */
@@ -17,8 +17,8 @@ interface CanvasToLayer {
   down: Vector
 }
 
-function canvasMap(applied: AppliedMask): CanvasToLayer | undefined {
-  const { over, canvas } = applied
+function canvasMap(carried: CarriedMask): CanvasToLayer | undefined {
+  const { over, canvas } = carried
   if (over === undefined) return undefined
   const [[ox, oy], [rx, ry], , [bx, by]] = over
   return {
@@ -41,16 +41,16 @@ function toCanvas(point: Vector, map: CanvasToLayer): Vector {
 }
 
 /**
- * The scale a mask's painting is drawn at to clear a painting drawn at
+ * The scale a mask's painting is drawn at to select from a painting drawn at
  * `scale`: the same for a mask in the layer's own coordinates; for a mask
  * pinned to the canvas, as many pixels per canvas unit as the painting has
  * there.
  */
-export function appliedMaskScale(
-  applied: AppliedMask,
+export function carriedMaskScale(
+  carried: CarriedMask,
   scale: PaintScale,
 ): PaintScale {
-  const map = canvasMap(applied)
+  const map = canvasMap(carried)
   if (map === undefined) return scale
   return {
     x: scale.x * Math.hypot(map.across.x, map.across.y),
@@ -89,44 +89,33 @@ function canvasBox(
   }
 }
 
-/** How much of each pixel the mask hid: the share it clears. */
-function hidden(coverage: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  const cleared = new Uint8Array(coverage.length)
-  for (const [index, share] of coverage.entries())
-    cleared[index] = BYTE_MAX - share
-  return cleared
-}
-
 /**
- * How much an applied mask clears of each pixel of `box` of a painting drawn
- * at `scale`, from 0 (kept) to 255 (cleared): what the mask hid, the same
- * numbers for the server and both browser engines (masks decisions 9 and
- * 15). `inputs` holds the mask's images and its painting drawn at
- * `appliedMaskScale`.
+ * How much a carried mask shows of each pixel of `box` of a painting drawn
+ * at `scale`, from 0 (hidden) to 255 (shown): the same numbers for the server
+ * and both browser engines (masks decisions 9 and 16). `inputs` holds the
+ * mask's images and its painting drawn at `carriedMaskScale`.
  */
-export function appliedMaskClearing(
-  applied: AppliedMask,
+export function carriedMaskCoverage(
+  carried: CarriedMask,
   inputs: MaskInputs,
   scale: PaintScale,
   box: Box,
 ): Uint8Array<ArrayBuffer> {
-  const map = canvasMap(applied)
+  const map = canvasMap(carried)
   if (map === undefined)
-    return hidden(
-      maskCoverage(applied.mask, applied.canvas, inputs, scale, box),
-    )
-  const grid = appliedMaskScale(applied, scale)
+    return maskCoverage(carried.mask, carried.canvas, inputs, scale, box)
+  const grid = carriedMaskScale(carried, scale)
   const gridBox = canvasBox(box, scale, map, grid)
   const shown = maskCoverage(
-    applied.mask,
-    applied.canvas,
+    carried.mask,
+    carried.canvas,
     inputs,
     grid,
     gridBox,
   )
   const width = box.right - box.left
   const height = box.bottom - box.top
-  const cleared = new Uint8Array(width * height)
+  const coverage = new Uint8Array(width * height)
   for (let row = 0; row < height; row += 1) {
     for (let column = 0; column < width; column += 1) {
       const point = toCanvas(
@@ -137,9 +126,8 @@ export function appliedMaskClearing(
         map,
       )
       const share = sampled(shown, gridBox, point.x * grid.x, point.y * grid.y)
-      cleared[row * width + column] =
-        BYTE_MAX - Math.min(BYTE_MAX, Math.round(share))
+      coverage[row * width + column] = Math.min(BYTE_MAX, Math.round(share))
     }
   }
-  return cleared
+  return coverage
 }

@@ -77,7 +77,7 @@ describe('paintingHeads', () => {
     expect([...paintingHeads(value)].sort()).toEqual([A, B, C])
   })
 
-  it('leaves out the painting of an applied mask, which carries its strokes itself, as a quick mask in a selection does', () => {
+  it('leaves out the painting of a carried mask, which carries its strokes itself, as a quick mask in a selection does', () => {
     const quickMask = {
       mask: {
         density: 100,

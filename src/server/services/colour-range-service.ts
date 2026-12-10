@@ -10,7 +10,7 @@ import type {
 import { canvasSize } from '@/features/masks/loaded-mask-shape'
 import type { MaskStep } from '@/features/masks/mask'
 import type { SelectionShape } from '@/features/painting/selection'
-import { AppliedMaskSchema } from '@/features/painting/stroke'
+import { CarriedMaskSchema } from '@/features/painting/stroke'
 import { pixelLayerIn } from '../painting/layer-pixels-reader.ts'
 import type { Actor } from '../domain/actor.ts'
 import { ValidationError } from '../errors.ts'
@@ -88,7 +88,7 @@ export class ColourRangeService {
       { mode: 'add', strength: 100 },
       IMAGE_NAME,
     )
-    const mask = AppliedMaskSchema.parse({
+    const mask = CarriedMaskSchema.parse({
       mask: { density: 100, steps: [part] },
       canvas: canvasSize(record.pipeline),
     })

@@ -3,8 +3,8 @@ import type { MaskStep } from '@/features/masks/mask'
 import { canvasShape, selectionOf } from '@/features/painting/selection'
 import type { Selection, SelectionStep } from '@/features/painting/selection'
 import { FULL_STRENGTH } from '@/features/painting/selection-modes'
-import { AppliedMaskSchema, StrokeSchema } from '@/features/painting/stroke'
-import type { AppliedMask, Stroke } from '@/features/painting/stroke'
+import { CarriedMaskSchema, StrokeSchema } from '@/features/painting/stroke'
+import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import type { Size } from '@/features/pipeline/layer-geometry'
 
 /** A Quick Mask edit that cannot be made: a stroke that is not a brush stroke in a grey, or past a mask's limits. */
@@ -13,7 +13,7 @@ export class QuickMaskError extends Error {
 }
 
 /** The quick mask a selection already is: one loaded mask, added whole. */
-function madeQuickMask(selection: Selection): AppliedMask | undefined {
+function madeQuickMask(selection: Selection): CarriedMask | undefined {
   const [only, ...rest] = selection.steps
   if (only === undefined || rest.length > 0 || only.op !== 'shape')
     return undefined
@@ -40,8 +40,8 @@ function asMaskSteps(
   return masked
 }
 
-function checked(candidate: AppliedMask): AppliedMask {
-  const parsed = AppliedMaskSchema.safeParse(candidate)
+function checked(candidate: CarriedMask): CarriedMask {
+  const parsed = CarriedMaskSchema.safeParse(candidate)
   if (parsed.success) return parsed.data
   throw new QuickMaskError(
     parsed.error.issues[0]?.message ?? 'That quick mask is not valid.',
@@ -59,7 +59,7 @@ export function quickMaskOf(
   selection: Selection | undefined,
   clip: Stroke['clip'],
   canvas: Size,
-): AppliedMask {
+): CarriedMask {
   const made = selection === undefined ? undefined : madeQuickMask(selection)
   if (made !== undefined) return made
   return checked({
@@ -70,9 +70,9 @@ export function quickMaskOf(
 
 /** The quick mask with one more brush stroke in a grey laid on it, its painting laid after its steps the first time (masks decisions 6 and 10). */
 export function withQuickMaskStroke(
-  applied: AppliedMask,
+  applied: CarriedMask,
   stroke: Stroke,
-): AppliedMask {
+): CarriedMask {
   const problem = maskStrokeProblem(stroke)
   if (problem !== undefined) throw new QuickMaskError(problem)
   const plain = StrokeSchema.parse(stroke)
@@ -85,9 +85,9 @@ export function withQuickMaskStroke(
 
 /** The quick mask with a part added to the end of its list, such as a shape or a gradient drawn with the mask tools (masks decision 18). */
 export function withQuickMaskPart(
-  applied: AppliedMask,
+  applied: CarriedMask,
   part: MaskStep,
-): AppliedMask {
+): CarriedMask {
   return checked({
     ...applied,
     mask: { ...applied.mask, steps: [...applied.mask.steps, part] },
@@ -95,6 +95,6 @@ export function withQuickMaskPart(
 }
 
 /** The selection a quick mask makes: the mask loaded whole, greys included, as Load mask as selection loads one (masks decision 16). */
-export function quickMaskSelection(applied: AppliedMask): Selection {
+export function quickMaskSelection(applied: CarriedMask): Selection {
   return selectionOf({ kind: 'mask', mask: applied })
 }

@@ -6,7 +6,7 @@ import {
   isSelectionStep,
 } from '@/features/painting/selection'
 import type { Selection, SelectionStep } from '@/features/painting/selection'
-import type { AppliedMask, Stroke } from '@/features/painting/stroke'
+import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import {
   MAX_SELECTION_RADIUS,
   SELECTION_MODES,
@@ -211,8 +211,8 @@ export function maskOf({
 export const REVEAL_ALL: Mask = { density: PERCENT, steps: [{ op: 'invert' }] }
 
 /** The masks loaded as selections that a list of steps holds, in order. */
-export function loadedMasks(steps: ReadonlyArray<MaskStep>): AppliedMask[] {
-  const found: AppliedMask[] = []
+export function loadedMasks(steps: ReadonlyArray<MaskStep>): CarriedMask[] {
+  const found: CarriedMask[] = []
   for (const step of steps)
     if (step.op === 'shape' && step.shape.kind === 'mask')
       found.push(step.shape.mask)
@@ -254,10 +254,10 @@ export function maskNesting(steps: ReadonlyArray<MaskStep>): number {
 }
 
 function renamedLoaded(
-  loaded: AppliedMask,
+  loaded: CarriedMask,
   ids: ReadonlyMap<string, string>,
-): AppliedMask {
-  const renamed: AppliedMask = {
+): CarriedMask {
+  const renamed: CarriedMask = {
     ...loaded,
     mask: withMaskSourceIds(loaded.mask, ids),
   }

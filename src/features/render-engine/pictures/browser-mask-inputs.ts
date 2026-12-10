@@ -1,4 +1,4 @@
-import { appliedMaskScale } from '@/features/masks/applied-mask'
+import { carriedMaskScale } from '@/features/masks/carried-mask'
 import { loadedMasks } from '@/features/masks/mask'
 import type { Mask, MaskStep } from '@/features/masks/mask'
 import type {
@@ -7,7 +7,7 @@ import type {
   MaskPixels,
 } from '@/features/masks/mask-coverage'
 import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
-import type { AppliedMask, Stroke } from '@/features/painting/stroke'
+import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
 import { growthOf } from '@/features/painting/stroke-growth'
 import { livePainting } from '@/features/render-engine/pictures/live-painting'
@@ -191,9 +191,9 @@ function imagesOf(
 }
 
 /** Loaded masks' paintings drawn at a scale, kept with the loaded mask they belong to. */
-const LOADED_PAINTINGS = new WeakMap<AppliedMask, Map<string, MaskPainting>>()
+const LOADED_PAINTINGS = new WeakMap<CarriedMask, Map<string, MaskPainting>>()
 
-function loadedPainting(loaded: AppliedMask, scale: PaintScale): MaskPainting {
+function loadedPainting(loaded: CarriedMask, scale: PaintScale): MaskPainting {
   const known = LOADED_PAINTINGS.get(loaded) ?? new Map<string, MaskPainting>()
   LOADED_PAINTINGS.set(loaded, known)
   const key = scaleKey(scale)
@@ -211,7 +211,7 @@ function loadedInputs(reads: Reads): LoadedMaskInputs {
       loaded: resolve,
     }
     if (loaded.mask.steps.some((step) => step.op === 'painting'))
-      inputs.painting = loadedPainting(loaded, appliedMaskScale(loaded, scale))
+      inputs.painting = loadedPainting(loaded, carriedMaskScale(loaded, scale))
     return inputs
   }
   return resolve

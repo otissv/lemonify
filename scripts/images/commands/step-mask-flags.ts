@@ -25,6 +25,8 @@ export const MASK_FLAGS_HELP = `  --mask <json>        A new mask: a mask layer'
                        moves, scales or turns; off, it follows the layer
   --mask-from-selection <reveal|hide>  Give a pixel layer with no mask a mask that shows (reveal)
                        or hides (hide) what is selected on it, and select nothing
+  --mask-from-transparency  Give a pixel layer with no mask a mask that shows it as far as its
+                       image and painting are opaque; the image is left unchanged
   --copy-mask-from <stepId>  Give the step a copy of another step's mask, lying where it shows on
                        the canvas now; it replaces the step's own mask
   --move-mask-from <stepId>  The same, and take the mask from the other step, as one change`

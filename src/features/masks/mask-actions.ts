@@ -8,7 +8,7 @@ import {
 } from '@/features/masks/mask'
 import type { MaskStep, StepMask } from '@/features/masks/mask'
 import { transferredMask } from '@/features/masks/mask-functions'
-import type { AppliedMask, Stroke } from '@/features/painting/stroke'
+import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import {
   QuickMaskError,
@@ -108,7 +108,7 @@ function quickMaskLayer(
 function editQuickMask(
   documentId: string,
   stepId: string,
-  edit: (applied: AppliedMask) => AppliedMask,
+  edit: (applied: CarriedMask) => CarriedMask,
 ): string {
   const found = quickMaskLayer(documentId, stepId)
   const pipeline = currentPipeline(usePipelineStore.getState(), documentId)

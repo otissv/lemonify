@@ -313,3 +313,30 @@ describe('Color Range on a mask through the CLI (masks decision 13)', () => {
     ).rejects.toThrow(/no mask/)
   })
 })
+
+describe('a mask from transparency through the CLI (masks decision 24)', () => {
+  it('gives the layer a mask of its own transparency, as one change that undo takes back', async () => {
+    const { documentId, layerId, plain } = await negated()
+
+    const masked = await set(documentId, layerId, '--mask-from-transparency')
+
+    const layer = masked.document.pipeline.steps[0]
+    expect(layer?.mask).toMatchObject({
+      enabled: true,
+      pinned: false,
+      steps: [{ op: 'image', image: { channel: 'brightness' } }],
+    })
+    await cli('document', 'undo', documentId)
+    const shown = await cli<Doc>('document', 'show', documentId)
+    expect(shown.document.pipeline.steps[0]?.mask).toBeUndefined()
+    expect(plain).toBeDefined()
+  })
+
+  it('is given on its own', async () => {
+    const { documentId, layerId } = await negated()
+
+    await expect(
+      set(documentId, layerId, '--mask-from-transparency', '--no-mask'),
+    ).rejects.toThrow('Give --mask-from-transparency on its own.')
+  })
+})

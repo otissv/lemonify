@@ -1,4 +1,5 @@
 import { AiRunPlace } from '@/features/ai/ai-run-place'
+import { DEFAULT_MASK_TINT } from '@/features/masks/mask-tint'
 import { DEFAULT_SELECT_SETTINGS } from '@/features/painting/select-settings'
 import {
   MAX_SIDEBAR_WIDTH,
@@ -164,6 +165,7 @@ describe('useUiStore', () => {
         gradient: DEFAULT_GRADIENT_SETTINGS,
         bucket: DEFAULT_BUCKET_SETTINGS,
         select: DEFAULT_SELECT_SETTINGS,
+        maskTint: DEFAULT_MASK_TINT,
         clone: DEFAULT_CLONE_SETTINGS,
         heal: DEFAULT_HEAL_SETTINGS,
         debug: false,

@@ -11,9 +11,9 @@ import {
 } from '@/features/painting/coverage-grid'
 import type { Corner, Grid } from '@/features/painting/coverage-grid'
 import {
-  appliedMaskClearing,
-  appliedMaskScale,
-} from '@/features/masks/applied-mask'
+  carriedMaskCoverage,
+  carriedMaskScale,
+} from '@/features/masks/carried-mask'
 import type { MaskInputs } from '@/features/masks/mask-coverage'
 import {
   contrasted,
@@ -27,13 +27,13 @@ import type {
   SelectionStep,
 } from '@/features/painting/selection'
 import { shapeCorners } from '@/features/painting/shapes'
-import type { AppliedMask } from '@/features/painting/stroke'
+import type { CarriedMask } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
 /** What a mask loaded as a selection reads besides itself, worked out at `scale` (masks decision 16): its library images and its painting drawn, found by whoever draws it. */
 export type LoadedMaskInputs = (
-  loaded: AppliedMask,
+  loaded: CarriedMask,
   scale: PaintScale,
 ) => MaskInputs
 
@@ -42,21 +42,21 @@ export const NO_LOADED_INPUTS: LoadedMaskInputs = () => ({ images: new Map() })
 
 /** How much a mask loaded as a selection shows over the grid. */
 function loadedShares(
-  loaded: AppliedMask,
+  loaded: CarriedMask,
   scale: PaintScale,
   grid: Grid,
   inputsOf: LoadedMaskInputs,
 ): Float32Array {
-  const inputs = inputsOf(loaded, appliedMaskScale(loaded, scale))
-  const cleared = appliedMaskClearing(
+  const inputs = inputsOf(loaded, carriedMaskScale(loaded, scale))
+  const coverage = carriedMaskCoverage(
     loaded,
     { ...inputs, loaded: inputs.loaded ?? inputsOf },
     scale,
     grid.box,
   )
-  const shares = new Float32Array(cleared.length)
-  for (const [index, hidden] of cleared.entries())
-    shares[index] = 1 - hidden / BYTE_MAX
+  const shares = new Float32Array(coverage.length)
+  for (const [index, shown] of coverage.entries())
+    shares[index] = shown / BYTE_MAX
   return shares
 }
 

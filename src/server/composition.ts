@@ -31,6 +31,7 @@ import { CreateFromService } from './services/create-from-service.ts'
 import type { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
 import { ColourRangeService } from './services/colour-range-service.ts'
+import { TransparencyMaskService } from './services/transparency-mask-service.ts'
 import { RemoveBackgroundService } from './services/remove-background-service.ts'
 import { installOnnxModel, ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
@@ -82,6 +83,7 @@ export type App = {
   masks: MaskService
   /** Color Range: selections and mask parts by colour, from a pixel layer's own pixels (masks decision 13). */
   colourRange: ColourRangeService
+  transparencyMasks: TransparencyMaskService
   /** Remove background: an AI matte of a pixel layer added to a step's mask (AI tools decisions 1 and 5). */
   removeBackground: RemoveBackgroundService
   results: ResultService
@@ -248,6 +250,9 @@ export async function createApp(
     sourceStore: stores.sources,
   })
   const colourRange = new ColourRangeService({ placer: core.maskParts })
+  const transparencyMasks = new TransparencyMaskService({
+    placer: core.maskParts,
+  })
   const removeBackground = new RemoveBackgroundService({
     mattes: core.mattes,
     registry: aiTools,
@@ -324,6 +329,7 @@ export async function createApp(
     paintBucket,
     masks,
     colourRange,
+    transparencyMasks,
     removeBackground,
     results,
     previewCopies,

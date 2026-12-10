@@ -44,6 +44,12 @@ import type {
 } from '@/features/painting/brush-settings'
 import type { ShapeKind } from '@/features/painting/shapes'
 import {
+  DEFAULT_MASK_TINT,
+  MaskTintSchema,
+  storedMaskTint,
+} from '@/features/masks/mask-tint'
+import type { MaskTint } from '@/features/masks/mask-tint'
+import {
   DEFAULT_SELECT_SETTINGS,
   SelectSettingsSchema,
   storedSelectSettings,
@@ -169,6 +175,8 @@ interface UiStateData {
   select: SelectSettings
   /** The greys a mask is painted with, the brush's and the eraser's (masks decision 10). Not saved. */
   maskColours: MaskColours
+  /** The tint over what the mask being edited hides (masks decision 25). */
+  maskTint: MaskTint
   /** How a shape or gradient drawn on a mask joins its list, and how strongly (masks decision 18). Not saved. */
   maskPart: MaskPartSettings
   /** The selection being feathered, grown or shrunk, whose amount is being asked for; none when nothing is. */
@@ -316,6 +324,7 @@ interface UiStateActions {
   toggleQuickMask: (id: string) => void
   /** Shows the mask being edited alone, or tinted over the picture, in a document. */
   setMaskAlone: (id: string, alone: boolean) => void
+  setMaskTint: (tint: MaskTint) => void
   /** Switches between the mask alone and the mask tinted over the picture. */
   toggleMaskAlone: (id: string) => void
   /** Replaces the steps picked together. */
@@ -366,6 +375,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   bucket: DEFAULT_BUCKET_SETTINGS,
   select: DEFAULT_SELECT_SETTINGS,
   maskColours: DEFAULT_MASK_COLOURS,
+  maskTint: DEFAULT_MASK_TINT,
   maskPart: DEFAULT_MASK_PART_SETTINGS,
   selectionAmount: undefined,
   selectAndMask: undefined,
@@ -439,6 +449,7 @@ type StoredPreferences = Pick<
   | 'workflowSidePanelShare'
   | 'aiRunPlace'
   | 'aiToolRunChoices'
+  | 'maskTint'
 >
 
 /** The stored preferences merged into the state, with a stored width or share that is out of range brought back into it and any other value that is not valid read as its default. */
@@ -460,6 +471,7 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     gradient: storedGradientSettings(stored.gradient),
     bucket: storedBucketSettings(stored.bucket),
     select: storedSelectSettings(stored.select),
+    maskTint: storedMaskTint(stored.maskTint),
     clone: storedCloneSettings(stored.clone),
     heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
@@ -659,6 +671,9 @@ export const useUiStore = create<UiState>()(
       },
       resetMaskColours: () => {
         set({ maskColours: DEFAULT_MASK_COLOURS })
+      },
+      setMaskTint: (maskTint) => {
+        set({ maskTint: MaskTintSchema.parse(maskTint) })
       },
       setMaskPart: (changes) => {
         set(({ maskPart }) => ({
@@ -879,6 +894,7 @@ export const useUiStore = create<UiState>()(
         workflowSidePanelShare,
         aiRunPlace,
         aiToolRunChoices,
+        maskTint,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
@@ -899,6 +915,7 @@ export const useUiStore = create<UiState>()(
         workflowSidePanelShare,
         aiRunPlace,
         aiToolRunChoices,
+        maskTint,
       }),
       merge: mergePreferences,
       skipHydration: true,

@@ -13,6 +13,7 @@ import { FrameRateMeter } from '@/features/documents/frame-rate'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import { useLayerTarget } from '@/features/layer-tools/use-layer-target'
+import { MaskTintControl } from '@/features/masks/mask-tint-control'
 import { MaskViewOptions } from '@/features/masks/mask-view-options'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
@@ -83,6 +84,7 @@ export function MaskViewBadge({
   return (
     <div data-slot="mask-view-badge" className={`${BADGE} pointer-events-auto`}>
       <MaskViewOptions documentId={documentId} />
+      <MaskTintControl />
     </div>
   )
 }

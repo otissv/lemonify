@@ -1,10 +1,10 @@
-import { appliedMaskScale } from '@/features/masks/applied-mask'
+import { carriedMaskScale } from '@/features/masks/carried-mask'
 import { loadedMasks, stepsSourceIds } from '@/features/masks/mask'
 import type { MaskStep } from '@/features/masks/mask'
 import { MaskInputError } from '@/features/masks/mask-coverage'
 import type { MaskInputs, MaskPixels } from '@/features/masks/mask-coverage'
 import type { LoadedMaskInputs } from '@/features/painting/selection-coverage'
-import type { AppliedMask, Stroke } from '@/features/painting/stroke'
+import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import type { PaintScale } from '@/features/painting/stroke-geometry'
 
 import { renderPainting } from './paint-renderer.ts'
@@ -24,7 +24,7 @@ function scaleKey(scale: PaintScale): string {
 class LoadedReads {
   readonly #imagePath: ImagePath
   readonly #images = new Map<string, MaskPixels>()
-  readonly #found = new Map<AppliedMask, Map<string, MaskInputs>>()
+  readonly #found = new Map<CarriedMask, Map<string, MaskInputs>>()
 
   constructor(imagePath: ImagePath) {
     this.#imagePath = imagePath
@@ -39,7 +39,7 @@ class LoadedReads {
 
   async walk(steps: ReadonlyArray<MaskStep>, scale: PaintScale): Promise<void> {
     for (const loaded of loadedMasks(steps)) {
-      const at = appliedMaskScale(loaded, scale)
+      const at = carriedMaskScale(loaded, scale)
       const known = this.#found.get(loaded) ?? new Map<string, MaskInputs>()
       this.#found.set(loaded, known)
       if (known.has(scaleKey(at))) continue
@@ -48,7 +48,7 @@ class LoadedReads {
     }
   }
 
-  async #inputs(loaded: AppliedMask, scale: PaintScale): Promise<MaskInputs> {
+  async #inputs(loaded: CarriedMask, scale: PaintScale): Promise<MaskInputs> {
     const images = new Map<string, MaskPixels>()
     for (const step of loaded.mask.steps)
       if (step.op === 'image')

@@ -405,7 +405,7 @@ export const documentStepSetCommand = defineAppCommand({
   name: 'document step set',
   summary: "Replace a step's options, blend, settings, image, mask or clip",
   synopsis:
-    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --mask-from-selection <reveal|hide> | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
+    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --mask-from-selection <reveal|hide> | --mask-from-transparency | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
 its default), the fill of a gradient or colour layer (its --settings with only
@@ -455,6 +455,7 @@ ${PREVIEW_HELP}`,
     maskEnabled: z.enum(['on', 'off']).optional(),
     maskPinned: z.enum(['on', 'off']).optional(),
     maskFromSelection: z.enum(['reveal', 'hide']).optional(),
+    maskFromTransparency: z.boolean().default(false),
     copyMaskFrom: z.string().min(1).optional(),
     moveMaskFrom: z.string().min(1).optional(),
     clipped: z.enum(['on', 'off']).optional(),
@@ -474,6 +475,7 @@ ${PREVIEW_HELP}`,
     'mask-enabled': { type: 'string' },
     'mask-pinned': { type: 'string' },
     'mask-from-selection': { type: 'string' },
+    'mask-from-transparency': { type: 'boolean' },
     'copy-mask-from': { type: 'string' },
     'move-mask-from': { type: 'string' },
     clipped: { type: 'string' },
@@ -495,10 +497,11 @@ ${PREVIEW_HELP}`,
         maskEnabled,
         maskPinned,
         maskFromSelection,
+        maskFromTransparency,
         clipped,
       } = context.options
       if (clipped !== undefined) {
-        if (givenBesidesClip(context.options))
+        if (givenBesides(context.options, 'clipped'))
           throw new ValidationError('Give --clipped on its own.')
         return { type: 'set-clipped', stepId, clipped: clipped === 'on' }
       }
@@ -506,6 +509,16 @@ ${PREVIEW_HELP}`,
         throw new ValidationError('Give --source or --clear-source, not both.')
       }
       const step = requireStep(current, stepId)
+      if (maskFromTransparency) {
+        if (givenBesides(context.options, 'maskFromTransparency'))
+          throw new ValidationError('Give --mask-from-transparency on its own.')
+        const made = await context.app.transparencyMasks.mask(
+          context.actor,
+          current.id,
+          step.id,
+        )
+        return { type: 'set-mask', stepId, mask: made }
+      }
       const from = transferSource(copyMaskFrom, moveMaskFrom)
       if (from !== undefined) {
         const others = [options, blend, settings, source, embeddedDocument]
@@ -551,17 +564,19 @@ ${PREVIEW_HELP}`,
     }),
 })
 
-const CLIP_ALONE_IGNORES: ReadonlySet<string> = new Set([
+const NOT_SETTINGS: ReadonlySet<string> = new Set([
   'documentId',
   'stepId',
-  'clipped',
   ...Object.keys(PREVIEW_SHAPE),
 ])
 
-/** Whether a set flag other than --clipped (and --preview) was given. */
-function givenBesidesClip(options: Record<string, unknown>): boolean {
+/** Whether a set flag other than `alone` (and --preview) was given. */
+function givenBesides(
+  options: Record<string, unknown>,
+  alone: string,
+): boolean {
   for (const [name, value] of Object.entries(options)) {
-    if (CLIP_ALONE_IGNORES.has(name)) continue
+    if (name === alone || NOT_SETTINGS.has(name)) continue
     if (value !== undefined && value !== false) return true
   }
   return false

@@ -16,6 +16,7 @@ import {
   REMOVE_BACKGROUND_PHASE_LABELS,
   useRemoveBackground,
 } from '@/features/masks/use-remove-background'
+import { useTransparencyMask } from '@/features/masks/use-transparency-mask'
 import { maskFromSelection } from '@/features/painting/painting-actions'
 import { setOwnMask } from '@/features/pipeline/pipeline-actions'
 import { PERCENT } from '@/lib/numbers'
@@ -25,6 +26,8 @@ import { Tool, useUiStore } from '@/store/ui-store'
 const MASK_GROUP_ID = 'step-mask'
 const EDIT_ID = 'mask-edit'
 const NO_SELECTION = 'The layer has nothing selected.'
+const NO_PICTURE = 'The layer has no picture to read.'
+const MASKED = 'The layer has a mask already.'
 const NO_COLOURS = 'There is no pixel layer to take colours from.'
 
 /** The ways that make a mask from the pixel layer's own picture or selection. */
@@ -32,6 +35,7 @@ const PIXEL_ONLY: ReadonlySet<MaskAddWay> = new Set([
   MaskAddWay.RemoveBackground,
   MaskAddWay.RevealSelection,
   MaskAddWay.HideSelection,
+  MaskAddWay.FromTransparency,
 ])
 
 const FROM_SELECTION: ReadonlySet<MaskAddWay> = new Set([
@@ -48,6 +52,8 @@ interface StepMaskButtonProps {
   masked: boolean
   /** Whether the step is a pixel layer, whose own picture Remove background and its selection can make a mask from. */
   pixelLayer: boolean
+  /** Whether the pixel layer has an image or a painting of its own. */
+  hasPicture: boolean
   /** Whether the pixel layer has something selected. */
   selected: boolean
   /** Whether there is a pixel layer Color Range can take colours from. */
@@ -55,6 +61,8 @@ interface StepMaskButtonProps {
 }
 
 interface ChoiceState {
+  masked: boolean
+  hasPicture: boolean
   pixelLayer: boolean
   selected: boolean
   colourReadable: boolean
@@ -65,8 +73,12 @@ interface ChoiceState {
 /** Why a way cannot be used now, or undefined when it can. */
 function unusableReasonOf(
   way: MaskAddWay,
-  { selected, colourReadable, blocked }: ChoiceState,
+  { masked, hasPicture, selected, colourReadable, blocked }: ChoiceState,
 ): string | undefined {
+  if (way === MaskAddWay.FromTransparency) {
+    if (masked) return MASKED
+    return hasPicture ? undefined : NO_PICTURE
+  }
   if (FROM_SELECTION.has(way) && !selected) return NO_SELECTION
   if (way === MaskAddWay.ColourRange && !colourReadable) return NO_COLOURS
   if (way === MaskAddWay.RemoveBackground) return blocked
@@ -107,6 +119,7 @@ export function StepMaskButton({
   label,
   masked,
   pixelLayer,
+  hasPicture,
   selected,
   colourReadable,
 }: StepMaskButtonProps): React.JSX.Element {
@@ -123,7 +136,10 @@ export function StepMaskButton({
   const chooseInToolGroup = useUiStore((state) => state.chooseInToolGroup)
   const openMaskAdding = useUiStore((state) => state.openMaskAdding)
   const removeBackground = useRemoveBackground(documentId, stepId)
+  const transparency = useTransparencyMask(documentId, stepId)
   const items = choicesFor({
+    masked,
+    hasPicture,
     pixelLayer,
     selected,
     colourReadable,
@@ -145,6 +161,10 @@ export function StepMaskButton({
         if (added) editMask()
         return
       }
+      if (way === MaskAddWay.FromTransparency) {
+        if (await transparency.run()) editMask()
+        return
+      }
       if (isPartWay(way)) {
         if (!masked)
           setOwnMask(documentId, stepId, asStepMask(startingMask(way)))
@@ -160,7 +180,15 @@ export function StepMaskButton({
       }
       editMask()
     },
-    [documentId, stepId, masked, removeBackground, editMask, openMaskAdding],
+    [
+      documentId,
+      stepId,
+      masked,
+      removeBackground,
+      transparency,
+      editMask,
+      openMaskAdding,
+    ],
   )
 
   const handlePick = useCallback(
@@ -185,7 +213,8 @@ export function StepMaskButton({
     [chooseInToolGroup, add],
   )
 
-  const { progress, problem, cancel } = removeBackground
+  const { progress, cancel } = removeBackground
+  const problem = removeBackground.problem || transparency.problem
   if (progress !== undefined) {
     const phase = REMOVE_BACKGROUND_PHASE_LABELS[progress.phase]
     const percent = Math.round(progress.fraction * PERCENT)

@@ -5,6 +5,7 @@ import {
   RiFocus3Fill,
   RiFocus3Line,
   RiImageLine,
+  RiContrastDropLine,
   RiMagicLine,
   RiPaletteLine,
 } from '@remixicon/react'
@@ -20,6 +21,7 @@ export enum MaskAddWay {
   SelectAndMask = 'mask-select-and-mask',
   RevealSelection = 'mask-reveal-selection',
   HideSelection = 'mask-hide-selection',
+  FromTransparency = 'mask-from-transparency',
 }
 
 export interface MaskAddWayEntry {
@@ -42,6 +44,10 @@ export const MASK_ADD_WAYS: Readonly<Record<MaskAddWay, MaskAddWayEntry>> = {
     Icon: RiFocus3Line,
   },
   [MaskAddWay.HideSelection]: { label: 'Hide selection', Icon: RiFocus3Fill },
+  [MaskAddWay.FromTransparency]: {
+    label: 'From transparency',
+    Icon: RiContrastDropLine,
+  },
 }
 
 /** Every way, in the order the sidebar's mask menu lists them. */
@@ -54,6 +60,7 @@ export const SIDEBAR_WAYS: ReadonlyArray<MaskAddWay> = [
   MaskAddWay.SelectAndMask,
   MaskAddWay.RevealSelection,
   MaskAddWay.HideSelection,
+  MaskAddWay.FromTransparency,
 ]
 
 /** The ways that add a part to a mask, each with settings of its own, in the order Add to mask lists them. */

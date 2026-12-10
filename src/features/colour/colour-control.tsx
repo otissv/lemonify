@@ -19,6 +19,7 @@ import { parseColourText } from '@/features/colour/colour-text'
 import { formatHex } from '@/features/colour/colour-value'
 import type { Rgba } from '@/features/colour/colour-value'
 import { colourOverChecker } from '@/features/colour/colour-style'
+import { cn } from '@/lib/utils'
 
 const SWATCH_SQUARE = 8
 const NO_PICTURE = 'Open a picture to pick a colour from it.'
@@ -61,6 +62,8 @@ export function ColourRoot({
 interface ColourSwatchProps {
   /** What the colour is, such as Background; the button and the popover are called "<label> picker". */
   label: string
+  /** Sizes the swatch where it sits in a smaller place. */
+  className?: string
   /** The picker the swatch opens, such as ColourPicker. */
   children: React.ReactNode
 }
@@ -68,6 +71,7 @@ interface ColourSwatchProps {
 /** A swatch of the colour that opens a picker beside it, keeping the colour it was opened on to show as the current one. */
 export function ColourSwatch({
   label,
+  className,
   children,
 }: ColourSwatchProps): React.JSX.Element {
   const { colour } = useColourControl()
@@ -83,7 +87,10 @@ export function ColourSwatch({
         <button
           type="button"
           aria-label={`${label} picker`}
-          className="size-9 shrink-0 cursor-pointer overflow-hidden rounded-md border border-input p-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          className={cn(
+            'size-9 shrink-0 cursor-pointer overflow-hidden rounded-md border border-input p-0 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+            className,
+          )}
         >
           <span
             className="block size-full"

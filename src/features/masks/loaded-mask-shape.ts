@@ -9,8 +9,8 @@ import { maskOf } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { canvasToLayer, layerToCanvas } from '@/features/painting/layer-space'
 import type { SelectionShape } from '@/features/painting/selection'
-import { AppliedMaskSchema } from '@/features/painting/stroke'
-import type { AppliedMask, Stroke } from '@/features/painting/stroke'
+import { CarriedMaskSchema } from '@/features/painting/stroke'
+import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import { InvalidChangeError } from '@/features/pipeline/document-change'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -126,9 +126,9 @@ export async function carriedMask(
   canvas: Size,
   mask: Mask,
   over: Stroke['clip'] | undefined,
-): Promise<AppliedMask> {
+): Promise<CarriedMask> {
   const painting = await maskPainting(reads, mask.painting)
-  const parsed = AppliedMaskSchema.safeParse({
+  const parsed = CarriedMaskSchema.safeParse({
     mask,
     ...(painting === undefined ? {} : { painting }),
     canvas,

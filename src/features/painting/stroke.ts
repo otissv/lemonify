@@ -262,10 +262,11 @@ export const BucketStrokeSchema = z.strictObject({
 export type BucketStroke = z.output<typeof BucketStrokeSchema>
 
 /** Takes the layer's image and painting away inside its selection (decision 41 of the painting to-do): Delete on the website. It covers all of its clip, so the selection it is made under is what it clears; one made with nothing selected is refused. */
-const PlainClearStrokeSchema = z.strictObject({
+export const ClearStrokeSchema = z.strictObject({
   tool: z.literal('clear'),
   ...identity,
 })
+export type ClearStroke = z.output<typeof ClearStrokeSchema>
 
 /** What the magic wand is asked for (decision 37 of the painting to-do): where it is used and how it picks pixels, as the paint bucket picks them. */
 export const WandRequestSchema = BucketStrokeSchema.pick({
@@ -285,7 +286,7 @@ export const BucketRequestSchema = BucketStrokeSchema.omit({
 export type BucketRequest = z.output<typeof BucketRequestSchema>
 
 /** The most strokes a mask carried whole holds of its painting. */
-export const MAX_APPLIED_MASK_STROKES = 10_000
+export const MAX_CARRIED_MASK_STROKES = 10_000
 
 /**
  * A mask carried whole by a selection (a mask loaded as a selection, Color
@@ -296,13 +297,13 @@ export const MAX_APPLIED_MASK_STROKES = 10_000
  * and `over` is where the canvas's corners were in the layer's coordinates
  * when it was loaded (top left, top right, bottom right, bottom left).
  */
-export const AppliedMaskSchema = z
+export const CarriedMaskSchema = z
   .strictObject({
     get mask() {
       return MaskSchema
     },
     get painting() {
-      return z.array(StrokeSchema).max(MAX_APPLIED_MASK_STROKES).optional()
+      return z.array(StrokeSchema).max(MAX_CARRIED_MASK_STROKES).optional()
     },
     canvas: z.strictObject({
       width: z.number().int().positive(),
@@ -326,10 +327,7 @@ export const AppliedMaskSchema = z
           "A mask carried whole holds every stroke of the mask's painting.",
       })
   })
-export type AppliedMask = z.output<typeof AppliedMaskSchema>
-
-export const ClearStrokeSchema = PlainClearStrokeSchema
-export type ClearStroke = z.output<typeof ClearStrokeSchema>
+export type CarriedMask = z.output<typeof CarriedMaskSchema>
 
 /** A stroke made with a brush, from the moment the pen goes down to when it lifts; or a fill, a gradient or a bucket fill. */
 export const StrokeSchema = z.discriminatedUnion('tool', [

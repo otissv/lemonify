@@ -199,6 +199,10 @@ export function DocumentSteps({
         label={pipelineStepTitle(step)}
         masked={step.mask !== undefined}
         pixelLayer={pixelLayer}
+        hasPicture={
+          pixelLayer &&
+          (step.sourceId !== undefined || step.painting !== undefined)
+        }
         selected={pixelLayer && step.selection !== undefined}
         colourReadable={
           preview ? colourSources(preview.pipeline, step).length > 0 : false

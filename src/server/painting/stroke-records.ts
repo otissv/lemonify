@@ -44,8 +44,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** An applied mask (`AppliedMaskSchema`): it carries every stroke of its painting itself, so its head is not one a document stores. */
-function isAppliedMask(value: Record<string, unknown>): boolean {
+/** A carried mask (`CarriedMaskSchema`): it carries every stroke of its painting itself, so its head is not one a document stores. */
+function isCarriedMask(value: Record<string, unknown>): boolean {
   return (
     isRecord(value.mask) &&
     isRecord(value.canvas) &&
@@ -53,7 +53,7 @@ function isAppliedMask(value: Record<string, unknown>): boolean {
   )
 }
 
-/** The newest stroke of every painting in a pipeline, a step or an Edit history patch, at any depth; an applied mask's, which carries its strokes, is left out. */
+/** The newest stroke of every painting in a pipeline, a step or an Edit history patch, at any depth; a carried mask's, which holds its own strokes, is left out. */
 export function paintingHeads(value: unknown): Set<string> {
   const heads = new Set<string>()
   const pending: unknown[] = [value]
@@ -62,7 +62,7 @@ export function paintingHeads(value: unknown): Set<string> {
       pending.push(...next)
       continue
     }
-    if (!isRecord(next) || isAppliedMask(next)) continue
+    if (!isRecord(next) || isCarriedMask(next)) continue
     const painting = next.painting
     if (isRecord(painting) && typeof painting.head === 'string') {
       heads.add(painting.head)

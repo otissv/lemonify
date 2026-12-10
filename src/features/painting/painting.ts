@@ -10,7 +10,7 @@ export const PaintingSchema = z.strictObject({
   head: z.uuid(),
   /** How many strokes lead to `head`, the first included. */
   count: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-  /** The library images its strokes read: those of the masks applied to the layer (masks decision 15), kept as the document's own and from deletion while the painting holds them. */
+  /** The library images its strokes read: those of the masks its selections carry (masks decision 16), kept as the document's own and from deletion while the painting holds them. */
   sources: z.array(z.uuid()).min(1).optional(),
 })
 

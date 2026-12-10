@@ -39,7 +39,7 @@ import {
   StrokeClipSchema,
 } from '../../../src/features/painting/stroke.ts'
 import type {
-  AppliedMask,
+  CarriedMask,
   Stroke,
 } from '../../../src/features/painting/stroke.ts'
 import { defineAppCommand } from '../app-command.ts'
@@ -144,7 +144,7 @@ function hasEdits(options: SelectOptions): boolean {
 function quickMasked(
   document: DocumentView,
   layerId: string,
-  edit: (applied: AppliedMask) => AppliedMask,
+  edit: (applied: CarriedMask) => CarriedMask,
 ): Selection {
   const layer = pixelLayer(document, layerId)
   try {
@@ -169,7 +169,7 @@ async function quickMaskRun(
 ): Promise<DocumentView> {
   let document = await app.documents.get(actor, options.documentId)
   const layer = pixelLayer(document, options.stepId)
-  const edits: Array<(applied: AppliedMask) => AppliedMask> = []
+  const edits: Array<(applied: CarriedMask) => CarriedMask> = []
   const { part } = options
   if (part !== undefined)
     edits.push((applied) => withQuickMaskPart(applied, part))

@@ -23,6 +23,7 @@ import type {
   MaskViewPicture,
   PlannedMaskView,
 } from '@/features/masks/mask-view'
+import type { MaskTint } from '@/features/masks/mask-tint'
 import { useMaskSpace } from '@/features/masks/use-mask-space'
 import { canvasClip } from '@/features/painting/layer-space'
 import type { LayerFrame } from '@/features/painting/layer-space'
@@ -190,7 +191,8 @@ function useMaskGreys({
 /** The view's pixels as drawn last, kept so a view worked out from it redraws only the parts that changed. */
 interface ShownView {
   serial: number | undefined
-  alone: boolean
+  /** The tint it is drawn with; undefined for the mask alone. */
+  tint: MaskTint | undefined
   pixels: Uint8ClampedArray<ArrayBuffer>
   picture: HTMLCanvasElement
 }
@@ -199,11 +201,11 @@ interface ShownView {
 function updatedView(
   shown: ShownView | undefined,
   picture: MaskViewPicture | PlannedMaskView,
-  alone: boolean,
+  tint: MaskTint | undefined,
 ): ShownView | undefined {
   if (
     shown?.serial === undefined ||
-    shown.alone !== alone ||
+    shown.tint !== tint ||
     !('serial' in picture) ||
     shown.picture.width !== picture.width ||
     shown.picture.height !== picture.height
@@ -221,7 +223,7 @@ function updatedView(
       right: part.right - picture.box.left,
       bottom: part.bottom - picture.box.top,
     }
-    viewPixelsInto(shown.pixels, picture.greys, picture.width, inPicture, alone)
+    viewPixelsInto(shown.pixels, picture.greys, picture.width, inPicture, tint)
     context.putImageData(
       image,
       0,
@@ -237,16 +239,17 @@ function updatedView(
 
 function wholeView(
   picture: MaskViewPicture | PlannedMaskView,
-  alone: boolean,
+  tint: MaskTint | undefined,
 ): ShownView | undefined {
-  const pixels = alone
-    ? maskAlonePixels(picture.greys)
-    : maskTintPixels(picture.greys)
+  const pixels =
+    tint === undefined
+      ? maskAlonePixels(picture.greys)
+      : maskTintPixels(picture.greys, tint)
   const made = pixelsPicture(pixels, picture.width, picture.height)
   if (made === undefined) return undefined
   return {
     serial: 'serial' in picture ? picture.serial : undefined,
-    alone,
+    tint,
     pixels,
     picture: made,
   }
@@ -257,6 +260,8 @@ function MaskViewCanvas(props: MaskViewCanvasProps): React.JSX.Element {
   const shownView = useRef<ShownView | undefined>(undefined)
   const picture = useMaskGreys(props)
   const { alone, frame, canvas } = props
+  const maskTint = useUiStore((state) => state.maskTint)
+  const tint = alone ? undefined : maskTint
   useEffect(() => {
     const drawn = element.current
     if (drawn === null) return
@@ -266,12 +271,11 @@ function MaskViewCanvas(props: MaskViewCanvasProps): React.JSX.Element {
       return
     }
     const shown =
-      updatedView(shownView.current, picture, alone) ??
-      wholeView(picture, alone)
+      updatedView(shownView.current, picture, tint) ?? wholeView(picture, tint)
     shownView.current = shown
     if (shown !== undefined)
       drawPlaced(drawn, shown.picture, picture, frame, canvas)
-  }, [picture, alone, frame, canvas])
+  }, [picture, alone, tint, frame, canvas])
   const backing = placedBacking(canvas)
   return (
     <div
@@ -315,7 +319,7 @@ function MaskViewSpace({
 }
 
 /**
- * The mask being edited, over the picture (masks section 6): tinted red
+ * The mask being edited, over the picture (masks section 6): tinted
  * where it hides, partly where grey, or shown alone as its greys. It shows
  * while the layer tools work on a mask, Quick Mask's selection included, and
  * is about the screen only: nothing of it is saved in the document.

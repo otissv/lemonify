@@ -17,17 +17,17 @@ import { maskCoverage, maskReach } from '@/features/masks/mask-coverage'
 import type { PlannedMask } from '@/features/pipeline/plan/planned-mask'
 import { browserMaskInputs } from '@/features/render-engine/pictures/browser-mask-inputs'
 import type { MaskImageRead } from '@/features/render-engine/pictures/browser-mask-inputs'
+import { parseHex } from '@/features/colour/colour-value'
+import type { Rgba } from '@/features/colour/colour-value'
+import type { MaskTint } from '@/features/masks/mask-tint'
 import {
   changedParts,
   markOf,
 } from '@/features/render-engine/pictures/painting-changes'
 import type { PaintingMark } from '@/features/render-engine/pictures/painting-changes'
-import { BYTE_MAX } from '@/lib/numbers'
+import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
 const CHANNELS = 4
-
-/** The colour what a mask hides is tinted with while it is edited, as Photoshop's red overlay. */
-export const MASK_TINT = { red: 255, green: 0, blue: 0, alpha: 128 } as const
 
 /** How the canvas shows a mask while it is edited: tinted over the picture, or alone as its greys. Screen only; never saved. */
 export type MaskViewMode = 'tint' | 'alone'
@@ -230,50 +230,61 @@ function changedSince(
   return changedParts(before.mark, now.mark)
 }
 
-/** Writes the view of the greys in `part` of a picture `width` across into `pixels`: the mask alone as its greys, or the tint over what it hides. */
+/** A tint's channels as bytes, with its alpha where the mask is black. */
+function tintBytes({ colour, opacity }: MaskTint): Rgba {
+  const solid = parseHex(colour)
+  if (solid === undefined) throw new RangeError(`"${colour}" is not a colour.`)
+  return { ...solid, alpha: Math.round((opacity / PERCENT) * BYTE_MAX) }
+}
+
+/** Writes the tint over what `grey` hides into the pixel at `at`: less where grey, clear where shown. */
+function tintPixel(
+  pixels: Uint8ClampedArray,
+  at: number,
+  grey: number,
+  { r, g, b, alpha }: Rgba,
+): void {
+  pixels[at] = r
+  pixels[at + 1] = g
+  pixels[at + 2] = b
+  pixels[at + 3] = Math.round((alpha * (BYTE_MAX - grey)) / BYTE_MAX)
+}
+
+/** Writes the view of the greys in `part` of a picture `width` across into `pixels`: the tint over what it hides, or with no tint the mask alone as its greys. */
 export function viewPixelsInto(
   pixels: Uint8ClampedArray,
   greys: Uint8Array,
   width: number,
   part: { left: number; top: number; right: number; bottom: number },
-  alone: boolean,
+  tint: MaskTint | undefined,
 ): void {
+  const bytes = tint && tintBytes(tint)
   for (let row = part.top; row < part.bottom; row += 1) {
     for (let column = part.left; column < part.right; column += 1) {
       const index = row * width + column
       const grey = greys[index] ?? 0
       const at = index * CHANNELS
-      if (alone) {
-        pixels[at] = grey
-        pixels[at + 1] = grey
-        pixels[at + 2] = grey
-        pixels[at + 3] = BYTE_MAX
+      if (bytes !== undefined) {
+        tintPixel(pixels, at, grey, bytes)
         continue
       }
-      pixels[at] = MASK_TINT.red
-      pixels[at + 1] = MASK_TINT.green
-      pixels[at + 2] = MASK_TINT.blue
-      pixels[at + 3] = Math.round(
-        (MASK_TINT.alpha * (BYTE_MAX - grey)) / BYTE_MAX,
-      )
+      pixels[at] = grey
+      pixels[at + 1] = grey
+      pixels[at + 2] = grey
+      pixels[at + 3] = BYTE_MAX
     }
   }
 }
 
-/** The tint over what the greys hide: red, half see-through where hidden, less where grey, clear where shown. */
+/** The tint over what the greys hide. */
 export function maskTintPixels(
   greys: Uint8Array,
+  tint: MaskTint,
 ): Uint8ClampedArray<ArrayBuffer> {
+  const bytes = tintBytes(tint)
   const pixels = new Uint8ClampedArray(greys.length * CHANNELS)
-  for (const [index, grey] of greys.entries()) {
-    const at = index * CHANNELS
-    pixels[at] = MASK_TINT.red
-    pixels[at + 1] = MASK_TINT.green
-    pixels[at + 2] = MASK_TINT.blue
-    pixels[at + 3] = Math.round(
-      (MASK_TINT.alpha * (BYTE_MAX - grey)) / BYTE_MAX,
-    )
-  }
+  for (const [index, grey] of greys.entries())
+    tintPixel(pixels, index * CHANNELS, grey, bytes)
   return pixels
 }
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  MASK_TINT,
   maskAlonePixels,
   maskTintPixels,
   maskViewPicture,
@@ -10,6 +9,7 @@ import {
   viewPartsSince,
   viewPixelsInto,
 } from '@/features/masks/mask-view'
+import { DEFAULT_MASK_TINT } from '@/features/masks/mask-tint'
 import type { PlannedMaskView } from '@/features/masks/mask-view'
 import type { MaskPixels } from '@/features/masks/mask-image'
 import { canvasFrame } from '@/features/painting/layer-space'
@@ -95,16 +95,23 @@ describe('seeing a mask while it is edited (masks section 6)', () => {
   })
 
   it('tints what is hidden, partly where grey, and leaves what shows clear', () => {
-    const tinted = maskTintPixels(Uint8Array.from([0, 128, 255]))
+    const tinted = maskTintPixels(
+      Uint8Array.from([0, 128, 255]),
+      DEFAULT_MASK_TINT,
+    )
 
-    expect([...tinted.slice(0, 4)]).toEqual([
-      MASK_TINT.red,
-      MASK_TINT.green,
-      MASK_TINT.blue,
-      MASK_TINT.alpha,
-    ])
-    expect(tinted[7]).toBe(Math.round((MASK_TINT.alpha * 127) / 255))
+    expect([...tinted.slice(0, 4)]).toEqual([255, 0, 0, 128])
+    expect(tinted[7]).toBe(64)
     expect(tinted[11]).toBe(0)
+  })
+
+  it('tints in the colour and opacity chosen (decision 25)', () => {
+    const greys = Uint8Array.from([0, 255])
+    const tint = { colour: '#0080ff', opacity: 100 }
+
+    expect([...maskTintPixels(greys, tint)]).toEqual([
+      0, 128, 255, 255, 0, 128, 255, 0,
+    ])
   })
 
   it('shows the mask alone as its greys, opaque', () => {
@@ -336,7 +343,7 @@ describe('seeing a mask while a stroke is painted on it (masks decision 23)', ()
       )
       if (tint === undefined || alone === undefined) {
         expect(before).toBeUndefined()
-        tint = maskTintPixels(drawn.greys)
+        tint = maskTintPixels(drawn.greys, DEFAULT_MASK_TINT)
         alone = maskAlonePixels(drawn.greys)
       } else {
         const parts = before && viewPartsSince(drawn, before.serial)
@@ -348,15 +355,21 @@ describe('seeing a mask while a stroke is painted on it (masks decision 23)', ()
             right: part.right - drawn.box.left,
             bottom: part.bottom - drawn.box.top,
           }
-          viewPixelsInto(tint, drawn.greys, drawn.width, inPicture, false)
-          viewPixelsInto(alone, drawn.greys, drawn.width, inPicture, true)
+          viewPixelsInto(
+            tint,
+            drawn.greys,
+            drawn.width,
+            inPicture,
+            DEFAULT_MASK_TINT,
+          )
+          viewPixelsInto(alone, drawn.greys, drawn.width, inPicture, undefined)
         }
       }
       before = drawn
     }
     if (before === undefined) throw new Error('No move was drawn.')
     expect(viewPartsSince(before, -1)).toBeUndefined()
-    expect(tint).toEqual(maskTintPixels(before.greys))
+    expect(tint).toEqual(maskTintPixels(before.greys, DEFAULT_MASK_TINT))
     expect(alone).toEqual(maskAlonePixels(before.greys))
   })
 })
