@@ -1,6 +1,6 @@
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
-import { matteFromOutput, modelInput } from '@/lib/ai/matte'
+import { matteFromOutput, modelInput, modelSize } from '@/lib/ai/matte'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 import type { PinnedFile } from '@/lib/models/pinned'
 import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
@@ -180,10 +180,11 @@ export async function browserMatte(
 ): Promise<Uint8Array> {
   const loaded = await session(model, onDownload)
   const ort = await loadRuntime()
+  const size = modelSize(model, width, height)
   const input = new ort.Tensor(
     'float32',
     modelInput(pixels, width, height, model),
-    [1, 3, model.input.height, model.input.width],
+    [1, 3, size.height, size.width],
   )
   try {
     const outputs = await loaded.run({ [model.input.name]: input })

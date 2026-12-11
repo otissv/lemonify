@@ -10,7 +10,7 @@ import { DocumentService } from '../../../src/server/services/document-service.t
 import { MaskService } from '../../../src/server/services/mask-service.ts'
 import { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
-import { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
+import { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
 import { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
 import { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
@@ -34,7 +34,7 @@ import {
   MASK_COMMANDS,
   COLOUR_RANGE_COMMANDS,
   TRANSPARENCY_MASK_COMMANDS,
-  REMOVE_BACKGROUND_COMMANDS,
+  ONNX_MASK_COMMANDS,
   CLICK_SELECT_COMMANDS,
   OBJECT_REMOVAL_COMMANDS,
   ONNX_MODEL_COMMANDS,
@@ -82,11 +82,7 @@ const SERVICES: ReadonlyArray<
     TransparencyMaskService,
     TRANSPARENCY_MASK_COMMANDS,
   ],
-  [
-    'RemoveBackgroundService',
-    RemoveBackgroundService,
-    REMOVE_BACKGROUND_COMMANDS,
-  ],
+  ['OnnxMaskService', OnnxMaskService, ONNX_MASK_COMMANDS],
   ['ClickSelectService', ClickSelectService, CLICK_SELECT_COMMANDS],
   ['ObjectRemovalService', ObjectRemovalService, OBJECT_REMOVAL_COMMANDS],
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],

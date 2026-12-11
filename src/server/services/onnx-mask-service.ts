@@ -1,9 +1,7 @@
-import { AiToolId } from '@/features/ai/ai-tools'
-import {
-  REMOVE_BACKGROUND_IMAGE,
-  RemoveBackgroundRequestSchema,
-} from '@/features/ai/remove-background'
-import type { RemoveBackgroundRequest } from '@/features/ai/remove-background'
+import { AI_TOOLS } from '@/features/ai/ai-tools'
+import { MASK_TOOL_IMAGES } from '@/features/ai/mask-tool-images'
+import { OnnxMaskRequestSchema } from '@/features/ai/onnx-mask'
+import type { OnnxMaskRequest, OnnxMaskToolId } from '@/features/ai/onnx-mask'
 import type { DocumentView } from '@/features/documents/document'
 import {
   OnnxRunsOn,
@@ -18,52 +16,48 @@ import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
 import type { MatteMasks } from './matte-masks.ts'
 
-const TOOL = AiToolId.RemoveBackground
-
-export interface RemoveBackgroundServiceDeps {
+export interface OnnxMaskServiceDeps {
   mattes: MatteMasks
   registry: AiToolRegistry
   jobs: JobService
 }
 
-function checked(request: RemoveBackgroundRequest) {
-  const parsed = RemoveBackgroundRequestSchema.safeParse(request)
+function checked(request: OnnxMaskRequest) {
+  const parsed = OnnxMaskRequestSchema.safeParse(request)
   if (parsed.success) return parsed.data
   throw new ValidationError(
     parsed.error.issues[0]?.message ?? 'That request is not valid.',
   )
 }
 
-function modelName(asked: string | undefined): string {
-  if (asked === undefined) return defaultOnnxModel(TOOL, OnnxRunsOn.Server).name
-  if (findOnnxModel(TOOL, asked, OnnxRunsOn.Server) === undefined)
+function modelName(tool: OnnxMaskToolId, asked: string | undefined): string {
+  if (asked === undefined) return defaultOnnxModel(tool, OnnxRunsOn.Server).name
+  if (findOnnxModel(tool, asked, OnnxRunsOn.Server) === undefined)
     throw new ValidationError(
-      `There is no model "${asked}" for Remove background.`,
+      `There is no model "${asked}" for ${AI_TOOLS[tool].label}.`,
     )
   return asked
 }
 
 /**
- * Remove background (AI tools decisions 1, 4, 5 and 7), for the website and
- * the command line alike. On the server, the matte is worked out by a GPU
- * Job, which adds it to the step's mask when it finishes; the website's
- * Browser switch works it out in the browser instead, from the layer's
- * pixels given here, and hands the matte back to be added the same way.
+ * The mask tools on the ONNX engine, Remove background and Depth map (AI
+ * tools decisions 1, 4, 5, 7 and 21 to 23), for the website and the command
+ * line alike. On the server, the tool's plane is worked out by a GPU Job,
+ * which adds it to the step's mask when it finishes; the website's Browser
+ * switch works it out in the browser instead, from the layer's pixels given
+ * here, and hands it back to be added the same way.
  */
-export class RemoveBackgroundService {
-  readonly #deps: RemoveBackgroundServiceDeps
+export class OnnxMaskService {
+  readonly #deps: OnnxMaskServiceDeps
 
-  constructor(deps: RemoveBackgroundServiceDeps) {
+  constructor(deps: OnnxMaskServiceDeps) {
     this.#deps = deps
   }
 
-  /** Queues the Job that works out the matte on the server and adds it to the mask. */
-  async queue(
-    actor: Actor,
-    request: RemoveBackgroundRequest,
-  ): Promise<JobView> {
+  /** Queues the Job that works the plane out on the server and adds it to the mask. */
+  async queue(actor: Actor, request: OnnxMaskRequest): Promise<JobView> {
     const asked = checked(request)
-    const model = modelName(asked.model)
+    const model = modelName(asked.tool, asked.model)
     const { mattes, registry, jobs } = this.#deps
     const target = await mattes.target(
       actor,
@@ -71,7 +65,7 @@ export class RemoveBackgroundService {
       asked.stepId,
       asked.fromId,
     )
-    const entry = registry.get(TOOL)
+    const entry = registry.get(asked.tool)
     const settings = { model }
     const [queued] = await jobs.enqueue(actor, [
       {
@@ -81,7 +75,7 @@ export class RemoveBackgroundService {
           documentId: target.record.id,
           stepId: target.step.id,
           fromId: target.from.id,
-          tool: TOOL,
+          tool: asked.tool,
           settings,
           join: { mode: asked.mode, strength: asked.strength },
           batchKey: entry.batchKey(settings),
@@ -95,7 +89,7 @@ export class RemoveBackgroundService {
     return toView(queued)
   }
 
-  /** A pixel layer's own pixels as an RGBA PNG, for the browser to work out the matte from. */
+  /** A pixel layer's own pixels as an RGBA PNG, for the browser to work the plane out from. */
   async layerPicture(
     actor: Actor,
     documentId: string,
@@ -106,10 +100,10 @@ export class RemoveBackgroundService {
     return mattes.picture(target)
   }
 
-  /** Adds a matte worked out in the browser, a one-channel PNG of the layer's pixels' size, to the step's mask. */
+  /** Adds a plane worked out in the browser, a one-channel PNG of the layer's pixels' size, to the step's mask. */
   async addMatte(
     actor: Actor,
-    request: RemoveBackgroundRequest,
+    request: OnnxMaskRequest,
     png: Uint8Array,
   ): Promise<DocumentView> {
     const asked = checked(request)
@@ -126,7 +120,7 @@ export class RemoveBackgroundService {
       target,
       greys,
       { mode: asked.mode, strength: asked.strength },
-      REMOVE_BACKGROUND_IMAGE,
+      MASK_TOOL_IMAGES[asked.tool],
     )
   }
 }

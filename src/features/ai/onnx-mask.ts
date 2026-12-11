@@ -1,0 +1,46 @@
+import { z } from 'zod'
+
+import { AiToolId } from '@/features/ai/ai-tools'
+import {
+  SELECTION_MODES,
+  StrengthSchema,
+} from '@/features/painting/selection-modes'
+
+/** The mask tools on the ONNX engine: one model reads a pixel layer and gives one plane, added to a step's mask (AI tools decisions 5 and 23). */
+export type OnnxMaskToolId = AiToolId.RemoveBackground | AiToolId.DepthMap
+
+export const ONNX_MASK_TOOLS = [
+  AiToolId.RemoveBackground,
+  AiToolId.DepthMap,
+] as const satisfies ReadonlyArray<OnnxMaskToolId>
+
+/** What each ONNX mask tool's progress says while it works. */
+export const ONNX_MASK_WORKING: Readonly<Record<OnnxMaskToolId, string>> = {
+  [AiToolId.RemoveBackground]: 'Removing the background',
+  [AiToolId.DepthMap]: 'Working out the depth',
+}
+
+/** The name Remove background's mattes are saved to the library under. */
+export const REMOVE_BACKGROUND_IMAGE = 'remove-background.png'
+/** The name Depth map's depths are saved to the library under. */
+export const DEPTH_MAP_IMAGE = 'depth-map.png'
+
+/**
+ * An ONNX mask tool on a step's mask: the plane the tool's model gives for
+ * pixel layer `fromId` (the step itself when it is a pixel layer) is added
+ * to step `stepId`'s mask, which it is given when it has none. For Remove
+ * background that is the subject's matte; for Depth map, how near each pixel
+ * is, nearest white. The original pixels stay, and the mask tools can
+ * correct the result.
+ */
+export const OnnxMaskRequestSchema = z.strictObject({
+  tool: z.enum(ONNX_MASK_TOOLS),
+  documentId: z.string().min(1),
+  stepId: z.string().min(1),
+  fromId: z.string().min(1).optional(),
+  /** A model from the ONNX catalogue for the tool; its first when left out. */
+  model: z.string().min(1).optional(),
+  mode: z.enum(SELECTION_MODES).default('add'),
+  strength: StrengthSchema,
+})
+export type OnnxMaskRequest = z.input<typeof OnnxMaskRequestSchema>

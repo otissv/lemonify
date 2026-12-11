@@ -10,6 +10,7 @@ import {
   AiToolRegistry,
   clickSelectEntry,
   objectRemovalEntry,
+  depthMapEntry,
   removeBackgroundEntry,
   upscaleEntry,
 } from '../ai/ai-tool-registry.ts'
@@ -326,17 +327,18 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     documents,
     library: sources,
   })
+  const onnxEngine =
+    deps.maskEngine ??
+    new OnnxEngine({
+      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+      device: config.onnxDevice,
+    })
   const aiTools = new AiToolRegistry([
     upscaleEntry(
       deps.aiEngine ?? new UpscaylCliEngine({ workRoot: workDir(config) }),
     ),
-    removeBackgroundEntry(
-      deps.maskEngine ??
-        new OnnxEngine({
-          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
-          device: config.onnxDevice,
-        }),
-    ),
+    removeBackgroundEntry(onnxEngine),
+    depthMapEntry(onnxEngine),
     clickSelectEntry(
       deps.segmentEngine ??
         new SegmentEngine({

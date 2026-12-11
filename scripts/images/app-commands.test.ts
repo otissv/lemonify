@@ -119,6 +119,12 @@ describe('ai tools', () => {
             output: 'mask',
           },
           {
+            id: 'depth-map',
+            label: 'Depth map',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
             id: 'click-select',
             label: 'Click to select',
             pool: 'gpu',

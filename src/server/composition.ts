@@ -32,7 +32,7 @@ import type { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
 import { ColourRangeService } from './services/colour-range-service.ts'
 import { TransparencyMaskService } from './services/transparency-mask-service.ts'
-import { RemoveBackgroundService } from './services/remove-background-service.ts'
+import { OnnxMaskService } from './services/onnx-mask-service.ts'
 import { ClickSelectService } from './services/click-select-service.ts'
 import { ObjectRemovalService } from './services/object-removal-service.ts'
 import { OnnxModelService } from './services/onnx-model-service.ts'
@@ -88,7 +88,7 @@ export type App = {
   colourRange: ColourRangeService
   transparencyMasks: TransparencyMaskService
   /** Remove background: an AI matte of a pixel layer added to a step's mask (AI tools decisions 1 and 5). */
-  removeBackground: RemoveBackgroundService
+  onnxMasks: OnnxMaskService
   /** Click to select: what clicks on a pixel layer select, added to a step's mask (AI tools decisions 12 to 15). */
   clickSelect: ClickSelectService
   /** Object removal: fills an area painted on a pixel layer, added as a new pixel layer above it (AI tools decisions 16 to 20). */
@@ -268,7 +268,7 @@ export async function createApp(
   const transparencyMasks = new TransparencyMaskService({
     placer: core.maskParts,
   })
-  const removeBackground = new RemoveBackgroundService({
+  const onnxMasks = new OnnxMaskService({
     mattes: core.mattes,
     registry: aiTools,
     jobs,
@@ -356,7 +356,7 @@ export async function createApp(
     masks,
     colourRange,
     transparencyMasks,
-    removeBackground,
+    onnxMasks,
     clickSelect,
     objectRemoval,
     onnxModels,

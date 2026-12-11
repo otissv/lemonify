@@ -96,6 +96,18 @@ describe("the model files the browser runs, from the server's checked copies (AI
     ).rejects.toThrow(NotFoundError)
   })
 
+  it("serves Depth map's model, which runs in both places (decision 22)", async () => {
+    const served = await service.browserFile(
+      'depth-anything-v2-small',
+      'model_fp16.onnx',
+    )
+    expect(installed).toEqual(['depth-anything-v2-small'])
+    expect(await contentOf(served)).toBe('weights')
+    await expect(
+      service.browserFile('depth-anything-v2-small', 'LICENSE'),
+    ).rejects.toThrow(NotFoundError)
+  })
+
   it('serves no model that does not run in the browser, and no file a model does not have', async () => {
     const model = defaultSegmentModel(AiToolId.ClickSelect)
     for (const [name, file] of [

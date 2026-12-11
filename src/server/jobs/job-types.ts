@@ -4,7 +4,7 @@ import {
   AiToolId,
   ClickSelectSettingsSchema,
   ObjectRemovalSettingsSchema,
-  RemoveBackgroundSettingsSchema,
+  OnnxMaskSettingsSchema,
 } from '@/features/ai/ai-tools'
 import { ColourRangeJoinSchema } from '@/features/masks/colour-range'
 import type { WorkerPool } from '@/features/ai/ai-tools'
@@ -94,11 +94,12 @@ export type PreviewCopyImage = z.output<typeof PreviewCopyImageSchema>
 
 /** The AI mask tools and their settings; each engine checks its own settings again. */
 const aiMaskTool = {
-  tool: z.enum([AiToolId.RemoveBackground, AiToolId.ClickSelect]),
-  settings: z.union([
-    RemoveBackgroundSettingsSchema,
-    ClickSelectSettingsSchema,
+  tool: z.enum([
+    AiToolId.RemoveBackground,
+    AiToolId.ClickSelect,
+    AiToolId.DepthMap,
   ]),
+  settings: z.union([OnnxMaskSettingsSchema, ClickSelectSettingsSchema]),
 }
 
 /** What a Job is asked to do. A `revision` pins it to one state of its Document. */

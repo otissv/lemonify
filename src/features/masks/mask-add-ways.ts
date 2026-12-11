@@ -5,6 +5,7 @@ import {
   RiFocus3Fill,
   RiFocus3Line,
   RiImageLine,
+  RiLandscapeAiLine,
   RiContrastDropLine,
   RiCursorAiLine,
   RiMagicLine,
@@ -17,6 +18,7 @@ export enum MaskAddWay {
   Reveal = 'mask-reveal',
   Hide = 'mask-hide',
   RemoveBackground = 'mask-remove-background',
+  DepthMap = 'mask-depth-map',
   ClickSelect = 'mask-click-select',
   ColourRange = 'mask-colour-range',
   Image = 'mask-image',
@@ -38,6 +40,7 @@ export const MASK_ADD_WAYS: Readonly<Record<MaskAddWay, MaskAddWayEntry>> = {
     label: 'Remove background',
     Icon: RiBrushAiLine,
   },
+  [MaskAddWay.DepthMap]: { label: 'Depth map', Icon: RiLandscapeAiLine },
   [MaskAddWay.ClickSelect]: { label: 'Click to select', Icon: RiCursorAiLine },
   [MaskAddWay.ColourRange]: { label: 'Color Range', Icon: RiPaletteLine },
   [MaskAddWay.Image]: { label: 'Image', Icon: RiImageLine },
@@ -76,6 +79,7 @@ export function isMaskAddWay(id: string): id is MaskAddWay {
 /** The ways that add a part to a mask, each with settings of its own, in the order Add to mask lists them. */
 export const PART_WAYS: ReadonlyArray<MaskAddWay> = [
   MaskAddWay.RemoveBackground,
+  MaskAddWay.DepthMap,
   MaskAddWay.ClickSelect,
   MaskAddWay.ColourRange,
   MaskAddWay.Image,

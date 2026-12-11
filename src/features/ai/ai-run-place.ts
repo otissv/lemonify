@@ -18,6 +18,7 @@ export enum ToolRunChoice {
 /** The tools whose models onnxruntime-web runs in the browser (decision 4); Upscale's ncnn models run only on the server. */
 export const BROWSER_AI_TOOLS: ReadonlyArray<AiToolId> = [
   AiToolId.RemoveBackground,
+  AiToolId.DepthMap,
   AiToolId.ClickSelect,
   AiToolId.ObjectRemoval,
 ]

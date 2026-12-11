@@ -12,16 +12,51 @@ const CHANNELS = 3
 const BYTE_MAX = 255
 const HALF = 0.5
 
-/** What a matting model takes and gives; the catalogue's `input` and `output`. */
+/** The size a model takes a picture at: one fixed size it is stretched to, or its long side scaled to `longSide` and both sides to a multiple of `multiple`, keeping its proportions (AI tools decision 24). */
+export type ModelInputSize =
+  | { fit: 'stretch'; width: number; height: number }
+  | { fit: 'long-side'; longSide: number; multiple: number }
+
+/**
+ * What turns a model's output into 0-1: a logistic curve for logits, nothing
+ * for a matte already in 0-1, or a stretch from the lowest value to the
+ * highest for an output with no fixed range, such as relative depth.
+ */
+export type OutputActivation = 'sigmoid' | 'none' | 'normalise'
+
+/** What a model that gives one plane takes and gives; the catalogue's `input` and `output`. */
 export interface MatteModelSpec {
   input: {
     name: string
-    width: number
-    height: number
+    size: ModelInputSize
     mean: readonly [number, number, number]
     std: readonly [number, number, number]
   }
-  output: { name: string; activation: 'sigmoid' | 'none' }
+  output: { name: string; activation: OutputActivation }
+}
+
+export interface PlaneSize {
+  width: number
+  height: number
+}
+
+function toMultiple(length: number, multiple: number): number {
+  return Math.max(multiple, Math.round(length / multiple) * multiple)
+}
+
+/** The size the model takes a picture of `width` × `height` at, which its output has too. */
+export function modelSize(
+  spec: MatteModelSpec,
+  width: number,
+  height: number,
+): PlaneSize {
+  const { size } = spec.input
+  if (size.fit === 'stretch') return { width: size.width, height: size.height }
+  const scale = size.longSide / Math.max(width, height)
+  return {
+    width: toMultiple(width * scale, size.multiple),
+    height: toMultiple(height * scale, size.multiple),
+  }
 }
 
 type Pixels = Uint8Array | Uint8ClampedArray
@@ -69,7 +104,8 @@ export function modelInput(
   height: number,
   spec: MatteModelSpec,
 ): Float32Array {
-  const { width: outWidth, height: outHeight, mean, std } = spec.input
+  const { mean, std } = spec.input
+  const { width: outWidth, height: outHeight } = modelSize(spec, width, height)
   const plane = outWidth * outHeight
   const tensor = new Float32Array(CHANNELS * plane)
   const columns = tapsFor(outWidth, width)
@@ -98,12 +134,38 @@ export function modelInput(
   return tensor
 }
 
-function activated(
-  value: number,
-  activation: MatteModelSpec['output']['activation'],
-): number {
-  const shown = activation === 'sigmoid' ? 1 / (1 + Math.exp(-value)) : value
-  return Math.min(Math.max(shown, 0), 1)
+function clampUnit(value: number): number {
+  return Math.min(Math.max(value, 0), 1)
+}
+
+/** The output plane in 0-1, as the model's activation says. */
+function activatedPlane(
+  output: Float32Array,
+  length: number,
+  activation: OutputActivation,
+): Float32Array {
+  const shown = new Float32Array(length)
+  if (activation !== 'normalise') {
+    for (let index = 0; index < length; index += 1) {
+      const value = output[index] ?? 0
+      shown[index] = clampUnit(
+        activation === 'sigmoid' ? 1 / (1 + Math.exp(-value)) : value,
+      )
+    }
+    return shown
+  }
+  let lowest = Number.POSITIVE_INFINITY
+  let highest = Number.NEGATIVE_INFINITY
+  for (let index = 0; index < length; index += 1) {
+    const value = output[index] ?? 0
+    lowest = Math.min(lowest, value)
+    highest = Math.max(highest, value)
+  }
+  const range = highest - lowest
+  if (!(range > 0)) return shown
+  for (let index = 0; index < length; index += 1)
+    shown[index] = clampUnit(((output[index] ?? 0) - lowest) / range)
+  return shown
 }
 
 /**
@@ -118,10 +180,12 @@ export function matteFromOutput(
   width: number,
   height: number,
 ): Uint8Array<ArrayBuffer> {
-  const { width: inWidth, height: inHeight } = spec.input
-  const shown = new Float32Array(inWidth * inHeight)
-  for (let index = 0; index < shown.length; index += 1)
-    shown[index] = activated(output[index] ?? 0, spec.output.activation)
+  const { width: inWidth, height: inHeight } = modelSize(spec, width, height)
+  const shown = activatedPlane(
+    output,
+    inWidth * inHeight,
+    spec.output.activation,
+  )
   const greys = new Uint8Array(width * height)
   const columns = tapsFor(width, inWidth)
   const rows = tapsFor(height, inHeight)

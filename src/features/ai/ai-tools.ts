@@ -14,6 +14,7 @@ export enum AiToolId {
   RemoveBackground = 'remove-background',
   ClickSelect = 'click-select',
   ObjectRemoval = 'object-removal',
+  DepthMap = 'depth-map',
 }
 
 export enum WorkerPool {
@@ -61,6 +62,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     pool: WorkerPool.Gpu,
     output: AiOutput.Layer,
   },
+  [AiToolId.DepthMap]: {
+    id: AiToolId.DepthMap,
+    label: 'Depth map',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Mask,
+  },
 }
 
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
@@ -97,13 +104,11 @@ export function aiStepSchema<Shape extends z.ZodRawShape>(shape: Shape) {
 /** The settings of any AI step's tool. */
 export type AiSettings = z.output<ReturnType<typeof aiStepSchema>>['settings']
 
-/** Remove background's settings: the model, from the ONNX catalogue (AI tools decision 1). */
-export const RemoveBackgroundSettingsSchema = z.strictObject({
+/** The settings of a mask tool on the ONNX engine, Remove background or Depth map: the model, from the ONNX catalogue (AI tools decisions 1 and 21). */
+export const OnnxMaskSettingsSchema = z.strictObject({
   model: z.string().min(1),
 })
-export type RemoveBackgroundSettings = z.output<
-  typeof RemoveBackgroundSettingsSchema
->
+export type OnnxMaskSettings = z.output<typeof OnnxMaskSettingsSchema>
 
 /** Click to select's settings: the model, from the ONNX catalogue's segmentation models (AI tools decision 12), and what to select (decision 15). */
 export const ClickSelectSettingsSchema = z.strictObject({
@@ -122,7 +127,7 @@ export type ObjectRemovalSettings = z.output<typeof ObjectRemovalSettingsSchema>
 /** The settings any AI tool runs with: an AI step's, a mask tool's or a layer tool's. */
 export type AiToolSettings =
   | AiSettings
-  | RemoveBackgroundSettings
+  | OnnxMaskSettings
   | ClickSelectSettings
   | ObjectRemovalSettings
 

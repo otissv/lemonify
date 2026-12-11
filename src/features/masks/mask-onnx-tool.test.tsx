@@ -2,18 +2,19 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AiRunPlace } from '@/features/ai/ai-run-place'
-import { MaskRemoveBackground } from '@/features/masks/mask-remove-background'
+import { AiRunPlace, ToolRunChoice } from '@/features/ai/ai-run-place'
+import { AiToolId } from '@/features/ai/ai-tools'
+import { MaskOnnxTool } from '@/features/masks/mask-onnx-tool'
 import { useUiStore } from '@/store/ui-store'
 
 const run = vi.hoisted(() => ({
-  runRemoveBackground: vi.fn(),
+  runOnnxMask: vi.fn(),
   webGpuAvailable: vi.fn(),
 }))
 
-vi.mock('@/features/ai/remove-background-run', async (original) => ({
-  ...(await original<typeof import('@/features/ai/remove-background-run')>()),
-  runRemoveBackground: run.runRemoveBackground,
+vi.mock('@/features/ai/onnx-mask-run', async (original) => ({
+  ...(await original<typeof import('@/features/ai/onnx-mask-run')>()),
+  runOnnxMask: run.runOnnxMask,
 }))
 vi.mock('@/features/ai/browser-onnx', () => ({
   webGpuAvailable: run.webGpuAvailable,
@@ -22,26 +23,33 @@ vi.mock('@/features/ai/browser-onnx', () => ({
 const LAYER = { id: 'layer-1', name: 'Photo' }
 const OTHER = { id: 'layer-2', name: 'Sky' }
 
-describe('MaskRemoveBackground', () => {
+describe('MaskOnnxTool for Remove background', () => {
   beforeEach(() => {
-    run.runRemoveBackground.mockReset()
+    run.runOnnxMask.mockReset()
     run.webGpuAvailable.mockResolvedValue(true)
     useUiStore.setState({ aiRunPlace: AiRunPlace.Server, aiToolRunChoices: {} })
   })
 
   it("adds the layer's matte to its mask on the server, as the CLI does", async () => {
     const user = userEvent.setup()
-    run.runRemoveBackground.mockResolvedValue(undefined)
+    run.runOnnxMask.mockResolvedValue(undefined)
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="layer-1"
         layers={[LAYER]}
       />,
     )
     await user.click(screen.getByRole('button', { name: 'Remove background' }))
-    expect(run.runRemoveBackground).toHaveBeenCalledWith(
-      { documentId: 'doc', stepId: 'layer-1', fromId: 'layer-1', mode: 'add' },
+    expect(run.runOnnxMask).toHaveBeenCalledWith(
+      {
+        tool: AiToolId.RemoveBackground,
+        documentId: 'doc',
+        stepId: 'layer-1',
+        fromId: 'layer-1',
+        mode: 'add',
+      },
       { browser: false },
       expect.any(AbortSignal),
       expect.any(Function),
@@ -50,10 +58,11 @@ describe('MaskRemoveBackground', () => {
 
   it('works it out in the browser when the switches say so (AI tools decision 7)', async () => {
     const user = userEvent.setup()
-    run.runRemoveBackground.mockResolvedValue(undefined)
+    run.runOnnxMask.mockResolvedValue(undefined)
     useUiStore.setState({ aiRunPlace: AiRunPlace.Browser })
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="layer-1"
         layers={[LAYER]}
@@ -62,7 +71,7 @@ describe('MaskRemoveBackground', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Remove background' }),
     )
-    expect(run.runRemoveBackground.mock.calls[0]?.[1]).toEqual({
+    expect(run.runOnnxMask.mock.calls[0]?.[1]).toEqual({
       browser: true,
     })
   })
@@ -71,7 +80,7 @@ describe('MaskRemoveBackground', () => {
     const user = userEvent.setup()
     let report: (phase: string, fraction: number) => void = () => {}
     let signal: AbortSignal | undefined
-    run.runRemoveBackground.mockImplementation(
+    run.runOnnxMask.mockImplementation(
       (_request, _where, given: AbortSignal, onProgress) =>
         new Promise<void>((resolve) => {
           report = onProgress
@@ -80,7 +89,8 @@ describe('MaskRemoveBackground', () => {
         }),
     )
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="layer-1"
         layers={[LAYER]}
@@ -105,9 +115,10 @@ describe('MaskRemoveBackground', () => {
     const user = userEvent.setup()
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const cause = new Error('The GPU ran out of memory.')
-    run.runRemoveBackground.mockRejectedValue(cause)
+    run.runOnnxMask.mockRejectedValue(cause)
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="layer-1"
         layers={[LAYER]}
@@ -125,7 +136,8 @@ describe('MaskRemoveBackground', () => {
     run.webGpuAvailable.mockResolvedValue(false)
     useUiStore.setState({ aiRunPlace: AiRunPlace.Browser })
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="layer-1"
         layers={[LAYER]}
@@ -139,10 +151,11 @@ describe('MaskRemoveBackground', () => {
 
   it('says when the matte is added, so the form can close', async () => {
     const user = userEvent.setup()
-    run.runRemoveBackground.mockResolvedValue(undefined)
+    run.runOnnxMask.mockResolvedValue(undefined)
     const onAdded = vi.fn()
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="layer-1"
         layers={[LAYER]}
@@ -157,9 +170,10 @@ describe('MaskRemoveBackground', () => {
 
   it('lets a mask take any pixel layer, and say how the matte joins it', async () => {
     const user = userEvent.setup()
-    run.runRemoveBackground.mockResolvedValue(undefined)
+    run.runOnnxMask.mockResolvedValue(undefined)
     render(
-      <MaskRemoveBackground
+      <MaskOnnxTool
+        tool={AiToolId.RemoveBackground}
         documentId="doc"
         stepId="mask-layer"
         layers={[LAYER, OTHER]}
@@ -169,11 +183,89 @@ describe('MaskRemoveBackground', () => {
     await user.selectOptions(screen.getByLabelText('Picture from'), 'layer-2')
     await user.click(screen.getByRole('radio', { name: 'Subtract' }))
     await user.click(screen.getByRole('button', { name: 'Remove background' }))
-    expect(run.runRemoveBackground.mock.calls[0]?.[0]).toEqual({
+    expect(run.runOnnxMask.mock.calls[0]?.[0]).toEqual({
+      tool: AiToolId.RemoveBackground,
       documentId: 'doc',
       stepId: 'mask-layer',
       fromId: 'layer-2',
       mode: 'subtract',
     })
+  })
+})
+
+describe('MaskOnnxTool for Depth map (AI tools decisions 21 to 23)', () => {
+  beforeEach(() => {
+    run.runOnnxMask.mockReset()
+    run.webGpuAvailable.mockResolvedValue(true)
+    useUiStore.setState({ aiRunPlace: AiRunPlace.Server, aiToolRunChoices: {} })
+  })
+
+  it("adds the layer's depth to its mask, with a button and progress of its own", async () => {
+    const user = userEvent.setup()
+    let report: (phase: string, fraction: number) => void = () => {}
+    run.runOnnxMask.mockImplementation(
+      (_request, _where, given: AbortSignal, onProgress) =>
+        new Promise<void>((resolve) => {
+          report = onProgress
+          given.addEventListener('abort', () => resolve())
+        }),
+    )
+    render(
+      <MaskOnnxTool
+        tool={AiToolId.DepthMap}
+        documentId="doc"
+        stepId="layer-1"
+        layers={[LAYER]}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Depth map' }))
+    expect(run.runOnnxMask.mock.calls[0]?.[0]).toEqual({
+      tool: AiToolId.DepthMap,
+      documentId: 'doc',
+      stepId: 'layer-1',
+      fromId: 'layer-1',
+      mode: 'add',
+    })
+    act(() => report('working', 0.5))
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Working out the depth… 50%',
+    )
+  })
+
+  it('follows its own Browser switch (decision 22)', async () => {
+    const user = userEvent.setup()
+    run.runOnnxMask.mockResolvedValue(undefined)
+    useUiStore.setState({
+      aiToolRunChoices: { [AiToolId.DepthMap]: ToolRunChoice.Browser },
+    })
+    render(
+      <MaskOnnxTool
+        tool={AiToolId.DepthMap}
+        documentId="doc"
+        stepId="layer-1"
+        layers={[LAYER]}
+      />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Depth map' }))
+    expect(run.runOnnxMask.mock.calls[0]?.[1]).toEqual({ browser: true })
+  })
+
+  it('says only that Depth map failed', async () => {
+    const user = userEvent.setup()
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    run.runOnnxMask.mockRejectedValue(new Error('lost device'))
+    render(
+      <MaskOnnxTool
+        tool={AiToolId.DepthMap}
+        documentId="doc"
+        stepId="layer-1"
+        layers={[LAYER]}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Depth map' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Depth map failed.',
+    )
+    logged.mockRestore()
   })
 })

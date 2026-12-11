@@ -17,8 +17,7 @@ const MODEL: OnnxModel = {
   ...onnxModelManifest().models[0],
   input: {
     name: 'input_image',
-    width: 4,
-    height: 4,
+    size: { fit: 'stretch', width: 4, height: 4 },
     mean: [0, 0, 0],
     std: [1, 1, 1],
   },
@@ -111,6 +110,52 @@ describe('OnnxEngine', () => {
     expect(data[7]).toBe(0)
     expect(loads).toEqual([`cpu:${path.join(root, MODEL.file.name)}`])
     expect(session.runs).toBe(2)
+  })
+
+  it('gives a long-side model the picture at its own proportions, and stretches its depth so the nearest is white (decisions 23 and 24)', async () => {
+    const depthModel: OnnxModel = {
+      ...MODEL,
+      tool: AiToolId.DepthMap,
+      name: 'depth',
+      input: {
+        ...MODEL.input,
+        size: { fit: 'long-side', longSide: 8, multiple: 2 },
+      },
+      output: { name: 'predicted_depth', activation: 'normalise' },
+    }
+    const sizes: Array<{ width: number; height: number }> = []
+    const nearOnTheLeft: OnnxSession = {
+      async run(input, size) {
+        sizes.push(size)
+        expect(input).toHaveLength(3 * size.width * size.height)
+        const output = new Float32Array(size.width * size.height)
+        for (let index = 0; index < output.length; index += 1)
+          output[index] = index % size.width < size.width / 2 ? 9 : 4
+        return output
+      },
+      release: async () => {},
+    }
+    const input = await picture('wide.png', 16, 4)
+    const output = path.join(root, 'depth.png')
+    await engine({
+      models: [depthModel],
+      createSession: async () => nearOnTheLeft,
+    }).run(
+      {
+        tool: AiToolId.DepthMap,
+        settings: { model: 'depth' },
+        requests: [{ id: 'a', input, output }],
+      },
+      () => {},
+    ).result
+    expect(sizes).toEqual([{ width: 8, height: 2 }])
+    const { data, info } = await sharp(output)
+      .extractChannel(0)
+      .raw()
+      .toBuffer({ resolveWithObject: true })
+    expect([info.width, info.height]).toEqual([16, 4])
+    expect(data[0]).toBe(255)
+    expect(data[15]).toBe(0)
   })
 
   it('says how far the batch is', async () => {

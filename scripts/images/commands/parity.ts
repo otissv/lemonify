@@ -7,7 +7,7 @@ import type { DocumentService } from '../../../src/server/services/document-serv
 import type { MaskService } from '../../../src/server/services/mask-service.ts'
 import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
-import type { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
+import type { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
 import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
 import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
@@ -56,7 +56,10 @@ import {
 } from './document-step-paint.ts'
 import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
-import { documentStepRemoveBackgroundCommand } from './document-step-remove-background.ts'
+import {
+  documentStepDepthMapCommand,
+  documentStepRemoveBackgroundCommand,
+} from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
 import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
 import { documentSelectCommand } from './document-select.ts'
@@ -219,17 +222,17 @@ export const TRANSPARENCY_MASK_COMMANDS = {
   mask: [documentStepSetCommand],
 } as const satisfies Record<keyof TransparencyMaskService, Coverage>
 
-export const REMOVE_BACKGROUND_COMMANDS = {
-  queue: [documentStepRemoveBackgroundCommand],
+export const ONNX_MASK_COMMANDS = {
+  queue: [documentStepRemoveBackgroundCommand, documentStepDepthMapCommand],
   layerPicture: {
     internal:
-      "gives the browser a layer's pixels when the website's Browser switch works the matte out there (AI tools decision 7); the CLI always works it out on the server (decision 4)",
+      "gives the browser a layer's pixels when the website's Browser switch works a matte or depth out there (AI tools decisions 7 and 22); the CLI always works it out on the server (decision 4)",
   },
   addMatte: {
     internal:
-      "adds a matte the browser worked out (AI tools decision 7); the CLI's command adds the server's the same way",
+      "adds a matte or depth the browser worked out (AI tools decisions 7 and 22); the CLI's commands add the server's the same way",
   },
-} as const satisfies Record<keyof RemoveBackgroundService, Coverage>
+} as const satisfies Record<keyof OnnxMaskService, Coverage>
 
 export const CLICK_SELECT_COMMANDS = {
   queue: [documentStepClickSelectCommand],

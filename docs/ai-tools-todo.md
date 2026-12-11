@@ -6,7 +6,7 @@ Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some
 
 ## Decisions
 
-Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 15 on 2026-12-11, for the first tool and the engine the later tools share.
+Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 24 on 2026-12-11, for the first tool and the engine the later tools share.
 
 | #   | Decision                         | Status  | Rule                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --- | -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -30,6 +30,10 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 15 on 202
 | 18  | How the area is marked           | Decided | Agreed 2026-12-11: painted over with a brush, with its own size, Undo and Clear, then Apply. The CLI takes the area as a mask image or rectangles. |
 | 19  | What Object removal changes      | Decided | Agreed 2026-12-11: a new pixel layer above, holding only the filled area, saved to the library once; exports never run the model again. |
 | 20  | Large areas                      | Decided | Agreed 2026-12-11: one crop around the area, with a margin, scaled to 512 and back. |
+| 21  | Depth map model                  | Decided | Agreed 2026-12-11: Depth Anything V2 Small (Apache-2.0), `onnx-community/depth-anything-v2-small` `onnx/model_fp16.onnx` at commit `4472b73` (50 MB, SHA-256 `2df6223f…`). Measured 2026-12-11 on the 330 × 220 tiger: 19 ms and 263 MB VRAM on the RTX 3080, 262 ms on the CPU, 21 ms in the browser on the Intel iGPU (0.75 s to load); mean difference from fp32 1.1 grey levels of 255. Chosen over fp32 (99 MB, 382 MB VRAM, 2.3 s to load in the browser) and q4f16 (depth off by about 19 grey levels on average). |
+| 22  | Depth map in the browser         | Decided | Agreed 2026-12-11: yes, the same file on WebGPU, under decision 7's switch. |
+| 23  | What Depth map produces          | Decided | Agreed 2026-12-11: an image part in the layer's mask, near white and far black, saved to the library once, as for Remove background (decision 5). |
+| 24  | Depth map input size             | Decided | Agreed 2026-12-11: the long side scaled to 518 and both sides to a multiple of 14, keeping the picture's proportions, as the model's preprocessor does; the depth is scaled back to the layer's size. |
 
 ## Remove background build
 
@@ -77,6 +81,20 @@ Checklist for decisions 16 to 20. Model inputs: `image` float32 [1,3,512,512] RG
 - [x] Docs: [object removal](object-removal.md), the CLI guide and the README.
 - [x] Real model run by the process test (`src/server/ai/inpaint-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
 - [x] Checked on a real photo on the server and in the browser (2026-12-11, the 330 × 220 tiger photo: a tree stump painted over was filled with grass and ground on the server in about 9 s including the job, and part of the stone wall with greenery in the browser on WebGPU in about 15 s including the first model load; each added an "Object removal" layer just above the photo).
+
+## Depth map build
+
+Checklist for decisions 21 to 24. Model input: `pixel_values` float32 [1,3,h,w], RGB normalised with mean [0.485, 0.456, 0.406] and standard deviation [0.229, 0.224, 0.225]; output `predicted_depth` float32 [1,h,w], larger nearer.
+
+- [x] Catalogue entry for `model_fp16.onnx` and its licence, pinned by SHA-256 (decision 6).
+- [x] Resize to 518 on the long side in multiples of 14, normalise, and scale the depth back to the layer's size as greys, near white (decision 24); shared by the server and the browser.
+- [x] Server: the engine runs it in the GPU worker as an `ai-mask` job, adding the depth as an image part in the layer's mask (decision 23).
+- [x] Browser: the same model on onnxruntime-web and WebGPU, under decision 7's switch (decision 22).
+- [x] CLI command `document step depth-map` and parity entries; Remove background and Depth map share `OnnxMaskService`.
+- [x] Website: Depth map in Add to mask, as Remove background is.
+- [x] Docs: [depth map](depth-map.md), the CLI guide and the README.
+- [x] Real model run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 4/4 passed), which also checked the pinned licence file.
+- [ ] Checked on a real photo on the server and in the browser.
 
 ## Open models only
 

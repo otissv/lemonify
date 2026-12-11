@@ -70,6 +70,18 @@ describe('Edit > AI tools (AI tools decision 7)', () => {
     })
   })
 
+  it('offers the switch for Depth map too (AI tools decision 22)', async () => {
+    const user = userEvent.setup()
+    render(<AiToolsDialog />)
+    await user.selectOptions(
+      screen.getByLabelText('Depth map runs on'),
+      ToolRunChoice.Browser,
+    )
+    expect(useUiStore.getState().aiToolRunChoices).toEqual({
+      [AiToolId.DepthMap]: ToolRunChoice.Browser,
+    })
+  })
+
   it('greys Browser out, with the reason, where WebGPU is missing', async () => {
     gpu.webGpuAvailable.mockResolvedValue(false)
     render(<AiToolsDialog />)

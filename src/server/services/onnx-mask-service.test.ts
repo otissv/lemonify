@@ -11,14 +11,21 @@ import type { DocumentView } from '@/features/documents/document'
 import { asStepMask, REVEAL_ALL } from '@/features/masks/mask'
 import type { MaskStep } from '@/features/masks/mask'
 import { AiToolId } from '@/features/ai/ai-tools'
-import { REMOVE_BACKGROUND_IMAGE } from '@/features/ai/remove-background'
+import {
+  DEPTH_MAP_IMAGE,
+  REMOVE_BACKGROUND_IMAGE,
+} from '@/features/ai/onnx-mask'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
-import { AiToolRegistry, removeBackgroundEntry } from '../ai/ai-tool-registry'
+import {
+  AiToolRegistry,
+  depthMapEntry,
+  removeBackgroundEntry,
+} from '../ai/ai-tool-registry'
 import type { AiBatch, AiEngine, RunningAi } from '../ai/ai-engine'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryJobDao } from '../dao/memory/job-dao'
@@ -35,7 +42,7 @@ import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
 import { FileSourceStore } from '../tools/source-store'
 import { JobService } from './job-service'
 import { MatteMasks } from './matte-masks'
-import { RemoveBackgroundService } from './remove-background-service'
+import { OnnxMaskService } from './onnx-mask-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
 import { DocumentService } from './document-service'
 import { UsedItems } from './used-items'
@@ -48,7 +55,7 @@ const HEIGHT = 20
 let root: string
 let sources: MemorySourceDao
 let documents: DocumentService
-let service: RemoveBackgroundService
+let service: OnnxMaskService
 let uploads: string[]
 let jobDao: MemoryJobDao
 let engine: LeftHalfEngine
@@ -162,10 +169,8 @@ function items(jobs: ReadonlyArray<JobRecord>) {
   }))
 }
 
-/** Queues Remove background and runs its Job as the GPU worker would. */
-async function removeBackground(
-  request: Parameters<RemoveBackgroundService['queue']>[1],
-) {
+/** Queues an ONNX mask tool and runs its Job as the GPU worker would. */
+async function runTool(request: Parameters<OnnxMaskService['queue']>[1]) {
   const queued = await service.queue(ANN, request)
   const job = await jobDao.findById(queued.id)
   if (job === null) throw new Error('The job was not queued.')
@@ -187,7 +192,7 @@ function imagePart(step: MaskStep) {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(path.join(tmpdir(), 'remove-background-'))
+  root = await mkdtemp(path.join(tmpdir(), 'onnx-mask-'))
   const store = new MemoryStore()
   sources = new MemorySourceDao(store)
   const documentDao = new MemoryDocumentDao(store)
@@ -221,7 +226,10 @@ beforeEach(async () => {
   const mattes = new MatteMasks({ placer, documents })
   jobDao = new MemoryJobDao()
   engine = new LeftHalfEngine()
-  const registry = new AiToolRegistry([removeBackgroundEntry(engine)])
+  const registry = new AiToolRegistry([
+    removeBackgroundEntry(engine),
+    depthMapEntry(engine),
+  ])
   logger = new MemoryLogger()
   handler = new AiMaskHandler({
     mattes,
@@ -229,7 +237,7 @@ beforeEach(async () => {
     workRoot: root,
     logger,
   })
-  service = new RemoveBackgroundService({
+  service = new OnnxMaskService({
     mattes,
     registry,
     jobs: new JobService({
@@ -251,6 +259,7 @@ describe('Remove background', () => {
     const layer = createPixelLayerStep(await halves())
     const document = await documentWith([layer])
     const queued = await service.queue(ANN, {
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: layer.id,
     })
@@ -272,7 +281,8 @@ describe('Remove background', () => {
   it("gives a layer with no mask one that shows only what the model selects, and keeps the layer's pixels (decision 5)", async () => {
     const layer = createPixelLayerStep(await halves())
     const document = await documentWith([layer])
-    const { report } = await removeBackground({
+    const { report } = await runTool({
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: layer.id,
     })
@@ -304,7 +314,8 @@ describe('Remove background', () => {
       mask: asStepMask(REVEAL_ALL),
     }
     const document = await documentWith([layer])
-    await removeBackground({
+    await runTool({
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: layer.id,
       mode: 'subtract',
@@ -325,7 +336,8 @@ describe('Remove background', () => {
     const layer = createPixelLayerStep(await halves())
     const maskLayer = createMaskLayerStep(REVEAL_ALL)
     const document = await documentWith([layer, maskLayer])
-    await removeBackground({
+    await runTool({
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: maskLayer.id,
       fromId: layer.id,
@@ -343,13 +355,18 @@ describe('Remove background', () => {
     const document = await documentWith([one, two, sharpStep])
     await expect(
       service.queue(ANN, {
+        tool: AiToolId.RemoveBackground,
         documentId: document.id,
         stepId: two.id,
         fromId: one.id,
       }),
     ).rejects.toThrow(ValidationError)
     await expect(
-      service.queue(ANN, { documentId: document.id, stepId: sharpStep.id }),
+      service.queue(ANN, {
+        tool: AiToolId.RemoveBackground,
+        documentId: document.id,
+        stepId: sharpStep.id,
+      }),
     ).rejects.toThrow(ValidationError)
   })
 
@@ -358,6 +375,7 @@ describe('Remove background', () => {
     const document = await documentWith([layer])
     await expect(
       service.queue(ANN, {
+        tool: AiToolId.RemoveBackground,
         documentId: document.id,
         stepId: layer.id,
         model: 'nope',
@@ -370,6 +388,7 @@ describe('Remove background', () => {
     const document = await documentWith([layer])
     await expect(
       service.queue(ANN, {
+        tool: AiToolId.RemoveBackground,
         documentId: document.id,
         stepId: layer.id,
         model: 'isnet-general-use',
@@ -381,7 +400,11 @@ describe('Remove background', () => {
     const layer = createPixelLayerStep(await halves())
     const document = await documentWith([layer])
     await expect(
-      service.queue(BEA, { documentId: document.id, stepId: layer.id }),
+      service.queue(BEA, {
+        tool: AiToolId.RemoveBackground,
+        documentId: document.id,
+        stepId: layer.id,
+      }),
     ).rejects.toThrow(NotFoundError)
   })
 
@@ -389,6 +412,7 @@ describe('Remove background', () => {
     const layer = createPixelLayerStep(await halves())
     const document = await documentWith([layer])
     const queued = await service.queue(ANN, {
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: layer.id,
     })
@@ -417,10 +441,12 @@ describe('Remove background', () => {
     const two = createPixelLayerStep(await halves())
     const document = await documentWith([one, two])
     const first = await service.queue(ANN, {
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: one.id,
     })
     const second = await service.queue(ANN, {
+      tool: AiToolId.RemoveBackground,
       documentId: document.id,
       stepId: two.id,
     })
@@ -438,6 +464,99 @@ describe('Remove background', () => {
     const after = await documents.get(ANN, document.id)
     expect(after.pipeline.steps[0]?.mask?.steps).toHaveLength(1)
     expect(after.pipeline.steps[1]?.mask?.steps).toHaveLength(1)
+  })
+})
+
+describe('Depth map (AI tools decisions 21 to 23)', () => {
+  it('queues a GPU Job with Depth Anything V2 Small, the model it starts with', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const queued = await service.queue(ANN, {
+      tool: AiToolId.DepthMap,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    const job = await jobDao.findById(queued.id)
+    expect(job?.pool).toBe('gpu')
+    expect(job?.payload).toMatchObject({
+      kind: JobKind.AiMask,
+      tool: AiToolId.DepthMap,
+      settings: { model: 'depth-anything-v2-small' },
+      join: { mode: 'add', strength: 100 },
+    })
+  })
+
+  it('adds the depth to the mask as an image part saved as depth-map.png, keeping the pixels (decision 23)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const { report } = await runTool({
+      tool: AiToolId.DepthMap,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    expect(report?.outcome.state).toBe(JobState.Done)
+    const after = await documents.get(ANN, document.id)
+    const changed = after.pipeline.steps[0]
+    if (changed?.kind !== 'pixel-layer') throw new Error('Not a pixel layer.')
+    expect(changed.sourceId).toBe(layer.sourceId)
+    const part = imagePart(changed.mask?.steps[0] as MaskStep)
+    expect([...(await greysOf(part.image.sourceId))]).toEqual(
+      leftHalf(WIDTH, HEIGHT),
+    )
+    expect(uploads).toEqual([DEPTH_MAP_IMAGE])
+  })
+
+  it("refuses another tool's model", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    await expect(
+      service.queue(ANN, {
+        tool: AiToolId.DepthMap,
+        documentId: document.id,
+        stepId: layer.id,
+        model: 'birefnet-lite',
+      }),
+    ).rejects.toThrow(/no model "birefnet-lite" for Depth map/)
+  })
+
+  it('keeps Depth map and Remove background Jobs in batches of their own', async () => {
+    const one = createPixelLayerStep(await halves())
+    const document = await documentWith([one])
+    const jobs: JobRecord[] = []
+    for (const tool of [
+      AiToolId.RemoveBackground,
+      AiToolId.DepthMap,
+    ] as const) {
+      const queued = await service.queue(ANN, {
+        tool,
+        documentId: document.id,
+        stepId: one.id,
+      })
+      const job = await jobDao.findById(queued.id)
+      if (job !== null) jobs.push(job)
+    }
+    const [removal, depth] = jobs
+    if (removal === undefined || depth === undefined)
+      throw new Error('The jobs were not queued.')
+    expect(removal.payload).not.toMatchObject({
+      batchKey: (depth.payload as { batchKey: string }).batchKey,
+    })
+  })
+
+  it("adds a depth worked out in the browser as the server's would be", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const depth = await sharp(new Uint8Array(leftHalf(WIDTH, HEIGHT)), {
+      raw: { width: WIDTH, height: HEIGHT, channels: 1 },
+    })
+      .png()
+      .toBuffer()
+    await service.addMatte(
+      ANN,
+      { tool: AiToolId.DepthMap, documentId: document.id, stepId: layer.id },
+      depth,
+    )
+    expect(uploads).toEqual([DEPTH_MAP_IMAGE])
   })
 })
 
@@ -462,7 +581,11 @@ describe('Remove background worked out in the browser (decision 7)', () => {
       .toBuffer()
     const after = await service.addMatte(
       ANN,
-      { documentId: document.id, stepId: layer.id },
+      {
+        tool: AiToolId.RemoveBackground,
+        documentId: document.id,
+        stepId: layer.id,
+      },
       matte,
     )
     const part = imagePart(after.pipeline.steps[0]?.mask?.steps[0] as MaskStep)
@@ -482,7 +605,11 @@ describe('Remove background worked out in the browser (decision 7)', () => {
     await expect(
       service.addMatte(
         ANN,
-        { documentId: document.id, stepId: layer.id },
+        {
+          tool: AiToolId.RemoveBackground,
+          documentId: document.id,
+          stepId: layer.id,
+        },
         matte,
       ),
     ).rejects.toThrow(ValidationError)

@@ -104,6 +104,15 @@ export function objectRemovalEntry(engine: AiEngine): AiToolEntry {
   }
 }
 
+/** Depth map, on the ONNX engine (AI tools decisions 21 and 23): its output is how near each pixel is, for a layer's mask. */
+export function depthMapEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.DepthMap],
+    engine,
+    batchKey: batchBySettings(AiToolId.DepthMap),
+  }
+}
+
 /** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
 export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
   return {

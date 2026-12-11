@@ -151,6 +151,7 @@ describe('StepOptions', () => {
         .map((item) => item.textContent)
       expect(names).toEqual([
         'Remove background',
+        'Depth map',
         'Click to select',
         'Color Range',
         'Image',

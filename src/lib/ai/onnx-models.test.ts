@@ -38,8 +38,7 @@ describe('the ONNX model catalogue', () => {
     expect(model.licenceFile.name).toBe('LICENSE')
     expect(model.input).toEqual({
       name: 'input_image',
-      width: 1024,
-      height: 1024,
+      size: { fit: 'stretch', width: 1024, height: 1024 },
       mean: [0.485, 0.456, 0.406],
       std: [0.229, 0.224, 0.225],
     })
@@ -64,12 +63,39 @@ describe('the ONNX model catalogue', () => {
     )
     expect(model.input).toEqual({
       name: 'input_image',
-      width: 1024,
-      height: 1024,
+      size: { fit: 'stretch', width: 1024, height: 1024 },
       mean: [0.5, 0.5, 0.5],
       std: [1, 1, 1],
     })
     expect(model.output).toEqual({ name: 'output_image', activation: 'none' })
+  })
+
+  it('pins Depth Anything V2 Small in fp16 for Depth map, the same file on the server and in the browser (decisions 21 and 22)', () => {
+    const server = defaultOnnxModel(AiToolId.DepthMap, OnnxRunsOn.Server)
+    expect(defaultOnnxModel(AiToolId.DepthMap, OnnxRunsOn.Browser)).toBe(server)
+    expect(server.name).toBe('depth-anything-v2-small')
+    expect(server.file).toEqual({
+      name: 'model_fp16.onnx',
+      url: 'https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_fp16.onnx',
+      sha256:
+        '2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04',
+      bytes: 49642442,
+    })
+    expect(server.licence.name).toBe('Apache-2.0')
+    expect(server.licenceFile.url).toContain(
+      '/00bd582c62e7ba8feb559f57b4a3c051bb6690b5/',
+    )
+    expect(server.licenceFile.sha256).toMatch(/^[0-9a-f]{64}$/)
+    expect(server.input).toEqual({
+      name: 'pixel_values',
+      size: { fit: 'long-side', longSide: 518, multiple: 14 },
+      mean: [0.485, 0.456, 0.406],
+      std: [0.229, 0.224, 0.225],
+    })
+    expect(server.output).toEqual({
+      name: 'predicted_depth',
+      activation: 'normalise',
+    })
   })
 
   it('finds a model by name where it runs, and refuses one of another tool or place', () => {

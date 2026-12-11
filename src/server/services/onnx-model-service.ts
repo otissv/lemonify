@@ -67,7 +67,8 @@ export class OnnxModelService {
   async browserFile(name: string, fileName: string): Promise<StreamedFile> {
     const { modelsRoot } = this.#deps
     const matte = onnxModelManifest().models.find(
-      (model) => model.name === name && model.runsOn === OnnxRunsOn.Browser,
+      (model) =>
+        model.name === name && model.runsOn.includes(OnnxRunsOn.Browser),
     )
     if (matte !== undefined) {
       if (matte.file.name !== fileName) throw new NotFoundError(MISSING)

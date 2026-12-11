@@ -7,41 +7,43 @@ import { LayerPicker } from '@/features/masks/layer-picker'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import { MaskChoice } from '@/features/masks/mask-fields'
 import type { SelectionMode } from '@/features/painting/selection-modes'
-import {
-  REMOVE_BACKGROUND_PHASE_LABELS,
-  useRemoveBackground,
-} from '@/features/masks/use-remove-background'
+import { useOnnxMask } from '@/features/masks/use-onnx-mask'
+import { AI_TOOLS } from '@/features/ai/ai-tools'
+import type { OnnxMaskToolId } from '@/features/ai/onnx-mask'
 
-interface MaskRemoveBackgroundProps {
+interface MaskOnnxToolProps {
+  /** The tool: Remove background or Depth map. */
+  tool: OnnxMaskToolId
   documentId: string
   stepId: string
-  /** The pixel layers the matte can be worked out from: only the layer itself for its own mask that follows it. */
+  /** The pixel layers the tool can read: only the layer itself for its own mask that follows it. */
   layers: ReadonlyArray<SelectionTarget>
-  /** Whether the matte can join a mask that has parts already, by adding, subtracting or intersecting. */
+  /** Whether the result can join a mask that has parts already, by adding, subtracting or intersecting. */
   joinable?: boolean
-  /** Called once the matte is added, so the settings can close. */
+  /** Called once the result is added, so the settings can close. */
   onAdded?: () => void
 }
 
 /**
- * Remove background (AI tools decisions 1, 5 and 7): the AI matte of a
- * pixel layer's subject is added to the step's mask as one change, which the
- * mask tools can correct, as `document step remove-background` does. A
- * step with no mask is given one that shows only the subject.
+ * An ONNX mask tool (AI tools decisions 1, 5, 7 and 21 to 23): the plane
+ * its model gives for a pixel layer, the subject's matte for Remove
+ * background or how near each pixel is for Depth map, is added to the step's
+ * mask as one change, which the mask tools can correct, as the tool's CLI
+ * command does. A step with no mask is given one that shows only what the
+ * plane is white over.
  */
-export function MaskRemoveBackground({
+export function MaskOnnxTool({
+  tool,
   documentId,
   stepId,
   layers,
   joinable = false,
   onAdded,
-}: MaskRemoveBackgroundProps): React.JSX.Element | null {
+}: MaskOnnxToolProps): React.JSX.Element | null {
   const [fromId, setFromId] = useState(layers[0]?.id ?? '')
   const [mode, setMode] = useState<SelectionMode>('add')
-  const { progress, problem, blocked, run, cancel } = useRemoveBackground(
-    documentId,
-    stepId,
-  )
+  const { progress, progressLabel, problem, blocked, run, cancel } =
+    useOnnxMask(documentId, stepId, tool)
 
   const handleClick = useCallback(async (): Promise<void> => {
     if (await run({ fromId, mode })) onAdded?.()
@@ -74,11 +76,11 @@ export function MaskRemoveBackground({
           disabled={blocked !== undefined}
           onClick={handleClick}
         >
-          Remove background
+          {AI_TOOLS[tool].label}
         </Button>
       ) : (
         <AiProgressRow
-          label={REMOVE_BACKGROUND_PHASE_LABELS[progress.phase]}
+          label={progressLabel}
           fraction={progress.fraction}
           onCancel={cancel}
         />

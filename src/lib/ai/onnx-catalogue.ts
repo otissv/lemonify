@@ -29,17 +29,28 @@ export const onnxModelSchema = z.strictObject({
   name: z.string().min(1),
   tool: z.enum(AiToolId),
   description: z.string().min(1),
-  runsOn: z.enum(OnnxRunsOn),
+  /** Where the model runs; one that runs in both places is the same file in each (AI tools decision 22). */
+  runsOn: z.array(z.enum(OnnxRunsOn)).min(1),
   /** Folder below `ONNX_MODELS_ROOT` holding the model and its licence file. */
   directory: z.string().regex(/^[a-z0-9-]+$/),
   file: pinnedFileSchema,
   licenceFile: pinnedFileSchema,
   licence: modelLicenceSchema,
-  /** The picture the model takes: RGB, resized to this size, scaled to 0-1 and normalised per channel, laid out NCHW. */
+  /** The picture the model takes: RGB, resized to its size (`modelSize`), scaled to 0-1 and normalised per channel, laid out NCHW. */
   input: z.strictObject({
     name: z.string().min(1),
-    width: z.number().int().positive(),
-    height: z.number().int().positive(),
+    size: z.discriminatedUnion('fit', [
+      z.strictObject({
+        fit: z.literal('stretch'),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      }),
+      z.strictObject({
+        fit: z.literal('long-side'),
+        longSide: z.number().int().positive(),
+        multiple: z.number().int().positive(),
+      }),
+    ]),
     mean: channels,
     std: z.tuple([
       z.number().positive(),
@@ -47,10 +58,10 @@ export const onnxModelSchema = z.strictObject({
       z.number().positive(),
     ]),
   }),
-  /** The one-channel matte the model gives, at the input's size, and what turns its values into 0-1. */
+  /** The one plane the model gives, at the input's size, and what turns its values into 0-1: a matte, or relative depth with the nearest highest. */
   output: z.strictObject({
     name: z.string().min(1),
-    activation: z.enum(['sigmoid', 'none']),
+    activation: z.enum(['sigmoid', 'none', 'normalise']),
   }),
 })
 export type OnnxModel = z.infer<typeof onnxModelSchema>
@@ -72,7 +83,7 @@ export function onnxModelManifest(): OnnxModelManifest {
 export function onnxModelsFor(tool: AiToolId, runsOn: OnnxRunsOn): OnnxModel[] {
   const models: OnnxModel[] = []
   for (const model of onnxModelManifest().models)
-    if (model.tool === tool && model.runsOn === runsOn) models.push(model)
+    if (model.tool === tool && model.runsOn.includes(runsOn)) models.push(model)
   return models
 }
 
@@ -83,7 +94,9 @@ export function findOnnxModel(
 ): OnnxModel | undefined {
   return onnxModelManifest().models.find(
     (model) =>
-      model.tool === tool && model.name === name && model.runsOn === runsOn,
+      model.tool === tool &&
+      model.name === name &&
+      model.runsOn.includes(runsOn),
   )
 }
 

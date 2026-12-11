@@ -2,8 +2,9 @@ import { readFile, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 
 import { AI_TOOLS } from '@/features/ai/ai-tools'
-import type { RemoveBackgroundSettings } from '@/features/ai/ai-tools'
-import { matteFromOutput, modelInput } from '@/lib/ai/matte'
+import type { OnnxMaskSettings } from '@/features/ai/ai-tools'
+import { matteFromOutput, modelInput, modelSize } from '@/lib/ai/matte'
+import type { PlaneSize } from '@/lib/ai/matte'
 import { OnnxRunsOn, onnxModelManifest } from '@/lib/ai/onnx-catalogue'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 import { installOnnxModel } from '@/lib/ai/onnx-models'
@@ -21,9 +22,9 @@ import type {
 
 const RGBA = 4
 
-/** A loaded model: takes the input tensor, gives the output plane. */
+/** A loaded model: takes the input tensor at `size`, gives the output plane at the same size. */
 export interface OnnxSession {
-  run(input: Float32Array): Promise<Float32Array>
+  run(input: Float32Array, size: PlaneSize): Promise<Float32Array>
   /** Frees the model's native memory; the session is not used again. */
   release(): Promise<void>
 }
@@ -82,16 +83,15 @@ const onnxRuntimeSession: OnnxSessionFactory = async (file, device, model) => {
     graphOptimizationLevel: 'all',
     logSeverityLevel: 3,
   })
-  const { width, height } = model.input
   return {
-    async run(input) {
+    async run(input, { width, height }) {
       const tensor = new ort.Tensor('float32', input, [1, 3, height, width])
       try {
         const outputs = await session.run({ [model.input.name]: tensor })
         const output = outputs[model.output.name]
         if (output === undefined || !(output.data instanceof Float32Array))
           throw new AiEngineError(
-            `${model.description} gave no ${model.output.name} matte.`,
+            `${model.description} gave no ${model.output.name} output.`,
           )
         const data = output.data
         output.dispose()
@@ -105,7 +105,7 @@ const onnxRuntimeSession: OnnxSessionFactory = async (file, device, model) => {
 }
 
 function settingsModel(batch: AiBatch): string {
-  const settings = batch.settings as Partial<RemoveBackgroundSettings>
+  const settings = batch.settings as Partial<OnnxMaskSettings>
   return settings.model ?? ''
 }
 
@@ -149,7 +149,7 @@ export class OnnxEngine implements AiEngine {
       (candidate) =>
         candidate.tool === batch.tool &&
         candidate.name === name &&
-        candidate.runsOn === OnnxRunsOn.Server,
+        candidate.runsOn.includes(OnnxRunsOn.Server),
     )
     if (model === undefined)
       throw new AiEngineError(`There is no model "${name}" for ${batch.tool}.`)
@@ -186,9 +186,10 @@ export class OnnxEngine implements AiEngine {
     session: OnnxSession,
     model: OnnxModel,
     input: Float32Array,
+    size: PlaneSize,
   ): Promise<Float32Array> {
     try {
-      return await session.run(input)
+      return await session.run(input, size)
     } catch (error) {
       if (error instanceof AiEngineError) throw error
       const { where, advice } = deviceAdvice(this.#options.device)
@@ -226,6 +227,7 @@ export class OnnxEngine implements AiEngine {
         session,
         model,
         modelInput(pixels, info.width, info.height, model),
+        modelSize(model, info.width, info.height),
       )
       const greys = matteFromOutput(
         output,
