@@ -46,7 +46,11 @@ function reset(pipeline: Pipeline, change: DocumentChange): PipelineStep {
 describe('reset-step', () => {
   it('puts a Portrait focus step back to the settings a new one starts with, keeping its depth', () => {
     const focus = {
-      ...createPortraitFocusStep({ focus: 0.2, strength: 90, depthOfField: 0.5 }),
+      ...createPortraitFocusStep({
+        focus: 0.2,
+        strength: 90,
+        depthOfField: 0.5,
+      }),
       depth: { sourceId: 'depth', from: 'a'.repeat(64) },
     }
     const step = reset(pipelineOf(focus), resetChangeFor(focus))
