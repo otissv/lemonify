@@ -25,6 +25,11 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 15 on 202
 | 13  | How clicks run                   | Decided | Agreed 2026-12-11: the picture is encoded once and each click is decoded on its own, on the server or in the browser as decision 7's switch says. The server keeps the encoded picture for the open layer and drops it when the layer changes; the browser keeps it in the tab. |
 | 14  | What Click to select keeps       | Decided | Agreed 2026-12-11: the result is an image part in the layer's mask, saved to the library once, as for Remove background (decision 5). The clicks are not kept, and exports never run the model again. |
 | 15  | Click to select inputs           | Decided | Agreed 2026-12-11: add points, remove points (Alt-click) and a dragged box, which can be combined, with Apply and Cancel. |
+| 16  | Object removal model             | Decided | Agreed 2026-12-11: LaMa, `Carve/LaMa-ONNX` `lama_fp32.onnx` at commit `c3c0c9e` (Apache-2.0, 208 MB, SHA-256 `1faef530…`), fixed 512 × 512 input. Measured 2026-12-11: 862 MB VRAM and 212 ms on the RTX 3080, 1.7 s on the CPU, 205 ms in the browser on the Intel iGPU with output identical to the CPU's. Chosen over OpenCV's LaMa (wrong output on WebGPU) and MI-GAN (left a smear on the tiger test). |
+| 17  | Object removal in the browser    | Decided | Agreed 2026-12-11: yes, the same LaMa file on WebGPU, under decision 7's switch. |
+| 18  | How the area is marked           | Decided | Agreed 2026-12-11: painted over with a brush, with its own size, Undo and Clear, then Apply. The CLI takes the area as a mask image or rectangles. |
+| 19  | What Object removal changes      | Decided | Agreed 2026-12-11: a new pixel layer above, holding only the filled area, saved to the library once; exports never run the model again. |
+| 20  | Large areas                      | Decided | Agreed 2026-12-11: one crop around the area, with a margin, scaled to 512 and back. |
 
 ## Remove background build
 
@@ -57,6 +62,21 @@ Checklist for decisions 12 to 15. Model inputs: `pixel_values` [1,3,1024,1024] (
 - [x] Docs: [click to select](click-select.md), the CLI guide and the README.
 - [x] Real model run by the process test (`src/server/ai/segment-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 3/3 passed).
 - [x] Checked on a real photo on the server and in the browser (2026-12-11, a 330 × 220 tiger photo: one click selected the whole tiger, legs and tail included, the same on both).
+
+## Object removal build
+
+Checklist for decisions 16 to 20. Model inputs: `image` float32 [1,3,512,512] RGB in 0 to 1, `mask` float32 [1,1,512,512] with 1 where the area is filled; output `output` float32 [1,3,512,512] in 0 to 255.
+
+- [x] Catalogue entry for `lama_fp32.onnx` and its licence file, pinned by SHA-256 (decision 6).
+- [x] Crop around the painted area with a margin, scaled to 512 and back, the fill blended into the area only (decision 20); shared by the server and the browser.
+- [x] Server: an engine that runs LaMa in the GPU worker, as an AI job.
+- [x] Browser: the same model on onnxruntime-web and WebGPU, under decision 7's switch (decision 17).
+- [x] Apply saves the filled area to the library and adds it as a new pixel layer above the layer (decision 19).
+- [x] CLI command `document step remove-object` taking the area as a mask image or rectangles, and parity entries (decision 18).
+- [x] Website: the Object removal layer tool, a brush with its own size, Undo and Clear on the canvas, then Apply (decision 18).
+- [x] Docs: [object removal](object-removal.md), the CLI guide and the README.
+- [x] Real model run by the process test (`src/server/ai/inpaint-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
+- [x] Checked on a real photo on the server and in the browser (2026-12-11, the 330 × 220 tiger photo: a tree stump painted over was filled with grass and ground on the server in about 9 s including the job, and part of the stone wall with greenery in the browser on WebGPU in about 15 s including the first model load; each added an "Object removal" layer just above the photo).
 
 ## Open models only
 

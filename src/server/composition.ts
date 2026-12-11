@@ -34,6 +34,7 @@ import { ColourRangeService } from './services/colour-range-service.ts'
 import { TransparencyMaskService } from './services/transparency-mask-service.ts'
 import { RemoveBackgroundService } from './services/remove-background-service.ts'
 import { ClickSelectService } from './services/click-select-service.ts'
+import { ObjectRemovalService } from './services/object-removal-service.ts'
 import { OnnxModelService } from './services/onnx-model-service.ts'
 import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
@@ -90,6 +91,8 @@ export type App = {
   removeBackground: RemoveBackgroundService
   /** Click to select: what clicks on a pixel layer select, added to a step's mask (AI tools decisions 12 to 15). */
   clickSelect: ClickSelectService
+  /** Object removal: fills an area painted on a pixel layer, added as a new pixel layer above it (AI tools decisions 16 to 20). */
+  objectRemoval: ObjectRemovalService
   /** The model files the browser runs, from the server's checked copies (AI tools decision 11). */
   onnxModels: OnnxModelService
   results: ResultService
@@ -142,6 +145,8 @@ export type AppOverrides = {
   maskEngine?: AiEngine
   /** Stands in for SAM 2 on ONNX Runtime, for Click to select. */
   segmentEngine?: AiEngine
+  /** Stands in for LaMa on ONNX Runtime, for Object removal. */
+  inpaintEngine?: AiEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -223,6 +228,7 @@ export async function createApp(
     aiEngine: overrides.aiEngine,
     maskEngine: overrides.maskEngine,
     segmentEngine: overrides.segmentEngine,
+    inpaintEngine: overrides.inpaintEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -269,6 +275,11 @@ export async function createApp(
   })
   const clickSelect = new ClickSelectService({
     mattes: core.mattes,
+    registry: aiTools,
+    jobs,
+  })
+  const objectRemoval = new ObjectRemovalService({
+    fills: core.fills,
     registry: aiTools,
     jobs,
   })
@@ -347,6 +358,7 @@ export async function createApp(
     transparencyMasks,
     removeBackground,
     clickSelect,
+    objectRemoval,
     onnxModels,
     results,
     previewCopies,

@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { installModelFiles } from '../images/model-install.ts'
 import type { Fetcher } from '../images/model-install.ts'
+import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
 import { segmentModelFiles } from './segment-catalogue.ts'
 import type { SegmentModel } from './segment-catalogue.ts'
@@ -26,6 +27,21 @@ export async function installOnnxModel(
     fetch: fetcher,
   })
   return onnxModelPath(root, model)
+}
+
+/** Downloads an inpainting model and its licence file into `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 16); gives the model file's path. */
+export async function installInpaintModel(
+  root: string,
+  model: InpaintModel,
+  fetcher?: Fetcher,
+): Promise<string> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: [model.file, model.licenceFile],
+    fetch: fetcher,
+  })
+  return path.join(directory, model.file.name)
 }
 
 /** Where a segmentation model's two graphs are, once installed. */

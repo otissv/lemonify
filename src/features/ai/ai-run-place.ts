@@ -19,6 +19,7 @@ export enum ToolRunChoice {
 export const BROWSER_AI_TOOLS: ReadonlyArray<AiToolId> = [
   AiToolId.RemoveBackground,
   AiToolId.ClickSelect,
+  AiToolId.ObjectRemoval,
 ]
 
 export type ToolRunChoices = Partial<Record<AiToolId, ToolRunChoice>>

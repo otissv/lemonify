@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   AiToolId,
   ClickSelectSettingsSchema,
+  ObjectRemovalSettingsSchema,
   RemoveBackgroundSettingsSchema,
 } from '@/features/ai/ai-tools'
 import { ColourRangeJoinSchema } from '@/features/masks/colour-range'
@@ -24,6 +25,8 @@ export enum JobKind {
   AiMask = 'ai-mask',
   /** An AI mask tool's matte of a pixel layer, kept as a render for the page to show while the person works, without changing the document (AI tools decision 13). */
   AiMaskPreview = 'ai-mask-preview',
+  /** An AI tool's picture of a pixel layer, added as a new pixel layer above it (AI tools decision 19). */
+  AiLayer = 'ai-layer',
 }
 
 export enum JobState {
@@ -52,6 +55,7 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.PreviewCopy]: 1,
   [JobKind.AiMask]: 0,
   [JobKind.AiMaskPreview]: 0,
+  [JobKind.AiLayer]: 0,
 }
 
 /**
@@ -192,6 +196,15 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     ...aiMaskTool,
     batchKey: z.string().min(1),
   }),
+  z.strictObject({
+    kind: z.literal(JobKind.AiLayer),
+    documentId: id,
+    /** The pixel layer the tool works on; the new layer goes above it. */
+    layerId: id,
+    tool: z.literal(AiToolId.ObjectRemoval),
+    settings: ObjectRemovalSettingsSchema,
+    batchKey: z.string().min(1),
+  }),
 ])
 
 export type JobPayload = z.output<typeof JobPayloadSchema>
@@ -289,6 +302,14 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     left: z.number().int(),
     top: z.number().int(),
   }),
+  z.strictObject({
+    kind: z.literal(JobKind.AiLayer),
+    documentId: id,
+    /** The revision the new layer's change made. */
+    revision,
+    /** The new pixel layer. */
+    layerId: id,
+  }),
 ])
 
 export type JobResult = z.output<typeof JobResultSchema>
@@ -333,5 +354,6 @@ export function batchKeyOf(job: JobRecord): string | undefined {
   if (payload.kind === JobKind.RunItem) return payload.batchKey
   if (payload.kind === JobKind.AiMask) return payload.batchKey
   if (payload.kind === JobKind.AiMaskPreview) return payload.batchKey
+  if (payload.kind === JobKind.AiLayer) return payload.batchKey
   return undefined
 }

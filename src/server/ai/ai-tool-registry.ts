@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { AI_TOOLS, AiToolId } from '@/features/ai/ai-tools'
 import type {
   AiCatalogue,
@@ -87,6 +89,18 @@ export function clickSelectEntry(engine: AiEngine): AiToolEntry {
     summary: AI_TOOLS[AiToolId.ClickSelect],
     engine,
     batchKey: batchBySettings(AiToolId.ClickSelect),
+  }
+}
+
+/** Object removal, on the inpainting engine (AI tools decisions 16 and 19): its output is a new pixel layer. Each area is a batch of its own, keyed by a fingerprint of its settings rather than the area itself. */
+export function objectRemovalEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.ObjectRemoval],
+    engine,
+    batchKey: (settings) =>
+      `${AiToolId.ObjectRemoval}:${createHash('sha256')
+        .update(JSON.stringify(sortedEntries(settings)))
+        .digest('hex')}`,
   }
 }
 

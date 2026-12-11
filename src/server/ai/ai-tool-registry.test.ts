@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 
 import { FakeAiEngine } from '../testing/fakes.ts'
-import { AiToolRegistry, upscaleEntry } from './ai-tool-registry.ts'
+import {
+  AiToolRegistry,
+  objectRemovalEntry,
+  upscaleEntry,
+} from './ai-tool-registry.ts'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false }
 
@@ -48,6 +52,18 @@ describe('AiToolRegistry', () => {
     expect(batchKey({ ...SETTINGS, scale: 2 })).not.toBe(batchKey(SETTINGS))
     expect(batchKey({ ...SETTINGS, model: 'other' })).not.toBe(
       batchKey(SETTINGS),
+    )
+  })
+
+  it('keys an Object removal batch by a short fingerprint of its area, so no picture is held in the key', () => {
+    const removal = new AiToolRegistry([objectRemovalEntry(new FakeAiEngine())])
+    const { batchKey } = removal.get(AiToolId.ObjectRemoval)
+    const area = { left: 1, top: 2, width: 3, height: 4, png: 'A'.repeat(4000) }
+    const key = batchKey({ model: 'lama', area })
+    expect(key).toMatch(/^object-removal:[0-9a-f]{64}$/)
+    expect(batchKey({ area, model: 'lama' })).toBe(key)
+    expect(batchKey({ model: 'lama', area: { ...area, left: 2 } })).not.toBe(
+      key,
     )
   })
 })

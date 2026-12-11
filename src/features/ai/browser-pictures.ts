@@ -67,6 +67,25 @@ export async function encodedMatte(
   return new Uint8Array(await blob.arrayBuffer())
 }
 
+/** RGBA pixels as a PNG, as Object removal's fill goes to the server. */
+export async function encodedPicture(
+  pixels: Uint8Array,
+  width: number,
+  height: number,
+): Promise<Uint8Array> {
+  const canvas = new OffscreenCanvas(width, height)
+  const context = canvas.getContext('2d')
+  if (context === null)
+    throw new BrowserPictureError('The browser could not write the picture.')
+  context.putImageData(
+    new ImageData(new Uint8ClampedArray(pixels), width, height),
+    0,
+    0,
+  )
+  const blob = await canvas.convertToBlob({ type: 'image/png' })
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 /** A one-channel picture's greys, read from its first channel. */
 export async function decodedGreys(
   bytes: Uint8Array<ArrayBuffer>,

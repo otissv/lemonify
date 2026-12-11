@@ -124,6 +124,12 @@ describe('ai tools', () => {
             pool: 'gpu',
             output: 'mask',
           },
+          {
+            id: 'object-removal',
+            label: 'Object removal',
+            pool: 'gpu',
+            output: 'layer',
+          },
         ],
       },
     })

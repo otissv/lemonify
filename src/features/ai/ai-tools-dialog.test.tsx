@@ -58,6 +58,18 @@ describe('Edit > AI tools (AI tools decision 7)', () => {
     })
   })
 
+  it('offers the switch for Object removal too (AI tools decision 17)', async () => {
+    const user = userEvent.setup()
+    render(<AiToolsDialog />)
+    await user.selectOptions(
+      screen.getByLabelText('Object removal runs on'),
+      ToolRunChoice.Browser,
+    )
+    expect(useUiStore.getState().aiToolRunChoices).toEqual({
+      [AiToolId.ObjectRemoval]: ToolRunChoice.Browser,
+    })
+  })
+
   it('greys Browser out, with the reason, where WebGPU is missing', async () => {
     gpu.webGpuAvailable.mockResolvedValue(false)
     render(<AiToolsDialog />)

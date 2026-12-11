@@ -9,6 +9,7 @@ import type { ColourRangeService } from '../../../src/server/services/colour-ran
 import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
 import type { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
 import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
@@ -57,6 +58,7 @@ import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
 import { documentStepRemoveBackgroundCommand } from './document-step-remove-background.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
+import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -244,6 +246,18 @@ export const CLICK_SELECT_COMMANDS = {
       "adds what the browser selected (AI tools decision 7); the CLI's command adds the server's selection the same way",
   },
 } as const satisfies Record<keyof ClickSelectService, Coverage>
+
+export const OBJECT_REMOVAL_COMMANDS = {
+  queue: [documentStepRemoveObjectCommand],
+  layerPicture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch fills there (AI tools decision 17); the CLI always fills on the server (decision 4)",
+  },
+  addFill: {
+    internal:
+      "adds what the browser filled (AI tools decision 17); the CLI's command adds the server's fill the same way",
+  },
+} as const satisfies Record<keyof ObjectRemovalService, Coverage>
 
 export const ONNX_MODEL_COMMANDS = {
   browserFile: {

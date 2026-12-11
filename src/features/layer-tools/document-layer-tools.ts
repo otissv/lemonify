@@ -1,3 +1,4 @@
+import { OBJECT_REMOVAL_TOOL } from '@/features/ai/object-removal-tool'
 import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { BRUSH_TOOL } from '@/features/painting/brush-tool'
 import { ERASER_TOOL } from '@/features/painting/eraser-tool'
@@ -23,4 +24,5 @@ export const LAYER_TOOLS: ReadonlyArray<LayerToolEntry> = [
   HEAL_TOOL,
   SHAPE_TOOLS,
   FILL_TOOLS,
+  OBJECT_REMOVAL_TOOL,
 ]

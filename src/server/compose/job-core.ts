@@ -9,10 +9,12 @@ import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import {
   AiToolRegistry,
   clickSelectEntry,
+  objectRemovalEntry,
   removeBackgroundEntry,
   upscaleEntry,
 } from '../ai/ai-tool-registry.ts'
 import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
+import { InpaintEngine } from '../ai/inpaint-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
@@ -32,6 +34,7 @@ import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
 import { AnnouncedJobDao } from '../jobs/announced-job-dao.ts'
+import { AiLayerHandler } from '../jobs/handlers/ai-layer-handler.ts'
 import { AiMaskHandler } from '../jobs/handlers/ai-mask-handler.ts'
 import { AiMaskPreviewHandler } from '../jobs/handlers/ai-mask-preview-handler.ts'
 import { AiStepHandler } from '../jobs/handlers/ai-step-handler.ts'
@@ -51,6 +54,7 @@ import { WorkflowPlanner } from '../render/workflow-planner.ts'
 import { DocumentService } from '../services/document-service.ts'
 import { MaskPartPlacer } from '../services/mask-part-placer.ts'
 import { MatteMasks } from '../services/matte-masks.ts'
+import { ObjectFills } from '../services/object-fills.ts'
 import { JobService } from '../services/job-service.ts'
 import { SourceService } from '../services/source-service.ts'
 import { SharpImageInspector } from '../tools/image-inspector.ts'
@@ -83,6 +87,8 @@ export type JobCoreDeps = {
   maskEngine?: AiEngine
   /** SAM 2 on ONNX Runtime, for Click to select, unless a test stands in for it. */
   segmentEngine?: AiEngine
+  /** LaMa on ONNX Runtime, for Object removal, unless a test stands in for it. */
+  inpaintEngine?: AiEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -114,6 +120,8 @@ export type JobCore = {
   maskParts: MaskPartPlacer
   /** Adds AI mattes to masks, from the GPU worker or the browser (AI tools decision 5). */
   mattes: MatteMasks
+  /** Adds Object removal's fills as new pixel layers, from the GPU worker or the browser (AI tools decision 19). */
+  fills: ObjectFills
   aiTools: AiToolRegistry
   planner: DocumentPlanner
   workflowPlanner: WorkflowPlanner
@@ -134,7 +142,8 @@ function batchLimitOf(
     (payload.kind === JobKind.AiStep ||
       payload.kind === JobKind.RunItem ||
       payload.kind === JobKind.AiMask ||
-      payload.kind === JobKind.AiMaskPreview) &&
+      payload.kind === JobKind.AiMaskPreview ||
+      payload.kind === JobKind.AiLayer) &&
     payload.tool !== undefined
   ) {
     return Math.min(
@@ -205,6 +214,12 @@ function buildHandlers(
     }),
     [JobKind.AiMask]: new AiMaskHandler({
       mattes: parts.mattes,
+      registry: parts.aiTools,
+      workRoot,
+      logger,
+    }),
+    [JobKind.AiLayer]: new AiLayerHandler({
+      fills: parts.fills,
       registry: parts.aiTools,
       workRoot,
       logger,
@@ -306,6 +321,11 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     library: sources,
   })
   const mattes = new MatteMasks({ placer: maskParts, documents })
+  const fills = new ObjectFills({
+    placer: maskParts,
+    documents,
+    library: sources,
+  })
   const aiTools = new AiToolRegistry([
     upscaleEntry(
       deps.aiEngine ?? new UpscaylCliEngine({ workRoot: workDir(config) }),
@@ -320,6 +340,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     clickSelectEntry(
       deps.segmentEngine ??
         new SegmentEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
+    objectRemovalEntry(
+      deps.inpaintEngine ??
+        new InpaintEngine({
           modelsRoot: path.resolve(ONNX_MODELS_ROOT),
           device: config.onnxDevice,
         }),
@@ -361,6 +388,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     documents,
     maskParts,
     mattes,
+    fills,
     aiTools,
     planner,
     workflowPlanner,

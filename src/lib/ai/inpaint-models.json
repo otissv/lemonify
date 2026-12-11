@@ -1,0 +1,37 @@
+{
+  "models": [
+    {
+      "name": "lama",
+      "tool": "object-removal",
+      "description": "LaMa",
+      "directory": "lama",
+      "file": {
+        "name": "lama_fp32.onnx",
+        "url": "https://huggingface.co/Carve/LaMa-ONNX/resolve/c3c0c9e468934d62e79c329e35d82dd09ff8c444/lama_fp32.onnx",
+        "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+        "bytes": 208044816
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/advimman/lama/786f5936b27fb3dacd2b1ad799e4de968ea697e7/LICENSE",
+        "sha256": "4ceeeac5a802e86c413c22b16cce8e9a22027b0250c97e6f8ac97c14cf0542c0",
+        "bytes": 11348
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Samsung Research",
+        "source": "https://github.com/advimman/lama"
+      },
+      "input": {
+        "image": "image",
+        "mask": "mask",
+        "size": 512,
+        "minimum": 128
+      },
+      "output": {
+        "name": "output",
+        "max": 255
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
+import { defaultInpaintModel } from '@/lib/ai/inpaint-catalogue'
 import { defaultSegmentModel } from '@/lib/ai/segment-catalogue'
 import { NotFoundError } from '../errors'
 import type { StreamedFile } from '../http/stream-response'
@@ -47,6 +48,12 @@ beforeEach(async () => {
         decoder: path.join(directory, model.decoder.graph.name),
       }
     },
+    installInpaint: async (_root, model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, 'lama')
+      return file
+    },
   })
 })
 
@@ -77,6 +84,16 @@ describe("the model files the browser runs, from the server's checked copies (AI
     )
     expect(installed).toEqual([model.name])
     expect(await contentOf(served)).toBe(model.decoder.weights.name)
+  })
+
+  it("serves Object removal's model, which runs in both places (decision 17)", async () => {
+    const model = defaultInpaintModel(AiToolId.ObjectRemoval)
+    const served = await service.browserFile(model.name, model.file.name)
+    expect(installed).toEqual([model.name])
+    expect(await contentOf(served)).toBe('lama')
+    await expect(
+      service.browserFile(model.name, model.licenceFile.name),
+    ).rejects.toThrow(NotFoundError)
   })
 
   it('serves no model that does not run in the browser, and no file a model does not have', async () => {

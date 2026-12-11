@@ -4,7 +4,16 @@ import path from 'node:path'
 
 import { onnxModelManifest, OnnxRunsOn } from '@/lib/ai/onnx-catalogue'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
-import { installOnnxModel, installSegmentModel } from '@/lib/ai/onnx-models'
+import {
+  inpaintModelFile,
+  inpaintModelManifest,
+} from '@/lib/ai/inpaint-catalogue'
+import type { InpaintModel } from '@/lib/ai/inpaint-catalogue'
+import {
+  installInpaintModel,
+  installOnnxModel,
+  installSegmentModel,
+} from '@/lib/ai/onnx-models'
 import type { SegmentModelPaths } from '@/lib/ai/onnx-models'
 import {
   segmentModelFile,
@@ -26,6 +35,7 @@ export interface OnnxModelServiceDeps {
     root: string,
     model: SegmentModel,
   ) => Promise<SegmentModelPaths>
+  installInpaint?: (root: string, model: InpaintModel) => Promise<string>
 }
 
 async function streamed(file: string): Promise<StreamedFile> {
@@ -43,8 +53,9 @@ async function streamed(file: string): Promise<StreamedFile> {
  * the server's copies checked against their pinned fingerprints, so the
  * browser fetches them from this site rather than from where they are
  * published. Only the files the catalogues name for the browser are served:
- * a matting model's one file when it runs there, and every graph and weights
- * file of a segmentation model, which runs in both places.
+ * a matting model's one file when it runs there, every graph and weights
+ * file of a segmentation model, which runs in both places, and an inpainting
+ * model's one file, which does too (decision 17).
  */
 export class OnnxModelService {
   readonly #deps: OnnxModelServiceDeps
@@ -62,6 +73,15 @@ export class OnnxModelService {
       if (matte.file.name !== fileName) throw new NotFoundError(MISSING)
       const install = this.#deps.installMatte ?? installOnnxModel
       return streamed(await install(modelsRoot, matte))
+    }
+    const inpaint = inpaintModelManifest().models.find(
+      (model) => model.name === name,
+    )
+    if (inpaint !== undefined) {
+      if (inpaintModelFile(inpaint, fileName) === undefined)
+        throw new NotFoundError(MISSING)
+      const install = this.#deps.installInpaint ?? installInpaintModel
+      return streamed(await install(modelsRoot, inpaint))
     }
     const segment = segmentModelManifest().models.find(
       (model) => model.name === name,

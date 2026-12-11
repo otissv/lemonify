@@ -21,6 +21,10 @@ import {
   INITIAL_PIPELINE_STATE,
   usePipelineStore,
 } from '@/store/pipeline-store'
+import {
+  INITIAL_OBJECT_REMOVAL_STATE,
+  useObjectRemovalStore,
+} from '@/store/object-removal-store'
 import { INITIAL_UI_STATE, useUiStore } from '@/store/ui-store'
 import { INITIAL_UPLOAD_STATE, useUploadStore } from '@/store/upload-store'
 
@@ -36,4 +40,5 @@ export function resetStores(): void {
   useEngineSurfaceStore.setState(INITIAL_ENGINE_SURFACE_STATE)
   useCursorStore.setState(INITIAL_CURSOR_STATE)
   useClickSelectStore.setState(INITIAL_CLICK_SELECT_STATE)
+  useObjectRemovalStore.setState(INITIAL_OBJECT_REMOVAL_STATE)
 }

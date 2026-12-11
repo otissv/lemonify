@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { ClickPromptSchema } from '@/features/ai/click-prompt'
+import { StoredAreaSchema } from '@/features/ai/object-area'
 import { UpscaleSettingsSchema } from '@/features/upscale/upscale-settings'
 import type {
   UpscaleCatalogue,
@@ -12,6 +13,7 @@ export enum AiToolId {
   Upscale = 'upscale',
   RemoveBackground = 'remove-background',
   ClickSelect = 'click-select',
+  ObjectRemoval = 'object-removal',
 }
 
 export enum WorkerPool {
@@ -19,10 +21,11 @@ export enum WorkerPool {
   Gpu = 'gpu',
 }
 
-/** What a tool's output is: a finished picture, which an AI step shows, or a mask, which a tool adds to a layer's mask (AI tools decision 5). */
+/** What a tool's output is: a finished picture, which an AI step shows, a mask, which a tool adds to a layer's mask (AI tools decision 5), or a new pixel layer above the one it worked on (decision 19). */
 export enum AiOutput {
   Image = 'image',
   Mask = 'mask',
+  Layer = 'layer',
 }
 
 export interface AiToolSummary {
@@ -51,6 +54,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     label: 'Click to select',
     pool: WorkerPool.Gpu,
     output: AiOutput.Mask,
+  },
+  [AiToolId.ObjectRemoval]: {
+    id: AiToolId.ObjectRemoval,
+    label: 'Object removal',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Layer,
   },
 }
 
@@ -103,11 +112,19 @@ export const ClickSelectSettingsSchema = z.strictObject({
 })
 export type ClickSelectSettings = z.output<typeof ClickSelectSettingsSchema>
 
-/** The settings any AI tool runs with: an AI step's, or a mask tool's. */
+/** Object removal's settings: the model, from the inpainting catalogue (AI tools decision 16), and the area to fill, as greys of the layer's own pixels (decision 18). */
+export const ObjectRemovalSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+  area: StoredAreaSchema,
+})
+export type ObjectRemovalSettings = z.output<typeof ObjectRemovalSettingsSchema>
+
+/** The settings any AI tool runs with: an AI step's, a mask tool's or a layer tool's. */
 export type AiToolSettings =
   | AiSettings
   | RemoveBackgroundSettings
   | ClickSelectSettings
+  | ObjectRemovalSettings
 
 /** The tool and settings of an AI step or node, as one value so the two always match. */
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =

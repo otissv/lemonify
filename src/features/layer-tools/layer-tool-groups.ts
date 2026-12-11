@@ -41,6 +41,7 @@ export const SINGLE_LAYER_TOOLS: ReadonlyArray<LayerToolGroupName> = [
   { id: 'smudge', label: 'Smudge' },
   { id: 'clone', label: 'Clone' },
   { id: 'heal', label: 'Heal' },
+  { id: 'objectRemoval', label: 'Object removal' },
 ]
 
 const PREFIX = 'layer.'
