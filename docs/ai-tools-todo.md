@@ -106,16 +106,16 @@ Checklist for decisions 21 to 24. Model input: `pixel_values` float32 [1,3,h,w],
 
 Checklist for decisions 25 to 30.
 
-- [ ] Portrait focus step kind in the AI step schema, with its settings (focus, blur strength, depth of field) and its saved depth, and a `DocumentChange` that adds it (decisions 25 and 27).
-- [ ] Adding the step works out the depth with the Depth map model on the server's GPU as a job, or in the browser under decision 7's switch, and saves it to the library once (decisions 25 and 28).
-- [ ] Graded blur by distance from the focus in the core renderer, used by previews and exports, never running the model (decision 26).
-- [ ] CLI command to add the step and set its focus, strength and depth of field, and parity entries (decision 27).
-- [ ] Website: Portrait focus in the AI menu; its options with Blur strength, Depth of field and a typed focus depth; clicking the canvas picks the focus (decision 27).
-- [ ] Not offered in workflows (decision 29).
-- [ ] "The depth is out of date" with Work out again, on the website and as a CLI command (decision 30).
-- [ ] Docs: a portrait focus page, the CLI guide and the README.
-- [ ] Real model and blur run by a process test on the server's GPU.
-- [ ] Checked on a real photo on the server and in the browser.
+- [x] Portrait focus as its own step kind, with its settings (focus, blur strength, depth of field) and its saved depth, and a `DocumentChange` that adds it (decisions 25 and 27).
+- [x] Adding the step works out the depth with the Depth map model on the server's GPU as a job, or in the browser under decision 7's switch, and saves it to the library once (decisions 25 and 28).
+- [x] Graded blur by distance from the focus in the core renderer, used by previews and exports, never running the model (decision 26).
+- [x] CLI command to add the step and set its focus, strength and depth of field, and parity entries (decision 27).
+- [x] Website: Portrait focus in the AI menu; its options with Blur strength, Depth of field and a typed focus depth; clicking the canvas picks the focus (decision 27).
+- [x] Not offered in workflows (decision 29).
+- [x] "The depth is out of date" with Work out again, on the website and as a CLI command (decision 30).
+- [x] Docs: a portrait focus page, the CLI guide and the README.
+- [x] Real model and blur run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
+- [x] Checked on a real photo (the tiger, 330 × 220) on the server and in the browser: adding the step, the blur, the Focus tool, the out-of-date notice and Work out again.
 
 ## Open models only
 
