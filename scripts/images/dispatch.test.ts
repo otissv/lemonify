@@ -126,6 +126,7 @@ describe('COMMANDS', () => {
       'document step paint-mask',
       'document step mask-colour-range',
       'document step remove-background',
+      'document step click-select',
       'document step clear-painting',
       'document select',
       'document step coordinates',

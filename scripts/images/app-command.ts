@@ -20,6 +20,8 @@ export type FlagSpec = {
   key?: string
   /** The value is JSON: inline, `@file.json`, or `-` for stdin. */
   json?: boolean
+  /** The flag may be given more than once; its option is the list of values. */
+  multiple?: boolean
 }
 
 export type AppCommandContext<TOptions> = {
@@ -75,10 +77,13 @@ Every command that works on a user's images also takes:
 function argsFor(flags: Readonly<Record<string, FlagSpec>>): ArgsOptions {
   const options: Record<
     string,
-    { type: 'string' | 'boolean'; short?: string }
+    { type: 'string' | 'boolean'; short?: string; multiple?: boolean }
   > = { ...HELP_OPTION, user: { type: 'string' } }
   for (const [name, flag] of Object.entries(flags)) {
-    options[name] = { type: flag.type }
+    options[name] =
+      flag.multiple === true
+        ? { type: flag.type, multiple: true }
+        : { type: flag.type }
   }
   return { allowPositionals: true, strict: true, options }
 }

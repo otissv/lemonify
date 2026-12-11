@@ -1,0 +1,77 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import path from 'node:path'
+
+import { onnxModelManifest, OnnxRunsOn } from '@/lib/ai/onnx-catalogue'
+import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+import { installOnnxModel, installSegmentModel } from '@/lib/ai/onnx-models'
+import type { SegmentModelPaths } from '@/lib/ai/onnx-models'
+import {
+  segmentModelFile,
+  segmentModelManifest,
+} from '@/lib/ai/segment-catalogue'
+import type { SegmentModel } from '@/lib/ai/segment-catalogue'
+
+import { NotFoundError } from '../errors.ts'
+import type { StreamedFile } from '../http/stream-response.ts'
+
+const MISSING = 'There is no such model file for the browser.'
+
+export interface OnnxModelServiceDeps {
+  /** Where the models are downloaded to and kept (`ONNX_MODELS_ROOT`). */
+  modelsRoot: string
+  /** Downloads a matting model unless it is kept with its pinned fingerprint; the real installer unless a test stands in. */
+  installMatte?: (root: string, model: OnnxModel) => Promise<string>
+  installSegment?: (
+    root: string,
+    model: SegmentModel,
+  ) => Promise<SegmentModelPaths>
+}
+
+async function streamed(file: string): Promise<StreamedFile> {
+  const { size } = await stat(file)
+  return {
+    stream: createReadStream(file),
+    mediaType: 'application/octet-stream',
+    bytes: size,
+    immutable: true,
+  }
+}
+
+/**
+ * The model files the browser runs (AI tools decisions 7, 11 and 12), from
+ * the server's copies checked against their pinned fingerprints, so the
+ * browser fetches them from this site rather than from where they are
+ * published. Only the files the catalogues name for the browser are served:
+ * a matting model's one file when it runs there, and every graph and weights
+ * file of a segmentation model, which runs in both places.
+ */
+export class OnnxModelService {
+  readonly #deps: OnnxModelServiceDeps
+
+  constructor(deps: OnnxModelServiceDeps) {
+    this.#deps = deps
+  }
+
+  async browserFile(name: string, fileName: string): Promise<StreamedFile> {
+    const { modelsRoot } = this.#deps
+    const matte = onnxModelManifest().models.find(
+      (model) => model.name === name && model.runsOn === OnnxRunsOn.Browser,
+    )
+    if (matte !== undefined) {
+      if (matte.file.name !== fileName) throw new NotFoundError(MISSING)
+      const install = this.#deps.installMatte ?? installOnnxModel
+      return streamed(await install(modelsRoot, matte))
+    }
+    const segment = segmentModelManifest().models.find(
+      (model) => model.name === name,
+    )
+    const file =
+      segment === undefined ? undefined : segmentModelFile(segment, fileName)
+    if (segment === undefined || file === undefined)
+      throw new NotFoundError(MISSING)
+    const install = this.#deps.installSegment ?? installSegmentModel
+    const { encoder } = await install(modelsRoot, segment)
+    return streamed(path.join(path.dirname(encoder), file.name))
+  }
+}

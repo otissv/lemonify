@@ -118,6 +118,12 @@ describe('ai tools', () => {
             pool: 'gpu',
             output: 'mask',
           },
+          {
+            id: 'click-select',
+            label: 'Click to select',
+            pool: 'gpu',
+            output: 'mask',
+          },
         ],
       },
     })

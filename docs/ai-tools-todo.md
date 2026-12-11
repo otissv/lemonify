@@ -48,13 +48,14 @@ Checklist for decisions 1 to 10, built in one change (decision 10). Model: BiRef
 
 Checklist for decisions 12 to 15. Model inputs: `pixel_values` [1,3,1024,1024] (longest side scaled to 1024, padded, ImageNet mean and std); decoder `input_points` [1,1,n,2], `input_labels` int64 [1,1,n] (1 add, 0 remove), `input_boxes` [1,b,4] in 1024 space, with `image_embeddings.0` to `.2` from the encoder; outputs `pred_masks` [1,1,3,256,256] logits and `iou_scores`, the best of three kept.
 
-- [ ] Catalogue entries for the encoder and decoder files with their `.onnx_data` and the licence file, pinned by SHA-256 (decision 6).
-- [ ] Server: keep the encoded picture for the open layer and drop it when the layer changes; decode each click on its own (decision 13).
-- [ ] Browser: the same on onnxruntime-web and WebGPU, sharing pre- and post-processing with the server.
-- [ ] Apply saves the result to the library and adds it to the layer's mask as an image part (decision 14).
-- [ ] CLI command with add points, remove points and a box, and parity entries (decision 15).
-- [ ] Website: click, Alt-click and drag a box on the canvas, with Apply and Cancel (decision 15).
-- [ ] Docs: Click to select, the CLI guide and the README.
+- [x] Catalogue entries for the encoder and decoder files with their `.onnx_data` and the licence file, pinned by SHA-256 (decision 6): `src/lib/ai/segment-models.json`.
+- [x] Server: `SegmentEngine` keeps the encodings of the last four pictures, by a fingerprint of their pixels, and decodes each set of clicks on its own (decision 13); previews are `ai-mask-preview` jobs kept as `mask-preview` renders.
+- [x] Browser: the same model on onnxruntime-web and WebGPU, sharing pre- and post-processing with the server; the model's files are served by `GET /api/onnx-models/<name>/<file>`.
+- [x] Apply saves the result to the library and adds it to the layer's mask as an image part (decision 14).
+- [x] CLI command `document step click-select` with `--point`, `--exclude` and `--box`, and parity entries (decision 15).
+- [x] Website: click, Alt-click and drag a box on the canvas, with Apply, Undo last click and Clear clicks (decision 15).
+- [x] Docs: [click to select](click-select.md), the CLI guide and the README.
+- [x] Real model run by the process test (`src/server/ai/segment-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 3/3 passed).
 - [ ] Checked on a real photo on the server and in the browser.
 
 ## Open models only

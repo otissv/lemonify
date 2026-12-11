@@ -1,0 +1,65 @@
+{
+  "models": [
+    {
+      "name": "sam2.1-hiera-tiny",
+      "tool": "click-select",
+      "description": "SAM 2.1 tiny",
+      "directory": "sam2-1-hiera-tiny",
+      "encoder": {
+        "graph": {
+          "name": "vision_encoder_fp16.onnx",
+          "url": "https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX/resolve/814a066640debee5a91e70aa401fb8e17e030503/onnx/vision_encoder_fp16.onnx",
+          "sha256": "7773e79d589dada8e1e630cc7eb18b17b2c5b4faeb1eaab5ebf9df618ecbd50a",
+          "bytes": 314925
+        },
+        "weights": {
+          "name": "vision_encoder_fp16.onnx_data",
+          "url": "https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX/resolve/814a066640debee5a91e70aa401fb8e17e030503/onnx/vision_encoder_fp16.onnx_data",
+          "sha256": "a4dd3759e9b6a476d991fb3493787992e78777e51462695e1bede71ae258103e",
+          "bytes": 67005504
+        },
+        "input": "pixel_values",
+        "outputs": [
+          "image_embeddings.0",
+          "image_embeddings.1",
+          "image_embeddings.2"
+        ]
+      },
+      "decoder": {
+        "graph": {
+          "name": "prompt_encoder_mask_decoder_fp16.onnx",
+          "url": "https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX/resolve/814a066640debee5a91e70aa401fb8e17e030503/onnx/prompt_encoder_mask_decoder_fp16.onnx",
+          "sha256": "00ac7200451f246e8307aa1a1648113f47dc45625738406403a0e6b86c69fc55",
+          "bytes": 229799
+        },
+        "weights": {
+          "name": "prompt_encoder_mask_decoder_fp16.onnx_data",
+          "url": "https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX/resolve/814a066640debee5a91e70aa401fb8e17e030503/onnx/prompt_encoder_mask_decoder_fp16.onnx_data",
+          "sha256": "027b457a53f5bd76bb401c59555448451d04b4eab6d2f6a6758406b40133ee2c",
+          "bytes": 10454016
+        },
+        "points": "input_points",
+        "labels": "input_labels",
+        "boxes": "input_boxes",
+        "masks": "pred_masks",
+        "scores": "iou_scores"
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/facebookresearch/sam2/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Meta Platforms, Inc. and affiliates",
+        "source": "https://github.com/facebookresearch/sam2"
+      },
+      "input": {
+        "size": 1024,
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      }
+    }
+  ]
+}

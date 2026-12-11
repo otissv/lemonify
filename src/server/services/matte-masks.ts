@@ -51,6 +51,14 @@ export class MatteMasks {
     )
   }
 
+  /** The target's pixel layer's own pixels as an RGBA PNG, for the browser to work a matte out from (AI tools decision 7). */
+  async picture(target: MaskPartTarget): Promise<Uint8Array> {
+    const { data, width, height } = target.raster
+    return sharp(data, { raw: { width, height, channels: 4 } })
+      .png()
+      .toBuffer()
+  }
+
   /** The greys of a one-channel matte PNG, which must be the size of the target's pixels. */
   async greysOf(target: MaskPartTarget, png: Uint8Array): Promise<Uint8Array> {
     let decoded: { data: Buffer; info: OutputInfo }

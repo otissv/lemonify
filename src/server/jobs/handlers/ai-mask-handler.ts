@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 
-import { REMOVE_BACKGROUND_IMAGE } from '@/features/ai/remove-background'
+import { MASK_TOOL_IMAGES } from '@/features/ai/mask-tool-images'
 
 import { AiEngineError } from '../../ai/ai-engine.ts'
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
@@ -152,7 +152,7 @@ export class AiMaskHandler implements JobHandler {
       target,
       greys,
       payload.join,
-      REMOVE_BACKGROUND_IMAGE,
+      MASK_TOOL_IMAGES[payload.tool],
     )
     return {
       outcome: {
@@ -167,7 +167,8 @@ export class AiMaskHandler implements JobHandler {
   }
 }
 
-function errorDetail(error: unknown): string {
+/** What went wrong, for the log only. */
+export function errorDetail(error: unknown): string {
   if (error instanceof AiEngineError && error.detail !== undefined)
     return error.detail
   if (!(error instanceof Error)) return String(error)
@@ -175,8 +176,11 @@ function errorDetail(error: unknown): string {
   return `${error.message}${cause}`
 }
 
-function groupByBatch(ready: ReadonlyArray<Ready>): Ready[][] {
-  const groups = new Map<string, Ready[]>()
+/** Jobs that share a batch key, together, so each group runs as one batch. */
+export function groupByBatch<Entry extends { payload: { batchKey: string } }>(
+  ready: ReadonlyArray<Entry>,
+): Entry[][] {
+  const groups = new Map<string, Entry[]>()
   for (const entry of ready) {
     const group = groups.get(entry.payload.batchKey)
     if (group) group.push(entry)

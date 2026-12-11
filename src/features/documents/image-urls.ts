@@ -44,6 +44,11 @@ export function previewImageUrl(documentId: string, key: string): string {
   return `/api/documents/${encodeURIComponent(documentId)}/renders/preview/${encodeURIComponent(key)}`
 }
 
+/** An AI mask tool's matte while the person works, such as Click to select's (AI tools decision 13). */
+export function maskPreviewUrl(documentId: string, key: string): string {
+  return `/api/documents/${encodeURIComponent(documentId)}/renders/mask-preview/${encodeURIComponent(key)}`
+}
+
 export function thumbnailImageUrl(documentId: string, key: string): string {
   return `/api/documents/${encodeURIComponent(documentId)}/renders/thumbnail/${encodeURIComponent(key)}`
 }

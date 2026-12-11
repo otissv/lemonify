@@ -1,0 +1,96 @@
+// @vitest-environment node
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { AiToolId } from '@/features/ai/ai-tools'
+import { defaultSegmentModel } from '@/lib/ai/segment-catalogue'
+import { NotFoundError } from '../errors'
+import type { StreamedFile } from '../http/stream-response'
+import { OnnxModelService } from './onnx-model-service'
+
+let root: string
+let installed: string[]
+let service: OnnxModelService
+
+async function contentOf(served: StreamedFile): Promise<string> {
+  const chunks: Buffer[] = []
+  for await (const chunk of served.stream) chunks.push(Buffer.from(chunk))
+  return Buffer.concat(chunks).toString()
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(path.join(tmpdir(), 'onnx-model-service-'))
+  installed = []
+  service = new OnnxModelService({
+    modelsRoot: root,
+    installMatte: async (_root, model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, 'weights')
+      return file
+    },
+    installSegment: async (_root, model) => {
+      installed.push(model.name)
+      const directory = path.join(root, model.directory)
+      await mkdir(directory, { recursive: true })
+      for (const file of [
+        model.encoder.graph,
+        model.encoder.weights,
+        model.decoder.graph,
+        model.decoder.weights,
+      ])
+        await writeFile(path.join(directory, file.name), file.name)
+      return {
+        encoder: path.join(directory, model.encoder.graph.name),
+        decoder: path.join(directory, model.decoder.graph.name),
+      }
+    },
+  })
+})
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+describe("the model files the browser runs, from the server's checked copies (AI tools decision 11)", () => {
+  it("serves Remove background's browser model", async () => {
+    const served = await service.browserFile(
+      'isnet-general-use',
+      'isnet-general-use.onnx',
+    )
+    expect(installed).toEqual(['isnet-general-use'])
+    expect(served).toMatchObject({
+      mediaType: 'application/octet-stream',
+      bytes: 7,
+      immutable: true,
+    })
+    expect(await contentOf(served)).toBe('weights')
+  })
+
+  it("serves each of Click to select's graphs and weights (decision 12)", async () => {
+    const model = defaultSegmentModel(AiToolId.ClickSelect)
+    const served = await service.browserFile(
+      model.name,
+      model.decoder.weights.name,
+    )
+    expect(installed).toEqual([model.name])
+    expect(await contentOf(served)).toBe(model.decoder.weights.name)
+  })
+
+  it('serves no model that does not run in the browser, and no file a model does not have', async () => {
+    const model = defaultSegmentModel(AiToolId.ClickSelect)
+    for (const [name, file] of [
+      ['birefnet-lite', 'model_fp16.onnx'],
+      ['nope', 'model.onnx'],
+      ['isnet-general-use', 'LICENSE.md'],
+      [model.name, model.licenceFile.name],
+      [model.name, '../../.env'],
+    ] as const)
+      await expect(service.browserFile(name, file)).rejects.toThrow(
+        NotFoundError,
+      )
+    expect(installed).toEqual([])
+  })
+})

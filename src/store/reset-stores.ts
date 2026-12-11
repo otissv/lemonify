@@ -3,6 +3,10 @@ import {
   useColourPickStore,
 } from '@/features/colour/colour-pick'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import {
+  INITIAL_CLICK_SELECT_STATE,
+  useClickSelectStore,
+} from '@/store/click-select-store'
 import { INITIAL_CURSOR_STATE, useCursorStore } from '@/store/cursor-store'
 import {
   INITIAL_ENGINE_SURFACE_STATE,
@@ -31,4 +35,5 @@ export function resetStores(): void {
   useBrowserPictureStore.getState().forgetAllPictures()
   useEngineSurfaceStore.setState(INITIAL_ENGINE_SURFACE_STATE)
   useCursorStore.setState(INITIAL_CURSOR_STATE)
+  useClickSelectStore.setState(INITIAL_CLICK_SELECT_STATE)
 }

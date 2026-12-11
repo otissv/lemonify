@@ -8,11 +8,13 @@ import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 
 import {
   AiToolRegistry,
+  clickSelectEntry,
   removeBackgroundEntry,
   upscaleEntry,
 } from '../ai/ai-tool-registry.ts'
 import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
+import { SegmentEngine } from '../ai/segment-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
 import {
   renderCacheDir,
@@ -31,6 +33,7 @@ import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
 import { AnnouncedJobDao } from '../jobs/announced-job-dao.ts'
 import { AiMaskHandler } from '../jobs/handlers/ai-mask-handler.ts'
+import { AiMaskPreviewHandler } from '../jobs/handlers/ai-mask-preview-handler.ts'
 import { AiStepHandler } from '../jobs/handlers/ai-step-handler.ts'
 import { ExportHandler } from '../jobs/handlers/export-handler.ts'
 import { PreviewCopyHandler } from '../jobs/handlers/preview-copy-handler.ts'
@@ -78,6 +81,8 @@ export type JobCoreDeps = {
   aiEngine?: AiStepEngine
   /** ONNX Runtime, for Remove background, unless a test stands in for it. */
   maskEngine?: AiEngine
+  /** SAM 2 on ONNX Runtime, for Click to select, unless a test stands in for it. */
+  segmentEngine?: AiEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -128,7 +133,8 @@ function batchLimitOf(
   if (
     (payload.kind === JobKind.AiStep ||
       payload.kind === JobKind.RunItem ||
-      payload.kind === JobKind.AiMask) &&
+      payload.kind === JobKind.AiMask ||
+      payload.kind === JobKind.AiMaskPreview) &&
     payload.tool !== undefined
   ) {
     return Math.min(
@@ -200,6 +206,13 @@ function buildHandlers(
     [JobKind.AiMask]: new AiMaskHandler({
       mattes: parts.mattes,
       registry: parts.aiTools,
+      workRoot,
+      logger,
+    }),
+    [JobKind.AiMaskPreview]: new AiMaskPreviewHandler({
+      mattes: parts.mattes,
+      registry: parts.aiTools,
+      renders: stores.renders,
       workRoot,
       logger,
     }),
@@ -300,6 +313,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     removeBackgroundEntry(
       deps.maskEngine ??
         new OnnxEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
+    clickSelectEntry(
+      deps.segmentEngine ??
+        new SegmentEngine({
           modelsRoot: path.resolve(ONNX_MODELS_ROOT),
           device: config.onnxDevice,
         }),

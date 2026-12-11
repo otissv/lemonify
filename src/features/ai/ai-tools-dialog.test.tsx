@@ -46,11 +46,24 @@ describe('Edit > AI tools (AI tools decision 7)', () => {
     })
   })
 
+  it('offers the switch for Click to select too (AI tools decision 13)', async () => {
+    const user = userEvent.setup()
+    render(<AiToolsDialog />)
+    await user.selectOptions(
+      screen.getByLabelText('Click to select runs on'),
+      ToolRunChoice.Server,
+    )
+    expect(useUiStore.getState().aiToolRunChoices).toEqual({
+      [AiToolId.ClickSelect]: ToolRunChoice.Server,
+    })
+  })
+
   it('greys Browser out, with the reason, where WebGPU is missing', async () => {
     gpu.webGpuAvailable.mockResolvedValue(false)
     render(<AiToolsDialog />)
     expect(await screen.findByText(NO_WEBGPU)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Browser' })).toBeDisabled()
-    expect(screen.getByRole('option', { name: 'Browser' })).toBeDisabled()
+    for (const option of screen.getAllByRole('option', { name: 'Browser' }))
+      expect(option).toBeDisabled()
   })
 })

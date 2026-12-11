@@ -32,13 +32,14 @@ function sampleAt(index: number, size: number, source: number): number {
   return Math.min(Math.max(position, 0), source - 1)
 }
 
-interface Taps {
+/** For each output pixel, the two source pixels it blends and how much of the second. */
+export interface Taps {
   low: Int32Array
   high: Int32Array
   weight: Float32Array
 }
 
-function tapsFor(size: number, source: number): Taps {
+export function tapsFor(size: number, source: number): Taps {
   const taps: Taps = {
     low: new Int32Array(size),
     high: new Int32Array(size),
@@ -55,7 +56,7 @@ function tapsFor(size: number, source: number): Taps {
 }
 
 /** The picture's channel `channel` (0-1) at a source pixel, laid on mid grey where it is transparent. */
-function channelAt(pixels: Pixels, at: number, channel: number): number {
+export function channelAt(pixels: Pixels, at: number, channel: number): number {
   const alpha = (pixels[at + CHANNELS] ?? 0) / BYTE_MAX
   const value = (pixels[at + channel] ?? 0) / BYTE_MAX
   return value * alpha + HALF * (1 - alpha)

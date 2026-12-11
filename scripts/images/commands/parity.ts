@@ -8,6 +8,8 @@ import type { MaskService } from '../../../src/server/services/mask-service.ts'
 import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
 import type { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
+import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
@@ -54,6 +56,7 @@ import {
 import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
 import { documentStepRemoveBackgroundCommand } from './document-step-remove-background.ts'
+import { documentStepClickSelectCommand } from './document-step-click-select.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -224,11 +227,30 @@ export const REMOVE_BACKGROUND_COMMANDS = {
     internal:
       "adds a matte the browser worked out (AI tools decision 7); the CLI's command adds the server's the same way",
   },
-  browserModel: {
-    internal:
-      "serves the model the browser runs from the server's checked copy (AI tools decision 11); the CLI always runs the server's model (decision 4)",
-  },
 } as const satisfies Record<keyof RemoveBackgroundService, Coverage>
+
+export const CLICK_SELECT_COMMANDS = {
+  queue: [documentStepClickSelectCommand],
+  queuePreview: {
+    screenOnly:
+      "shows on the canvas what the clicks select so far while the person clicks (AI tools decision 13); nothing is saved, and the CLI's command adds the selection in one go",
+  },
+  layerPicture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch selects there (AI tools decision 7); the CLI always selects on the server (decision 4)",
+  },
+  addMatte: {
+    internal:
+      "adds what the browser selected (AI tools decision 7); the CLI's command adds the server's selection the same way",
+  },
+} as const satisfies Record<keyof ClickSelectService, Coverage>
+
+export const ONNX_MODEL_COMMANDS = {
+  browserFile: {
+    internal:
+      "serves the model files the browser runs from the server's checked copies (AI tools decisions 11 and 12); the CLI always runs the server's models (decision 4)",
+  },
+} as const satisfies Record<keyof OnnxModelService, Coverage>
 
 export const PAINT_BUCKET_COMMANDS = {
   stroke: [documentStepPaintCommand],

@@ -33,7 +33,9 @@ import { MaskService } from './services/mask-service.ts'
 import { ColourRangeService } from './services/colour-range-service.ts'
 import { TransparencyMaskService } from './services/transparency-mask-service.ts'
 import { RemoveBackgroundService } from './services/remove-background-service.ts'
-import { installOnnxModel, ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
+import { ClickSelectService } from './services/click-select-service.ts'
+import { OnnxModelService } from './services/onnx-model-service.ts'
+import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
@@ -86,6 +88,10 @@ export type App = {
   transparencyMasks: TransparencyMaskService
   /** Remove background: an AI matte of a pixel layer added to a step's mask (AI tools decisions 1 and 5). */
   removeBackground: RemoveBackgroundService
+  /** Click to select: what clicks on a pixel layer select, added to a step's mask (AI tools decisions 12 to 15). */
+  clickSelect: ClickSelectService
+  /** The model files the browser runs, from the server's checked copies (AI tools decision 11). */
+  onnxModels: OnnxModelService
   results: ResultService
   /** The copies of uploaded images and AI results that the browser engines render from. */
   previewCopies: PreviewCopyService
@@ -134,6 +140,8 @@ export type AppOverrides = {
   aiEngine?: AiStepEngine
   /** Stands in for ONNX Runtime, for Remove background. */
   maskEngine?: AiEngine
+  /** Stands in for SAM 2 on ONNX Runtime, for Click to select. */
+  segmentEngine?: AiEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -214,6 +222,7 @@ export async function createApp(
     imageEngine: overrides.imageEngine,
     aiEngine: overrides.aiEngine,
     maskEngine: overrides.maskEngine,
+    segmentEngine: overrides.segmentEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -257,8 +266,14 @@ export async function createApp(
     mattes: core.mattes,
     registry: aiTools,
     jobs,
-    installModel: (model) =>
-      installOnnxModel(path.resolve(ONNX_MODELS_ROOT), model),
+  })
+  const clickSelect = new ClickSelectService({
+    mattes: core.mattes,
+    registry: aiTools,
+    jobs,
+  })
+  const onnxModels = new OnnxModelService({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
   })
   const bundles = new DocumentBundleService({
     documents: daos.documents,
@@ -331,6 +346,8 @@ export async function createApp(
     colourRange,
     transparencyMasks,
     removeBackground,
+    clickSelect,
+    onnxModels,
     results,
     previewCopies,
     renders,

@@ -28,7 +28,7 @@ const WORKER_SLOTS = 1
 /** Parts a test can replace; the real ones are built from the configuration. */
 export type WorkerOverrides = Pick<
   JobCoreDeps,
-  'imageEngine' | 'aiEngine' | 'maskEngine'
+  'imageEngine' | 'aiEngine' | 'maskEngine' | 'segmentEngine'
 > & {
   clock?: Clock
   ids?: IdGenerator
@@ -96,6 +96,7 @@ export async function createWorker(
     imageEngine: overrides.imageEngine,
     aiEngine: overrides.aiEngine,
     maskEngine: overrides.maskEngine,
+    segmentEngine: overrides.segmentEngine,
     slots: slotsFor(pool),
   })
   let closing: Promise<void> | undefined

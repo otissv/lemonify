@@ -1,8 +1,3 @@
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
-
-import sharp from 'sharp'
-
 import { AiToolId } from '@/features/ai/ai-tools'
 import {
   REMOVE_BACKGROUND_IMAGE,
@@ -15,16 +10,13 @@ import {
   defaultOnnxModel,
   findOnnxModel,
 } from '@/lib/ai/onnx-catalogue'
-import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { Actor } from '../domain/actor.ts'
-import { NotFoundError, ValidationError } from '../errors.ts'
-import type { StreamedFile } from '../http/stream-response.ts'
+import { ValidationError } from '../errors.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
 import type { MatteMasks } from './matte-masks.ts'
-import { pixelLayerIn } from '../painting/layer-pixels-reader.ts'
 
 const TOOL = AiToolId.RemoveBackground
 
@@ -32,8 +24,6 @@ export interface RemoveBackgroundServiceDeps {
   mattes: MatteMasks
   registry: AiToolRegistry
   jobs: JobService
-  /** Downloads a model unless it is kept with its pinned fingerprint, and gives its file. */
-  installModel: (model: OnnxModel) => Promise<string>
 }
 
 function checked(request: RemoveBackgroundRequest) {
@@ -113,11 +103,7 @@ export class RemoveBackgroundService {
   ): Promise<Uint8Array> {
     const { mattes } = this.#deps
     const target = await mattes.target(actor, documentId, layerId, layerId)
-    pixelLayerIn(target.record.pipeline, layerId)
-    const { data, width, height } = target.raster
-    return sharp(data, { raw: { width, height, channels: 4 } })
-      .png()
-      .toBuffer()
+    return mattes.picture(target)
   }
 
   /** Adds a matte worked out in the browser, a one-channel PNG of the layer's pixels' size, to the step's mask. */
@@ -142,24 +128,5 @@ export class RemoveBackgroundService {
       { mode: asked.mode, strength: asked.strength },
       REMOVE_BACKGROUND_IMAGE,
     )
-  }
-
-  /**
-   * The model the browser runs (decision 11), from the server's copy checked
-   * against its pinned fingerprint, so the browser fetches it from this site
-   * rather than from where it is published.
-   */
-  async browserModel(name: string): Promise<StreamedFile> {
-    const model = findOnnxModel(TOOL, name, OnnxRunsOn.Browser)
-    if (model === undefined)
-      throw new NotFoundError(`There is no model "${name}" for the browser.`)
-    const file = await this.#deps.installModel(model)
-    const { size } = await stat(file)
-    return {
-      stream: createReadStream(file),
-      mediaType: 'application/octet-stream',
-      bytes: size,
-      immutable: true,
-    }
   }
 }

@@ -4,6 +4,7 @@ import { Canvas } from '@/features/documents/canvas'
 import { OverlayLayer } from '@/features/overlay/overlay-layer'
 import { LayerToolOverlay } from '@/features/layer-tools/layer-tool-overlay'
 import { MaskViewLayer } from '@/features/masks/mask-view-layer'
+import { ClickSelectLayer } from '@/features/masks/click-select-layer'
 import { SelectionOutlineLayer } from '@/features/painting/selection-outline-layer'
 import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { useDocument } from '@/features/documents/use-document'
@@ -89,6 +90,7 @@ export function DocumentView({
               <MaskViewLayer documentId={id} />
               <SelectionOutlineLayer documentId={id} />
               <LayerToolOverlay documentId={id} tools={layerTools} />
+              <ClickSelectLayer documentId={id} />
               <ColourPickSurface picture={picture} />
             </>
           }

@@ -1,20 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
+import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import { RemoveBackgroundRequestSchema } from '@/features/ai/remove-background'
 import type { DocumentView } from '@/features/documents/document'
 import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 import type { JobView } from '@/server/services/job-service'
-
-/** The most bytes of a PNG the browser sends or is sent, as base64. */
-const MAX_PICTURE_BASE64 = 200 * 1024 * 1024
-
-const base64 = z
-  .string()
-  .min(1)
-  .max(MAX_PICTURE_BASE64)
-  .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'That is not base64.')
 
 /** Queues Remove background on the server's GPU (AI tools decisions 1 and 5), as `document step remove-background` does. */
 export const queueRemoveBackground = createServerFn({ method: 'POST' })
@@ -48,7 +40,10 @@ export const removeBackgroundLayerPicture = createServerFn({ method: 'POST' })
 export const addRemoveBackgroundMatte = createServerFn({ method: 'POST' })
   .middleware(PROTECTED_CHAIN)
   .validator(
-    z.strictObject({ request: RemoveBackgroundRequestSchema, matte: base64 }),
+    z.strictObject({
+      request: RemoveBackgroundRequestSchema,
+      matte: PictureBase64Schema,
+    }),
   )
   .handler(async ({ context, data }): Promise<DocumentView> => {
     const { app, actor } = await appFor(context)

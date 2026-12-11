@@ -1,18 +1,16 @@
 import { useCallback, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
+import { AiProgressRow } from '@/features/ai/ai-progress-row'
 import { JOIN_CHOICES } from '@/features/masks/colour-range-join'
 import { LayerPicker } from '@/features/masks/layer-picker'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import { MaskChoice } from '@/features/masks/mask-fields'
 import type { SelectionMode } from '@/features/painting/selection-modes'
-import { PERCENT } from '@/lib/numbers'
 import {
   REMOVE_BACKGROUND_PHASE_LABELS,
   useRemoveBackground,
 } from '@/features/masks/use-remove-background'
-import type { RemoveBackgroundProgressState } from '@/features/masks/use-remove-background'
 
 interface MaskRemoveBackgroundProps {
   documentId: string
@@ -23,39 +21,6 @@ interface MaskRemoveBackgroundProps {
   joinable?: boolean
   /** Called once the matte is added, so the settings can close. */
   onAdded?: () => void
-}
-
-interface ProgressRowProps {
-  progress: RemoveBackgroundProgressState
-  onCancel: () => void
-}
-
-function ProgressRow({
-  progress,
-  onCancel,
-}: ProgressRowProps): React.JSX.Element {
-  const percent = Math.round(progress.fraction * PERCENT)
-  const label = REMOVE_BACKGROUND_PHASE_LABELS[progress.phase]
-  return (
-    <div className="flex flex-col gap-1.5">
-      <p role="status" className="text-caption text-muted-foreground">
-        {label}… {percent}%
-      </p>
-      <div className="flex items-center gap-3">
-        <Progress
-          value={percent}
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={PERCENT}
-          aria-valuenow={percent}
-          className="h-1.5 flex-1"
-        />
-        <Button variant="secondary" size="xs" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </div>
-  )
 }
 
 /**
@@ -112,7 +77,11 @@ export function MaskRemoveBackground({
           Remove background
         </Button>
       ) : (
-        <ProgressRow progress={progress} onCancel={cancel} />
+        <AiProgressRow
+          label={REMOVE_BACKGROUND_PHASE_LABELS[progress.phase]}
+          fraction={progress.fraction}
+          onCancel={cancel}
+        />
       )}
       {blocked !== undefined && (
         <p className="text-caption text-muted-foreground">{blocked}</p>

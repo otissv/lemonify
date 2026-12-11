@@ -7,6 +7,7 @@ import {
   MaskAddWay,
   PART_WAYS,
 } from '@/features/masks/mask-add-ways'
+import { MaskClickSelect } from '@/features/masks/mask-click-select'
 import { MaskColourRange } from '@/features/masks/mask-colour-range'
 import { useMaskEditing } from '@/features/masks/mask-editing'
 import { MaskAddForm, MaskPartAdder } from '@/features/masks/mask-part-adder'
@@ -16,7 +17,7 @@ import { useUiStore } from '@/store/ui-store'
 interface DocumentMaskAdderProps {
   documentId: string
   stepId: string
-  /** The pixel layers Remove background and Color Range can read; without any, only Image and Select and Mask are offered. */
+  /** The pixel layers Remove background, Click to select and Color Range can read; without any, only Image and Select and Mask are offered. */
   sources: ReadonlyArray<SelectionTarget>
 }
 
@@ -51,6 +52,17 @@ export function DocumentMaskAdder({
       {open === MaskAddWay.RemoveBackground && (
         <MaskAddForm way={open} onClose={handleClose}>
           <MaskRemoveBackground
+            documentId={documentId}
+            stepId={stepId}
+            layers={sources}
+            joinable
+            onAdded={handleClose}
+          />
+        </MaskAddForm>
+      )}
+      {open === MaskAddWay.ClickSelect && (
+        <MaskAddForm way={open} onClose={handleClose}>
+          <MaskClickSelect
             documentId={documentId}
             stepId={stepId}
             layers={sources}

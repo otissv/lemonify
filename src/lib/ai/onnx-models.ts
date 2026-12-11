@@ -3,6 +3,8 @@ import path from 'node:path'
 import { installModelFiles } from '../images/model-install.ts'
 import type { Fetcher } from '../images/model-install.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
+import { segmentModelFiles } from './segment-catalogue.ts'
+import type { SegmentModel } from './segment-catalogue.ts'
 
 /** Project-relative folder that holds the downloaded ONNX models. */
 export const ONNX_MODELS_ROOT = '.tools/onnx-models'
@@ -24,4 +26,28 @@ export async function installOnnxModel(
     fetch: fetcher,
   })
   return onnxModelPath(root, model)
+}
+
+/** Where a segmentation model's two graphs are, once installed. */
+export interface SegmentModelPaths {
+  encoder: string
+  decoder: string
+}
+
+/** Downloads a segmentation model's graphs, their weights and its licence file into one folder of `root` unless they are there with the pinned fingerprints (AI tools decision 6); gives the graphs' paths. */
+export async function installSegmentModel(
+  root: string,
+  model: SegmentModel,
+  fetcher?: Fetcher,
+): Promise<SegmentModelPaths> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: [...segmentModelFiles(model), model.licenceFile],
+    fetch: fetcher,
+  })
+  return {
+    encoder: path.join(directory, model.encoder.graph.name),
+    decoder: path.join(directory, model.decoder.graph.name),
+  }
 }

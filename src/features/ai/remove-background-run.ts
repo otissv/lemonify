@@ -1,5 +1,11 @@
 import { browserMatte } from '@/features/ai/browser-onnx'
 import {
+  base64Of,
+  bytesOf,
+  decodedPixels,
+  encodedMatte,
+} from '@/features/ai/browser-pictures'
+import {
   addRemoveBackgroundMatte,
   queueRemoveBackground,
   removeBackgroundLayerPicture,
@@ -16,8 +22,6 @@ import {
 import { JobState } from '@/server/jobs/job-types'
 
 const FAILED = 'Remove background failed.'
-const BYTE_MAX = 255
-const RGBA = 4
 
 /** What Remove background is doing, for its progress bar. */
 export enum RemoveBackgroundPhase {
@@ -36,62 +40,6 @@ export class RemoveBackgroundError extends Error {
     super(message)
     this.name = 'RemoveBackgroundError'
   }
-}
-
-function base64Of(bytes: Uint8Array): string {
-  let binary = ''
-  const chunk = 0x8000
-  for (let at = 0; at < bytes.length; at += chunk)
-    binary += String.fromCharCode(...bytes.subarray(at, at + chunk))
-  return btoa(binary)
-}
-
-function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1)
-    bytes[index] = binary.charCodeAt(index)
-  return bytes
-}
-
-/** The PNG's pixels as RGBA, as drawn without colour conversion or premultiplying. */
-async function decodedPixels(png: Uint8Array<ArrayBuffer>): Promise<ImageData> {
-  const bitmap = await createImageBitmap(
-    new Blob([png], { type: 'image/png' }),
-    {
-      colorSpaceConversion: 'none',
-      premultiplyAlpha: 'none',
-    },
-  )
-  try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-    const context = canvas.getContext('2d')
-    if (context === null)
-      throw new RemoveBackgroundError('The browser could not read the layer.')
-    context.drawImage(bitmap, 0, 0)
-    return context.getImageData(0, 0, bitmap.width, bitmap.height)
-  } finally {
-    bitmap.close()
-  }
-}
-
-async function encodedMatte(
-  greys: Uint8Array,
-  width: number,
-  height: number,
-): Promise<Uint8Array> {
-  const rgba = new Uint8ClampedArray(width * height * RGBA)
-  for (let index = 0; index < greys.length; index += 1) {
-    const grey = greys[index] ?? 0
-    rgba.set([grey, grey, grey, BYTE_MAX], index * RGBA)
-  }
-  const canvas = new OffscreenCanvas(width, height)
-  const context = canvas.getContext('2d')
-  if (context === null)
-    throw new RemoveBackgroundError('The browser could not write the matte.')
-  context.putImageData(new ImageData(rgba, width, height), 0, 0)
-  const blob = await canvas.convertToBlob({ type: 'image/png' })
-  return new Uint8Array(await blob.arrayBuffer())
 }
 
 async function onServer(

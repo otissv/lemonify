@@ -11,6 +11,8 @@ import { MaskService } from '../../../src/server/services/mask-service.ts'
 import { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
 import { RemoveBackgroundService } from '../../../src/server/services/remove-background-service.ts'
+import { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
@@ -32,6 +34,8 @@ import {
   COLOUR_RANGE_COMMANDS,
   TRANSPARENCY_MASK_COMMANDS,
   REMOVE_BACKGROUND_COMMANDS,
+  CLICK_SELECT_COMMANDS,
+  ONNX_MODEL_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
   PREVIEW_COPY_COMMANDS,
@@ -81,6 +85,8 @@ const SERVICES: ReadonlyArray<
     RemoveBackgroundService,
     REMOVE_BACKGROUND_COMMANDS,
   ],
+  ['ClickSelectService', ClickSelectService, CLICK_SELECT_COMMANDS],
+  ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],

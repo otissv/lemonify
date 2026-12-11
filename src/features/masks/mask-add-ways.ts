@@ -6,6 +6,7 @@ import {
   RiFocus3Line,
   RiImageLine,
   RiContrastDropLine,
+  RiCursorAiLine,
   RiMagicLine,
   RiPaletteLine,
 } from '@remixicon/react'
@@ -16,6 +17,7 @@ export enum MaskAddWay {
   Reveal = 'mask-reveal',
   Hide = 'mask-hide',
   RemoveBackground = 'mask-remove-background',
+  ClickSelect = 'mask-click-select',
   ColourRange = 'mask-colour-range',
   Image = 'mask-image',
   SelectAndMask = 'mask-select-and-mask',
@@ -36,6 +38,7 @@ export const MASK_ADD_WAYS: Readonly<Record<MaskAddWay, MaskAddWayEntry>> = {
     label: 'Remove background',
     Icon: RiBrushAiLine,
   },
+  [MaskAddWay.ClickSelect]: { label: 'Click to select', Icon: RiCursorAiLine },
   [MaskAddWay.ColourRange]: { label: 'Color Range', Icon: RiPaletteLine },
   [MaskAddWay.Image]: { label: 'Image', Icon: RiImageLine },
   [MaskAddWay.SelectAndMask]: { label: 'Select and Mask', Icon: RiMagicLine },
@@ -73,6 +76,7 @@ export function isMaskAddWay(id: string): id is MaskAddWay {
 /** The ways that add a part to a mask, each with settings of its own, in the order Add to mask lists them. */
 export const PART_WAYS: ReadonlyArray<MaskAddWay> = [
   MaskAddWay.RemoveBackground,
+  MaskAddWay.ClickSelect,
   MaskAddWay.ColourRange,
   MaskAddWay.Image,
   MaskAddWay.SelectAndMask,

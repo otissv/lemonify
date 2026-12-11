@@ -2,12 +2,13 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
 import { matteFromOutput, modelInput } from '@/lib/ai/matte'
 import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+import type { PinnedFile } from '@/lib/models/pinned'
 import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
 
 /** The browser cache the model files are kept in after their first download (AI tools decision 7). */
 export const MODEL_CACHE = 'lemonify-models'
 
-type OrtWeb = typeof import('onnxruntime-web/webgpu')
+export type OrtWeb = typeof import('onnxruntime-web/webgpu')
 type Session = Awaited<ReturnType<OrtWeb['InferenceSession']['create']>>
 
 /** A model download that failed or did not match its pinned fingerprint. */
@@ -18,9 +19,18 @@ export class BrowserModelError extends Error {
   }
 }
 
-/** Where this browser gets a model: from this site, which serves the server's copy checked against its pinned fingerprint (AI tools decision 11). */
-export function browserModelAddress(model: OnnxModel): string {
-  return `/api/onnx-models/${encodeURIComponent(model.name)}`
+/** Where this browser gets a model's file: from this site, which serves the server's copy checked against its pinned fingerprint (AI tools decision 11). */
+export function browserModelAddress(model: string, file: string): string {
+  return `/api/onnx-models/${encodeURIComponent(model)}/${encodeURIComponent(file)}`
+}
+
+/** One file of a model, as this browser fetches and keeps it. */
+export interface BrowserModelFile {
+  /** The model's name in its catalogue. */
+  model: string
+  /** The model's name as people read it, for messages. */
+  description: string
+  file: PinnedFile
 }
 
 /** How far a step of the work is, from 0 to 1. */
@@ -77,11 +87,12 @@ async function readWithProgress(
  * match is thrown away and downloaded again.
  */
 export async function cachedModelFile(
-  model: OnnxModel,
+  { model: name, description, file }: BrowserModelFile,
   onProgress: ModelProgress,
 ): Promise<ArrayBuffer> {
-  const { sha256, bytes } = model.file
-  const url = browserModelAddress(model)
+  const model = { description }
+  const { sha256, bytes } = file
+  const url = browserModelAddress(name, file.name)
   const cache = await caches.open(MODEL_CACHE)
   const cached = await cache.match(url)
   if (cached !== undefined) {
@@ -116,7 +127,8 @@ export async function cachedModelFile(
   return data
 }
 
-function loadRuntime(): Promise<OrtWeb> {
+/** ONNX Runtime Web on WebGPU, loaded once, for every model this browser runs. */
+export function loadRuntime(): Promise<OrtWeb> {
   runtime ??= import('onnxruntime-web/webgpu').then((ort) => {
     ort.env.wasm.wasmPaths = { wasm: wasmUrl }
     ort.env.wasm.numThreads = 1
@@ -135,7 +147,10 @@ async function session(
   const loading = (async () => {
     const [ort, file] = await Promise.all([
       loadRuntime(),
-      cachedModelFile(model, onDownload),
+      cachedModelFile(
+        { model: model.name, description: model.description, file: model.file },
+        onDownload,
+      ),
     ])
     const graph = narrowWideSplits(
       new Uint8Array(file),

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { ClickPromptSchema } from '@/features/ai/click-prompt'
 import { UpscaleSettingsSchema } from '@/features/upscale/upscale-settings'
 import type {
   UpscaleCatalogue,
@@ -10,6 +11,7 @@ import type {
 export enum AiToolId {
   Upscale = 'upscale',
   RemoveBackground = 'remove-background',
+  ClickSelect = 'click-select',
 }
 
 export enum WorkerPool {
@@ -41,6 +43,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
   [AiToolId.RemoveBackground]: {
     id: AiToolId.RemoveBackground,
     label: 'Remove background',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Mask,
+  },
+  [AiToolId.ClickSelect]: {
+    id: AiToolId.ClickSelect,
+    label: 'Click to select',
     pool: WorkerPool.Gpu,
     output: AiOutput.Mask,
   },
@@ -88,8 +96,18 @@ export type RemoveBackgroundSettings = z.output<
   typeof RemoveBackgroundSettingsSchema
 >
 
+/** Click to select's settings: the model, from the ONNX catalogue's segmentation models (AI tools decision 12), and what to select (decision 15). */
+export const ClickSelectSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+  prompt: ClickPromptSchema,
+})
+export type ClickSelectSettings = z.output<typeof ClickSelectSettingsSchema>
+
 /** The settings any AI tool runs with: an AI step's, or a mask tool's. */
-export type AiToolSettings = AiSettings | RemoveBackgroundSettings
+export type AiToolSettings =
+  | AiSettings
+  | RemoveBackgroundSettings
+  | ClickSelectSettings
 
 /** The tool and settings of an AI step or node, as one value so the two always match. */
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =

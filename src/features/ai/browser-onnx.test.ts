@@ -8,8 +8,8 @@ import {
   browserModelAddress,
   cachedModelFile,
 } from '@/features/ai/browser-onnx'
+import type { BrowserModelFile } from '@/features/ai/browser-onnx'
 import { onnxModelManifest } from '@/lib/ai/onnx-catalogue'
-import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 
 vi.mock('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url', () => ({
   default: '/ort.wasm',
@@ -17,9 +17,12 @@ vi.mock('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url', () => ({
 
 const WEIGHTS = new TextEncoder().encode('weights')
 
-function modelOf(content: Uint8Array): OnnxModel {
+function modelOf(content: Uint8Array): BrowserModelFile {
+  const model = onnxModelManifest().models[0]
+  if (model === undefined) throw new Error('The catalogue has no model.')
   return {
-    ...onnxModelManifest().models[0],
+    model: model.name,
+    description: model.description,
     file: {
       name: 'model.onnx',
       url: 'https://models.example/model.onnx',
@@ -75,8 +78,10 @@ describe('cachedModelFile', () => {
     const file = await cachedModelFile(model, (fraction) => seen.push(fraction))
     expect(new Uint8Array(file)).toEqual(WEIGHTS)
     expect(opened).toEqual([MODEL_CACHE])
-    expect(fetched).toEqual([`/api/onnx-models/${model.name}`])
-    expect(cache.entries.has(browserModelAddress(model))).toBe(true)
+    expect(fetched).toEqual([`/api/onnx-models/${model.model}/model.onnx`])
+    expect(
+      cache.entries.has(browserModelAddress(model.model, model.file.name)),
+    ).toBe(true)
     expect(seen.at(-1)).toBe(1)
     await cachedModelFile(model, () => {})
     expect(fetched).toHaveLength(1)
@@ -93,12 +98,18 @@ describe('cachedModelFile', () => {
   it('downloads again when the kept copy no longer matches', async () => {
     const model = modelOf(WEIGHTS)
     cache.entries.set(
-      browserModelAddress(model),
+      browserModelAddress(model.model, model.file.name),
       new TextEncoder().encode('broken').buffer,
     )
     const file = await cachedModelFile(model, () => {})
     expect(new Uint8Array(file)).toEqual(WEIGHTS)
     expect(fetched).toHaveLength(1)
+  })
+
+  it('names the model and the file in the address, each escaped', () => {
+    expect(browserModelAddress('sam2.1 tiny', 'a/b.onnx_data')).toBe(
+      '/api/onnx-models/sam2.1%20tiny/a%2Fb.onnx_data',
+    )
   })
 
   it('says so in plain words when the download fails', async () => {

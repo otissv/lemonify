@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import {
   AiToolId,
+  ClickSelectSettingsSchema,
   RemoveBackgroundSettingsSchema,
 } from '@/features/ai/ai-tools'
 import { ColourRangeJoinSchema } from '@/features/masks/colour-range'
@@ -21,6 +22,8 @@ export enum JobKind {
   PreviewCopy = 'preview-copy',
   /** An AI tool's matte of a pixel layer, added to a step's mask (AI tools decision 5). */
   AiMask = 'ai-mask',
+  /** An AI mask tool's matte of a pixel layer, kept as a render for the page to show while the person works, without changing the document (AI tools decision 13). */
+  AiMaskPreview = 'ai-mask-preview',
 }
 
 export enum JobState {
@@ -48,6 +51,7 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.RunItem]: 3,
   [JobKind.PreviewCopy]: 1,
   [JobKind.AiMask]: 0,
+  [JobKind.AiMaskPreview]: 0,
 }
 
 /**
@@ -83,6 +87,15 @@ export const PreviewCopyImageSchema = z.discriminatedUnion('of', [
 ])
 
 export type PreviewCopyImage = z.output<typeof PreviewCopyImageSchema>
+
+/** The AI mask tools and their settings; each engine checks its own settings again. */
+const aiMaskTool = {
+  tool: z.enum([AiToolId.RemoveBackground, AiToolId.ClickSelect]),
+  settings: z.union([
+    RemoveBackgroundSettingsSchema,
+    ClickSelectSettingsSchema,
+  ]),
+}
 
 /** What a Job is asked to do. A `revision` pins it to one state of its Document. */
 export const JobPayloadSchema = z.discriminatedUnion('kind', [
@@ -166,9 +179,17 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     stepId: id,
     /** The pixel layer the matte is worked out from. */
     fromId: id,
-    tool: z.literal(AiToolId.RemoveBackground),
-    settings: RemoveBackgroundSettingsSchema,
+    ...aiMaskTool,
     join: ColourRangeJoinSchema,
+    batchKey: z.string().min(1),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.AiMaskPreview),
+    documentId: id,
+    /** The step whose mask the matte is for, which decides the pixel layers it may be worked out from. */
+    stepId: id,
+    fromId: id,
+    ...aiMaskTool,
     batchKey: z.string().min(1),
   }),
 ])
@@ -258,6 +279,16 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     /** The revision the matte's change made. */
     revision,
   }),
+  z.strictObject({
+    kind: z.literal(JobKind.AiMaskPreview),
+    /** The matte's render, kind `mask-preview`, and the size of the pixel layer's own pixels it covers. */
+    key: z.string().min(1),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+    /** Where those pixels start in the layer's own coordinates. */
+    left: z.number().int(),
+    top: z.number().int(),
+  }),
 ])
 
 export type JobResult = z.output<typeof JobResultSchema>
@@ -301,5 +332,6 @@ export function batchKeyOf(job: JobRecord): string | undefined {
   if (payload.kind === JobKind.AiStep) return payload.batchKey
   if (payload.kind === JobKind.RunItem) return payload.batchKey
   if (payload.kind === JobKind.AiMask) return payload.batchKey
+  if (payload.kind === JobKind.AiMaskPreview) return payload.batchKey
   return undefined
 }

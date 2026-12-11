@@ -81,6 +81,15 @@ export function upscaleEntry(engine: AiStepEngine): AiToolEntry {
   }
 }
 
+/** Click to select, on the segmentation engine (AI tools decisions 12 and 13): its output is a matte for a layer's mask. Each set of clicks is a batch of its own. */
+export function clickSelectEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.ClickSelect],
+    engine,
+    batchKey: batchBySettings(AiToolId.ClickSelect),
+  }
+}
+
 /** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
 export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
   return {

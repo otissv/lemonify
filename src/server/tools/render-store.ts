@@ -28,6 +28,8 @@ export enum RenderKind {
   PreviewCopy = 'preview-copy',
   /** A Pipeline's picture at full size as a tile pyramid, which the browser engines draw the steps after it on (decisions 5 and 27). Served tile by tile. */
   PreviewTiles = 'preview-tiles',
+  /** An AI mask tool's matte, shown on the canvas while the person clicks (AI tools decision 13). Greys, the size of the pixel layer's own pixels, kept losslessly. */
+  MaskPreview = 'mask-preview',
 }
 
 /** The kinds kept as tile pyramids rather than encoded pictures. */
@@ -41,6 +43,7 @@ export const SHOWN_RENDER_KINDS = [
   RenderKind.Preview,
   RenderKind.Thumbnail,
   RenderKind.WorkflowNode,
+  RenderKind.MaskPreview,
 ] as const
 
 export const RENDER_MEDIA_TYPE = 'image/webp'
