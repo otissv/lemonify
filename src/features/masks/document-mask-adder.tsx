@@ -20,7 +20,7 @@ interface DocumentMaskAdderProps {
   sources: ReadonlyArray<SelectionTarget>
 }
 
-/** Add to mask in a document (masks decision 20): every way of adding a part, the one open kept per document so the sidebar's mask menu can open it too. */
+/** Add to mask in a document (masks decision 20): every way of adding a part, the one open kept per document, so it stays open while other tabs are looked at. */
 export function DocumentMaskAdder({
   documentId,
   stepId,

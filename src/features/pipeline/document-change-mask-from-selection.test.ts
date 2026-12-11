@@ -73,22 +73,32 @@ describe('Mask from selection (masks decisions 11 and 13)', () => {
     })
   })
 
-  it('refuses a layer with nothing selected, one that has a mask already, and a step that is not a pixel layer', () => {
-    const bare = createPixelLayerStep()
+  it('replaces a mask the layer has already (masks decision 26)', () => {
     const masked = {
       ...createPixelLayerStep(),
       selection: SELECTION,
-      mask: asStepMask(REVEAL_ALL),
+      mask: { ...asStepMask(REVEAL_ALL), pinned: true },
     }
+
+    const next = applyChange(pipelineWith(masked), {
+      type: 'mask-from-selection',
+      stepId: masked.id,
+      hide: false,
+    })
+
+    expect(next.steps[0]).toMatchObject({
+      mask: { steps: SELECTION.steps, pinned: false },
+    })
+  })
+
+  it('refuses a layer with nothing selected, and a step that is not a pixel layer', () => {
+    const bare = createPixelLayerStep()
     const blur = createSharpStep('blur', {})
     const change = (stepId: string) =>
       ({ type: 'mask-from-selection', stepId, hide: false }) as const
 
     expect(() => applyChange(pipelineWith(bare), change(bare.id))).toThrow(
       /Select an area first/,
-    )
-    expect(() => applyChange(pipelineWith(masked), change(masked.id))).toThrow(
-      /has a mask already/,
     )
     expect(() => applyChange(pipelineWith(blur), change(blur.id))).toThrow(
       InvalidChangeError,

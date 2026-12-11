@@ -586,10 +586,7 @@ function paintedWith(
   }
 }
 
-export const HAS_MASK_ALREADY =
-  'That layer has a mask already; delete it first, or change it.'
-
-/** The layer with a mask made from its selection, which it then no longer has. */
+/** The layer with a mask made from its selection, replacing any it had (masks decision 26); it then has no selection. */
 function maskFromSelection(
   step: PixelLayerStep,
   hide: boolean,
@@ -597,7 +594,6 @@ function maskFromSelection(
   const { selection, ...unselected } = step
   if (selection === undefined)
     throw new InvalidChangeError('Select an area first.')
-  if (step.mask !== undefined) throw new InvalidChangeError(HAS_MASK_ALREADY)
   return { ...unselected, mask: asStepMask(selectionMask(selection, hide)) }
 }
 

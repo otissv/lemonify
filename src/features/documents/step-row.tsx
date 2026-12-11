@@ -73,6 +73,8 @@ export interface StepRowProps {
   menu?: React.ReactNode
   /** The button that adds the step's own mask or edits it, for a step that can have one. */
   mask?: React.ReactNode
+  /** The steps of the step's mask, listed under its picture. */
+  maskSteps?: React.ReactNode
   run: AiRun | undefined
   onSelect: (stepId: string, modifiers: SelectModifiers) => void
   onToggle: (stepId: string, isOn: boolean) => void
@@ -158,6 +160,7 @@ export function StepRow({
   skipped,
   menu,
   mask,
+  maskSteps,
   run,
   onSelect,
   onToggle,
@@ -266,6 +269,7 @@ export function StepRow({
           </button>
         </div>
       )}
+      {maskSteps}
       <div className="flex items-center justify-end gap-1">
         {status.running && (
           <Button

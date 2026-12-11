@@ -23,9 +23,9 @@ export const MASK_FLAGS_HELP = `  --mask <json>        A new mask: a mask layer'
   --mask-enabled <on|off>  Switch the step's own mask on or off, keeping it
   --mask-pinned <on|off>   Pin a layer's own mask to the canvas, so it stays put when the layer
                        moves, scales or turns; off, it follows the layer
-  --mask-from-selection <reveal|hide>  Give a pixel layer with no mask a mask that shows (reveal)
+  --mask-from-selection <reveal|hide>  Give a pixel layer a mask, replacing any it has, that shows (reveal)
                        or hides (hide) what is selected on it, and select nothing
-  --mask-from-transparency  Give a pixel layer with no mask a mask that shows it as far as its
+  --mask-from-transparency  Give a pixel layer a mask, replacing any it has, that shows it as far as its
                        image and painting are opaque; the image is left unchanged
   --copy-mask-from <stepId>  Give the step a copy of another step's mask, lying where it shows on
                        the canvas now; it replaces the step's own mask

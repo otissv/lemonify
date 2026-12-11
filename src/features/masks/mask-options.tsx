@@ -113,7 +113,7 @@ function MaskStepRow({
   )
 
   return (
-    <li className="flex flex-col gap-2 py-1 text-body-md">
+    <li className="flex flex-col gap-2 py-0.5 text-body-md">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate">{label}</span>
         <div className="flex shrink-0 items-center">
@@ -121,7 +121,7 @@ function MaskStepRow({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label={`Edit ${label}`}
               aria-expanded={open}
               aria-controls={open ? partId : undefined}
@@ -133,7 +133,7 @@ function MaskStepRow({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             aria-label={`Remove ${label}`}
             onClick={handleRemove}
           >
@@ -159,11 +159,20 @@ function MaskStepRow({
   )
 }
 
-/** The steps that make the mask, in the order they are worked out, each removable and editable as one change (masks decision 18). */
-function MaskStepList(): React.JSX.Element {
-  const { mask, onChange } = useMaskEditing('MaskStepList')
-  const headingId = useId()
+interface MaskStepListProps {
+  mask: Mask
+  /** Sends the whole mask as one change. */
+  onChange: (mask: Mask) => void
+  /** Names the list, such as "Mask steps of Photo". */
+  label: string
+}
 
+/** The steps that make a mask, in the order they are worked out, each removable and editable as one change (masks decisions 18 and 27); nothing while it has none. */
+export function MaskStepList({
+  mask,
+  onChange,
+  label,
+}: MaskStepListProps): React.JSX.Element | null {
   const handleRemove = useCallback(
     (index: number): void => {
       onChange(withoutMaskStep(mask, index))
@@ -181,30 +190,20 @@ function MaskStepList(): React.JSX.Element {
     [mask, onChange],
   )
 
+  if (mask.steps.length === 0) return null
   return (
-    <div className="flex flex-col gap-1">
-      <h3 id={headingId} className="text-label-md">
-        Mask steps
-      </h3>
-      {mask.steps.length === 0 ? (
-        <p className="text-caption text-muted-foreground">
-          No steps: the mask hides everything.
-        </p>
-      ) : (
-        <ol aria-labelledby={headingId} className="flex flex-col">
-          {mask.steps.map((step, index) => (
-            <MaskStepRow
-              // biome-ignore lint/suspicious/noArrayIndexKey: mask steps have no ids; their place in the list is what they are
-              key={index}
-              step={step}
-              index={index}
-              onRemove={handleRemove}
-              onEdit={handleEdit}
-            />
-          ))}
-        </ol>
-      )}
-    </div>
+    <ol aria-label={label} className="flex flex-col">
+      {mask.steps.map((step, index) => (
+        <MaskStepRow
+          // biome-ignore lint/suspicious/noArrayIndexKey: mask steps have no ids; their place in the list is what they are
+          key={index}
+          step={step}
+          index={index}
+          onRemove={handleRemove}
+          onEdit={handleEdit}
+        />
+      ))}
+    </ol>
   )
 }
 
@@ -338,7 +337,7 @@ interface MaskOptionsProps {
   actions?: React.ReactNode
 }
 
-/** A mask's options, for a step's mask, a mask layer, in a document or a workflow alike: its density, Invert, Feather, Grow and Shrink, the ways of adding to it given as children, the steps that make it, and its actions. */
+/** A mask's options, for a step's mask, a mask layer, in a document or a workflow alike: its density, Invert, Feather, Grow and Shrink, the ways of adding to it given as children, and its actions. The steps that make it are listed in the sidebar (masks decision 27). */
 export function MaskOptions({
   mask,
   onChange,
@@ -351,7 +350,6 @@ export function MaskOptions({
         <MaskDensitySlider />
         <MaskAdjustments />
         {children}
-        <MaskStepList />
         <MaskActionBar>
           {actions}
           <MaskResetMenu />

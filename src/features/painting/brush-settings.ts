@@ -19,7 +19,7 @@ import type { ShapeKind } from '@/features/painting/shapes'
  * What every stroke tool keeps of its own in this browser (decision 18 of the
  * painting to-do): whether a pen's pressure changes its size, and the shape
  * each stroke takes with it. They belong to the tool, not to a layer or a
- * document, so the brush and the eraser each have their own (decision 28).
+ * document, so the brush and the eraser each have their own (decision 26).
  */
 const pressure = {
   /** Whether a pen pressing lightly draws a narrower line; a mouse always draws at full size. */

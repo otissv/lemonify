@@ -93,10 +93,10 @@ Two groups, each built and checked on its own: 5.1 first, since 5.2 draws on it.
 
 ### 5.1 Drawing at the screen's resolution
 
-- [x] Tests first: the canvas draws the visible part of the picture in tiles at the resolution the screen and zoom need, up to full size, with a low-detail picture of the whole for panning; zooming into a large layer image shows its real pixels (decision 27); 100% zoom is one picture pixel per physical screen pixel (decision 28); "Actual pixels" and "Screen size" jump between the two sizes (decision 29).
+- [x] Tests first: the canvas draws the visible part of the picture in tiles at the resolution the screen and zoom need, up to full size, with a low-detail picture of the whole for panning; zooming into a large layer image shows its real pixels (decision 27); 100% zoom is one picture pixel per physical screen pixel (decision 26); "Actual pixels" and "Screen size" jump between the two sizes (decision 29).
 - [x] The planner, the render graph and the browser versions drawing by tile and resolution instead of one preview size (decision 27).
 - [x] Source images and AI results tiled at several sizes, in place of the single 2560 px preview copy (decisions 4, 20 and 27).
-- [x] The canvas showing the tiles, and the zoom counting physical screen pixels (decision 28), with the "Actual pixels" and "Screen size" commands in the zoom control and key bindings (decision 29).
+- [x] The canvas showing the tiles, and the zoom counting physical screen pixels (decision 26), with the "Actual pixels" and "Screen size" commands in the zoom control and key bindings (decision 29).
 
 ### 5.2 Layers and painting
 

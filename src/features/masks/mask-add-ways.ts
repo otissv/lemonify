@@ -11,7 +11,7 @@ import {
 } from '@remixicon/react'
 import type { RemixiconComponentType } from '@remixicon/react'
 
-/** The ways of giving a step a mask or adding a part to one (masks decision 20). The values are kept as the sidebar's remembered choice. */
+/** The ways of starting a step's mask and of adding a part to one (masks decisions 20 and 26). */
 export enum MaskAddWay {
   Reveal = 'mask-reveal',
   Hide = 'mask-hide',
@@ -50,18 +50,25 @@ export const MASK_ADD_WAYS: Readonly<Record<MaskAddWay, MaskAddWayEntry>> = {
   },
 }
 
-/** Every way, in the order the sidebar's mask menu lists them. */
-export const SIDEBAR_WAYS: ReadonlyArray<MaskAddWay> = [
+/** The ways that start a step's mask, replacing any it has, in the order the sidebar's mask menu lists them (masks decision 26). */
+export const STARTER_WAYS: ReadonlyArray<MaskAddWay> = [
   MaskAddWay.Reveal,
   MaskAddWay.Hide,
-  MaskAddWay.RemoveBackground,
-  MaskAddWay.ColourRange,
-  MaskAddWay.Image,
-  MaskAddWay.SelectAndMask,
   MaskAddWay.RevealSelection,
   MaskAddWay.HideSelection,
   MaskAddWay.FromTransparency,
 ]
+
+/** The starters that read a pixel layer's selection or picture, so are offered on pixel layers only. */
+export const PIXEL_STARTERS: ReadonlySet<MaskAddWay> = new Set([
+  MaskAddWay.RevealSelection,
+  MaskAddWay.HideSelection,
+  MaskAddWay.FromTransparency,
+])
+
+export function isMaskAddWay(id: string): id is MaskAddWay {
+  return Object.values<string>(MaskAddWay).includes(id)
+}
 
 /** The ways that add a part to a mask, each with settings of its own, in the order Add to mask lists them. */
 export const PART_WAYS: ReadonlyArray<MaskAddWay> = [
@@ -76,17 +83,3 @@ export const LIBRARY_WAYS: ReadonlyArray<MaskAddWay> = [
   MaskAddWay.Image,
   MaskAddWay.SelectAndMask,
 ]
-
-/** The ways that read a pixel layer's picture, so they need one. */
-export const PICTURE_WAYS: ReadonlySet<MaskAddWay> = new Set([
-  MaskAddWay.RemoveBackground,
-  MaskAddWay.ColourRange,
-])
-
-export function isMaskAddWay(id: string): id is MaskAddWay {
-  return Object.values<string>(MaskAddWay).includes(id)
-}
-
-export function isPartWay(way: MaskAddWay): boolean {
-  return PART_WAYS.includes(way)
-}

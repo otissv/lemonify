@@ -38,8 +38,8 @@ interface AddStepMaskProps {
   children?: React.ReactNode
 }
 
-/** Gives a step a mask that shows everything or hides everything, as Photoshop's Add Mask and Add Mask Hide All. */
-function AddStepMask({
+/** Gives a step a mask that shows everything or hides everything, as Photoshop's Add Mask and Add Mask Hide All; for a workflow, whose steps have no sidebar mask menu. */
+export function AddStepMask({
   onChange,
   children,
 }: AddStepMaskProps): React.JSX.Element {
@@ -69,7 +69,7 @@ interface StepMaskOptionsProps {
   /** Whether the step is placed like a layer, so its mask can follow it or be pinned to the canvas (masks decision 5). */
   pinnable: boolean
   onChange: OwnMaskChange
-  /** More ways of adding a mask, beside Add mask, while the step has none. */
+  /** What shows while the step has no mask: the ways of adding one, or where they are. */
   adding?: React.ReactNode
   /** Add to mask, with the ways this mask can be added to. */
   children?: React.ReactNode
@@ -121,7 +121,7 @@ export function StepMaskOptions({
         Mask
       </h3>
       {mask === undefined ? (
-        <AddStepMask onChange={onChange}>{adding}</AddStepMask>
+        adding
       ) : (
         <>
           <div className="flex flex-wrap gap-x-6 gap-y-3">

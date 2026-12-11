@@ -99,7 +99,7 @@ function onDevicePixel(
  * The CSS transform of the picture's box, laid out at the picture's own size
  * and centred in the window: scaled about its middle by `pictureScale`, and
  * moved so the view's centre is the window's, its edge on a device pixel so
- * that at 100% each picture pixel is exactly one device pixel (decision 28).
+ * that at 100% each picture pixel is exactly one device pixel (decision 26).
  */
 export function pictureTransform(viewport: Viewport, frame: ViewFrame): string {
   const scale = pictureScale(viewport, frame)

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Mask } from '@/features/masks/mask'
 import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
-import { MaskOptions } from '@/features/masks/mask-options'
+import { MaskOptions, MaskStepList } from '@/features/masks/mask-options'
 
 const RECT: Mask['steps'][number] = {
   op: 'shape',
@@ -18,12 +18,31 @@ function show(mask: Mask) {
   render(
     <MaskOptions mask={mask} onChange={onChange}>
       <LibraryMaskAdder />
+      <MaskStepList mask={mask} onChange={onChange} label="Mask steps" />
     </MaskOptions>,
   )
   return onChange
 }
 
 describe("a mask's options (masks section 2)", () => {
+  it('lists no steps themselves: the sidebar does (masks decision 27)', () => {
+    render(
+      <MaskOptions
+        mask={{ density: 100, steps: [{ op: 'invert' }] }}
+        onChange={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByRole('list')).toBeNull()
+    expect(screen.queryByText('Mask steps')).toBeNull()
+  })
+
+  it('lists nothing for a mask with no steps', () => {
+    show({ density: 100, steps: [] })
+
+    expect(screen.queryByRole('list', { name: 'Mask steps' })).toBeNull()
+  })
+
   it('lists the steps that make the mask, in order, by name', () => {
     show({
       density: 100,
@@ -151,13 +170,5 @@ describe("a mask's options (masks section 2)", () => {
       within(form).getByRole('button', { name: 'Close Select and Mask' }),
     )
     expect(screen.queryByRole('group', { name: 'Select and Mask' })).toBeNull()
-  })
-
-  it('says when the mask has no steps', () => {
-    show({ density: 100, steps: [] })
-
-    expect(
-      screen.getByText('No steps: the mask hides everything.'),
-    ).toBeInTheDocument()
   })
 })

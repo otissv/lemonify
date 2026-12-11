@@ -164,6 +164,11 @@ function OwnMaskOptions({
       mask={mask}
       pinnable={isPlacedStep(step)}
       onChange={handleChange}
+      adding={
+        <p className="text-body-md text-muted-foreground">
+          No mask. Add one from the mask button's menu in the sidebar.
+        </p>
+      }
       actions={
         <>
           <LoadMaskControl
@@ -419,9 +424,7 @@ export function StepOptions({
     )
   }
 
-  const ownMask =
-    step.kind === PipelineStepKind.MaskLayer ? undefined : step.mask
-  if (maskPicked && ownMask !== undefined) {
+  if (maskPicked && step.kind !== PipelineStepKind.MaskLayer) {
     return (
       <MaskEditor
         documentId={documentId}

@@ -14,8 +14,7 @@ import {
 } from '@/features/documents/document-functions'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/job-functions'
-import { HIDE_ALL, REVEAL_ALL, asStepMask } from '@/features/masks/mask'
-import { MaskAddWay } from '@/features/masks/mask-add-ways'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
@@ -298,103 +297,43 @@ describe('DocumentSteps', () => {
   })
 
   describe("a step's mask button", () => {
-    function maskOfBlur(): unknown {
-      const pipeline = currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)
-      return pipeline?.steps.find(({ id }) => id === BLUR.id)?.mask
-    }
-
-    it('adds a mask that shows everything and opens it for editing', async () => {
+    it('opens the mask options of a step with no mask, changing nothing (masks decision 26)', async () => {
       const user = userEvent.setup()
       await showSteps([BLUR], user)
 
-      await user.click(screen.getByRole('button', { name: 'Add mask to Blur' }))
+      await user.click(
+        screen.getByRole('button', { name: 'Edit the mask of Blur' }),
+      )
 
-      const edit = await screen.findByRole('button', {
-        name: 'Edit the mask of Blur',
-      })
-      expect(maskOfBlur()).toEqual(asStepMask(REVEAL_ALL))
-      expect(edit).toHaveAttribute('aria-pressed', 'true')
       expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(BLUR.id)
       expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(true)
       expect(useUiStore.getState().activeTool).toBe('options')
+      const pipeline = currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)
+      expect(pipeline?.steps.find(({ id }) => id === BLUR.id)).toEqual(BLUR)
     })
 
-    it('adds the mask chosen from its menu, and shows that choice next time', async () => {
+    it("lists the mask's steps under the row, each removable as one change (masks decision 27)", async () => {
       const user = userEvent.setup()
-      await showSteps([BLUR, FLIP], user)
-
-      screen.getByRole('button', { name: 'Add mask to Flip' }).focus()
-      await user.keyboard('{ArrowDown}')
-      await user.click(
-        await screen.findByRole('menuitemradio', { name: 'Add hiding mask' }),
-      )
-
-      await screen.findByRole('button', { name: 'Edit the mask of Flip' })
-      expect(
-        screen.getByRole('button', { name: 'Add hiding mask to Blur' }),
-      ).toBeVisible()
-      await user.click(
-        screen.getByRole('button', { name: 'Add hiding mask to Blur' }),
-      )
-      await screen.findByRole('button', { name: 'Edit the mask of Blur' })
-      expect(maskOfBlur()).toEqual(asStepMask(HIDE_ALL))
-    })
-
-    it('offers Color Range, Image and Select and Mask, each opening only its settings in the mask (masks decision 20)', async () => {
-      const user = userEvent.setup()
-      await showSteps([BLUR], user)
-
-      screen.getByRole('button', { name: 'Add mask to Blur' }).focus()
-      await user.keyboard('{ArrowDown}')
-      for (const name of ['Color Range', 'Image', 'Select and Mask'])
-        expect(await screen.findByRole('menuitemradio', { name })).toBeVisible()
-      await user.click(screen.getByRole('menuitemradio', { name: 'Image' }))
-
-      await screen.findByRole('button', { name: 'Edit the mask of Blur' })
-      expect(maskOfBlur()).toEqual(asStepMask(HIDE_ALL))
-      expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(true)
-      expect(useUiStore.getState().maskAdding[DOCUMENT_ID]).toBe(
-        MaskAddWay.Image,
-      )
-    })
-
-    it('opens the way picked on a step that has a mask, keeping the mask', async () => {
-      const user = userEvent.setup()
-      const masked = { ...BLUR, mask: asStepMask(REVEAL_ALL) }
+      const masked = {
+        ...BLUR,
+        mask: {
+          ...asStepMask(REVEAL_ALL),
+          steps: [{ op: 'invert' as const }],
+          pinned: true,
+        },
+      }
       await showSteps([masked], user)
 
-      screen.getByRole('button', { name: 'Edit the mask of Blur' }).focus()
-      await user.keyboard('{ArrowDown}')
+      const list = screen.getByRole('list', { name: 'Mask steps of Blur' })
       await user.click(
-        await screen.findByRole('menuitemradio', { name: 'Select and Mask' }),
+        within(list).getByRole('button', { name: 'Remove Invert' }),
       )
 
-      expect(maskOfBlur()).toEqual(asStepMask(REVEAL_ALL))
-      expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(true)
-      expect(useUiStore.getState().maskAdding[DOCUMENT_ID]).toBe(
-        MaskAddWay.SelectAndMask,
-      )
-    })
-
-    it('offers Remove background only on a pixel layer', async () => {
-      const user = userEvent.setup()
-      await showSteps([BLUR], user)
-
-      screen.getByRole('button', { name: 'Add mask to Blur' }).focus()
-      await user.keyboard('{ArrowDown}')
-      expect(
-        await screen.findByRole('menuitemradio', { name: 'Add mask' }),
-      ).toBeVisible()
-      expect(
-        screen.queryByRole('menuitemradio', { name: 'Remove background' }),
-      ).toBeNull()
-      await user.keyboard('{Escape}')
-
-      screen.getByRole('button', { name: 'Add mask to Pixel layer' }).focus()
-      await user.keyboard('{ArrowDown}')
-      expect(
-        await screen.findByRole('menuitemradio', { name: 'Remove background' }),
-      ).toBeVisible()
+      const pipeline = currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)
+      expect(pipeline?.steps.find(({ id }) => id === BLUR.id)?.mask).toEqual({
+        ...masked.mask,
+        steps: [],
+      })
     })
 
     it("edits a step's mask and stops, from the same button (painting decision 26)", async () => {

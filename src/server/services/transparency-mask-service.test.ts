@@ -228,17 +228,17 @@ describe('a mask from transparency (masks decision 24)', () => {
     expect(uploads).toEqual([])
   })
 
-  it('is refused for a layer that has a mask already', async () => {
+  it('is made for a layer that has a mask already, which the caller replaces (masks decision 26)', async () => {
     const layer = {
       ...createPixelLayerStep(await bands()),
       mask: asStepMask(REVEAL_ALL),
     }
     const view = await documentWith([layer])
 
-    await expect(service.mask(ANN, view.id, layer.id)).rejects.toThrow(
-      'That layer has a mask already; delete it first, or change it.',
-    )
-    expect(uploads).toEqual([])
+    const mask = await service.mask(ANN, view.id, layer.id)
+
+    expect(mask.steps).toHaveLength(1)
+    expect(uploads).toEqual(['transparency.png'])
   })
 
   it('is refused for a layer with no image and no painting', async () => {

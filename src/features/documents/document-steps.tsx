@@ -18,9 +18,9 @@ import { overlayToolFor } from '@/features/overlay/overlay-tools'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { useDocument } from '@/features/documents/use-document'
 import { ClippedRow } from '@/features/documents/clipped-row'
-import { colourSources } from '@/features/masks/selection-targets'
-import { StepMaskButton } from '@/features/masks/step-mask-button'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
+import { StepMaskButton } from '@/features/masks/step-mask-button'
+import { SidebarMaskSteps } from '@/features/documents/sidebar-mask-steps'
 import { GroupRow } from '@/features/documents/group-row'
 import { StepRow } from '@/features/documents/step-row'
 import { StepRowMenu } from '@/features/documents/step-row-menu'
@@ -204,9 +204,6 @@ export function DocumentSteps({
           (step.sourceId !== undefined || step.painting !== undefined)
         }
         selected={pixelLayer && step.selection !== undefined}
-        colourReadable={
-          preview ? colourSources(preview.pipeline, step).length > 0 : false
-        }
       />
     )
   }
@@ -289,6 +286,7 @@ export function DocumentSteps({
             names={names}
             menu={menuOf(step)}
             mask={maskButtonOf(step)}
+            maskSteps={<SidebarMaskSteps documentId={documentId} step={step} />}
             outOfDate={
               (preview?.pending.includes(step.id) ?? false) ||
               (preview?.waitingLayers.includes(step.id) ?? false)
@@ -353,6 +351,9 @@ export function DocumentSteps({
             dragging={draggedId === container.id}
             menu={menuOf(container)}
             mask={maskButtonOf(container)}
+            maskSteps={
+              <SidebarMaskSteps documentId={documentId} step={container} />
+            }
             receiving={
               overParentId === container.id && draggedId !== container.id
             }

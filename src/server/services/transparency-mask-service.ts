@@ -1,6 +1,5 @@
 import { HIDE_ALL, asStepMask, withAddedMaskStep } from '@/features/masks/mask'
 import type { StepMask } from '@/features/masks/mask'
-import { HAS_MASK_ALREADY } from '@/features/pipeline/document-change'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { findStep } from '@/features/pipeline/pipeline'
 import type { Actor } from '../domain/actor.ts'
@@ -31,7 +30,7 @@ function alphaOf(rgba: Uint8Array): Uint8Array {
  * A mask from transparency (masks decision 24), for the website and the
  * command line alike: a mask that shows a pixel layer as far as its own
  * pixels, image and painting, are opaque when it is made. It follows the
- * layer, and the layer's pixels are left as they are. Nothing is changed in
+ * layer, and the layer's pixels are left as they are; a mask the layer has is replaced (masks decision 26). Nothing is changed in
  * the document: the caller saves the mask with the `set-mask` change.
  */
 export class TransparencyMaskService {
@@ -51,7 +50,6 @@ export class TransparencyMaskService {
     const layer = findStep(record.pipeline, layerId)?.step
     if (layer === undefined) throw new ValidationError(MISSING_STEP)
     if (!isPixelLayer(layer)) throw new ValidationError(NOT_A_PIXEL_LAYER)
-    if (layer.mask !== undefined) throw new ValidationError(HAS_MASK_ALREADY)
     const { raster, frame } = await placer.raster(actor, record, layer)
     const part = await placer.part(
       actor,

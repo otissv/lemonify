@@ -4,7 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { StepMask } from '@/features/masks/mask'
 import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
-import { StepMaskOptions } from '@/features/masks/step-mask-options'
+import {
+  AddStepMask,
+  StepMaskOptions,
+} from '@/features/masks/step-mask-options'
 
 const MASK: StepMask = {
   density: 100,
@@ -23,7 +26,12 @@ const MASK: StepMask = {
 function show(mask: StepMask | undefined, pinnable = true) {
   const onChange = vi.fn()
   render(
-    <StepMaskOptions mask={mask} pinnable={pinnable} onChange={onChange}>
+    <StepMaskOptions
+      mask={mask}
+      pinnable={pinnable}
+      onChange={onChange}
+      adding={<AddStepMask onChange={onChange} />}
+    >
       <LibraryMaskAdder />
     </StepMaskOptions>,
   )
@@ -144,7 +152,7 @@ describe("a step's own mask in its options (masks decisions 3, 5 and 7)", () => 
     ).toBeVisible()
   })
 
-  it('shows the ways of adding it is given beside Add mask, only while there is no mask', () => {
+  it('shows what it is given for adding, only while there is no mask', () => {
     const { rerender } = render(
       <StepMaskOptions
         mask={undefined}

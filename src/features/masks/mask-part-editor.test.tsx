@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Mask, MaskStep } from '@/features/masks/mask'
 import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
-import { MaskOptions } from '@/features/masks/mask-options'
+import { MaskOptions, MaskStepList } from '@/features/masks/mask-options'
 import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 
 const RECT: MaskStep = {
@@ -40,6 +40,7 @@ function show(mask: Mask) {
   render(
     <MaskOptions mask={mask} onChange={onChange}>
       <LibraryMaskAdder />
+      <MaskStepList mask={mask} onChange={onChange} label="Mask steps" />
     </MaskOptions>,
   )
   return onChange

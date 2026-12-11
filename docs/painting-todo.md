@@ -73,8 +73,8 @@ Agreed on 2026-11-30; decisions 2, 4, 5 and 8 changed and 19 to 27 added the sam
 - [x] Tests first: with a pixel layer clicked in the sidebar, the brush paints its painting (decision 26); a stroke drawn with the pointer is saved as one change when the pen lifts; pen pressure changes its size; Escape while drawing drops it; the brush settings (decision 18) are kept per browser; the eyedropper picks the colour shown. Painting a mask with the brush (decisions 25 and 26) is tested in section 4 of the masks to-do.
 - [x] The brush tool in the toolbar, with its settings in the spanner tab (decision 23), also used by section 4 of the masks to-do.
 - [x] Painting is offered on pixel layers only, in documents only (decisions 5 and 6).
-- [x] Tests first: the brush and the eraser are two tools in the toolbar, each with its own options kept in this browser; the eraser has no colour, and changing one tool's settings leaves the other's alone (decision 28).
-- [x] The eraser tool in the toolbar, after the brush, with its own options in the spanner tab (decision 28).
+- [x] Tests first: the brush and the eraser are two tools in the toolbar, each with its own options kept in this browser; the eraser has no colour, and changing one tool's settings leaves the other's alone (decision 26).
+- [x] The eraser tool in the toolbar, after the brush, with its own options in the spanner tab (decision 26).
 
 ### Paint and eraser
 
