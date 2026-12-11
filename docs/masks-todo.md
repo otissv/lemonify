@@ -109,8 +109,8 @@ The mask implementation goes against decision 23 and the opening of this to-do (
 
 ## 10. From transparency and the tint
 
-- [ ] Tests first: a mask from transparency shows the layer's image and painting as far as they are opaque, leaves the image unchanged, follows the layer, is one undoable change, and is refused for a step that is not a pixel layer, has a mask already or has nothing to read; the website and the CLI give the same mask (decision 24).
-- [ ] "From transparency" in the sidebar's mask menu on pixel layers, and `document step set --mask-from-transparency`, registered in `parity.ts` (decision 24).
-- [ ] Tests first: the tint takes the chosen colour and opacity, they are kept in this browser, and nothing is saved in the document (decision 25).
-- [ ] The tint's colour and opacity controls beside "Show the mask alone" (decision 25).
-- [ ] [cli.md](../doc/cli.md) and [layer-pipeline.md](layer-pipeline.md) updated.
+- [x] Tests first: a mask from transparency shows the layer's image and painting as far as they are opaque, leaves the image unchanged, follows the layer, is one undoable change, and is refused for a step that is not a pixel layer, has a mask already or has nothing to read; the website and the CLI give the same mask (decision 24).
+- [x] "From transparency" in the sidebar's mask menu on pixel layers, and `document step set --mask-from-transparency`, registered in `parity.ts` (decision 24).
+- [x] Tests first: the tint takes the chosen colour and opacity, they are kept in this browser, and nothing is saved in the document (decision 25).
+- [x] The tint's colour and opacity controls beside "Show the mask alone" (decision 25).
+- [x] [cli.md](../doc/cli.md) and [layer-pipeline.md](layer-pipeline.md) updated.

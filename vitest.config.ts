@@ -26,7 +26,8 @@ const PROCESS_TESTS = [
  * browsers, in Vitest browser mode (decision 18 of the browser preview
  * to-do): Chromium with WebGPU switched on, which gives the SwiftShader
  * adapter, runs both engines, and Firefox runs WebGL 2 (decision 15). They
- * need no database.
+ * need no database. They run last, on their own: the Chromium ones draw on the
+ * CPU, and beside the unit tests both run out of time.
  */
 const BROWSER_TESTS = ['src/**/*.browser.test.ts']
 
@@ -64,6 +65,7 @@ function browserProject(
     test: {
       name,
       include: BROWSER_TESTS,
+      sequence: { groupOrder: 2 },
       testTimeout: 30_000,
       browser: {
         enabled: true,

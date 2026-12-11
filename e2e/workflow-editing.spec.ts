@@ -7,6 +7,7 @@ import {
   addTool,
   choose,
   diagram,
+  floatingPanel,
   menu,
   moveToolsAside,
   newWorkflow,
@@ -74,6 +75,10 @@ test('adds, sets up, moves, hides and removes steps, and keeps them after a relo
   await page.reload()
   await expect(node(page, 'Rotate')).toBeVisible()
   await expect(node(page, 'Resize')).toHaveCount(0)
+  // The Tools panel stays folded after a reload.
+  await floatingPanel(page)
+    .getByRole('button', { name: 'Expand panel' })
+    .click()
   await selectNode(page, 'Rotate')
   await expect(
     options(page).getByRole('button', { name: 'Show Rotate' }),

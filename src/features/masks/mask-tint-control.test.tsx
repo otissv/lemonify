@@ -24,12 +24,12 @@ describe("the mask tint's colour and opacity (masks decision 25)", () => {
     expect(useUiStore.getState().maskTint).toEqual(DEFAULT_MASK_TINT)
   })
 
-  it('changes the colour, keeping the opacity', async () => {
+  it('reads a typed hex as the colour and its opacity, as every colour field does', async () => {
     const user = await openPicker()
     const hex = screen.getByRole('textbox', { name: 'Hex' })
 
     await user.clear(hex)
-    await user.type(hex, '00ff00{Enter}')
+    await user.type(hex, '00ff0080{Enter}')
 
     expect(useUiStore.getState().maskTint).toEqual({
       colour: '#00ff00',

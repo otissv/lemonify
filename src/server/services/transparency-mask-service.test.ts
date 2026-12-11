@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DocumentView } from '@/features/documents/document'
 import { asStepMask, REVEAL_ALL } from '@/features/masks/mask'
 import type { StepMask } from '@/features/masks/mask'
+import type { Stroke } from '@/features/painting/stroke'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
@@ -159,7 +160,56 @@ describe('a mask from transparency (masks decision 24)', () => {
     ])
   })
 
-  it('changes nothing in the document: the caller saves the mask as one change', async () => {
+  it('reads the painting on the layer as well as its image', async () => {
+    const layer = createPixelLayerStep(await bands())
+    const view = await documentWith([layer])
+    const square = (from: number): Stroke['clip'] => [
+      [from, 0],
+      [WIDTH, 0],
+      [WIDTH, HEIGHT],
+      [from, HEIGHT],
+    ]
+    await documents.change(ANN, view.id, view.revision, {
+      type: 'add-stroke',
+      stepId: layer.id,
+      stroke: {
+        id: randomUUID(),
+        tool: 'fill',
+        colour: '#00ff00',
+        opacity: 100,
+        outline: square((WIDTH * 2) / 3),
+        clip: square(0),
+      },
+    })
+
+    const greys = await greysOf(await service.mask(ANN, view.id, layer.id))
+
+    expect([greys[0], greys[WIDTH / 2], greys[WIDTH - 1]]).toEqual([
+      255, 128, 255,
+    ])
+  })
+
+  it('is saved as one change, which undo takes back', async () => {
+    const layer = createPixelLayerStep(await bands())
+    const view = await documentWith([layer])
+    const mask = await service.mask(ANN, view.id, layer.id)
+
+    const saved = await documents.change(ANN, view.id, view.revision, {
+      type: 'set-mask',
+      stepId: layer.id,
+      mask,
+    })
+    const undone = await documents.undo(ANN, view.id, saved.revision)
+
+    expect(saved.revision).toBe(view.revision + 1)
+    expect(saved.pipeline.steps[0]).toMatchObject({
+      sourceId: layer.sourceId,
+      mask,
+    })
+    expect(undone.pipeline).toEqual(view.pipeline)
+  })
+
+  it('changes nothing in the document itself', async () => {
     const layer = createPixelLayerStep(await bands())
     const view = await documentWith([layer])
 

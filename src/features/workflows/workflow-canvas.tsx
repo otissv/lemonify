@@ -51,6 +51,7 @@ import {
   stepSummary,
 } from '@/features/workflows/workflow-steps'
 import { useDiagramDrag } from '@/features/workflows/use-diagram-drag'
+import { useNodeSizes } from '@/features/workflows/use-node-sizes'
 import type { ShownThumbnail } from '@/features/pipeline/use-step-thumbnails'
 import { useShownWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
 
@@ -278,7 +279,8 @@ function WorkflowDiagram({
   )
   const drag = useDiagramDrag({ workflow, graph, toDiagram, onMoveStep })
 
-  const nodes = useMemo(
+  const { withSizes, recordSizes } = useNodeSizes()
+  const built = useMemo(
     () =>
       toFlowNodes(
         workflow,
@@ -299,6 +301,7 @@ function WorkflowDiagram({
       drag.positionOf,
     ],
   )
+  const nodes = useMemo(() => withSizes(built), [withSizes, built])
   const edges = useMemo(() => toFlowEdges(graph.edges), [graph])
 
   const handleNodeClick = useCallback(
@@ -334,9 +337,10 @@ function WorkflowDiagram({
   )
   const handleChanges = useCallback(
     (changes: NodeChange<DiagramNode>[]): void => {
+      recordSizes(changes)
       handleNodesChange(changes)
     },
-    [handleNodesChange],
+    [recordSizes, handleNodesChange],
   )
 
   return (
