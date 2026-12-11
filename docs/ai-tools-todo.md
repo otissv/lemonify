@@ -6,7 +6,7 @@ Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some
 
 ## Decisions
 
-Decisions 1 to 8 agreed on 2026-12-07 and 9 to 11 on 2026-12-08, for the first tool and the engine the later tools share.
+Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 15 on 2026-12-11, for the first tool and the engine the later tools share.
 
 | #   | Decision                         | Status  | Rule                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --- | -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -21,6 +21,10 @@ Decisions 1 to 8 agreed on 2026-12-07 and 9 to 11 on 2026-12-08, for the first t
 | 9   | Credits as built                 | Decided | Agreed 2026-12-08: rework commit `cebbe68` to match decision 8. Remove the credit line under the model picker and the licence columns from `pnpm images models`; add the Credits page with only the CC BY 4.0 models, and a CLI `credits` command for parity. Licence data stays in the catalogue.                                                                                                         |
 | 10  | How Remove background is built   | Decided | Agreed 2026-12-08: in one change, server and browser together (decisions 1 to 7), not in two parts.                                                                                                                                                                                                                                                                                                        |
 | 11  | Remove background in the browser | Decided | Agreed 2026-12-08: the browser runs ISNet general-use (Apache-2.0, 179 MB), which runs fully on WebGPU; the server keeps BiRefNet lite. For Remove background this replaces decision 4's same model in the browser, so browser and server mattes differ.                                                                                                                                                   |
+| 12  | Click to select model            | Decided | Agreed 2026-12-11: SAM 2.1 tiny (Apache-2.0), `onnx-community/sam2.1-hiera-tiny-ONNX` at commit `814a066`, fp16 vision encoder and prompt encoder with mask decoder (78 MB), in both the server and the browser. Measured 2026-12-11: about 1.1 GB VRAM on the RTX 3080, 70 ms to encode and 20 ms per click there; 0.65 to 1 s to encode and 260 to 340 ms per click in the browser on the Intel iGPU. Chosen over SlimSAM-77, which used about 3.3 GB VRAM, ignored remove points and has no box input. |
+| 13  | How clicks run                   | Decided | Agreed 2026-12-11: the picture is encoded once and each click is decoded on its own, on the server or in the browser as decision 7's switch says. The server keeps the encoded picture for the open layer and drops it when the layer changes; the browser keeps it in the tab. |
+| 14  | What Click to select keeps       | Decided | Agreed 2026-12-11: the result is an image part in the layer's mask, saved to the library once, as for Remove background (decision 5). The clicks are not kept, and exports never run the model again. |
+| 15  | Click to select inputs           | Decided | Agreed 2026-12-11: add points, remove points (Alt-click) and a dragged box, which can be combined, with Apply and Cancel. |
 
 ## Remove background build
 
@@ -39,6 +43,19 @@ Checklist for decisions 1 to 10, built in one change (decision 10). Model: BiRef
 - [x] VRAM measured on 2026-12-08: the Node process holding BiRefNet lite on the RTX 3080 used 4637 MiB after a run, against the 1 to 2 GB estimate (decision 1). The model stays loaded in the worker after it runs.
 - [x] Browser run on WebGPU: BiRefNet lite fails in the browser (680 deformable-attention nodes have no WebGPU kernel and run out of WebAssembly memory). Replaced by decision 11.
 - [x] ISNet general-use in the browser (decision 11): catalogue entry pinned by SHA-256 with its licence file, served to the browser by `GET /api/onnx-models/<name>` from the server's checked copy (GitHub release downloads have no CORS), the server keeps BiRefNet lite. Tested in Playwright's WebGPU browser: fully on WebGPU, 300 ms per picture at 1024 × 1024 on the Intel iGPU.
+
+## Click to select build
+
+Checklist for decisions 12 to 15. Model inputs: `pixel_values` [1,3,1024,1024] (longest side scaled to 1024, padded, ImageNet mean and std); decoder `input_points` [1,1,n,2], `input_labels` int64 [1,1,n] (1 add, 0 remove), `input_boxes` [1,b,4] in 1024 space, with `image_embeddings.0` to `.2` from the encoder; outputs `pred_masks` [1,1,3,256,256] logits and `iou_scores`, the best of three kept.
+
+- [ ] Catalogue entries for the encoder and decoder files with their `.onnx_data` and the licence file, pinned by SHA-256 (decision 6).
+- [ ] Server: keep the encoded picture for the open layer and drop it when the layer changes; decode each click on its own (decision 13).
+- [ ] Browser: the same on onnxruntime-web and WebGPU, sharing pre- and post-processing with the server.
+- [ ] Apply saves the result to the library and adds it to the layer's mask as an image part (decision 14).
+- [ ] CLI command with add points, remove points and a box, and parity entries (decision 15).
+- [ ] Website: click, Alt-click and drag a box on the canvas, with Apply and Cancel (decision 15).
+- [ ] Docs: Click to select, the CLI guide and the README.
+- [ ] Checked on a real photo on the server and in the browser.
 
 ## Open models only
 
