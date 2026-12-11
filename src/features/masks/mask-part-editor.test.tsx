@@ -19,12 +19,13 @@ const GRADIENT: MaskStep = {
   strength: 100,
   gradient: { type: 'linear', from: [0, 0], to: [10, 0] },
 }
+const IMAGE_ID = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a10'
 const IMAGE: MaskStep = {
   op: 'image',
   mode: 'add',
   strength: 100,
   image: {
-    sourceId: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a10',
+    sourceId: IMAGE_ID,
     channel: 'brightness',
     fit: 'inside',
     anchor: 'centre',
@@ -33,6 +34,22 @@ const IMAGE: MaskStep = {
     scale: 100,
     rotation: 0,
   },
+}
+
+function libraryWith(fileName: string): void {
+  useLibraryStore.setState({
+    status: SourcesStatus.Ready,
+    sources: [
+      {
+        id: IMAGE_ID,
+        fileName,
+        mediaType: 'image/png',
+        bytes: 100,
+        width: 10,
+        height: 10,
+      },
+    ],
+  })
 }
 
 function show(mask: Mask) {
@@ -198,9 +215,25 @@ describe("editing each part of a mask's list (masks decision 18)", () => {
     })
   })
 
+  it('names an image part after its image, or the AI tool that made it', () => {
+    libraryWith('click-select.png')
+    show({ density: 100, steps: [IMAGE] })
+    expect(
+      screen.getByRole('button', { name: 'Remove Click to select' }),
+    ).toBeInTheDocument()
+  })
+
+  it('reads the library to name an image part when it has not been read', () => {
+    const load = vi.fn(async () => {})
+    useLibraryStore.setState({ status: SourcesStatus.Idle, load })
+    show({ density: 100, steps: [IMAGE] })
+    expect(load).toHaveBeenCalledOnce()
+  })
+
   it("sets an image's fit and anchor, placed as a layer is (masks decision 12)", async () => {
+    libraryWith('clouds.png')
     const onChange = show({ density: 100, steps: [IMAGE] })
-    const { user, part } = await opened('Image brightness')
+    const { user, part } = await opened('clouds.png')
 
     await user.click(within(part).getByRole('radio', { name: 'Original size' }))
     await user.click(within(part).getByRole('radio', { name: 'Top left' }))
@@ -212,8 +245,9 @@ describe("editing each part of a mask's list (masks decision 18)", () => {
   })
 
   it("sets an image's channel and placement", async () => {
+    libraryWith('clouds.png')
     const onChange = show({ density: 100, steps: [IMAGE] })
-    const { user, part } = await opened('Image brightness')
+    const { user, part } = await opened('clouds.png')
 
     await user.click(within(part).getByRole('radio', { name: 'Transparency' }))
     await typed(

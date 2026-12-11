@@ -1,5 +1,6 @@
-import type { MaskStep } from '@/features/masks/mask'
-import type { Mask } from '@/features/masks/mask'
+import { AI_TOOLS } from '@/features/ai/ai-tools'
+import { maskToolOfImage } from '@/features/ai/mask-tool-images'
+import type { Mask, MaskImage, MaskStep } from '@/features/masks/mask'
 import type { SelectionMode } from '@/features/painting/selection-modes'
 import { PERCENT } from '@/lib/numbers'
 
@@ -18,10 +19,16 @@ const GRADIENT_NAMES = {
   linear: 'Linear gradient',
   radial: 'Radial gradient',
 } as const
-const CHANNEL_NAMES = {
-  brightness: 'Image brightness',
-  alpha: 'Image transparency',
-} as const
+/** The file name of a library image, from its id. */
+export type ImageNameOf = (sourceId: string) => string
+
+/** An image part is named after its image, or after the AI tool whose result it is. */
+function imageName(image: MaskImage, nameOf: ImageNameOf): string {
+  const name = nameOf(image.sourceId)
+  const tool = maskToolOfImage(name)
+  if (tool !== undefined) return AI_TOOLS[tool].label
+  return image.channel === 'alpha' ? `${name} · transparency` : name
+}
 
 function joined(
   name: string,
@@ -34,14 +41,14 @@ function joined(
 }
 
 /** "Rectangle · subtract · 40%" or "Feather 3 px": what one step of a mask does. */
-export function maskStepLabel(step: MaskStep): string {
+export function maskStepLabel(step: MaskStep, nameOf: ImageNameOf): string {
   switch (step.op) {
     case 'shape':
       return joined(SHAPE_NAMES[step.shape.kind], step)
     case 'gradient':
       return joined(GRADIENT_NAMES[step.gradient.type], step)
     case 'image':
-      return joined(CHANNEL_NAMES[step.image.channel], step)
+      return joined(imageName(step.image, nameOf), step)
     case 'painting':
       return 'Painting'
     case 'invert':

@@ -56,7 +56,7 @@ Checklist for decisions 12 to 15. Model inputs: `pixel_values` [1,3,1024,1024] (
 - [x] Website: click, Alt-click and drag a box on the canvas, with Apply, Undo last click and Clear clicks (decision 15).
 - [x] Docs: [click to select](click-select.md), the CLI guide and the README.
 - [x] Real model run by the process test (`src/server/ai/segment-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 3/3 passed).
-- [ ] Checked on a real photo on the server and in the browser.
+- [x] Checked on a real photo on the server and in the browser (2026-12-11, a 330 × 220 tiger photo: one click selected the whole tiger, legs and tail included, the same on both).
 
 ## Open models only
 

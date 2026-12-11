@@ -38,6 +38,11 @@ import {
   isEditablePart,
 } from '@/features/masks/mask-part-fields'
 import { maskStepLabel } from '@/features/masks/mask-summary'
+import {
+  SourcesStatus,
+  sourceFileName,
+  useLibraryStore,
+} from '@/store/library-store'
 import { PERCENT } from '@/lib/numbers'
 
 /** The mask's density, from 100% (hides fully) to 0% (hides nothing): the slider follows the pointer and the mask changes once, when it is let go or a value is typed, so a drag is one undo entry. */
@@ -76,6 +81,8 @@ function MaskDensitySlider(): React.JSX.Element {
 
 interface MaskStepRowProps {
   step: MaskStep
+  /** What the row is called, such as "Rectangle · subtract". */
+  label: string
   index: number
   onRemove: (index: number) => void
   /** Changes the step at `index`, answering why the mask cannot take it, or undefined once it is sent. */
@@ -84,11 +91,11 @@ interface MaskStepRowProps {
 
 function MaskStepRow({
   step,
+  label,
   index,
   onRemove,
   onEdit,
 }: MaskStepRowProps): React.JSX.Element {
-  const label = maskStepLabel(step)
   const partId = useId()
   const [open, setOpen] = useState(false)
   const [problem, setProblem] = useState<string>()
@@ -159,6 +166,23 @@ function MaskStepRow({
   )
 }
 
+/** Names library images by id, reading the library first when the mask uses an image and it has not been read; live updates keep it current after. */
+function useImageNamesFor(mask: Mask): (sourceId: string) => string {
+  const sources = useLibraryStore((state) => state.sources)
+  const unread = useLibraryStore((state) => state.status === SourcesStatus.Idle)
+  const load = useLibraryStore((state) => state.load)
+  const usesImages = mask.steps.some((step) => step.op === 'image')
+
+  useEffect(() => {
+    if (usesImages && unread) void load()
+  }, [usesImages, unread, load])
+
+  return useCallback(
+    (sourceId: string): string => sourceFileName(sources, sourceId),
+    [sources],
+  )
+}
+
 interface MaskStepListProps {
   mask: Mask
   /** Sends the whole mask as one change. */
@@ -173,6 +197,7 @@ export function MaskStepList({
   onChange,
   label,
 }: MaskStepListProps): React.JSX.Element | null {
+  const nameOfImage = useImageNamesFor(mask)
   const handleRemove = useCallback(
     (index: number): void => {
       onChange(withoutMaskStep(mask, index))
@@ -198,6 +223,7 @@ export function MaskStepList({
           // biome-ignore lint/suspicious/noArrayIndexKey: mask steps have no ids; their place in the list is what they are
           key={index}
           step={step}
+          label={maskStepLabel(step, nameOfImage)}
           index={index}
           onRemove={handleRemove}
           onEdit={handleEdit}

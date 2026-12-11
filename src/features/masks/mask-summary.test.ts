@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { MaskStep } from './mask'
 import { maskStepLabel, maskSummary } from './mask-summary'
 
+function labelOf(step: MaskStep): string {
+  return maskStepLabel(step, () => 'logo.png')
+}
+
 describe('the name of each mask step', () => {
   it('names the part and how it joins, with its amount', () => {
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'shape',
         mode: 'add',
         strength: 100,
@@ -14,7 +18,7 @@ describe('the name of each mask step', () => {
       }),
     ).toBe('Ellipse')
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'shape',
         mode: 'intersect',
         strength: 100,
@@ -29,7 +33,7 @@ describe('the name of each mask step', () => {
       }),
     ).toBe('Lasso · intersect')
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'shape',
         mode: 'add',
         strength: 100,
@@ -37,7 +41,7 @@ describe('the name of each mask step', () => {
       }),
     ).toBe('Magic wand area')
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'gradient',
         mode: 'add',
         strength: 100,
@@ -45,7 +49,7 @@ describe('the name of each mask step', () => {
       }),
     ).toBe('Radial gradient')
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'image',
         mode: 'subtract',
         strength: 100,
@@ -60,12 +64,12 @@ describe('the name of each mask step', () => {
           rotation: 0,
         },
       }),
-    ).toBe('Image transparency · subtract')
-    expect(maskStepLabel({ op: 'grow', by: -2 })).toBe('Shrink 2 px')
-    expect(maskStepLabel({ op: 'grow', by: 2 })).toBe('Grow 2 px')
-    expect(maskStepLabel({ op: 'blur', radius: 1.5 })).toBe('Blur 1.5 px')
+    ).toBe('logo.png · transparency · subtract')
+    expect(labelOf({ op: 'grow', by: -2 })).toBe('Shrink 2 px')
+    expect(labelOf({ op: 'grow', by: 2 })).toBe('Grow 2 px')
+    expect(labelOf({ op: 'blur', radius: 1.5 })).toBe('Blur 1.5 px')
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'levels',
         inputBlack: 0,
         inputWhite: 255,
@@ -75,7 +79,7 @@ describe('the name of each mask step', () => {
       }),
     ).toBe('Levels')
     expect(
-      maskStepLabel({
+      labelOf({
         op: 'curves',
         points: [
           [0, 0],
@@ -83,11 +87,11 @@ describe('the name of each mask step', () => {
         ],
       }),
     ).toBe('Curves')
-    expect(maskStepLabel({ op: 'painting' })).toBe('Painting')
-    expect(maskStepLabel({ op: 'smooth', radius: 2 })).toBe('Smooth 2 px')
-    expect(maskStepLabel({ op: 'contrast', amount: 40 })).toBe('Contrast 40%')
-    expect(maskStepLabel({ op: 'shift-edge', by: 25 })).toBe('Shift edge +25%')
-    expect(maskStepLabel({ op: 'shift-edge', by: -25 })).toBe('Shift edge -25%')
+    expect(labelOf({ op: 'painting' })).toBe('Painting')
+    expect(labelOf({ op: 'smooth', radius: 2 })).toBe('Smooth 2 px')
+    expect(labelOf({ op: 'contrast', amount: 40 })).toBe('Contrast 40%')
+    expect(labelOf({ op: 'shift-edge', by: 25 })).toBe('Shift edge +25%')
+    expect(labelOf({ op: 'shift-edge', by: -25 })).toBe('Shift edge -25%')
   })
 })
 
@@ -112,10 +116,39 @@ describe("a part's strength in its name (masks decision 18)", () => {
       shape: { kind: 'rectangle', from: [0, 0], to: [4, 4] },
     }
 
-    expect(maskStepLabel(shape)).toBe('Rectangle · subtract · 40%')
-    expect(maskStepLabel({ ...shape, mode: 'add' })).toBe('Rectangle · 40%')
-    expect(maskStepLabel({ ...shape, strength: 100 })).toBe(
-      'Rectangle · subtract',
+    expect(labelOf(shape)).toBe('Rectangle · subtract · 40%')
+    expect(labelOf({ ...shape, mode: 'add' })).toBe('Rectangle · 40%')
+    expect(labelOf({ ...shape, strength: 100 })).toBe('Rectangle · subtract')
+  })
+})
+
+describe('the name of an image part', () => {
+  const image = {
+    op: 'image' as const,
+    mode: 'add' as const,
+    strength: 100,
+    image: {
+      sourceId: '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a10',
+      channel: 'brightness' as const,
+      fit: 'inside' as const,
+      anchor: 'centre' as const,
+      x: 0,
+      y: 0,
+      scale: 100,
+      rotation: 0,
+    },
+  }
+
+  it('is the image it uses', () => {
+    expect(maskStepLabel(image, () => 'stencil.png')).toBe('stencil.png')
+  })
+
+  it('is the AI tool that made it', () => {
+    expect(maskStepLabel(image, () => 'click-select.png')).toBe(
+      'Click to select',
+    )
+    expect(maskStepLabel(image, () => 'remove-background.png')).toBe(
+      'Remove background',
     )
   })
 })
