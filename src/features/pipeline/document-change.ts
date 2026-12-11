@@ -9,6 +9,7 @@ import { maskStrokeProblem, paintedMask } from '@/features/masks/mask-painting'
 import { strokeSourceIds } from '@/features/masks/stroke-sources'
 import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import {
   ContainerStepSchema,
@@ -51,6 +52,11 @@ import type {
   StepLocation,
 } from '@/features/pipeline/pipeline'
 import { aiToolSchema } from '@/features/ai/ai-tools'
+import {
+  PortraitDepthSchema,
+  PortraitFocusSettingsSchema,
+} from '@/features/portrait-focus/portrait-focus'
+import type { PortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
 import {
   isDefaultBlend,
   stepBlendSchema,
@@ -124,6 +130,18 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     options: SharpOptionsSchema,
   }),
   aiToolSchema({ type: z.literal('set-settings'), stepId: z.string().min(1) }),
+  /** A Portrait focus step's focus, blur strength and depth of field (AI tools decision 27). */
+  z.strictObject({
+    type: z.literal('set-portrait-focus'),
+    stepId: z.string().min(1),
+    settings: PortraitFocusSettingsSchema,
+  }),
+  /** The depth a Portrait focus step blurs by, once worked out (decisions 25 and 30); null takes it away, as undo does. */
+  z.strictObject({
+    type: z.literal('set-portrait-depth'),
+    stepId: z.string().min(1),
+    depth: PortraitDepthSchema.nullable(),
+  }),
   z.strictObject({
     type: z.literal('set-layer'),
     stepId: z.string().min(1),
@@ -413,6 +431,14 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
         settings: step.settings,
       }
     }
+    case 'set-portrait-focus': {
+      const step = requirePortraitFocus(pipeline, change.stepId)
+      return { ...change, settings: step.settings }
+    }
+    case 'set-portrait-depth': {
+      const step = requirePortraitFocus(pipeline, change.stepId)
+      return { ...change, depth: step.depth ?? null }
+    }
     case 'set-layer': {
       const { step } = requireStep(pipeline, change.stepId)
       if (!hasPlacement(step)) throw wrongKind()
@@ -541,6 +567,16 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
   }
 }
 
+/** The Portrait focus step `stepId`. */
+function requirePortraitFocus(
+  pipeline: Pipeline,
+  stepId: string,
+): PortraitFocusStep {
+  const { step } = requireStep(pipeline, stepId)
+  if (step.kind !== PipelineStepKind.PortraitFocus) throw wrongKind()
+  return step
+}
+
 /** The document layer or workflow layer `stepId`: one that uses another item. */
 function requireUsedLayer(pipeline: Pipeline, stepId: string): LayerStep {
   const { step } = requireStep(pipeline, stepId)
@@ -620,8 +656,8 @@ function fillFor(step: FillLayerStep, fill: Fill): FillLayerStep {
   if (!parsed.success) {
     throw new InvalidChangeError(
       isGradientLayer(step)
-        ? `A gradient layer needs a gradient: ${parsed.error.issues[0]?.message ?? 'its type, ends and colour stops'}.`
-        : `A colour layer needs a colour: ${parsed.error.issues[0]?.message ?? 'one colour'}.`,
+        ? `A gradient layer needs a gradient: ${writtenIssueMessage(parsed.error, 'its type, ends and colour stops')}.`
+        : `A colour layer needs a colour: ${writtenIssueMessage(parsed.error, 'one colour')}.`,
     )
   }
   return { ...step, fill: parsed.data } as FillLayerStep
@@ -761,6 +797,21 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
           tool: change.tool,
           settings: change.settings,
         }),
+      )
+    }
+    case 'set-portrait-focus':
+      return replaceStep(pipeline, {
+        ...requirePortraitFocus(pipeline, change.stepId),
+        settings: change.settings,
+      })
+    case 'set-portrait-depth': {
+      const { depth: _previous, ...step } = requirePortraitFocus(
+        pipeline,
+        change.stepId,
+      )
+      return replaceStep(
+        pipeline,
+        change.depth === null ? step : { ...step, depth: change.depth },
       )
     }
     case 'set-layer': {
@@ -935,7 +986,7 @@ export function applyChange(
   const checked = PipelineSchema.safeParse(next)
   if (!checked.success) {
     throw new InvalidChangeError(
-      checked.error.issues[0]?.message ?? 'That change is not valid.',
+      writtenIssueMessage(checked.error, 'That change is not valid.'),
     )
   }
   return checked.data

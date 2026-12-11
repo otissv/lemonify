@@ -9,6 +9,7 @@ import {
 } from '@/features/pipeline/pipeline'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import { startingSharpOptions } from '@/features/pipeline/sharp-starting-options'
+import { DEFAULT_PORTRAIT_FOCUS_SETTINGS } from '@/features/portrait-focus/portrait-focus'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import type { z } from 'zod'
 
@@ -46,7 +47,8 @@ export function resetChangeFor(
  * step gets the options the website starts it with (a resize the size given)
  * and loses its blend; an AI step the settings given; a layer or an embedded
  * document layer the default placement; a mask layer a mask that shows
- * everything. A group has nothing to reset. Undefined
+ * everything; a Portrait focus step the settings a new one starts with,
+ * keeping its depth. A group has nothing to reset. Undefined
  * when an AI step is not given settings for its own tool.
  */
 export function resetStep(
@@ -67,5 +69,7 @@ export function resetStep(
   if (step.kind === PipelineStepKind.Group) return step
   if (step.kind === PipelineStepKind.MaskLayer)
     return { ...step, mask: REVEAL_ALL }
+  if (step.kind === PipelineStepKind.PortraitFocus)
+    return { ...step, settings: DEFAULT_PORTRAIT_FOCUS_SETTINGS }
   return { ...step, ...DEFAULT_LAYER_SETTINGS }
 }

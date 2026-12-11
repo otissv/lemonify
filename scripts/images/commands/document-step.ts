@@ -15,6 +15,7 @@ import {
   layerKind,
 } from '../../../src/features/pipeline/layer-kinds.ts'
 import { stepBlendSchema } from '../../../src/features/pipeline/step-blend.ts'
+import { PortraitFocusSettingsSchema } from '../../../src/features/portrait-focus/portrait-focus.ts'
 import {
   COLOUR_LAYER_KIND,
   GRADIENT_LAYER_KIND,
@@ -685,6 +686,21 @@ function setChange(step: PipelineStep, given: Given): DocumentChange {
     }
     case PipelineStepKind.MaskLayer:
       throw new ValidationError('Give --mask for a mask layer.')
+    case PipelineStepKind.PortraitFocus: {
+      const settings = requireGiven(
+        given.settings,
+        '--settings',
+        'a Portrait focus step',
+      )
+      return {
+        type: 'set-portrait-focus',
+        stepId,
+        settings: PortraitFocusSettingsSchema.parse({
+          ...step.settings,
+          ...settings,
+        }),
+      }
+    }
   }
 }
 

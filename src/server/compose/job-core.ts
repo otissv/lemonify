@@ -56,6 +56,8 @@ import { DocumentService } from '../services/document-service.ts'
 import { MaskPartPlacer } from '../services/mask-part-placer.ts'
 import { MatteMasks } from '../services/matte-masks.ts'
 import { ObjectFills } from '../services/object-fills.ts'
+import { PortraitDepths } from '../services/portrait-depths.ts'
+import { PortraitDepthHandler } from '../jobs/handlers/portrait-depth-handler.ts'
 import { JobService } from '../services/job-service.ts'
 import { SourceService } from '../services/source-service.ts'
 import { SharpImageInspector } from '../tools/image-inspector.ts'
@@ -123,6 +125,8 @@ export type JobCore = {
   mattes: MatteMasks
   /** Adds Object removal's fills as new pixel layers, from the GPU worker or the browser (AI tools decision 19). */
   fills: ObjectFills
+  /** Works out and keeps the depths of Portrait focus steps, from the GPU worker or the browser (AI tools decisions 25 and 28). */
+  portraitDepths: PortraitDepths
   aiTools: AiToolRegistry
   planner: DocumentPlanner
   workflowPlanner: WorkflowPlanner
@@ -144,7 +148,8 @@ function batchLimitOf(
       payload.kind === JobKind.RunItem ||
       payload.kind === JobKind.AiMask ||
       payload.kind === JobKind.AiMaskPreview ||
-      payload.kind === JobKind.AiLayer) &&
+      payload.kind === JobKind.AiLayer ||
+      payload.kind === JobKind.PortraitDepth) &&
     payload.tool !== undefined
   ) {
     return Math.min(
@@ -221,6 +226,12 @@ function buildHandlers(
     }),
     [JobKind.AiLayer]: new AiLayerHandler({
       fills: parts.fills,
+      registry: parts.aiTools,
+      workRoot,
+      logger,
+    }),
+    [JobKind.PortraitDepth]: new PortraitDepthHandler({
+      depths: parts.portraitDepths,
       registry: parts.aiTools,
       workRoot,
       logger,
@@ -380,6 +391,19 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     changes,
     usedItems,
   })
+  const imageEngine =
+    deps.imageEngine ??
+    new SharpImageEngine(new FilePaintCheckpoints(stores.renders))
+  const portraitDepths = new PortraitDepths({
+    documents,
+    documentDao: daos.documents,
+    planner,
+    engine: imageEngine,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+    library: sources,
+    workRoot: workDir(config),
+  })
   const parts: Parts = {
     daos,
     stores,
@@ -391,14 +415,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     maskParts,
     mattes,
     fills,
+    portraitDepths,
     aiTools,
     planner,
     workflowPlanner,
     jobs,
     workflows,
-    imageEngine:
-      deps.imageEngine ??
-      new SharpImageEngine(new FilePaintCheckpoints(stores.renders)),
+    imageEngine,
   }
   scheduler = new Scheduler({
     jobs: daos.jobs,

@@ -291,6 +291,7 @@ export function DocumentSteps({
               (preview?.pending.includes(step.id) ?? false) ||
               (preview?.waitingLayers.includes(step.id) ?? false)
             }
+            depthOutOfDate={preview?.outOfDateDepths.includes(step.id) ?? false}
             skipped={
               preview?.problems.find(({ stepId }) => stepId === step.id)
                 ?.message

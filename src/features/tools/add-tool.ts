@@ -1,7 +1,10 @@
 import { catalogueFor, createAiStepFor } from '@/features/ai/ai-defaults'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import type { PictureSize } from '@/features/pipeline/canvas'
-import { createSharpStep } from '@/features/pipeline/pipeline'
+import { createSharpStep, findStep } from '@/features/pipeline/pipeline'
+import { startPortraitDepth } from '@/features/portrait-focus/portrait-depth-start'
+import { createPortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
+import { usePipelineStore } from '@/store/pipeline-store'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { startsAtPictureSize } from '@/features/pipeline/sharp-starting-options'
 import { documentStartingOptions } from '@/features/tools/document-starting-options'
@@ -41,6 +44,19 @@ async function addSizedSharpStep(
   addStepAfter(documentId, createSharpStep(op, options), afterId)
 }
 
+/** Adds a Portrait focus step after `afterId`, then works its depth out once the step is saved (AI tools decisions 25 and 28). */
+async function addPortraitFocus(
+  documentId: string,
+  afterId: string | undefined,
+): Promise<void> {
+  const step = createPortraitFocusStep()
+  await addStepAfter(documentId, step, afterId)
+  const session = usePipelineStore.getState().sessions[documentId]
+  if (session === undefined || session.kind !== 'document') return
+  if (findStep(session.confirmed.pipeline, step.id) === undefined) return
+  await startPortraitDepth({ documentId, stepId: step.id })
+}
+
 /** Adds a tool to the document as a step after the selected one, as the tool browser does. Returns why it could not be added, or nothing when it was or will be. */
 export function addTool(
   documentId: string,
@@ -55,6 +71,10 @@ export function addTool(
     }
     const options = documentStartingOptions(documentId, tool.value)
     addStepAfter(documentId, createSharpStep(tool.value, options), afterId)
+    return undefined
+  }
+  if (tool.kind === 'portrait-focus') {
+    void addPortraitFocus(documentId, afterId)
     return undefined
   }
   const catalogue = catalogueFor(catalogues, tool.value)

@@ -29,6 +29,8 @@ export type DocumentPreview = {
   pendingStepIds: ReadonlyArray<string>
   /** Document layers and workflow layers whose picture waits for one of those steps, in what they use. */
   waitingLayerIds: ReadonlyArray<string>
+  /** Portrait focus steps whose depth was worked out from another picture (AI tools decision 30). */
+  outOfDateDepthIds: ReadonlyArray<string>
   problems: ReadonlyArray<StepProblem>
   error?: string
 }
@@ -97,6 +99,7 @@ export type BrowserPlanned = {
   /** Enabled AI steps with no result yet, in the whole pipeline. */
   pendingStepIds: ReadonlyArray<string>
   waitingLayerIds: ReadonlyArray<string>
+  outOfDateDepthIds: ReadonlyArray<string>
   problems: ReadonlyArray<StepProblem>
   error?: string
 }

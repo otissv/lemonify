@@ -38,6 +38,7 @@ function job(state: JobState, error: string | null = null): JobView {
             height: 300,
             pendingStepIds: [],
             waitingLayerIds: [],
+            outOfDateDepthIds: [],
             problems: [],
           }
         : null,

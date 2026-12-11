@@ -83,12 +83,14 @@ function planWithMask(
     pending: [],
     standIns: [],
     waitingLayerIds: [],
+    depthSteps: [],
     skipped: [],
   }
   useBrowserPictureStore.getState().setBrowserPlan(DOCUMENT_ID, {
     plan,
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   })
 }

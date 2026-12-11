@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { NameField } from '@/features/create-from/name-field'
@@ -72,7 +73,7 @@ export function DocumentFromWorkflowDialog({
     }
     const checked = pictureSizeSchema.safeParse(size)
     if (asksSize && !checked.success) {
-      setProblem(checked.error.issues[0]?.message ?? 'Enter a size.')
+      setProblem(writtenIssueMessage(checked.error, 'Enter a size.'))
       return
     }
     submit(async (): Promise<Created> => {

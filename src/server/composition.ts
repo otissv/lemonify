@@ -36,6 +36,7 @@ import { OnnxMaskService } from './services/onnx-mask-service.ts'
 import { ClickSelectService } from './services/click-select-service.ts'
 import { ObjectRemovalService } from './services/object-removal-service.ts'
 import { OnnxModelService } from './services/onnx-model-service.ts'
+import { PortraitFocusService } from './services/portrait-focus-service.ts'
 import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
@@ -93,6 +94,8 @@ export type App = {
   clickSelect: ClickSelectService
   /** Object removal: fills an area painted on a pixel layer, added as a new pixel layer above it (AI tools decisions 16 to 20). */
   objectRemoval: ObjectRemovalService
+  /** Portrait focus: a blur by depth, worked out once with the Depth map model and kept in the step (AI tools decisions 25 to 30). */
+  portraitFocus: PortraitFocusService
   /** The model files the browser runs, from the server's checked copies (AI tools decision 11). */
   onnxModels: OnnxModelService
   results: ResultService
@@ -283,6 +286,12 @@ export async function createApp(
     registry: aiTools,
     jobs,
   })
+  const portraitFocus = new PortraitFocusService({
+    depths: core.portraitDepths,
+    documents,
+    registry: aiTools,
+    jobs,
+  })
   const onnxModels = new OnnxModelService({
     modelsRoot: path.resolve(ONNX_MODELS_ROOT),
   })
@@ -359,6 +368,7 @@ export async function createApp(
     onnxMasks,
     clickSelect,
     objectRemoval,
+    portraitFocus,
     onnxModels,
     results,
     previewCopies,

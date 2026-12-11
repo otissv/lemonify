@@ -16,6 +16,7 @@ import {
 } from '@/lib/ai/onnx-graph'
 
 import { ONNX_DEVICES } from '../config/config.ts'
+import { EngineTargetKind, SharpImageEngine } from '../tools/image-engine.ts'
 import { OnnxEngine } from './onnx-engine.ts'
 
 const SIZE = 512
@@ -222,6 +223,92 @@ describe('Depth map with Depth Anything V2 Small', () => {
       expect(sky).toBeLessThan(30)
       expect(nearField - farField).toBeGreaterThan(100)
       expect(box).toBeGreaterThan(200)
+    },
+    LOAD_AND_RUN_MS,
+  )
+})
+
+/** How much the pixels of a patch vary, as their spread around its mean, in the first channel. */
+function spread(
+  data: Buffer,
+  width: number,
+  box: { left: number; top: number; size: number },
+): number {
+  const values: number[] = []
+  for (let y = box.top; y < box.top + box.size; y += 1)
+    for (let x = box.left; x < box.left + box.size; x += 1)
+      values.push(data[(y * width + x) * 4] ?? 0)
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+  const variance =
+    values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length
+  return Math.sqrt(variance)
+}
+
+/**
+ * Portrait focus (AI tools decisions 25 and 26) with the real depth: the
+ * picture is blurred by the depth Depth Anything V2 Small gives it, focused
+ * on what is nearest, so the lines of the far field soften and those of the
+ * near field stay as they were.
+ */
+describe('Portrait focus with the depth of Depth Anything V2 Small', () => {
+  const WIDTH = 768
+  const HEIGHT = 512
+  let root = ''
+  const engine = new OnnxEngine({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    device,
+  })
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'portrait-focus-'))
+  })
+
+  afterAll(async () => {
+    await engine.close()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it(
+    'blurs the far field and keeps the near field sharp',
+    async () => {
+      const input = path.join(root, 'field.png')
+      await sharp(Buffer.from(fieldScene(WIDTH, HEIGHT)))
+        .png()
+        .toFile(input)
+      const depth = path.join(root, 'depth.png')
+      await engine.run(
+        {
+          tool: AiToolId.DepthMap,
+          settings: {
+            model: defaultOnnxModel(AiToolId.DepthMap, OnnxRunsOn.Server).name,
+          },
+          requests: [{ id: 'field', input, output: depth }],
+        },
+        () => {},
+      ).result
+      const output = path.join(root, 'focused.png')
+      await new SharpImageEngine().render({
+        input: { kind: 'file', path: input },
+        steps: [
+          {
+            kind: 'depth-blur',
+            depth,
+            settings: { focus: 1, strength: 100, depthOfField: 0.3 },
+          },
+        ],
+        target: { kind: EngineTargetKind.Intermediate },
+        output,
+      })
+      const read = (file: string) => sharp(file).ensureAlpha().raw().toBuffer()
+      const [before, after] = await Promise.all([read(input), read(output)])
+      const far = { left: 40, top: Math.round(HEIGHT * 0.45), size: 24 }
+      const near = { left: 40, top: Math.round(HEIGHT * 0.9), size: 24 }
+      expect(spread(after, WIDTH, far)).toBeLessThan(
+        spread(before, WIDTH, far) * 0.6,
+      )
+      expect(spread(after, WIDTH, near)).toBeGreaterThan(
+        spread(before, WIDTH, near) * 0.9,
+      )
     },
     LOAD_AND_RUN_MS,
   )

@@ -60,6 +60,7 @@ import { ConflictError, LimitError, ValidationError } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { toSourceSummary } from './source-service.ts'
 import type { UsedItems } from './used-items.ts'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const MISSING_IMAGE = 'That image does not exist.'
 const MISSING_OPERAND = 'An image used by this step does not exist.'
@@ -90,7 +91,7 @@ function cleanName(raw: string): string {
   const parsed = DocumentNameSchema.safeParse(raw)
   if (!parsed.success) {
     throw new ValidationError(
-      parsed.error.issues[0]?.message ?? 'Enter a name.',
+      writtenIssueMessage(parsed.error, 'Enter a name.'),
     )
   }
   return parsed.data
@@ -154,7 +155,7 @@ export class DocumentService {
     const checked = canvasSchema.safeParse(canvas)
     if (!checked.success) {
       throw new ValidationError(
-        checked.error.issues[0]?.message ?? 'That canvas is not valid.',
+        writtenIssueMessage(checked.error, 'That canvas is not valid.'),
       )
     }
     const { documents, clock, ids } = this.#deps
@@ -188,7 +189,7 @@ export class DocumentService {
     const checked = DocumentPipelineSchema.safeParse(pipeline)
     if (!checked.success) {
       throw new ValidationError(
-        checked.error.issues[0]?.message ?? 'That pipeline is not valid.',
+        writtenIssueMessage(checked.error, 'That pipeline is not valid.'),
       )
     }
     const operandSourceIds = await this.#ownedOperands(actor, checked.data)

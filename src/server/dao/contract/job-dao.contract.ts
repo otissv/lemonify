@@ -55,6 +55,7 @@ const DONE_RESULT: JobResult = {
   height: 6,
   pendingStepIds: [],
   waitingLayerIds: [],
+  outOfDateDepthIds: [],
   problems: [],
 }
 

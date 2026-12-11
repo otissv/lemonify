@@ -13,6 +13,7 @@ import type {
   PendingAiStep,
   PipelinePlan,
   PlannedAiStep,
+  PlannedDepthStep,
   PlanLookups,
   PlanPipelineOptions,
 } from '@/features/pipeline/plan/plan-pipeline'
@@ -72,6 +73,7 @@ interface WalkContext {
   options: PlanPipelineOptions
   waitingLayerIds: Array<string>
   aiSteps: Array<PlannedAiStep>
+  depthSteps: Array<PlannedDepthStep>
 }
 
 /** A walk from `base` with nothing applied yet. */
@@ -98,10 +100,11 @@ export function identityOf(
   if (
     step.kind === PipelineStepKind.EmbeddedDocument ||
     step.kind === MASKED_SPAN ||
-    step.kind === CLIP_SPAN
+    step.kind === CLIP_SPAN ||
+    step.kind === PipelineStepKind.PortraitFocus
   ) {
     throw new Error(
-      'A picture of its own, a masked group or a clip was applied without being planned.',
+      'A picture of its own, a masked group, a clip or a Portrait focus step was applied without being planned.',
     )
   }
   return step
@@ -278,6 +281,7 @@ function noteSubPlan(
   context: WalkContext,
 ): void {
   context.aiSteps.push(...inner.aiSteps)
+  context.depthSteps.push(...inner.depthSteps)
   if (isLayerStep(step) && inner.pending.length > 0) {
     context.waitingLayerIds.push(step.id)
   }
@@ -316,6 +320,11 @@ async function walkSteps(
       prefix.push(identityOf(found.identity, step))
       continue
     }
+    if (step.kind === PipelineStepKind.PortraitFocus) {
+      const key = await renderKey(baseKey, prefix)
+      const outOfDate = step.depth !== undefined && step.depth.from !== key
+      context.depthSteps.push({ stepId: step.id, key, outOfDate })
+    }
     prefix.push(identityOf(found.identity, step))
     const holding = options.standIn === undefined
     if (holding && walk.pending.length > 0) {
@@ -343,20 +352,26 @@ export async function walkPipeline(
   base: PlanBase,
   found: WalkSteps,
   usable: ReadonlyArray<AppliedStep>,
-  context: Omit<WalkContext, 'found' | 'waitingLayerIds' | 'aiSteps'>,
+  context: Omit<
+    WalkContext,
+    'found' | 'waitingLayerIds' | 'aiSteps' | 'depthSteps'
+  >,
 ): Promise<{
   walk: Walk
   waitingLayerIds: Array<string>
   aiSteps: Array<PlannedAiStep>
+  depthSteps: Array<PlannedDepthStep>
 }> {
   const walk = newWalk(base)
   const waitingLayerIds: Array<string> = []
   const aiSteps: Array<PlannedAiStep> = []
+  const depthSteps: Array<PlannedDepthStep> = []
   await walkSteps(walk, usable, [], {
     ...context,
     found,
     waitingLayerIds,
     aiSteps,
+    depthSteps,
   })
-  return { walk, waitingLayerIds, aiSteps }
+  return { walk, waitingLayerIds, aiSteps, depthSteps }
 }

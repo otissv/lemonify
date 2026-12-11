@@ -73,6 +73,7 @@ function show(): void {
     key: 'preview-key',
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   })
   useUiStore.getState().setViewFrame(DOCUMENT_ID, FRAME)

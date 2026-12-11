@@ -68,6 +68,7 @@ import { usePreview } from '@/features/pipeline/use-preview'
 import { useStepDraft } from '@/features/pipeline/use-step-draft'
 import { usePictureSizeBefore } from '@/features/pipeline/use-step-thumbnails'
 import { UpscaleSettingsForm } from '@/features/upscale/upscale-settings-form'
+import { PortraitFocusOptions } from '@/features/portrait-focus/portrait-focus-options'
 import type { UpscaleSettings } from '@/features/upscale/upscale-settings'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
 import { Button } from '@/components/ui/button'
@@ -447,11 +448,12 @@ export function StepOptions({
           }}
         />
       </div>
-      {skipped !== undefined && (
-        <p role="status" className="px-4 pt-2 text-caption text-destructive">
-          {skipped}
-        </p>
-      )}
+      {skipped !== undefined &&
+        step.kind !== PipelineStepKind.PortraitFocus && (
+          <p role="status" className="px-4 pt-2 text-caption text-destructive">
+            {skipped}
+          </p>
+        )}
       {!step.enabled && (
         <p className="px-4 pt-2 text-caption text-muted-foreground">
           This step is off.
@@ -478,6 +480,14 @@ export function StepOptions({
           targets={selectionTargets(preview.pipeline, step.id)}
           destinations={maskDestinations(preview.pipeline, step.id)}
           sources={colourSources(preview.pipeline, step)}
+        />
+      )}
+      {step.kind === PipelineStepKind.PortraitFocus && (
+        <PortraitFocusOptions
+          key={step.id}
+          documentId={documentId}
+          step={step}
+          outOfDate={preview.outOfDateDepths.includes(step.id)}
         />
       )}
       {step.kind === PipelineStepKind.Ai &&

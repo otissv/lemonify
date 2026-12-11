@@ -21,6 +21,10 @@ import { REVEAL_ALL } from '@/features/masks/mask'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import { resetChangeFor, resetStep } from '@/features/pipeline/step-reset'
 import { pipelineOf } from '@/test/pipelines'
+import {
+  DEFAULT_PORTRAIT_FOCUS_SETTINGS,
+  createPortraitFocusStep,
+} from '@/features/portrait-focus/portrait-focus'
 
 const SETTINGS = { model: 'siax', scale: 2, iterations: 2, tta: true }
 const STARTING_AI = {
@@ -40,6 +44,18 @@ function reset(pipeline: Pipeline, change: DocumentChange): PipelineStep {
 }
 
 describe('reset-step', () => {
+  it('puts a Portrait focus step back to the settings a new one starts with, keeping its depth', () => {
+    const focus = {
+      ...createPortraitFocusStep({ focus: 0.2, strength: 90, depthOfField: 0.5 }),
+      depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+    }
+    const step = reset(pipelineOf(focus), resetChangeFor(focus))
+    expect(step).toEqual({
+      ...focus,
+      settings: DEFAULT_PORTRAIT_FOCUS_SETTINGS,
+    })
+  })
+
   it('puts a Sharp step back to the options a new one starts with, and takes its blend away', () => {
     const tint = {
       ...createSharpStep('tint', { colour: '#00ff00' }),

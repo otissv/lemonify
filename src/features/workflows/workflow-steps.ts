@@ -1,5 +1,6 @@
 import { AiToolId } from '@/features/ai/ai-tools'
 import { maskSummary } from '@/features/masks/mask-summary'
+import { portraitFocusSummary } from '@/features/portrait-focus/portrait-focus'
 import { EXPORT_FORMAT_LABELS } from '@/features/export/export-settings'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
@@ -44,6 +45,8 @@ export function stepSummary(step: PipelineStep, names: LayerNames): string {
       return aiSummary(step)
     case PipelineStepKind.MaskLayer:
       return maskSummary(step.mask)
+    case PipelineStepKind.PortraitFocus:
+      return portraitFocusSummary(step.settings)
     case PipelineStepKind.Sharp: {
       const missing = missingSharpOptions(step.op, step.options).length
       if (missing > 0) return `Needs ${plural(missing, 'option', 'options')}`

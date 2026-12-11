@@ -25,6 +25,7 @@ import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
 import type { MaskPartTarget } from './mask-part-placer.ts'
 import type { MatteMasks } from './matte-masks.ts'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const TOOL: AiToolId.ClickSelect = AiToolId.ClickSelect
 
@@ -56,13 +57,13 @@ export interface ClickSelectServiceDeps {
 function checkedTarget(request: ClickSelectTarget) {
   const result = ClickSelectTargetSchema.safeParse(request)
   if (result.success) return result.data
-  throw new ValidationError(result.error.issues[0]?.message ?? INVALID)
+  throw new ValidationError(writtenIssueMessage(result.error, INVALID))
 }
 
 function checkedRequest(request: ClickSelectRequest) {
   const result = ClickSelectRequestSchema.safeParse(request)
   if (result.success) return result.data
-  throw new ValidationError(result.error.issues[0]?.message ?? INVALID)
+  throw new ValidationError(writtenIssueMessage(result.error, INVALID))
 }
 
 function modelName(asked: string | undefined): string {

@@ -47,6 +47,11 @@ import {
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
 import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
+import {
+  documentStepPortraitFocusAddCommand,
+  documentStepPortraitFocusDepthCommand,
+  documentStepPortraitFocusSetCommand,
+} from './document-step-portrait-focus.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -144,6 +149,9 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepDepthMapCommand,
   documentStepClickSelectCommand,
   documentStepRemoveObjectCommand,
+  documentStepPortraitFocusAddCommand,
+  documentStepPortraitFocusSetCommand,
+  documentStepPortraitFocusDepthCommand,
   documentStepClearPaintingCommand,
   documentSelectCommand,
   documentStepCoordinatesCommand,

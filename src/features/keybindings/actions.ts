@@ -1,4 +1,8 @@
 import { AI_TOOLS, AI_TOOL_IDS, isAiStepTool } from '@/features/ai/ai-tools'
+import {
+  PORTRAIT_FOCUS_KIND,
+  PORTRAIT_FOCUS_LABEL,
+} from '@/features/portrait-focus/portrait-focus'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
 import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { SELECT_ACTIONS } from '@/features/painting/select-action-ids'
@@ -206,9 +210,15 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
 const TOOL_GROUP_PREFIX = 'Add tool: '
 const AI_GROUP = `${TOOL_GROUP_PREFIX}AI`
 
+function camelCase(name: string): string {
+  return name.replace(/-([a-z])/g, (_match, letter: string) =>
+    letter.toUpperCase(),
+  )
+}
+
 /** The id of the action that adds a tool to the document as a step. */
-export function toolActionId(kind: 'sharp' | 'ai', value: string): string {
-  return `tool.${kind}.${value}`
+export function toolActionId(kind: ToolChoice['kind'], value: string): string {
+  return `tool.${camelCase(kind)}.${camelCase(value)}`
 }
 
 function toolActions(): ActionDefinition[] {
@@ -223,6 +233,13 @@ function toolActions(): ActionDefinition[] {
       ),
     )
   }
+  tools.push(
+    toolAction(
+      { kind: 'portrait-focus', value: PORTRAIT_FOCUS_KIND },
+      `Add ${PORTRAIT_FOCUS_LABEL}`,
+      AI_GROUP,
+    ),
+  )
   for (const group of SHARP_OP_GROUPS) {
     for (const op of group.ops) {
       if (!EDITING_OP_NAMES.includes(op)) continue

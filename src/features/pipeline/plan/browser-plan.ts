@@ -19,6 +19,7 @@ import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import type {
   PendingAiStep,
   PipelinePlan,
+  PlannedDepthStep,
   PlanLookups,
   StepProblem,
 } from '@/features/pipeline/plan/plan-pipeline'
@@ -83,6 +84,8 @@ export interface BrowserRenderPlan {
   /** AI steps drawn by their stand-in, or passed over (decisions 6 to 8). */
   standIns: ReadonlyArray<string>
   waitingLayerIds: ReadonlyArray<string>
+  /** Portrait focus steps, with whether their depth is out of date (AI tools decision 30). */
+  depthSteps: ReadonlyArray<PlannedDepthStep>
   skipped: ReadonlyArray<StepProblem>
 }
 
@@ -317,6 +320,7 @@ export async function browserPlan(
     pending: plan.pending,
     standIns: plan.standIns,
     waitingLayerIds: plan.waitingLayerIds,
+    depthSteps: plan.depthSteps,
     skipped: plan.skipped,
   }
   const browserSteps: BrowserStep[] = []

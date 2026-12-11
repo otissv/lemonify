@@ -48,6 +48,7 @@ function ready(overrides: Partial<DocumentPreview> = {}): void {
     view: { stepId: EXTRACT.id, part: StepViewPart.Tool },
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
     ...overrides,
   })
@@ -157,6 +158,7 @@ describe('OverlayLayer', () => {
       status: PreviewStatus.Rendering,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     await mount()

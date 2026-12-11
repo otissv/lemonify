@@ -3,6 +3,7 @@ import type { LayerSettings } from '@/features/pipeline/layer'
 import type { SharpStep } from '@/features/pipeline/pipeline'
 import type { Stroke } from '@/features/painting/stroke'
 import type { Mask } from '@/features/masks/mask'
+import type { PortraitFocusSettings } from '@/features/portrait-focus/portrait-focus'
 
 /**
  * What a plan hands the engine that draws it. An image is named by where it
@@ -90,6 +91,13 @@ export interface PlanReplace {
   path: string
 }
 
+/** The picture blurred by depth (AI tools decision 26): `depth` is the saved depth, read from where it is stored and stretched over the picture. */
+export interface PlanDepthBlur {
+  kind: 'depth-blur'
+  depth: string
+  settings: PortraitFocusSettings
+}
+
 /** One thing the engine does to the picture, in order. */
 export type PlanEngineStep =
   | SharpStep
@@ -100,3 +108,4 @@ export type PlanEngineStep =
   | PlanMasked
   | PlanClipped
   | PlanReplace
+  | PlanDepthBlur

@@ -154,10 +154,12 @@ function drawWithEngine(saved: ReadonlyArray<Stroke> = []): void {
         pending: [],
         standIns: [],
         waitingLayerIds: [],
+        depthSteps: [],
         skipped: [],
       },
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
   })
@@ -512,6 +514,7 @@ describe('the brush and eraser on the canvas', () => {
         useBrowserPictureStore.getState().setBrowserPlan(DOCUMENT_ID, {
           pendingStepIds: [],
           waitingLayerIds: [],
+          outOfDateDepthIds: [],
           problems: [],
           error: 'The browser could not plan the picture.',
         })

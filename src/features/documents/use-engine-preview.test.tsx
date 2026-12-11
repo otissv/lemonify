@@ -105,10 +105,12 @@ function planned(start: BrowserRenderPlan['start']): BrowserPlanned {
       pending: [],
       standIns: [],
       waitingLayerIds: [],
+      depthSteps: [],
       skipped: [],
     },
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   }
 }

@@ -1,18 +1,11 @@
 import { createMiddleware } from '@tanstack/react-start'
 import { getRequest, getRequestIP } from '@tanstack/react-start/server'
-import { ZodError } from 'zod'
-
-import { ValidationError } from '../errors.ts'
 import { describeFailure } from './client-error.ts'
 import { guardRequest } from './guard.ts'
 import type { RateLimitKind } from './rate-limiter.ts'
 import { getRuntime } from './runtime.ts'
 
 const UNKNOWN_ADDRESS = 'unknown'
-
-function firstIssue(error: ZodError): string {
-  return error.issues[0]?.message ?? 'The request is not valid.'
-}
 
 /**
  * Turns every failure into a plain-words error before it leaves the server:
@@ -26,11 +19,7 @@ export const errorsMiddleware = createMiddleware({ type: 'function' }).server(
     } catch (error) {
       if (!(error instanceof Error)) throw error
       const runtime = await getRuntime()
-      const failure =
-        error instanceof ZodError
-          ? new ValidationError(firstIssue(error))
-          : error
-      throw new Error(describeFailure(failure, runtime.logger).message)
+      throw new Error(describeFailure(error, runtime.logger).message)
     }
   },
 )

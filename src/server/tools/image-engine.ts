@@ -40,6 +40,7 @@ import { pyramidBytes } from '@/lib/images/tile-pyramid'
 import { writePyramid } from './pyramid-file.ts'
 import { RenderError, plainReason } from './render-error.ts'
 import { CHANNELS } from './raw-pixels.ts'
+import { depthBlurred } from './depth-blur.ts'
 
 export type { EngineLayer } from './layer-compositor.ts'
 
@@ -463,6 +464,10 @@ async function runSteps(
     }
     if (step.kind === 'scale') {
       pipeline = await scaled(pipeline, step.factor)
+      continue
+    }
+    if (step.kind === 'depth-blur') {
+      pipeline = fromPixels(await depthBlurred(await pixelsOf(pipeline), step))
       continue
     }
     if (step.kind === 'mask') {

@@ -25,6 +25,7 @@ const DONE_PREVIEW: JobOutcome = {
     height: 6,
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   },
 }

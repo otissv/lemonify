@@ -46,6 +46,7 @@ function previewJob(
             ...size,
             pendingStepIds: [],
             waitingLayerIds: [],
+            outOfDateDepthIds: [],
             problems: [],
           },
   }

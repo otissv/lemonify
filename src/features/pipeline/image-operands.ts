@@ -58,6 +58,8 @@ function workSourceIds(step: PipelineStep): string[] {
   if (isContainerStep(step)) return step.steps.flatMap(stepOperandSourceIds)
   if (isLayerStep(step))
     return [...layerKind(step).sourceIds(step), ...paintingSourceIds(step)]
+  if (step.kind === PipelineStepKind.PortraitFocus)
+    return step.depth === undefined ? [] : [step.depth.sourceId]
   if (step.kind !== PipelineStepKind.Sharp) return []
   if (step.op === 'boolean') {
     const operand = OperandSchema.safeParse(step.options)
@@ -157,6 +159,13 @@ function remapWork(step: LeafStep, ids: SourceIds): LeafStep {
     if (selected.painting?.sources === undefined) return selected
     const sources = selected.painting.sources.map((id) => mapped(id, ids))
     return { ...selected, painting: { ...selected.painting, sources } }
+  }
+  if (step.kind === PipelineStepKind.PortraitFocus) {
+    if (step.depth === undefined) return step
+    return {
+      ...step,
+      depth: { ...step.depth, sourceId: mapped(step.depth.sourceId, ids) },
+    }
   }
   if (step.kind !== PipelineStepKind.Sharp) return step
   return { ...step, options: remapOptions(step, ids) as typeof step.options }

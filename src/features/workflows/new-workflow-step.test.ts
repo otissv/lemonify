@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NO_PORTRAIT_FOCUS_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 
 import { REVEAL_ALL } from '@/features/masks/mask'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
@@ -26,6 +27,12 @@ const CATALOGUES: AiCatalogues = [
 ]
 
 describe('newWorkflowStep', () => {
+  it('refuses Portrait focus, which is not offered in workflows (AI tools decision 29)', () => {
+    expect(
+      newWorkflowStep({ kind: 'portrait-focus', value: 'portrait-focus' }, []),
+    ).toEqual({ problem: NO_PORTRAIT_FOCUS_IN_WORKFLOWS })
+  })
+
   it('makes a mask layer that shows everything', () => {
     expect(newWorkflowStep({ kind: 'mask-layer' }, [])).toMatchObject({
       step: { kind: 'mask-layer', enabled: true, mask: REVEAL_ALL },

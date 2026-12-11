@@ -15,6 +15,7 @@ import { JobKind } from '../jobs/job-types.ts'
 import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
 import type { ObjectFills } from './object-fills.ts'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const TOOL: AiToolId.ObjectRemoval = AiToolId.ObjectRemoval
 const INVALID = 'That request is not valid.'
@@ -35,7 +36,7 @@ export interface ObjectRemovalServiceDeps {
 function checkedRequest(request: ObjectRemovalRequest) {
   const result = ObjectRemovalRequestSchema.safeParse(request)
   if (result.success) return result.data
-  throw new ValidationError(result.error.issues[0]?.message ?? INVALID)
+  throw new ValidationError(writtenIssueMessage(result.error, INVALID))
 }
 
 /** The model asked for, or the catalogue's first. */

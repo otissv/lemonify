@@ -1,8 +1,38 @@
-import { ERROR_REPORTING, isAppError } from '../errors.ts'
+import { ZodError } from 'zod'
+
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
+import { ERROR_REPORTING, ErrorKind, isAppError } from '../errors.ts'
 import type { Logger } from './logger.ts'
 
 export const GENERIC_MESSAGE = 'Something went wrong. Try again.'
 export const INTERNAL_STATUS = 500
+export const INVALID_REQUEST = 'That request is not valid.'
+
+type LogContext = Record<string, string | number | boolean | null>
+
+function describeIssues(error: ZodError): string {
+  const parts: string[] = []
+  for (const issue of error.issues) {
+    const field = issue.path.map(String).join('.')
+    parts.push(field === '' ? issue.message : `${field}: ${issue.message}`)
+  }
+  return parts.join('; ')
+}
+
+/** A failed schema keeps only a message written for people; Zod's own wording goes to the log. */
+function describeInvalid(
+  error: ZodError,
+  logger: Logger,
+  context: LogContext,
+): { message: string; status: number } {
+  const message = writtenIssueMessage(error, INVALID_REQUEST)
+  logger.warn(message, {
+    ...context,
+    kind: ErrorKind.Validation,
+    issues: describeIssues(error),
+  })
+  return { message, status: ERROR_REPORTING[ErrorKind.Validation].httpStatus }
+}
 
 /** The reply every API route sends when something fails, as the project's rules require. */
 export type AppResponse<T> = { data: T[]; error: string }
@@ -15,8 +45,9 @@ export type AppResponse<T> = { data: T[]; error: string }
 export function describeFailure(
   error: unknown,
   logger: Logger,
-  context: Record<string, string | number | boolean | null> = {},
+  context: LogContext = {},
 ): { message: string; status: number } {
+  if (error instanceof ZodError) return describeInvalid(error, logger, context)
   if (isAppError(error)) {
     logger.warn(error.message, { ...context, kind: error.kind })
     return {

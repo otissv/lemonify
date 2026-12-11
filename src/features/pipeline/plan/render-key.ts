@@ -5,6 +5,7 @@ import type { LayerSettings } from '@/features/pipeline/layer'
 import type { AiStep, SharpStep } from '@/features/pipeline/pipeline'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
 import type { PlanScale } from '@/features/pipeline/plan/plan-steps'
+import type { PortraitFocusSettings } from '@/features/portrait-focus/portrait-focus'
 
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys)
@@ -52,6 +53,13 @@ export interface KeyedClipped {
   steps: ReadonlyArray<KeyedStep>
 }
 
+/** A Portrait focus step as the key sees it: its settings and its depth by content hash, or null before it is worked out. */
+export interface KeyedPortraitFocus {
+  kind: typeof PipelineStepKind.PortraitFocus
+  settings: PortraitFocusSettings
+  depth: string | null
+}
+
 /** A step as the key sees it. A layer's `sourceId` must already be the image's content hash, so the key means the same wherever the image is stored. */
 export type KeyedStep =
   | SharpStep
@@ -62,10 +70,15 @@ export type KeyedStep =
   | KeyedMaskLayer
   | KeyedMasked
   | KeyedClipped
+  | KeyedPortraitFocus
   | PlanScale
 
 function stepIdentity(step: KeyedStep): unknown {
-  if (step.kind === 'scale' || step.kind === PipelineStepKind.MaskLayer)
+  if (
+    step.kind === 'scale' ||
+    step.kind === PipelineStepKind.MaskLayer ||
+    step.kind === PipelineStepKind.PortraitFocus
+  )
     return step
   if (step.kind === 'masked')
     return {

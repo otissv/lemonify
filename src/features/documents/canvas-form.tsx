@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -66,7 +67,7 @@ export function CanvasForm({
       background: transparent ? TRANSPARENT : colour,
     })
     if (!parsed.success) {
-      setProblem(parsed.error.issues[0]?.message ?? 'That canvas is not valid.')
+      setProblem(writtenIssueMessage(parsed.error, 'That canvas is not valid.'))
       return
     }
     setProblem(undefined)

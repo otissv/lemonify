@@ -167,6 +167,7 @@ export async function renderPicture(
     pending: [],
     standIns: [],
     waitingLayerIds: [],
+    depthSteps: [],
     skipped: [],
   }
   const startImage =

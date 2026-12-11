@@ -34,6 +34,7 @@ function plan(overrides: Partial<BrowserRenderPlan>): BrowserRenderPlan {
     pending: [],
     standIns: [],
     waitingLayerIds: [],
+    depthSteps: [],
     skipped: [],
     ...overrides,
   }

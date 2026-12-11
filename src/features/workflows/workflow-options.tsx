@@ -45,6 +45,7 @@ import { OutputPanel } from '@/features/workflows/output-panel'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
 import { pipelineStepLabel } from '@/features/pipeline/step-problems'
+import { NO_PORTRAIT_FOCUS_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import { MoveToMenu } from '@/features/tools/move-to'
 import { StepNameField } from '@/features/tools/step-name-field'
 import { StepResetButton } from '@/features/tools/step-reset-button'
@@ -183,6 +184,12 @@ function StepOptions({
             />
           </MaskOptions>
         </div>
+      )
+    case PipelineStepKind.PortraitFocus:
+      return (
+        <p className="px-4 pt-4 pb-4 text-caption text-muted-foreground">
+          {NO_PORTRAIT_FOCUS_IN_WORKFLOWS}
+        </p>
       )
   }
 }

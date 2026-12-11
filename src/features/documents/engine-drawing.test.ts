@@ -46,6 +46,7 @@ function plan(start: BrowserRenderPlan['start']): BrowserRenderPlan {
     pending: [],
     standIns: [],
     waitingLayerIds: [],
+    depthSteps: [],
     skipped: [],
   }
 }

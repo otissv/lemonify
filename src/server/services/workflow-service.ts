@@ -1,4 +1,5 @@
 import { rm } from 'node:fs/promises'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import {
   InvalidChangeError,
@@ -163,7 +164,7 @@ function cleanName(raw: string): string {
   const parsed = WorkflowNameSchema.safeParse(raw)
   if (!parsed.success) {
     throw new ValidationError(
-      parsed.error.issues[0]?.message ?? 'Enter a name.',
+      writtenIssueMessage(parsed.error, 'Enter a name.'),
     )
   }
   return parsed.data
@@ -617,7 +618,7 @@ export class WorkflowService {
     const parsed = WorkflowDefinitionSchema.safeParse(definition)
     if (!parsed.success) {
       throw new ValidationError(
-        parsed.error.issues[0]?.message ?? 'The workflow is not valid.',
+        writtenIssueMessage(parsed.error, 'The workflow is not valid.'),
       )
     }
     return parsed.data

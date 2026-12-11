@@ -23,6 +23,7 @@ import type {
   LeafStep,
   MaskLayerStep,
   PipelineStep,
+  PortraitFocusStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
 import { unpaintedMask } from '@/features/masks/mask'
@@ -115,6 +116,7 @@ export const STEP_KINDS: {
   [PipelineStepKind.Sharp]: StepKindDefinition<SharpStep>
   [PipelineStepKind.Ai]: StepKindDefinition<AiStep>
   [PipelineStepKind.MaskLayer]: StepKindDefinition<MaskLayerStep>
+  [PipelineStepKind.PortraitFocus]: StepKindDefinition<PortraitFocusStep>
   [PIXEL_LAYER_KIND]: StepKindDefinition<LayerStep>
   [INPUT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [DOCUMENT_LAYER_KIND]: StepKindDefinition<LayerStep>
@@ -125,6 +127,7 @@ export const STEP_KINDS: {
   [PipelineStepKind.Sharp]: { copy: asIs() },
   [PipelineStepKind.Ai]: { copy: asIs() },
   [PipelineStepKind.MaskLayer]: MASK_LAYER_COPY,
+  [PipelineStepKind.PortraitFocus]: { copy: asIs() },
   [PIXEL_LAYER_KIND]: LAYER_COPY,
   [INPUT_LAYER_KIND]: INPUT_LAYER_COPY,
   [DOCUMENT_LAYER_KIND]: LAYER_COPY,
@@ -142,6 +145,11 @@ function copyLeaf(step: LeafStep, context: CopyContext): LeafStep {
       return STEP_KINDS[PipelineStepKind.Ai].copy[target](step, context)
     case PipelineStepKind.MaskLayer:
       return STEP_KINDS[PipelineStepKind.MaskLayer].copy[target](step, context)
+    case PipelineStepKind.PortraitFocus:
+      return STEP_KINDS[PipelineStepKind.PortraitFocus].copy[target](
+        step,
+        context,
+      )
     default:
       return STEP_KINDS[step.kind].copy[target](step, context)
   }
@@ -153,9 +161,18 @@ function copyMember(step: GroupMember, context: CopyContext): GroupMember {
     : copyLeaf(step, context)
 }
 
+/** Whether the target takes a step of this kind: a workflow takes no Portrait focus step (AI tools decision 29), whose depth fits only its own picture. */
+function takes(step: PipelineStep, context: CopyContext): boolean {
+  return !(
+    step.kind === PipelineStepKind.PortraitFocus &&
+    context.target === CopyTarget.Workflow
+  )
+}
+
 function copyGroup(group: GroupStep, context: CopyContext): GroupStep {
   const steps: GroupMember[] = []
-  for (const member of group.steps) steps.push(copyMember(member, context))
+  for (const member of group.steps)
+    if (takes(member, context)) steps.push(copyMember(member, context))
   return { ...newId(group), steps }
 }
 
@@ -184,6 +201,7 @@ export function copyStepsInto(
   context: CopyContext,
 ): PipelineStep[] {
   const copied: PipelineStep[] = []
-  for (const step of steps) copied.push(copyStepInto(step, context))
+  for (const step of steps)
+    if (takes(step, context)) copied.push(copyStepInto(step, context))
   return copied
 }

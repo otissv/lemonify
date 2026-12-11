@@ -15,7 +15,10 @@ import type { Pipeline } from '@/features/pipeline/pipeline'
 import { shownPipeline } from '@/features/pipeline/pipeline-session'
 import { browserPlan } from '@/features/pipeline/plan/browser-plan'
 import type { PlannedPipeline } from '@/features/pipeline/plan/browser-plan'
-import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
+import {
+  outOfDateDepthIds,
+  planPipeline,
+} from '@/features/pipeline/plan/plan-pipeline'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import { errorMessage } from '@/lib/error-message'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
@@ -65,11 +68,18 @@ interface Shown {
 
 /** What the whole pipeline waits for and leaves out, as the server's preview says it. */
 function reportOf(
-  plan: Pick<PipelinePlan, 'pending' | 'waitingLayerIds' | 'skipped'>,
-): Pick<BrowserPlanned, 'pendingStepIds' | 'waitingLayerIds' | 'problems'> {
+  plan: Pick<
+    PipelinePlan,
+    'pending' | 'waitingLayerIds' | 'skipped' | 'depthSteps'
+  >,
+): Pick<
+  BrowserPlanned,
+  'pendingStepIds' | 'waitingLayerIds' | 'outOfDateDepthIds' | 'problems'
+> {
   return {
     pendingStepIds: plan.pending.map(({ step }) => step.id),
     waitingLayerIds: [...plan.waitingLayerIds],
+    outOfDateDepthIds: outOfDateDepthIds(plan),
     problems: [...plan.skipped],
   }
 }
@@ -139,6 +149,7 @@ export function useBrowserPlanning(documentId: string): void {
           view: shown.view,
           pendingStepIds: [],
           waitingLayerIds: [],
+          outOfDateDepthIds: [],
           problems: [],
           error: errorMessage(error, PLAN_FAILED),
         })

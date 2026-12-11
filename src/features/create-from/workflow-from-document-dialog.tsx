@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { ImageChoiceField } from '@/features/create-from/image-choice-field'
@@ -67,7 +68,7 @@ export function WorkflowFromDocumentDialog({
   const handleSubmit = useCallback((): void => {
     const parsed = WorkflowNameSchema.safeParse(name)
     if (!parsed.success) {
-      setProblem(parsed.error.issues[0]?.message ?? 'Enter a name.')
+      setProblem(writtenIssueMessage(parsed.error, 'Enter a name.'))
       return
     }
     submit(async (): Promise<Created> => {

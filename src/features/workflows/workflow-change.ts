@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import {
   DocumentChangeSchema,
@@ -53,7 +54,7 @@ function checked(candidate: unknown): WorkflowDefinition {
   const parsed = WorkflowDefinitionSchema.safeParse(candidate)
   if (!parsed.success) {
     throw new InvalidChangeError(
-      parsed.error.issues[0]?.message ?? 'That change is not valid.',
+      writtenIssueMessage(parsed.error, 'That change is not valid.'),
     )
   }
   return parsed.data

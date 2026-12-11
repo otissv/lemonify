@@ -28,6 +28,8 @@ import {
   StepThumbnail,
 } from '@/features/documents/step-pictures'
 import { cn } from '@/lib/utils'
+import { portraitFocusSummary } from '@/features/portrait-focus/portrait-focus'
+import { usePortraitFocusStatus } from '@/features/portrait-focus/use-portrait-focus-status'
 import { JobState } from '@/server/jobs/job-types'
 import { PERCENT } from '@/lib/numbers'
 
@@ -65,6 +67,8 @@ export interface StepRowProps {
   pictures?: StepPictureChoice
   /** The server has no result for this AI step yet, or, for a document or workflow layer, for an AI step in what it uses. */
   outOfDate: boolean
+  /** For a Portrait focus step: the picture before it changed since its depth was worked out (AI tools decision 30). */
+  depthOutOfDate?: boolean
   /** For a layer: the names of the image, document or workflow it uses. */
   names: LayerNames
   /** Why the server left this step out of the picture, if it did. */
@@ -138,6 +142,10 @@ function statusOf(
   if (step.kind === PipelineStepKind.MaskLayer) {
     return { text: maskSummary(step.mask), problem: false, running: false }
   }
+  if (step.kind === PipelineStepKind.PortraitFocus) {
+    const text = portraitFocusSummary(step.settings)
+    return { text, problem: false, running: false }
+  }
   if (run?.stepId === step.id) return runStatus(run)
   if (outOfDate) return { text: 'Not run yet', problem: false, running: false }
   return { text: aiStepSummary(step), problem: false, running: false }
@@ -157,6 +165,7 @@ export function StepRow({
   pictures,
   names,
   outOfDate,
+  depthOutOfDate = false,
   skipped,
   menu,
   mask,
@@ -168,7 +177,11 @@ export function StepRow({
   onMove,
 }: StepRowProps): React.JSX.Element {
   const label = pipelineStepTitle(step)
-  const status = statusOf(step, names, outOfDate, skipped, run)
+  const depth = usePortraitFocusStatus(step, depthOutOfDate, skipped)
+  const status =
+    depth === undefined
+      ? statusOf(step, names, outOfDate, skipped, run)
+      : { ...depth, running: false }
 
   function handleSelect(event: React.MouseEvent<HTMLButtonElement>): void {
     onSelect(step.id, {

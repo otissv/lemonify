@@ -167,6 +167,7 @@ describe('useBrowserPlanning', () => {
         view: { stepId: EXTRACT.id, part: StepViewPart.Output },
         pendingStepIds: [ai.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       }),
     )

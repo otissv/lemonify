@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 
 import {
   ConflictError,
@@ -7,7 +8,12 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '../errors'
-import { GENERIC_MESSAGE, describeFailure, errorResponse } from './client-error'
+import {
+  GENERIC_MESSAGE,
+  INVALID_REQUEST,
+  describeFailure,
+  errorResponse,
+} from './client-error'
 import { MemoryLogger } from './logger'
 
 describe('describeFailure', () => {
@@ -40,6 +46,37 @@ describe('describeFailure', () => {
     expect(logger.lines[0]?.level).toBe('error')
     expect(logger.lines[0]?.message).toContain('SQLITE_ERROR')
     expect(logger.lines[0]?.fields.route).toBe('/api/x')
+  })
+})
+
+describe('describeFailure with a failed schema', () => {
+  function zodFailure(schema: z.ZodType, input: unknown): z.ZodError {
+    const parsed = schema.safeParse(input)
+    if (parsed.success) throw new Error('expected the input to fail')
+    return parsed.error
+  }
+
+  it('answers in general terms when Zod wrote the message, and logs its detail', () => {
+    const logger = new MemoryLogger()
+    const schema = z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('sharp') }),
+      z.object({ kind: z.literal('ai') }),
+    ])
+    const failure = describeFailure(zodFailure(schema, { kind: 'x' }), logger)
+    expect(failure).toEqual({ message: INVALID_REQUEST, status: 422 })
+    expect(logger.lines[0]?.level).toBe('warn')
+    expect(logger.lines[0]?.fields.issues).toContain(
+      'Invalid discriminator value',
+    )
+  })
+
+  it('keeps a message the schema wrote for people', () => {
+    const logger = new MemoryLogger()
+    const failure = describeFailure(
+      zodFailure(z.string().min(1, 'Enter a name.'), ''),
+      logger,
+    )
+    expect(failure).toEqual({ message: 'Enter a name.', status: 422 })
   })
 })
 

@@ -50,6 +50,8 @@ export interface PipelinePreview {
   pending: ReadonlyArray<string>
   /** Document layers and workflow layers waiting for an AI step in what they use. */
   waitingLayers: ReadonlyArray<string>
+  /** Portrait focus steps whose depth was worked out from another picture (AI tools decision 30). */
+  outOfDateDepths: ReadonlyArray<string>
   /** Steps left out of the picture, with why. */
   problems: ReadonlyArray<StepProblem>
 }
@@ -124,6 +126,7 @@ type Rendered = Pick<
   | 'error'
   | 'pending'
   | 'waitingLayers'
+  | 'outOfDateDepths'
   | 'problems'
 >
 
@@ -146,6 +149,7 @@ function serverRendered(
     error: current?.error,
     pending: current?.pendingStepIds ?? [],
     waitingLayers: current?.waitingLayerIds ?? [],
+    outOfDateDepths: current?.outOfDateDepthIds ?? [],
     problems: current?.problems ?? [],
   }
 }
@@ -168,6 +172,7 @@ function engineRendered(
     error: engine?.error,
     pending: planned?.pendingStepIds ?? [],
     waitingLayers: planned?.waitingLayerIds ?? [],
+    outOfDateDepths: planned?.outOfDateDepthIds ?? [],
     problems: planned?.problems ?? [],
   }
 }

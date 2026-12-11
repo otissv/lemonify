@@ -15,6 +15,7 @@ import { pixelLayerIn } from '../painting/layer-pixels-reader.ts'
 import type { Actor } from '../domain/actor.ts'
 import { ValidationError } from '../errors.ts'
 import type { MaskPartPlacer, MaskPartTarget } from './mask-part-placer.ts'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 /** The name Color Range's mask images are saved to the library under. */
 const IMAGE_NAME = 'colour-range.png'
@@ -28,7 +29,7 @@ function checkedRange(range: unknown): ColourRange {
   const checked = ColourRangeSchema.safeParse(range)
   if (checked.success) return checked.data
   throw new ValidationError(
-    checked.error.issues[0]?.message ?? 'That colour range is not valid.',
+    writtenIssueMessage(checked.error, 'That colour range is not valid.'),
   )
 }
 
@@ -36,7 +37,7 @@ function checkedJoin(join: unknown): ColourRangeJoin {
   const joining = ColourRangeJoinSchema.safeParse(join)
   if (joining.success) return joining.data
   throw new ValidationError(
-    joining.error.issues[0]?.message ?? 'Say how the part joins the mask.',
+    writtenIssueMessage(joining.error, 'Say how the part joins the mask.'),
   )
 }
 

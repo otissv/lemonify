@@ -15,6 +15,7 @@ import { JobKind } from '../jobs/job-types.ts'
 import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
 import type { MatteMasks } from './matte-masks.ts'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 export interface OnnxMaskServiceDeps {
   mattes: MatteMasks
@@ -26,7 +27,7 @@ function checked(request: OnnxMaskRequest) {
   const parsed = OnnxMaskRequestSchema.safeParse(request)
   if (parsed.success) return parsed.data
   throw new ValidationError(
-    parsed.error.issues[0]?.message ?? 'That request is not valid.',
+    writtenIssueMessage(parsed.error, 'That request is not valid.'),
   )
 }
 

@@ -1,6 +1,7 @@
 import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { isLayerToolGroup } from '@/features/layer-tools/layer-tool'
 import { MASK_TOOL_IDS } from '@/features/masks/mask-tools'
+import { FOCUS_TOOL_ID } from '@/features/portrait-focus/focus-tool'
 import {
   isLayerStep,
   isPixelLayer,
@@ -44,6 +45,8 @@ export function targetToolIds(
 ): ReadonlyArray<string> {
   if (target === undefined) return []
   if (target.kind === 'mask') return MASK_TOOL_IDS
+  if (target.step.kind === PipelineStepKind.PortraitFocus)
+    return [FOCUS_TOOL_ID]
   return isLayerStep(target.step) ? layerKind(target.step).tools : []
 }
 

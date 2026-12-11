@@ -10,7 +10,11 @@ import {
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
-import type { LeafStep, PipelineStep } from '@/features/pipeline/pipeline'
+import type {
+  LeafStep,
+  PipelineStep,
+  SharpStep,
+} from '@/features/pipeline/pipeline'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 
 import {
@@ -510,7 +514,7 @@ describe('planPipeline', () => {
         expect(key).toBe(
           await renderKey(BASE_KEY, [
             keyed(layer),
-            g.steps[1] as LeafStep,
+            g.steps[1] as SharpStep,
             upscale,
           ]),
         )

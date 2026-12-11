@@ -32,6 +32,7 @@ describe('usePipelineStore', () => {
         key: 'a',
         pendingStepIds: [],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
       store.setThumbnails(SECOND, [{ stepId: 's', key: 'b' }])
@@ -211,6 +212,7 @@ describe('usePipelineStore', () => {
       key: 'a',
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     store.setAiRun(FIRST, {

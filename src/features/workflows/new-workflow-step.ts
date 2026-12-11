@@ -11,6 +11,7 @@ import {
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import { REVEAL_ALL } from '@/features/masks/mask'
+import { NO_PORTRAIT_FOCUS_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { NO_CATALOGUE } from '@/features/tools/add-tool'
 import type { ToolChoice } from '@/features/tools/tool-catalogue'
@@ -46,6 +47,8 @@ export function newWorkflowStep(
       return {
         step: createSharpStep(choice.value, startingSharpOptions(choice.value)),
       }
+    case 'portrait-focus':
+      return { problem: NO_PORTRAIT_FOCUS_IN_WORKFLOWS }
     case 'ai': {
       const catalogue = catalogueFor(catalogues, choice.value)
       if (catalogue === undefined) return { problem: NO_CATALOGUE }

@@ -1,30 +1,39 @@
-import { AI_TOOLS, isAiStepTool } from '@/features/ai/ai-tools'
+import { AI_TOOLS, AiToolId, isAiStepTool } from '@/features/ai/ai-tools'
 import type { AiStepToolId, AiToolSummary } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
+import {
+  PORTRAIT_FOCUS_KIND,
+  PORTRAIT_FOCUS_LABEL,
+} from '@/features/portrait-focus/portrait-focus'
 import { SHARP_OP_GROUPS, opLabel } from '@/features/workflows/sharp-op-fields'
 
-/** A tool that can be added to a document's pipeline as a step: a Sharp operation or an AI tool. */
-export type ToolEntry =
-  | { kind: 'sharp'; value: string; label: string }
-  | { kind: 'ai'; value: AiStepToolId; label: string }
-
-/** Which tool to add: a Sharp operation by name, or an AI tool by id. */
+/** Which tool to add: a Sharp operation by name, an AI step's tool by id, or Portrait focus (AI tools decision 25), a step of its own kind. */
 export type ToolChoice =
   | { kind: 'sharp'; value: string }
   | { kind: 'ai'; value: AiStepToolId }
+  | { kind: 'portrait-focus'; value: typeof PORTRAIT_FOCUS_KIND }
+
+/** A tool that can be added to a document's pipeline as a step, with the name it is listed by. */
+export type ToolEntry = ToolChoice & { label: string }
 
 export interface ToolGroup {
   label: string
   tools: ReadonlyArray<ToolEntry>
 }
 
-/** The AI tools that add a step; a mask tool such as Remove background is in a layer's mask options instead. */
+/** The AI tools that add a step; a mask tool such as Remove background is in a layer's mask options instead. Portrait focus is offered where the server has the Depth map model it works its depth out with. */
 function aiGroup(tools: ReadonlyArray<AiToolSummary>): ToolGroup {
   const entries: ToolEntry[] = []
   for (const { id } of tools) {
     if (!isAiStepTool(id)) continue
     entries.push({ kind: 'ai', value: id, label: AI_TOOLS[id].label })
   }
+  if (tools.some(({ id }) => id === AiToolId.DepthMap))
+    entries.push({
+      kind: 'portrait-focus',
+      value: PORTRAIT_FOCUS_KIND,
+      label: PORTRAIT_FOCUS_LABEL,
+    })
   return { label: 'AI', tools: entries }
 }
 

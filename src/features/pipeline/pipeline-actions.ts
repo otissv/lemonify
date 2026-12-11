@@ -42,6 +42,7 @@ import {
   usePipelineStore,
 } from '@/store/pipeline-store'
 import type { AiContent } from '@/features/ai/ai-tools'
+import type { PortraitFocusSettings } from '@/features/portrait-focus/portrait-focus'
 import { errorMessage } from '@/lib/error-message'
 
 const OPEN_FAILED = 'That image could not be opened.'
@@ -55,8 +56,8 @@ function addStepAt(
   step: PipelineStep,
   index: number,
   parentId?: string,
-): void {
-  void applyEdit(documentId, {
+): Promise<void> {
+  const sent = applyEdit(documentId, {
     type: 'add-step',
     step,
     index,
@@ -66,18 +67,19 @@ function addStepAt(
   ui.selectStep(documentId, step.id)
   ui.setItemExpanded(documentId, true)
   ui.setActiveTool(Tool.Options)
+  return sent
 }
 
-/** Adds a step after `afterId` (at the end by default), selects it and shows its options, as one undoable change. After a step in a group or an embedded document layer it goes in that list; after a container, after the whole container. Where the list cannot hold the step (an embedded document layer in a group), it goes after the nearest container that can. */
+/** Adds a step after `afterId` (at the end by default), selects it and shows its options, as one undoable change; settles once the change is sent. After a step in a group or an embedded document layer it goes in that list; after a container, after the whole container. Where the list cannot hold the step (an embedded document layer in a group), it goes after the nearest container that can. */
 export function addStepAfter(
   documentId: string,
   step: PipelineStep,
   afterId?: string,
-): void {
+): Promise<void> {
   const pipeline = currentPipeline(usePipelineStore.getState(), documentId)
-  if (!pipeline) return
+  if (!pipeline) return Promise.resolve()
   const { index, parentId } = placeAfter(pipeline, step, afterId)
-  addStepAt(documentId, step, index, parentId)
+  return addStepAt(documentId, step, index, parentId)
 }
 
 export function deleteStep(documentId: string, stepId: string): void {
@@ -354,6 +356,17 @@ export function setEmbedded(
   const step = stepOf(documentId, stepId)
   if (step === undefined || !isContainerStep(step)) return
   void applyEdit(documentId, { type: 'set-embedded', stepId, embedded })
+}
+
+/** Sets a Portrait focus step's focus, blur strength and depth of field, as one undoable change; nothing if the step is gone. */
+export function setPortraitFocus(
+  documentId: string,
+  stepId: string,
+  settings: PortraitFocusSettings,
+): void {
+  if (stepOf(documentId, stepId)?.kind !== PipelineStepKind.PortraitFocus)
+    return
+  void applyEdit(documentId, { type: 'set-portrait-focus', stepId, settings })
 }
 
 /** Sets the settings of an AI step, as one undoable change; nothing if the step is gone. */

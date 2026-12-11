@@ -163,6 +163,7 @@ export function previewJob(key = 'preview-key'): JobView {
       height: 10,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     },
     error: null,

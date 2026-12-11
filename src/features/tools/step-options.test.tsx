@@ -823,6 +823,7 @@ describe('StepOptions', () => {
         key: 'k',
         pendingStepIds: [ai.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
       showStep([ai, extract], extract)
@@ -952,6 +953,7 @@ describe('StepOptions', () => {
         key: 'k',
         pendingStepIds: [step.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
 
@@ -969,6 +971,7 @@ describe('StepOptions', () => {
         key: 'k',
         pendingStepIds: [],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
 

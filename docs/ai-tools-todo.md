@@ -6,7 +6,7 @@ Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some
 
 ## Decisions
 
-Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 28 on 2026-12-11, for the first tool and the engine the later tools share.
+Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 2026-12-11, for the first tool and the engine the later tools share.
 
 | #   | Decision                         | Status  | Rule                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --- | -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -38,6 +38,8 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 28 on 202
 | 26  | How the blur follows depth       | Decided | Agreed 2026-12-11: graded: the picture is blurred at several strengths and each pixel takes the one its distance from the focus calls for, in the core renderer shared by the server and exports. |
 | 27  | Portrait focus settings          | Decided | Agreed 2026-12-11: a focus point, picked by clicking the canvas or typing a depth, Blur strength, and Depth of field (the width of the sharp band). The CLI takes the same values as flags. |
 | 28  | Portrait focus in the browser    | Decided | Agreed 2026-12-11: yes, the depth is worked out in the browser under decision 7's switch when the step is added, with the same Depth map file; the blur renders like other steps. |
+| 29  | Portrait focus in workflows      | Decided | Agreed 2026-12-11: not offered in workflows; one saved depth fits only the picture it was worked out from. |
+| 30  | Portrait focus depth out of date | Decided | Agreed 2026-12-11: when the picture before the step changes after its depth was saved, the step shows "The depth is out of date" with a Work out again button, and keeps blurring with the old depth stretched to fit until then. The model runs only when the person asks; the CLI has the same command. |
 
 ## Remove background build
 
@@ -102,13 +104,15 @@ Checklist for decisions 21 to 24. Model input: `pixel_values` float32 [1,3,h,w],
 
 ## Portrait focus build
 
-Checklist for decisions 25 to 28.
+Checklist for decisions 25 to 30.
 
 - [ ] Portrait focus step kind in the AI step schema, with its settings (focus, blur strength, depth of field) and its saved depth, and a `DocumentChange` that adds it (decisions 25 and 27).
 - [ ] Adding the step works out the depth with the Depth map model on the server's GPU as a job, or in the browser under decision 7's switch, and saves it to the library once (decisions 25 and 28).
 - [ ] Graded blur by distance from the focus in the core renderer, used by previews and exports, never running the model (decision 26).
 - [ ] CLI command to add the step and set its focus, strength and depth of field, and parity entries (decision 27).
 - [ ] Website: Portrait focus in the AI menu; its options with Blur strength, Depth of field and a typed focus depth; clicking the canvas picks the focus (decision 27).
+- [ ] Not offered in workflows (decision 29).
+- [ ] "The depth is out of date" with Work out again, on the website and as a CLI command (decision 30).
 - [ ] Docs: a portrait focus page, the CLI guide and the README.
 - [ ] Real model and blur run by a process test on the server's GPU.
 - [ ] Checked on a real photo on the server and in the browser.

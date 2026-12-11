@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { PaintingSchema } from '@/features/painting/painting'
 import {
@@ -350,7 +351,7 @@ export function withAddedMaskStep(mask: Mask, step: MaskStep): Mask {
 export function maskIssue(candidate: unknown): string | undefined {
   const checked = MaskSchema.safeParse(candidate)
   if (checked.success) return undefined
-  return checked.error.issues[0]?.message ?? 'That mask is not valid.'
+  return writtenIssueMessage(checked.error, 'That mask is not valid.')
 }
 
 /** The mask without its step at `index`; without the step where it is painted, its painting goes too. */

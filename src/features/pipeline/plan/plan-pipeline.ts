@@ -31,8 +31,10 @@ import type {
   MaskLayerStep,
   MaskedSpan,
   PlanStep,
+  PortraitFocusStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import { DEPTH_NOT_WORKED_OUT } from '@/features/portrait-focus/portrait-focus'
 import { planMask, planStepMask } from '@/features/pipeline/plan/plan-mask'
 import { stepProblem } from '@/features/pipeline/step-problems'
 
@@ -40,6 +42,7 @@ import type { AiStandInRule } from '@/features/ai/ai-stand-ins'
 import type {
   PaintStroke,
   PlanBase,
+  PlanDepthBlur,
   PlanEngineStep,
   PlanLayer,
 } from '@/features/pipeline/plan/plan-steps'
@@ -50,7 +53,10 @@ import type {
 } from '@/features/pipeline/plan/plan-walk'
 import type { PlannedStepMask } from '@/features/pipeline/plan/plan-mask'
 import { USED_PICTURE, renderKey } from '@/features/pipeline/plan/render-key'
-import type { KeyedStep } from '@/features/pipeline/plan/render-key'
+import type {
+  KeyedPortraitFocus,
+  KeyedStep,
+} from '@/features/pipeline/plan/render-key'
 import { resolveOperands } from '@/features/pipeline/plan/resolve-operands'
 
 /** A step that changes the picture: a Sharp tool, a layer drawn on it, an AI tool, or an embedded document layer placed on it like a layer. */
@@ -60,8 +66,16 @@ export type AppliedStep =
   | AiStep
   | EmbeddedDocumentStep
   | MaskLayerStep
+  | PortraitFocusStep
   | MaskedSpan
   | ClipSpan
+
+/** A Portrait focus step in the picture (AI tools decisions 25 and 30): the render key of the picture before it, and whether its saved depth was worked out from another picture. */
+export interface PlannedDepthStep {
+  stepId: string
+  key: string
+  outOfDate: boolean
+}
 
 export interface PendingAiStep {
   step: AiStep
@@ -144,6 +158,8 @@ export interface PipelinePlan {
   subPlans: ReadonlyMap<string, PipelinePlan>
   /** Every step that can be applied, as the key sees it, whether or not it waits for an AI step before it. */
   fullIdentity: ReadonlyArray<KeyedStep>
+  /** Every Portrait focus step the picture draws, at any depth, with the key of the picture before it. */
+  depthSteps: ReadonlyArray<PlannedDepthStep>
 }
 
 interface UsableSteps {
@@ -451,6 +467,16 @@ async function usableSteps(
       usable.push(step)
       continue
     }
+    if (step.kind === PipelineStepKind.PortraitFocus) {
+      const planned = await planPortraitFocus(step, imageOf)
+      if (planned.problem !== undefined)
+        skipped.push({ stepId: step.id, message: planned.problem })
+      if (planned.identity === undefined) continue
+      identity.set(step.id, planned.identity)
+      if (planned.engine !== undefined) resolved.set(step.id, planned.engine)
+      usable.push(step)
+      continue
+    }
     const problem = stepProblem(step)
     if (problem !== undefined) {
       skipped.push({ stepId: step.id, message: problem })
@@ -545,6 +571,37 @@ async function usableSteps(
   return withStepMasks(found, canvas, imageOf, lookups)
 }
 
+interface PlannedPortraitFocus {
+  identity?: KeyedPortraitFocus
+  engine?: PlanDepthBlur
+  problem?: string
+}
+
+/**
+ * A Portrait focus step (AI tools decisions 25 and 26): a blur by its saved
+ * depth, keyed by the depth's content. Before its depth is worked out it
+ * passes the picture through, and is still walked, so the picture before it
+ * has a key; when its depth image is gone it is left out.
+ */
+async function planPortraitFocus(
+  step: PortraitFocusStep,
+  imageOf: ImageLookup,
+): Promise<PlannedPortraitFocus> {
+  const { settings, depth } = step
+  const kind = PipelineStepKind.PortraitFocus
+  if (depth === undefined)
+    return {
+      identity: { kind, settings, depth: null },
+      problem: DEPTH_NOT_WORKED_OUT,
+    }
+  const image = await imageOf(depth.sourceId)
+  if (image === undefined) return { problem: IMAGE_GONE }
+  return {
+    identity: { kind, settings, depth: image.contentHash },
+    engine: { kind: 'depth-blur', depth: image.path, settings },
+  }
+}
+
 /** Whether a step's own mask lies over the canvas, or follows the step's placement: a layer's or an embedded document layer's mask that is not pinned. */
 function maskPlacement(
   step: AppliedStep,
@@ -605,6 +662,7 @@ async function withStepMasks(
     }
     const resolved = found.resolved.get(step.id)
     if (resolved === undefined) {
+      if (step.kind === PipelineStepKind.PortraitFocus) continue
       throw new Error('A step with a mask was planned without its picture.')
     }
     found.resolved.set(step.id, {
@@ -648,7 +706,7 @@ export async function planPipeline(
 ): Promise<PipelinePlan> {
   const found = await usableSteps(canvas, steps, lookups, options)
   const baseKey = canvasIdentity(canvas)
-  const { walk, waitingLayerIds, aiSteps } = await walkPipeline(
+  const { walk, waitingLayerIds, aiSteps, depthSteps } = await walkPipeline(
     { kind: 'canvas', canvas },
     found,
     found.usable,
@@ -672,6 +730,7 @@ export async function planPipeline(
     aiSteps,
     subPlans: found.subPlans,
     fullIdentity,
+    depthSteps,
   }
 }
 
@@ -691,6 +750,16 @@ export function awaitingPlan(
     if (found !== undefined) return found
   }
   return plan.pending.some((waiting) => waiting.key === key) ? plan : undefined
+}
+
+/** The Portrait focus steps whose depth was worked out from another picture than the one before them now (AI tools decision 30). */
+export function outOfDateDepthIds(
+  plan: Pick<PipelinePlan, 'depthSteps'>,
+): string[] {
+  const ids: string[] = []
+  for (const { stepId, outOfDate } of plan.depthSteps)
+    if (outOfDate) ids.push(stepId)
+  return ids
 }
 
 /** The render key of everything a plan applies. */

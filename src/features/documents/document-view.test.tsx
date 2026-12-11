@@ -73,6 +73,7 @@ function renderedAt(width: number, height: number): void {
       height,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     },
   })

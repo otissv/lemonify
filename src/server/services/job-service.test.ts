@@ -174,6 +174,7 @@ describe('JobService', () => {
           height: 6,
           pendingStepIds: [],
           waitingLayerIds: [],
+          outOfDateDepthIds: [],
           problems: [],
         },
       },

@@ -15,6 +15,7 @@ export enum AiToolId {
   ClickSelect = 'click-select',
   ObjectRemoval = 'object-removal',
   DepthMap = 'depth-map',
+  PortraitFocus = 'portrait-focus',
 }
 
 export enum WorkerPool {
@@ -27,6 +28,8 @@ export enum AiOutput {
   Image = 'image',
   Mask = 'mask',
   Layer = 'layer',
+  /** A step of its own kind that draws from what the model gave once, kept in the step (decision 25). */
+  Step = 'step',
 }
 
 export interface AiToolSummary {
@@ -67,6 +70,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     label: 'Depth map',
     pool: WorkerPool.Gpu,
     output: AiOutput.Mask,
+  },
+  [AiToolId.PortraitFocus]: {
+    id: AiToolId.PortraitFocus,
+    label: 'Portrait focus',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Step,
   },
 }
 

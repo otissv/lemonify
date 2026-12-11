@@ -10,6 +10,7 @@ import type { TransparencyMaskService } from '../../../src/server/services/trans
 import type { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
 import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
 import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
+import type { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
 import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
@@ -62,6 +63,11 @@ import {
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
 import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
+import {
+  documentStepPortraitFocusAddCommand,
+  documentStepPortraitFocusDepthCommand,
+  documentStepPortraitFocusSetCommand,
+} from './document-step-portrait-focus.ts'
 import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
@@ -170,6 +176,14 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'mask-from-selection': [documentStepSetCommand],
   'set-masks': [documentStepSetCommand],
   'set-clipped': [documentStepSetCommand],
+  'set-portrait-focus': [
+    documentStepPortraitFocusSetCommand,
+    documentStepSetCommand,
+  ],
+  'set-portrait-depth': [
+    documentStepPortraitFocusAddCommand,
+    documentStepPortraitFocusDepthCommand,
+  ],
 } as const satisfies Record<DocumentChange['type'], ReadonlyArray<ImageCommand>>
 
 /** The command that makes each kind of edit to a workflow's pipeline, inputs and Output settings. The ones a document has go through `workflow update`, which writes the whole workflow as one change. */
@@ -261,6 +275,26 @@ export const OBJECT_REMOVAL_COMMANDS = {
       "adds what the browser filled (AI tools decision 17); the CLI's command adds the server's fill the same way",
   },
 } as const satisfies Record<keyof ObjectRemovalService, Coverage>
+
+export const PORTRAIT_FOCUS_COMMANDS = {
+  add: [documentStepPortraitFocusAddCommand],
+  queueDepth: [
+    documentStepPortraitFocusAddCommand,
+    documentStepPortraitFocusDepthCommand,
+  ],
+  pictureBefore: {
+    internal:
+      "gives the browser the picture before the step when the website's Browser switch works the depth out there (AI tools decision 28); the CLI always works it out on the server (decision 4)",
+  },
+  saveDepth: {
+    internal:
+      "saves a depth the browser worked out (AI tools decision 28); the CLI's commands save the server's the same way",
+  },
+  focusAt: [
+    documentStepPortraitFocusAddCommand,
+    documentStepPortraitFocusSetCommand,
+  ],
+} as const satisfies Record<keyof PortraitFocusService, Coverage>
 
 export const ONNX_MODEL_COMMANDS = {
   browserFile: {

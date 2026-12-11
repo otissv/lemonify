@@ -1,5 +1,6 @@
 import { OBJECT_REMOVAL_TOOL } from '@/features/ai/object-removal-tool'
 import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
+import { FOCUS_TOOL } from '@/features/portrait-focus/focus-tool'
 import { BRUSH_TOOL } from '@/features/painting/brush-tool'
 import { ERASER_TOOL } from '@/features/painting/eraser-tool'
 import { FILL_TOOLS } from '@/features/painting/fill-tools'
@@ -25,4 +26,5 @@ export const LAYER_TOOLS: ReadonlyArray<LayerToolEntry> = [
   SHAPE_TOOLS,
   FILL_TOOLS,
   OBJECT_REMOVAL_TOOL,
+  FOCUS_TOOL,
 ]

@@ -794,6 +794,7 @@ describe('DocumentSteps', () => {
         key: 'k',
         pendingStepIds: ['inner-ai'],
         waitingLayerIds: [layer.id],
+        outOfDateDepthIds: [],
         problems: [],
       })
 
@@ -813,6 +814,7 @@ describe('DocumentSteps', () => {
         key: 'k',
         pendingStepIds: [UPSCALE.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
 

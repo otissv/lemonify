@@ -29,10 +29,12 @@ import {
 } from '@/features/painting/shape-tool'
 import { SMUDGE_TOOL } from '@/features/painting/smudge-tool'
 
+import { FOCUS_TOOL } from '@/features/portrait-focus/focus-tool'
+
 import { LAYER_TOOLS } from './document-layer-tools'
 
 describe("a document's layer tools", () => {
-  it('are the marquees, the lassos and the magic wand, then the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket, then Object removal', () => {
+  it('are the marquees, the lassos and the magic wand, then the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket, then Object removal, then the Focus of Portrait focus', () => {
     expect(LAYER_TOOLS).toEqual([
       MARQUEE_TOOLS,
       LASSO_TOOLS,
@@ -45,6 +47,7 @@ describe("a document's layer tools", () => {
       SHAPE_TOOLS,
       FILL_TOOLS,
       OBJECT_REMOVAL_TOOL,
+      FOCUS_TOOL,
     ])
   })
 

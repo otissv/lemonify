@@ -5,7 +5,10 @@ import type { PlanStep } from '@/features/pipeline/pipeline'
 import type { DocumentRecord } from '../../dao/document-dao.ts'
 import type { Logger } from '../../http/logger.ts'
 import type { DocumentPlanner } from '../../render/document-planner.ts'
-import { planKey } from '@/features/pipeline/plan/plan-pipeline'
+import {
+  outOfDateDepthIds,
+  planKey,
+} from '@/features/pipeline/plan/plan-pipeline'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import { EngineTargetKind } from '../../tools/image-engine.ts'
 import type { EngineTarget, ImageEngine } from '../../tools/image-engine.ts'
@@ -150,6 +153,7 @@ export class PreviewHandler implements JobHandler {
               height: size.height,
               pendingStepIds: whole.pending.map(({ step }) => step.id),
               waitingLayerIds: [...whole.waitingLayerIds],
+              outOfDateDepthIds: outOfDateDepthIds(whole),
               problems: [...whole.skipped],
             },
           },

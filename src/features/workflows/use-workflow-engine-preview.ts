@@ -52,6 +52,7 @@ function plannedOf(
     view: undefined,
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   }
 }
@@ -61,6 +62,7 @@ function failedPlan(error: unknown): BrowserPlanned {
     view: undefined,
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
     error: errorMessage(error, PLAN_FAILED),
   }

@@ -85,6 +85,7 @@ describe('refreshPreview', () => {
         height: 3000,
         pendingStepIds: ['s2'],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [{ stepId: 's3', message: 'Needs width.' }],
       }),
     )
@@ -96,6 +97,7 @@ describe('refreshPreview', () => {
       view: undefined,
       pendingStepIds: ['s2'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [{ stepId: 's3', message: 'Needs width.' }],
     })
   })
@@ -112,6 +114,7 @@ describe('refreshPreview', () => {
         height,
         pendingStepIds: [],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
     }
@@ -191,6 +194,7 @@ describe('refreshPreview', () => {
       key: 'old',
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     vi.mocked(waitForJob).mockResolvedValue(
@@ -329,6 +333,7 @@ describe('runPendingAiSteps', () => {
       key: 'k',
       pendingStepIds: ['a', 'b'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     vi.mocked(requestAiStep).mockImplementation(({ data }) =>
@@ -354,6 +359,7 @@ describe('runPendingAiSteps', () => {
           height: 10,
           pendingStepIds: previews === 1 ? ['b'] : [],
           waitingLayerIds: [],
+          outOfDateDepthIds: [],
           problems: [],
         }),
       )
@@ -373,6 +379,7 @@ describe('runPendingAiSteps', () => {
       key: 'k',
       pendingStepIds: ['a', 'b'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     vi.mocked(requestAiStep).mockResolvedValue(

@@ -58,6 +58,7 @@ describe('ExportOptions', () => {
       status: PreviewStatus.Ready,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
   })
@@ -127,6 +128,7 @@ describe('ExportOptions', () => {
       status: PreviewStatus.Ready,
       pendingStepIds: ['s1'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     render(<ExportOptions documentId={DOCUMENT_ID} />)

@@ -31,6 +31,10 @@ import {
 } from '@/features/pipeline/pipeline-limits'
 import { SHARP_OP_CATEGORIES } from '@/lib/images/sharp/ops'
 import { stepBlendSchema, supportsBlend } from '@/features/pipeline/step-blend'
+import {
+  PORTRAIT_FOCUS_KIND,
+  PortraitFocusStepSchema,
+} from '@/features/portrait-focus/portrait-focus'
 /** The kinds of step a pipeline can hold, in a document and in a workflow alike. */
 export const PipelineStepKind = {
   Sharp: 'sharp',
@@ -41,6 +45,8 @@ export const PipelineStepKind = {
   EmbeddedDocument: 'embedded-document',
   /** A step of its own that holds no steps and makes the picture below it transparent where its mask is black (decision 2 of the masks to-do). */
   MaskLayer: 'mask-layer',
+  /** An AI step of its own (AI tools decision 25) that blurs the picture before it by a depth worked out once, and renders like a filter. */
+  PortraitFocus: PORTRAIT_FOCUS_KIND,
 } as const
 
 /**
@@ -109,6 +115,7 @@ export const LeafStepSchema = z.discriminatedUnion('kind', [
   sharpStepSchema,
   aiStepOptions,
   maskLayerStepSchema,
+  PortraitFocusStepSchema,
   ...LAYER_KIND_SCHEMAS,
 ])
 
@@ -135,6 +142,7 @@ export const GroupMemberSchema = z.discriminatedUnion('kind', [
   sharpStepSchema,
   aiStepOptions,
   maskLayerStepSchema,
+  PortraitFocusStepSchema,
   ...LAYER_KIND_SCHEMAS,
   GroupStepSchema,
 ])
@@ -162,6 +170,7 @@ export const PipelineStepSchema = z.discriminatedUnion('kind', [
   sharpStepSchema,
   aiStepOptions,
   maskLayerStepSchema,
+  PortraitFocusStepSchema,
   ...LAYER_KIND_SCHEMAS,
   GroupStepSchema,
   EmbeddedDocumentStepSchema,
@@ -185,6 +194,7 @@ export type {
   LayerStep,
 } from '@/features/pipeline/layer-kinds'
 export type AiStep = Extract<LeafStep, { kind: typeof AI_STEP_KIND }>
+export type { PortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
 export type MaskLayerStep = Extract<
   LeafStep,
   { kind: typeof PipelineStepKind.MaskLayer }

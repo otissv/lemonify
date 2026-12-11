@@ -18,6 +18,13 @@ import {
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 
+import {
+  FOCUS_TOOL,
+  FOCUS_TOOL_ID,
+  NO_DEPTH_YET,
+} from '@/features/portrait-focus/focus-tool'
+import { createPortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
+
 const LAYER = createPixelLayerStep()
 const MASKED = { ...createPixelLayerStep(), mask: asStepMask(REVEAL_ALL) }
 const MASK_LAYER = createMaskLayerStep(REVEAL_ALL)
@@ -74,10 +81,27 @@ describe('what the layer toolbar works on (painting decisions 26 and 39)', () =>
     )
   })
 
-  it("lists a pixel layer's tools from its layer-kinds entry: every tool there is today", () => {
+  it("lists a pixel layer's tools from its layer-kinds entry: every tool there is today but Portrait focus's", () => {
     expect(ids(layerTargetOf(LAYER, false, false))).toEqual(
-      layerToolsIn(LAYER_TOOLS).map((tool) => tool.id),
+      layerToolsIn(LAYER_TOOLS)
+        .map((tool) => tool.id)
+        .filter((id) => id !== FOCUS_TOOL_ID),
     )
+  })
+
+  it('lists only the Focus tool for a Portrait focus step (AI tools decision 27), usable once its depth is worked out', () => {
+    const focus = createPortraitFocusStep()
+    const target = layerTargetOf(focus, false, false)
+    expect(ids(target)).toEqual([FOCUS_TOOL_ID])
+    if (target === undefined) throw new Error('No target.')
+    expect(FOCUS_TOOL.unusableReason?.(target)).toBe(NO_DEPTH_YET)
+    const withDepth = {
+      ...focus,
+      depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+    }
+    expect(
+      FOCUS_TOOL.unusableReason?.({ kind: 'layer', step: withDepth }),
+    ).toBeUndefined()
   })
 
   it("lists a mask's own tools, sharing the brush, eraser, shape and gradient tools' definitions", () => {

@@ -47,6 +47,7 @@ describe('where Click to select is drawn on the canvas', () => {
       size: { width: 10, height: 10 },
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
   })

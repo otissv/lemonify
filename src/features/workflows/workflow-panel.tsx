@@ -2,7 +2,9 @@ import { useCallback } from 'react'
 
 import { AppMenuBar } from '@/features/app/app-menu-bar'
 import { TabsContent } from '@/components/ui/tabs'
+import { isAiStepTool } from '@/features/ai/ai-tools'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
+import { NO_PORTRAIT_FOCUS_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { askForUsedLayer } from '@/features/create-from/add-used-layer'
 import { FloatingPanel } from '@/features/tools/floating-panel'
@@ -105,6 +107,13 @@ function WorkflowLayerTools({
   )
 }
 
+/** The AI tools a workflow offers: those that are steps. Mask tools work on a document's layers, and Portrait focus, which they would bring with Depth map, is not offered in workflows (AI tools decision 29). */
+function workflowAiTools(aiTools: ReadonlyArray<AiToolEntry>): AiToolSummary[] {
+  const tools: AiToolSummary[] = []
+  for (const { tool } of aiTools) if (isAiStepTool(tool.id)) tools.push(tool)
+  return tools
+}
+
 const NOTHING_DISABLED: ReadonlyArray<Tool> = []
 const OPTIONS_DISABLED: ReadonlyArray<Tool> = [Tool.Options]
 
@@ -116,9 +125,10 @@ export function WorkflowPanel(props: WorkflowPanelProps): React.JSX.Element {
   const hasSelection = selection.kind !== 'none'
   const disabled = hasSelection ? NOTHING_DISABLED : OPTIONS_DISABLED
   const shown = shownTool(WORKFLOW_TOOLS, activeTool, disabled)
-  const tools: ReadonlyArray<AiToolSummary> = aiTools.map(({ tool }) => tool)
+  const tools = workflowAiTools(aiTools)
 
   function handleAddTool(tool: ToolEntry): string | undefined {
+    if (tool.kind === 'portrait-focus') return NO_PORTRAIT_FOCUS_IN_WORKFLOWS
     return onAddStep(
       tool.kind === 'ai'
         ? { kind: 'ai', value: tool.value }

@@ -6,6 +6,7 @@ import { FULL_STRENGTH } from '@/features/painting/selection-modes'
 import { CarriedMaskSchema, StrokeSchema } from '@/features/painting/stroke'
 import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import type { Size } from '@/features/pipeline/layer-geometry'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 /** A Quick Mask edit that cannot be made: a stroke that is not a brush stroke in a grey, or past a mask's limits. */
 export class QuickMaskError extends Error {
@@ -44,7 +45,7 @@ function checked(candidate: CarriedMask): CarriedMask {
   const parsed = CarriedMaskSchema.safeParse(candidate)
   if (parsed.success) return parsed.data
   throw new QuickMaskError(
-    parsed.error.issues[0]?.message ?? 'That quick mask is not valid.',
+    writtenIssueMessage(parsed.error, 'That quick mask is not valid.'),
   )
 }
 

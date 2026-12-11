@@ -70,6 +70,7 @@ export async function refreshPreview(
     ...before,
     pendingStepIds: before?.pendingStepIds ?? [],
     waitingLayerIds: before?.waitingLayerIds ?? [],
+    outOfDateDepthIds: before?.outOfDateDepthIds ?? [],
     problems: before?.problems ?? [],
     status: PreviewStatus.Rendering,
     error: undefined,
@@ -89,6 +90,7 @@ export async function refreshPreview(
         view,
         pendingStepIds: result.pendingStepIds,
         waitingLayerIds: result.waitingLayerIds,
+        outOfDateDepthIds: result.outOfDateDepthIds,
         problems: result.problems,
       })
       return
@@ -107,6 +109,7 @@ function failPreview(documentId: string, error: string): void {
     ...before,
     pendingStepIds: before?.pendingStepIds ?? [],
     waitingLayerIds: before?.waitingLayerIds ?? [],
+    outOfDateDepthIds: before?.outOfDateDepthIds ?? [],
     problems: before?.problems ?? [],
     status: PreviewStatus.Failed,
     error,

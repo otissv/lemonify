@@ -18,6 +18,7 @@ import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import { isPlacedStep } from '@/features/pipeline/placed-step'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const ONTO_PIXEL_LAYER =
   'Load a mask as the selection of a pixel layer in the same picture.'
@@ -136,7 +137,7 @@ export async function carriedMask(
   })
   if (!parsed.success)
     throw new InvalidChangeError(
-      parsed.error.issues[0]?.message ?? 'That mask cannot be carried.',
+      writtenIssueMessage(parsed.error, 'That mask cannot be carried.'),
     )
   return parsed.data
 }

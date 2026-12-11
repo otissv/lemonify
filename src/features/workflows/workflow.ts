@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
@@ -99,7 +100,7 @@ export function workflowNameProblem(
   existing: ReadonlyArray<{ name: string }>,
 ): string | null {
   const parsed = WorkflowNameSchema.safeParse(name)
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Invalid name.'
+  if (!parsed.success) return writtenIssueMessage(parsed.error, 'Invalid name.')
   const wanted = normalise(parsed.data)
   const taken = existing.some((workflow) => normalise(workflow.name) === wanted)
   return taken ? DUPLICATE_NAME : null

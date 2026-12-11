@@ -27,6 +27,8 @@ export enum JobKind {
   AiMaskPreview = 'ai-mask-preview',
   /** An AI tool's picture of a pixel layer, added as a new pixel layer above it (AI tools decision 19). */
   AiLayer = 'ai-layer',
+  /** The depth a Portrait focus step blurs by, worked out once from the picture before it and kept in the step (AI tools decisions 25 and 30). */
+  PortraitDepth = 'portrait-depth',
 }
 
 export enum JobState {
@@ -56,6 +58,7 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.AiMask]: 0,
   [JobKind.AiMaskPreview]: 0,
   [JobKind.AiLayer]: 0,
+  [JobKind.PortraitDepth]: 0,
 }
 
 /**
@@ -178,6 +181,15 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     image: PreviewCopyImageSchema,
   }),
   z.strictObject({
+    kind: z.literal(JobKind.PortraitDepth),
+    documentId: id,
+    /** The Portrait focus step the depth is for. */
+    stepId: id,
+    tool: z.literal(AiToolId.DepthMap),
+    settings: OnnxMaskSettingsSchema,
+    batchKey: z.string().min(1),
+  }),
+  z.strictObject({
     kind: z.literal(JobKind.AiMask),
     documentId: id,
     /** The step whose mask the matte is added to; it is given one when it has none. */
@@ -227,6 +239,8 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     pendingStepIds: z.array(id),
     /** The document layers and workflow layers whose picture waits for one of those steps. */
     waitingLayerIds: z.array(id),
+    /** Portrait focus steps whose depth was worked out from another picture (AI tools decision 30). */
+    outOfDateDepthIds: z.array(id),
     problems: z.array(ProblemSchema),
   }),
   z.strictObject({
@@ -291,6 +305,12 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     kind: z.literal(JobKind.AiMask),
     documentId: id,
     /** The revision the matte's change made. */
+    revision,
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.PortraitDepth),
+    documentId: id,
+    /** The revision saving the depth made. */
     revision,
   }),
   z.strictObject({

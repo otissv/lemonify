@@ -52,6 +52,7 @@ describe('usePreview', () => {
         size: { width: 10, height: 10 },
         pendingStepIds: ['ai'],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
     })
@@ -104,6 +105,7 @@ describe('usePreview', () => {
       store.setBrowserPlan(DOCUMENT_ID, {
         pendingStepIds: ['ai'],
         waitingLayerIds: ['layer'],
+        outOfDateDepthIds: [],
         problems: [{ stepId: 'x', message: 'Not set up.' }],
       })
       store.setEnginePreview(DOCUMENT_ID, {
