@@ -33,7 +33,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 24 on 202
 | 21  | Depth map model                  | Decided | Agreed 2026-12-11: Depth Anything V2 Small (Apache-2.0), `onnx-community/depth-anything-v2-small` `onnx/model_fp16.onnx` at commit `4472b73` (50 MB, SHA-256 `2df6223f…`). Measured 2026-12-11 on the 330 × 220 tiger: 19 ms and 263 MB VRAM on the RTX 3080, 262 ms on the CPU, 21 ms in the browser on the Intel iGPU (0.75 s to load); mean difference from fp32 1.1 grey levels of 255. Chosen over fp32 (99 MB, 382 MB VRAM, 2.3 s to load in the browser) and q4f16 (depth off by about 19 grey levels on average). |
 | 22  | Depth map in the browser         | Decided | Agreed 2026-12-11: yes, the same file on WebGPU, under decision 7's switch. |
 | 23  | What Depth map produces          | Decided | Agreed 2026-12-11: an image part in the layer's mask, near white and far black, saved to the library once, as for Remove background (decision 5). |
-| 24  | Depth map input size             | Decided | Agreed 2026-12-11: the long side scaled to 518 and both sides to a multiple of 14, keeping the picture's proportions, as the model's preprocessor does; the depth is scaled back to the layer's size. |
+| 24  | Depth map input size             | Decided | Agreed 2026-12-11: the long side scaled to 518 and both sides to a multiple of 14, keeping the picture's proportions; the depth is scaled back to the layer's size. For pictures larger than 518 the model's own preprocessor scales the short side to 518 instead; agreed 2026-12-11 to keep the long side at 518. |
 
 ## Remove background build
 
@@ -94,7 +94,7 @@ Checklist for decisions 21 to 24. Model input: `pixel_values` float32 [1,3,h,w],
 - [x] Website: Depth map in Add to mask, as Remove background is.
 - [x] Docs: [depth map](depth-map.md), the CLI guide and the README.
 - [x] Real model run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 4/4 passed), which also checked the pinned licence file.
-- [ ] Checked on a real photo on the server and in the browser.
+- [x] Checked on a real photo on the server and in the browser (2026-12-11, the 330 × 220 tiger photo: on a hiding mask, the depth part showed the tiger and the near ground and hid the far wall and grass, about 2 s on the server including the job and 11 s in the browser on WebGPU including the first 50 MB model download; the same mask both ways).
 
 ## Open models only
 
