@@ -6,7 +6,7 @@ Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some
 
 ## Decisions
 
-Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 24 on 2026-12-11, for the first tool and the engine the later tools share.
+Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 28 on 2026-12-11, for the first tool and the engine the later tools share.
 
 | #   | Decision                         | Status  | Rule                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --- | -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,6 +34,10 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 24 on 202
 | 22  | Depth map in the browser         | Decided | Agreed 2026-12-11: yes, the same file on WebGPU, under decision 7's switch. |
 | 23  | What Depth map produces          | Decided | Agreed 2026-12-11: an image part in the layer's mask, near white and far black, saved to the library once, as for Remove background (decision 5). |
 | 24  | Depth map input size             | Decided | Agreed 2026-12-11: the long side scaled to 518 and both sides to a multiple of 14, keeping the picture's proportions; the depth is scaled back to the layer's size. For pictures larger than 518 the model's own preprocessor scales the short side to 518 instead; agreed 2026-12-11 to keep the long side at 518. |
+| 25  | What portrait focus adds         | Decided | Agreed 2026-12-11: a new AI step, Portrait focus, in the Tools panel's AI menu beside Upscale. It blurs the picture before it more the farther each pixel is from the focus. Its depth is worked out once when the step is added, with the Depth map model (decision 21), saved to the library and kept hidden in the step; exports read the saved depth and never run the model again. |
+| 26  | How the blur follows depth       | Decided | Agreed 2026-12-11: graded: the picture is blurred at several strengths and each pixel takes the one its distance from the focus calls for, in the core renderer shared by the server and exports. |
+| 27  | Portrait focus settings          | Decided | Agreed 2026-12-11: a focus point, picked by clicking the canvas or typing a depth, Blur strength, and Depth of field (the width of the sharp band). The CLI takes the same values as flags. |
+| 28  | Portrait focus in the browser    | Decided | Agreed 2026-12-11: yes, the depth is worked out in the browser under decision 7's switch when the step is added, with the same Depth map file; the blur renders like other steps. |
 
 ## Remove background build
 
@@ -95,6 +99,19 @@ Checklist for decisions 21 to 24. Model input: `pixel_values` float32 [1,3,h,w],
 - [x] Docs: [depth map](depth-map.md), the CLI guide and the README.
 - [x] Real model run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 4/4 passed), which also checked the pinned licence file.
 - [x] Checked on a real photo on the server and in the browser (2026-12-11, the 330 × 220 tiger photo: on a hiding mask, the depth part showed the tiger and the near ground and hid the far wall and grass, about 2 s on the server including the job and 11 s in the browser on WebGPU including the first 50 MB model download; the same mask both ways).
+
+## Portrait focus build
+
+Checklist for decisions 25 to 28.
+
+- [ ] Portrait focus step kind in the AI step schema, with its settings (focus, blur strength, depth of field) and its saved depth, and a `DocumentChange` that adds it (decisions 25 and 27).
+- [ ] Adding the step works out the depth with the Depth map model on the server's GPU as a job, or in the browser under decision 7's switch, and saves it to the library once (decisions 25 and 28).
+- [ ] Graded blur by distance from the focus in the core renderer, used by previews and exports, never running the model (decision 26).
+- [ ] CLI command to add the step and set its focus, strength and depth of field, and parity entries (decision 27).
+- [ ] Website: Portrait focus in the AI menu; its options with Blur strength, Depth of field and a typed focus depth; clicking the canvas picks the focus (decision 27).
+- [ ] Docs: a portrait focus page, the CLI guide and the README.
+- [ ] Real model and blur run by a process test on the server's GPU.
+- [ ] Checked on a real photo on the server and in the browser.
 
 ## Open models only
 
