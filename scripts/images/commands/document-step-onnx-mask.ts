@@ -115,6 +115,23 @@ A step with no mask is given one that shows only the subject.`,
   },
 )
 
+export const documentStepSkySelectionCommand = onnxMaskCommand(
+  AiToolId.SkySelection,
+  {
+    name: 'document step sky-selection',
+    summary: "Add an AI selection of a pixel layer's sky to a step's mask",
+    intro: `Works out which pixels of a pixel layer are sky with an AI model
+(Sky-Segmentation) on the server's GPU, and adds it to a step's mask as one
+change that 'document undo' takes back, as Sky selection does on the website
+(AI tools decisions 31 to 34): the sky is white and everything else black,
+so the step shows on the sky. The model sees the picture at 320 × 320, and
+the selection is scaled back to the layer's size. The layer's own pixels are
+never changed, and every mask tool can correct the result; use --mode
+subtract on a mask that shows everything to keep the land instead. A step
+with no mask is given one that shows only the sky.`,
+  },
+)
+
 export const documentStepDepthMapCommand = onnxMaskCommand(AiToolId.DepthMap, {
   name: 'document step depth-map',
   summary: "Add an AI depth map of a pixel layer to a step's mask",

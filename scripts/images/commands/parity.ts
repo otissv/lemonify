@@ -59,6 +59,7 @@ import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
 import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
 import {
   documentStepDepthMapCommand,
+  documentStepSkySelectionCommand,
   documentStepRemoveBackgroundCommand,
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
@@ -237,10 +238,14 @@ export const TRANSPARENCY_MASK_COMMANDS = {
 } as const satisfies Record<keyof TransparencyMaskService, Coverage>
 
 export const ONNX_MASK_COMMANDS = {
-  queue: [documentStepRemoveBackgroundCommand, documentStepDepthMapCommand],
+  queue: [
+    documentStepRemoveBackgroundCommand,
+    documentStepDepthMapCommand,
+    documentStepSkySelectionCommand,
+  ],
   layerPicture: {
     internal:
-      "gives the browser a layer's pixels when the website's Browser switch works a matte or depth out there (AI tools decisions 7 and 22); the CLI always works it out on the server (decision 4)",
+      "gives the browser a layer's pixels when the website's Browser switch works a matte, depth or sky out there (AI tools decisions 7, 22 and 32); the CLI always works it out on the server (decision 4)",
   },
   addMatte: {
     internal:

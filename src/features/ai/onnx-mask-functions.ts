@@ -8,7 +8,7 @@ import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 import type { JobView } from '@/server/services/job-service'
 
-/** Queues an ONNX mask tool, Remove background or Depth map, on the server's GPU (AI tools decisions 1, 5 and 23), as its CLI command does. */
+/** Queues an ONNX mask tool, Remove background, Depth map or Sky selection, on the server's GPU (AI tools decisions 1, 5, 23 and 33), as its CLI command does. */
 export const queueOnnxMask = createServerFn({ method: 'POST' })
   .middleware(PROTECTED_CHAIN)
   .validator(OnnxMaskRequestSchema)

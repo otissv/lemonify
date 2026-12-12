@@ -152,6 +152,7 @@ describe('StepOptions', () => {
       expect(names).toEqual([
         'Remove background',
         'Depth map',
+        'Sky selection',
         'Click to select',
         'Color Range',
         'Image',

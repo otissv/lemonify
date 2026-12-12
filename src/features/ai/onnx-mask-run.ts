@@ -96,8 +96,8 @@ async function inBrowser(
 }
 
 /**
- * An ONNX mask tool, Remove background or Depth map, on a step's mask (AI
- * tools decisions 1, 4, 5, 7 and 21 to 23): on the server's GPU as a Job, or
+ * An ONNX mask tool, Remove background, Depth map or Sky selection, on a
+ * step's mask (AI tools decisions 1, 4, 5, 7, 21 to 23 and 31 to 33): on the server's GPU as a Job, or
  * in this browser on WebGPU, as the switches say. Either way the core adds
  * the plane to the mask as one change, which reaches every open tab.
  * Resolves once the change is made, or stopped.

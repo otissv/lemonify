@@ -125,6 +125,12 @@ describe('ai tools', () => {
             output: 'mask',
           },
           {
+            id: 'sky-selection',
+            label: 'Sky selection',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
             id: 'click-select',
             label: 'Click to select',
             pool: 'gpu',

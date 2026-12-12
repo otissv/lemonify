@@ -113,6 +113,15 @@ export function depthMapEntry(engine: AiEngine): AiToolEntry {
   }
 }
 
+/** Sky selection, on the ONNX engine (AI tools decisions 31 and 33): its output is the sky, for a layer's mask. */
+export function skySelectionEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.SkySelection],
+    engine,
+    batchKey: batchBySettings(AiToolId.SkySelection),
+  }
+}
+
 /** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
 export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
   return {

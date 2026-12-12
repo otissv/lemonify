@@ -101,6 +101,7 @@ const aiMaskTool = {
     AiToolId.RemoveBackground,
     AiToolId.ClickSelect,
     AiToolId.DepthMap,
+    AiToolId.SkySelection,
   ]),
   settings: z.union([OnnxMaskSettingsSchema, ClickSelectSettingsSchema]),
 }

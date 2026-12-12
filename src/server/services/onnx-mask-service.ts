@@ -41,8 +41,8 @@ function modelName(tool: OnnxMaskToolId, asked: string | undefined): string {
 }
 
 /**
- * The mask tools on the ONNX engine, Remove background and Depth map (AI
- * tools decisions 1, 4, 5, 7 and 21 to 23), for the website and the command
+ * The mask tools on the ONNX engine, Remove background, Depth map and Sky
+ * selection (AI tools decisions 1, 4, 5, 7, 21 to 23 and 31 to 33), for the website and the command
  * line alike. On the server, the tool's plane is worked out by a GPU Job,
  * which adds it to the step's mask when it finishes; the website's Browser
  * switch works it out in the browser instead, from the layer's pixels given

@@ -70,6 +70,32 @@ describe('the ONNX model catalogue', () => {
     expect(model.output).toEqual({ name: 'output_image', activation: 'none' })
   })
 
+  it('pins Sky-Segmentation for Sky selection, the same file on the server and in the browser, at 320 × 320 (decisions 31, 32 and 34)', () => {
+    const server = defaultOnnxModel(AiToolId.SkySelection, OnnxRunsOn.Server)
+    expect(defaultOnnxModel(AiToolId.SkySelection, OnnxRunsOn.Browser)).toBe(
+      server,
+    )
+    expect(server.name).toBe('sky-segmentation')
+    expect(server.file).toEqual({
+      name: 'skyseg.onnx',
+      url: 'https://huggingface.co/JianyuanWang/skyseg/resolve/3ba8c6df1d9ba9ff26f637c7ba9568ac11a9aa7f/skyseg.onnx',
+      sha256:
+        'ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39',
+      bytes: 175997079,
+    })
+    expect(server.licence.name).toBe('MIT')
+    expect(server.licenceFile.url).toContain(
+      '/1f7811b32b64ddc957269defff84bc87a3f0b74f/',
+    )
+    expect(server.input).toEqual({
+      name: 'input.1',
+      size: { fit: 'stretch', width: 320, height: 320 },
+      mean: [0.485, 0.456, 0.406],
+      std: [0.229, 0.224, 0.225],
+    })
+    expect(server.output).toEqual({ name: '1959', activation: 'none' })
+  })
+
   it('pins Depth Anything V2 Small in fp16 for Depth map, the same file on the server and in the browser (decisions 21 and 22)', () => {
     const server = defaultOnnxModel(AiToolId.DepthMap, OnnxRunsOn.Server)
     expect(defaultOnnxModel(AiToolId.DepthMap, OnnxRunsOn.Browser)).toBe(server)

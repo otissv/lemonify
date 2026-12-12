@@ -25,7 +25,11 @@
       },
       "input": {
         "name": "input_image",
-        "size": { "fit": "stretch", "width": 1024, "height": 1024 },
+        "size": {
+          "fit": "stretch",
+          "width": 1024,
+          "height": 1024
+        },
         "mean": [0.485, 0.456, 0.406],
         "std": [0.229, 0.224, 0.225]
       },
@@ -59,7 +63,11 @@
       },
       "input": {
         "name": "input_image",
-        "size": { "fit": "stretch", "width": 1024, "height": 1024 },
+        "size": {
+          "fit": "stretch",
+          "width": 1024,
+          "height": 1024
+        },
         "mean": [0.5, 0.5, 0.5],
         "std": [1, 1, 1]
       },
@@ -93,13 +101,55 @@
       },
       "input": {
         "name": "pixel_values",
-        "size": { "fit": "long-side", "longSide": 518, "multiple": 14 },
+        "size": {
+          "fit": "long-side",
+          "longSide": 518,
+          "multiple": 14
+        },
         "mean": [0.485, 0.456, 0.406],
         "std": [0.229, 0.224, 0.225]
       },
       "output": {
         "name": "predicted_depth",
         "activation": "normalise"
+      }
+    },
+    {
+      "name": "sky-segmentation",
+      "tool": "sky-selection",
+      "description": "Sky-Segmentation",
+      "runsOn": ["server", "browser"],
+      "directory": "sky-segmentation",
+      "file": {
+        "name": "skyseg.onnx",
+        "url": "https://huggingface.co/JianyuanWang/skyseg/resolve/3ba8c6df1d9ba9ff26f637c7ba9568ac11a9aa7f/skyseg.onnx",
+        "sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
+        "bytes": 175997079
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/xiongzhu666/Sky-Segmentation-and-Post-processing/1f7811b32b64ddc957269defff84bc87a3f0b74f/LICENSE",
+        "sha256": "d5bf18adf43d9688ed2908a916fe707882acc844cb51a393c91213d87bbf43ca",
+        "bytes": 1068
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "xiongzhu666",
+        "source": "https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing"
+      },
+      "input": {
+        "name": "input.1",
+        "size": {
+          "fit": "stretch",
+          "width": 320,
+          "height": 320
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "1959",
+        "activation": "none"
       }
     }
   ]

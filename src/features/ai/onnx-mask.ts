@@ -7,30 +7,37 @@ import {
 } from '@/features/painting/selection-modes'
 
 /** The mask tools on the ONNX engine: one model reads a pixel layer and gives one plane, added to a step's mask (AI tools decisions 5 and 23). */
-export type OnnxMaskToolId = AiToolId.RemoveBackground | AiToolId.DepthMap
+export type OnnxMaskToolId =
+  | AiToolId.RemoveBackground
+  | AiToolId.DepthMap
+  | AiToolId.SkySelection
 
 export const ONNX_MASK_TOOLS = [
   AiToolId.RemoveBackground,
   AiToolId.DepthMap,
+  AiToolId.SkySelection,
 ] as const satisfies ReadonlyArray<OnnxMaskToolId>
 
 /** What each ONNX mask tool's progress says while it works. */
 export const ONNX_MASK_WORKING: Readonly<Record<OnnxMaskToolId, string>> = {
   [AiToolId.RemoveBackground]: 'Removing the background',
   [AiToolId.DepthMap]: 'Working out the depth',
+  [AiToolId.SkySelection]: 'Finding the sky',
 }
 
 /** The name Remove background's mattes are saved to the library under. */
 export const REMOVE_BACKGROUND_IMAGE = 'remove-background.png'
 /** The name Depth map's depths are saved to the library under. */
 export const DEPTH_MAP_IMAGE = 'depth-map.png'
+/** The name Sky selection's skies are saved to the library under. */
+export const SKY_SELECTION_IMAGE = 'sky-selection.png'
 
 /**
  * An ONNX mask tool on a step's mask: the plane the tool's model gives for
  * pixel layer `fromId` (the step itself when it is a pixel layer) is added
  * to step `stepId`'s mask, which it is given when it has none. For Remove
  * background that is the subject's matte; for Depth map, how near each pixel
- * is, nearest white. The original pixels stay, and the mask tools can
+ * is, nearest white; for Sky selection, the sky, white. The original pixels stay, and the mask tools can
  * correct the result.
  */
 export const OnnxMaskRequestSchema = z.strictObject({

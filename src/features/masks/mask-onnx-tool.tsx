@@ -12,7 +12,7 @@ import { AI_TOOLS } from '@/features/ai/ai-tools'
 import type { OnnxMaskToolId } from '@/features/ai/onnx-mask'
 
 interface MaskOnnxToolProps {
-  /** The tool: Remove background or Depth map. */
+  /** The tool: Remove background, Depth map or Sky selection. */
   tool: OnnxMaskToolId
   documentId: string
   stepId: string

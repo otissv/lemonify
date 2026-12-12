@@ -14,6 +14,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import {
   DEPTH_MAP_IMAGE,
   REMOVE_BACKGROUND_IMAGE,
+  SKY_SELECTION_IMAGE,
 } from '@/features/ai/onnx-mask'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
@@ -25,6 +26,7 @@ import {
   AiToolRegistry,
   depthMapEntry,
   removeBackgroundEntry,
+  skySelectionEntry,
 } from '../ai/ai-tool-registry'
 import type { AiBatch, AiEngine, RunningAi } from '../ai/ai-engine'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
@@ -229,6 +231,7 @@ beforeEach(async () => {
   const registry = new AiToolRegistry([
     removeBackgroundEntry(engine),
     depthMapEntry(engine),
+    skySelectionEntry(engine),
   ])
   logger = new MemoryLogger()
   handler = new AiMaskHandler({
@@ -557,6 +560,79 @@ describe('Depth map (AI tools decisions 21 to 23)', () => {
       depth,
     )
     expect(uploads).toEqual([DEPTH_MAP_IMAGE])
+  })
+})
+
+describe('Sky selection (AI tools decisions 31 to 34)', () => {
+  it('queues a GPU Job with Sky-Segmentation, the model it starts with', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const queued = await service.queue(ANN, {
+      tool: AiToolId.SkySelection,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    const job = await jobDao.findById(queued.id)
+    expect(job?.pool).toBe('gpu')
+    expect(job?.payload).toMatchObject({
+      kind: JobKind.AiMask,
+      tool: AiToolId.SkySelection,
+      settings: { model: 'sky-segmentation' },
+      join: { mode: 'add', strength: 100 },
+    })
+  })
+
+  it('adds the sky to the mask as an image part saved as sky-selection.png, keeping the pixels (decision 33)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const { report } = await runTool({
+      tool: AiToolId.SkySelection,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    expect(report?.outcome.state).toBe(JobState.Done)
+    const after = await documents.get(ANN, document.id)
+    const changed = after.pipeline.steps[0]
+    if (changed?.kind !== 'pixel-layer') throw new Error('Not a pixel layer.')
+    expect(changed.sourceId).toBe(layer.sourceId)
+    const part = imagePart(changed.mask?.steps[0] as MaskStep)
+    expect([...(await greysOf(part.image.sourceId))]).toEqual(
+      leftHalf(WIDTH, HEIGHT),
+    )
+    expect(uploads).toEqual([SKY_SELECTION_IMAGE])
+  })
+
+  it("refuses another tool's model", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    await expect(
+      service.queue(ANN, {
+        tool: AiToolId.SkySelection,
+        documentId: document.id,
+        stepId: layer.id,
+        model: 'depth-anything-v2-small',
+      }),
+    ).rejects.toThrow(/no model "depth-anything-v2-small" for Sky selection/)
+  })
+
+  it("adds a sky worked out in the browser as the server's would be", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const sky = await sharp(new Uint8Array(leftHalf(WIDTH, HEIGHT)), {
+      raw: { width: WIDTH, height: HEIGHT, channels: 1 },
+    })
+      .png()
+      .toBuffer()
+    await service.addMatte(
+      ANN,
+      {
+        tool: AiToolId.SkySelection,
+        documentId: document.id,
+        stepId: layer.id,
+      },
+      sky,
+    )
+    expect(uploads).toEqual([SKY_SELECTION_IMAGE])
   })
 })
 

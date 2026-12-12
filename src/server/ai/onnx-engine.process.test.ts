@@ -228,6 +228,72 @@ describe('Depth map with Depth Anything V2 Small', () => {
   )
 })
 
+/**
+ * Sky-Segmentation itself (AI tools decisions 31 to 34), on the CPU, or on
+ * the GPU with LEMONIFY_ONNX_DEVICE=webgpu: on the field scene, the sky is
+ * selected and the field and the box are not.
+ */
+describe('Sky selection with Sky-Segmentation', () => {
+  const WIDTH = 768
+  const HEIGHT = 512
+  let root = ''
+  const engine = new OnnxEngine({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    device,
+  })
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'sky-'))
+  })
+
+  afterAll(async () => {
+    await engine.close()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it(
+    'selects the sky and leaves the field and the box standing on it out',
+    async () => {
+      const input = path.join(root, 'field.png')
+      await sharp(Buffer.from(fieldScene(WIDTH, HEIGHT)))
+        .png()
+        .toFile(input)
+      const output = path.join(root, 'sky.png')
+      await engine.run(
+        {
+          tool: AiToolId.SkySelection,
+          settings: {
+            model: defaultOnnxModel(AiToolId.SkySelection, OnnxRunsOn.Server)
+              .name,
+          },
+          requests: [{ id: 'field', input, output }],
+        },
+        () => {},
+      ).result
+      const { data, info } = await sharp(output)
+        .extractChannel(0)
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height]).toEqual([WIDTH, HEIGHT])
+      const at = (x: number, y: number): number =>
+        data[Math.floor(y * HEIGHT) * WIDTH + Math.floor(x * WIDTH)] ?? 0
+      expect(at(0.5, 0.1)).toBeGreaterThan(200)
+      expect(at(0.1, 0.1)).toBeGreaterThan(200)
+      expect(at(0.1, 0.9)).toBeLessThan(30)
+      expect(at(0.5, 0.75)).toBeLessThan(30)
+      const licence = path.join(
+        path.resolve(ONNX_MODELS_ROOT),
+        'sky-segmentation',
+        'LICENSE',
+      )
+      expect(await readFile(licence, 'utf8')).toContain(
+        'Copyright (c) 2021 xiongzhu666',
+      )
+    },
+    LOAD_AND_RUN_MS,
+  )
+})
+
 /** How much the pixels of a patch vary, as their spread around its mean, in the first channel. */
 function spread(
   data: Buffer,

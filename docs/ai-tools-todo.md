@@ -40,6 +40,10 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 28  | Portrait focus in the browser    | Decided | Agreed 2026-12-11: yes, the depth is worked out in the browser under decision 7's switch when the step is added, with the same Depth map file; the blur renders like other steps.                                                                                                                                                                                                                                                                                                                                         |
 | 29  | Portrait focus in workflows      | Decided | Agreed 2026-12-11: not offered in workflows; one saved depth fits only the picture it was worked out from.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | 30  | Portrait focus depth out of date | Decided | Agreed 2026-12-11: when the picture before the step changes after its depth was saved, the step shows "The depth is out of date" with a Work out again button, and keeps blurring with the old depth stretched to fit until then. The model runs only when the person asks; the CLI has the same command.                                                                                                                                                                                                                 |
+| 31  | Sky selection model              | Decided | Agreed 2026-12-12: Sky-Segmentation (U²-Net, MIT, xiongzhu666/Sky-Segmentation-and-Post-processing), `JianyuanWang/skyseg` `skyseg.onnx` at commit `3ba8c6d` (168 MB, SHA-256 `ab9c34c6…`). Measured 2026-12-12 on two 1024 px photos: 0.58 s to load and about 40 ms a run on the RTX 3080, 0.31 s and 170 to 230 ms on the CPU; clean edges round bridge cables and castle spires. Chosen over CLIPSeg rd64 refined (fp16 and q4f16), whose 352 × 352 masks lost thin and pointed shapes.                               |
+| 32  | Sky selection in the browser     | Decided | Agreed 2026-12-12: yes, the same file on WebGPU, under decision 7's switch.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 33  | What sky selection produces      | Decided | Agreed 2026-12-12: an image part in the layer's mask, sky white and the rest black, saved to the library once, as for Remove background and Depth map (decisions 5 and 23).                                                                                                                                                                                                                                                                                                                                               |
+| 34  | Sky selection input size         | Decided | Agreed 2026-12-12: 320 × 320, stretched, as the original project runs it; the mask is scaled back to the layer's size.                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ## Remove background build
 
@@ -116,6 +120,20 @@ Checklist for decisions 25 to 30.
 - [x] Docs: a portrait focus page, the CLI guide and the README.
 - [x] Real model and blur run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
 - [x] Checked on a real photo (the tiger, 330 × 220) on the server and in the browser: adding the step, the blur, the Focus tool, the out-of-date notice and Work out again.
+
+## Sky selection build
+
+Checklist for decisions 31 to 34. Model input: `input.1` float32 [1,3,320,320], RGB normalised with mean [0.485, 0.456, 0.406] and standard deviation [0.229, 0.224, 0.225]; the first output is the sky, 0 to 1, larger for sky.
+
+- [x] Catalogue entry for `skyseg.onnx` and its licence, pinned by SHA-256 (decision 6).
+- [x] Stretch to 320 × 320, normalise, and scale the mask back to the layer's size as greys, sky white (decision 34); shared by the server and the browser.
+- [x] Server: the engine runs it in the GPU worker as an `ai-mask` job, adding the sky as an image part in the layer's mask (decision 33).
+- [x] Browser: the same model on onnxruntime-web and WebGPU, under decision 7's switch (decision 32).
+- [x] CLI command `document step sky-selection` and parity entries, through `OnnxMaskService` as Remove background and Depth map are.
+- [x] Website: Sky selection in Add to mask, as Depth map is.
+- [x] Docs: [sky selection](sky-selection.md), the CLI guide and the README.
+- [x] Real model run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed), which also checked the pinned licence file.
+- [x] Checked on a real photo on the server and in the browser (2026-12-12, the 1280 × 800 Golden Gate photo: on a hiding mask, the sky part showed the sky and clouds and hid the bridge, its cables and the land, about 4 s on the server including the job and 8 s in the browser on WebGPU including the first 168 MB model download; the same mask both ways).
 
 ## Open models only
 
