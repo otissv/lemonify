@@ -50,6 +50,11 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 38  | Denoise in the browser           | Decided | Agreed 2026-12-12: yes, the same file on WebGPU under decision 7's switch, Server by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 39  | Denoise settings                 | Decided | Agreed 2026-12-12: none beyond the model; the step's mask and density soften it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 40  | Where a Portrait focus depth is stored | Decided | Agreed 2026-12-12: in a store of its own, like painted strokes: saved with the change that sets it, and dropped once neither the pipeline nor its undo history reaches it. Depths already saved to the library are not carried over. |
+| 41  | Face restoration model           | Decided | Agreed 2026-12-12: RestoreFormer++ (Apache-2.0, `wzhouxiff/RestoreFormerPlusPlus`), `MiCkSoftware/image_postprocess` `RestoreFormer_PP.onnx` (294 MB, SHA-256 `f4db5a89…`), with YuNet 2023mar (MIT, `opencv/face_detection_yunet`, 233 KB) to find the faces. Measured 2026-12-12 on six photos with 15 faces on the RTX 3080: on the server 3.3 s to load and about 0.21 s a face; in the browser 8.1 s to load and 0.22 to 0.30 s a face; both match the CPU (largest difference 0.07 of 255); about 2 GB of VRAM. Chosen over dnnagy's conversion of the same model (its output does not depend on its input) and PMRF (no ONNX version). |
+| 42  | How Face restoration changes the picture | Decided | Agreed 2026-12-12: an AI step, as Denoise is: it finds every face, restores each at 512 px and blends it back with a 40 px soft edge; a step mask limits it to part of the picture. |
+| 43  | Which faces Face restoration restores | Decided | Agreed 2026-12-12: faces with a detection score of 0.5 or more. |
+| 44  | Face restoration in the browser  | Decided | Agreed 2026-12-12: yes, the same files on WebGPU under decision 7's switch, Server by default, as Denoise. |
+| 45  | Face restoration settings        | Decided | Agreed 2026-12-12: Strength, 0 to 100%, 100% by default, mixing the restored face with the original. |
 
 ## Remove background build
 
@@ -156,6 +161,22 @@ Checklist for decisions 35 to 39. Model input: `input` float32 [1,3,512,512], RG
 - [x] Docs: a denoise page, the CLI guide and the README.
 - [x] Real model run by a process test on the server's GPU.
 - [x] Checked on a real photo on the server and in the browser.
+
+## Face restoration build
+
+Checklist for decisions 41 to 45. Model input: `input` float32 [1,3,512,512], RGB scaled to -1 to 1, a face aligned to the FFHQ 512 five-point template; output the first output (`2701`), the same shape and range. YuNet input: `input` float32 [1,3,640,640], BGR 0 to 255, the picture letterboxed; outputs `cls`, `obj`, `bbox` and `kps` at strides 8, 16 and 32.
+
+- [ ] Catalogue entries for `RestoreFormer_PP.onnx` and `face_detection_yunet_2023mar.onnx` and their licences, pinned by SHA-256 (decision 6).
+- [ ] Face finding shared by the server and the browser: faces scoring 0.5 or more (decision 43), a box lying mostly inside a higher-scoring one dropped.
+- [ ] Alignment to 512 px and blending back with a 40 px soft edge (decision 42), with Strength (decision 45).
+- [ ] Face restoration as an AI step tool whose output is a picture (decision 42).
+- [ ] Server: the engine runs it in the GPU worker as an AI step job.
+- [ ] Browser: the same models on onnxruntime-web and WebGPU, under decision 7's switch (decision 44).
+- [ ] CLI and parity entries, as Denoise has.
+- [ ] Website: Face restoration in the Tools panel's AI group, with its Strength control.
+- [ ] Docs: a face restoration page, the CLI guide and the README.
+- [ ] Real models run by a process test on the server's GPU.
+- [ ] Checked on a real photo on the server and in the browser.
 
 ## Open models only
 
