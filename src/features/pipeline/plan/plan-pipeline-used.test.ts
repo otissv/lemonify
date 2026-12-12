@@ -42,6 +42,7 @@ function lookups(used: Record<string, Used | undefined>): PlanLookups {
     used: async (item: UsedItem) =>
       used[item.kind === 'document' ? item.documentId : item.workflowId],
     painting: async () => undefined,
+    depth: async () => undefined,
   }
 }
 

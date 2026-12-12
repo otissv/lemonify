@@ -1,6 +1,7 @@
 import type { Stroke } from '@/features/painting/stroke'
 import { paintedStroke } from '@/features/painting/stroke-digest'
 import {
+  portraitDepthUrl,
   resultPreviewCopyUrl,
   sourcePreviewCopyUrl,
 } from '@/features/documents/image-urls'
@@ -40,6 +41,8 @@ function queryKey(query: PlanInputQuery): string {
       return `painting:${query.head}`
     case 'ai-result':
       return `ai-result:${query.key}`
+    case 'depth':
+      return `depth:${query.digest}`
     default:
       return `${query.kind}:${query.id}`
   }
@@ -60,6 +63,7 @@ export class PlanInputCache {
     workflows: {},
     paintings: {},
     aiResults: {},
+    depths: {},
   }
   readonly #asking = new Map<string, Promise<void>>()
   /** Strokes being digested, by the key of the painting they end. */
@@ -77,6 +81,7 @@ export class PlanInputCache {
     Object.assign(this.#inputs.workflows, inputs.workflows)
     Object.assign(this.#inputs.paintings, inputs.paintings)
     Object.assign(this.#inputs.aiResults, inputs.aiResults)
+    Object.assign(this.#inputs.depths, inputs.depths)
   }
 
   /**
@@ -147,6 +152,13 @@ export class PlanInputCache {
   aiResult(key: string): Promise<boolean> {
     return this.#known({ kind: 'ai-result', key }, () =>
       heldIn(this.#inputs.aiResults, key),
+    )
+  }
+
+  /** Whether one of the User's documents keeps the Portrait focus depth; a depth never changes under its digest, so the answer is kept. */
+  depth(digest: string): Promise<boolean> {
+    return this.#known({ kind: 'depth', digest }, () =>
+      heldIn(this.#inputs.depths, digest),
     )
   }
 
@@ -237,6 +249,9 @@ export function browserLookups(cache: PlanInputCache): PlanLookups {
     painting: (head) => cache.painting(head),
     async aiResultPath(key) {
       return (await cache.aiResult(key)) ? resultPreviewCopyUrl(key) : undefined
+    },
+    async depth(digest) {
+      return (await cache.depth(digest)) ? portraitDepthUrl(digest) : undefined
     },
   }
 }

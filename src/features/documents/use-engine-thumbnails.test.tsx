@@ -52,6 +52,7 @@ function imageAnswer(): PlanInputs {
     workflows: {},
     paintings: {},
     aiResults: {},
+    depths: {},
   }
 }
 

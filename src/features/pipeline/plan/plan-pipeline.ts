@@ -34,7 +34,10 @@ import type {
   PortraitFocusStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
-import { DEPTH_NOT_WORKED_OUT } from '@/features/portrait-focus/portrait-focus'
+import {
+  DEPTH_GONE,
+  DEPTH_NOT_WORKED_OUT,
+} from '@/features/portrait-focus/portrait-focus'
 import { planMask, planStepMask } from '@/features/pipeline/plan/plan-mask'
 import { stepProblem } from '@/features/pipeline/step-problems'
 
@@ -126,6 +129,8 @@ export interface PlanLookups {
   used(item: UsedItem): Promise<UsedPicture | undefined>
   /** The strokes of the owner's painting whose newest stroke is `head`, first to last, or undefined when they are not stored. */
   painting(head: string): Promise<ReadonlyArray<PaintStroke> | undefined>
+  /** Where the owner's Portrait focus depth with this digest can be read, or undefined when no document of theirs keeps it (AI tools decision 40). */
+  depth(digest: string): Promise<string | undefined>
 }
 
 /** What it takes to show a Pipeline: where to start and which steps to apply. */
@@ -468,7 +473,7 @@ async function usableSteps(
       continue
     }
     if (step.kind === PipelineStepKind.PortraitFocus) {
-      const planned = await planPortraitFocus(step, imageOf)
+      const planned = await planPortraitFocus(step, lookups)
       if (planned.problem !== undefined)
         skipped.push({ stepId: step.id, message: planned.problem })
       if (planned.identity === undefined) continue
@@ -578,14 +583,14 @@ interface PlannedPortraitFocus {
 }
 
 /**
- * A Portrait focus step (AI tools decisions 25 and 26): a blur by its saved
- * depth, keyed by the depth's content. Before its depth is worked out it
- * passes the picture through, and is still walked, so the picture before it
- * has a key; when its depth image is gone it is left out.
+ * A Portrait focus step (AI tools decisions 25, 26 and 40): a blur by the
+ * depth kept with its document, keyed by the depth's digest. Before its depth
+ * is worked out it passes the picture through, and is still walked, so the
+ * picture before it has a key; when its depth is not kept it is left out.
  */
 async function planPortraitFocus(
   step: PortraitFocusStep,
-  imageOf: ImageLookup,
+  lookups: PlanLookups,
 ): Promise<PlannedPortraitFocus> {
   const { settings, depth } = step
   const kind = PipelineStepKind.PortraitFocus
@@ -594,11 +599,11 @@ async function planPortraitFocus(
       identity: { kind, settings, depth: null },
       problem: DEPTH_NOT_WORKED_OUT,
     }
-  const image = await imageOf(depth.sourceId)
-  if (image === undefined) return { problem: IMAGE_GONE }
+  const path = await lookups.depth(depth.digest)
+  if (path === undefined) return { problem: DEPTH_GONE }
   return {
-    identity: { kind, settings, depth: image.contentHash },
-    engine: { kind: 'depth-blur', depth: image.path, settings },
+    identity: { kind, settings, depth: depth.digest },
+    engine: { kind: 'depth-blur', depth: path, settings },
   }
 }
 

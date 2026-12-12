@@ -31,7 +31,7 @@ describe('Portrait focus is not offered in workflows (AI tools decision 29)', ()
     const flip = createSharpStep('flip')
     const focus = {
       ...createPortraitFocusStep(),
-      depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+      depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
     }
     const steps = [flip, createGroupStep([focus])]
 

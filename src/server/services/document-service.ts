@@ -41,6 +41,7 @@ import { PAINTING_GONE } from '@/features/painting/painting'
 import type { Stroke } from '@/features/painting/stroke'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import {
+  DepthQuotaError,
   STALE_DOCUMENT_MESSAGE,
   StrokeQuotaError,
 } from '../dao/document-dao.ts'
@@ -51,6 +52,8 @@ import type {
 } from '../dao/document-dao.ts'
 import { paintingHeads, storedStroke } from '../painting/stroke-records.ts'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
+import type { DepthRecord } from '../portrait/depth-records.ts'
+import { keptDepths } from './kept-depths.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
@@ -85,6 +88,8 @@ export type DocumentServiceDependencies = {
   usedItems: UsedItems
   /** The most bytes of painting strokes one User may keep, in all their documents. */
   strokeByteLimit: number
+  /** The most bytes of Portrait focus depths one User may keep, in all their documents (AI tools decision 40). */
+  depthByteLimit: number
 }
 
 function cleanName(raw: string): string {
@@ -185,6 +190,8 @@ export class DocumentService {
     pipeline: Pipeline,
     /** The paintings that come with it, such as from a document file: each layer's strokes, first to newest. A painting not given here is copied from the actor's own documents. */
     paintings: ReadonlyArray<ReadonlyArray<Stroke>> = [],
+    /** The Portrait focus depths that come with it, such as from a document file. A depth not given here is copied from the actor's own documents. */
+    depths: ReadonlyArray<DepthRecord> = [],
   ): Promise<DocumentView> {
     const checked = DocumentPipelineSchema.safeParse(pipeline)
     if (!checked.success) {
@@ -212,8 +219,9 @@ export class DocumentService {
       checked.data,
       givenStrokes(paintings),
     )
+    const kept = await this.#keptDepths(actor, id, checked.data, depths)
     await this.#saving(() =>
-      this.#deps.documents.insert(record, operandSourceIds, strokes),
+      this.#deps.documents.insert(record, operandSourceIds, strokes, kept),
     )
     this.#announceList(actor)
     return this.#view(record)
@@ -273,12 +281,13 @@ export class DocumentService {
     this.#announceList(actor)
   }
 
-  /** Applies one edit as one History entry; `revision` is the one the caller last saw. */
+  /** Applies one edit as one History entry; `revision` is the one the caller last saw. `depths` are the Portrait focus depths the change names that are new, such as one just worked out. */
   async change(
     actor: Actor,
     id: string,
     revision: number,
     change: DocumentChange,
+    depths: ReadonlyArray<DepthRecord> = [],
   ): Promise<DocumentView> {
     const record = await this.#current(actor, id, revision)
     const planned = this.#plan(record.pipeline, change)
@@ -291,6 +300,7 @@ export class DocumentService {
       planned.pipeline,
       await this.#newStroke(record, change),
     )
+    const kept = await this.#keptDepths(actor, id, planned.pipeline, depths)
     const changed = await this.#saving(() =>
       this.#deps.documents.applyChange({
         id,
@@ -301,6 +311,7 @@ export class DocumentService {
         maxEntries: MAX_HISTORY_ENTRIES,
         now: isoNow(this.#deps.clock),
         painted,
+        depths: kept,
       }),
     )
     this.#announceEdit(actor, record, changed)
@@ -478,11 +489,33 @@ export class DocumentService {
     return { strokes, byteLimit: strokeByteLimit }
   }
 
-  /** Runs a save, reporting strokes past the owner's limit in plain words. */
+  #keptDepths(
+    actor: Actor,
+    documentId: string,
+    pipeline: Pipeline,
+    given: ReadonlyArray<DepthRecord>,
+  ) {
+    const { documents, depthByteLimit } = this.#deps
+    return keptDepths(
+      documents,
+      actor,
+      documentId,
+      pipeline,
+      given,
+      depthByteLimit,
+    )
+  }
+
+  /** Runs a save, reporting strokes or depths past the owner's limit in plain words. */
   async #saving<T>(save: () => Promise<T>): Promise<T> {
     try {
       return await save()
     } catch (error) {
+      if (error instanceof DepthQuotaError)
+        throw new LimitError(
+          `Portrait focus depths can take at most ${error.limit.toLocaleString('en')} bytes in all your documents. Delete documents you no longer use.`,
+          { cause: error },
+        )
       if (!(error instanceof StrokeQuotaError)) throw error
       throw new LimitError(
         `Paintings can take at most ${error.limit.toLocaleString('en')} bytes in all your documents. Clear the painting of layers you no longer need, or delete documents you no longer use.`,

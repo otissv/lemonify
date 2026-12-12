@@ -41,9 +41,9 @@ export const DEFAULT_PORTRAIT_FOCUS_SETTINGS: PortraitFocusSettings = {
 /** The render key of a picture: a SHA-256 in hex. */
 const RenderKeySchema = z.string().regex(/^[0-9a-f]{64}$/)
 
-/** The depth a step blurs by: a library image worked out once with the Depth map model, and the render key of the picture before the step it was worked out from (decisions 25 and 30). */
+/** The depth a step blurs by: a grey PNG worked out once with the Depth map model and kept with the document (decisions 25 and 40), named by its SHA-256, and the render key of the picture before the step it was worked out from (decision 30). */
 export const PortraitDepthSchema = z.strictObject({
-  sourceId: z.string().min(1),
+  digest: RenderKeySchema,
   from: RenderKeySchema,
 })
 export type PortraitDepth = z.output<typeof PortraitDepthSchema>
@@ -76,8 +76,7 @@ export function createPortraitFocusStep(
 /** What the step tells the person about its depth. */
 export const DEPTH_OUT_OF_DATE = 'The depth is out of date'
 export const DEPTH_NOT_WORKED_OUT = 'The depth has not been worked out yet'
-/** The name the depths are saved to the library under. */
-export const PORTRAIT_DEPTH_IMAGE = 'portrait-focus-depth.png'
+export const DEPTH_GONE = 'The depth is no longer kept. Work it out again.'
 
 function percent(share: number): string {
   return `${Math.round(share * 100)}%`

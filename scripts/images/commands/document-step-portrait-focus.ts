@@ -2,10 +2,7 @@ import { z } from 'zod'
 
 import { AiToolId } from '../../../src/features/ai/ai-tools.ts'
 import type { DocumentView } from '../../../src/features/documents/document.ts'
-import {
-  DEFAULT_PORTRAIT_FOCUS_SETTINGS,
-  PORTRAIT_DEPTH_IMAGE,
-} from '../../../src/features/portrait-focus/portrait-focus.ts'
+import { DEFAULT_PORTRAIT_FOCUS_SETTINGS } from '../../../src/features/portrait-focus/portrait-focus.ts'
 import type { PortraitFocusSettings } from '../../../src/features/portrait-focus/portrait-focus.ts'
 import {
   OnnxRunsOn,
@@ -152,9 +149,8 @@ export const documentStepPortraitFocusAddCommand = defineAppCommand({
 decisions 25 to 30). It blurs the picture before it more the farther each pixel
 is from the focus, as a fake shallow depth of field. The depth is worked out
 once now, from the picture before the step, with the Depth map model (Depth
-Anything V2 Small) on the server's GPU; it is kept in your library as
-${PORTRAIT_DEPTH_IMAGE} and in the step, so previews and exports never run the
-model again. When the picture before the step changes later, the step says its
+Anything V2 Small) on the server's GPU; it is kept with the document, not in
+your library (decision 40), so previews and exports never run the model again. When the picture before the step changes later, the step says its
 depth is out of date and keeps blurring with the old one stretched to fit;
 'document step portrait-focus depth' works it out again. Portrait focus is not
 offered in workflows. Adding the step and saving its depth are two changes;
@@ -269,8 +265,9 @@ export const documentStepPortraitFocusDepthCommand = defineAppCommand({
   help: `Works the depth of a Portrait focus step out again from the picture before
 it as it is now, with the Depth map model on the server's GPU, as Work out
 again does on the website when the depth is out of date (AI tools decision
-30). The new depth is kept in your library as ${PORTRAIT_DEPTH_IMAGE} and in
-the step, as one change 'document undo' takes back.
+30). The new depth is kept with the document, not in your library, as one
+change 'document undo' takes back; the old one is kept while undo can still
+bring it back.
 
 Options:
   --model <name>              The Depth map model (default and only: ${DEFAULT_MODEL})

@@ -92,6 +92,7 @@ beforeEach(async () => {
       workflows: new MemoryWorkflowDao(store),
     }),
     strokeByteLimit: Number.MAX_SAFE_INTEGER,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
   await addSource('src-1')
 })

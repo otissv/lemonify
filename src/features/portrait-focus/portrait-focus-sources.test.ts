@@ -6,21 +6,16 @@ import {
 } from '@/features/pipeline/image-operands'
 import { createPortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
 
-describe('the depth image of a Portrait focus step', () => {
+describe('the depth of a Portrait focus step (AI tools decision 40)', () => {
   const focus = {
     ...createPortraitFocusStep(),
-    depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+    depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
   }
 
-  it('is one of the library images the step reads, so it is checked, kept and carried with the document', () => {
-    expect(stepOperandSourceIds(focus)).toEqual(['depth'])
-    expect(stepOperandSourceIds(createPortraitFocusStep())).toEqual([])
-  })
-
-  it('is renamed when the document moves where its images have other ids', () => {
-    expect(remapStepSources(focus, new Map([['depth', 'copied']]))).toEqual({
-      ...focus,
-      depth: { ...focus.depth, sourceId: 'copied' },
-    })
+  it('is kept with the document, not read from the library', () => {
+    expect(stepOperandSourceIds(focus)).toEqual([])
+    expect(remapStepSources(focus, new Map([['depth', 'copied']]))).toEqual(
+      focus,
+    )
   })
 })

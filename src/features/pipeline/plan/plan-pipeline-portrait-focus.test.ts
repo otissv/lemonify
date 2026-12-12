@@ -13,33 +13,31 @@ import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import { renderKey } from '@/features/pipeline/plan/render-key'
 import { planSteps } from '@/features/pipeline/pipeline'
 import {
+  DEPTH_GONE,
   DEPTH_NOT_WORKED_OUT,
   createPortraitFocusStep,
 } from '@/features/portrait-focus/portrait-focus'
 
 const CANVAS = canvasOfSize(10, 10)
 const BASE_KEY = canvasIdentity(CANVAS)
-const DEPTH = {
-  contentHash: 'd'.repeat(64),
-  path: '/sources/depth.png',
-  width: 10,
-  height: 10,
-}
+const DIGEST = 'd'.repeat(64)
+const DEPTH_PATH = '/depths/depth.png'
 const SETTINGS = { focus: 0.8, strength: 40, depthOfField: 0.2 }
 
 function lookups(results: Record<string, string> = {}): PlanLookups {
   return {
     aiResultPath: async (key) => results[key],
-    source: async (id) => (id === 'depth' ? DEPTH : undefined),
+    source: async () => undefined,
     used: async () => undefined,
     painting: async () => undefined,
+    depth: async (digest) => (digest === DIGEST ? DEPTH_PATH : undefined),
   }
 }
 
 function withDepth(from: string): PortraitFocusStep {
   return {
     ...createPortraitFocusStep(SETTINGS),
-    depth: { sourceId: 'depth', from },
+    depth: { digest: DIGEST, from },
   }
 }
 
@@ -54,7 +52,7 @@ describe('planning a Portrait focus step (AI tools decisions 25, 26 and 30)', ()
     expect(plan.pending).toEqual([])
     expect(plan.steps).toEqual([
       blur,
-      { kind: 'depth-blur', depth: DEPTH.path, settings: SETTINGS },
+      { kind: 'depth-blur', depth: DEPTH_PATH, settings: SETTINGS },
     ])
     expect(plan.stepIds).toEqual([blur.id, focus.id])
     expect(plan.depthSteps).toEqual([
@@ -62,7 +60,7 @@ describe('planning a Portrait focus step (AI tools decisions 25, 26 and 30)', ()
     ])
   })
 
-  it('keys the step by its settings and its depth by content, never by the library id', async () => {
+  it('keys the step by its settings and its depth by content', async () => {
     const focus = withDepth(BASE_KEY)
     const plan = await planPipeline(CANVAS, [focus], lookups())
     expect(await planKey(plan)).toBe(
@@ -70,7 +68,7 @@ describe('planning a Portrait focus step (AI tools decisions 25, 26 and 30)', ()
         {
           kind: 'portrait-focus',
           settings: SETTINGS,
-          depth: DEPTH.contentHash,
+          depth: DIGEST,
         },
       ]),
     )
@@ -117,16 +115,14 @@ describe('planning a Portrait focus step (AI tools decisions 25, 26 and 30)', ()
     ])
   })
 
-  it('leaves the step out when its depth image is gone', async () => {
+  it('leaves the step out when its depth is not kept', async () => {
     const focus = {
       ...createPortraitFocusStep(SETTINGS),
-      depth: { sourceId: 'gone', from: BASE_KEY },
+      depth: { digest: 'e'.repeat(64), from: BASE_KEY },
     }
     const plan = await planPipeline(CANVAS, [focus], lookups())
     expect(plan.steps).toEqual([])
-    expect(plan.skipped).toEqual([
-      { stepId: focus.id, message: 'This image is no longer available.' },
-    ])
+    expect(plan.skipped).toEqual([{ stepId: focus.id, message: DEPTH_GONE }])
   })
 
   it('keys the picture before a step inside a group by everything ahead of it', async () => {

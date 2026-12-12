@@ -29,6 +29,7 @@ import {
   SequenceIds,
 } from '../testing/fakes'
 import { SharpImageEngine } from '../tools/image-engine'
+import { FileRenderStore } from '../tools/render-store'
 import { FileSourceStore } from '../tools/source-store'
 import { BrowserAiSteps } from './browser-ai-steps'
 import { DocumentService } from './document-service'
@@ -148,6 +149,7 @@ beforeEach(async () => {
     changes: new RecordingPublisher(),
     usedItems,
     strokeByteLimit: Number.MAX_SAFE_INTEGER,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
   const results = new ResultService({
     results: new MemoryResultDao(),
@@ -163,6 +165,7 @@ beforeEach(async () => {
     workflows,
     sources,
     sourceStore: new FileSourceStore(root),
+    renders: new FileRenderStore(path.join(root, 'renders'), 1_000_000_000),
     results,
   })
   service = new BrowserAiSteps({

@@ -28,7 +28,7 @@ vi.mock('@/features/pipeline/pipeline-actions', () => ({
 const SETTINGS = { focus: 0.8, strength: 40, depthOfField: 0.2 }
 const WITH_DEPTH = {
   ...createPortraitFocusStep(SETTINGS),
-  depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+  depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
 }
 
 describe("Portrait focus's options (AI tools decisions 27 and 30)", () => {

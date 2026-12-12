@@ -1,7 +1,11 @@
 import { StaleJobError } from '../jobs/job-handler.ts'
 import type { WorkflowRecord } from '../dao/workflow-dao.ts'
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
-import { ownedPainting, ownedUsedSources } from './used-pictures.ts'
+import {
+  ownedDepthFile,
+  ownedPainting,
+  ownedUsedSources,
+} from './used-pictures.ts'
 import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { OwnedItems } from './used-pictures.ts'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
@@ -88,6 +92,7 @@ export class WorkflowPlanner {
       source: used.image,
       used: (item) => usedPicture(item, used),
       painting: ownedPainting(ownerId, this.#deps.documents),
+      depth: ownedDepthFile(ownerId, this.#deps),
     }
   }
 }

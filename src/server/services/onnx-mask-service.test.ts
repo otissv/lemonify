@@ -210,6 +210,7 @@ beforeEach(async () => {
       workflows: new MemoryWorkflowDao(store),
     }),
     strokeByteLimit: Number.MAX_SAFE_INTEGER,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
   uploads = []
   const placer = new MaskPartPlacer({

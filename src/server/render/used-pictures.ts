@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+
 import type { UsedSources } from '@/features/pipeline/plan/used-picture'
 import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
 
@@ -6,6 +8,8 @@ import type { SourceDao } from '../dao/source-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
 import type { PaintStroke } from '../tools/paint-renderer.ts'
 import type { SourceStore } from '../tools/source-store.ts'
+import { RenderKind } from '../tools/render-store.ts'
+import type { RenderStore } from '../tools/render-store.ts'
 import type { PlanSource } from '@/features/pipeline/plan/plan-pipeline'
 
 /** Where the User's own items and images are read from as they are now. */
@@ -14,6 +18,8 @@ export type OwnedItems = {
   workflows: WorkflowDao
   sources: SourceDao
   sourceStore: SourceStore
+  /** Where Portrait focus depths are written for the engine to read. */
+  renders: DepthFileStore
 }
 
 /** A stored image of the owner as planning needs it, or undefined when it is gone or someone else's. */
@@ -44,6 +50,43 @@ export function ownedPainting(
     const strokes: PaintStroke[] = []
     for (const { stroke, digest } of chain) strokes.push({ stroke, digest })
     return strokes
+  }
+}
+
+/** Where depths are written for the engine to read. */
+export type DepthFileStore = Pick<
+  RenderStore,
+  'find' | 'reserve' | 'commit' | 'discard'
+>
+
+/**
+ * Where the engine reads one of the owner's Portrait focus depths (AI tools
+ * decision 40): the depth is kept in its document's store and written to a
+ * file named by its digest the first time a render needs it. Undefined when
+ * none of the owner's documents keeps it.
+ */
+export function ownedDepthFile(
+  ownerId: string,
+  items: {
+    documents: Pick<DocumentDao, 'ownsDepth' | 'ownedDepth'>
+    renders: DepthFileStore
+  },
+): (digest: string) => Promise<string | undefined> {
+  return async (digest) => {
+    const { documents, renders } = items
+    if (!(await documents.ownsDepth(ownerId, digest))) return undefined
+    const kept = await renders.find(RenderKind.PortraitDepth, digest)
+    if (kept !== undefined) return kept
+    const png = await documents.ownedDepth(ownerId, digest)
+    if (png === null) return undefined
+    const target = await renders.reserve(RenderKind.PortraitDepth, digest)
+    try {
+      await writeFile(target.partial, png)
+      return await renders.commit(target)
+    } catch (error) {
+      await renders.discard(target)
+      throw error
+    }
   }
 }
 

@@ -9,7 +9,7 @@ import {
 import { createPipeline, createSharpStep } from '@/features/pipeline/pipeline'
 import { createPortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
 
-const DEPTH = { sourceId: 'depth', from: 'a'.repeat(64) }
+const DEPTH = { digest: 'd'.repeat(64), from: 'a'.repeat(64) }
 
 function withFocus() {
   const step = createPortraitFocusStep()

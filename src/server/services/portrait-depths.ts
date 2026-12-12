@@ -9,24 +9,23 @@ import type { PortraitFocusStep } from '@/features/pipeline/pipeline'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { planKey } from '@/features/pipeline/plan/plan-pipeline'
 import { stepsBefore } from '@/features/pipeline/step-input'
-import { PORTRAIT_DEPTH_IMAGE } from '@/features/portrait-focus/portrait-focus'
+import { DEPTH_GONE } from '@/features/portrait-focus/portrait-focus'
 import type {
   PortraitDepthSave,
   PortraitFocusAt,
 } from '@/features/portrait-focus/portrait-focus-requests'
 
 import type { DocumentDao, DocumentRecord } from '../dao/document-dao.ts'
-import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import { ConflictError, ValidationError } from '../errors.ts'
+import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
 import type { DocumentPlanner } from '../render/document-planner.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
 import type { ImageEngine } from '../tools/image-engine.ts'
-import type { SourceStore } from '../tools/source-store.ts'
 import { withWorkDirectory } from '../tools/work-directory.ts'
+import { storedDepth } from '../portrait/depth-records.ts'
+import type { DepthRecord } from '../portrait/depth-records.ts'
 import type { DocumentService } from './document-service.ts'
-import type { SourceService } from './source-service.ts'
 
 /** How often a depth or focus is saved again when the document changed between reading and saving it. */
 const SAVE_ATTEMPTS = 3
@@ -36,21 +35,16 @@ const NOT_PORTRAIT_FOCUS = 'That step is not Portrait focus.'
 const AI_FIRST = 'Run the AI steps before Portrait focus first.'
 const NOT_AN_IMAGE = 'The depth is not an image.'
 const NO_DEPTH = 'Work out the depth first.'
-const DEPTH_GONE =
-  "The step's depth is no longer in the library. Work it out again."
 const OFF_CANVAS = 'That point is not on the canvas.'
+const NO_SUCH_DEPTH = 'That depth does not exist.'
 const MAX_GREY = 255
 
 export interface PortraitDepthsDeps {
   documents: Pick<DocumentService, 'get' | 'change'>
-  documentDao: Pick<DocumentDao, 'findById'>
+  documentDao: Pick<DocumentDao, 'findById' | 'findDepth' | 'ownedDepth'>
   planner: Pick<DocumentPlanner, 'plan'>
   /** Draws the picture before the step, as every render does. */
   engine: ImageEngine
-  sources: Pick<SourceDao, 'findById'>
-  sourceStore: Pick<SourceStore, 'pathOf'>
-  /** Where the depths are saved, as any upload is. */
-  library: Pick<SourceService, 'upload'>
   workRoot: string
 }
 
@@ -60,16 +54,13 @@ export interface DepthTarget {
   step: PortraitFocusStep
 }
 
-async function* oneChunk(bytes: Uint8Array): AsyncIterable<Uint8Array> {
-  yield bytes
-}
-
 /**
  * The depths of Portrait focus steps (AI tools decisions 25, 28 and 30),
  * wherever they are worked out: the picture before a step is drawn as every
- * render draws it, the depth the Depth map model gives for it is saved to the
- * library once, and the step keeps it with the render key of that picture,
- * so the planner can tell when the picture before it has changed since.
+ * render draws it, the depth the Depth map model gives for it is kept with
+ * the document (decision 40) and named by the step with the render key of
+ * that picture, so the planner can tell when the picture before it has
+ * changed since.
  */
 export class PortraitDepths {
   readonly #deps: PortraitDepthsDeps
@@ -122,24 +113,32 @@ export class PortraitDepths {
     })
   }
 
-  /** Saves a depth, nearest white, to the library and gives it to the step with the key of the picture it was worked out from. */
+  /** Keeps a depth, nearest white, with the document and gives it to the step with the key of the picture it was worked out from. */
   async save(
     actor: Actor,
     request: PortraitDepthSave,
     png: Uint8Array,
   ): Promise<DocumentView> {
     await this.target(actor, request.documentId, request.stepId)
-    const greys = await greyPng(png)
-    const source = await this.#deps.library.upload(
+    const depth = storedDepth(await greyPng(png))
+    return this.change(
       actor,
-      oneChunk(greys),
-      PORTRAIT_DEPTH_IMAGE,
+      request.documentId,
+      request.stepId,
+      () => ({
+        type: 'set-portrait-depth',
+        stepId: request.stepId,
+        depth: { digest: depth.digest, from: request.from },
+      }),
+      [depth],
     )
-    return this.change(actor, request.documentId, request.stepId, () => ({
-      type: 'set-portrait-depth',
-      stepId: request.stepId,
-      depth: { sourceId: source.id, from: request.from },
-    }))
+  }
+
+  /** One of the actor's depths as a grey PNG, by its digest; another User's is never found. */
+  async ownedPicture(actor: Actor, digest: string): Promise<Uint8Array> {
+    const png = await this.#deps.documentDao.ownedDepth(actor.userId, digest)
+    if (png === null) throw new NotFoundError(NO_SUCH_DEPTH)
+    return png
   }
 
   /** The depth at a point of the canvas, 0 farthest to 1 nearest, read from the step's saved depth stretched over the canvas. */
@@ -153,13 +152,15 @@ export class PortraitDepths {
     const { width, height } = record.pipeline.canvas
     if (request.x >= width || request.y >= height)
       throw new ValidationError(OFF_CANVAS)
-    const source = await this.#deps.sources.findById(step.depth.sourceId)
-    if (source === null || source.ownerId !== actor.userId)
-      throw new ValidationError(DEPTH_GONE)
-    const file = this.#deps.sourceStore.pathOf(source.contentHash)
-    const left = Math.floor((request.x / width) * source.width)
-    const top = Math.floor((request.y / height) * source.height)
-    const pixel = await sharp(file)
+    const png = await this.#deps.documentDao.findDepth(
+      record.id,
+      step.depth.digest,
+    )
+    if (png === null) throw new ValidationError(DEPTH_GONE)
+    const size = await sharp(png).metadata()
+    const left = Math.floor((request.x / width) * (size.width ?? 1))
+    const top = Math.floor((request.y / height) * (size.height ?? 1))
+    const pixel = await sharp(png)
       .extractChannel(0)
       .extract({ left, top, width: 1, height: 1 })
       .raw()
@@ -173,6 +174,7 @@ export class PortraitDepths {
     documentId: string,
     stepId: string,
     build: (step: PortraitFocusStep) => DocumentChange,
+    depths: ReadonlyArray<DepthRecord> = [],
   ): Promise<DocumentView> {
     const { documents } = this.#deps
     for (let attempt = 1; ; attempt += 1) {
@@ -187,6 +189,7 @@ export class PortraitDepths {
           current.id,
           current.revision,
           build(found.step),
+          depths,
         )
       } catch (error) {
         if (!(error instanceof ConflictError) || attempt >= SAVE_ATTEMPTS)

@@ -41,6 +41,8 @@ export const PlanInputsSchema = z.strictObject({
   paintings: z.record(z.string(), z.array(DigestedStrokeSchema).nullable()),
   /** Whether an AI step's result is stored, by the result key. */
   aiResults: z.record(z.string(), z.boolean()),
+  /** Whether a Portrait focus depth is kept in one of the User's documents, by its digest (AI tools decision 40). */
+  depths: z.record(z.string(), z.boolean()),
 })
 
 export type PlanInputs = z.output<typeof PlanInputsSchema>
@@ -55,6 +57,10 @@ export const PlanInputQuerySchema = z.discriminatedUnion('kind', [
     kind: z.literal('ai-result'),
     key: z.string().regex(KEY_PATTERN),
   }),
+  z.strictObject({
+    kind: z.literal('depth'),
+    digest: z.string().regex(KEY_PATTERN),
+  }),
 ])
 
 export type PlanInputQuery = z.output<typeof PlanInputQuerySchema>
@@ -66,6 +72,7 @@ export function emptyPlanInputs(): PlanInputs {
     workflows: {},
     paintings: {},
     aiResults: {},
+    depths: {},
   }
 }
 
@@ -74,6 +81,8 @@ export interface PlanReaders {
   used: UsedSources
   painting(head: string): Promise<ReadonlyArray<PaintStroke> | undefined>
   aiResultPath(key: string): Promise<string | undefined>
+  /** Where the engine reads a Portrait focus depth, or undefined when none of the User's documents keeps it. */
+  depth(digest: string): Promise<string | undefined>
 }
 
 /**
@@ -119,6 +128,11 @@ export function recordingLookups(
     async aiResultPath(key) {
       const path = await readers.aiResultPath(key)
       inputs.aiResults[key] = path !== undefined
+      return path
+    },
+    async depth(digest) {
+      const path = await readers.depth(digest)
+      inputs.depths[digest] = path !== undefined
       return path
     },
   }

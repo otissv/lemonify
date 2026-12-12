@@ -125,8 +125,8 @@ describe('the pixel layer migration (agent painting decision 12)', () => {
     await test.close()
   })
 
-  it('runs last', () => {
-    expect(MIGRATIONS.at(-1)).toBe(pixelLayerMigration)
+  it('runs just before the portrait depths migration', () => {
+    expect(MIGRATIONS.at(-2)).toBe(pixelLayerMigration)
   })
 
   it('renames the kind everywhere it is stored, at any depth, and the action that adds one, leaving names people typed alone', async () => {

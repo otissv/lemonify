@@ -44,6 +44,7 @@ function lookups(paintings: Record<string, PaintStroke[]> = {}): PlanLookups {
     source: async (id) => (id === SOURCE || id === TWIN ? FILE : undefined),
     used: async () => undefined,
     painting: async (head) => paintings[head],
+    depth: async () => undefined,
   }
 }
 

@@ -51,7 +51,7 @@ describe('reset-step', () => {
         strength: 90,
         depthOfField: 0.5,
       }),
-      depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+      depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
     }
     const step = reset(pipelineOf(focus), resetChangeFor(focus))
     expect(step).toEqual({

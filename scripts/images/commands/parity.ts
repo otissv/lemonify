@@ -300,6 +300,10 @@ export const PORTRAIT_FOCUS_COMMANDS = {
     documentStepPortraitFocusAddCommand,
     documentStepPortraitFocusSetCommand,
   ],
+  depthPicture: {
+    internal:
+      "serves a depth kept with a document to the browser's plan, as the server's engine reads it from the same store (AI tools decision 40); the CLI's renders read it there directly",
+  },
 } as const satisfies Record<keyof PortraitFocusService, Coverage>
 
 export const BROWSER_AI_STEP_COMMANDS = {

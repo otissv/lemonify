@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -18,7 +18,6 @@ import {
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import {
   DEFAULT_PORTRAIT_FOCUS_SETTINGS,
-  PORTRAIT_DEPTH_IMAGE,
   createPortraitFocusStep,
 } from '@/features/portrait-focus/portrait-focus'
 
@@ -44,6 +43,7 @@ import {
   SequenceIds,
 } from '../testing/fakes'
 import { SharpImageEngine } from '../tools/image-engine'
+import { FileRenderStore } from '../tools/render-store'
 import { FileSourceStore } from '../tools/source-store'
 import { DocumentService } from './document-service'
 import { JobService } from './job-service'
@@ -65,7 +65,6 @@ let jobDao: MemoryJobDao
 let engine: NearLeftEngine
 let handler: PortraitDepthHandler
 let service: PortraitFocusService
-let uploads: string[]
 
 async function storedImage(png: Buffer, owner: Actor, fileName: string) {
   const contentHash = createHash('sha256').update(png).digest('hex')
@@ -189,11 +188,10 @@ function focusStep(view: DocumentView, at = -1) {
   return step
 }
 
-async function greysOf(sourceId: string): Promise<number[]> {
-  const source = await sources.findById(sourceId)
-  if (source === null) throw new Error('No such image.')
-  const file = await readFile(path.join(root, source.contentHash))
-  return [...(await sharp(file).extractChannel(0).raw().toBuffer())]
+async function greysOf(documentId: string, digest: string): Promise<number[]> {
+  const png = await documentDao.findDepth(documentId, digest)
+  if (png === null) throw new Error('No such depth.')
+  return [...(await sharp(png).extractChannel(0).raw().toBuffer())]
 }
 
 async function depthSteps(documentId: string) {
@@ -219,6 +217,7 @@ beforeEach(async () => {
     changes: new RecordingPublisher(),
     usedItems: new UsedItems({ documents: documentDao, workflows }),
     strokeByteLimit: Number.MAX_SAFE_INTEGER,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
   const results = new ResultService({
     results: new MemoryResultDao(),
@@ -234,24 +233,14 @@ beforeEach(async () => {
     workflows,
     sources,
     sourceStore: new FileSourceStore(root),
+    renders: new FileRenderStore(path.join(root, 'renders'), 1_000_000_000),
     results,
   })
-  uploads = []
   const depths = new PortraitDepths({
     documents,
     documentDao,
     planner,
     engine: new SharpImageEngine(),
-    sources,
-    sourceStore: new FileSourceStore(root),
-    library: {
-      async upload(actor, body, fileName) {
-        const chunks: Uint8Array[] = []
-        for await (const chunk of body) chunks.push(chunk)
-        uploads.push(fileName)
-        return storedImage(Buffer.concat(chunks), actor, fileName)
-      },
-    },
     workRoot: root,
   })
   jobDao = new MemoryJobDao()
@@ -345,7 +334,7 @@ describe('working the depth out on the server (decisions 25 and 28)', () => {
     })
   })
 
-  it('reads the picture before the step, saves the depth to the library once and keeps it in the step', async () => {
+  it('reads the picture before the step and keeps the depth with the document, not in the library (decision 40)', async () => {
     const focus = createPortraitFocusStep()
     const document = await documentWith([
       createPixelLayerStep(await halves()),
@@ -358,13 +347,31 @@ describe('working the depth out on the server (decisions 25 and 28)', () => {
     const after = await documents.get(ANN, document.id)
     const depth = focusStep(after).depth
     expect(depth).toBeDefined()
-    const greys = await greysOf(depth?.sourceId ?? '')
+    const greys = await greysOf(document.id, depth?.digest ?? '')
     expect(greys[0]).toBe(255)
     expect(greys[WIDTH - 1]).toBe(0)
-    expect(uploads).toEqual([PORTRAIT_DEPTH_IMAGE])
+    expect((await sources.listByOwner(ANN.userId)).length).toBe(1)
     expect(await depthSteps(document.id)).toEqual([
       { stepId: focus.id, key: depth?.from, outOfDate: false },
     ])
+  })
+
+  it('gives the depth to its owner by its digest, and to no one else', async () => {
+    const focus = createPortraitFocusStep()
+    const document = await documentWith([
+      createPixelLayerStep(await halves()),
+      focus,
+    ])
+    await workOutDepth(document.id, focus.id)
+    const digest =
+      focusStep(await documents.get(ANN, document.id)).depth?.digest ?? ''
+
+    expect(await service.depthPicture(ANN, digest)).toEqual(
+      await documentDao.findDepth(document.id, digest),
+    )
+    await expect(service.depthPicture(BEA, digest)).rejects.toThrow(
+      NotFoundError,
+    )
   })
 
   it('works it out from the picture the steps before it make', async () => {

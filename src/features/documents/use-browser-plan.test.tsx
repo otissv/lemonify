@@ -45,6 +45,7 @@ function imageAnswer(id: string): PlanInputs {
     workflows: {},
     paintings: {},
     aiResults: {},
+    depths: {},
   }
 }
 
@@ -73,7 +74,13 @@ describe('useBrowserPlanning', () => {
             images: {},
             aiResults: { [query.key]: false },
           }
-        : imageAnswer('id' in query ? query.id : query.head),
+        : imageAnswer(
+            'id' in query
+              ? query.id
+              : 'head' in query
+                ? query.head
+                : query.digest,
+          ),
     )
   })
 

@@ -32,6 +32,7 @@ const LOOKUPS: PlanLookups = {
   source: async () => undefined,
   used: async () => undefined,
   painting: async () => undefined,
+  depth: async () => undefined,
 }
 
 function plannedOf(...steps: PipelineStep[]): Promise<PlannedThumbnail[]> {

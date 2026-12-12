@@ -13,7 +13,7 @@ import { usePortraitDepthStore } from '@/store/portrait-depth-store'
 
 const STEP = {
   ...createPortraitFocusStep(),
-  depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+  depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
 }
 
 describe("what a Portrait focus step's row says about its depth (AI tools decisions 25 and 30)", () => {

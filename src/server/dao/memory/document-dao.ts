@@ -1,10 +1,15 @@
 import { ConflictError, NotFoundError } from '../../errors.ts'
-import { STALE_DOCUMENT_MESSAGE, StrokeQuotaError } from '../document-dao.ts'
+import {
+  DepthQuotaError,
+  STALE_DOCUMENT_MESSAGE,
+  StrokeQuotaError,
+} from '../document-dao.ts'
 import type {
   DocumentDao,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
+  NewDepths,
   NewStrokes,
   RecordedChange,
 } from '../document-dao.ts'
@@ -13,6 +18,7 @@ import {
   reachableStrokeIds,
 } from '../../painting/stroke-records.ts'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
+import { depthDigests } from '../../portrait/depth-records.ts'
 import { placeAt } from '@/lib/place-at'
 import type { MemoryStore } from './store.ts'
 
@@ -68,16 +74,50 @@ export class MemoryDocumentDao implements DocumentDao {
     return kept
   }
 
+  /** The document's depths with `added` stored, and those neither the pipeline nor `entries` names dropped; refused when the owner would keep more than `byteLimit` bytes. */
+  #depthsWith(
+    document: DocumentRecord,
+    entries: ReadonlyArray<HistoryEntryRecord>,
+    added: NewDepths,
+  ): Map<string, Uint8Array> {
+    const named = depthDigests([
+      document.pipeline,
+      entries.map((entry) => entry.patch),
+    ])
+    const depths = new Map<string, Uint8Array>()
+    for (const [digest, png] of this.#store.depths.get(document.id) ?? [])
+      if (named.has(digest)) depths.set(digest, png)
+    for (const { digest, png } of added.depths)
+      if (named.has(digest) && !depths.has(digest)) depths.set(digest, png)
+    let bytes = 0
+    for (const [documentId, kept] of this.#store.depths) {
+      const owner = this.#store.documents.get(documentId)?.ownerId
+      if (documentId === document.id || owner !== document.ownerId) continue
+      for (const png of kept.values()) bytes += png.byteLength
+    }
+    for (const png of depths.values()) bytes += png.byteLength
+    if (added.depths.length > 0 && bytes > added.byteLimit)
+      throw new DepthQuotaError(added.byteLimit)
+    return depths
+  }
+
   async insert(
     document: DocumentRecord,
     sourceIds: string[],
     painted?: NewStrokes,
+    depths?: NewDepths,
   ): Promise<void> {
     const strokes =
       painted === undefined
         ? new Map<string, StrokeRecord>()
         : this.#paintedWith(document, [], painted)
+    const kept = this.#depthsWith(
+      document,
+      [],
+      depths ?? { depths: [], byteLimit: Number.POSITIVE_INFINITY },
+    )
     this.#store.strokes.set(document.id, strokes)
+    this.#store.depths.set(document.id, kept)
     this.#store.documents.set(document.id, document)
     this.#store.documentOrder.unshift(document.id)
     this.#store.entries.set(document.id, [])
@@ -124,6 +164,7 @@ export class MemoryDocumentDao implements DocumentDao {
     this.#store.entries.delete(id)
     this.#store.operands.delete(id)
     this.#store.strokes.delete(id)
+    this.#store.depths.delete(id)
   }
 
   async applyChange(change: RecordedChange): Promise<DocumentRecord> {
@@ -153,8 +194,14 @@ export class MemoryDocumentDao implements DocumentDao {
       entries,
       change.painted ?? { strokes: [], byteLimit: Number.POSITIVE_INFINITY },
     )
+    const depths = this.#depthsWith(
+      next,
+      entries,
+      change.depths ?? { depths: [], byteLimit: Number.POSITIVE_INFINITY },
+    )
     this.#store.entries.set(change.id, entries)
     this.#store.strokes.set(change.id, strokes)
+    this.#store.depths.set(change.id, depths)
     return this.#save(next, change.operandSourceIds)
   }
 
@@ -247,6 +294,36 @@ export class MemoryDocumentDao implements DocumentDao {
         bytes += record.bytes
       }
     }
+    return bytes
+  }
+
+  async findDepth(
+    documentId: string,
+    digest: string,
+  ): Promise<Uint8Array | null> {
+    return this.#store.depths.get(documentId)?.get(digest) ?? null
+  }
+
+  async ownedDepth(
+    ownerId: string,
+    digest: string,
+  ): Promise<Uint8Array | null> {
+    for (const document of await this.listByOwner(ownerId)) {
+      const png = await this.findDepth(document.id, digest)
+      if (png !== null) return png
+    }
+    return null
+  }
+
+  async ownsDepth(ownerId: string, digest: string): Promise<boolean> {
+    return (await this.ownedDepth(ownerId, digest)) !== null
+  }
+
+  async depthBytes(ownerId: string): Promise<number> {
+    let bytes = 0
+    for (const document of await this.listByOwner(ownerId))
+      for (const png of this.#store.depths.get(document.id)?.values() ?? [])
+        bytes += png.byteLength
     return bytes
   }
 }

@@ -13,7 +13,11 @@ import type { DocumentRecord } from '../dao/document-dao.ts'
 import { StaleJobError } from '../jobs/job-handler.ts'
 import type { ResultService } from '../services/result-service.ts'
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
-import { ownedPainting, ownedUsedSources } from './used-pictures.ts'
+import {
+  ownedDepthFile,
+  ownedPainting,
+  ownedUsedSources,
+} from './used-pictures.ts'
 import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { OwnedItems } from './used-pictures.ts'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
@@ -161,6 +165,9 @@ export class DocumentPlanner {
       case 'ai-result':
         await lookups.aiResultPath(query.key)
         break
+      case 'depth':
+        await lookups.depth(query.digest)
+        break
     }
     return inputs
   }
@@ -170,6 +177,7 @@ export class DocumentPlanner {
       used: ownedUsedSources(ownerId, this.#deps),
       painting: ownedPainting(ownerId, this.#deps.documents),
       aiResultPath: (key) => this.#deps.results.findPath(ownerId, key),
+      depth: ownedDepthFile(ownerId, this.#deps),
     }
   }
 
@@ -181,6 +189,7 @@ export class DocumentPlanner {
       source: readers.used.image,
       used: (item) => usedPicture(item, readers.used),
       painting: readers.painting,
+      depth: readers.depth,
     }
   }
 }

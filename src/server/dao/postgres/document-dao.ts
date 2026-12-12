@@ -11,12 +11,20 @@ import {
 import { STALE_DOCUMENT_MESSAGE, StrokeQuotaError } from '../document-dao.ts'
 import { StrokeSchema } from '@/features/painting/stroke'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
+import {
+  documentDepth,
+  ownerDepth,
+  ownerDepthBytes,
+  ownerHasDepth,
+  storeDepths,
+} from './portrait-depths.ts'
 import { placeAt } from '@/lib/place-at'
 import type {
   DocumentDao,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
+  NewDepths,
   NewStrokes,
   RecordedChange,
 } from '../document-dao.ts'
@@ -259,6 +267,7 @@ export class PostgresDocumentDao implements DocumentDao {
     document: DocumentRecord,
     sourceIds: string[],
     painted?: NewStrokes,
+    depths?: NewDepths,
   ): Promise<void> {
     await this.#database.transaction(async (trx) => {
       await trx('documents').insert({
@@ -275,6 +284,9 @@ export class PostgresDocumentDao implements DocumentDao {
       await linkOperands(trx, document.id, sourceIds)
       if (painted !== undefined) {
         await storeStrokes(trx, document.id, document.ownerId, painted)
+      }
+      if (depths !== undefined) {
+        await storeDepths(trx, document.id, document.ownerId, depths)
       }
     })
   }
@@ -356,6 +368,12 @@ export class PostgresDocumentDao implements DocumentDao {
         change.id,
         row.owner_id,
         change.painted ?? { strokes: [], byteLimit: Number.POSITIVE_INFINITY },
+      )
+      await storeDepths(
+        trx,
+        change.id,
+        row.owner_id,
+        change.depths ?? { depths: [], byteLimit: Number.POSITIVE_INFINITY },
       )
       return reload(trx, change.id)
     })
@@ -447,5 +465,21 @@ export class PostgresDocumentDao implements DocumentDao {
 
   strokeBytes(ownerId: string): Promise<number> {
     return ownerStrokeBytes(this.#database, ownerId)
+  }
+
+  findDepth(documentId: string, digest: string): Promise<Uint8Array | null> {
+    return documentDepth(this.#database, documentId, digest)
+  }
+
+  ownedDepth(ownerId: string, digest: string): Promise<Uint8Array | null> {
+    return ownerDepth(this.#database, ownerId, digest)
+  }
+
+  ownsDepth(ownerId: string, digest: string): Promise<boolean> {
+    return ownerHasDepth(this.#database, ownerId, digest)
+  }
+
+  depthBytes(ownerId: string): Promise<number> {
+    return ownerDepthBytes(this.#database, ownerId)
   }
 }

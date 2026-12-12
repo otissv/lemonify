@@ -30,6 +30,8 @@ export enum RenderKind {
   PreviewTiles = 'preview-tiles',
   /** An AI mask tool's matte, shown on the canvas while the person clicks (AI tools decision 13). Greys, the size of the pixel layer's own pixels, kept losslessly. */
   MaskPreview = 'mask-preview',
+  /** A Portrait focus depth as the server's engine reads it, written from the document's own store (AI tools decision 40). A grey PNG; never served. */
+  PortraitDepth = 'portrait-depth',
 }
 
 /** The kinds kept as tile pyramids rather than encoded pictures. */
@@ -50,6 +52,7 @@ export const RENDER_MEDIA_TYPE = 'image/webp'
 
 const EXTENSION = '.webp'
 const PYRAMID_EXTENSION = '.pyramid'
+const PNG_EXTENSION = '.png'
 const PARTIAL_SUFFIX = '.partial'
 const SIZE_SUFFIX = '.size.json'
 const KEY_PATTERN = /^[0-9a-f]{64}$/
@@ -96,6 +99,7 @@ export function isRenderKey(key: string): boolean {
 }
 
 function extensionOf(kind: RenderKind): string {
+  if (kind === RenderKind.PortraitDepth) return PNG_EXTENSION
   return PYRAMID_KINDS.has(kind) ? PYRAMID_EXTENSION : EXTENSION
 }
 

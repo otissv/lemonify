@@ -15,6 +15,11 @@ export function sourcePreviewCopyUrl(sourceId: string): string {
   return `/api/preview-copies/sources/${encodeURIComponent(sourceId)}`
 }
 
+/** A Portrait focus depth kept with one of the User's documents, by its digest, as a grey PNG (AI tools decision 40). */
+export function portraitDepthUrl(digest: string): string {
+  return `/api/portrait-depths/${encodeURIComponent(digest)}`
+}
+
 /** An AI result, by its key, as the browser engines draw from it, kept as tiles. */
 export function resultPreviewCopyUrl(key: string): string {
   return `/api/preview-copies/results/${encodeURIComponent(key)}`

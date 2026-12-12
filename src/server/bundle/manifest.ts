@@ -17,8 +17,8 @@ import { paintingHeads } from '../painting/stroke-records.ts'
 import { SOURCE_MEDIA_TYPES } from '../tools/image-inspector.ts'
 
 export const BUNDLE_FORMAT = 'lemonify-document'
-/** The version files are written in: 3 added the strokes of painted layers. */
-export const BUNDLE_VERSION = 3
+/** The version files are written in: 3 added the strokes of painted layers, 4 the depths of Portrait focus steps (AI tools decision 40), held as objects by their digest. */
+export const BUNDLE_VERSION = 4
 /** The oldest version that can still be read: 2, when images became layers. */
 export const MIN_BUNDLE_VERSION = 2
 export const MANIFEST_ENTRY = 'manifest.json'

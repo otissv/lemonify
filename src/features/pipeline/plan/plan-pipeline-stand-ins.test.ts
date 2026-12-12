@@ -27,6 +27,7 @@ function lookups(results: Record<string, string> = {}): PlanLookups {
     source: async () => undefined,
     used: async () => undefined,
     painting: async () => undefined,
+    depth: async () => undefined,
   }
 }
 

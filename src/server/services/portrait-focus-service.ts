@@ -3,6 +3,7 @@ import type { DocumentView } from '@/features/documents/document'
 import { childSteps } from '@/features/pipeline/pipeline'
 import {
   DEFAULT_PORTRAIT_FOCUS_SETTINGS,
+  PortraitDepthSchema,
   PortraitFocusSettingsSchema,
   createPortraitFocusStep,
 } from '@/features/portrait-focus/portrait-focus'
@@ -36,6 +37,7 @@ import type { JobService, JobView } from './job-service.ts'
 import type { PortraitDepths } from './portrait-depths.ts'
 
 const NO_PLACE = 'There is no group or embedded document layer with that id.'
+const DepthDigestSchema = PortraitDepthSchema.shape.digest
 
 export interface PortraitFocusServiceDeps {
   depths: PortraitDepths
@@ -159,6 +161,12 @@ export class PortraitFocusService {
   ): Promise<DocumentView> {
     const asked = checked(PortraitDepthSaveSchema, request)
     return this.#deps.depths.save(actor, asked, png)
+  }
+
+  /** One of the actor's depths as a grey PNG, by its digest (AI tools decision 40); another User's is never found. */
+  depthPicture(actor: Actor, digest: string): Promise<Uint8Array> {
+    const asked = checked(DepthDigestSchema, digest)
+    return this.#deps.depths.ownedPicture(actor, asked)
   }
 
   /** Sets the focus to the depth at a point of the canvas: a click on the canvas, or the CLI's `--focus-at`. */

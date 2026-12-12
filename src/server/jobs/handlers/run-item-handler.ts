@@ -19,10 +19,12 @@ import {
   planPipeline,
 } from '@/features/pipeline/plan/plan-pipeline'
 import {
+  ownedDepthFile,
   ownedImage,
   ownedPainting,
   snapshotSources,
 } from '../../render/used-pictures.ts'
+import type { DepthFileStore } from '../../render/used-pictures.ts'
 import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import type { ResultService } from '../../services/result-service.ts'
@@ -51,8 +53,10 @@ import type { AiBatchEntry } from './ai-batch.ts'
 
 export type RunItemHandlerDependencies = {
   workflows: WorkflowDao
-  /** Where the paintings of the documents the run's layers use are kept. */
-  documents: Pick<DocumentDao, 'ownedStrokeChain'>
+  /** Where the paintings and Portrait focus depths of the documents the run's layers use are kept. */
+  documents: Pick<DocumentDao, 'ownedStrokeChain' | 'ownsDepth' | 'ownedDepth'>
+  /** Where those depths are written for the engine to read. */
+  renders: DepthFileStore
   sources: SourceDao
   sourceStore: SourceStore
   engine: ImageEngine
@@ -167,6 +171,7 @@ export class RunItemHandler implements JobHandler {
       source: images,
       used: (item) => usedPicture(item, copies),
       painting: ownedPainting(job.ownerId, this.#deps.documents),
+      depth: ownedDepthFile(job.ownerId, this.#deps),
     }
     const segments = await runSegments(pipeline, lookups, (index) =>
       segmentOutput(directory, source.id, index),

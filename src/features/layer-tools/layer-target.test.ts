@@ -97,7 +97,7 @@ describe('what the layer toolbar works on (painting decisions 26 and 39)', () =>
     expect(FOCUS_TOOL.unusableReason?.(target)).toBe(NO_DEPTH_YET)
     const withDepth = {
       ...focus,
-      depth: { sourceId: 'depth', from: 'a'.repeat(64) },
+      depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
     }
     expect(
       FOCUS_TOOL.unusableReason?.({ kind: 'layer', step: withDepth }),

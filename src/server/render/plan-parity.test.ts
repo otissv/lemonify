@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
@@ -47,6 +50,7 @@ import {
   RecordingPublisher,
   SequenceIds,
 } from '../testing/fakes.ts'
+import { FileRenderStore } from '../tools/render-store.ts'
 import { DocumentPlanner } from './document-planner.ts'
 
 const ANN = 'ann'
@@ -166,6 +170,10 @@ beforeEach(async () => {
     workflows: new MemoryWorkflowDao(memory),
     sources: new MemorySourceDao(memory),
     sourceStore: new MemorySourceStore(),
+    renders: new FileRenderStore(
+      path.join(tmpdir(), 'plan-parity-depths'),
+      Number.MAX_SAFE_INTEGER,
+    ),
     results,
   })
   await addImage('image-a')

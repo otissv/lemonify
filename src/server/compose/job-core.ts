@@ -264,6 +264,7 @@ function buildHandlers(
       documents: daos.documents,
       sources: daos.sources,
       sourceStore: stores.sources,
+      renders: stores.renders,
       engine,
       registry: parts.aiTools,
       results,
@@ -333,6 +334,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     changes,
     usedItems,
     strokeByteLimit: config.maxStrokeBytesPerUser,
+    depthByteLimit: config.maxDepthBytesPerUser,
   })
   const maskParts = new MaskPartPlacer({
     documents: daos.documents,
@@ -386,6 +388,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     workflows: daos.workflows,
     sources: daos.sources,
     sourceStore: stores.sources,
+    renders: stores.renders,
     results,
   })
   const workflowPlanner = new WorkflowPlanner({
@@ -393,6 +396,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     workflows: daos.workflows,
     sources: daos.sources,
     sourceStore: stores.sources,
+    renders: stores.renders,
   })
   const workflows = new WorkflowService({
     workflows: daos.workflows,
@@ -415,9 +419,6 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     documentDao: daos.documents,
     planner,
     engine: imageEngine,
-    sources: daos.sources,
-    sourceStore: stores.sources,
-    library: sources,
     workRoot: workDir(config),
   })
   const browserAiSteps = new BrowserAiSteps({

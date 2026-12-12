@@ -42,6 +42,7 @@ const LOOKUPS: PlanLookups = {
   source: async (id) => (id === 'image' ? IMAGE : undefined),
   used: async () => ({ canvas: USED_CANVAS, steps: [] }),
   painting: async () => undefined,
+  depth: async () => undefined,
 }
 
 describe('which small pictures the browser engine draws (decisions 12 and 36 of the browser preview to-do)', () => {

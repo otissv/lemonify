@@ -62,6 +62,7 @@ function serviceWith(strokeByteLimit: number): DocumentService {
       workflows: new MemoryWorkflowDao(store),
     }),
     strokeByteLimit,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
 }
 

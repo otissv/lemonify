@@ -37,10 +37,10 @@ describe('Portrait focus settings', () => {
 
   it('keeps a saved depth with the key of the picture it was worked out from', () => {
     expect(
-      PortraitDepthSchema.safeParse({ sourceId: 's', from: KEY }).success,
+      PortraitDepthSchema.safeParse({ digest: KEY, from: KEY }).success,
     ).toBe(true)
     expect(
-      PortraitDepthSchema.safeParse({ sourceId: 's', from: 'x' }).success,
+      PortraitDepthSchema.safeParse({ digest: 's', from: KEY }).success,
     ).toBe(false)
   })
 })
