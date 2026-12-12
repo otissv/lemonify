@@ -413,6 +413,13 @@ function settingsInverse(
         tool: step.tool,
         settings: step.settings,
       }
+    case AiToolId.FaceRestore:
+      return {
+        type: 'set-settings',
+        stepId,
+        tool: step.tool,
+        settings: step.settings,
+      }
   }
 }
 

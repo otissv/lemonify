@@ -9,6 +9,7 @@ import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
 export enum AiToolId {
   Upscale = 'upscale',
   Denoise = 'denoise',
+  FaceRestore = 'face-restore',
   RemoveBackground = 'remove-background',
   ClickSelect = 'click-select',
   ObjectRemoval = 'object-removal',
@@ -49,6 +50,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
   [AiToolId.Denoise]: {
     id: AiToolId.Denoise,
     label: 'Denoise',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Image,
+  },
+  [AiToolId.FaceRestore]: {
+    id: AiToolId.FaceRestore,
+    label: 'Face restoration',
     pool: WorkerPool.Gpu,
     output: AiOutput.Image,
   },
@@ -93,7 +100,10 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
 
 /** The tools an AI step runs: those whose output is a picture. A mask tool adds to a layer's mask instead. */
-export type AiStepToolId = AiToolId.Upscale | AiToolId.Denoise
+export type AiStepToolId =
+  | AiToolId.Upscale
+  | AiToolId.Denoise
+  | AiToolId.FaceRestore
 
 export function isAiStepTool(tool: AiToolId): tool is AiStepToolId {
   return AI_TOOLS[tool].output === AiOutput.Image
@@ -106,6 +116,20 @@ export const DenoiseSettingsSchema = z.strictObject({
   model: z.string().min(1),
 })
 export type DenoiseSettings = z.output<typeof DenoiseSettingsSchema>
+
+/** How much of the restored face shows over the original, in per cent (AI tools decision 45). */
+export const FACE_RESTORE_STRENGTH = { min: 0, max: 100, start: 100 } as const
+
+/** Face restoration's settings: the model, from the face restoration catalogue, and Strength (AI tools decisions 41 and 45). */
+export const FaceRestoreSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+  strength: z
+    .number()
+    .int()
+    .min(FACE_RESTORE_STRENGTH.min)
+    .max(FACE_RESTORE_STRENGTH.max),
+})
+export type FaceRestoreSettings = z.output<typeof FaceRestoreSettingsSchema>
 
 /**
  * `tool` and that tool's settings, plus whatever `shape` adds. The union is
@@ -123,6 +147,11 @@ export function aiToolSchema<Shape extends z.ZodRawShape>(shape: Shape) {
       ...shape,
       tool: z.literal(AiToolId.Denoise),
       settings: DenoiseSettingsSchema,
+    }),
+    z.strictObject({
+      ...shape,
+      tool: z.literal(AiToolId.FaceRestore),
+      settings: FaceRestoreSettingsSchema,
     }),
   ])
 }
@@ -166,8 +195,8 @@ export type AiToolSettings =
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =
   Step extends unknown ? Pick<Step, 'tool' | 'settings'> : never
 
-/** One model Denoise offers. */
-export interface DenoiseModelSummary {
+/** One model Denoise or Face restoration offers. */
+export interface NamedModelSummary {
   name: string
   description: string
 }
@@ -176,10 +205,18 @@ export interface DenoiseModelSummary {
 export interface DenoiseCatalogue {
   tool: AiToolId.Denoise
   defaultModel: string
-  models: ReadonlyArray<DenoiseModelSummary>
+  models: ReadonlyArray<NamedModelSummary>
+}
+
+/** Face restoration's models and which one a new step starts with. */
+export interface FaceRestoreCatalogue {
+  tool: AiToolId.FaceRestore
+  defaultModel: string
+  models: ReadonlyArray<NamedModelSummary>
 }
 
 /** The models an AI step's tool offers and which one a new step starts with, named by the tool so each tool's own kind of model can be told apart. Upscale's models say which scales and noise levels they support. */
 export type AiCatalogue =
   | ({ tool: AiToolId.Upscale } & UpscaleCatalogue)
   | DenoiseCatalogue
+  | FaceRestoreCatalogue

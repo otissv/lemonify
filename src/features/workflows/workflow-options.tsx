@@ -13,8 +13,13 @@ import {
 import { Button } from '@/components/ui/button'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiContent, DenoiseSettings } from '@/features/ai/ai-tools'
+import type {
+  AiContent,
+  DenoiseSettings,
+  FaceRestoreSettings,
+} from '@/features/ai/ai-tools'
 import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
+import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
 import { CanvasForm } from '@/features/documents/canvas-form'
 import { ClipToggle } from '@/features/pipeline/clip-toggle'
 import type { DocumentChange } from '@/features/pipeline/document-change'
@@ -108,6 +113,10 @@ function AiSettingsForm({
     onChange({ tool: AiToolId.Denoise, settings })
   }
 
+  function handleFaceRestoreChange(settings: FaceRestoreSettings): void {
+    onChange({ tool: AiToolId.FaceRestore, settings })
+  }
+
   if (step.tool === AiToolId.Upscale && catalogue.tool === AiToolId.Upscale)
     return (
       <UpscaleSettingsForm
@@ -122,6 +131,17 @@ function AiSettingsForm({
         catalogue={catalogue}
         settings={step.settings}
         onChange={handleDenoiseChange}
+      />
+    )
+  if (
+    step.tool === AiToolId.FaceRestore &&
+    catalogue.tool === AiToolId.FaceRestore
+  )
+    return (
+      <FaceRestoreSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleFaceRestoreChange}
       />
     )
   return (

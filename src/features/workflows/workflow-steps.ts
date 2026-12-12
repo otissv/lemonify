@@ -28,6 +28,8 @@ function aiSummary(step: AiStep): string {
       return `${step.settings.model} · ${step.settings.scale}×`
     case AiToolId.Denoise:
       return step.settings.model
+    case AiToolId.FaceRestore:
+      return `${step.settings.model} · ${step.settings.strength}%`
   }
 }
 

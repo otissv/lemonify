@@ -846,6 +846,51 @@ describe('StepOptions', () => {
     })
   })
 
+  describe('a face restoration step (AI tools decisions 41 and 45)', () => {
+    function faceStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.FaceRestore,
+        settings: { model: 'restoreformer-pp', strength },
+      })
+    }
+
+    it('shows its model and Strength', () => {
+      showOptionsOf(faceStep(60))
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+        'RestoreFormer++',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('60')
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(faceStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '40{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'restoreformer-pp', strength: 40 },
+        })
+      })
+    })
+
+    it('resets to full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(faceStep(30))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'restoreformer-pp', strength: 100 },
+        })
+      })
+    })
+  })
+
   describe('an upscale step', () => {
     it('starts from the settings it was added with', () => {
       showOptionsOf(upscaleStep())

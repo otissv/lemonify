@@ -58,6 +58,14 @@ export const AI_CATALOGUES: AiCatalogues = [
       ],
     },
   },
+  {
+    tool: AiToolId.FaceRestore,
+    catalogue: {
+      tool: AiToolId.FaceRestore,
+      defaultModel: 'restoreformer-pp',
+      models: [{ name: 'restoreformer-pp', description: 'RestoreFormer++' }],
+    },
+  },
 ]
 
 /** The layer every document starts with, which sets its canvas, with an id that stays the same between calls. */

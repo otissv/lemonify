@@ -10,6 +10,7 @@ import {
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
 import { browserDenoise } from '@/features/ai/browser-denoise'
+import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import { decodedPixels, encodedPicture } from '@/features/ai/browser-pictures'
 
 vi.mock('@/features/ai/browser-ai-step-functions', () => ({
@@ -17,6 +18,9 @@ vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   saveAiStepResult: vi.fn(),
 }))
 vi.mock('@/features/ai/browser-denoise', () => ({ browserDenoise: vi.fn() }))
+vi.mock('@/features/ai/browser-face-restore', () => ({
+  browserFaceRestore: vi.fn(),
+}))
 vi.mock('@/features/ai/browser-pictures', async (original) => ({
   ...(await original<typeof import('@/features/ai/browser-pictures')>()),
   decodedPixels: vi.fn(),
@@ -72,6 +76,26 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
         result: 'AQID',
       },
     })
+  })
+
+  it("restores the faces of the picture before the step with the step's model and Strength (AI tools decision 44)", async () => {
+    vi.mocked(browserFaceRestore).mockResolvedValue(new Uint8Array(8).fill(5))
+    const steps = run()
+    await runAiStepInBrowser(
+      {
+        tool: AiToolId.FaceRestore,
+        settings: { model: 'restoreformer-pp', strength: 70 },
+      },
+      steps,
+    )
+    const [model, pixels, width, height, strength, progress] =
+      vi.mocked(browserFaceRestore).mock.calls[0] ?? []
+    expect(model?.name).toBe('restoreformer-pp')
+    expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
+    expect([width, height, strength]).toEqual([2, 1, 70])
+    expect(progress).toBe(steps)
+    expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(5), 2, 1)
+    expect(saveAiStepResult).toHaveBeenCalledOnce()
   })
 
   it('refuses a model that does not run in the browser, saving nothing', async () => {

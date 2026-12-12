@@ -93,6 +93,16 @@ export function denoiseEntry(engine: AiStepEngine): AiToolEntry {
   }
 }
 
+/** Face restoration, on its ONNX engine (AI tools decisions 41 and 42): an AI step whose output is the picture with its faces restored, with the models its catalogue offers. */
+export function faceRestoreEntry(engine: AiStepEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.FaceRestore],
+    engine,
+    batchKey: batchBySettings(AiToolId.FaceRestore),
+    catalogue: () => engine.catalogue(AiToolId.FaceRestore),
+  }
+}
+
 /** Click to select, on the segmentation engine (AI tools decisions 12 and 13): its output is a matte for a layer's mask. Each set of clicks is a batch of its own. */
 export function clickSelectEntry(engine: AiEngine): AiToolEntry {
   return {

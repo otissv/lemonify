@@ -9,8 +9,11 @@ import type {
   AiCatalogue,
   DenoiseCatalogue,
   DenoiseSettings,
+  FaceRestoreCatalogue,
+  FaceRestoreSettings,
 } from '@/features/ai/ai-tools'
 import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
+import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   PipelineStepKind,
@@ -216,6 +219,12 @@ interface DenoiseStepOptionsProps {
   catalogue: DenoiseCatalogue
 }
 
+interface FaceRestoreStepOptionsProps {
+  documentId: string
+  step: Extract<AiStep, { tool: AiToolId.FaceRestore }>
+  catalogue: FaceRestoreCatalogue
+}
+
 type SharpOptions = SharpStep['options']
 
 function SharpStepOptions({
@@ -309,6 +318,35 @@ function DenoiseStepOptions({
   return (
     <>
       <DenoiseSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleChange}
+      />
+      <AiRunControl documentId={documentId} stepId={stepId} />
+    </>
+  )
+}
+
+function FaceRestoreStepOptions({
+  documentId,
+  step,
+  catalogue,
+}: FaceRestoreStepOptionsProps): React.JSX.Element {
+  const stepId = step.id
+
+  const handleChange = useCallback(
+    (settings: FaceRestoreSettings): void => {
+      setAiSettings(documentId, stepId, {
+        tool: AiToolId.FaceRestore,
+        settings,
+      })
+    },
+    [documentId, stepId],
+  )
+
+  return (
+    <>
+      <FaceRestoreSettingsForm
         catalogue={catalogue}
         settings={step.settings}
         onChange={handleChange}
@@ -447,6 +485,7 @@ export function StepOptions({
   )?.message
   const upscaleCatalogue = catalogueFor(catalogues, AiToolId.Upscale)
   const denoiseCatalogue = catalogueFor(catalogues, AiToolId.Denoise)
+  const faceRestoreCatalogue = catalogueFor(catalogues, AiToolId.FaceRestore)
   const sizeBefore = usePictureSizeBefore(documentId, selectedId)
   const handleReset = useCallback(
     (change: DocumentChange): void => {
@@ -546,6 +585,16 @@ export function StepOptions({
             documentId={documentId}
             step={step}
             catalogue={denoiseCatalogue}
+          />
+        )}
+      {step.kind === PipelineStepKind.Ai &&
+        step.tool === AiToolId.FaceRestore &&
+        faceRestoreCatalogue?.tool === AiToolId.FaceRestore && (
+          <FaceRestoreStepOptions
+            key={step.id}
+            documentId={documentId}
+            step={step}
+            catalogue={faceRestoreCatalogue}
           />
         )}
       <StepResetButton

@@ -3,6 +3,8 @@ import path from 'node:path'
 import { installModelFiles } from '../images/model-install.ts'
 import type { Fetcher } from '../images/model-install.ts'
 import type { DenoiseModel } from './denoise-catalogue.ts'
+import { faceRestoreModelFiles } from './face-restore-catalogue.ts'
+import type { FaceRestoreModel } from './face-restore-catalogue.ts'
 import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
 import { segmentModelFiles } from './segment-catalogue.ts'
@@ -58,6 +60,30 @@ export async function installDenoiseModel(
     fetch: fetcher,
   })
   return path.join(directory, model.file.name)
+}
+
+/** Where Face restoration's two models are, once installed. */
+export interface FaceRestoreModelPaths {
+  restorer: string
+  detector: string
+}
+
+/** Downloads Face restoration's restoring model, its face finder and both licence files into one folder of `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 41); gives the two models' paths. */
+export async function installFaceRestoreModel(
+  root: string,
+  model: FaceRestoreModel,
+  fetcher?: Fetcher,
+): Promise<FaceRestoreModelPaths> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: faceRestoreModelFiles(model),
+    fetch: fetcher,
+  })
+  return {
+    restorer: path.join(directory, model.file.name),
+    detector: path.join(directory, model.detector.file.name),
+  }
 }
 
 /** Where a segmentation model's two graphs are, once installed. */

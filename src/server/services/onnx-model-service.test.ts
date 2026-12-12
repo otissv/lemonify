@@ -6,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
 import { DenoiseRunsOn, defaultDenoiseModel } from '@/lib/ai/denoise-catalogue'
+import {
+  FaceRestoreRunsOn,
+  defaultFaceRestoreModel,
+} from '@/lib/ai/face-restore-catalogue'
 import { defaultInpaintModel } from '@/lib/ai/inpaint-catalogue'
 import { defaultSegmentModel } from '@/lib/ai/segment-catalogue'
 import { NotFoundError } from '../errors'
@@ -54,6 +58,16 @@ beforeEach(async () => {
       const file = path.join(root, model.file.name)
       await writeFile(file, 'scunet')
       return file
+    },
+    installFaceRestore: async (_root, model) => {
+      installed.push(model.name)
+      const directory = path.join(root, model.directory)
+      await mkdir(directory, { recursive: true })
+      const restorer = path.join(directory, model.file.name)
+      const detector = path.join(directory, model.detector.file.name)
+      await writeFile(restorer, 'restoreformer')
+      await writeFile(detector, 'yunet')
+      return { restorer, detector }
     },
     installInpaint: async (_root, model) => {
       installed.push(model.name)
@@ -123,6 +137,23 @@ describe("the model files the browser runs, from the server's checked copies (AI
     await expect(
       service.browserFile(model.name, model.licenceFile.name),
     ).rejects.toThrow(NotFoundError)
+  })
+
+  it("serves Face restoration's two models, which run in both places (decision 44), and neither licence file", async () => {
+    const model = defaultFaceRestoreModel(FaceRestoreRunsOn.Browser)
+    expect(
+      await contentOf(await service.browserFile(model.name, model.file.name)),
+    ).toBe('restoreformer')
+    expect(
+      await contentOf(
+        await service.browserFile(model.name, model.detector.file.name),
+      ),
+    ).toBe('yunet')
+    expect(installed).toEqual([model.name, model.name])
+    for (const file of [model.licenceFile, model.detector.licenceFile])
+      await expect(service.browserFile(model.name, file.name)).rejects.toThrow(
+        NotFoundError,
+      )
   })
 
   it('serves no model that does not run in the browser, and no file a model does not have', async () => {

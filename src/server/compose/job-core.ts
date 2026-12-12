@@ -10,6 +10,7 @@ import {
   AiToolRegistry,
   clickSelectEntry,
   denoiseEntry,
+  faceRestoreEntry,
   objectRemovalEntry,
   depthMapEntry,
   skySelectionEntry,
@@ -18,6 +19,7 @@ import {
 } from '../ai/ai-tool-registry.ts'
 import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
 import { DenoiseEngine } from '../ai/denoise-engine.ts'
+import { FaceRestoreEngine } from '../ai/face-restore-engine.ts'
 import { InpaintEngine } from '../ai/inpaint-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
@@ -98,6 +100,8 @@ export type JobCoreDeps = {
   inpaintEngine?: AiEngine
   /** SCUNet on ONNX Runtime, for Denoise, unless a test stands in for it. */
   denoiseEngine?: AiStepEngine
+  /** RestoreFormer++ and YuNet on ONNX Runtime, for Face restoration, unless a test stands in for them. */
+  faceRestoreEngine?: AiStepEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -361,6 +365,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     denoiseEntry(
       deps.denoiseEngine ??
         new DenoiseEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
+    faceRestoreEntry(
+      deps.faceRestoreEngine ??
+        new FaceRestoreEngine({
           modelsRoot: path.resolve(ONNX_MODELS_ROOT),
           device: config.onnxDevice,
         }),

@@ -17,12 +17,13 @@ export type AiStandIn =
 /** What stands in for an AI step's result. */
 export type AiStandInRule = (step: AiContent<AiStep>) => AiStandIn
 
-/** What stands in for this AI step's result until it has one; adding a tool adds a case here. Denoise keeps the size, so the picture passes on unchanged (AI tools decision 36). */
+/** What stands in for this AI step's result until it has one; adding a tool adds a case here. Denoise and Face restoration keep the size, so the picture passes on unchanged (AI tools decisions 36 and 42). */
 export function aiStandIn(step: AiContent<AiStep>): AiStandIn {
   switch (step.tool) {
     case AiToolId.Upscale:
       return { kind: AiStandInKind.Scale, factor: step.settings.scale }
     case AiToolId.Denoise:
+    case AiToolId.FaceRestore:
       return { kind: AiStandInKind.PassThrough }
   }
 }

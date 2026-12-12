@@ -97,7 +97,7 @@ export type App = {
   objectRemoval: ObjectRemovalService
   /** Portrait focus: a blur by depth, worked out once with the Depth map model and kept in the step (AI tools decisions 25 to 30). */
   portraitFocus: PortraitFocusService
-  /** AI steps worked out in the browser, such as Denoise: the picture before the step, and its result kept as the step's Result (AI tools decision 38). */
+  /** AI steps worked out in the browser, such as Denoise and Face restoration: the picture before the step, and its result kept as the step's Result (AI tools decision 38). */
   browserAiSteps: BrowserAiSteps
   /** The model files the browser runs, from the server's checked copies (AI tools decision 11). */
   onnxModels: OnnxModelService
@@ -155,6 +155,8 @@ export type AppOverrides = {
   inpaintEngine?: AiEngine
   /** Stands in for SCUNet on ONNX Runtime, for Denoise. */
   denoiseEngine?: AiStepEngine
+  /** Stands in for RestoreFormer++ and YuNet on ONNX Runtime, for Face restoration. */
+  faceRestoreEngine?: AiStepEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -238,6 +240,7 @@ export async function createApp(
     segmentEngine: overrides.segmentEngine,
     inpaintEngine: overrides.inpaintEngine,
     denoiseEngine: overrides.denoiseEngine,
+    faceRestoreEngine: overrides.faceRestoreEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {

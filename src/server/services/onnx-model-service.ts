@@ -16,7 +16,15 @@ import {
 } from '@/lib/ai/denoise-catalogue'
 import type { DenoiseModel } from '@/lib/ai/denoise-catalogue'
 import {
+  FaceRestoreRunsOn,
+  faceRestoreModelFile,
+  faceRestoreModelManifest,
+} from '@/lib/ai/face-restore-catalogue'
+import type { FaceRestoreModel } from '@/lib/ai/face-restore-catalogue'
+import type { FaceRestoreModelPaths } from '@/lib/ai/onnx-models'
+import {
   installDenoiseModel,
+  installFaceRestoreModel,
   installInpaintModel,
   installOnnxModel,
   installSegmentModel,
@@ -44,6 +52,10 @@ export interface OnnxModelServiceDeps {
   ) => Promise<SegmentModelPaths>
   installInpaint?: (root: string, model: InpaintModel) => Promise<string>
   installDenoise?: (root: string, model: DenoiseModel) => Promise<string>
+  installFaceRestore?: (
+    root: string,
+    model: FaceRestoreModel,
+  ) => Promise<FaceRestoreModelPaths>
 }
 
 async function streamed(file: string): Promise<StreamedFile> {
@@ -64,7 +76,8 @@ async function streamed(file: string): Promise<StreamedFile> {
  * a matting model's one file when it runs there, every graph and weights
  * file of a segmentation model, which runs in both places, and an inpainting
  * model's one file, which does too (decision 17), as does a denoising
- * model's (decision 38).
+ * model's (decision 38) and each of Face restoration's two models, the
+ * restoring model and its face finder (decision 44).
  */
 export class OnnxModelService {
   readonly #deps: OnnxModelServiceDeps
@@ -103,6 +116,11 @@ export class OnnxModelService {
       const install = this.#deps.installDenoise ?? installDenoiseModel
       return streamed(await install(modelsRoot, denoise))
     }
+    const faces = faceRestoreModelManifest().models.find(
+      (model) =>
+        model.name === name && model.runsOn.includes(FaceRestoreRunsOn.Browser),
+    )
+    if (faces !== undefined) return this.#faceRestoreFile(faces, fileName)
     const segment = segmentModelManifest().models.find(
       (model) => model.name === name,
     )
@@ -113,5 +131,16 @@ export class OnnxModelService {
     const install = this.#deps.installSegment ?? installSegmentModel
     const { encoder } = await install(modelsRoot, segment)
     return streamed(path.join(path.dirname(encoder), file.name))
+  }
+
+  async #faceRestoreFile(
+    model: FaceRestoreModel,
+    fileName: string,
+  ): Promise<StreamedFile> {
+    const file = faceRestoreModelFile(model, fileName)
+    if (file === undefined) throw new NotFoundError(MISSING)
+    const install = this.#deps.installFaceRestore ?? installFaceRestoreModel
+    const { restorer } = await install(this.#deps.modelsRoot, model)
+    return streamed(path.join(path.dirname(restorer), file.name))
   }
 }

@@ -33,6 +33,7 @@ function modelLines(catalogue: AiCatalogue): string[] {
         )
       return lines
     case AiToolId.Denoise:
+    case AiToolId.FaceRestore:
       for (const model of catalogue.models)
         lines.push(
           `${mark(model.name)}${model.name.padEnd(NAME_COLUMN)}${model.description}`,

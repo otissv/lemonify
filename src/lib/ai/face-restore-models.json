@@ -1,0 +1,59 @@
+{
+  "models": [
+    {
+      "name": "restoreformer-pp",
+      "tool": "face-restore",
+      "description": "RestoreFormer++",
+      "runsOn": ["server", "browser"],
+      "directory": "restoreformer-pp",
+      "file": {
+        "name": "RestoreFormer_PP.onnx",
+        "url": "https://huggingface.co/MiCkSoftware/image_postprocess/resolve/b95051366f336f7fd8209408e1b788efb36205b2/RestoreFormer_PP.onnx",
+        "sha256": "f4db5a89902b6a2d452446f5721245a6f7185f699b6aec7b77285adb4d504337",
+        "bytes": 294264812
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/wzhouxiff/RestoreFormerPlusPlus/70fdf30e5d79c5379db66699019180228f42f216/LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Zhouxia Wang, Jiawei Zhang, Tianshui Chen, Wenping Wang and Ping Luo",
+        "source": "https://github.com/wzhouxiff/RestoreFormerPlusPlus"
+      },
+      "input": {
+        "name": "input",
+        "size": 512
+      },
+      "output": {
+        "name": "2701"
+      },
+      "detector": {
+        "description": "YuNet",
+        "file": {
+          "name": "face_detection_yunet_2023mar.onnx",
+          "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+          "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+          "bytes": 232589
+        },
+        "licenceFile": {
+          "name": "YUNET-LICENSE",
+          "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/LICENSE",
+          "sha256": "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958",
+          "bytes": 1085
+        },
+        "licence": {
+          "name": "MIT",
+          "author": "Shiqi Yu",
+          "source": "https://huggingface.co/opencv/face_detection_yunet"
+        },
+        "input": {
+          "name": "input",
+          "size": 640
+        }
+      }
+    }
+  ]
+}

@@ -33,6 +33,14 @@ const CATALOGUES: AiCatalogues = [
       models: [{ name: 'scunet-real-psnr', description: 'SCUNet' }],
     },
   },
+  {
+    tool: AiToolId.FaceRestore,
+    catalogue: {
+      tool: AiToolId.FaceRestore,
+      defaultModel: 'restoreformer-pp',
+      models: [{ name: 'restoreformer-pp', description: 'RestoreFormer++' }],
+    },
+  },
 ]
 
 describe('newWorkflowStep', () => {
@@ -99,6 +107,18 @@ describe('newWorkflowStep', () => {
         kind: 'ai',
         tool: AiToolId.Denoise,
         settings: { model: 'scunet-real-psnr' },
+      },
+    })
+  })
+
+  it("makes a Face restoration step with its catalogue's model at full Strength (AI tools decision 45)", () => {
+    expect(
+      newWorkflowStep({ kind: 'ai', value: AiToolId.FaceRestore }, CATALOGUES),
+    ).toMatchObject({
+      step: {
+        kind: 'ai',
+        tool: AiToolId.FaceRestore,
+        settings: { model: 'restoreformer-pp', strength: 100 },
       },
     })
   })

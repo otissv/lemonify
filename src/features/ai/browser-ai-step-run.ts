@@ -5,6 +5,7 @@ import {
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
 import { browserDenoise } from '@/features/ai/browser-denoise'
+import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import type { ModelProgress } from '@/features/ai/browser-onnx'
 import {
   base64Of,
@@ -13,6 +14,10 @@ import {
   encodedPicture,
 } from '@/features/ai/browser-pictures'
 import { DenoiseRunsOn, findDenoiseModel } from '@/lib/ai/denoise-catalogue'
+import {
+  FaceRestoreRunsOn,
+  findFaceRestoreModel,
+} from '@/lib/ai/face-restore-catalogue'
 
 /** An AI step this browser cannot work out, with the reason to show. */
 export class BrowserAiStepError extends Error {
@@ -58,6 +63,25 @@ async function workedOut(
         picture.pixels,
         picture.width,
         picture.height,
+        run,
+      )
+      return { ...picture, pixels }
+    }
+    case AiToolId.FaceRestore: {
+      const model = findFaceRestoreModel(
+        tool.settings.model,
+        FaceRestoreRunsOn.Browser,
+      )
+      if (model === undefined)
+        throw new BrowserAiStepError(
+          `The model "${tool.settings.model}" does not run in the browser.`,
+        )
+      const pixels = await browserFaceRestore(
+        model,
+        picture.pixels,
+        picture.width,
+        picture.height,
+        tool.settings.strength,
         run,
       )
       return { ...picture, pixels }
