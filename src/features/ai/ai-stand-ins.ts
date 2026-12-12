@@ -1,5 +1,4 @@
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiStepToolId } from '@/features/ai/ai-tools'
 import type { AiContent } from '@/features/ai/ai-tools'
 import type { AiStep } from '@/features/pipeline/pipeline'
 
@@ -18,15 +17,12 @@ export type AiStandIn =
 /** What stands in for an AI step's result. */
 export type AiStandInRule = (step: AiContent<AiStep>) => AiStandIn
 
-/** The stand-in of each AI tool; adding a tool adds an entry here. */
-const AI_STAND_INS: { [Tool in AiStepToolId]: AiStandInRule } = {
-  [AiToolId.Upscale]: (step) => ({
-    kind: AiStandInKind.Scale,
-    factor: step.settings.scale,
-  }),
-}
-
-/** What stands in for this AI step's result until it has one. */
+/** What stands in for this AI step's result until it has one; adding a tool adds a case here. Denoise keeps the size, so the picture passes on unchanged (AI tools decision 36). */
 export function aiStandIn(step: AiContent<AiStep>): AiStandIn {
-  return AI_STAND_INS[step.tool](step)
+  switch (step.tool) {
+    case AiToolId.Upscale:
+      return { kind: AiStandInKind.Scale, factor: step.settings.scale }
+    case AiToolId.Denoise:
+      return { kind: AiStandInKind.PassThrough }
+  }
 }

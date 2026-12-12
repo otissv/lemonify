@@ -51,7 +51,7 @@ import type {
   PipelineStep,
   StepLocation,
 } from '@/features/pipeline/pipeline'
-import { aiToolSchema } from '@/features/ai/ai-tools'
+import { AiToolId, aiToolSchema } from '@/features/ai/ai-tools'
 import {
   PortraitDepthSchema,
   PortraitFocusSettingsSchema,
@@ -393,6 +393,29 @@ function requireDestination(
   if (problem !== undefined) throw new InvalidChangeError(problem)
 }
 
+/** The change that gives an AI step its settings back, keyed by its own tool so each tool's settings stay with it. */
+function settingsInverse(
+  stepId: string,
+  step: Extract<PipelineStep, { kind: typeof PipelineStepKind.Ai }>,
+): DocumentChange {
+  switch (step.tool) {
+    case AiToolId.Upscale:
+      return {
+        type: 'set-settings',
+        stepId,
+        tool: step.tool,
+        settings: step.settings,
+      }
+    case AiToolId.Denoise:
+      return {
+        type: 'set-settings',
+        stepId,
+        tool: step.tool,
+        settings: step.settings,
+      }
+  }
+}
+
 function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
   switch (change.type) {
     case 'add-step':
@@ -424,12 +447,7 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
     case 'set-settings': {
       const { step } = requireStep(pipeline, change.stepId)
       if (step.kind !== PipelineStepKind.Ai) throw wrongKind()
-      return {
-        type: 'set-settings',
-        stepId: change.stepId,
-        tool: step.tool,
-        settings: step.settings,
-      }
+      return settingsInverse(change.stepId, step)
     }
     case 'set-portrait-focus': {
       const step = requirePortraitFocus(pipeline, change.stepId)

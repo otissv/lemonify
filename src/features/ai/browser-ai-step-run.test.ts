@@ -1,0 +1,112 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { AiToolId } from '@/features/ai/ai-tools'
+import {
+  BrowserAiStepError,
+  runAiStepInBrowser,
+} from '@/features/ai/browser-ai-step-run'
+import {
+  aiStepPicture,
+  saveAiStepResult,
+} from '@/features/ai/browser-ai-step-functions'
+import { browserDenoise } from '@/features/ai/browser-denoise'
+import { decodedPixels, encodedPicture } from '@/features/ai/browser-pictures'
+
+vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+  aiStepPicture: vi.fn(),
+  saveAiStepResult: vi.fn(),
+}))
+vi.mock('@/features/ai/browser-denoise', () => ({ browserDenoise: vi.fn() }))
+vi.mock('@/features/ai/browser-pictures', async (original) => ({
+  ...(await original<typeof import('@/features/ai/browser-pictures')>()),
+  decodedPixels: vi.fn(),
+  encodedPicture: vi.fn(),
+}))
+
+const KEY = 'a'.repeat(64)
+const DENOISE = {
+  tool: AiToolId.Denoise,
+  settings: { model: 'scunet-real-psnr' },
+} as const
+
+function run(signal = new AbortController().signal) {
+  return {
+    documentId: 'd1',
+    stepId: 's1',
+    signal,
+    onDownload: vi.fn(),
+    onWork: vi.fn(),
+  }
+}
+
+describe('an AI step worked out in this browser (AI tools decision 38)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(aiStepPicture).mockResolvedValue({ picture: 'AAAA', key: KEY })
+    vi.mocked(decodedPixels).mockResolvedValue({
+      data: new Uint8ClampedArray(2 * 1 * 4).fill(9),
+      width: 2,
+      height: 1,
+    } as ImageData)
+    vi.mocked(browserDenoise).mockResolvedValue(new Uint8Array(8).fill(7))
+    vi.mocked(encodedPicture).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    vi.mocked(saveAiStepResult).mockResolvedValue({ resultId: 'r' })
+  })
+
+  it("denoises the picture before the step with the step's model and saves it under that picture's key", async () => {
+    const steps = run()
+    await runAiStepInBrowser(DENOISE, steps)
+    expect(aiStepPicture).toHaveBeenCalledWith({
+      data: { documentId: 'd1', stepId: 's1' },
+    })
+    const [model, pixels, width, height, progress] =
+      vi.mocked(browserDenoise).mock.calls[0] ?? []
+    expect(model?.name).toBe('scunet-real-psnr')
+    expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
+    expect([width, height]).toEqual([2, 1])
+    expect(progress).toBe(steps)
+    expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(7), 2, 1)
+    expect(saveAiStepResult).toHaveBeenCalledWith({
+      data: {
+        request: { documentId: 'd1', stepId: 's1', key: KEY },
+        result: 'AQID',
+      },
+    })
+  })
+
+  it('refuses a model that does not run in the browser, saving nothing', async () => {
+    await expect(
+      runAiStepInBrowser(
+        { tool: AiToolId.Denoise, settings: { model: 'gone' } },
+        run(),
+      ),
+    ).rejects.toThrow(
+      new BrowserAiStepError('The model "gone" does not run in the browser.'),
+    )
+    expect(saveAiStepResult).not.toHaveBeenCalled()
+  })
+
+  it('refuses a tool that runs only on the server', async () => {
+    await expect(
+      runAiStepInBrowser(
+        {
+          tool: AiToolId.Upscale,
+          settings: { model: 'm', scale: 2, iterations: 1, tta: false },
+        },
+        run(),
+      ),
+    ).rejects.toThrow('Upscale runs only on the server.')
+  })
+
+  it('saves nothing once the run is cancelled', async () => {
+    const controller = new AbortController()
+    vi.mocked(browserDenoise).mockImplementation(async () => {
+      controller.abort()
+      return new Uint8Array(8)
+    })
+    await expect(
+      runAiStepInBrowser(DENOISE, run(controller.signal)),
+    ).rejects.toThrow()
+    expect(saveAiStepResult).not.toHaveBeenCalled()
+  })
+})

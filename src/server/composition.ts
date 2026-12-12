@@ -35,6 +35,7 @@ import { TransparencyMaskService } from './services/transparency-mask-service.ts
 import { OnnxMaskService } from './services/onnx-mask-service.ts'
 import { ClickSelectService } from './services/click-select-service.ts'
 import { ObjectRemovalService } from './services/object-removal-service.ts'
+import type { BrowserAiSteps } from './services/browser-ai-steps.ts'
 import { OnnxModelService } from './services/onnx-model-service.ts'
 import { PortraitFocusService } from './services/portrait-focus-service.ts'
 import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
@@ -96,6 +97,8 @@ export type App = {
   objectRemoval: ObjectRemovalService
   /** Portrait focus: a blur by depth, worked out once with the Depth map model and kept in the step (AI tools decisions 25 to 30). */
   portraitFocus: PortraitFocusService
+  /** AI steps worked out in the browser, such as Denoise: the picture before the step, and its result kept as the step's Result (AI tools decision 38). */
+  browserAiSteps: BrowserAiSteps
   /** The model files the browser runs, from the server's checked copies (AI tools decision 11). */
   onnxModels: OnnxModelService
   results: ResultService
@@ -150,6 +153,8 @@ export type AppOverrides = {
   segmentEngine?: AiEngine
   /** Stands in for LaMa on ONNX Runtime, for Object removal. */
   inpaintEngine?: AiEngine
+  /** Stands in for SCUNet on ONNX Runtime, for Denoise. */
+  denoiseEngine?: AiStepEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -232,6 +237,7 @@ export async function createApp(
     maskEngine: overrides.maskEngine,
     segmentEngine: overrides.segmentEngine,
     inpaintEngine: overrides.inpaintEngine,
+    denoiseEngine: overrides.denoiseEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -369,6 +375,7 @@ export async function createApp(
     clickSelect,
     objectRemoval,
     portraitFocus,
+    browserAiSteps: core.browserAiSteps,
     onnxModels,
     results,
     previewCopies,

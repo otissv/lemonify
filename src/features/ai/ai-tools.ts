@@ -3,14 +3,12 @@ import { z } from 'zod'
 import { ClickPromptSchema } from '@/features/ai/click-prompt'
 import { StoredAreaSchema } from '@/features/ai/object-area'
 import { UpscaleSettingsSchema } from '@/features/upscale/upscale-settings'
-import type {
-  UpscaleCatalogue,
-  UpscaleModelSummary,
-} from '@/features/upscale/upscale-settings'
+import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
 
 /** The ids of the AI tools a Step can run. Adding a tool adds an id, a settings schema and a row in `AI_TOOLS`. */
 export enum AiToolId {
   Upscale = 'upscale',
+  Denoise = 'denoise',
   RemoveBackground = 'remove-background',
   ClickSelect = 'click-select',
   ObjectRemoval = 'object-removal',
@@ -45,6 +43,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
   [AiToolId.Upscale]: {
     id: AiToolId.Upscale,
     label: 'Upscale',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Image,
+  },
+  [AiToolId.Denoise]: {
+    id: AiToolId.Denoise,
+    label: 'Denoise',
     pool: WorkerPool.Gpu,
     output: AiOutput.Image,
   },
@@ -89,13 +93,19 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
 
 /** The tools an AI step runs: those whose output is a picture. A mask tool adds to a layer's mask instead. */
-export type AiStepToolId = AiToolId.Upscale
+export type AiStepToolId = AiToolId.Upscale | AiToolId.Denoise
 
 export function isAiStepTool(tool: AiToolId): tool is AiStepToolId {
   return AI_TOOLS[tool].output === AiOutput.Image
 }
 
 export const AI_STEP_KIND = 'ai'
+
+/** Denoise's settings: only the model, from the denoising catalogue (AI tools decisions 35 and 39). */
+export const DenoiseSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+})
+export type DenoiseSettings = z.output<typeof DenoiseSettingsSchema>
 
 /**
  * `tool` and that tool's settings, plus whatever `shape` adds. The union is
@@ -108,6 +118,11 @@ export function aiToolSchema<Shape extends z.ZodRawShape>(shape: Shape) {
       ...shape,
       tool: z.literal(AiToolId.Upscale),
       settings: UpscaleSettingsSchema,
+    }),
+    z.strictObject({
+      ...shape,
+      tool: z.literal(AiToolId.Denoise),
+      settings: DenoiseSettingsSchema,
     }),
   ])
 }
@@ -151,8 +166,20 @@ export type AiToolSettings =
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =
   Step extends unknown ? Pick<Step, 'tool' | 'settings'> : never
 
-/** One model a tool offers. Upscale's models say which scales and noise levels they support. */
-export type AiModelSummary = UpscaleModelSummary
+/** One model Denoise offers. */
+export interface DenoiseModelSummary {
+  name: string
+  description: string
+}
 
-/** The models a tool offers and which one a new step starts with. */
-export type AiCatalogue = UpscaleCatalogue
+/** Denoise's models and which one a new step starts with. */
+export interface DenoiseCatalogue {
+  tool: AiToolId.Denoise
+  defaultModel: string
+  models: ReadonlyArray<DenoiseModelSummary>
+}
+
+/** The models an AI step's tool offers and which one a new step starts with, named by the tool so each tool's own kind of model can be told apart. Upscale's models say which scales and noise levels they support. */
+export type AiCatalogue =
+  | ({ tool: AiToolId.Upscale } & UpscaleCatalogue)
+  | DenoiseCatalogue

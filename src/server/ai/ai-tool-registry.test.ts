@@ -20,9 +20,14 @@ describe('AiToolRegistry', () => {
 
   it('gives the models a tool offers and which one a new step starts with', async () => {
     const engine = new FakeAiEngine()
-    engine.catalogueOf = { defaultModel: 'fake', models: [] }
+    engine.catalogueOf = {
+      tool: AiToolId.Upscale,
+      defaultModel: 'fake',
+      models: [],
+    }
     const withEngine = new AiToolRegistry([upscaleEntry(engine)])
     await expect(withEngine.catalogue(AiToolId.Upscale)).resolves.toEqual({
+      tool: AiToolId.Upscale,
       defaultModel: 'fake',
       models: [],
     })

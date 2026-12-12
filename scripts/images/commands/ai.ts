@@ -21,21 +21,37 @@ function formatTools({ tools }: { tools: AiToolSummary[] }): string {
   return lines.join('\n')
 }
 
+function modelLines(catalogue: AiCatalogue): string[] {
+  const lines: string[] = []
+  const mark = (name: string): string =>
+    name === catalogue.defaultModel ? '* ' : '  '
+  switch (catalogue.tool) {
+    case AiToolId.Upscale:
+      for (const model of catalogue.models)
+        lines.push(
+          `${mark(model.name)}${model.name.padEnd(NAME_COLUMN)}${model.category}  ${model.scales.join(',')}x`,
+        )
+      return lines
+    case AiToolId.Denoise:
+      for (const model of catalogue.models)
+        lines.push(
+          `${mark(model.name)}${model.name.padEnd(NAME_COLUMN)}${model.description}`,
+        )
+      return lines
+  }
+}
+
 function formatCatalogue({
   catalogue,
 }: {
   tool: AiToolId
   catalogue: AiCatalogue
 }): string {
-  const lines: string[] = []
-  for (const model of catalogue.models) {
-    const mark = model.name === catalogue.defaultModel ? '* ' : '  '
-    lines.push(
-      `${mark}${model.name.padEnd(NAME_COLUMN)}${model.category}  ${model.scales.join(',')}x`,
-    )
-  }
-  lines.push('', '* the model a new step starts with')
-  return lines.join('\n')
+  return [
+    ...modelLines(catalogue),
+    '',
+    '* the model a new step starts with',
+  ].join('\n')
 }
 
 export const aiToolsCommand = defineAppCommand({
@@ -54,7 +70,7 @@ export const aiCatalogueCommand = defineAppCommand({
   name: 'ai catalogue',
   summary: "List an AI tool's models and the one a new step starts with",
   synopsis: '<tool>',
-  help: `Lists the models an AI tool offers, with the scales each supports, and\nmarks the one a new step starts with, as the step's settings panel offers\nthem. Tools: ${Object.values(AiToolId).join(', ')}.`,
+  help: `Lists the models an AI tool offers, with the scales each supports for\nUpscale, and marks the one a new step starts with, as the step's settings panel offers\nthem. Tools: ${Object.values(AiToolId).join(', ')}.`,
   shape: { tool: z.enum(AiToolId) },
   positionals: ['tool'],
   async run({ app, options }) {

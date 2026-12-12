@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 
-import type { AiCatalogue, AiToolId, WorkerPool } from '@/features/ai/ai-tools'
+import { AiToolId } from '@/features/ai/ai-tools'
+import type { AiCatalogue, WorkerPool } from '@/features/ai/ai-tools'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
 import { pyramidBytes } from '@/lib/images/tile-pyramid'
 
@@ -291,7 +292,11 @@ export class FakeAiEngine implements AiStepEngine {
   gate: Promise<void> | undefined
   /** What each image is written as; a short text by default, which is not an image. */
   output: Uint8Array | undefined
-  catalogueOf: AiCatalogue = { defaultModel: 'fake', models: [] }
+  catalogueOf: AiCatalogue = {
+    tool: AiToolId.Upscale,
+    defaultModel: 'fake',
+    models: [],
+  }
 
   run(batch: AiBatch, onProgress: AiProgressListener): RunningAi {
     this.batches.push(batch)

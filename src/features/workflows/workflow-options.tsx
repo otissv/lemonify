@@ -13,7 +13,8 @@ import {
 import { Button } from '@/components/ui/button'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiContent } from '@/features/ai/ai-tools'
+import type { AiContent, DenoiseSettings } from '@/features/ai/ai-tools'
+import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
 import { CanvasForm } from '@/features/documents/canvas-form'
 import { ClipToggle } from '@/features/pipeline/clip-toggle'
 import type { DocumentChange } from '@/features/pipeline/document-change'
@@ -103,16 +104,31 @@ function AiSettingsForm({
     onChange({ tool: AiToolId.Upscale, settings })
   }
 
-  switch (step.tool) {
-    case AiToolId.Upscale:
-      return (
-        <UpscaleSettingsForm
-          catalogue={catalogue}
-          settings={step.settings}
-          onChange={handleUpscaleChange}
-        />
-      )
+  function handleDenoiseChange(settings: DenoiseSettings): void {
+    onChange({ tool: AiToolId.Denoise, settings })
   }
+
+  if (step.tool === AiToolId.Upscale && catalogue.tool === AiToolId.Upscale)
+    return (
+      <UpscaleSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleUpscaleChange}
+      />
+    )
+  if (step.tool === AiToolId.Denoise && catalogue.tool === AiToolId.Denoise)
+    return (
+      <DenoiseSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleDenoiseChange}
+      />
+    )
+  return (
+    <p role="alert" className="p-4 text-body-md text-destructive">
+      This tool is not available on the server.
+    </p>
+  )
 }
 
 interface StepOptionsProps {

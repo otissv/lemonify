@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  cancelAiRun,
   refreshPreview,
   refreshThumbnails,
   runPendingAiSteps,
 } from '@/features/documents/document-render-sync'
+import { AiRunPlace, NO_WEBGPU } from '@/features/ai/ai-run-place'
+import { AiToolId } from '@/features/ai/ai-tools'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
+import { runAiStepInBrowser } from '@/features/ai/browser-ai-step-run'
+import { webGpuAvailable } from '@/features/ai/browser-onnx'
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
 import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
@@ -43,6 +49,22 @@ vi.mock('@/features/jobs/follow-job', () => ({
   waitForJob: vi.fn(),
 }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+  pendingAiStepTool: vi.fn(),
+}))
+vi.mock('@/features/ai/browser-ai-step-run', () => ({
+  runAiStepInBrowser: vi.fn(),
+}))
+vi.mock('@/features/ai/browser-onnx', () => ({ webGpuAvailable: vi.fn() }))
+
+const UPSCALE_TOOL = {
+  tool: AiToolId.Upscale,
+  settings: { model: 'm', scale: 2, iterations: 1, tta: false },
+} as const
+const DENOISE_TOOL = {
+  tool: AiToolId.Denoise,
+  settings: { model: 'scunet-real-psnr' },
+} as const
 
 function job(
   kind: JobKind,
@@ -295,10 +317,102 @@ describe('runPendingAiSteps', () => {
     resetStores()
     vi.resetAllMocks()
     vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.Server)
+    vi.mocked(pendingAiStepTool).mockResolvedValue(UPSCALE_TOOL)
+    vi.mocked(webGpuAvailable).mockResolvedValue(true)
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  describe('with the Browser switch on (AI tools decision 38)', () => {
+    beforeEach(() => {
+      vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+      useUiStore.getState().setAiRunPlace(AiRunPlace.Browser)
+      vi.mocked(pendingAiStepTool).mockResolvedValue(DENOISE_TOOL)
+      vi.mocked(nextPendingAiStep)
+        .mockResolvedValueOnce('a')
+        .mockResolvedValueOnce(undefined)
+    })
+
+    it('works a tool that runs in the browser out there, showing its progress, and queues no Job', async () => {
+      const seen: unknown[] = []
+      vi.mocked(runAiStepInBrowser).mockImplementation(async (_tool, run) => {
+        run.onDownload(0.5)
+        seen.push(usePipelineStore.getState().aiRuns.d1)
+        run.onWork(0.25)
+        seen.push(usePipelineStore.getState().aiRuns.d1)
+      })
+      await runPendingAiSteps('d1')
+      expect(pendingAiStepTool).toHaveBeenCalledWith({
+        data: { documentId: 'd1', stepId: 'a' },
+      })
+      expect(vi.mocked(runAiStepInBrowser).mock.calls[0]?.[0]).toEqual(
+        DENOISE_TOOL,
+      )
+      expect(requestAiStep).not.toHaveBeenCalled()
+      expect(seen).toMatchObject([
+        { stepId: 'a', state: 'starting', progress: 0.5, jobId: null },
+        { stepId: 'a', state: JobState.Running, progress: 0.25 },
+      ])
+      expect(usePipelineStore.getState().aiRuns.d1).toBeUndefined()
+      expect(useLibraryStore.getState().resultsVersion).toBe(1)
+    })
+
+    it('runs a tool that runs only on the server there', async () => {
+      vi.mocked(pendingAiStepTool).mockResolvedValue(UPSCALE_TOOL)
+      vi.mocked(requestAiStep).mockResolvedValue(
+        job(JobKind.AiStep, JobState.Waiting),
+      )
+      vi.mocked(followJob).mockResolvedValue(
+        job(JobKind.AiStep, JobState.Done, {
+          kind: JobKind.AiStep,
+          resultId: 'r',
+        }),
+      )
+      await runPendingAiSteps('d1')
+      expect(runAiStepInBrowser).not.toHaveBeenCalled()
+      expect(requestAiStep).toHaveBeenCalledTimes(1)
+    })
+
+    it('says why when this browser has no WebGPU, running nothing', async () => {
+      vi.mocked(webGpuAvailable).mockResolvedValue(false)
+      await runPendingAiSteps('d1')
+      expect(runAiStepInBrowser).not.toHaveBeenCalled()
+      expect(requestAiStep).not.toHaveBeenCalled()
+      expect(usePipelineStore.getState().aiRuns.d1).toMatchObject({
+        stepId: 'a',
+        state: JobState.Failed,
+        error: NO_WEBGPU,
+      })
+    })
+
+    it('shows the reason when the browser run fails', async () => {
+      vi.mocked(runAiStepInBrowser).mockRejectedValue(
+        new Error('Out of GPU memory.'),
+      )
+      await runPendingAiSteps('d1')
+      expect(usePipelineStore.getState().aiRuns.d1).toMatchObject({
+        state: JobState.Failed,
+        error: 'Out of GPU memory.',
+      })
+    })
+
+    it('stops the browser run when it is cancelled, leaving no error', async () => {
+      vi.mocked(runAiStepInBrowser).mockImplementation(
+        (_tool, run) =>
+          new Promise((_resolve, reject) => {
+            run.onWork(0.1)
+            run.signal.addEventListener('abort', () =>
+              reject(run.signal.reason),
+            )
+            void cancelAiRun('d1')
+          }),
+      )
+      await runPendingAiSteps('d1')
+      expect(usePipelineStore.getState().aiRuns.d1).toBeUndefined()
+      expect(nextPendingAiStep).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('takes the next step from the browser’s plan while an engine draws the canvas, renewing no server picture', async () => {

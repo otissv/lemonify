@@ -5,7 +5,12 @@ import { AiRunControl } from '@/features/ai/ai-run-control'
 import { catalogueFor } from '@/features/ai/ai-defaults'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiCatalogue } from '@/features/ai/ai-tools'
+import type {
+  AiCatalogue,
+  DenoiseCatalogue,
+  DenoiseSettings,
+} from '@/features/ai/ai-tools'
+import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   PipelineStepKind,
@@ -202,7 +207,13 @@ interface SharpStepOptionsProps {
 interface UpscaleStepOptionsProps {
   documentId: string
   step: Extract<AiStep, { tool: AiToolId.Upscale }>
-  catalogue: AiCatalogue
+  catalogue: Extract<AiCatalogue, { tool: AiToolId.Upscale }>
+}
+
+interface DenoiseStepOptionsProps {
+  documentId: string
+  step: Extract<AiStep, { tool: AiToolId.Denoise }>
+  catalogue: DenoiseCatalogue
 }
 
 type SharpOptions = SharpStep['options']
@@ -276,6 +287,32 @@ function UpscaleStepOptions({
           onChange={change}
         />
       </div>
+      <AiRunControl documentId={documentId} stepId={stepId} />
+    </>
+  )
+}
+
+function DenoiseStepOptions({
+  documentId,
+  step,
+  catalogue,
+}: DenoiseStepOptionsProps): React.JSX.Element {
+  const stepId = step.id
+
+  const handleChange = useCallback(
+    (settings: DenoiseSettings): void => {
+      setAiSettings(documentId, stepId, { tool: AiToolId.Denoise, settings })
+    },
+    [documentId, stepId],
+  )
+
+  return (
+    <>
+      <DenoiseSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleChange}
+      />
       <AiRunControl documentId={documentId} stepId={stepId} />
     </>
   )
@@ -408,7 +445,8 @@ export function StepOptions({
   const skipped = preview?.problems.find(
     ({ stepId }) => stepId === selectedId,
   )?.message
-  const catalogue = catalogueFor(catalogues, AiToolId.Upscale)
+  const upscaleCatalogue = catalogueFor(catalogues, AiToolId.Upscale)
+  const denoiseCatalogue = catalogueFor(catalogues, AiToolId.Denoise)
   const sizeBefore = usePictureSizeBefore(documentId, selectedId)
   const handleReset = useCallback(
     (change: DocumentChange): void => {
@@ -492,12 +530,22 @@ export function StepOptions({
       )}
       {step.kind === PipelineStepKind.Ai &&
         step.tool === AiToolId.Upscale &&
-        catalogue !== undefined && (
+        upscaleCatalogue?.tool === AiToolId.Upscale && (
           <UpscaleStepOptions
             key={step.id}
             documentId={documentId}
             step={step}
-            catalogue={catalogue}
+            catalogue={upscaleCatalogue}
+          />
+        )}
+      {step.kind === PipelineStepKind.Ai &&
+        step.tool === AiToolId.Denoise &&
+        denoiseCatalogue?.tool === AiToolId.Denoise && (
+          <DenoiseStepOptions
+            key={step.id}
+            documentId={documentId}
+            step={step}
+            catalogue={denoiseCatalogue}
           />
         )}
       <StepResetButton

@@ -1,0 +1,104 @@
+import { AI_TOOLS, AiToolId } from '@/features/ai/ai-tools'
+import type { AiStepTool } from '@/features/ai/browser-ai-step'
+import {
+  aiStepPicture,
+  saveAiStepResult,
+} from '@/features/ai/browser-ai-step-functions'
+import { browserDenoise } from '@/features/ai/browser-denoise'
+import type { ModelProgress } from '@/features/ai/browser-onnx'
+import {
+  base64Of,
+  bytesOf,
+  decodedPixels,
+  encodedPicture,
+} from '@/features/ai/browser-pictures'
+import { DenoiseRunsOn, findDenoiseModel } from '@/lib/ai/denoise-catalogue'
+
+/** An AI step this browser cannot work out, with the reason to show. */
+export class BrowserAiStepError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BrowserAiStepError'
+  }
+}
+
+/** Where the AI step is and how the run reports and stops. */
+export interface BrowserAiStepRun {
+  documentId: string
+  stepId: string
+  signal: AbortSignal
+  onDownload: ModelProgress
+  onWork: ModelProgress
+}
+
+interface Picture {
+  pixels: Uint8Array
+  width: number
+  height: number
+}
+
+async function workedOut(
+  tool: AiStepTool,
+  picture: Picture,
+  run: BrowserAiStepRun,
+): Promise<Picture> {
+  switch (tool.tool) {
+    case AiToolId.Denoise: {
+      const model = findDenoiseModel(
+        AiToolId.Denoise,
+        tool.settings.model,
+        DenoiseRunsOn.Browser,
+      )
+      if (model === undefined)
+        throw new BrowserAiStepError(
+          `The model "${tool.settings.model}" does not run in the browser.`,
+        )
+      const pixels = await browserDenoise(
+        model,
+        picture.pixels,
+        picture.width,
+        picture.height,
+        run,
+      )
+      return { ...picture, pixels }
+    }
+    case AiToolId.Upscale:
+      throw new BrowserAiStepError(
+        `${AI_TOOLS[tool.tool].label} runs only on the server.`,
+      )
+  }
+}
+
+/**
+ * One AI step worked out in this browser on WebGPU (AI tools decision 38):
+ * the core draws the picture before the step, the browser runs the tool's
+ * model on it, and the core checks and keeps what comes back as the step's
+ * Result, under the key of the picture it was worked out from.
+ */
+export async function runAiStepInBrowser(
+  tool: AiStepTool,
+  run: BrowserAiStepRun,
+): Promise<void> {
+  const place = { documentId: run.documentId, stepId: run.stepId }
+  const { picture, key } = await aiStepPicture({ data: place })
+  run.signal.throwIfAborted()
+  const decoded = await decodedPixels(bytesOf(picture))
+  const result = await workedOut(
+    tool,
+    {
+      pixels: new Uint8Array(
+        decoded.data.buffer,
+        decoded.data.byteOffset,
+        decoded.data.byteLength,
+      ),
+      width: decoded.width,
+      height: decoded.height,
+    },
+    run,
+  )
+  const png = await encodedPicture(result.pixels, result.width, result.height)
+  run.signal.throwIfAborted()
+  await saveAiStepResult({
+    data: { request: { ...place, key }, result: base64Of(png) },
+  })
+}

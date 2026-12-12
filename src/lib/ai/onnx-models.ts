@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { installModelFiles } from '../images/model-install.ts'
 import type { Fetcher } from '../images/model-install.ts'
+import type { DenoiseModel } from './denoise-catalogue.ts'
 import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
 import { segmentModelFiles } from './segment-catalogue.ts'
@@ -33,6 +34,21 @@ export async function installOnnxModel(
 export async function installInpaintModel(
   root: string,
   model: InpaintModel,
+  fetcher?: Fetcher,
+): Promise<string> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: [model.file, model.licenceFile],
+    fetch: fetcher,
+  })
+  return path.join(directory, model.file.name)
+}
+
+/** Downloads a denoising model and its licence file into `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 35); gives the model file's path. */
+export async function installDenoiseModel(
+  root: string,
+  model: DenoiseModel,
   fetcher?: Fetcher,
 ): Promise<string> {
   const directory = path.join(root, model.directory)

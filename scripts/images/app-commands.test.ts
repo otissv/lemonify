@@ -112,6 +112,7 @@ describe('ai tools', () => {
       result: {
         tools: [
           { id: 'upscale', label: 'Upscale', pool: 'gpu', output: 'image' },
+          { id: 'denoise', label: 'Denoise', pool: 'gpu', output: 'image' },
           {
             id: 'remove-background',
             label: 'Remove background',

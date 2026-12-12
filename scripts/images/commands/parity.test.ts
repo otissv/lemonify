@@ -14,6 +14,7 @@ import { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.
 import { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
 import { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
+import { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
 import { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
@@ -39,6 +40,7 @@ import {
   CLICK_SELECT_COMMANDS,
   OBJECT_REMOVAL_COMMANDS,
   PORTRAIT_FOCUS_COMMANDS,
+  BROWSER_AI_STEP_COMMANDS,
   ONNX_MODEL_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
@@ -88,6 +90,7 @@ const SERVICES: ReadonlyArray<
   ['ClickSelectService', ClickSelectService, CLICK_SELECT_COMMANDS],
   ['ObjectRemovalService', ObjectRemovalService, OBJECT_REMOVAL_COMMANDS],
   ['PortraitFocusService', PortraitFocusService, PORTRAIT_FOCUS_COMMANDS],
+  ['BrowserAiSteps', BrowserAiSteps, BROWSER_AI_STEP_COMMANDS],
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],

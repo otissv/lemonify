@@ -38,6 +38,7 @@ export const AI_CATALOGUES: AiCatalogues = [
   {
     tool: AiToolId.Upscale,
     catalogue: {
+      tool: AiToolId.Upscale,
       defaultModel: 'siax',
       models: [
         {

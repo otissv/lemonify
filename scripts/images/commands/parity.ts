@@ -11,6 +11,7 @@ import type { OnnxMaskService } from '../../../src/server/services/onnx-mask-ser
 import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
 import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import type { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
+import type { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
 import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
@@ -300,6 +301,21 @@ export const PORTRAIT_FOCUS_COMMANDS = {
     documentStepPortraitFocusSetCommand,
   ],
 } as const satisfies Record<keyof PortraitFocusService, Coverage>
+
+export const BROWSER_AI_STEP_COMMANDS = {
+  step: {
+    internal:
+      "tells the website whether its Browser switch works an AI step out there (AI tools decision 38); the CLI's 'document step run' always runs it on the server (decision 4)",
+  },
+  picture: {
+    internal:
+      "gives the browser the picture before an AI step when the website's Browser switch works it out there (AI tools decision 38); the CLI's 'document step run' always runs it on the server (decision 4)",
+  },
+  save: {
+    internal:
+      "keeps a result the browser worked out (AI tools decision 38); the CLI's 'document step run' keeps the server's the same way",
+  },
+} as const satisfies Record<keyof BrowserAiSteps, Coverage>
 
 export const ONNX_MODEL_COMMANDS = {
   browserFile: {

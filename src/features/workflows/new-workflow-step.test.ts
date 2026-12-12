@@ -12,6 +12,7 @@ const CATALOGUES: AiCatalogues = [
   {
     tool: AiToolId.Upscale,
     catalogue: {
+      tool: AiToolId.Upscale,
       defaultModel: 'siax',
       models: [
         {
@@ -22,6 +23,14 @@ const CATALOGUES: AiCatalogues = [
           noise: null,
         },
       ],
+    },
+  },
+  {
+    tool: AiToolId.Denoise,
+    catalogue: {
+      tool: AiToolId.Denoise,
+      defaultModel: 'scunet-real-psnr',
+      models: [{ name: 'scunet-real-psnr', description: 'SCUNet' }],
     },
   },
 ]
@@ -79,6 +88,18 @@ describe('newWorkflowStep', () => {
       newWorkflowStep({ kind: 'ai', value: AiToolId.Upscale }, CATALOGUES),
     ).toMatchObject({
       step: { kind: 'ai', tool: AiToolId.Upscale, settings: { model: 'siax' } },
+    })
+  })
+
+  it("makes a Denoise step with its catalogue's model, its only setting (AI tools decision 39)", () => {
+    expect(
+      newWorkflowStep({ kind: 'ai', value: AiToolId.Denoise }, CATALOGUES),
+    ).toMatchObject({
+      step: {
+        kind: 'ai',
+        tool: AiToolId.Denoise,
+        settings: { model: 'scunet-real-psnr' },
+      },
     })
   })
 

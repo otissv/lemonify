@@ -15,7 +15,7 @@ import { ExportFormat } from '@/features/export/export-settings'
 import { listResults } from '@/features/results/result-functions'
 import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
-import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
+import type { AiCatalogue } from '@/features/ai/ai-tools'
 import type { AiToolEntry } from '@/features/workflows/ai-tool-entries'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
@@ -126,7 +126,8 @@ const PHOTO_A = {
 }
 const PHOTO_B = { ...PHOTO_A, id: 'src-b', fileName: 'b.png', bytes: 4096 }
 
-const CATALOGUE: UpscaleCatalogue = {
+const CATALOGUE: AiCatalogue = {
+  tool: AiToolId.Upscale,
   defaultModel: 'siax',
   models: [
     {

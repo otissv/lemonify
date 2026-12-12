@@ -7,7 +7,8 @@ import sharp from 'sharp'
 import { z } from 'zod'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiCatalogue, AiModelSummary } from '@/features/ai/ai-tools'
+import type { AiCatalogue } from '@/features/ai/ai-tools'
+import type { UpscaleModelSummary } from '@/features/upscale/upscale-settings'
 import {
   DEFAULT_UPSCALE_MODEL,
   modelManifest,
@@ -198,8 +199,8 @@ async function stageInputs(batch: AiBatch, inputs: string): Promise<void> {
   }
 }
 
-function modelSummaries(): AiModelSummary[] {
-  const models: AiModelSummary[] = []
+function modelSummaries(): UpscaleModelSummary[] {
+  const models: UpscaleModelSummary[] = []
   for (const model of modelManifest().models) {
     const { name, category, description, scales, noise } = model
     models.push({
@@ -259,7 +260,11 @@ export class UpscaylCliEngine implements AiStepEngine {
     if (tool !== AiToolId.Upscale) {
       throw new AiEngineError(`This engine has no models for "${tool}".`)
     }
-    return { defaultModel: DEFAULT_UPSCALE_MODEL, models: modelSummaries() }
+    return {
+      tool: AiToolId.Upscale,
+      defaultModel: DEFAULT_UPSCALE_MODEL,
+      models: modelSummaries(),
+    }
   }
 
   async #execute(

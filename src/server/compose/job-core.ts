@@ -9,6 +9,7 @@ import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
 import {
   AiToolRegistry,
   clickSelectEntry,
+  denoiseEntry,
   objectRemovalEntry,
   depthMapEntry,
   skySelectionEntry,
@@ -16,6 +17,7 @@ import {
   upscaleEntry,
 } from '../ai/ai-tool-registry.ts'
 import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
+import { DenoiseEngine } from '../ai/denoise-engine.ts'
 import { InpaintEngine } from '../ai/inpaint-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
@@ -58,6 +60,7 @@ import { MaskPartPlacer } from '../services/mask-part-placer.ts'
 import { MatteMasks } from '../services/matte-masks.ts'
 import { ObjectFills } from '../services/object-fills.ts'
 import { PortraitDepths } from '../services/portrait-depths.ts'
+import { BrowserAiSteps } from '../services/browser-ai-steps.ts'
 import { PortraitDepthHandler } from '../jobs/handlers/portrait-depth-handler.ts'
 import { JobService } from '../services/job-service.ts'
 import { SourceService } from '../services/source-service.ts'
@@ -93,6 +96,8 @@ export type JobCoreDeps = {
   segmentEngine?: AiEngine
   /** LaMa on ONNX Runtime, for Object removal, unless a test stands in for it. */
   inpaintEngine?: AiEngine
+  /** SCUNet on ONNX Runtime, for Denoise, unless a test stands in for it. */
+  denoiseEngine?: AiStepEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -133,6 +138,8 @@ export type JobCore = {
   workflowPlanner: WorkflowPlanner
   jobs: JobService
   workflows: WorkflowService
+  /** AI steps worked out in the browser: the picture before the step, and its result kept as the step's Result (AI tools decision 38). */
+  browserAiSteps: BrowserAiSteps
   /** Takes Jobs from the shared queue. Not running until it is started. */
   scheduler: Scheduler
 }
@@ -349,6 +356,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     upscaleEntry(
       deps.aiEngine ?? new UpscaylCliEngine({ workRoot: workDir(config) }),
     ),
+    denoiseEntry(
+      deps.denoiseEngine ??
+        new DenoiseEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
     removeBackgroundEntry(onnxEngine),
     depthMapEntry(onnxEngine),
     skySelectionEntry(onnxEngine),
@@ -406,6 +420,15 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     library: sources,
     workRoot: workDir(config),
   })
+  const browserAiSteps = new BrowserAiSteps({
+    documentDao: daos.documents,
+    planner,
+    engine: imageEngine,
+    results,
+    usedItems,
+    changes: deps.changes,
+    workRoot: workDir(config),
+  })
   const parts: Parts = {
     daos,
     stores,
@@ -418,6 +441,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     mattes,
     fills,
     portraitDepths,
+    browserAiSteps,
     aiTools,
     planner,
     workflowPlanner,

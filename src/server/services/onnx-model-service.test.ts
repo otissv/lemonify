@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
+import { DenoiseRunsOn, defaultDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import { defaultInpaintModel } from '@/lib/ai/inpaint-catalogue'
 import { defaultSegmentModel } from '@/lib/ai/segment-catalogue'
 import { NotFoundError } from '../errors'
@@ -47,6 +48,12 @@ beforeEach(async () => {
         encoder: path.join(directory, model.encoder.graph.name),
         decoder: path.join(directory, model.decoder.graph.name),
       }
+    },
+    installDenoise: async (_root, model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, 'scunet')
+      return file
     },
     installInpaint: async (_root, model) => {
       installed.push(model.name)
@@ -105,6 +112,16 @@ describe("the model files the browser runs, from the server's checked copies (AI
     expect(await contentOf(served)).toBe('weights')
     await expect(
       service.browserFile('depth-anything-v2-small', 'LICENSE'),
+    ).rejects.toThrow(NotFoundError)
+  })
+
+  it("serves Denoise's model, which runs in both places (decision 38)", async () => {
+    const model = defaultDenoiseModel(AiToolId.Denoise, DenoiseRunsOn.Browser)
+    const served = await service.browserFile(model.name, model.file.name)
+    expect(installed).toEqual([model.name])
+    expect(await contentOf(served)).toBe('scunet')
+    await expect(
+      service.browserFile(model.name, model.licenceFile.name),
     ).rejects.toThrow(NotFoundError)
   })
 

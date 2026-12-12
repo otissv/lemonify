@@ -11,9 +11,21 @@ export function startingAiContent(
   tool: AiStepToolId,
   catalogue: AiCatalogue,
 ): AiStarting {
-  switch (tool) {
+  if (catalogue.tool !== tool)
+    throw new RangeError(
+      `That catalogue is ${catalogue.tool}'s, not ${tool}'s.`,
+    )
+  switch (catalogue.tool) {
     case AiToolId.Upscale:
-      return { tool, settings: defaultUpscaleSettings(catalogue) }
+      return {
+        tool: catalogue.tool,
+        settings: defaultUpscaleSettings(catalogue),
+      }
+    case AiToolId.Denoise:
+      return {
+        tool: catalogue.tool,
+        settings: { model: catalogue.defaultModel },
+      }
   }
 }
 
@@ -30,6 +42,8 @@ export function aiStepSummary(step: AiStep): string {
   switch (step.tool) {
     case AiToolId.Upscale:
       return `${step.settings.model} · ${step.settings.scale}×`
+    case AiToolId.Denoise:
+      return step.settings.model
   }
 }
 

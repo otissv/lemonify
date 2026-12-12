@@ -14,6 +14,12 @@ import {
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
+import { NO_WEBGPU, runsInBrowser } from '@/features/ai/ai-run-place'
+import type { AiStepTool } from '@/features/ai/browser-ai-step'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
+import { runAiStepInBrowser } from '@/features/ai/browser-ai-step-run'
+import { webGpuAvailable } from '@/features/ai/browser-onnx'
+import type { AiRun } from '@/features/documents/document-render'
 import { errorMessage } from '@/lib/error-message'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
@@ -28,6 +34,7 @@ const PREVIEW_FAILED = 'The picture could not be made.'
 const AI_FAILED = 'The AI step could not be run.'
 
 const aiControllers = new Map<string, AbortController>()
+const browserRuns = new Map<string, AbortController>()
 
 /** The step picture the canvas shows, for the document as it is saved and the step selected now. */
 function viewedStep(documentId: string): StepView | undefined {
@@ -200,44 +207,97 @@ export async function runPendingAiSteps(documentId: string): Promise<void> {
   }
 }
 
-/** Runs one step; true when the run should not go on. */
+/** Runs one step where the switches say; true when the run should not go on. */
 async function runOneAiStep(
   documentId: string,
   stepId: string,
   signal: AbortSignal,
 ): Promise<boolean> {
-  const store = usePipelineStore.getState()
-  store.setAiRun(documentId, {
+  usePipelineStore.getState().setAiRun(documentId, {
     jobId: null,
     stepId,
     state: 'starting',
     progress: 0,
   })
   try {
-    const queued = await requestAiStep({ data: { documentId, stepId } })
-    const ended = await followJob(queued.id, signal, (job) => {
-      usePipelineStore.getState().setAiRun(documentId, {
-        jobId: job.id,
-        stepId,
-        state: job.state,
-        progress: job.progress,
-      })
-    })
-    if (ended?.state === JobState.Done) {
-      usePipelineStore.getState().setAiRun(documentId, undefined)
-      void useLibraryStore.getState().refreshResults()
-      return false
-    }
-    if (ended?.state === JobState.Failed) {
-      failRun(documentId, stepId, ended.error ?? AI_FAILED)
-      return true
-    }
-    usePipelineStore.getState().setAiRun(documentId, undefined)
-    return true
+    const tool = await pendingAiStepTool({ data: { documentId, stepId } })
+    const ui = useUiStore.getState()
+    if (runsInBrowser(tool.tool, ui.aiRunPlace, ui.aiToolRunChoices))
+      return await runInBrowser(documentId, stepId, tool, signal)
+    return await runOnServer(documentId, stepId, signal)
   } catch (error) {
     failRun(documentId, stepId, errorMessage(error, AI_FAILED))
     return true
   }
+}
+
+async function runOnServer(
+  documentId: string,
+  stepId: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const queued = await requestAiStep({ data: { documentId, stepId } })
+  const ended = await followJob(queued.id, signal, (job) => {
+    usePipelineStore.getState().setAiRun(documentId, {
+      jobId: job.id,
+      stepId,
+      state: job.state,
+      progress: job.progress,
+    })
+  })
+  if (ended?.state === JobState.Done) return finishRun(documentId)
+  if (ended?.state === JobState.Failed) {
+    failRun(documentId, stepId, ended.error ?? AI_FAILED)
+    return true
+  }
+  usePipelineStore.getState().setAiRun(documentId, undefined)
+  return true
+}
+
+/** Works the step out in this browser on WebGPU (AI tools decision 38); a cancel stops it between pieces of work. */
+async function runInBrowser(
+  documentId: string,
+  stepId: string,
+  tool: AiStepTool,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!(await webGpuAvailable())) {
+    failRun(documentId, stepId, NO_WEBGPU)
+    return true
+  }
+  const controller = new AbortController()
+  const stop = (): void => controller.abort()
+  signal.addEventListener('abort', stop, { once: true })
+  browserRuns.set(documentId, controller)
+  const report =
+    (state: AiRun['state']) =>
+    (progress: number): void =>
+      usePipelineStore
+        .getState()
+        .setAiRun(documentId, { jobId: null, stepId, state, progress })
+  try {
+    await runAiStepInBrowser(tool, {
+      documentId,
+      stepId,
+      signal: controller.signal,
+      onDownload: report('starting'),
+      onWork: report(JobState.Running),
+    })
+  } catch (error) {
+    if (!controller.signal.aborted) throw error
+    usePipelineStore.getState().setAiRun(documentId, undefined)
+    return true
+  } finally {
+    browserRuns.delete(documentId)
+    signal.removeEventListener('abort', stop)
+  }
+  return finishRun(documentId)
+}
+
+function finishRun(documentId: string): false {
+  usePipelineStore.getState().setAiRun(documentId, undefined)
+  void useLibraryStore.getState().refreshResults()
+  return false
 }
 
 function failRun(documentId: string, stepId: string, error: string): void {
@@ -250,8 +310,13 @@ function failRun(documentId: string, stepId: string, error: string): void {
   })
 }
 
-/** Asks the running AI step to stop; the run ends when the server says it has. */
+/** Asks the running AI step to stop: in this browser at once, on the server when it says it has. */
 export async function cancelAiRun(documentId: string): Promise<void> {
+  const browserRun = browserRuns.get(documentId)
+  if (browserRun !== undefined) {
+    browserRun.abort()
+    return
+  }
   const jobId = usePipelineStore.getState().aiRuns[documentId]?.jobId
   if (jobId === null || jobId === undefined) return
   try {

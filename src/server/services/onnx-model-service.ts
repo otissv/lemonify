@@ -10,6 +10,13 @@ import {
 } from '@/lib/ai/inpaint-catalogue'
 import type { InpaintModel } from '@/lib/ai/inpaint-catalogue'
 import {
+  DenoiseRunsOn,
+  denoiseModelFile,
+  denoiseModelManifest,
+} from '@/lib/ai/denoise-catalogue'
+import type { DenoiseModel } from '@/lib/ai/denoise-catalogue'
+import {
+  installDenoiseModel,
   installInpaintModel,
   installOnnxModel,
   installSegmentModel,
@@ -36,6 +43,7 @@ export interface OnnxModelServiceDeps {
     model: SegmentModel,
   ) => Promise<SegmentModelPaths>
   installInpaint?: (root: string, model: InpaintModel) => Promise<string>
+  installDenoise?: (root: string, model: DenoiseModel) => Promise<string>
 }
 
 async function streamed(file: string): Promise<StreamedFile> {
@@ -55,7 +63,8 @@ async function streamed(file: string): Promise<StreamedFile> {
  * published. Only the files the catalogues name for the browser are served:
  * a matting model's one file when it runs there, every graph and weights
  * file of a segmentation model, which runs in both places, and an inpainting
- * model's one file, which does too (decision 17).
+ * model's one file, which does too (decision 17), as does a denoising
+ * model's (decision 38).
  */
 export class OnnxModelService {
   readonly #deps: OnnxModelServiceDeps
@@ -83,6 +92,16 @@ export class OnnxModelService {
         throw new NotFoundError(MISSING)
       const install = this.#deps.installInpaint ?? installInpaintModel
       return streamed(await install(modelsRoot, inpaint))
+    }
+    const denoise = denoiseModelManifest().models.find(
+      (model) =>
+        model.name === name && model.runsOn.includes(DenoiseRunsOn.Browser),
+    )
+    if (denoise !== undefined) {
+      if (denoiseModelFile(denoise, fileName) === undefined)
+        throw new NotFoundError(MISSING)
+      const install = this.#deps.installDenoise ?? installDenoiseModel
+      return streamed(await install(modelsRoot, denoise))
     }
     const segment = segmentModelManifest().models.find(
       (model) => model.name === name,

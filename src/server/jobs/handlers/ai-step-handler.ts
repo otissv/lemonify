@@ -15,7 +15,7 @@ import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import type { ChangePublisher } from '../../realtime/change-publisher.ts'
 import type { UsedItems } from '../../services/used-items.ts'
 import type { ResultService } from '../../services/result-service.ts'
-import { EngineTargetKind } from '../../tools/image-engine.ts'
+import { aiStepInput } from '../../render/ai-step-input.ts'
 import type { ImageEngine } from '../../tools/image-engine.ts'
 import { fileNameForFormat } from '../../tools/image-formats.ts'
 import { withWorkDirectory } from '../../tools/work-directory.ts'
@@ -125,16 +125,7 @@ export class AiStepHandler implements JobHandler {
     if (existing !== undefined) return { resultId: existing.id }
     const own = awaitingPlan(plan, key)
     if (own === undefined) throw new ValidationError(NOT_AN_AI_STEP)
-    let input = own.base.kind === 'file' ? own.base.path : ''
-    if (own.base.kind === 'canvas' || own.steps.length > 0) {
-      input = path.join(directory, `in-${job.id}.png`)
-      await engine.render({
-        input: own.base,
-        steps: own.steps,
-        target: { kind: EngineTargetKind.Intermediate },
-        output: input,
-      })
-    }
+    const input = await aiStepInput(engine, own, directory, `in-${job.id}.png`)
     item.context.setProgress(PROGRESS_AFTER_PREPARING)
     return {
       item,

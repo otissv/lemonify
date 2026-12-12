@@ -24,6 +24,7 @@ import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { requestAiStep } from '@/features/render/render-functions'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
 import { StepOptions } from '@/features/tools/step-options'
 import { JobState } from '@/server/jobs/job-types'
 import {
@@ -54,6 +55,9 @@ vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
 }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+  pendingAiStepTool: vi.fn(),
+}))
 
 const SETTINGS = { model: 'siax', scale: 4, iterations: 1, tta: false }
 
@@ -860,7 +864,7 @@ describe('StepOptions', () => {
     it('resets its settings to the ones its catalogue starts from', async () => {
       const user = userEvent.setup()
       const catalogue = catalogueFor(AI_CATALOGUES, AiToolId.Upscale)
-      if (catalogue === undefined) throw new Error('no catalogue')
+      if (catalogue?.tool !== AiToolId.Upscale) throw new Error('no catalogue')
       showOptionsOf(
         createAiStep({
           tool: AiToolId.Upscale,
@@ -942,6 +946,10 @@ describe('StepOptions', () => {
 
     it('offers Run while the step has no result, and runs the pending steps', async () => {
       const step = upscaleStep()
+      vi.mocked(pendingAiStepTool).mockResolvedValue({
+        tool: AiToolId.Upscale,
+        settings: { model: 'm', scale: 2, iterations: 1, tta: false },
+      })
       vi.mocked(requestAiStep).mockResolvedValue({
         id: 'job-1',
         kind: 'ai-step',

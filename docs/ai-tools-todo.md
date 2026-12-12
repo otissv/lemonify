@@ -145,16 +145,16 @@ Checklist for decisions 31 to 34. Model input: `input.1` float32 [1,3,320,320], 
 
 Checklist for decisions 35 to 39. Model input: `input` float32 [1,3,512,512], RGB in 0 to 1 with no normalisation; output the denoised tile, the same shape.
 
-- [ ] Catalogue entry for `scunet_color_real_psnr_512.onnx` and its licence, pinned by SHA-256 (decision 6).
-- [ ] Denoise as an AI step tool whose output is a picture, as Upscale is (decision 36), with only the model as its setting (decision 39).
-- [ ] 512 × 512 tiles with a 32 px overlap, blended where they overlap (decision 37); shared by the server and the browser.
-- [ ] Server: the engine runs it in the GPU worker as an AI step job.
-- [ ] Browser: the same model on onnxruntime-web and WebGPU, under decision 7's switch (decision 38).
-- [ ] CLI and parity entries, as Upscale has.
-- [ ] Website: Denoise in the Tools panel's AI group, beside Upscale.
-- [ ] Docs: a denoise page, the CLI guide and the README.
-- [ ] Real model run by a process test on the server's GPU.
-- [ ] Checked on a real photo on the server and in the browser.
+- [x] Catalogue entry for `scunet_color_real_psnr_512.onnx` and its licence, pinned by SHA-256 (decision 6).
+- [x] Denoise as an AI step tool whose output is a picture, as Upscale is (decision 36), with only the model as its setting (decision 39).
+- [x] 512 × 512 tiles with a 32 px overlap, blended where they overlap (decision 37); shared by the server and the browser.
+- [x] Server: the engine runs it in the GPU worker as an AI step job.
+- [x] Browser: the same model on onnxruntime-web and WebGPU, under decision 7's switch (decision 38).
+- [x] CLI and parity entries, as Upscale has.
+- [x] Website: Denoise in the Tools panel's AI group, beside Upscale.
+- [x] Docs: a denoise page, the CLI guide and the README.
+- [x] Real model run by a process test on the server's GPU.
+- [x] Checked on a real photo on the server and in the browser.
 
 ## Open models only
 

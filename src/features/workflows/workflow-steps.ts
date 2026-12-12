@@ -26,6 +26,8 @@ function aiSummary(step: AiStep): string {
   switch (step.tool) {
     case AiToolId.Upscale:
       return `${step.settings.model} · ${step.settings.scale}×`
+    case AiToolId.Denoise:
+      return step.settings.model
   }
 }
 
