@@ -12,6 +12,7 @@ import { inpaintModelManifest } from '@/lib/ai/inpaint-catalogue'
 import type { InpaintModel } from '@/lib/ai/inpaint-catalogue'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
+import { CpuReason } from './placed-sessions.ts'
 import { InpaintEngine } from './inpaint-engine.ts'
 import type { InpaintSession, InpaintSessionFactory } from './inpaint-engine.ts'
 import { storedAreaPng } from './stored-area.ts'
@@ -271,6 +272,58 @@ describe('InpaintEngine (AI tools decisions 16 to 20)', () => {
       () => {},
     ).result
     await expect(loading).rejects.toThrow('Object removal failed.')
+  })
+
+  it('frees the GPU copy when the GPU runs out of memory and fills the area again on the CPU (AI tools decision 49)', async () => {
+    const gpu = new OneColourSession()
+    gpu.fail = new Error(
+      'vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY',
+    )
+    const heard: CpuReason[] = []
+    const devices: string[] = []
+    const output = path.join(root, 'o.png')
+    await engine({
+      device: 'webgpu',
+      freeGpuBytes: async () => undefined,
+      createSession: async (_file, device) => {
+        devices.push(device)
+        return device === 'webgpu' ? gpu : session
+      },
+    }).run(
+      {
+        tool: AiToolId.ObjectRemoval,
+        settings: await areaSettings({ left: 0, top: 0, width: 1, height: 1 }),
+        requests: [{ id: 'a', input: await picture(4, 4), output }],
+      },
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(devices).toEqual(['webgpu', 'cpu'])
+    expect(gpu.released).toBe(true)
+    expect(session.masks).toHaveLength(1)
+    expect(heard).toEqual([CpuReason.RanOut])
+    expect((await sharp(output).metadata()).width).toBe(4)
+  })
+
+  it('runs on the CPU and says so when the model needs more graphics memory than is free (AI tools decision 49)', async () => {
+    const heard: CpuReason[] = []
+    await engine({ device: 'webgpu', freeGpuBytes: async () => 0 }).run(
+      {
+        tool: AiToolId.ObjectRemoval,
+        settings: await areaSettings({ left: 0, top: 0, width: 1, height: 1 }),
+        requests: [
+          {
+            id: 'a',
+            input: await picture(4, 4),
+            output: path.join(root, 'o.png'),
+          },
+        ],
+      },
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(loads[0]?.startsWith('cpu:')).toBe(true)
+    expect(heard).toEqual([CpuReason.NoRoom])
   })
 
   it('stops when cancelled, and reports progress as each picture is filled', async () => {

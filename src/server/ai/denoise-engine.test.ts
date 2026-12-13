@@ -10,6 +10,7 @@ import { denoiseModelManifest } from '@/lib/ai/denoise-catalogue'
 import type { DenoiseModel } from '@/lib/ai/denoise-catalogue'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
+import { CpuReason } from './placed-sessions.ts'
 import { DenoiseEngine } from './denoise-engine.ts'
 import type { DenoiseSession, DenoiseSessionFactory } from './denoise-engine.ts'
 
@@ -47,7 +48,9 @@ describe('DenoiseEngine (AI tools decisions 35 to 37)', () => {
     return session
   }
 
-  function engine(): DenoiseEngine {
+  function engine(
+    options: Partial<ConstructorParameters<typeof DenoiseEngine>[0]> = {},
+  ): DenoiseEngine {
     return new DenoiseEngine({
       modelsRoot: root,
       device: 'cpu',
@@ -55,6 +58,7 @@ describe('DenoiseEngine (AI tools decisions 35 to 37)', () => {
       install: async (where, model) =>
         path.join(where, model.directory, model.file.name),
       createSession: factory,
+      ...options,
     })
   }
 
@@ -114,6 +118,57 @@ describe('DenoiseEngine (AI tools decisions 35 to 37)', () => {
     expect(progress.at(-1)).toBe(1)
     for (const [index, value] of progress.entries())
       expect(value).toBeGreaterThanOrEqual(progress[index - 1] ?? 0)
+  })
+
+  it('runs on the CPU and says so when the model needs more graphics memory than is free (AI tools decision 49)', async () => {
+    const input = await picture('in.png', 20, 12)
+    const heard: CpuReason[] = []
+    await engine({
+      device: 'webgpu',
+      freeGpuBytes: async () => MODEL.gpuBytes - 1,
+    }).run(
+      {
+        tool: AiToolId.Denoise,
+        settings: { model: MODEL.name },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(loads).toEqual([
+      `cpu:${path.join(root, MODEL.directory, MODEL.file.name)}`,
+    ])
+    expect(new Set(heard)).toEqual(new Set([CpuReason.NoRoom]))
+  })
+
+  it('frees the GPU copy when the GPU runs out of memory and denoises every square on the CPU, loading it once (AI tools decision 49)', async () => {
+    const input = await picture('in.png', 20, 12)
+    const gpu = new GreySession()
+    gpu.fail = new Error(
+      'vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY',
+    )
+    const heard: CpuReason[] = []
+    await engine({
+      device: 'webgpu',
+      freeGpuBytes: async () => undefined,
+      createSession: async (file, device) => {
+        loads.push(`${device}:${file}`)
+        return device === 'webgpu' ? gpu : session
+      },
+    }).run(
+      {
+        tool: AiToolId.Denoise,
+        settings: { model: MODEL.name },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    const file = path.join(root, MODEL.directory, MODEL.file.name)
+    expect(loads).toEqual([`webgpu:${file}`, `cpu:${file}`])
+    expect(gpu.released).toBe(true)
+    expect(session.runs).toBeGreaterThan(2)
+    expect(new Set(heard)).toEqual(new Set([CpuReason.RanOut]))
   })
 
   it('stops between squares when cancelled', async () => {

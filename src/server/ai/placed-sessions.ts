@@ -32,13 +32,17 @@ export interface PlacedSessionsOptions {
  * CPU when it does not (AI tools decision 49). Before a model is loaded on
  * the GPU, its graphics memory need is compared with the free memory; when
  * the GPU runs out of memory anyway, while loading or running, its copy is
- * freed and the same work is done on the CPU. Any other failure is passed
- * on. A model is kept on the device it was loaded on for the pictures
- * after, until the pool is closed.
+ * freed and the same work is done on the CPU, where the model then stays
+ * until the pool is closed, so it is not loaded on the GPU and run out of
+ * memory again for every picture. A model that did not fit is placed again
+ * for each picture, so it moves to the GPU once there is room. Any other
+ * failure is passed on.
  */
 export class PlacedSessions<Session extends ReleasableSession> {
   readonly #options: PlacedSessionsOptions
   readonly #sessions = new Map<string, Promise<Session>>()
+  /** The models the GPU ran out of memory with. */
+  readonly #ranOut = new Set<string>()
 
   constructor(options: PlacedSessionsOptions) {
     this.#options = options
@@ -54,6 +58,10 @@ export class PlacedSessions<Session extends ReleasableSession> {
   ): Promise<Result> {
     if (this.#options.device === 'cpu')
       return use(await this.#loaded(key, 'cpu', load))
+    if (this.#ranOut.has(key)) {
+      onCpu(CpuReason.RanOut)
+      return use(await this.#loaded(key, 'cpu', load))
+    }
     const onGpu = this.#sessions.get(this.#slot(key, 'webgpu'))
     if (onGpu === undefined && !(await this.#fits(needBytes))) {
       onCpu(CpuReason.NoRoom)
@@ -64,6 +72,7 @@ export class PlacedSessions<Session extends ReleasableSession> {
     } catch (error) {
       if (!isGpuOutOfMemory(error)) throw error
       await this.#forget(key, 'webgpu')
+      this.#ranOut.add(key)
       onCpu(CpuReason.RanOut)
       return use(await this.#loaded(key, 'cpu', load))
     }
@@ -72,6 +81,7 @@ export class PlacedSessions<Session extends ReleasableSession> {
   async close(): Promise<void> {
     const loading = [...this.#sessions.values()]
     this.#sessions.clear()
+    this.#ranOut.clear()
     for (const session of await Promise.allSettled(loading))
       if (session.status === 'fulfilled') await session.value.release()
   }

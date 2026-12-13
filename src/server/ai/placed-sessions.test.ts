@@ -152,23 +152,45 @@ describe('placing a model on the GPU or the CPU (AI tools decision 49)', () => {
     expect(reasons).toEqual([CpuReason.RanOut])
   })
 
-  it('tries the GPU again for a later picture once there is room, after running out once', async () => {
-    let free = 8 * GB
-    let fail = true
+  it('keeps a model on the CPU after the GPU ran out of memory with it, saying so for each picture, without loading it on the GPU again', async () => {
+    const { pool, load, loads, reasons, onCpu } = placed({ free: 9 * GB })
+    const use = async (s: FakeSession) => {
+      if (s.device === 'webgpu')
+        throw new Error('VK_ERROR_OUT_OF_DEVICE_MEMORY')
+      return s.device
+    }
+    expect(await pool.run('m', 7 * GB, load, use, onCpu)).toBe('cpu')
+    expect(await pool.run('m', 7 * GB, load, use, onCpu)).toBe('cpu')
+    expect(loads).toEqual(['webgpu', 'cpu'])
+    expect(reasons).toEqual([CpuReason.RanOut, CpuReason.RanOut])
+  })
+
+  it('tries the GPU for a later picture once there is room, after there was none', async () => {
+    let free = 6 * GB
     const pool = new PlacedSessions<FakeSession>({
       device: 'webgpu',
       freeGpuBytes: async () => free,
     })
     const load = async (device: OnnxDevice) => new FakeSession(device)
+    const use = async (s: FakeSession) => s.device
+    expect(await pool.run('m', 7 * GB, load, use, () => {})).toBe('cpu')
+    free = 8 * GB
+    expect(await pool.run('m', 7 * GB, load, use, () => {})).toBe('webgpu')
+  })
+
+  it('tries the GPU again after it ran out once it is closed and opened anew', async () => {
+    const { pool, load, loads } = placed({ free: 9 * GB })
+    let fail = true
     const use = async (s: FakeSession) => {
       if (s.device === 'webgpu' && fail)
         throw new Error('VK_ERROR_OUT_OF_DEVICE_MEMORY')
       return s.device
     }
-    expect(await pool.run('m', 7 * GB, load, use, () => {})).toBe('cpu')
+    await pool.run('m', 7 * GB, load, use, () => {})
+    await pool.close()
     fail = false
-    free = 9 * GB
     expect(await pool.run('m', 7 * GB, load, use, () => {})).toBe('webgpu')
+    expect(loads).toEqual(['webgpu', 'cpu', 'webgpu'])
   })
 
   it('passes on every other failure without trying the CPU', async () => {

@@ -12,6 +12,7 @@ import { faceRestoreModelManifest } from '@/lib/ai/face-restore-catalogue'
 import type { FaceRestoreModel } from '@/lib/ai/face-restore-catalogue'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
+import { CpuReason } from './placed-sessions.ts'
 import { FaceRestoreEngine } from './face-restore-engine.ts'
 import type {
   FaceRestoreSession,
@@ -98,7 +99,9 @@ describe('FaceRestoreEngine (AI tools decisions 41 to 45)', () => {
     return session
   }
 
-  function engine(): FaceRestoreEngine {
+  function engine(
+    options: Partial<ConstructorParameters<typeof FaceRestoreEngine>[0]> = {},
+  ): FaceRestoreEngine {
     return new FaceRestoreEngine({
       modelsRoot: root,
       device: 'cpu',
@@ -108,6 +111,7 @@ describe('FaceRestoreEngine (AI tools decisions 41 to 45)', () => {
         detector: path.join(where, model.directory, model.detector.file.name),
       }),
       createSession: factory,
+      ...options,
     })
   }
 
@@ -167,6 +171,52 @@ describe('FaceRestoreEngine (AI tools decisions 41 to 45)', () => {
       `cpu:${path.join(root, MODEL.directory, MODEL.file.name)}:${path.join(root, MODEL.directory, MODEL.detector.file.name)}`,
     ])
     expect(progress.at(-1)).toBe(1)
+  })
+
+  it('frees the GPU copy when the GPU runs out of memory and restores the picture again on the CPU (AI tools decision 49)', async () => {
+    const input = await picture('in.png')
+    const gpu = new WhiteSession()
+    gpu.fail = new Error(
+      'vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY',
+    )
+    const heard: CpuReason[] = []
+    const devices: string[] = []
+    await engine({
+      device: 'webgpu',
+      freeGpuBytes: async () => undefined,
+      createSession: async (_paths, device) => {
+        devices.push(device)
+        return device === 'webgpu' ? gpu : session
+      },
+    }).run(
+      {
+        tool: AiToolId.FaceRestore,
+        settings: { model: MODEL.name, strength: 100 },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(devices).toEqual(['webgpu', 'cpu'])
+    expect(gpu.released).toBe(true)
+    expect(session.restores).toBe(1)
+    expect(heard).toEqual([CpuReason.RanOut])
+  })
+
+  it('runs on the CPU and says so when the models need more graphics memory than is free (AI tools decision 49)', async () => {
+    const input = await picture('in.png')
+    const heard: CpuReason[] = []
+    await engine({ device: 'webgpu', freeGpuBytes: async () => 0 }).run(
+      {
+        tool: AiToolId.FaceRestore,
+        settings: { model: MODEL.name, strength: 100 },
+        requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+      },
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(loads[0]?.startsWith('cpu:')).toBe(true)
+    expect(heard).toEqual([CpuReason.NoRoom])
   })
 
   it('mixes the restored face with the original by Strength', async () => {

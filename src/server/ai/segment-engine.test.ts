@@ -12,6 +12,7 @@ import { segmentModelManifest } from '@/lib/ai/segment-catalogue'
 import type { SegmentModel } from '@/lib/ai/segment-catalogue'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
+import { CpuReason } from './placed-sessions.ts'
 import { SegmentEngine } from './segment-engine.ts'
 import type {
   SegmentEmbedding,
@@ -272,6 +273,48 @@ describe('SegmentEngine (AI tools decisions 12 and 13)', () => {
     await expect(failed).rejects.toMatchObject({
       detail: expect.stringContaining('no adapter'),
     })
+  })
+
+  it('frees the GPU copy and its encodings when the GPU runs out of memory, and selects again on the CPU (AI tools decision 49)', async () => {
+    const input = await picture('in.png', 4, 4)
+    const gpu = new LeftHalfSession()
+    gpu.failDecode = new Error(
+      'vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY',
+    )
+    const heard: CpuReason[] = []
+    const devices: string[] = []
+    await engine({
+      device: 'webgpu',
+      freeGpuBytes: async () => undefined,
+      createSession: async (_paths, device) => {
+        devices.push(device)
+        return device === 'webgpu' ? gpu : session
+      },
+    }).run(
+      batch(input, CLICK),
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(devices).toEqual(['webgpu', 'cpu'])
+    expect(gpu.released).toBe(true)
+    expect(gpu.embeddings.map((embedding) => embedding.released)).toEqual([
+      true,
+    ])
+    expect(session.encodes).toBe(1)
+    expect(session.prompts).toHaveLength(1)
+    expect(heard).toEqual([CpuReason.RanOut])
+  })
+
+  it('runs on the CPU and says so when the model needs more graphics memory than is free (AI tools decision 49)', async () => {
+    const input = await picture('in.png', 4, 4)
+    const heard: CpuReason[] = []
+    await engine({ device: 'webgpu', freeGpuBytes: async () => 0 }).run(
+      batch(input, CLICK),
+      () => {},
+      (reason) => heard.push(reason),
+    ).result
+    expect(loads[0]?.startsWith('cpu:')).toBe(true)
+    expect(heard).toEqual([CpuReason.NoRoom])
   })
 
   it('stops when it is cancelled before it starts', async () => {
