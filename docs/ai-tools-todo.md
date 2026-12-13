@@ -64,6 +64,10 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 52  | What Face detection produces | Decided | Agreed 2026-12-13: a Face selection mask part, faces white and the rest black, saved to the library once, as Person selection (decision 47). Privacy blur is the existing Blur step with this mask. |
 | 53  | Shape over each face | Decided | Agreed 2026-12-13: an ellipse 25% larger than the detected box, with a soft edge. |
 | 54  | Face selection in the browser | Decided | Agreed 2026-12-13: yes, the same YuNet file on WebGPU, under decision 7's switch. |
+| 55  | Saliency model | Decided | Agreed 2026-12-13: U²-Net (Apache 2.0, `xuebinqin/U-2-Net`), `u2net.onnx` from rembg's release v0.0.0 (176 MB, SHA-256 `8d10d2f3…`), licence file the same as ISNet's (SHA-256 `c71d239d…`). Measured 2026-12-13 on the CPU, four photos at 320 × 320: 0.25 to 0.64 s a picture, mattes close to ISNet's. Chosen over U²-Netp (4.4 MB, patchier mattes), ISNet (0.79 to 1.26 s) and BiRefNet lite (8.9 to 10.9 s). Not used for Remove background: it fades dark clothing and people behind the front. |
+| 56  | Where smart crop is offered | Decided | Agreed 2026-12-13: a fourth choice, "Subject (AI)", beside Off, Entropy and Attention in the Position control of Sharp's resize and crop, so workflows, documents and the CLI's `position` option all reach it. The step then needs U²-Net's result, as an AI step does. |
+| 57  | Where the crop is placed | Decided | Agreed 2026-12-13: Sharp's Attention chooses inside the subject's box (the box U²-Net's matte gives, widened to the crop's size on the side the subject fits). Measured 2026-12-13 on four photos at 9:16, 1:1 and 16:9: it kept the face in every portrait crop and the tiger's head at 1:1 and 16:9; at 9:16 the tiger's head was cut by every placement tried. Chosen over centring on the subject's box nudged up, keeping the most subject, and centring on the subject's centre of mass, which each cut heads or faces in more crops. |
+| 58  | Smart crop in the browser | Decided | Agreed 2026-12-13: yes, the same U²-Net file, under decision 7's switch. |
 
 ## Remove background build
 
@@ -222,6 +226,22 @@ Checklist for decisions 50 to 54. Model input: `input` float32 [1,3,640,640], BG
 - [x] Docs: a face selection page saying how to blur faces with the Blur step, the CLI guide and the README.
 - [x] Real model run by a process test on the server's GPU.
 - [x] Checked on a real photo in the browser, with a Blur step over the faces.
+
+## Saliency build
+
+Checklist for decisions 55 to 58.
+
+- [ ] Tests first, for every item below.
+- [ ] Catalogue entry for U²-Net with its licence file (decisions 6 and 55).
+- [ ] GPU measurement: VRAM peak and time a picture on the RTX 3080 (`gpuBytes`).
+- [ ] "Subject (AI)" in the Position control of Sharp's resize and crop, on the website and through the CLI's `position` option (decision 56).
+- [ ] The crop placed by Sharp's Attention inside the subject's box (decision 57).
+- [ ] Server: runs in the GPU worker as an AI job, with the CPU fallback of decision 49.
+- [ ] Browser: runs on WebGPU under decision 7's switch (decision 58).
+- [ ] Parity entries and the schema.
+- [ ] Docs: a smart crop page, the CLI guide and the README.
+- [ ] Real model run by a process test.
+- [ ] Checked on a real photo in the browser.
 
 ## Open models only
 
