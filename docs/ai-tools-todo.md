@@ -69,6 +69,11 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 57  | Where the crop is placed | Decided | Agreed 2026-12-13: Sharp's Attention chooses inside the subject's box (the box U²-Net's matte gives, widened to the crop's size on the side the subject fits). Measured 2026-12-13 on four photos at 9:16, 1:1 and 16:9: it kept the face in every portrait crop and the tiger's head at 1:1 and 16:9; at 9:16 the tiger's head was cut by every placement tried. Chosen over centring on the subject's box nudged up, keeping the most subject, and centring on the subject's centre of mass, which each cut heads or faces in more crops. |
 | 58  | Smart crop in the browser | Decided | Agreed 2026-12-13: yes, the same U²-Net file, under decision 7's switch. |
 | 59  | What the Subject (AI) resize keeps | Decided | Agreed 2026-12-13: U²-Net's matte (a small grey picture) of the picture before the step, kept as AI step results are; the resize stays an ordinary Sharp step that reads it when it draws, so changing its width, height or fit needs no new run. In a workflow each input picture gets its own run. The browser's renderer shows the server's picture for the step, as it does for Attention. Chosen over keeping the finished cropped picture as the step's result. |
+| 60  | Colourise model | Decided | Agreed 2026-12-13: DDColor large (Apache-2.0, `piddnad/DDColor`), the authors' default checkpoint `ddcolor_modelscope.pth` (`piddnad/DDColor-models` at commit `e9e7b527`, SHA-256 `17c460d7…`), exported by us to ONNX fp32 with the source at commit `2adb63f`, opset 17, input fixed at 512 × 512 (980 MB). Measured 2026-12-13 on seven photos: on the RTX 3080 2378 MiB VRAM, 6.1 s to load and 180 to 195 ms a picture; 2.3 s a picture on the CPU; in the browser on the Intel iGPU 8 s to load and about 230 ms a picture; GPU and browser match the CPU. fp16 copies give wrong colours on WebGPU (mean a/b difference 12 to 19, also with sensitive ops kept in fp32), so only fp32 is used. Chosen over DDColor tiny (orange cast on an old portrait, weaker on an old family photo) and edgetools' tiny fp16 copy (wrong on WebGPU). |
+| 61  | Where the Colourise model is downloaded from | Decided | Agreed 2026-12-13: our ONNX export is published to a Hugging Face model repo under the user's account, with the Apache-2.0 licence and how it was made, and pinned by commit and SHA-256 in the catalogue (decision 6). The user publishes it. Chosen over placing the file on each server by hand and over the server exporting it itself with PyTorch. |
+| 62  | How Colourise changes the picture | Decided | Agreed 2026-12-13: an AI step that keeps the picture's own lightness (L) at full size and takes the colour (a/b) from the model's 512 × 512 result, scaled to the picture's size; a step mask limits it to part of the picture, as Denoise (decision 36). Chosen over the model's 512 × 512 picture scaled back up. |
+| 63  | Colourise in the browser | Decided | Agreed 2026-12-13: yes, the same fp32 file on WebGPU under decision 7's switch, Server by default; the browser downloads 980 MB once and keeps it in 64 MB parts. |
+| 64  | Colourise settings | Decided | Agreed 2026-12-13: Strength, 0 to 100%, 100% by default, mixing the model's colour with grey, as Face restoration's (decision 45); changing it needs no new run. Chosen over no settings. |
 
 ## Remove background build
 
@@ -244,6 +249,22 @@ Checklist for decisions 55 to 59.
 - [x] Docs: a smart crop page, the CLI guide and the README.
 - [x] Real model run by a process test.
 - [x] Checked on a real photo in the browser, on the server and with WebGPU.
+
+## Colourise build
+
+Checklist for decisions 60 to 64.
+
+- [ ] Tests first, for every item below.
+- [ ] Our DDColor large export, its licence and model card, prepared for the user to publish to Hugging Face (decision 61).
+- [ ] Catalogue entry pinned to that repo's commit and SHA-256, with its licence file (decisions 6 and 60).
+- [ ] Colourise AI step: picture's L at full size, model's a/b scaled up, step mask (decision 62).
+- [ ] Strength setting, 0 to 100%, applied without a new run (decision 64).
+- [ ] Server: runs in the GPU worker as an AI job, with the CPU fallback of decision 49 (`gpuBytes` from the 2378 MiB peak).
+- [ ] Browser: runs on WebGPU under decision 7's switch (decision 63).
+- [ ] CLI command, parity entries and the schema.
+- [ ] Docs: a Colourise page, the CLI guide and the README.
+- [ ] Real model run by a process test.
+- [ ] Checked on a real photo in the browser, on the server and with WebGPU.
 
 ## Open models only
 
