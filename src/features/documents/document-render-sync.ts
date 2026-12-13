@@ -243,6 +243,7 @@ async function runOnServer(
       stepId,
       state: job.state,
       progress: job.progress,
+      ranOnCpu: job.ranOnCpu,
     })
   })
   if (ended?.state === JobState.Done) return finishRun(documentId)

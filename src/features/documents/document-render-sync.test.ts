@@ -77,6 +77,7 @@ function job(
     kind,
     state,
     progress: 1,
+    ranOnCpu: false,
     result,
     error,
     documentId: 'd1',

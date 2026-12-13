@@ -19,6 +19,7 @@ import {
   PREVIEW_SHAPE,
   withPreview,
 } from '../preview-flag.ts'
+import { waitForJob } from '../wait-for-job.ts'
 
 /** What differs between the ONNX mask tools' commands: their name and what they say. */
 interface OnnxMaskCommandText {
@@ -90,7 +91,7 @@ ${PREVIEW_HELP}`,
             mode: options.mode,
             strength: options.strength,
           })
-          return app.jobs.waitFor(actor, queued.id)
+          return waitForJob(app, actor, queued.id)
         })
         if (done.state !== JobState.Done)
           throw new JobFailedError(done.error ?? `${label} did not finish.`)

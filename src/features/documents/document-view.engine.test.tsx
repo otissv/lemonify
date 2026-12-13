@@ -138,6 +138,7 @@ function previewJob(key: string): JobView {
     kind: JobKind.Preview,
     state: JobState.Done,
     progress: 1,
+    ranOnCpu: false,
     result: {
       kind: JobKind.Preview,
       key,

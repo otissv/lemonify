@@ -6,6 +6,7 @@ import { workflowOperandsMigration } from './20261128000200-workflow-operands.ts
 import { strokesMigration } from './20261130000100-strokes.ts'
 import { pixelLayerMigration } from './20261205000100-pixel-layer.ts'
 import { portraitDepthsMigration } from './20261212000100-portrait-depths.ts'
+import { ranOnCpuMigration } from './20261213000100-ran-on-cpu.ts'
 
 export type Migration = {
   name: string
@@ -21,4 +22,5 @@ export const MIGRATIONS: readonly Migration[] = [
   strokesMigration,
   pixelLayerMigration,
   portraitDepthsMigration,
+  ranOnCpuMigration,
 ]

@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { modelLicenceSchema, pinnedFileSchema } from '../models/pinned.ts'
+import {
+  gpuBytesSchema,
+  modelLicenceSchema,
+  pinnedFileSchema,
+} from '../models/pinned.ts'
 
 // Imported, not read from beside this file at run time, so the production build carries it.
 import manifestJson from './onnx-models.json' with { type: 'json' }
@@ -34,6 +38,7 @@ export const onnxModelSchema = z.strictObject({
   /** Folder below `ONNX_MODELS_ROOT` holding the model and its licence file. */
   directory: z.string().regex(/^[a-z0-9-]+$/),
   file: pinnedFileSchema,
+  gpuBytes: gpuBytesSchema,
   licenceFile: pinnedFileSchema,
   licence: modelLicenceSchema,
   /** The picture the model takes: RGB, resized to its size (`modelSize`), scaled to 0-1 and normalised per channel, laid out NCHW. */

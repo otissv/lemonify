@@ -4,6 +4,8 @@ import type {
   AiToolSettings,
 } from '@/features/ai/ai-tools'
 
+import type { CpuReason } from './placed-sessions.ts'
+
 /** One image for an AI tool: where to read it and where to write the finished PNG. */
 export interface AiImageRequest {
   /** Names the image in the answer; unique within a batch. */
@@ -34,9 +36,16 @@ export interface RunningAi {
 /** Called with how much of the batch is done, from 0 to 1. */
 export type AiProgressListener = (fraction: number) => void
 
+/** Called when a model that should run on the GPU runs on the CPU instead, with why (AI tools decision 49). */
+export type AiCpuListener = (reason: CpuReason) => void
+
 /** Runs AI tools. One adapter exists per tool family: Upscayl for Upscale, ONNX Runtime for the tools after it (AI tools decisions 2 and 3). */
 export interface AiEngine {
-  run(batch: AiBatch, onProgress: AiProgressListener): RunningAi
+  run(
+    batch: AiBatch,
+    onProgress: AiProgressListener,
+    onCpu?: AiCpuListener,
+  ): RunningAi
   /** Frees what the engine holds, such as loaded models; it is not used again. */
   close?(): Promise<void>
 }

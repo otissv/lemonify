@@ -121,6 +121,11 @@ export class MemoryJobDao implements JobDao {
     if (job?.state === JobState.Running) job.progress = progress
   }
 
+  async markRanOnCpu(id: string): Promise<void> {
+    const job = this.#jobs.get(id)
+    if (job?.state === JobState.Running) job.ranOnCpu = true
+  }
+
   async requestCancel(id: string, now: string): Promise<CancelResult> {
     const job = this.#jobs.get(id)
     if (job === undefined) return 'finished'

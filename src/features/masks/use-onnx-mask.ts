@@ -4,10 +4,21 @@ import { AI_TOOLS } from '@/features/ai/ai-tools'
 import { ONNX_MASK_WORKING } from '@/features/ai/onnx-mask'
 import type { OnnxMaskToolId } from '@/features/ai/onnx-mask'
 import { OnnxMaskPhase, runOnnxMask } from '@/features/ai/onnx-mask-run'
+import { onTheCpu } from '@/features/ai/on-the-cpu'
 import { useAiRunPlace } from '@/features/ai/use-ai-run-place'
 import type { SelectionMode } from '@/features/painting/selection-modes'
 
 const DOWNLOADING = 'Downloading the model'
+
+function labelOf(
+  phase: OnnxMaskPhase | undefined,
+  tool: OnnxMaskToolId,
+): string {
+  if (phase === OnnxMaskPhase.Downloading) return DOWNLOADING
+  if (phase === OnnxMaskPhase.WorkingOnCpu)
+    return onTheCpu(ONNX_MASK_WORKING[tool])
+  return ONNX_MASK_WORKING[tool]
+}
 
 export interface OnnxMaskProgressState {
   phase: OnnxMaskPhase
@@ -88,9 +99,6 @@ export function useOnnxMask(
     running.current?.abort()
   }, [])
 
-  const progressLabel =
-    progress?.phase === OnnxMaskPhase.Downloading
-      ? DOWNLOADING
-      : ONNX_MASK_WORKING[tool]
+  const progressLabel = labelOf(progress?.phase, tool)
   return { progress, progressLabel, problem, blocked, run, cancel }
 }

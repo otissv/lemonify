@@ -19,6 +19,7 @@ import {
   PREVIEW_SHAPE,
   withPreview,
 } from '../preview-flag.ts'
+import { waitForJob } from '../wait-for-job.ts'
 
 const FAILED = 'Click to select did not finish.'
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`
@@ -142,7 +143,7 @@ ${PREVIEW_HELP}`,
           mode: options.mode,
           strength: options.strength,
         })
-        return app.jobs.waitFor(actor, queued.id)
+        return waitForJob(app, actor, queued.id)
       })
       if (done.state !== JobState.Done)
         throw new JobFailedError(done.error ?? FAILED)

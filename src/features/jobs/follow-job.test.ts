@@ -14,6 +14,7 @@ function job(state: JobState, progress: number): JobView {
     kind: JobKind.Preview,
     state,
     progress,
+    ranOnCpu: false,
     result: null,
     error: null,
     documentId: 'd1',

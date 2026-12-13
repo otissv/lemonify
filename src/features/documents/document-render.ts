@@ -200,5 +200,7 @@ export type AiRun = {
   stepId: string
   state: JobState | 'starting'
   progress: number
+  /** The server ran the model on the CPU (AI tools decision 49). */
+  ranOnCpu?: boolean
   error?: string
 }

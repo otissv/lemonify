@@ -14,11 +14,15 @@ import type { OnnxDevice } from '../config/config.ts'
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
   AiBatch,
+  AiCpuListener,
   AiEngine,
   AiImageResult,
   AiProgressListener,
   RunningAi,
 } from './ai-engine.ts'
+import { freeGpuBytes } from './gpu-memory.ts'
+import { PlacedSessions } from './placed-sessions.ts'
+import type { Placed } from './placed-sessions.ts'
 
 const RGBA = 4
 
@@ -44,7 +48,11 @@ export interface OnnxEngineOptions {
   /** Downloads a model on first use, checked by SHA-256 (decision 6). */
   install?: (root: string, model: OnnxModel) => Promise<string>
   createSession?: OnnxSessionFactory
+  /** The free graphics memory now (AI tools decision 49); read from `vulkaninfo` unless a test gives its own. */
+  freeGpuBytes?: () => Promise<number | undefined>
 }
+
+type PlacedOnnxSession = Placed<OnnxSession>
 
 /** The person is told only that the tool failed; what failed, the advice and the runtime's own words go to the log. */
 function toolFailed(
@@ -114,19 +122,29 @@ function settingsModel(batch: AiBatch): string {
  * is read as RGBA, given to the model at its own size, and its matte written
  * as a one-channel PNG at the picture's size. A model is downloaded the
  * first time it is used and loaded once per process, then kept for the
- * batches after, until the engine is closed.
+ * batches after, until the engine is closed. It is loaded on the GPU when
+ * its graphics memory need fits, and on the CPU otherwise or when the GPU
+ * runs out of memory (AI tools decision 49).
  */
 export class OnnxEngine implements AiEngine {
   readonly #options: OnnxEngineOptions
-  readonly #sessions = new Map<string, Promise<OnnxSession>>()
+  readonly #sessions: PlacedSessions<PlacedOnnxSession>
 
   constructor(options: OnnxEngineOptions) {
     this.#options = options
+    this.#sessions = new PlacedSessions({
+      device: options.device,
+      freeGpuBytes: options.freeGpuBytes ?? freeGpuBytes,
+    })
   }
 
-  run(batch: AiBatch, onProgress: AiProgressListener): RunningAi {
+  run(
+    batch: AiBatch,
+    onProgress: AiProgressListener,
+    onCpu: AiCpuListener = () => {},
+  ): RunningAi {
     let cancelled = false
-    const result = this.#execute(batch, onProgress, () => cancelled)
+    const result = this.#execute(batch, onProgress, onCpu, () => cancelled)
     return {
       result,
       cancel: () => {
@@ -135,11 +153,8 @@ export class OnnxEngine implements AiEngine {
     }
   }
 
-  async close(): Promise<void> {
-    const loading = [...this.#sessions.values()]
-    this.#sessions.clear()
-    for (const session of await Promise.allSettled(loading))
-      if (session.status === 'fulfilled') await session.value.release()
+  close(): Promise<void> {
+    return this.#sessions.close()
   }
 
   #model(batch: AiBatch): OnnxModel {
@@ -156,22 +171,17 @@ export class OnnxEngine implements AiEngine {
     return model
   }
 
-  async #session(model: OnnxModel): Promise<OnnxSession> {
-    const loaded = this.#sessions.get(model.name)
-    if (loaded !== undefined) return loaded
-    const loading = this.#load(model)
-    this.#sessions.set(model.name, loading)
-    loading.catch(() => this.#sessions.delete(model.name))
-    return loading
-  }
-
-  async #load(model: OnnxModel): Promise<OnnxSession> {
-    const { modelsRoot, device } = this.#options
+  async #load(
+    model: OnnxModel,
+    device: OnnxDevice,
+  ): Promise<PlacedOnnxSession> {
+    const { modelsRoot } = this.#options
     const install = this.#options.install ?? installOnnxModel
     const create = this.#options.createSession ?? onnxRuntimeSession
     const file = await install(modelsRoot, model)
     try {
-      return await create(file, device, model)
+      const session = await create(file, device, model)
+      return { session, device, release: () => session.release() }
     } catch (error) {
       const { where, advice } = deviceAdvice(device)
       throw toolFailed(
@@ -183,16 +193,16 @@ export class OnnxEngine implements AiEngine {
   }
 
   async #infer(
-    session: OnnxSession,
+    placed: PlacedOnnxSession,
     model: OnnxModel,
     input: Float32Array,
     size: PlaneSize,
   ): Promise<Float32Array> {
     try {
-      return await session.run(input, size)
+      return await placed.session.run(input, size)
     } catch (error) {
       if (error instanceof AiEngineError) throw error
-      const { where, advice } = deviceAdvice(this.#options.device)
+      const { where, advice } = deviceAdvice(placed.device)
       throw toolFailed(
         model,
         `${model.description} failed while running on ${where}.${advice}`,
@@ -204,11 +214,11 @@ export class OnnxEngine implements AiEngine {
   async #execute(
     batch: AiBatch,
     onProgress: AiProgressListener,
+    onCpu: AiCpuListener,
     isCancelled: () => boolean,
   ): Promise<ReadonlyArray<AiImageResult>> {
     const model = this.#model(batch)
     if (isCancelled()) throw new AiCancelledError()
-    const session = await this.#session(model)
     const done: AiImageResult[] = []
     for (const request of batch.requests) {
       if (isCancelled()) throw new AiCancelledError()
@@ -223,11 +233,15 @@ export class OnnxEngine implements AiEngine {
         data.byteOffset,
         data.byteLength,
       )
-      const output = await this.#infer(
-        session,
-        model,
-        modelInput(pixels, info.width, info.height, model),
-        modelSize(model, info.width, info.height),
+      const input = modelInput(pixels, info.width, info.height, model)
+      const size = modelSize(model, info.width, info.height)
+      if (isCancelled()) throw new AiCancelledError()
+      const output = await this.#sessions.run(
+        model.name,
+        model.gpuBytes,
+        (device) => this.#load(model, device),
+        (placed) => this.#infer(placed, model, input, size),
+        onCpu,
       )
       const greys = matteFromOutput(
         output,

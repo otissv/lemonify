@@ -169,7 +169,11 @@ class LeftHalfEngine implements AiEngine {
 function items(jobs: ReadonlyArray<JobRecord>) {
   return jobs.map((job) => ({
     job,
-    context: { signal: new AbortController().signal, setProgress() {} },
+    context: {
+      signal: new AbortController().signal,
+      setProgress() {},
+      ranOnCpu() {},
+    },
   }))
 }
 

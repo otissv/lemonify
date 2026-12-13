@@ -28,6 +28,7 @@ export type JobView = Pick<
   | 'kind'
   | 'state'
   | 'progress'
+  | 'ranOnCpu'
   | 'result'
   | 'error'
   | 'documentId'
@@ -64,6 +65,7 @@ export function toView(job: JobRecord): JobView {
     kind: job.kind,
     state: job.state,
     progress: job.progress,
+    ranOnCpu: job.ranOnCpu,
     result: job.result,
     error: job.error,
     documentId: job.documentId,
@@ -135,6 +137,7 @@ export class JobService {
         workflowRunId: spec.workflowRunId ?? null,
         state: JobState.Waiting,
         progress: 0,
+        ranOnCpu: false,
         payload: spec.payload,
         result: null,
         error: null,
@@ -178,7 +181,12 @@ export class JobService {
       const views: JobView[] = []
       for (const id of ids) views.push(await this.get(actor, id))
       const snapshot = JSON.stringify(
-        views.map(({ id, state, progress }) => [id, state, progress]),
+        views.map(({ id, state, progress, ranOnCpu }) => [
+          id,
+          state,
+          progress,
+          ranOnCpu,
+        ]),
       )
       if (snapshot !== last) {
         last = snapshot

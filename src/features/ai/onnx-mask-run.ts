@@ -25,6 +25,8 @@ import { JobState } from '@/server/jobs/job-types'
 export enum OnnxMaskPhase {
   Downloading = 'downloading',
   Working = 'working',
+  /** Working on the server's CPU: the graphics card had too little free memory (AI tools decision 49). */
+  WorkingOnCpu = 'working-on-cpu',
 }
 
 export type OnnxMaskProgress = (phase: OnnxMaskPhase, fraction: number) => void
@@ -53,7 +55,10 @@ async function onServer(
   signal.addEventListener('abort', stop, { once: true })
   try {
     const ended = await followJob(queued.id, signal, (job) => {
-      onProgress(OnnxMaskPhase.Working, job.progress)
+      onProgress(
+        job.ranOnCpu ? OnnxMaskPhase.WorkingOnCpu : OnnxMaskPhase.Working,
+        job.progress,
+      )
     })
     if (ended?.state === JobState.Failed)
       throw new OnnxMaskError(ended.error ?? failed(request))

@@ -11,6 +11,7 @@ import type { Region } from './region.ts'
 import sharp from 'sharp'
 import { formatFor, writePicture } from './write-picture.ts'
 import type { PictureFormat } from './write-picture.ts'
+import { waitForJob } from './wait-for-job.ts'
 
 export type PreviewOptions = {
   /** The image as opened, before any step, as the editor's "show original" does. */
@@ -65,7 +66,7 @@ export async function renderedPicture(
     documentId,
     beforeStepId === undefined ? {} : { beforeStepId },
   )
-  const done = await app.jobs.waitFor(actor, queued.id)
+  const done = await waitForJob(app, actor, queued.id)
   if (done.result?.kind !== JobKind.Preview) {
     throw new Error('The preview finished without a result.')
   }
@@ -98,7 +99,7 @@ export async function pictureSizeBefore(
   const queued = await app.renders.requestPreview(actor, documentId, {
     beforeStepId: stepId,
   })
-  const done = await app.jobs.waitFor(actor, queued.id)
+  const done = await waitForJob(app, actor, queued.id)
   if (done.result?.kind !== JobKind.Preview) return undefined
   if (done.result.pendingStepIds.length > 0) return undefined
   return { width: done.result.width, height: done.result.height }

@@ -23,6 +23,7 @@ import {
   PREVIEW_SHAPE,
   withPreview,
 } from '../preview-flag.ts'
+import { waitForJob } from '../wait-for-job.ts'
 
 const FAILED = 'Object removal did not finish.'
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`
@@ -124,7 +125,7 @@ ${PREVIEW_HELP}`,
           },
           mask,
         )
-        return app.jobs.waitFor(actor, queued.id)
+        return waitForJob(app, actor, queued.id)
       })
       if (done.state !== JobState.Done || done.result?.kind !== JobKind.AiLayer)
         throw new JobFailedError(done.error ?? FAILED)

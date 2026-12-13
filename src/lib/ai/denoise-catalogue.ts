@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { modelLicenceSchema, pinnedFileSchema } from '../models/pinned.ts'
+import {
+  gpuBytesSchema,
+  modelLicenceSchema,
+  pinnedFileSchema,
+} from '../models/pinned.ts'
 import type { PinnedFile } from '../models/pinned.ts'
 
 // Imported, not read from beside this file at run time, so the production build carries it.
@@ -32,6 +36,7 @@ export const denoiseModelSchema = z.strictObject({
   /** Folder below `ONNX_MODELS_ROOT` holding the model and its licence file. */
   directory: z.string().regex(/^[a-z0-9-]+$/),
   file: pinnedFileSchema,
+  gpuBytes: gpuBytesSchema,
   licenceFile: pinnedFileSchema,
   licence: modelLicenceSchema,
   /** The square the model takes, as RGB planes in 0 to 1. */

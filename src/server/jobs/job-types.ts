@@ -350,6 +350,8 @@ export type JobRecord = {
   state: JobState
   /** 0 to 1. */
   progress: number
+  /** The AI model ran on the CPU because the graphics card had too little free memory (AI tools decision 49). */
+  ranOnCpu: boolean
   payload: JobPayload
   result: JobResult | null
   error: string | null
@@ -360,6 +362,10 @@ export type JobRecord = {
   startedAt: string | null
   finishedAt: string | null
 }
+
+/** What the command line says after a Job whose AI model ran on the CPU (AI tools decision 49). */
+export const RAN_ON_CPU_NOTICE =
+  'The AI model ran on the CPU: the graphics card had too little free memory.'
 
 export type JobOutcome =
   | { state: JobState.Done; result: JobResult }

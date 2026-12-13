@@ -36,6 +36,7 @@ export function job(overrides: Partial<JobRecord> = {}): JobRecord {
     workflowRunId: null,
     state: JobState.Waiting,
     progress: 0,
+    ranOnCpu: false,
     payload: { kind: JobKind.Preview, documentId: 'doc-1', revision: 0 },
     result: null,
     error: null,
@@ -189,6 +190,17 @@ export function jobDaoContract(
       await dao.claim('job-1', 'p', T1)
       await dao.setProgress('job-1', 0.5)
       expect((await dao.findById('job-1'))?.progress).toBe(0.5)
+      await close()
+    })
+
+    it('records that a Job ran on the CPU only while it runs (AI tools decision 49)', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.enqueue([job()])
+      await dao.markRanOnCpu('job-1')
+      expect((await dao.findById('job-1'))?.ranOnCpu).toBe(false)
+      await dao.claim('job-1', 'p', T1)
+      await dao.markRanOnCpu('job-1')
+      expect((await dao.findById('job-1'))?.ranOnCpu).toBe(true)
       await close()
     })
 

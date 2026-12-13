@@ -65,6 +65,10 @@ export class AnnouncedJobDao implements JobDao {
     return this.#jobs.setProgress(id, progress)
   }
 
+  markRanOnCpu(id: string): Promise<void> {
+    return this.#jobs.markRanOnCpu(id)
+  }
+
   async requestCancel(id: string, now: string): Promise<CancelResult> {
     const result = await this.#jobs.requestCancel(id, now)
     if (result === 'cancelled') await this.#announce(id)

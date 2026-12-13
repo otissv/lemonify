@@ -6,6 +6,7 @@
       "description": "SCUNet",
       "runsOn": ["server", "browser"],
       "directory": "scunet-real-psnr",
+      "gpuBytes": 2684354560,
       "file": {
         "name": "scunet_color_real_psnr_512.onnx",
         "url": "https://huggingface.co/artiva-ai/modelos/resolve/2f5528556abb9a543bc2af8f7405b0466bdca82b/scunet_color_real_psnr_512.onnx",

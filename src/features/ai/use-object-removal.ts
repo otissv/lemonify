@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { onTheCpu } from '@/features/ai/on-the-cpu'
 
 import { AiToolId } from '@/features/ai/ai-tools'
 import {
@@ -17,6 +18,7 @@ export const OBJECT_REMOVAL_PHASE_LABELS: Readonly<
 > = {
   [ObjectRemovalPhase.Downloading]: 'Downloading the model',
   [ObjectRemovalPhase.Working]: 'Removing the object',
+  [ObjectRemovalPhase.WorkingOnCpu]: onTheCpu('Removing the object'),
 }
 
 export interface ObjectRemovalProgressState {

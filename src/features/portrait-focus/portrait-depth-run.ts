@@ -20,6 +20,8 @@ import { JobState } from '@/server/jobs/job-types'
 export enum DepthRunPhase {
   Downloading = 'downloading',
   Working = 'working',
+  /** Working on the server's CPU: the graphics card had too little free memory (AI tools decision 49). */
+  WorkingOnCpu = 'working-on-cpu',
 }
 
 export type DepthRunProgress = (phase: DepthRunPhase, fraction: number) => void
@@ -52,7 +54,10 @@ async function onServer(
   signal.addEventListener('abort', stop, { once: true })
   try {
     const ended = await followJob(queued.id, signal, (job) => {
-      onProgress(DepthRunPhase.Working, job.progress)
+      onProgress(
+        job.ranOnCpu ? DepthRunPhase.WorkingOnCpu : DepthRunPhase.Working,
+        job.progress,
+      )
     })
     if (ended?.state === JobState.Failed)
       throw new PortraitDepthError(ended.error ?? FAILED)

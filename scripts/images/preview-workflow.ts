@@ -7,6 +7,7 @@ import { ValidationError } from '../../src/server/errors.ts'
 import type { Region } from './region.ts'
 import { formatFor, writePicture } from './write-picture.ts'
 import type { PictureFormat } from './write-picture.ts'
+import { waitForJob } from './wait-for-job.ts'
 
 export type WorkflowPreviewOptions = {
   /** The diagram node to show; the output when not given. */
@@ -49,7 +50,7 @@ export async function writeWorkflowPreview(
     nodeId,
     options.sourceId,
   )
-  const done = await app.jobs.waitFor(actor, queued.id)
+  const done = await waitForJob(app, actor, queued.id)
   if (done.result?.kind !== JobKind.WorkflowPreview) {
     throw new Error('The preview finished without a result.')
   }

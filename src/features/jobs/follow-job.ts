@@ -71,7 +71,7 @@ export async function followJob(
     try {
       const job = await readJob(id)
       if (signal.aborted) return undefined
-      const snapshot = `${job.state}:${job.progress}`
+      const snapshot = `${job.state}:${job.progress}:${job.ranOnCpu}`
       if (snapshot !== last) {
         last = snapshot
         onUpdate(job)

@@ -35,6 +35,7 @@ function job(state: JobState, resultId?: string, error?: string): JobView {
     kind: JobKind.Export,
     state,
     progress: 1,
+    ranOnCpu: false,
     result: resultId ? { kind: JobKind.Export, resultId } : null,
     error: error ?? null,
     documentId: DOCUMENT_ID,

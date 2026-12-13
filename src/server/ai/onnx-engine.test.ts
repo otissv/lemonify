@@ -11,6 +11,7 @@ import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import { OnnxEngine } from './onnx-engine.ts'
+import { CpuReason } from './placed-sessions.ts'
 import type { OnnxSession, OnnxSessionFactory } from './onnx-engine.ts'
 
 const MODEL: OnnxModel = {
@@ -156,6 +157,111 @@ describe('OnnxEngine', () => {
     expect([info.width, info.height]).toEqual([16, 4])
     expect(data[0]).toBe(255)
     expect(data[15]).toBe(0)
+  })
+
+  describe('on the GPU or the CPU (AI tools decision 49)', () => {
+    it('runs on the CPU and says so when the model needs more graphics memory than is free', async () => {
+      const input = await picture('in.png', 4, 4)
+      const heard: string[] = []
+      await engine({
+        device: 'webgpu',
+        freeGpuBytes: async () => (MODEL.gpuBytes ?? 0) - 1,
+      }).run(
+        {
+          tool: AiToolId.RemoveBackground,
+          settings: { model: MODEL.name },
+          requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+        },
+        () => {},
+        (reason) => heard.push(reason),
+      ).result
+      expect(loads).toEqual([`cpu:${path.join(root, MODEL.file.name)}`])
+      expect(heard).toEqual([CpuReason.NoRoom])
+    })
+
+    it('runs on the GPU when the model fits', async () => {
+      const input = await picture('in.png', 4, 4)
+      const heard: string[] = []
+      await engine({
+        device: 'webgpu',
+        freeGpuBytes: async () => MODEL.gpuBytes,
+      }).run(
+        {
+          tool: AiToolId.RemoveBackground,
+          settings: { model: MODEL.name },
+          requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+        },
+        () => {},
+        (reason) => heard.push(reason),
+      ).result
+      expect(loads).toEqual([`webgpu:${path.join(root, MODEL.file.name)}`])
+      expect(heard).toEqual([])
+    })
+
+    it('frees the GPU copy and runs the picture again on the CPU when the GPU runs out of memory', async () => {
+      const input = await picture('in.png', 4, 4)
+      const heard: string[] = []
+      const gpu: OnnxSession = {
+        run: async () => {
+          throw new Error(
+            'vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY',
+          )
+        },
+        release: async () => {
+          heard.push('released the GPU copy')
+        },
+      }
+      const output = path.join(root, 'a.png')
+      await engine({
+        device: 'webgpu',
+        freeGpuBytes: async () => undefined,
+        createSession: async (file, device) => {
+          loads.push(`${device}:${file}`)
+          return device === 'webgpu' ? gpu : session
+        },
+      }).run(
+        {
+          tool: AiToolId.RemoveBackground,
+          settings: { model: MODEL.name },
+          requests: [{ id: 'a', input, output }],
+        },
+        () => {},
+        (reason) => heard.push(reason),
+      ).result
+      expect(loads).toEqual([
+        `webgpu:${path.join(root, MODEL.file.name)}`,
+        `cpu:${path.join(root, MODEL.file.name)}`,
+      ])
+      expect(heard).toEqual(['released the GPU copy', CpuReason.RanOut])
+      expect(session.runs).toBe(1)
+      expect((await sharp(output).metadata()).width).toBe(4)
+    })
+
+    it('fails with the plain message, not on the CPU, for any other GPU failure', async () => {
+      const input = await picture('in.png', 4, 4)
+      const running = engine({
+        device: 'webgpu',
+        freeGpuBytes: async () => undefined,
+        createSession: async (file, device) => {
+          loads.push(`${device}:${file}`)
+          return {
+            run: async () => {
+              throw new Error('Too many storage buffers in shader.')
+            },
+            release: async () => {},
+          }
+        },
+      }).run(
+        {
+          tool: AiToolId.RemoveBackground,
+          settings: { model: MODEL.name },
+          requests: [{ id: 'a', input, output: path.join(root, 'a.png') }],
+        },
+        () => {},
+      )
+      await expect(running.result).rejects.toThrow(AiEngineError)
+      expect(loads).toHaveLength(1)
+    })
   })
 
   it('says how far the batch is', async () => {

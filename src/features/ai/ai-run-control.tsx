@@ -7,6 +7,7 @@ import { usePreview } from '@/features/pipeline/use-preview'
 import { JobState } from '@/server/jobs/job-types'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { PERCENT } from '@/lib/numbers'
+import { onTheCpu } from '@/features/ai/on-the-cpu'
 
 interface AiRunControlProps {
   documentId: string
@@ -52,8 +53,8 @@ export function AiRunControl({
               style={{ width: `${percent}%` }}
             />
           </div>
-          <span className="w-10 text-right text-caption text-muted-foreground">
-            {percent}%
+          <span className="text-right text-caption text-muted-foreground">
+            {run.ranOnCpu === true ? onTheCpu(`${percent}%`) : `${percent}%`}
           </span>
           <Button variant="secondary" size="xs" onClick={handleCancel}>
             Cancel

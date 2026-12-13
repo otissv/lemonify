@@ -316,6 +316,19 @@ export class Scheduler {
             this.#logError('Saving progress failed', error, [entry]),
           )
       },
+      ranOnCpu: (reason) => {
+        this.#options.logger.info('An AI model ran on the CPU', {
+          jobId: entry.job.id,
+          reason,
+        })
+        jobs
+          .markRanOnCpu(entry.job.id)
+          .catch((error: unknown) =>
+            this.#logError('Saving that a job ran on the CPU failed', error, [
+              entry,
+            ]),
+          )
+      },
     }
   }
 

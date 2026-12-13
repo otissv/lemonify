@@ -27,6 +27,7 @@ function job(state: JobState): JobView {
     kind: JobKind.WorkflowThumbnail,
     state,
     progress: 1,
+    ranOnCpu: false,
     result:
       state === JobState.Done
         ? {

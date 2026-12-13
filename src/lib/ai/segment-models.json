@@ -5,6 +5,7 @@
       "tool": "click-select",
       "description": "SAM 2.1 tiny",
       "directory": "sam2-1-hiera-tiny",
+      "gpuBytes": 1207959552,
       "encoder": {
         "graph": {
           "name": "vision_encoder_fp16.onnx",

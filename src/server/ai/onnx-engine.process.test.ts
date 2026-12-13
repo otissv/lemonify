@@ -298,6 +298,19 @@ describe('Sky selection with Sky-Segmentation', () => {
 const CROWD =
   'https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/example_outputs/largest_selfie.jpg'
 
+/** Where the three people at the front of the crowd photo stand, as shares of its width and height. */
+const FRONT: ReadonlyArray<readonly [number, number]> = [
+  [0.6, 0.85],
+  [0.73, 0.85],
+  [0.45, 0.92],
+]
+/** Where the crowd behind them stands. */
+const CROWD_BEHIND: ReadonlyArray<readonly [number, number]> = [
+  [0.5, 0.25],
+  [0.2, 0.5],
+  [0.85, 0.4],
+]
+
 /**
  * BiRefNet portrait itself (AI tools decisions 46 to 48), on the CPU, or on
  * the GPU with LEMONIFY_ONNX_DEVICE=webgpu: on a photo of a crowd, the
@@ -320,7 +333,7 @@ describe('Person selection with BiRefNet portrait', () => {
   })
 
   it(
-    'selects the people of a crowd at the size of the photo, with its licence kept beside the model',
+    'selects the people in front of a crowd, not the crowd behind them, at the size of the photo, with its licence kept beside the model',
     async () => {
       const response = await fetch(CROWD)
       if (!response.ok)
@@ -350,11 +363,12 @@ describe('Person selection with BiRefNet portrait', () => {
       let selected = 0
       for (const grey of data) if (grey > 127) selected += 1
       const share = selected / data.length
-      expect(share).toBeGreaterThan(0.3)
-      expect(share).toBeLessThan(0.95)
+      expect(share).toBeGreaterThan(0.08)
+      expect(share).toBeLessThan(0.3)
       const at = (x: number, y: number): number =>
         data[Math.floor(y * height) * width + Math.floor(x * width)] ?? 0
-      expect(at(0.5, 0.9)).toBeGreaterThan(200)
+      for (const [x, y] of FRONT) expect(at(x, y)).toBeGreaterThan(200)
+      for (const [x, y] of CROWD_BEHIND) expect(at(x, y)).toBeLessThan(50)
       const licence = path.join(
         path.resolve(ONNX_MODELS_ROOT),
         'birefnet-portrait',

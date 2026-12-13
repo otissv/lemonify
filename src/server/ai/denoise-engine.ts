@@ -16,6 +16,7 @@ import type { OnnxDevice } from '../config/config.ts'
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
   AiBatch,
+  AiCpuListener,
   AiImageRequest,
   AiImageResult,
   AiProgressListener,
@@ -23,6 +24,9 @@ import type {
   RunningAi,
 } from './ai-engine.ts'
 import { onnxRuntimeDenoiseSession } from './denoise-session.ts'
+import { freeGpuBytes } from './gpu-memory.ts'
+import { PlacedSessions } from './placed-sessions.ts'
+import type { Placed } from './placed-sessions.ts'
 
 const RGBA = 4
 
@@ -48,6 +52,8 @@ export interface DenoiseEngineOptions {
   /** Downloads a model on first use, checked by SHA-256 (decision 6). */
   install?: (root: string, model: DenoiseModel) => Promise<string>
   createSession?: DenoiseSessionFactory
+  /** The free graphics memory now (AI tools decision 49); read from `vulkaninfo` unless a test gives its own. */
+  freeGpuBytes?: () => Promise<number | undefined>
 }
 
 /** A picture read for denoising, with the squares it is cut into. */
@@ -108,15 +114,23 @@ async function prepare(
  */
 export class DenoiseEngine implements AiStepEngine {
   readonly #options: DenoiseEngineOptions
-  readonly #sessions = new Map<string, Promise<DenoiseSession>>()
+  readonly #sessions: PlacedSessions<Placed<DenoiseSession>>
 
   constructor(options: DenoiseEngineOptions) {
     this.#options = options
+    this.#sessions = new PlacedSessions({
+      device: options.device,
+      freeGpuBytes: options.freeGpuBytes ?? freeGpuBytes,
+    })
   }
 
-  run(batch: AiBatch, onProgress: AiProgressListener): RunningAi {
+  run(
+    batch: AiBatch,
+    onProgress: AiProgressListener,
+    onCpu: AiCpuListener = () => {},
+  ): RunningAi {
     let cancelled = false
-    const result = this.#execute(batch, onProgress, () => cancelled)
+    const result = this.#execute(batch, onProgress, onCpu, () => cancelled)
     return {
       result,
       cancel: () => {
@@ -140,11 +154,8 @@ export class DenoiseEngine implements AiStepEngine {
     }
   }
 
-  async close(): Promise<void> {
-    const loading = [...this.#sessions.values()]
-    this.#sessions.clear()
-    for (const session of await Promise.allSettled(loading))
-      if (session.status === 'fulfilled') await session.value.release()
+  close(): Promise<void> {
+    return this.#sessions.close()
   }
 
   #models(): ReadonlyArray<DenoiseModel> {
@@ -162,22 +173,17 @@ export class DenoiseEngine implements AiStepEngine {
     return model
   }
 
-  #session(model: DenoiseModel): Promise<DenoiseSession> {
-    const loaded = this.#sessions.get(model.name)
-    if (loaded !== undefined) return loaded
-    const loading = this.#load(model)
-    this.#sessions.set(model.name, loading)
-    loading.catch(() => this.#sessions.delete(model.name))
-    return loading
-  }
-
-  async #load(model: DenoiseModel): Promise<DenoiseSession> {
-    const { modelsRoot, device } = this.#options
+  async #load(
+    model: DenoiseModel,
+    device: OnnxDevice,
+  ): Promise<Placed<DenoiseSession>> {
+    const { modelsRoot } = this.#options
     const install = this.#options.install ?? installDenoiseModel
     const create = this.#options.createSession ?? onnxRuntimeDenoiseSession
     const file = await install(modelsRoot, model)
     try {
-      return await create(file, device, model)
+      const session = await create(file, device, model)
+      return { session, device, release: () => session.release() }
     } catch (error) {
       throw toolFailed(
         model,
@@ -190,10 +196,10 @@ export class DenoiseEngine implements AiStepEngine {
   async #execute(
     batch: AiBatch,
     onProgress: AiProgressListener,
+    onCpu: AiCpuListener,
     isCancelled: () => boolean,
   ): Promise<ReadonlyArray<AiImageResult>> {
     const model = this.#model(settingsOf(batch).model)
-    const session = await this.#session(model)
     const prepared: Prepared[] = []
     for (const request of batch.requests)
       prepared.push(await prepare(request, model.input.tile))
@@ -204,12 +210,15 @@ export class DenoiseEngine implements AiStepEngine {
     for (const picture of prepared) {
       for (const tile of picture.tiles.tiles()) {
         if (isCancelled()) throw new AiCancelledError()
+        const input = picture.tiles.input(picture.pixels, tile)
         picture.tiles.add(
           tile,
-          await this.#denoise(
-            session,
-            model,
-            picture.tiles.input(picture.pixels, tile),
+          await this.#sessions.run(
+            model.name,
+            model.gpuBytes,
+            (device) => this.#load(model, device),
+            (placed) => this.#denoise(placed, model, input),
+            onCpu,
           ),
         )
         done += 1
@@ -222,17 +231,17 @@ export class DenoiseEngine implements AiStepEngine {
   }
 
   async #denoise(
-    session: DenoiseSession,
+    placed: Placed<DenoiseSession>,
     model: DenoiseModel,
     input: Float32Array,
   ): Promise<Float32Array> {
     try {
-      return await session.run(input)
+      return await placed.session.run(input)
     } catch (error) {
       if (error instanceof AiEngineError) throw error
       throw toolFailed(
         model,
-        `${model.description} failed while running on ${where(this.#options.device)}`,
+        `${model.description} failed while running on ${where(placed.device)}`,
         error,
       )
     }

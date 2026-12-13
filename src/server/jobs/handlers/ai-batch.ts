@@ -49,6 +49,9 @@ export async function runAiBatch(
     (fraction) => {
       for (const { item } of entries) item.context.setProgress(fraction)
     },
+    (reason) => {
+      for (const { item } of entries) item.context.ranOnCpu(reason)
+    },
   )
   cancelWhenAllAbort(entries, running.cancel)
   await running.result

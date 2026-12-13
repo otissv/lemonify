@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { modelLicenceSchema, pinnedFileSchema } from '../models/pinned.ts'
+import {
+  gpuBytesSchema,
+  modelLicenceSchema,
+  pinnedFileSchema,
+} from '../models/pinned.ts'
 import type { PinnedFile } from '../models/pinned.ts'
 
 // Imported, not read from beside this file at run time, so the production build carries it.
@@ -33,6 +37,7 @@ export const faceRestoreModelSchema = z.strictObject({
   /** Folder below `ONNX_MODELS_ROOT` holding both models and their licence files. */
   directory: z.string().regex(/^[a-z0-9-]+$/),
   file: pinnedFileSchema,
+  gpuBytes: gpuBytesSchema,
   licenceFile: pinnedFileSchema,
   licence: modelLicenceSchema,
   /** The lined-up face the model takes, as RGB planes from -1 to 1. */

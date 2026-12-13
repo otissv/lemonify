@@ -40,6 +40,7 @@ These terms are used the same way in code and docs; the full list is in [docs/gl
 | Node.js 22.18 or newer     | Everything      | Developed on Node 24.                                                               |
 | pnpm 10                    | Everything      | Install scripts of dependencies are blocked by default.                             |
 | A GPU with a Vulkan driver | AI upscale only | Every other feature runs on the CPU. See [doc/cli.md](doc/cli.md) for driver setup. |
+| `vulkan-tools` (`vulkaninfo`) | ONNX AI tools on the GPU | Reads the GPU's free memory; a model that does not fit runs on the CPU (AI tools decision 49). |
 | Postgres 18                | Everything      | `compose.yaml` runs one in Docker; see Getting started.                             |
 
 ## Getting started

@@ -28,6 +28,7 @@ type JobRow = {
   workflow_run_id: string | null
   state: string
   progress: number
+  ran_on_cpu: boolean
   payload: string
   result: string | null
   error: string | null
@@ -73,6 +74,7 @@ function toRecord(row: JobRow): JobRecord {
     workflowRunId: row.workflow_run_id,
     state: row.state as JobState,
     progress: row.progress,
+    ranOnCpu: row.ran_on_cpu,
     payload: payload.data,
     result,
     error: row.error,
@@ -96,6 +98,7 @@ function toRow(job: JobRecord): JobRow {
     workflow_run_id: job.workflowRunId,
     state: job.state,
     progress: job.progress,
+    ran_on_cpu: job.ranOnCpu,
     payload: JSON.stringify(job.payload),
     result: job.result === null ? null : JSON.stringify(job.result),
     error: job.error,
@@ -230,6 +233,12 @@ export class PostgresJobDao implements JobDao {
     await this.#database('jobs')
       .where({ id, state: JobState.Running })
       .update({ progress })
+  }
+
+  async markRanOnCpu(id: string): Promise<void> {
+    await this.#database('jobs')
+      .where({ id, state: JobState.Running })
+      .update({ ran_on_cpu: true })
   }
 
   async requestCancel(id: string, now: string): Promise<CancelResult> {

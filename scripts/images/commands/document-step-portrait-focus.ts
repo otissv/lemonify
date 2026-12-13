@@ -26,6 +26,7 @@ import {
   PREVIEW_SHAPE,
   withPreview,
 } from '../preview-flag.ts'
+import { waitForJob } from '../wait-for-job.ts'
 
 const FAILED = 'The depth was not worked out.'
 const NUMBER = String.raw`\d+(?:\.\d+)?`
@@ -105,7 +106,7 @@ async function workOutDepth(
 ): Promise<DocumentView> {
   const done = await withWorkers(app, async () => {
     const queued = await app.portraitFocus.queueDepth(actor, request)
-    return app.jobs.waitFor(actor, queued.id)
+    return waitForJob(app, actor, queued.id)
   })
   if (
     done.state !== JobState.Done ||

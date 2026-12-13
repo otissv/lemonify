@@ -29,6 +29,7 @@ function job(state: JobState, error: string | null = null): JobView {
     kind: JobKind.Preview,
     state,
     progress: 0,
+    ranOnCpu: false,
     result:
       state === JobState.Done
         ? {

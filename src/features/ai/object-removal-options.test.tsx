@@ -153,6 +153,29 @@ describe('Object removal in Tool options (AI tools decisions 16 to 20)', () => {
     ).toHaveLength(1)
   })
 
+  it('says when the server runs it on the CPU (AI tools decision 49)', async () => {
+    apply.mockImplementation(
+      (
+        _area,
+        given: AbortSignal,
+        progress: (phase: string, fraction: number) => void,
+      ) => {
+        progress('working-on-cpu', 0.5)
+        return new Promise<void>((resolve) =>
+          given.addEventListener('abort', () => resolve()),
+        )
+      },
+    )
+    renderOptions()
+    paint()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Removing the object on the CPU (not enough graphics memory)… 50%',
+    )
+  })
+
   it('offers no Apply when the selected step is not a pixel layer', () => {
     render(<ObjectRemovalOptions documentId={DOCUMENT_ID} />)
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()

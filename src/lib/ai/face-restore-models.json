@@ -6,6 +6,7 @@
       "description": "RestoreFormer++",
       "runsOn": ["server", "browser"],
       "directory": "restoreformer-pp",
+      "gpuBytes": 2013265920,
       "file": {
         "name": "RestoreFormer_PP.onnx",
         "url": "https://huggingface.co/MiCkSoftware/image_postprocess/resolve/b95051366f336f7fd8209408e1b788efb36205b2/RestoreFormer_PP.onnx",

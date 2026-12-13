@@ -31,6 +31,7 @@ function previewJob(
     kind: JobKind.Preview,
     state,
     progress: 1,
+    ranOnCpu: false,
     error: null,
     documentId: DOCUMENT_ID,
     workflowRunId: null,

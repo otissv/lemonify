@@ -26,6 +26,9 @@ export const modelLicenceSchema = z.strictObject({
 })
 export type ModelLicence = z.infer<typeof modelLicenceSchema>
 
+/** The most graphics memory a model takes at its peak while it runs on the server's GPU, in bytes, measured (AI tools decision 49); a model that needs more than is free runs on the CPU. */
+export const gpuBytesSchema = z.number().int().positive()
+
 export const pinnedFileSchema = z.strictObject({
   name: z.string().min(1),
   url: z.url(),

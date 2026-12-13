@@ -194,13 +194,13 @@ Checklist for decisions 46 to 49. Model input: `input_image` float32 [1,3,1024,1
 - [x] CLI and parity entries, as Sky selection has.
 - [x] Website: Person selection beside Sky selection in the mask tools.
 - [x] Docs: a person selection page, the CLI guide and the README.
-- [ ] Each ONNX model's graphics memory need in the catalogue, measured at its peak (decision 49).
-- [ ] The Vulkan memory budget read with `vulkaninfo` before a model loads on WebGPU; the CPU when the need does not fit (decision 49).
-- [ ] Vulkan's out-of-memory error caught and that picture run again on the CPU, for every ONNX tool (decision 49).
-- [ ] Progress and the log say when a tool ran on the CPU (decision 49).
-- [ ] `vulkan-tools` in the README's requirements.
-- [ ] Real model run by a process test on the server's GPU.
-- [ ] Checked on a real photo in the browser.
+- [x] Each ONNX model's graphics memory need in the catalogue, measured at its peak (decision 49).
+- [x] The Vulkan memory budget read with `vulkaninfo` before a model loads on WebGPU; the CPU when the need does not fit (decision 49).
+- [x] Vulkan's out-of-memory error caught and that picture run again on the CPU, for every ONNX tool (decision 49).
+- [x] Progress and the log say when a tool ran on the CPU (decision 49).
+- [x] `vulkan-tools` in the README's requirements.
+- [x] Real model run by a process test on the server's GPU.
+- [x] Checked on a real photo in the browser.
 
 ## Open models only
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { onTheCpu } from '@/features/ai/on-the-cpu'
 
 import { ClickPromptSchema } from '@/features/ai/click-prompt'
 import type { ClickPrompt } from '@/features/ai/click-prompt'
@@ -19,6 +20,7 @@ export const CLICK_SELECT_PHASE_LABELS: Readonly<
 > = {
   [ClickSelectPhase.Downloading]: 'Downloading the model',
   [ClickSelectPhase.Working]: 'Adding the selection',
+  [ClickSelectPhase.WorkingOnCpu]: onTheCpu('Adding the selection'),
 }
 
 export interface ClickSelectProgressState {

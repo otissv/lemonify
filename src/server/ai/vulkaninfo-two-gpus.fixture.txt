@@ -1,0 +1,40 @@
+GPU0:
+VkPhysicalDeviceProperties:
+	deviceType        = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+	deviceName        = Intel(R) UHD Graphics 770 (ADL-S GT1)
+VkPhysicalDeviceMemoryProperties:
+=================================
+memoryHeaps: count = 1
+	memoryHeaps[0]:
+		size   = 50356251648 (0xbb9776c00) (46.90 GiB)
+		budget = 43294654464 (0xa14900000) (40.32 GiB)
+		usage  = 0 (0x00000000) (0.00 B)
+		flags: count = 1
+			MEMORY_HEAP_DEVICE_LOCAL_BIT
+memoryTypes: count = 7
+GPU1:
+VkPhysicalDeviceProperties:
+	deviceType        = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+	deviceName        = NVIDIA GeForce RTX 3080
+VkPhysicalDeviceMemoryProperties:
+=================================
+memoryHeaps: count = 3
+	memoryHeaps[0]:
+		size   = 10737418240 (0x280000000) (10.00 GiB)
+		budget = 7443709952 (0x1bbae0000) (6.93 GiB)
+		usage  = 0 (0x00000000) (0.00 B)
+		flags: count = 1
+			MEMORY_HEAP_DEVICE_LOCAL_BIT
+	memoryHeaps[1]:
+		size   = 50356251648 (0xbb9776c00) (46.90 GiB)
+		budget = 50356251648 (0xbb9776c00) (46.90 GiB)
+		usage  = 0 (0x00000000) (0.00 B)
+		flags:
+			None
+	memoryHeaps[2]:
+		size   = 257949696 (0x0f600000) (246.00 MiB)
+		budget = 232718336 (0x0ddf0000) (221.94 MiB)
+		usage  = 25231360 (0x01810000) (24.06 MiB)
+		flags: count = 1
+			MEMORY_HEAP_DEVICE_LOCAL_BIT
+memoryTypes: count = 6

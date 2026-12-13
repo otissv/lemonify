@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { modelLicenceSchema, pinnedFileSchema } from '../models/pinned.ts'
+import {
+  gpuBytesSchema,
+  modelLicenceSchema,
+  pinnedFileSchema,
+} from '../models/pinned.ts'
 import type { PinnedFile } from '../models/pinned.ts'
 
 // Imported, not read from beside this file at run time, so the production build carries it.
@@ -31,6 +35,7 @@ export const segmentModelSchema = z.strictObject({
   description: z.string().min(1),
   /** Folder below `ONNX_MODELS_ROOT` holding the graphs, their weights and the licence file. */
   directory: z.string().regex(/^[a-z0-9-]+$/),
+  gpuBytes: gpuBytesSchema,
   encoder: graphSchema.extend({
     input: tensorName,
     /** The embeddings the encoder gives, which the decoder takes by the same names. */

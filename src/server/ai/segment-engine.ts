@@ -16,12 +16,16 @@ import type { OnnxDevice } from '../config/config.ts'
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
   AiBatch,
+  AiCpuListener,
   AiEngine,
   AiImageRequest,
   AiImageResult,
   AiProgressListener,
   RunningAi,
 } from './ai-engine.ts'
+import { freeGpuBytes } from './gpu-memory.ts'
+import { PlacedSessions } from './placed-sessions.ts'
+import type { Placed } from './placed-sessions.ts'
 import { onnxRuntimeSegmentSession } from './segment-session.ts'
 
 const RGBA = 4
@@ -61,6 +65,8 @@ export interface SegmentEngineOptions {
   /** Downloads a model on first use, checked by SHA-256 (decision 6). */
   install?: (root: string, model: SegmentModel) => Promise<SegmentModelPaths>
   createSession?: SegmentSessionFactory
+  /** The free graphics memory now (AI tools decision 49); read from `vulkaninfo` unless a test gives its own. */
+  freeGpuBytes?: () => Promise<number | undefined>
   /** How many encoded pictures are kept; four unless a test asks for fewer. */
   keptPictures?: number
 }
@@ -127,16 +133,24 @@ function pictureKey(model: SegmentModel, picture: Picture): string {
  */
 export class SegmentEngine implements AiEngine {
   readonly #options: SegmentEngineOptions
-  readonly #sessions = new Map<string, Promise<SegmentSession>>()
+  readonly #sessions: PlacedSessions<Placed<SegmentSession>>
   readonly #embeddings = new Map<string, Promise<SegmentEmbedding>>()
 
   constructor(options: SegmentEngineOptions) {
     this.#options = options
+    this.#sessions = new PlacedSessions({
+      device: options.device,
+      freeGpuBytes: options.freeGpuBytes ?? freeGpuBytes,
+    })
   }
 
-  run(batch: AiBatch, onProgress: AiProgressListener): RunningAi {
+  run(
+    batch: AiBatch,
+    onProgress: AiProgressListener,
+    onCpu: AiCpuListener = () => {},
+  ): RunningAi {
     let cancelled = false
-    const result = this.#execute(batch, onProgress, () => cancelled)
+    const result = this.#execute(batch, onProgress, onCpu, () => cancelled)
     return {
       result,
       cancel: () => {
@@ -145,15 +159,20 @@ export class SegmentEngine implements AiEngine {
     }
   }
 
-  async close(): Promise<void> {
-    const embeddings = [...this.#embeddings.values()]
-    const sessions = [...this.#sessions.values()]
-    this.#embeddings.clear()
-    this.#sessions.clear()
-    for (const embedding of await Promise.allSettled(embeddings))
+  close(): Promise<void> {
+    return this.#sessions.close()
+  }
+
+  /** Frees the encodings made on `device`; they belong to the session being released. */
+  async #forgetEmbeddings(device: OnnxDevice): Promise<void> {
+    const forgotten: Promise<SegmentEmbedding>[] = []
+    for (const [key, encoding] of this.#embeddings) {
+      if (!key.startsWith(`${device}:`)) continue
+      this.#embeddings.delete(key)
+      forgotten.push(encoding)
+    }
+    for (const embedding of await Promise.allSettled(forgotten))
       if (embedding.status === 'fulfilled') embedding.value.release()
-    for (const session of await Promise.allSettled(sessions))
-      if (session.status === 'fulfilled') await session.value.release()
   }
 
   #model(name: string): SegmentModel {
@@ -164,22 +183,24 @@ export class SegmentEngine implements AiEngine {
     return model
   }
 
-  #session(model: SegmentModel): Promise<SegmentSession> {
-    const loaded = this.#sessions.get(model.name)
-    if (loaded !== undefined) return loaded
-    const loading = this.#load(model)
-    this.#sessions.set(model.name, loading)
-    loading.catch(() => this.#sessions.delete(model.name))
-    return loading
-  }
-
-  async #load(model: SegmentModel): Promise<SegmentSession> {
-    const { modelsRoot, device } = this.#options
+  async #load(
+    model: SegmentModel,
+    device: OnnxDevice,
+  ): Promise<Placed<SegmentSession>> {
+    const { modelsRoot } = this.#options
     const install = this.#options.install ?? installSegmentModel
     const create = this.#options.createSession ?? onnxRuntimeSegmentSession
     const paths = await install(modelsRoot, model)
     try {
-      return await create(paths, device, model)
+      const session = await create(paths, device, model)
+      return {
+        session,
+        device,
+        release: async () => {
+          await this.#forgetEmbeddings(device)
+          await session.release()
+        },
+      }
     } catch (error) {
       throw toolFailed(
         model,
@@ -191,11 +212,11 @@ export class SegmentEngine implements AiEngine {
 
   /** The picture's encoding, kept or made, marked as the most recently used. */
   #embedding(
-    session: SegmentSession,
+    { session, device }: Placed<SegmentSession>,
     model: SegmentModel,
     picture: Picture,
   ): Promise<SegmentEmbedding> {
-    const key = pictureKey(model, picture)
+    const key = `${device}:${pictureKey(model, picture)}`
     const kept = this.#embeddings.get(key)
     if (kept !== undefined) {
       this.#embeddings.delete(key)
@@ -223,19 +244,15 @@ export class SegmentEngine implements AiEngine {
     }
   }
 
-  async #select(
-    session: SegmentSession,
+  async #masks(
+    placed: Placed<SegmentSession>,
     model: SegmentModel,
     settings: ClickSelectSettings,
-    request: AiImageRequest,
-  ): Promise<AiImageResult> {
-    const picture = await readPicture(request.input)
-    if (!promptFits(settings.prompt, picture.width, picture.height))
-      throw new AiEngineError(OFF_THE_PICTURE)
-    let masks: SegmentMasks
+    picture: Picture,
+  ): Promise<SegmentMasks> {
     try {
-      const embedding = await this.#embedding(session, model, picture)
-      masks = await session.decode(
+      const embedding = await this.#embedding(placed, model, picture)
+      return await placed.session.decode(
         embedding,
         segmentPrompt(
           settings.prompt,
@@ -247,10 +264,30 @@ export class SegmentEngine implements AiEngine {
     } catch (error) {
       throw toolFailed(
         model,
-        `${model.description} failed while running on ${where(this.#options.device)}`,
+        `${model.description} failed while running on ${where(placed.device)}`,
         error,
       )
     }
+  }
+
+  async #select(
+    model: SegmentModel,
+    settings: ClickSelectSettings,
+    request: AiImageRequest,
+    onCpu: AiCpuListener,
+    isCancelled: () => boolean,
+  ): Promise<AiImageResult> {
+    const picture = await readPicture(request.input)
+    if (!promptFits(settings.prompt, picture.width, picture.height))
+      throw new AiEngineError(OFF_THE_PICTURE)
+    if (isCancelled()) throw new AiCancelledError()
+    const masks = await this.#sessions.run(
+      model.name,
+      model.gpuBytes,
+      (device) => this.#load(model, device),
+      (placed) => this.#masks(placed, model, settings, picture),
+      onCpu,
+    )
     const greys = segmentGreys(
       masks,
       picture.pixels,
@@ -271,15 +308,17 @@ export class SegmentEngine implements AiEngine {
   async #execute(
     batch: AiBatch,
     onProgress: AiProgressListener,
+    onCpu: AiCpuListener,
     isCancelled: () => boolean,
   ): Promise<ReadonlyArray<AiImageResult>> {
     const settings = settingsOf(batch)
     const model = this.#model(settings.model)
-    const session = await this.#session(model)
     const done: AiImageResult[] = []
     for (const request of batch.requests) {
       if (isCancelled()) throw new AiCancelledError()
-      done.push(await this.#select(session, model, settings, request))
+      done.push(
+        await this.#select(model, settings, request, onCpu, isCancelled),
+      )
       onProgress(done.length / batch.requests.length)
     }
     return done

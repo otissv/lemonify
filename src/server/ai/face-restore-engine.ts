@@ -22,12 +22,16 @@ import type { OnnxDevice } from '../config/config.ts'
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
   AiBatch,
+  AiCpuListener,
   AiImageRequest,
   AiImageResult,
   AiProgressListener,
   AiStepEngine,
   RunningAi,
 } from './ai-engine.ts'
+import { freeGpuBytes } from './gpu-memory.ts'
+import { PlacedSessions } from './placed-sessions.ts'
+import type { Placed } from './placed-sessions.ts'
 import { onnxRuntimeFaceRestoreSession } from './face-restore-session.ts'
 
 const RGBA = 4
@@ -58,6 +62,8 @@ export interface FaceRestoreEngineOptions {
     model: FaceRestoreModel,
   ) => Promise<FaceRestoreModelPaths>
   createSession?: FaceRestoreSessionFactory
+  /** The free graphics memory now (AI tools decision 49); read from `vulkaninfo` unless a test gives its own. */
+  freeGpuBytes?: () => Promise<number | undefined>
 }
 
 const LABEL = AI_TOOLS[AiToolId.FaceRestore].label
@@ -93,15 +99,23 @@ function settingsOf(batch: AiBatch): FaceRestoreSettings {
  */
 export class FaceRestoreEngine implements AiStepEngine {
   readonly #options: FaceRestoreEngineOptions
-  readonly #sessions = new Map<string, Promise<FaceRestoreSession>>()
+  readonly #sessions: PlacedSessions<Placed<FaceRestoreSession>>
 
   constructor(options: FaceRestoreEngineOptions) {
     this.#options = options
+    this.#sessions = new PlacedSessions({
+      device: options.device,
+      freeGpuBytes: options.freeGpuBytes ?? freeGpuBytes,
+    })
   }
 
-  run(batch: AiBatch, onProgress: AiProgressListener): RunningAi {
+  run(
+    batch: AiBatch,
+    onProgress: AiProgressListener,
+    onCpu: AiCpuListener = () => {},
+  ): RunningAi {
     let cancelled = false
-    const result = this.#execute(batch, onProgress, () => cancelled)
+    const result = this.#execute(batch, onProgress, onCpu, () => cancelled)
     return {
       result,
       cancel: () => {
@@ -125,11 +139,8 @@ export class FaceRestoreEngine implements AiStepEngine {
     }
   }
 
-  async close(): Promise<void> {
-    const loading = [...this.#sessions.values()]
-    this.#sessions.clear()
-    for (const session of await Promise.allSettled(loading))
-      if (session.status === 'fulfilled') await session.value.release()
+  close(): Promise<void> {
+    return this.#sessions.close()
   }
 
   #models(): ReadonlyArray<FaceRestoreModel> {
@@ -147,22 +158,17 @@ export class FaceRestoreEngine implements AiStepEngine {
     return model
   }
 
-  #session(model: FaceRestoreModel): Promise<FaceRestoreSession> {
-    const loaded = this.#sessions.get(model.name)
-    if (loaded !== undefined) return loaded
-    const loading = this.#load(model)
-    this.#sessions.set(model.name, loading)
-    loading.catch(() => this.#sessions.delete(model.name))
-    return loading
-  }
-
-  async #load(model: FaceRestoreModel): Promise<FaceRestoreSession> {
-    const { modelsRoot, device } = this.#options
+  async #load(
+    model: FaceRestoreModel,
+    device: OnnxDevice,
+  ): Promise<Placed<FaceRestoreSession>> {
+    const { modelsRoot } = this.#options
     const install = this.#options.install ?? installFaceRestoreModel
     const create = this.#options.createSession ?? onnxRuntimeFaceRestoreSession
     const paths = await install(modelsRoot, model)
     try {
-      return await create(paths, device, model)
+      const session = await create(paths, device, model)
+      return { session, device, release: () => session.release() }
     } catch (error) {
       throw toolFailed(
         `Lemonify could not load ${model.description} on ${where(device)}`,
@@ -174,24 +180,25 @@ export class FaceRestoreEngine implements AiStepEngine {
   async #execute(
     batch: AiBatch,
     onProgress: AiProgressListener,
+    onCpu: AiCpuListener,
     isCancelled: () => boolean,
   ): Promise<ReadonlyArray<AiImageResult>> {
     const settings = settingsOf(batch)
     const model = this.#model(settings.model)
-    const session = await this.#session(model)
     const results: AiImageResult[] = []
     const total = batch.requests.length
     for (const [index, request] of batch.requests.entries()) {
       const picture = await this.#read(request)
-      const pixels = await this.#restored(
-        session,
-        model,
-        picture,
-        settings.strength,
-        {
-          isCancelled,
-          onProgress: (fraction) => onProgress((index + fraction) / total),
-        },
+      const pixels = await this.#sessions.run(
+        model.name,
+        model.gpuBytes,
+        (device) => this.#load(model, device),
+        (placed) =>
+          this.#restored(placed, model, picture, settings.strength, {
+            isCancelled,
+            onProgress: (fraction) => onProgress((index + fraction) / total),
+          }),
+        onCpu,
       )
       if (isCancelled()) throw new AiCancelledError()
       results.push(
@@ -219,7 +226,7 @@ export class FaceRestoreEngine implements AiStepEngine {
   }
 
   async #restored(
-    session: FaceRestoreSession,
+    { session, device }: Placed<FaceRestoreSession>,
     model: FaceRestoreModel,
     picture: { pixels: Uint8Array; width: number; height: number },
     strength: number,
@@ -243,7 +250,7 @@ export class FaceRestoreEngine implements AiStepEngine {
       if (error instanceof AiCancelledError || error instanceof AiEngineError)
         throw error
       throw toolFailed(
-        `${model.description} failed while running on ${where(this.#options.device)}`,
+        `${model.description} failed while running on ${where(device)}`,
         error,
       )
     }

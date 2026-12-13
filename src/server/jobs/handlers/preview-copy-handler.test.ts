@@ -114,7 +114,11 @@ function itemFor(image: PreviewCopyImage, ownerId = 'ann'): JobItem {
       groupKey: ownerId,
       payload: { kind: JobKind.PreviewCopy, image },
     }),
-    context: { signal: new AbortController().signal, setProgress() {} },
+    context: {
+      signal: new AbortController().signal,
+      setProgress() {},
+      ranOnCpu() {},
+    },
   }
 }
 

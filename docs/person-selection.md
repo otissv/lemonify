@@ -28,4 +28,4 @@ When the model cannot be loaded or fails while it runs, the person is told only 
 
 ## Limits
 
-It is slow and needs a lot of graphics memory. Measured 2026-12-13 on six photos: on an RTX 3080, 37 s to load, 10 to 20 s a picture and 6.9 GB of VRAM while it is loaded, since many of its nodes still run on the CPU; on the CPU, 30 to 75 s a picture. The model sees every picture at 1024 × 1024, so on a large picture the edge is soft by a few pixels.
+It is slow and needs a lot of graphics memory. Measured 2026-12-13 on six photos: on an RTX 3080, 37 s to load, 10 to 20 s a picture and up to 9.6 GB of VRAM at its peak, more than a 10 GB card has free while another program holds some, so it ran out of memory there; on the CPU, 30 to 75 s a picture. When the card has too little free memory it runs on the CPU and says so ([decision 49](remove-background.md)). The model sees every picture at 1024 × 1024, so on a large picture the edge is soft by a few pixels. It selects the people a portrait is of, not everyone in the picture: on a crowd photo it selects the three people at the front and leaves the crowd behind them out, as the process test checks.

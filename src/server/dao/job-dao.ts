@@ -48,6 +48,8 @@ export interface JobDao {
   /** Takes a waiting Job in one atomic step; false when another process got there first or it was cancelled. */
   claim(id: string, claimedBy: string, now: string): Promise<boolean>
   setProgress(id: string, progress: number): Promise<void>
+  /** Records that a running Job's AI model ran on the CPU (AI tools decision 49). */
+  markRanOnCpu(id: string): Promise<void>
   requestCancel(id: string, now: string): Promise<CancelResult>
   /**
    * Ends a running Job and queues the Jobs that follow it in one transaction,

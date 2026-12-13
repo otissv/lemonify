@@ -6,6 +6,7 @@
       "description": "BiRefNet lite",
       "runsOn": ["server"],
       "directory": "birefnet-lite",
+      "gpuBytes": 4966055936,
       "file": {
         "name": "model_fp16.onnx",
         "url": "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model_fp16.onnx",
@@ -44,6 +45,7 @@
       "description": "ISNet general-use",
       "runsOn": ["browser"],
       "directory": "isnet-general-use",
+      "gpuBytes": 1476395008,
       "file": {
         "name": "isnet-general-use.onnx",
         "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
@@ -82,6 +84,7 @@
       "description": "Depth Anything V2 Small",
       "runsOn": ["server", "browser"],
       "directory": "depth-anything-v2-small",
+      "gpuBytes": 268435456,
       "file": {
         "name": "model_fp16.onnx",
         "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_fp16.onnx",
@@ -120,6 +123,7 @@
       "description": "Sky-Segmentation",
       "runsOn": ["server", "browser"],
       "directory": "sky-segmentation",
+      "gpuBytes": 805306368,
       "file": {
         "name": "skyseg.onnx",
         "url": "https://huggingface.co/JianyuanWang/skyseg/resolve/3ba8c6df1d9ba9ff26f637c7ba9568ac11a9aa7f/skyseg.onnx",
@@ -158,6 +162,7 @@
       "description": "BiRefNet portrait",
       "runsOn": ["server"],
       "directory": "birefnet-portrait",
+      "gpuBytes": 10737418240,
       "file": {
         "name": "model_fp16.onnx",
         "url": "https://huggingface.co/onnx-community/BiRefNet-portrait-ONNX/resolve/dd7167f6a8b54ff7efc29a4c988938d79866464f/onnx/model_fp16.onnx",

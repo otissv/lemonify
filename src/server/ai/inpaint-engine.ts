@@ -18,12 +18,16 @@ import type { OnnxDevice } from '../config/config.ts'
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import type {
   AiBatch,
+  AiCpuListener,
   AiEngine,
   AiImageRequest,
   AiImageResult,
   AiProgressListener,
   RunningAi,
 } from './ai-engine.ts'
+import { freeGpuBytes } from './gpu-memory.ts'
+import { PlacedSessions } from './placed-sessions.ts'
+import type { Placed } from './placed-sessions.ts'
 import { onnxRuntimeInpaintSession } from './inpaint-session.ts'
 import { AreaOffPictureError, storedAreaGreys } from './stored-area.ts'
 
@@ -51,6 +55,8 @@ export interface InpaintEngineOptions {
   /** Downloads a model on first use, checked by SHA-256 (decision 6). */
   install?: (root: string, model: InpaintModel) => Promise<string>
   createSession?: InpaintSessionFactory
+  /** The free graphics memory now (AI tools decision 49); read from `vulkaninfo` unless a test gives its own. */
+  freeGpuBytes?: () => Promise<number | undefined>
 }
 
 function toolFailed(
@@ -87,15 +93,23 @@ function settingsOf(batch: AiBatch): ObjectRemovalSettings {
  */
 export class InpaintEngine implements AiEngine {
   readonly #options: InpaintEngineOptions
-  readonly #sessions = new Map<string, Promise<InpaintSession>>()
+  readonly #sessions: PlacedSessions<Placed<InpaintSession>>
 
   constructor(options: InpaintEngineOptions) {
     this.#options = options
+    this.#sessions = new PlacedSessions({
+      device: options.device,
+      freeGpuBytes: options.freeGpuBytes ?? freeGpuBytes,
+    })
   }
 
-  run(batch: AiBatch, onProgress: AiProgressListener): RunningAi {
+  run(
+    batch: AiBatch,
+    onProgress: AiProgressListener,
+    onCpu: AiCpuListener = () => {},
+  ): RunningAi {
     let cancelled = false
-    const result = this.#execute(batch, onProgress, () => cancelled)
+    const result = this.#execute(batch, onProgress, onCpu, () => cancelled)
     return {
       result,
       cancel: () => {
@@ -104,11 +118,8 @@ export class InpaintEngine implements AiEngine {
     }
   }
 
-  async close(): Promise<void> {
-    const loading = [...this.#sessions.values()]
-    this.#sessions.clear()
-    for (const session of await Promise.allSettled(loading))
-      if (session.status === 'fulfilled') await session.value.release()
+  close(): Promise<void> {
+    return this.#sessions.close()
   }
 
   #model(name: string): InpaintModel {
@@ -119,22 +130,17 @@ export class InpaintEngine implements AiEngine {
     return model
   }
 
-  #session(model: InpaintModel): Promise<InpaintSession> {
-    const loaded = this.#sessions.get(model.name)
-    if (loaded !== undefined) return loaded
-    const loading = this.#load(model)
-    this.#sessions.set(model.name, loading)
-    loading.catch(() => this.#sessions.delete(model.name))
-    return loading
-  }
-
-  async #load(model: InpaintModel): Promise<InpaintSession> {
-    const { modelsRoot, device } = this.#options
+  async #load(
+    model: InpaintModel,
+    device: OnnxDevice,
+  ): Promise<Placed<InpaintSession>> {
+    const { modelsRoot } = this.#options
     const install = this.#options.install ?? installInpaintModel
     const create = this.#options.createSession ?? onnxRuntimeInpaintSession
     const file = await install(modelsRoot, model)
     try {
-      return await create(file, device, model)
+      const session = await create(file, device, model)
+      return { session, device, release: () => session.release() }
     } catch (error) {
       throw toolFailed(
         model,
@@ -144,11 +150,30 @@ export class InpaintEngine implements AiEngine {
     }
   }
 
+  async #inpaint(
+    { session, device }: Placed<InpaintSession>,
+    model: InpaintModel,
+    image: Float32Array,
+    mask: Float32Array,
+  ): Promise<Float32Array> {
+    try {
+      return await session.run(image, mask)
+    } catch (error) {
+      if (error instanceof AiEngineError) throw error
+      throw toolFailed(
+        model,
+        `${model.description} failed while running on ${where(device)}`,
+        error,
+      )
+    }
+  }
+
   async #fill(
-    session: InpaintSession,
     model: InpaintModel,
     settings: ObjectRemovalSettings,
     request: AiImageRequest,
+    onCpu: AiCpuListener,
+    isCancelled: () => boolean,
   ): Promise<AiImageResult> {
     const { data, info } = await sharp(request.input)
       .ensureAlpha()
@@ -177,17 +202,14 @@ export class InpaintEngine implements AiEngine {
       crop,
       model.input.size,
     )
-    let output: Float32Array
-    try {
-      output = await session.run(image, mask)
-    } catch (error) {
-      if (error instanceof AiEngineError) throw error
-      throw toolFailed(
-        model,
-        `${model.description} failed while running on ${where(this.#options.device)}`,
-        error,
-      )
-    }
+    if (isCancelled()) throw new AiCancelledError()
+    const output = await this.#sessions.run(
+      model.name,
+      model.gpuBytes,
+      (device) => this.#load(model, device),
+      (placed) => this.#inpaint(placed, model, image, mask),
+      onCpu,
+    )
     const fill = inpaintFill(output, crop, greys, width, {
       size: model.input.size,
       max: model.output.max,
@@ -204,16 +226,15 @@ export class InpaintEngine implements AiEngine {
   async #execute(
     batch: AiBatch,
     onProgress: AiProgressListener,
+    onCpu: AiCpuListener,
     isCancelled: () => boolean,
   ): Promise<ReadonlyArray<AiImageResult>> {
     const settings = settingsOf(batch)
     const model = this.#model(settings.model)
-    if (isCancelled()) throw new AiCancelledError()
-    const session = await this.#session(model)
     const done: AiImageResult[] = []
     for (const request of batch.requests) {
       if (isCancelled()) throw new AiCancelledError()
-      done.push(await this.#fill(session, model, settings, request))
+      done.push(await this.#fill(model, settings, request, onCpu, isCancelled))
       onProgress(done.length / batch.requests.length)
     }
     return done

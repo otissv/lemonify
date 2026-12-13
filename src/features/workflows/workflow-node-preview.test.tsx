@@ -83,6 +83,7 @@ function finishedJob(
     kind: JobKind.WorkflowPreview,
     state,
     progress: 1,
+    ranOnCpu: false,
     result,
     error,
     documentId: null,
