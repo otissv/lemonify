@@ -55,6 +55,9 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 43  | Which faces Face restoration restores    | Decided | Agreed 2026-12-12: faces with a detection score of 0.5 or more.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 44  | Face restoration in the browser          | Decided | Agreed 2026-12-12: yes, the same files on WebGPU under decision 7's switch, Server by default, as Denoise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 45  | Face restoration settings                | Decided | Agreed 2026-12-12: Strength, 0 to 100%, 100% by default, mixing the restored face with the original.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 46  | Person selection model | Decided | Agreed 2026-12-13: BiRefNet portrait (MIT, `ZhengPeng7/BiRefNet`), `onnx-community/BiRefNet-portrait-ONNX` `model_fp16.onnx` at commit `dd7167f6` (490 MB, SHA-256 `4c05930c…`). Measured 2026-12-13 on six photos: on the RTX 3080 37 s to load, 10 to 20 s a picture and 6.9 GB of VRAM; 30 to 75 s a picture on the CPU. It selected everyone in a group selfie but missed the back row of an old family photo. Chosen over BiRefNet lite (selects any object that stands out) and MODNet (missed people in 3 of 6 photos). |
+| 47  | What person selection produces | Decided | Agreed 2026-12-13: an image part in the layer's mask, people white and the rest black, saved to the library once, as for Sky selection (decision 33). |
+| 48  | Person selection in the browser | Decided | Agreed 2026-12-13: server only, as Upscale; BiRefNet portrait runs out of WebAssembly memory in the browser (`std::bad_alloc`), as BiRefNet lite does (decision 11). Decision 7's switch does not offer Browser for it. |
 
 ## Remove background build
 
@@ -177,6 +180,21 @@ Checklist for decisions 41 to 45. Model input: `input` float32 [1,3,512,512], RG
 - [x] Docs: a face restoration page, the CLI guide and the README.
 - [x] Real models run by a process test on the server's GPU.
 - [x] Checked on a real photo on the server and in the browser.
+
+## Person selection build
+
+Checklist for decisions 46 to 48. Model input: `input_image` float32 [1,3,1024,1024], RGB scaled to 0 to 1 and normalised with ImageNet mean and std, the picture stretched (the model refuses any other size); output `output_image`, logits, through a sigmoid. Loaded on WebGPU after `narrowWideSplits`, as BiRefNet lite.
+
+- [ ] Tests first, for every item below.
+- [ ] Catalogue entry for `model_fp16.onnx` with BiRefNet's licence file, pinned by SHA-256 (decision 6), `runsOn` server only (decision 48).
+- [ ] Person selection as a mask part: people white and the rest black, saved to the library once (decision 47), with the shared matte work in `src/lib/ai/matte.ts`.
+- [ ] Server: runs in the GPU worker as an AI job, as Sky selection.
+- [ ] Decision 7's switch does not offer Browser for Person selection (decision 48).
+- [ ] CLI and parity entries, as Sky selection has.
+- [ ] Website: Person selection beside Sky selection in the mask tools.
+- [ ] Docs: a person selection page, the CLI guide and the README.
+- [ ] Real model run by a process test on the server's GPU.
+- [ ] Checked on a real photo in the browser.
 
 ## Open models only
 
