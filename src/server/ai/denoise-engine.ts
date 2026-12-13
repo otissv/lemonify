@@ -7,7 +7,7 @@ import {
   DenoiseSettingsSchema,
 } from '@/features/ai/ai-tools'
 import type { AiCatalogue, DenoiseSettings } from '@/features/ai/ai-tools'
-import { DenoiseTiles } from '@/lib/ai/denoise'
+import { ImageTiles } from '@/lib/ai/image-tiles'
 import { DenoiseRunsOn, denoiseModelManifest } from '@/lib/ai/denoise-catalogue'
 import type { DenoiseModel } from '@/lib/ai/denoise-catalogue'
 import { installDenoiseModel } from '@/lib/ai/onnx-models'
@@ -60,7 +60,7 @@ export interface DenoiseEngineOptions {
 interface Prepared {
   request: AiImageRequest
   pixels: Uint8Array
-  tiles: DenoiseTiles
+  tiles: ImageTiles
 }
 
 function toolFailed(
@@ -101,7 +101,7 @@ async function prepare(
   return {
     request,
     pixels: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-    tiles: new DenoiseTiles(info.width, info.height, tile),
+    tiles: new ImageTiles(info.width, info.height, tile),
   }
 }
 

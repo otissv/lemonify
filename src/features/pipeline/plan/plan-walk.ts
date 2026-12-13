@@ -16,7 +16,9 @@ import type {
 import {
   aiResultFinish,
   aiResultIdentity,
-} from '@/features/pipeline/plan/plan-colourise'
+  aiResultMix,
+} from '@/features/pipeline/plan/plan-ai-result'
+import type { Canvas } from '@/features/pipeline/canvas'
 import {
   subjectMatteKey,
   subjectResizeStep,
@@ -87,6 +89,8 @@ export interface Walk {
 
 interface WalkContext {
   found: WalkSteps
+  /** The canvas the pipeline is planned on, which a mask that shows an AI result evenly lies over. */
+  canvas: Canvas
   baseKey: string
   lookups: PlanLookups
   options: PlanPipelineOptions
@@ -154,24 +158,38 @@ function maskedSteps(
 /**
  * Draws an AI step's kept result: it starts the picture afresh, unless the
  * step's mask or a group's mixes the picture before it back in (masks
- * decision 7), when it replaces the picture where it stands. What the step's
- * settings draw over the result follows it (AI tools decision 64).
+ * decision 7), or its Strength shows it only partly over that picture (AI
+ * tools decision 70), when it replaces the picture where it stands. What the
+ * step's settings draw over the result follows it (decision 64).
  */
 function drawAiResult(
   walk: Walk,
   step: AiStep,
   result: string,
   mask: PlannedStepMask | undefined,
+  canvas: Canvas,
 ): void {
   const finish = aiResultFinish(step)
-  if (mask === undefined && !walk.inSpan) {
+  const mix = aiResultMix(step, canvas)
+  if (mask === undefined && mix === undefined && !walk.inSpan) {
     walk.base = { kind: 'file', path: result }
     walk.steps = finish === undefined ? [] : [finish]
     walk.stepIds = finish === undefined ? [] : [step.id]
     return
   }
-  const drawn: PlanEngineStep[] = [{ kind: 'replace', path: result }]
-  if (finish !== undefined) drawn.push(finish)
+  const replaced: PlanEngineStep[] = [{ kind: 'replace', path: result }]
+  if (finish !== undefined) replaced.push(finish)
+  const drawn: PlanEngineStep[] =
+    mix === undefined
+      ? replaced
+      : [
+          {
+            kind: 'masked',
+            mask: mix,
+            steps: replaced,
+            stepIds: replaced.map(() => step.id),
+          },
+        ]
   if (mask !== undefined) {
     walk.steps.push(maskedSteps(mask, step.id, drawn))
     walk.stepIds.push(step.id)
@@ -216,7 +234,7 @@ async function walkAiStep(
   const mask = context.found.aiMasks.get(step.id)
   const result = await lookups.aiResultPath(key)
   if (result !== undefined) {
-    drawAiResult(walk, step, result, mask)
+    drawAiResult(walk, step, result, mask, context.canvas)
     walk.applied.push(step)
     walk.appliedIdentity.push(
       mask === undefined ? step : keyedMasked(mask, [step]),

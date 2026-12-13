@@ -107,6 +107,23 @@ describe('the server draws a step through its own mask (masks decisions 3, 5 and
     expect(at(picture, 30, 5)).toEqual([255, 0, 0, 255])
   })
 
+  it("shows an AI step's kept result evenly over the picture before it by a mask with no steps and a lower density, as Deblur's Strength does (AI tools decision 70)", async () => {
+    const picture = await pixels([
+      masked({ density: 60, steps: [] }, [{ kind: 'replace', path: blueFile }]),
+    ])
+
+    for (const [x, y] of [
+      [0, 0],
+      [39, 29],
+    ] as const) {
+      const [red, green, blue, alpha] = at(picture, x, y)
+      expect(Math.abs((red ?? 0) - 153)).toBeLessThanOrEqual(1)
+      expect(green).toBe(0)
+      expect(Math.abs((blue ?? 0) - 102)).toBeLessThanOrEqual(1)
+      expect(alpha).toBe(255)
+    }
+  })
+
   it('mixes the picture before and after the step where the mask is grey', async () => {
     const picture = await pixels([
       masked({ ...rectangle(20), density: 50 }, [NEGATE]),

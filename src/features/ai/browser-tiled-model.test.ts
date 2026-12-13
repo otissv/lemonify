@@ -2,7 +2,8 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
+import { DeblurRunsOn, deblurModelFor } from '@/lib/ai/deblur-catalogue'
 import { DenoiseRunsOn, defaultDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import type { DenoiseModel } from '@/lib/ai/denoise-catalogue'
 
@@ -54,8 +55,8 @@ vi.mock('onnxruntime-web/webgpu', () => ({
   },
 }))
 
-const { browserDenoise, releaseBrowserDenoiseModels } = await import(
-  './browser-denoise.ts'
+const { browserTiledModel, releaseBrowserTiledModels } = await import(
+  './browser-tiled-model.ts'
 )
 
 const BASE = defaultDenoiseModel(AiToolId.Denoise, DenoiseRunsOn.Browser)
@@ -94,7 +95,7 @@ function picture(width: number, height: number, alpha: number): Uint8Array {
   return pixels
 }
 
-describe('Denoise in the browser (AI tools decisions 37 and 38)', () => {
+describe('a square-by-square model in the browser, as Denoise and Deblur run (AI tools decisions 37, 38, 68 and 69)', () => {
   let fetched: string[]
 
   beforeEach(() => {
@@ -111,7 +112,7 @@ describe('Denoise in the browser (AI tools decisions 37 and 38)', () => {
   })
 
   afterEach(async () => {
-    await releaseBrowserDenoiseModels()
+    await releaseBrowserTiledModels()
     vi.unstubAllGlobals()
   })
 
@@ -119,7 +120,7 @@ describe('Denoise in the browser (AI tools decisions 37 and 38)', () => {
     const downloads: number[] = []
     const tiles: number[] = []
     const pixels = picture(192, 8, 77)
-    const result = await browserDenoise(MODEL, pixels, 192, 8, {
+    const result = await browserTiledModel(MODEL, pixels, 192, 8, {
       onDownload: (fraction) => downloads.push(fraction),
       onWork: (fraction) => tiles.push(fraction),
       signal: new AbortController().signal,
@@ -135,7 +136,7 @@ describe('Denoise in the browser (AI tools decisions 37 and 38)', () => {
     expect(downloads.at(-1)).toBe(1)
     expect(tiles).toEqual([0.5, 1])
     expect(disposed.sort()).toEqual(['feed', 'feed', 'output', 'output'])
-    await browserDenoise(MODEL, pixels, 192, 8, {
+    await browserTiledModel(MODEL, pixels, 192, 8, {
       onDownload: () => {},
       onWork: () => {},
       signal: new AbortController().signal,
@@ -146,7 +147,7 @@ describe('Denoise in the browser (AI tools decisions 37 and 38)', () => {
   it('stops between squares when the run is cancelled', async () => {
     const controller = new AbortController()
     await expect(
-      browserDenoise(MODEL, picture(192, 8, 255), 192, 8, {
+      browserTiledModel(MODEL, picture(192, 8, 255), 192, 8, {
         onDownload: () => {},
         onWork: () => controller.abort(),
         signal: controller.signal,
@@ -155,13 +156,35 @@ describe('Denoise in the browser (AI tools decisions 37 and 38)', () => {
     expect(fed).toHaveLength(1)
   })
 
+  it("keeps Deblur's two models loaded side by side, each from its own file", async () => {
+    const motion = deblurModelFor(DeblurBlur.Motion, DeblurRunsOn.Browser)
+    const focus = deblurModelFor(DeblurBlur.Focus, DeblurRunsOn.Browser)
+    for (const model of [motion, focus, motion])
+      await browserTiledModel(
+        { ...model, file: MODEL.file, input: { ...model.input, tile: TILE } },
+        picture(4, 4, 255),
+        4,
+        4,
+        {
+          onDownload: () => {},
+          onWork: () => {},
+          signal: new AbortController().signal,
+        },
+      )
+    expect(fetched).toEqual([
+      `/api/onnx-models/${motion.name}/m.onnx`,
+      `/api/onnx-models/${focus.name}/m.onnx`,
+    ])
+    expect(created).toHaveLength(2)
+  })
+
   it('frees the model when the page goes away', async () => {
-    await browserDenoise(MODEL, picture(4, 4, 255), 4, 4, {
+    await browserTiledModel(MODEL, picture(4, 4, 255), 4, 4, {
       onDownload: () => {},
       onWork: () => {},
       signal: new AbortController().signal,
     })
-    await releaseBrowserDenoiseModels()
+    await releaseBrowserTiledModels()
     expect(released).toEqual([CONTENT])
   })
 })

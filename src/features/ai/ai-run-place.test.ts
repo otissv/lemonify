@@ -53,6 +53,12 @@ describe('where an AI tool runs (AI tools decision 7)', () => {
     expect(runsInBrowser(AiToolId.Colourise, AiRunPlace.Server, {})).toBe(false)
   })
 
+  it('lets Deblur run in the browser when the switches say so (AI tools decision 69)', () => {
+    expect(BROWSER_AI_TOOLS).toContain(AiToolId.Deblur)
+    expect(runsInBrowser(AiToolId.Deblur, AiRunPlace.Browser, {})).toBe(true)
+    expect(runsInBrowser(AiToolId.Deblur, AiRunPlace.Server, {})).toBe(false)
+  })
+
   it('keeps Person selection on the server, whatever the switches say (AI tools decision 48)', () => {
     expect(BROWSER_AI_TOOLS).not.toContain(AiToolId.PersonSelection)
     expect(

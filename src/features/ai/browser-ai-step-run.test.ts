@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 import {
   BrowserAiStepError,
   runAiStepInBrowser,
@@ -10,7 +10,7 @@ import {
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
 import { browserColourise } from '@/features/ai/browser-colourise'
-import { browserDenoise } from '@/features/ai/browser-denoise'
+import { browserTiledModel } from '@/features/ai/browser-tiled-model'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import { browserMatte } from '@/features/ai/browser-onnx'
 import { decodedPixels, encodedPicture } from '@/features/ai/browser-pictures'
@@ -19,7 +19,9 @@ vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   aiStepPicture: vi.fn(),
   saveAiStepResult: vi.fn(),
 }))
-vi.mock('@/features/ai/browser-denoise', () => ({ browserDenoise: vi.fn() }))
+vi.mock('@/features/ai/browser-tiled-model', () => ({
+  browserTiledModel: vi.fn(),
+}))
 vi.mock('@/features/ai/browser-colourise', () => ({
   browserColourise: vi.fn(),
 }))
@@ -61,7 +63,7 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
       width: 2,
       height: 1,
     } as ImageData)
-    vi.mocked(browserDenoise).mockResolvedValue(new Uint8Array(8).fill(7))
+    vi.mocked(browserTiledModel).mockResolvedValue(new Uint8Array(8).fill(7))
     vi.mocked(encodedPicture).mockResolvedValue(new Uint8Array([1, 2, 3]))
     vi.mocked(saveAiStepResult).mockResolvedValue({ resultId: 'r' })
   })
@@ -73,7 +75,7 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
       data: { documentId: 'd1', stepId: 's1' },
     })
     const [model, pixels, width, height, progress] =
-      vi.mocked(browserDenoise).mock.calls[0] ?? []
+      vi.mocked(browserTiledModel).mock.calls[0] ?? []
     expect(model?.name).toBe('scunet-real-psnr')
     expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
     expect([width, height]).toEqual([2, 1])
@@ -127,6 +129,26 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
     expect(saveAiStepResult).toHaveBeenCalledOnce()
   })
 
+  it("runs Deblur's model for the step's blur, at full Strength whatever the step's Strength (AI tools decisions 66, 69 and 70)", async () => {
+    vi.mocked(browserTiledModel).mockResolvedValue(new Uint8Array(8).fill(6))
+    const steps = run()
+    await runAiStepInBrowser(
+      {
+        tool: AiToolId.Deblur,
+        settings: { blur: DeblurBlur.Focus, strength: 30 },
+      },
+      steps,
+    )
+    const [model, pixels, width, height, progress] =
+      vi.mocked(browserTiledModel).mock.calls[0] ?? []
+    expect(model?.name).toBe('restormer-defocus')
+    expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
+    expect([width, height]).toEqual([2, 1])
+    expect(progress).toBe(steps)
+    expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(6), 2, 1)
+    expect(saveAiStepResult).toHaveBeenCalledOnce()
+  })
+
   it('refuses a model that does not run in the browser, saving nothing', async () => {
     await expect(
       runAiStepInBrowser(
@@ -153,7 +175,7 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
 
   it('saves nothing once the run is cancelled', async () => {
     const controller = new AbortController()
-    vi.mocked(browserDenoise).mockImplementation(async () => {
+    vi.mocked(browserTiledModel).mockImplementation(async () => {
       controller.abort()
       return new Uint8Array(8)
     })

@@ -5,7 +5,7 @@ import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { StepViewPart } from '@/features/overlay/step-view'
 import { catalogueFor } from '@/features/ai/ai-defaults'
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 import { defaultUpscaleSettings } from '@/features/upscale/upscale-settings'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { changeDocument } from '@/features/documents/document-functions'
@@ -933,6 +933,51 @@ describe('StepOptions', () => {
       await waitFor(() => {
         expect(firstStep()).toMatchObject({
           settings: { model: 'ddcolor-large', strength: 100 },
+        })
+      })
+    })
+  })
+
+  describe('a Deblur step (AI tools decisions 66 and 70)', () => {
+    function deblurStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.Deblur,
+        settings: { blur: DeblurBlur.Focus, strength },
+      })
+    }
+
+    it('shows its blur, its Strength and how to run it', () => {
+      showOptionsOf(deblurStep(70))
+      expect(screen.getByRole('combobox', { name: 'Blur' })).toHaveTextContent(
+        'Focus',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('70')
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(deblurStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '35{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { blur: DeblurBlur.Focus, strength: 35 },
+        })
+      })
+    })
+
+    it('resets to motion blur at full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(deblurStep(20))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { blur: DeblurBlur.Motion, strength: 100 },
         })
       })
     })

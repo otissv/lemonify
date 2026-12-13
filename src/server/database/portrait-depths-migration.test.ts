@@ -88,8 +88,11 @@ describe('the portrait depths migration (AI tools decision 40)', () => {
     await test.close()
   })
 
-  it('runs last', () => {
-    expect(MIGRATIONS.at(-1)).toBe(portraitDepthsMigration)
+  it('runs after every migration before it', () => {
+    const at = MIGRATIONS.indexOf(portraitDepthsMigration)
+    expect(at).toBeGreaterThan(0)
+    for (const earlier of MIGRATIONS.slice(0, at))
+      expect(earlier.name < portraitDepthsMigration.name).toBe(true)
   })
 
   it('takes the library depths out of pipelines and patches, unlinks their images and keeps the images', async () => {

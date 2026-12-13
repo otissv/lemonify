@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { aiStepSummary, startingAiContent } from '@/features/ai/ai-defaults'
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 import type { AiCatalogue } from '@/features/ai/ai-tools'
 import { createAiStep } from '@/features/pipeline/pipeline'
 
@@ -34,5 +34,42 @@ describe('the settings a new Colourise step starts with (AI tools decisions 60 a
         }),
       ),
     ).toBe('ddcolor-large · 40%')
+  })
+})
+
+const DEBLUR: AiCatalogue = {
+  tool: AiToolId.Deblur,
+  defaultBlur: DeblurBlur.Motion,
+  models: [
+    {
+      name: 'restormer-motion',
+      description: 'Restormer motion',
+      blur: DeblurBlur.Motion,
+    },
+    {
+      name: 'restormer-defocus',
+      description: 'Restormer defocus',
+      blur: DeblurBlur.Focus,
+    },
+  ],
+}
+
+describe('the settings a new Deblur step starts with (AI tools decisions 66 and 70)', () => {
+  it("starts with its catalogue's blur at full Strength", () => {
+    expect(startingAiContent(AiToolId.Deblur, DEBLUR)).toEqual({
+      tool: AiToolId.Deblur,
+      settings: { blur: DeblurBlur.Motion, strength: 100 },
+    })
+  })
+
+  it('sums the step up by its blur and Strength', () => {
+    expect(
+      aiStepSummary(
+        createAiStep({
+          tool: AiToolId.Deblur,
+          settings: { blur: DeblurBlur.Focus, strength: 60 },
+        }),
+      ),
+    ).toBe('Focus blur · 60%')
   })
 })

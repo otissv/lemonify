@@ -86,14 +86,14 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 Checklist for decisions 65 to 70.
 
 - [x] Release `models-restormer-1` on `otissv/lemonify` with both ONNX exports, the MIT licence and the export note (decision 67), published 2026-12-13: `restormer_motion_512_fp32.onnx` (105575093 bytes, SHA-256 `2dfe292f…`), `restormer_defocus_512_fp32.onnx` (105575093 bytes, SHA-256 `6519310d…`), `LICENSE` (1090 bytes, SHA-256 `2b937765…`).
-- [ ] Catalogue entries pinned by URL and SHA-256 (decision 6).
-- [ ] Deblur engine on the server: 512 × 512 tiles with a 32 px overlap, blended (decision 68), CPU fallback (decision 49).
-- [ ] Deblur AI step with Blur (Motion or Focus) and Strength drawn over the kept result (decisions 66 and 70), step mask.
-- [ ] Browser runtime on WebGPU under decision 7's switch (decision 69).
-- [ ] CLI command and parity entries.
-- [ ] Website: step options.
-- [ ] Docs: deblur, the CLI guide and the README.
-- [ ] Server run on the GPU and browser run on WebGPU.
+- [x] Catalogue entries pinned by URL and SHA-256 (decision 6): `src/lib/ai/deblur-models.json`, one model for each blur, each in its own folder.
+- [x] Deblur engine on the server: 512 × 512 tiles with a 32 px overlap, blended (decision 68), CPU fallback (decision 49). The tiling is Denoise's, now shared as `src/lib/ai/image-tiles.ts`.
+- [x] Deblur AI step with Blur (Motion or Focus) and Strength drawn over the kept result (decisions 66 and 70), step mask. Strength is the kept result drawn through a mask with no steps and density 100 − Strength.
+- [x] Browser runtime on WebGPU under decision 7's switch (decision 69), on Denoise's square-by-square runner, now shared as `browser-tiled-model.ts`.
+- [x] CLI: `document step add --ai deblur` and `ai catalogue deblur`; no new service method, so no parity entry.
+- [x] Website: step options and workflow options (Blur and Strength).
+- [x] Docs: [deblur](deblur.md), the CLI guide and the README.
+- [x] Server run on the GPU and browser run on WebGPU: the GPU process test passed on WebGPU; in the website, Motion ran on the server, Focus ran in the browser on WebGPU (model fetched from `/api/onnx-models/restormer-defocus/…` and cached), a server run with too little free graphics memory ran on the CPU and said so (decision 49), and Strength changed the picture with no new run.
 
 ## Remove background build
 

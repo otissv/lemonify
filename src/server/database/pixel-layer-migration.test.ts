@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { pixelLayerMigration } from '../../../migrations/20261205000100-pixel-layer'
 import { MIGRATIONS } from '../../../migrations/index'
+import { portraitDepthsMigration } from '../../../migrations/20261212000100-portrait-depths'
 import { createTestDatabase } from '../testing/test-database'
 import type { TestDatabase } from '../testing/test-database'
 
@@ -126,7 +127,9 @@ describe('the pixel layer migration (agent painting decision 12)', () => {
   })
 
   it('runs just before the portrait depths migration', () => {
-    expect(MIGRATIONS.at(-2)).toBe(pixelLayerMigration)
+    expect(MIGRATIONS[MIGRATIONS.indexOf(portraitDepthsMigration) - 1]).toBe(
+      pixelLayerMigration,
+    )
   })
 
   it('renames the kind everywhere it is stored, at any depth, and the action that adds one, leaving names people typed alone', async () => {

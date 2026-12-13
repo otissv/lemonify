@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { AiStandInKind, aiStandIn } from '@/features/ai/ai-stand-ins'
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 
 describe('the stand-in of each AI tool (decisions 7 and 8 of the browser preview to-do)', () => {
   it('stands in for upscale with a resize to the upscaled size', () => {
@@ -18,6 +18,15 @@ describe('the stand-in of each AI tool (decisions 7 and 8 of the browser preview
       aiStandIn({
         tool: AiToolId.Colourise,
         settings: { model: 'ddcolor-large', strength: 50 },
+      }),
+    ).toEqual({ kind: AiStandInKind.PassThrough })
+  })
+
+  it('passes the picture on unchanged for Deblur, which keeps the size (AI tools decision 68)', () => {
+    expect(
+      aiStandIn({
+        tool: AiToolId.Deblur,
+        settings: { blur: DeblurBlur.Motion, strength: 50 },
       }),
     ).toEqual({ kind: AiStandInKind.PassThrough })
   })

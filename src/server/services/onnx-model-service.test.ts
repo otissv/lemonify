@@ -10,6 +10,7 @@ import {
   defaultColouriseModel,
 } from '@/lib/ai/colourise-catalogue'
 import { DenoiseRunsOn, defaultDenoiseModel } from '@/lib/ai/denoise-catalogue'
+import { DeblurRunsOn, deblurModelsFor } from '@/lib/ai/deblur-catalogue'
 import {
   FaceRestoreRunsOn,
   defaultFaceRestoreModel,
@@ -61,6 +62,12 @@ beforeEach(async () => {
       installed.push(model.name)
       const file = path.join(root, model.file.name)
       await writeFile(file, 'scunet')
+      return file
+    },
+    installDeblur: async (_root, model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, `restormer ${model.blur}`)
       return file
     },
     installColourise: async (_root, model) => {
@@ -160,6 +167,19 @@ describe("the model files the browser runs, from the server's checked copies (AI
     await expect(
       service.browserFile(model.name, model.licenceFile.name),
     ).rejects.toThrow(NotFoundError)
+  })
+
+  it("serves each of Deblur's models, which run in both places (decision 69), and not their licence file", async () => {
+    const models = deblurModelsFor(DeblurRunsOn.Browser)
+    for (const model of models)
+      expect(
+        await contentOf(await service.browserFile(model.name, model.file.name)),
+      ).toBe(`restormer ${model.blur}`)
+    expect(installed).toEqual(models.map((model) => model.name))
+    for (const model of models)
+      await expect(
+        service.browserFile(model.name, model.licenceFile.name),
+      ).rejects.toThrow(NotFoundError)
   })
 
   it("serves Face restoration's two models, which run in both places (decision 44), and neither licence file", async () => {

@@ -27,9 +27,16 @@ import {
   colouriseModelManifest,
 } from '@/lib/ai/colourise-catalogue'
 import type { ColouriseModel } from '@/lib/ai/colourise-catalogue'
+import {
+  DeblurRunsOn,
+  deblurModelFile,
+  deblurModelsFor,
+} from '@/lib/ai/deblur-catalogue'
+import type { DeblurModel } from '@/lib/ai/deblur-catalogue'
 import type { FaceRestoreModelPaths } from '@/lib/ai/onnx-models'
 import {
   installColouriseModel,
+  installDeblurModel,
   installDenoiseModel,
   installFaceRestoreModel,
   installInpaintModel,
@@ -60,6 +67,7 @@ export interface OnnxModelServiceDeps {
   installInpaint?: (root: string, model: InpaintModel) => Promise<string>
   installDenoise?: (root: string, model: DenoiseModel) => Promise<string>
   installColourise?: (root: string, model: ColouriseModel) => Promise<string>
+  installDeblur?: (root: string, model: DeblurModel) => Promise<string>
   installFaceRestore?: (
     root: string,
     model: FaceRestoreModel,
@@ -86,7 +94,8 @@ async function streamed(file: string): Promise<StreamedFile> {
  * model's one file, which does too (decision 17), as does a denoising
  * model's (decision 38) and each of Face restoration's two models, the
  * restoring model and its face finder (decision 44), and a colourising
- * model's one file (decision 63).
+ * model's one file (decision 63), and each deblurring model's one file
+ * (decision 69).
  */
 export class OnnxModelService {
   readonly #deps: OnnxModelServiceDeps
@@ -134,6 +143,15 @@ export class OnnxModelService {
         throw new NotFoundError(MISSING)
       const install = this.#deps.installColourise ?? installColouriseModel
       return streamed(await install(modelsRoot, colourise))
+    }
+    const deblur = deblurModelsFor(DeblurRunsOn.Browser).find(
+      (model) => model.name === name,
+    )
+    if (deblur !== undefined) {
+      if (deblurModelFile(deblur, fileName) === undefined)
+        throw new NotFoundError(MISSING)
+      const install = this.#deps.installDeblur ?? installDeblurModel
+      return streamed(await install(modelsRoot, deblur))
     }
     const faces = faceRestoreModelManifest().models.find(
       (model) =>

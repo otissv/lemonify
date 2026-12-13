@@ -21,15 +21,19 @@ function formatTools({ tools }: { tools: AiToolSummary[] }): string {
   return lines.join('\n')
 }
 
+const BLUR_COLUMN = 8
+
+function mark(chosen: boolean): string {
+  return chosen ? '* ' : '  '
+}
+
 function modelLines(catalogue: AiCatalogue): string[] {
   const lines: string[] = []
-  const mark = (name: string): string =>
-    name === catalogue.defaultModel ? '* ' : '  '
   switch (catalogue.tool) {
     case AiToolId.Upscale:
       for (const model of catalogue.models)
         lines.push(
-          `${mark(model.name)}${model.name.padEnd(NAME_COLUMN)}${model.category}  ${model.scales.join(',')}x`,
+          `${mark(model.name === catalogue.defaultModel)}${model.name.padEnd(NAME_COLUMN)}${model.category}  ${model.scales.join(',')}x`,
         )
       return lines
     case AiToolId.Denoise:
@@ -37,7 +41,13 @@ function modelLines(catalogue: AiCatalogue): string[] {
     case AiToolId.Colourise:
       for (const model of catalogue.models)
         lines.push(
-          `${mark(model.name)}${model.name.padEnd(NAME_COLUMN)}${model.description}`,
+          `${mark(model.name === catalogue.defaultModel)}${model.name.padEnd(NAME_COLUMN)}${model.description}`,
+        )
+      return lines
+    case AiToolId.Deblur:
+      for (const model of catalogue.models)
+        lines.push(
+          `${mark(model.blur === catalogue.defaultBlur)}${model.blur.padEnd(BLUR_COLUMN)}${model.name.padEnd(NAME_COLUMN)}${model.description}`,
         )
       return lines
   }
@@ -49,11 +59,11 @@ function formatCatalogue({
   tool: AiToolId
   catalogue: AiCatalogue
 }): string {
-  return [
-    ...modelLines(catalogue),
-    '',
-    '* the model a new step starts with',
-  ].join('\n')
+  const starts =
+    catalogue.tool === AiToolId.Deblur
+      ? '* the blur a new step starts with'
+      : '* the model a new step starts with'
+  return [...modelLines(catalogue), '', starts].join('\n')
 }
 
 export const aiToolsCommand = defineAppCommand({
@@ -72,7 +82,7 @@ export const aiCatalogueCommand = defineAppCommand({
   name: 'ai catalogue',
   summary: "List an AI tool's models and the one a new step starts with",
   synopsis: '<tool>',
-  help: `Lists the models an AI tool offers, with the scales each supports for\nUpscale, and marks the one a new step starts with, as the step's settings panel offers\nthem. Tools: ${Object.values(AiToolId).join(', ')}.`,
+  help: `Lists the models an AI tool offers, with the scales each supports for\nUpscale and the blur each takes away for Deblur, and marks the one a new step\nstarts with, as the step's settings panel offers them. Tools: ${Object.values(AiToolId).join(', ')}.`,
   shape: { tool: z.enum(AiToolId) },
   positionals: ['tool'],
   async run({ app, options }) {

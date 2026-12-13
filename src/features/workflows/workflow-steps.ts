@@ -1,4 +1,4 @@
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DEBLUR_BLUR_LABELS } from '@/features/ai/ai-tools'
 import { maskSummary } from '@/features/masks/mask-summary'
 import { portraitFocusSummary } from '@/features/portrait-focus/portrait-focus'
 import { EXPORT_FORMAT_LABELS } from '@/features/export/export-settings'
@@ -31,6 +31,8 @@ function aiSummary(step: AiStep): string {
     case AiToolId.FaceRestore:
     case AiToolId.Colourise:
       return `${step.settings.model} · ${step.settings.strength}%`
+    case AiToolId.Deblur:
+      return `${DEBLUR_BLUR_LABELS[step.settings.blur]} blur · ${step.settings.strength}%`
   }
 }
 

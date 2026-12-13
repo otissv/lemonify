@@ -4,18 +4,29 @@ import {
   loadRuntime,
 } from '@/features/ai/browser-onnx'
 import type { ModelProgress, OrtWeb } from '@/features/ai/browser-onnx'
-import { DenoiseTiles } from '@/lib/ai/denoise'
-import type { DenoiseTile } from '@/lib/ai/denoise'
-import type { DenoiseModel } from '@/lib/ai/denoise-catalogue'
+import { ImageTiles } from '@/lib/ai/image-tiles'
+import type { ImageTile } from '@/lib/ai/image-tiles'
+import type { PinnedFile } from '@/lib/models/pinned'
 
 type Session = Awaited<ReturnType<OrtWeb['InferenceSession']['create']>>
 
 const RGB = 3
 
+/** What a model that restores a picture square by square needs to say: Denoise's and Deblur's (AI tools decisions 37 and 68). */
+export interface TiledModel {
+  name: string
+  description: string
+  file: PinnedFile
+  /** The square the model takes, as RGB planes in 0 to 1. */
+  input: { name: string; tile: number }
+  /** The restored square, as RGB planes in 0 to 1. */
+  output: { name: string }
+}
+
 const sessions = new Map<string, Promise<Session>>()
 
 /** What a run reports and how it is stopped. */
-export interface BrowserDenoiseRun {
+export interface BrowserTiledRun {
   /** How far the model's download is. */
   onDownload: ModelProgress
   /** How many of the squares are done. */
@@ -25,7 +36,7 @@ export interface BrowserDenoiseRun {
 }
 
 async function load(
-  model: DenoiseModel,
+  model: TiledModel,
   onDownload: ModelProgress,
 ): Promise<Session> {
   const [ort, file] = await Promise.all([
@@ -42,7 +53,7 @@ async function load(
 }
 
 function loaded(
-  model: DenoiseModel,
+  model: TiledModel,
   onDownload: ModelProgress,
 ): Promise<Session> {
   const kept = sessions.get(model.name)
@@ -56,9 +67,9 @@ function loaded(
   return loading
 }
 
-async function denoisedTile(
+async function restoredTile(
   ort: OrtWeb,
-  model: DenoiseModel,
+  model: TiledModel,
   session: Session,
   input: Float32Array,
 ): Promise<Float32Array> {
@@ -82,25 +93,26 @@ async function denoisedTile(
 }
 
 /**
- * An RGBA picture denoised in this browser on WebGPU with the same model and
- * the same squares as the server (AI tools decisions 37 and 38), as RGBA
- * with the picture's own transparency.
+ * An RGBA picture restored in this browser on WebGPU by a model that works
+ * square by square, with the same squares as the server (AI tools decisions
+ * 37, 38, 68 and 69): Denoise's or Deblur's. Each model is loaded once and
+ * kept; the result is RGBA with the picture's own transparency.
  */
-export async function browserDenoise(
-  model: DenoiseModel,
+export async function browserTiledModel(
+  model: TiledModel,
   pixels: Uint8Array,
   width: number,
   height: number,
-  run: BrowserDenoiseRun,
+  run: BrowserTiledRun,
 ): Promise<Uint8Array> {
-  const tiles = new DenoiseTiles(width, height, model.input.tile)
+  const tiles = new ImageTiles(width, height, model.input.tile)
   const session = await loaded(model, run.onDownload)
   const ort = await loadRuntime()
-  const squares: DenoiseTile[] = tiles.tiles()
+  const squares: ImageTile[] = tiles.tiles()
   let done = 0
   for (const square of squares) {
     run.signal.throwIfAborted()
-    const output = await denoisedTile(
+    const output = await restoredTile(
       ort,
       model,
       session,
@@ -114,8 +126,8 @@ export async function browserDenoise(
   return tiles.result(pixels)
 }
 
-/** Frees the denoising models loaded in this browser, as when the page goes away. */
-export async function releaseBrowserDenoiseModels(): Promise<void> {
+/** Frees the square-by-square models loaded in this browser, as when the page goes away. */
+export async function releaseBrowserTiledModels(): Promise<void> {
   const loading = [...sessions.values()]
   sessions.clear()
   for (const settled of await Promise.allSettled(loading))

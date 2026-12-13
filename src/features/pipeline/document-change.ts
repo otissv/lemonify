@@ -427,6 +427,13 @@ function settingsInverse(
         tool: step.tool,
         settings: step.settings,
       }
+    case AiToolId.Deblur:
+      return {
+        type: 'set-settings',
+        stepId,
+        tool: step.tool,
+        settings: step.settings,
+      }
   }
 }
 

@@ -729,7 +729,7 @@ export async function planPipeline(
     { kind: 'canvas', canvas },
     found,
     found.usable,
-    { baseKey, lookups, options },
+    { baseKey, canvas, lookups, options },
   )
   const fullIdentity: KeyedStep[] = []
   for (const step of found.usable)

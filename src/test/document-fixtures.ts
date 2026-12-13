@@ -1,7 +1,12 @@
 import type { Mock } from 'vitest'
 
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
-import { AiOutput, AiToolId, WorkerPool } from '@/features/ai/ai-tools'
+import {
+  AiOutput,
+  AiToolId,
+  DeblurBlur,
+  WorkerPool,
+} from '@/features/ai/ai-tools'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
 import type { DocumentView, SourceSummary } from '@/features/documents/document'
 import { planChange } from '@/features/pipeline/document-change'
@@ -72,6 +77,25 @@ export const AI_CATALOGUES: AiCatalogues = [
       tool: AiToolId.Colourise,
       defaultModel: 'ddcolor-large',
       models: [{ name: 'ddcolor-large', description: 'DDColor large' }],
+    },
+  },
+  {
+    tool: AiToolId.Deblur,
+    catalogue: {
+      tool: AiToolId.Deblur,
+      defaultBlur: DeblurBlur.Motion,
+      models: [
+        {
+          name: 'restormer-motion',
+          description: 'Restormer motion',
+          blur: DeblurBlur.Motion,
+        },
+        {
+          name: 'restormer-defocus',
+          description: 'Restormer defocus',
+          blur: DeblurBlur.Focus,
+        },
+      ],
     },
   },
 ]

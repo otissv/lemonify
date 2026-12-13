@@ -20,6 +20,7 @@ export enum AiToolId {
   PortraitFocus = 'portrait-focus',
   Saliency = 'saliency',
   Colourise = 'colourise',
+  Deblur = 'deblur',
 }
 
 export enum WorkerPool {
@@ -125,6 +126,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     pool: WorkerPool.Gpu,
     output: AiOutput.Image,
   },
+  [AiToolId.Deblur]: {
+    id: AiToolId.Deblur,
+    label: 'Deblur',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Image,
+  },
 }
 
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
@@ -135,6 +142,7 @@ export type AiStepToolId =
   | AiToolId.Denoise
   | AiToolId.FaceRestore
   | AiToolId.Colourise
+  | AiToolId.Deblur
 
 export function isAiStepTool(tool: AiToolId): tool is AiStepToolId {
   return AI_TOOLS[tool].output === AiOutput.Image
@@ -176,6 +184,28 @@ export const ColouriseSettingsSchema = z.strictObject({
 })
 export type ColouriseSettings = z.output<typeof ColouriseSettingsSchema>
 
+/** The kinds of blur Deblur takes away, each with its own model (AI tools decisions 65 and 66). */
+export enum DeblurBlur {
+  Motion = 'motion',
+  Focus = 'focus',
+}
+
+/** What each kind of blur is called in the settings. */
+export const DEBLUR_BLUR_LABELS: Readonly<Record<DeblurBlur, string>> = {
+  [DeblurBlur.Motion]: 'Motion',
+  [DeblurBlur.Focus]: 'Focus',
+}
+
+/** How much of the sharpened picture shows over the picture before the step, in per cent (AI tools decision 70). */
+export const DEBLUR_STRENGTH = { min: 0, max: 100, start: 100 } as const
+
+/** Deblur's settings: the kind of blur, which chooses the model, and Strength (AI tools decisions 66 and 70). Strength is drawn over the kept result, so changing it runs nothing again; changing the blur does. */
+export const DeblurSettingsSchema = z.strictObject({
+  blur: z.enum(DeblurBlur),
+  strength: z.number().int().min(DEBLUR_STRENGTH.min).max(DEBLUR_STRENGTH.max),
+})
+export type DeblurSettings = z.output<typeof DeblurSettingsSchema>
+
 /**
  * `tool` and that tool's settings, plus whatever `shape` adds. The union is
  * keyed by `tool`, so each tool's settings are checked by its own schema;
@@ -202,6 +232,11 @@ export function aiToolSchema<Shape extends z.ZodRawShape>(shape: Shape) {
       ...shape,
       tool: z.literal(AiToolId.Colourise),
       settings: ColouriseSettingsSchema,
+    }),
+    z.strictObject({
+      ...shape,
+      tool: z.literal(AiToolId.Deblur),
+      settings: DeblurSettingsSchema,
     }),
   ])
 }
@@ -245,6 +280,8 @@ export function aiWorkOf(content: AiWork): AiWork {
     case AiToolId.FaceRestore:
       return { tool: content.tool, settings: content.settings }
     case AiToolId.Colourise:
+      return { tool: content.tool, settings: content.settings }
+    case AiToolId.Deblur:
       return { tool: content.tool, settings: content.settings }
     case AiToolId.Saliency:
       return { tool: content.tool, settings: content.settings }
@@ -303,9 +340,22 @@ export interface ColouriseCatalogue {
   models: ReadonlyArray<NamedModelSummary>
 }
 
+/** One model Deblur offers: the kind of blur it takes away. */
+export interface DeblurModelSummary extends NamedModelSummary {
+  blur: DeblurBlur
+}
+
+/** Deblur's models, one for each kind of blur, and the blur a new step starts with (AI tools decisions 65 and 66). */
+export interface DeblurCatalogue {
+  tool: AiToolId.Deblur
+  defaultBlur: DeblurBlur
+  models: ReadonlyArray<DeblurModelSummary>
+}
+
 /** The models an AI step's tool offers and which one a new step starts with, named by the tool so each tool's own kind of model can be told apart. Upscale's models say which scales and noise levels they support. */
 export type AiCatalogue =
   | ({ tool: AiToolId.Upscale } & UpscaleCatalogue)
   | DenoiseCatalogue
   | FaceRestoreCatalogue
   | ColouriseCatalogue
+  | DeblurCatalogue

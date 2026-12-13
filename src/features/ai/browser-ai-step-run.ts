@@ -5,7 +5,7 @@ import {
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
 import { browserColourise } from '@/features/ai/browser-colourise'
-import { browserDenoise } from '@/features/ai/browser-denoise'
+import { browserTiledModel } from '@/features/ai/browser-tiled-model'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import { browserMatte } from '@/features/ai/browser-onnx'
 import type { ModelProgress } from '@/features/ai/browser-onnx'
@@ -19,6 +19,7 @@ import {
   ColouriseRunsOn,
   findColouriseModel,
 } from '@/lib/ai/colourise-catalogue'
+import { DeblurRunsOn, deblurModelFor } from '@/lib/ai/deblur-catalogue'
 import { DenoiseRunsOn, findDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import { OnnxRunsOn, findOnnxModel } from '@/lib/ai/onnx-catalogue'
 import {
@@ -81,7 +82,7 @@ async function workedOut(
         throw new BrowserAiStepError(
           `The model "${tool.settings.model}" does not run in the browser.`,
         )
-      const pixels = await browserDenoise(
+      const pixels = await browserTiledModel(
         model,
         picture.pixels,
         picture.width,
@@ -121,6 +122,16 @@ async function workedOut(
         )
       const pixels = await browserColourise(
         model,
+        picture.pixels,
+        picture.width,
+        picture.height,
+        run,
+      )
+      return { ...picture, pixels }
+    }
+    case AiToolId.Deblur: {
+      const pixels = await browserTiledModel(
+        deblurModelFor(tool.settings.blur, DeblurRunsOn.Browser),
         picture.pixels,
         picture.width,
         picture.height,

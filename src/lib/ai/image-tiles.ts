@@ -1,5 +1,6 @@
 /**
- * The pixel work around Denoise's model (AI tools decision 37), shared by the
+ * The pixel work around a model that restores a picture square by square,
+ * Denoise's and Deblur's (AI tools decisions 37 and 68), shared by the
  * server and the browser so both give the same picture. The model takes a
  * fixed square of RGB in 0 to 1, so a picture is cut into squares that
  * overlap; where two overlap, each fades out towards its edge and the two are
@@ -8,14 +9,14 @@
  */
 
 /** How far, in pixels, neighbouring squares reach into each other on each side; they overlap by twice this at least. */
-export const DENOISE_OVERLAP = 32
+export const TILE_OVERLAP = 32
 
 const RGBA = 4
 const RGB = 3
 const MAX = 255
 
 /** One square of the picture: where its top-left corner is. */
-export interface DenoiseTile {
+export interface ImageTile {
   x: number
   y: number
 }
@@ -48,8 +49,8 @@ function ramp(
   return weight
 }
 
-/** Cuts a picture into the model's squares, and blends what the model gives back into the denoised picture. */
-export class DenoiseTiles {
+/** Cuts a picture into the model's squares, and blends what the model gives back into the restored picture. */
+export class ImageTiles {
   readonly #width: number
   readonly #height: number
   readonly #tile: number
@@ -61,7 +62,7 @@ export class DenoiseTiles {
     width: number,
     height: number,
     tile: number,
-    overlap: number = DENOISE_OVERLAP,
+    overlap: number = TILE_OVERLAP,
   ) {
     if (width < 1 || height < 1) throw new RangeError('The picture is empty.')
     this.#width = width
@@ -81,8 +82,8 @@ export class DenoiseTiles {
   }
 
   /** The squares, row by row. */
-  tiles(): DenoiseTile[] {
-    const tiles: DenoiseTile[] = []
+  tiles(): ImageTile[] {
+    const tiles: ImageTile[] = []
     const xs = tileOrigins(this.#width, this.#tile, this.#overlap)
     for (const y of tileOrigins(this.#height, this.#tile, this.#overlap))
       for (const x of xs) tiles.push({ x, y })
@@ -90,7 +91,7 @@ export class DenoiseTiles {
   }
 
   /** The model's input for one square: RGB planes in 0 to 1, the picture's edge repeated where the square passes it. */
-  input(pixels: Uint8Array, { x, y }: DenoiseTile): Float32Array {
+  input(pixels: Uint8Array, { x, y }: ImageTile): Float32Array {
     const size = this.#tile
     const plane = size * size
     const input = new Float32Array(RGB * plane)
@@ -108,7 +109,7 @@ export class DenoiseTiles {
   }
 
   /** Adds what the model gave for one square, faded towards the edges other squares overlap. */
-  add({ x, y }: DenoiseTile, output: Float32Array): void {
+  add({ x, y }: ImageTile, output: Float32Array): void {
     const size = this.#tile
     const plane = size * size
     if (output.length !== RGB * plane)
@@ -139,7 +140,7 @@ export class DenoiseTiles {
     }
   }
 
-  /** The denoised picture as RGBA, with the transparency of `pixels`, once every square is added. */
+  /** The restored picture as RGBA, with the transparency of `pixels`, once every square is added. */
   result(pixels: Uint8Array): Uint8Array {
     const count = this.#width * this.#height
     const result = new Uint8Array(count * RGBA)

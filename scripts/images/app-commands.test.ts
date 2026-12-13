@@ -120,6 +120,7 @@ describe('ai tools', () => {
             output: 'image',
           },
           { id: 'colourise', label: 'Colourise', pool: 'gpu', output: 'image' },
+          { id: 'deblur', label: 'Deblur', pool: 'gpu', output: 'image' },
           {
             id: 'remove-background',
             label: 'Remove background',
@@ -205,6 +206,31 @@ describe('ai catalogue', () => {
           tool: 'colourise',
           defaultModel: 'ddcolor-large',
           models: [{ name: 'ddcolor-large', description: 'DDColor large' }],
+        },
+      },
+    })
+  })
+
+  it("prints Deblur's Restormer models by the blur each takes away, motion blur as the one a new step starts with (AI tools decisions 65 and 66)", async () => {
+    expect(await runJson(['ai', 'catalogue', 'deblur'])).toEqual({
+      command: 'ai catalogue',
+      result: {
+        tool: 'deblur',
+        catalogue: {
+          tool: 'deblur',
+          defaultBlur: 'motion',
+          models: [
+            {
+              name: 'restormer-motion',
+              description: 'Restormer motion',
+              blur: 'motion',
+            },
+            {
+              name: 'restormer-defocus',
+              description: 'Restormer defocus',
+              blur: 'focus',
+            },
+          ],
         },
       },
     })

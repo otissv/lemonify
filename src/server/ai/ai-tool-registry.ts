@@ -113,6 +113,16 @@ export function colouriseEntry(engine: AiStepEngine): AiToolEntry {
   }
 }
 
+/** Deblur, on its ONNX engine (AI tools decisions 65, 66 and 68): an AI step whose output is the sharpened picture, with a model for each kind of blur. */
+export function deblurEntry(engine: AiStepEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.Deblur],
+    engine,
+    batchKey: batchBySettings(AiToolId.Deblur),
+    catalogue: () => engine.catalogue(AiToolId.Deblur),
+  }
+}
+
 /** Click to select, on the segmentation engine (AI tools decisions 12 and 13): its output is a matte for a layer's mask. Each set of clicks is a batch of its own. */
 export function clickSelectEntry(engine: AiEngine): AiToolEntry {
   return {
