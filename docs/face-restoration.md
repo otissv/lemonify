@@ -16,7 +16,7 @@ On the server, `FaceRestoreEngine` is registered for Face restoration in the AI 
 
 ## In the browser
 
-Edit > AI tools has a switch for Face restoration beside the global one (decision 44); it is Server by default. On Browser, the website asks the core for the picture before the step and the key its result is kept under (`BrowserAiSteps`), fetches both models from `GET /api/onnx-models/restoreformer-pp/<file>`, which serves the server's copies checked against their fingerprints and neither licence file, checks them again, keeps them in this browser's cache storage, and runs the same pixel work with onnxruntime-web on WebGPU. The result goes back as a PNG, and the core keeps it only on the same checks as Denoise's. Exports, workflows and the command line always run on the server (decision 4).
+Edit > AI tools has a switch for Face restoration beside the global one (decision 44); it is Server by default. On Browser, the website asks the core for the picture before the step and the key its result is kept under (`BrowserAiSteps`), fetches both models from `GET /api/onnx-models/restoreformer-pp/<file>`, which serves the server's copies checked against their fingerprints and neither licence file, checks them again, keeps them in this browser's cache storage in parts of at most 64 MB (`MODEL_CACHE_PART_BYTES`, since Chromium refuses one entry of about 256 MB and RestoreFormer++ is 294 MB), and runs the same pixel work with onnxruntime-web on WebGPU. The result goes back as a PNG, and the core keeps it only on the same checks as Denoise's. Exports, workflows and the command line always run on the server (decision 4).
 
 ## Security and privacy
 

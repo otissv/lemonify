@@ -8,6 +8,9 @@ import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
 /** The browser cache the model files are kept in after their first download (AI tools decision 7). */
 export const MODEL_CACHE = 'lemonify-models'
 
+/** The most one Cache Storage entry holds; Chromium refuses entries of about 256 MB, so a larger model is kept in parts. */
+export const MODEL_CACHE_PART_BYTES = 64 * 1024 * 1024
+
 export type OrtWeb = typeof import('onnxruntime-web/webgpu')
 type Session = Awaited<ReturnType<OrtWeb['InferenceSession']['create']>>
 
@@ -22,6 +25,15 @@ export class BrowserModelError extends Error {
 /** Where this browser gets a model's file: from this site, which serves the server's copy checked against its pinned fingerprint (AI tools decision 11). */
 export function browserModelAddress(model: string, file: string): string {
   return `/api/onnx-models/${encodeURIComponent(model)}/${encodeURIComponent(file)}`
+}
+
+/** Where one part of a model's file is kept in this browser's cache. */
+export function modelCachePartAddress(
+  model: string,
+  file: string,
+  part: number,
+): string {
+  return `${browserModelAddress(model, file)}?part=${part}`
 }
 
 /** One file of a model, as this browser fetches and keeps it. */
@@ -80,11 +92,63 @@ async function readWithProgress(
   return data.buffer.slice(0, received)
 }
 
+function partAddresses(model: string, file: PinnedFile): string[] {
+  const count = Math.max(1, Math.ceil(file.bytes / MODEL_CACHE_PART_BYTES))
+  const addresses: string[] = []
+  for (let part = 0; part < count; part++)
+    addresses.push(modelCachePartAddress(model, file.name, part))
+  return addresses
+}
+
+async function keptFile(
+  cache: Cache,
+  addresses: string[],
+  bytes: number,
+): Promise<ArrayBuffer | undefined> {
+  const data = new Uint8Array(bytes)
+  let offset = 0
+  for (const address of addresses) {
+    const part = await cache.match(address)
+    if (part === undefined) return undefined
+    const piece = new Uint8Array(await part.arrayBuffer())
+    if (offset + piece.byteLength > bytes) return undefined
+    data.set(piece, offset)
+    offset += piece.byteLength
+  }
+  return offset === bytes ? data.buffer : undefined
+}
+
+async function forget(cache: Cache, addresses: string[]): Promise<void> {
+  for (const address of addresses) await cache.delete(address)
+}
+
+async function keep(
+  cache: Cache,
+  addresses: string[],
+  data: ArrayBuffer,
+  description: string,
+): Promise<void> {
+  try {
+    for (const [part, address] of addresses.entries()) {
+      const start = part * MODEL_CACHE_PART_BYTES
+      const piece = data.slice(start, start + MODEL_CACHE_PART_BYTES)
+      await cache.put(address, new Response(piece))
+    }
+  } catch (error) {
+    await forget(cache, addresses)
+    throw new BrowserModelError(
+      `${description} could not be kept in this browser's storage.`,
+      { cause: error },
+    )
+  }
+}
+
 /**
  * The model file, from this browser's cache, or downloaded from this site
  * the first time and kept (decisions 7 and 11). Either way it is checked
  * against its pinned SHA-256 fingerprint, and a cached copy that does not
- * match is thrown away and downloaded again.
+ * match is thrown away and downloaded again. It is kept in parts of at
+ * most {@link MODEL_CACHE_PART_BYTES}, since a browser limits one entry.
  */
 export async function cachedModelFile(
   { model: name, description, file }: BrowserModelFile,
@@ -93,16 +157,14 @@ export async function cachedModelFile(
   const model = { description }
   const { sha256, bytes } = file
   const url = browserModelAddress(name, file.name)
+  const addresses = partAddresses(name, file)
   const cache = await caches.open(MODEL_CACHE)
-  const cached = await cache.match(url)
-  if (cached !== undefined) {
-    const kept = await cached.arrayBuffer()
-    if ((await sha256Hex(kept)) === sha256) {
-      onProgress(1)
-      return kept
-    }
-    await cache.delete(url)
+  const kept = await keptFile(cache, addresses, bytes)
+  if (kept !== undefined && (await sha256Hex(kept)) === sha256) {
+    onProgress(1)
+    return kept
   }
+  await forget(cache, addresses)
   let response: Response
   try {
     response = await fetch(url)
@@ -123,7 +185,7 @@ export async function cachedModelFile(
     throw new BrowserModelError(
       `The downloaded ${model.description} does not match its fingerprint, so it was not used.`,
     )
-  await cache.put(url, new Response(data))
+  await keep(cache, addresses, data, model.description)
   return data
 }
 
