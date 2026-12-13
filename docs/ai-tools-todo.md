@@ -68,6 +68,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 56  | Where smart crop is offered | Decided | Agreed 2026-12-13: a fourth choice, "Subject (AI)", beside Off, Entropy and Attention in the Position control of Sharp's resize and crop, so workflows, documents and the CLI's `position` option all reach it. The step then needs U²-Net's result, as an AI step does. |
 | 57  | Where the crop is placed | Decided | Agreed 2026-12-13: Sharp's Attention chooses inside the subject's box (the box U²-Net's matte gives, widened to the crop's size on the side the subject fits). Measured 2026-12-13 on four photos at 9:16, 1:1 and 16:9: it kept the face in every portrait crop and the tiger's head at 1:1 and 16:9; at 9:16 the tiger's head was cut by every placement tried. Chosen over centring on the subject's box nudged up, keeping the most subject, and centring on the subject's centre of mass, which each cut heads or faces in more crops. |
 | 58  | Smart crop in the browser | Decided | Agreed 2026-12-13: yes, the same U²-Net file, under decision 7's switch. |
+| 59  | What the Subject (AI) resize keeps | Decided | Agreed 2026-12-13: U²-Net's matte (a small grey picture) of the picture before the step, kept as AI step results are; the resize stays an ordinary Sharp step that reads it when it draws, so changing its width, height or fit needs no new run. In a workflow each input picture gets its own run. The browser's renderer shows the server's picture for the step, as it does for Attention. Chosen over keeping the finished cropped picture as the step's result. |
 
 ## Remove background build
 
@@ -229,13 +230,14 @@ Checklist for decisions 50 to 54. Model input: `input` float32 [1,3,640,640], BG
 
 ## Saliency build
 
-Checklist for decisions 55 to 58.
+Checklist for decisions 55 to 59.
 
 - [ ] Tests first, for every item below.
 - [ ] Catalogue entry for U²-Net with its licence file (decisions 6 and 55).
 - [ ] GPU measurement: VRAM peak and time a picture on the RTX 3080 (`gpuBytes`).
 - [ ] "Subject (AI)" in the Position control of Sharp's resize and crop, on the website and through the CLI's `position` option (decision 56).
 - [ ] The crop placed by Sharp's Attention inside the subject's box (decision 57).
+- [ ] U²-Net's matte kept for the picture before the step, as AI step results are; the resize reads it when it draws and runs again only when that picture changes (decision 59).
 - [ ] Server: runs in the GPU worker as an AI job, with the CPU fallback of decision 49.
 - [ ] Browser: runs on WebGPU under decision 7's switch (decision 58).
 - [ ] Parity entries and the schema.
