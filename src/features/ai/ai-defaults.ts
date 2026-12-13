@@ -1,4 +1,8 @@
-import { AiToolId, FACE_RESTORE_STRENGTH } from '@/features/ai/ai-tools'
+import {
+  AiToolId,
+  COLOURISE_STRENGTH,
+  FACE_RESTORE_STRENGTH,
+} from '@/features/ai/ai-tools'
 import type { AiStepToolId } from '@/features/ai/ai-tools'
 import type { AiCatalogue } from '@/features/ai/ai-tools'
 import type { AiStarting } from '@/features/pipeline/step-reset'
@@ -34,6 +38,14 @@ export function startingAiContent(
           strength: FACE_RESTORE_STRENGTH.start,
         },
       }
+    case AiToolId.Colourise:
+      return {
+        tool: catalogue.tool,
+        settings: {
+          model: catalogue.defaultModel,
+          strength: COLOURISE_STRENGTH.start,
+        },
+      }
   }
 }
 
@@ -53,6 +65,7 @@ export function aiStepSummary(step: AiStep): string {
     case AiToolId.Denoise:
       return step.settings.model
     case AiToolId.FaceRestore:
+    case AiToolId.Colourise:
       return `${step.settings.model} · ${step.settings.strength}%`
   }
 }

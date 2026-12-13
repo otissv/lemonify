@@ -10,10 +10,13 @@ import type {
   AiCatalogue,
   DenoiseCatalogue,
   DenoiseSettings,
+  ColouriseCatalogue,
+  ColouriseSettings,
   FaceRestoreCatalogue,
   FaceRestoreSettings,
 } from '@/features/ai/ai-tools'
 import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
+import { ColouriseSettingsForm } from '@/features/colourise/colourise-settings-form'
 import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
@@ -226,6 +229,12 @@ interface FaceRestoreStepOptionsProps {
   catalogue: FaceRestoreCatalogue
 }
 
+interface ColouriseStepOptionsProps {
+  documentId: string
+  step: Extract<AiStep, { tool: AiToolId.Colourise }>
+  catalogue: ColouriseCatalogue
+}
+
 type SharpOptions = SharpStep['options']
 
 function SharpStepOptions({
@@ -351,6 +360,32 @@ function FaceRestoreStepOptions({
   return (
     <>
       <FaceRestoreSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleChange}
+      />
+      <AiRunControl documentId={documentId} stepId={stepId} />
+    </>
+  )
+}
+
+function ColouriseStepOptions({
+  documentId,
+  step,
+  catalogue,
+}: ColouriseStepOptionsProps): React.JSX.Element {
+  const stepId = step.id
+
+  const handleChange = useCallback(
+    (settings: ColouriseSettings): void => {
+      setAiSettings(documentId, stepId, { tool: AiToolId.Colourise, settings })
+    },
+    [documentId, stepId],
+  )
+
+  return (
+    <>
+      <ColouriseSettingsForm
         catalogue={catalogue}
         settings={step.settings}
         onChange={handleChange}
@@ -490,6 +525,7 @@ export function StepOptions({
   const upscaleCatalogue = catalogueFor(catalogues, AiToolId.Upscale)
   const denoiseCatalogue = catalogueFor(catalogues, AiToolId.Denoise)
   const faceRestoreCatalogue = catalogueFor(catalogues, AiToolId.FaceRestore)
+  const colouriseCatalogue = catalogueFor(catalogues, AiToolId.Colourise)
   const sizeBefore = usePictureSizeBefore(documentId, selectedId)
   const handleReset = useCallback(
     (change: DocumentChange): void => {
@@ -599,6 +635,16 @@ export function StepOptions({
             documentId={documentId}
             step={step}
             catalogue={faceRestoreCatalogue}
+          />
+        )}
+      {step.kind === PipelineStepKind.Ai &&
+        step.tool === AiToolId.Colourise &&
+        colouriseCatalogue?.tool === AiToolId.Colourise && (
+          <ColouriseStepOptions
+            key={step.id}
+            documentId={documentId}
+            step={step}
+            catalogue={colouriseCatalogue}
           />
         )}
       <StepResetButton

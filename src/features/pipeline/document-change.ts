@@ -420,6 +420,13 @@ function settingsInverse(
         tool: step.tool,
         settings: step.settings,
       }
+    case AiToolId.Colourise:
+      return {
+        type: 'set-settings',
+        stepId,
+        tool: step.tool,
+        settings: step.settings,
+      }
   }
 }
 

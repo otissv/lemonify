@@ -4,6 +4,7 @@ import {
   aiStepPicture,
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
+import { browserColourise } from '@/features/ai/browser-colourise'
 import { browserDenoise } from '@/features/ai/browser-denoise'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import { browserMatte } from '@/features/ai/browser-onnx'
@@ -14,6 +15,10 @@ import {
   decodedPixels,
   encodedPicture,
 } from '@/features/ai/browser-pictures'
+import {
+  ColouriseRunsOn,
+  findColouriseModel,
+} from '@/lib/ai/colourise-catalogue'
 import { DenoiseRunsOn, findDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import { OnnxRunsOn, findOnnxModel } from '@/lib/ai/onnx-catalogue'
 import {
@@ -100,6 +105,25 @@ async function workedOut(
         picture.width,
         picture.height,
         tool.settings.strength,
+        run,
+      )
+      return { ...picture, pixels }
+    }
+    case AiToolId.Colourise: {
+      const model = findColouriseModel(
+        AiToolId.Colourise,
+        tool.settings.model,
+        ColouriseRunsOn.Browser,
+      )
+      if (model === undefined)
+        throw new BrowserAiStepError(
+          `The model "${tool.settings.model}" does not run in the browser.`,
+        )
+      const pixels = await browserColourise(
+        model,
+        picture.pixels,
+        picture.width,
+        picture.height,
         run,
       )
       return { ...picture, pixels }

@@ -119,6 +119,7 @@ describe('ai tools', () => {
             pool: 'gpu',
             output: 'image',
           },
+          { id: 'colourise', label: 'Colourise', pool: 'gpu', output: 'image' },
           {
             id: 'remove-background',
             label: 'Remove background',
@@ -148,6 +149,12 @@ describe('ai tools', () => {
             label: 'Face selection',
             pool: 'gpu',
             output: 'mask',
+          },
+          {
+            id: 'saliency',
+            label: 'Smart crop',
+            pool: 'gpu',
+            output: 'step-input',
           },
           {
             id: 'click-select',
@@ -187,6 +194,20 @@ describe('ai catalogue', () => {
     expect(catalogue.models.map(({ name }) => name)).toContain(
       catalogue.defaultModel,
     )
+  })
+
+  it("prints Colourise's DDColor model as the one a new step starts with (AI tools decision 60)", async () => {
+    expect(await runJson(['ai', 'catalogue', 'colourise'])).toEqual({
+      command: 'ai catalogue',
+      result: {
+        tool: 'colourise',
+        catalogue: {
+          tool: 'colourise',
+          defaultModel: 'ddcolor-large',
+          models: [{ name: 'ddcolor-large', description: 'DDColor large' }],
+        },
+      },
+    })
   })
 
   it('refuses a tool that does not exist', async () => {

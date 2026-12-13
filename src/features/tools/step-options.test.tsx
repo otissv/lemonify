@@ -893,6 +893,51 @@ describe('StepOptions', () => {
     })
   })
 
+  describe('a Colourise step (AI tools decisions 60 and 64)', () => {
+    function colouriseStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.Colourise,
+        settings: { model: 'ddcolor-large', strength },
+      })
+    }
+
+    it('shows its model, its Strength and how to run it', () => {
+      showOptionsOf(colouriseStep(70))
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+        'DDColor large',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('70')
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(colouriseStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '35{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'ddcolor-large', strength: 35 },
+        })
+      })
+    })
+
+    it('resets to full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(colouriseStep(20))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'ddcolor-large', strength: 100 },
+        })
+      })
+    })
+  })
+
   describe('an upscale step', () => {
     it('starts from the settings it was added with', () => {
       showOptionsOf(upscaleStep())

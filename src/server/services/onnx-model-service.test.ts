@@ -5,6 +5,10 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
+import {
+  ColouriseRunsOn,
+  defaultColouriseModel,
+} from '@/lib/ai/colourise-catalogue'
 import { DenoiseRunsOn, defaultDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import {
   FaceRestoreRunsOn,
@@ -57,6 +61,12 @@ beforeEach(async () => {
       installed.push(model.name)
       const file = path.join(root, model.file.name)
       await writeFile(file, 'scunet')
+      return file
+    },
+    installColourise: async (_root, model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, 'ddcolor')
       return file
     },
     installFaceRestore: async (_root, model) => {
@@ -134,6 +144,19 @@ describe("the model files the browser runs, from the server's checked copies (AI
     const served = await service.browserFile(model.name, model.file.name)
     expect(installed).toEqual([model.name])
     expect(await contentOf(served)).toBe('scunet')
+    await expect(
+      service.browserFile(model.name, model.licenceFile.name),
+    ).rejects.toThrow(NotFoundError)
+  })
+
+  it("serves Colourise's model, which runs in both places (decision 63), and not its licence file", async () => {
+    const model = defaultColouriseModel(
+      AiToolId.Colourise,
+      ColouriseRunsOn.Browser,
+    )
+    const served = await service.browserFile(model.name, model.file.name)
+    expect(installed).toEqual([model.name])
+    expect(await contentOf(served)).toBe('ddcolor')
     await expect(
       service.browserFile(model.name, model.licenceFile.name),
     ).rejects.toThrow(NotFoundError)

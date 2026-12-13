@@ -21,8 +21,15 @@ import {
   faceRestoreModelManifest,
 } from '@/lib/ai/face-restore-catalogue'
 import type { FaceRestoreModel } from '@/lib/ai/face-restore-catalogue'
+import {
+  ColouriseRunsOn,
+  colouriseModelFile,
+  colouriseModelManifest,
+} from '@/lib/ai/colourise-catalogue'
+import type { ColouriseModel } from '@/lib/ai/colourise-catalogue'
 import type { FaceRestoreModelPaths } from '@/lib/ai/onnx-models'
 import {
+  installColouriseModel,
   installDenoiseModel,
   installFaceRestoreModel,
   installInpaintModel,
@@ -52,6 +59,7 @@ export interface OnnxModelServiceDeps {
   ) => Promise<SegmentModelPaths>
   installInpaint?: (root: string, model: InpaintModel) => Promise<string>
   installDenoise?: (root: string, model: DenoiseModel) => Promise<string>
+  installColourise?: (root: string, model: ColouriseModel) => Promise<string>
   installFaceRestore?: (
     root: string,
     model: FaceRestoreModel,
@@ -77,7 +85,8 @@ async function streamed(file: string): Promise<StreamedFile> {
  * file of a segmentation model, which runs in both places, and an inpainting
  * model's one file, which does too (decision 17), as does a denoising
  * model's (decision 38) and each of Face restoration's two models, the
- * restoring model and its face finder (decision 44).
+ * restoring model and its face finder (decision 44), and a colourising
+ * model's one file (decision 63).
  */
 export class OnnxModelService {
   readonly #deps: OnnxModelServiceDeps
@@ -115,6 +124,16 @@ export class OnnxModelService {
         throw new NotFoundError(MISSING)
       const install = this.#deps.installDenoise ?? installDenoiseModel
       return streamed(await install(modelsRoot, denoise))
+    }
+    const colourise = colouriseModelManifest().models.find(
+      (model) =>
+        model.name === name && model.runsOn.includes(ColouriseRunsOn.Browser),
+    )
+    if (colourise !== undefined) {
+      if (colouriseModelFile(colourise, fileName) === undefined)
+        throw new NotFoundError(MISSING)
+      const install = this.#deps.installColourise ?? installColouriseModel
+      return streamed(await install(modelsRoot, colourise))
     }
     const faces = faceRestoreModelManifest().models.find(
       (model) =>

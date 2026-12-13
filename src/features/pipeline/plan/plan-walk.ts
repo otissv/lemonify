@@ -14,6 +14,10 @@ import type {
   SharpStep,
 } from '@/features/pipeline/pipeline'
 import {
+  aiResultFinish,
+  aiResultIdentity,
+} from '@/features/pipeline/plan/plan-colourise'
+import {
   subjectMatteKey,
   subjectResizeStep,
   subjectStandIn,
@@ -130,7 +134,53 @@ function maskedStep(
   stepId: string,
   step: PlanEngineStep,
 ): PlanMasked {
-  return { kind: 'masked', mask: mask.engine, steps: [step], stepIds: [stepId] }
+  return maskedSteps(mask, stepId, [step])
+}
+
+/** Several engine steps that all come from one pipeline step, shown through its mask. */
+function maskedSteps(
+  mask: PlannedStepMask,
+  stepId: string,
+  steps: ReadonlyArray<PlanEngineStep>,
+): PlanMasked {
+  return {
+    kind: 'masked',
+    mask: mask.engine,
+    steps,
+    stepIds: steps.map(() => stepId),
+  }
+}
+
+/**
+ * Draws an AI step's kept result: it starts the picture afresh, unless the
+ * step's mask or a group's mixes the picture before it back in (masks
+ * decision 7), when it replaces the picture where it stands. What the step's
+ * settings draw over the result follows it (AI tools decision 64).
+ */
+function drawAiResult(
+  walk: Walk,
+  step: AiStep,
+  result: string,
+  mask: PlannedStepMask | undefined,
+): void {
+  const finish = aiResultFinish(step)
+  if (mask === undefined && !walk.inSpan) {
+    walk.base = { kind: 'file', path: result }
+    walk.steps = finish === undefined ? [] : [finish]
+    walk.stepIds = finish === undefined ? [] : [step.id]
+    return
+  }
+  const drawn: PlanEngineStep[] = [{ kind: 'replace', path: result }]
+  if (finish !== undefined) drawn.push(finish)
+  if (mask !== undefined) {
+    walk.steps.push(maskedSteps(mask, step.id, drawn))
+    walk.stepIds.push(step.id)
+    return
+  }
+  for (const each of drawn) {
+    walk.steps.push(each)
+    walk.stepIds.push(step.id)
+  }
 }
 
 function keyedMasked(
@@ -148,11 +198,8 @@ function standInStep(rule: AiStandInRule, step: AiStep): PlanScale | undefined {
 }
 
 /**
- * Takes an AI step: from its result when it has one, and otherwise waits, or
- * stands in for it when there is a rule for that. A result starts the picture
- * afresh, unless the step's mask or a group's mixes the picture before it
- * back in (masks decision 7): then the result replaces the picture where it
- * stands.
+ * Takes an AI step: from its result when it has one (`drawAiResult`), and
+ * otherwise waits, or stands in for it when there is a rule for that.
  */
 async function walkAiStep(
   walk: Walk,
@@ -169,17 +216,7 @@ async function walkAiStep(
   const mask = context.found.aiMasks.get(step.id)
   const result = await lookups.aiResultPath(key)
   if (result !== undefined) {
-    if (mask === undefined && !walk.inSpan) {
-      walk.base = { kind: 'file', path: result }
-      walk.steps = []
-      walk.stepIds = []
-    } else {
-      const replace = { kind: 'replace', path: result } as const
-      walk.steps.push(
-        mask === undefined ? replace : maskedStep(mask, step.id, replace),
-      )
-      walk.stepIds.push(step.id)
-    }
+    drawAiResult(walk, step, result, mask)
     walk.applied.push(step)
     walk.appliedIdentity.push(
       mask === undefined ? step : keyedMasked(mask, [step]),
@@ -386,7 +423,7 @@ async function walkSteps(
     const inner = found.subPlans.get(step.id)
     if (inner !== undefined) noteSubPlan(step, inner, context)
     if (step.kind === PipelineStepKind.Ai) {
-      const key = await renderKey(baseKey, [...prefix, step])
+      const key = await renderKey(baseKey, [...prefix, aiResultIdentity(step)])
       context.aiSteps.push({ stepId: step.id, key })
       await walkAiStep(walk, step, key, context)
       prefix.push(identityOf(found.identity, step))

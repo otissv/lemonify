@@ -10,6 +10,7 @@ import {
   AiToolRegistry,
   clickSelectEntry,
   denoiseEntry,
+  colouriseEntry,
   faceRestoreEntry,
   objectRemovalEntry,
   depthMapEntry,
@@ -21,6 +22,7 @@ import {
   upscaleEntry,
 } from '../ai/ai-tool-registry.ts'
 import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
+import { ColouriseEngine } from '../ai/colourise-engine.ts'
 import { DenoiseEngine } from '../ai/denoise-engine.ts'
 import { FaceRestoreEngine } from '../ai/face-restore-engine.ts'
 import { InpaintEngine } from '../ai/inpaint-engine.ts'
@@ -105,6 +107,8 @@ export type JobCoreDeps = {
   denoiseEngine?: AiStepEngine
   /** RestoreFormer++ and YuNet on ONNX Runtime, for Face restoration, unless a test stands in for them. */
   faceRestoreEngine?: AiStepEngine
+  /** DDColor on ONNX Runtime, for Colourise, unless a test stands in for it. */
+  colouriseEngine?: AiStepEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -375,6 +379,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     faceRestoreEntry(
       deps.faceRestoreEngine ??
         new FaceRestoreEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
+    colouriseEntry(
+      deps.colouriseEngine ??
+        new ColouriseEngine({
           modelsRoot: path.resolve(ONNX_MODELS_ROOT),
           device: config.onnxDevice,
         }),

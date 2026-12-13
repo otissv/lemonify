@@ -66,6 +66,14 @@ export const AI_CATALOGUES: AiCatalogues = [
       models: [{ name: 'restoreformer-pp', description: 'RestoreFormer++' }],
     },
   },
+  {
+    tool: AiToolId.Colourise,
+    catalogue: {
+      tool: AiToolId.Colourise,
+      defaultModel: 'ddcolor-large',
+      models: [{ name: 'ddcolor-large', description: 'DDColor large' }],
+    },
+  },
 ]
 
 /** The layer every document starts with, which sets its canvas, with an id that stays the same between calls. */

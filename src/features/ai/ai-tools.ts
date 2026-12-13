@@ -19,6 +19,7 @@ export enum AiToolId {
   FaceSelection = 'face-selection',
   PortraitFocus = 'portrait-focus',
   Saliency = 'saliency',
+  Colourise = 'colourise',
 }
 
 export enum WorkerPool {
@@ -118,6 +119,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     pool: WorkerPool.Gpu,
     output: AiOutput.StepInput,
   },
+  [AiToolId.Colourise]: {
+    id: AiToolId.Colourise,
+    label: 'Colourise',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Image,
+  },
 }
 
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
@@ -127,6 +134,7 @@ export type AiStepToolId =
   | AiToolId.Upscale
   | AiToolId.Denoise
   | AiToolId.FaceRestore
+  | AiToolId.Colourise
 
 export function isAiStepTool(tool: AiToolId): tool is AiStepToolId {
   return AI_TOOLS[tool].output === AiOutput.Image
@@ -154,6 +162,20 @@ export const FaceRestoreSettingsSchema = z.strictObject({
 })
 export type FaceRestoreSettings = z.output<typeof FaceRestoreSettingsSchema>
 
+/** How much of the model's colour shows, in per cent; the rest is grey of the same lightness (AI tools decision 64). */
+export const COLOURISE_STRENGTH = { min: 0, max: 100, start: 100 } as const
+
+/** Colourise's settings: the model, from the colourising catalogue, and Strength (AI tools decisions 60 and 64). Strength is drawn over the kept result, so changing it runs nothing again. */
+export const ColouriseSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+  strength: z
+    .number()
+    .int()
+    .min(COLOURISE_STRENGTH.min)
+    .max(COLOURISE_STRENGTH.max),
+})
+export type ColouriseSettings = z.output<typeof ColouriseSettingsSchema>
+
 /**
  * `tool` and that tool's settings, plus whatever `shape` adds. The union is
  * keyed by `tool`, so each tool's settings are checked by its own schema;
@@ -175,6 +197,11 @@ export function aiToolSchema<Shape extends z.ZodRawShape>(shape: Shape) {
       ...shape,
       tool: z.literal(AiToolId.FaceRestore),
       settings: FaceRestoreSettingsSchema,
+    }),
+    z.strictObject({
+      ...shape,
+      tool: z.literal(AiToolId.Colourise),
+      settings: ColouriseSettingsSchema,
     }),
   ])
 }
@@ -216,6 +243,8 @@ export function aiWorkOf(content: AiWork): AiWork {
     case AiToolId.Denoise:
       return { tool: content.tool, settings: content.settings }
     case AiToolId.FaceRestore:
+      return { tool: content.tool, settings: content.settings }
+    case AiToolId.Colourise:
       return { tool: content.tool, settings: content.settings }
     case AiToolId.Saliency:
       return { tool: content.tool, settings: content.settings }
@@ -267,8 +296,16 @@ export interface FaceRestoreCatalogue {
   models: ReadonlyArray<NamedModelSummary>
 }
 
+/** Colourise's models and which one a new step starts with. */
+export interface ColouriseCatalogue {
+  tool: AiToolId.Colourise
+  defaultModel: string
+  models: ReadonlyArray<NamedModelSummary>
+}
+
 /** The models an AI step's tool offers and which one a new step starts with, named by the tool so each tool's own kind of model can be told apart. Upscale's models say which scales and noise levels they support. */
 export type AiCatalogue =
   | ({ tool: AiToolId.Upscale } & UpscaleCatalogue)
   | DenoiseCatalogue
   | FaceRestoreCatalogue
+  | ColouriseCatalogue

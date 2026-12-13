@@ -16,13 +16,14 @@ export type AiStandIn =
 /** What stands in for an AI step's result. */
 export type AiStandInRule = (work: AiWork) => AiStandIn
 
-/** What stands in for this AI work's result until it has one; adding a tool adds a case here. Denoise and Face restoration keep the size, so the picture passes on unchanged (AI tools decisions 36 and 42); Saliency's matte is the size of the picture it was worked out from, and a Subject (AI) resize waiting on it is drawn as a plain cover resize (decision 59). */
+/** What stands in for this AI work's result until it has one; adding a tool adds a case here. Denoise, Face restoration and Colourise keep the size, so the picture passes on unchanged (AI tools decisions 36, 42 and 62); Saliency's matte is the size of the picture it was worked out from, and a Subject (AI) resize waiting on it is drawn as a plain cover resize (decision 59). */
 export function aiStandIn(work: AiWork): AiStandIn {
   switch (work.tool) {
     case AiToolId.Upscale:
       return { kind: AiStandInKind.Scale, factor: work.settings.scale }
     case AiToolId.Denoise:
     case AiToolId.FaceRestore:
+    case AiToolId.Colourise:
     case AiToolId.Saliency:
       return { kind: AiStandInKind.PassThrough }
   }

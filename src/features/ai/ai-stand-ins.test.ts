@@ -13,6 +13,15 @@ describe('the stand-in of each AI tool (decisions 7 and 8 of the browser preview
     ).toEqual({ kind: AiStandInKind.Scale, factor: 3 })
   })
 
+  it('passes the picture on unchanged for Colourise, which keeps the size (AI tools decision 62)', () => {
+    expect(
+      aiStandIn({
+        tool: AiToolId.Colourise,
+        settings: { model: 'ddcolor-large', strength: 50 },
+      }),
+    ).toEqual({ kind: AiStandInKind.PassThrough })
+  })
+
   it("keeps the size for Smart crop's matte, which is the size of the picture it was worked out from (AI tools decision 59)", () => {
     expect(
       aiStandIn({ tool: AiToolId.Saliency, settings: { model: 'u2net' } }),

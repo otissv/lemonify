@@ -9,6 +9,7 @@ import {
   aiStepPicture,
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
+import { browserColourise } from '@/features/ai/browser-colourise'
 import { browserDenoise } from '@/features/ai/browser-denoise'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import { browserMatte } from '@/features/ai/browser-onnx'
@@ -19,6 +20,9 @@ vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   saveAiStepResult: vi.fn(),
 }))
 vi.mock('@/features/ai/browser-denoise', () => ({ browserDenoise: vi.fn() }))
+vi.mock('@/features/ai/browser-colourise', () => ({
+  browserColourise: vi.fn(),
+}))
 vi.mock('@/features/ai/browser-onnx', async (original) => ({
   ...(await original<typeof import('@/features/ai/browser-onnx')>()),
   browserMatte: vi.fn(),
@@ -100,6 +104,26 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
     expect([width, height, strength]).toEqual([2, 1, 70])
     expect(progress).toBe(steps)
     expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(5), 2, 1)
+    expect(saveAiStepResult).toHaveBeenCalledOnce()
+  })
+
+  it("colours the picture before the step with the step's model at full Strength, which is drawn over the result (AI tools decisions 63 and 64)", async () => {
+    vi.mocked(browserColourise).mockResolvedValue(new Uint8Array(8).fill(4))
+    const steps = run()
+    await runAiStepInBrowser(
+      {
+        tool: AiToolId.Colourise,
+        settings: { model: 'ddcolor-large', strength: 30 },
+      },
+      steps,
+    )
+    const [model, pixels, width, height, progress] =
+      vi.mocked(browserColourise).mock.calls[0] ?? []
+    expect(model?.name).toBe('ddcolor-large')
+    expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
+    expect([width, height]).toEqual([2, 1])
+    expect(progress).toBe(steps)
+    expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(4), 2, 1)
     expect(saveAiStepResult).toHaveBeenCalledOnce()
   })
 

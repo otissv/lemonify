@@ -103,6 +103,16 @@ export function faceRestoreEntry(engine: AiStepEngine): AiToolEntry {
   }
 }
 
+/** Colourise, on its ONNX engine (AI tools decisions 60 and 62): an AI step whose output is the picture in colour, with the models its catalogue offers. */
+export function colouriseEntry(engine: AiStepEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.Colourise],
+    engine,
+    batchKey: batchBySettings(AiToolId.Colourise),
+    catalogue: () => engine.catalogue(AiToolId.Colourise),
+  }
+}
+
 /** Click to select, on the segmentation engine (AI tools decisions 12 and 13): its output is a matte for a layer's mask. Each set of clicks is a batch of its own. */
 export function clickSelectEntry(engine: AiEngine): AiToolEntry {
   return {

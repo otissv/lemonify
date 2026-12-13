@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { installModelFiles } from '../images/model-install.ts'
 import type { Fetcher } from '../images/model-install.ts'
+import type { ColouriseModel } from './colourise-catalogue.ts'
 import type { DenoiseModel } from './denoise-catalogue.ts'
 import { faceRestoreModelFiles } from './face-restore-catalogue.ts'
 import type { FaceRestoreModel } from './face-restore-catalogue.ts'
@@ -51,6 +52,21 @@ export async function installInpaintModel(
 export async function installDenoiseModel(
   root: string,
   model: DenoiseModel,
+  fetcher?: Fetcher,
+): Promise<string> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: [model.file, model.licenceFile],
+    fetch: fetcher,
+  })
+  return path.join(directory, model.file.name)
+}
+
+/** Downloads a colourising model and its licence file into `root` unless they are there with the pinned fingerprints (AI tools decisions 6, 60 and 61); gives the model file's path. */
+export async function installColouriseModel(
+  root: string,
+  model: ColouriseModel,
   fetcher?: Fetcher,
 ): Promise<string> {
   const directory = path.join(root, model.directory)

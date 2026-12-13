@@ -1,0 +1,36 @@
+{
+  "models": [
+    {
+      "name": "ddcolor-large",
+      "tool": "colourise",
+      "description": "DDColor large",
+      "runsOn": ["server", "browser"],
+      "directory": "ddcolor-large",
+      "gpuBytes": 2684354560,
+      "file": {
+        "name": "ddcolor_modelscope_512_fp32.onnx",
+        "url": "https://github.com/otissv/lemonify/releases/download/models-ddcolor-1/ddcolor_modelscope_512_fp32.onnx",
+        "sha256": "c92e741fd34a61fbdb9801bf7dda2d2f83e317fbd2a7fa1647cfa763b113024f",
+        "bytes": 979599968
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://github.com/otissv/lemonify/releases/download/models-ddcolor-1/LICENSE",
+        "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+        "bytes": 11356
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Xiaoyang Kang, Tao Yang, Wenqi Ouyang, Peiran Ren, Lingzhi Li and Xuansong Xie",
+        "source": "https://github.com/piddnad/DDColor"
+      },
+      "input": {
+        "name": "input",
+        "size": 512
+      },
+      "output": {
+        "name": "output"
+      }
+    }
+  ]
+}

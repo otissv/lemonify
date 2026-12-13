@@ -16,9 +16,11 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import type {
   AiContent,
   DenoiseSettings,
+  ColouriseSettings,
   FaceRestoreSettings,
 } from '@/features/ai/ai-tools'
 import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
+import { ColouriseSettingsForm } from '@/features/colourise/colourise-settings-form'
 import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
 import { CanvasForm } from '@/features/documents/canvas-form'
 import { ClipToggle } from '@/features/pipeline/clip-toggle'
@@ -117,6 +119,10 @@ function AiSettingsForm({
     onChange({ tool: AiToolId.FaceRestore, settings })
   }
 
+  function handleColouriseChange(settings: ColouriseSettings): void {
+    onChange({ tool: AiToolId.Colourise, settings })
+  }
+
   if (step.tool === AiToolId.Upscale && catalogue.tool === AiToolId.Upscale)
     return (
       <UpscaleSettingsForm
@@ -142,6 +148,14 @@ function AiSettingsForm({
         catalogue={catalogue}
         settings={step.settings}
         onChange={handleFaceRestoreChange}
+      />
+    )
+  if (step.tool === AiToolId.Colourise && catalogue.tool === AiToolId.Colourise)
+    return (
+      <ColouriseSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleColouriseChange}
       />
     )
   return (

@@ -19,6 +19,7 @@ export enum ToolRunChoice {
 export const BROWSER_AI_TOOLS: ReadonlyArray<AiToolId> = [
   AiToolId.Denoise,
   AiToolId.FaceRestore,
+  AiToolId.Colourise,
   AiToolId.RemoveBackground,
   AiToolId.DepthMap,
   AiToolId.SkySelection,
