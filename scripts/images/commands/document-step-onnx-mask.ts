@@ -132,6 +132,24 @@ with no mask is given one that shows only the sky.`,
   },
 )
 
+export const documentStepPersonSelectionCommand = onnxMaskCommand(
+  AiToolId.PersonSelection,
+  {
+    name: 'document step person-selection',
+    summary: "Add an AI selection of a pixel layer's people to a step's mask",
+    intro: `Works out which pixels of a pixel layer are people, hair included,
+with an AI model (BiRefNet portrait) on the server's GPU, and adds them to a
+step's mask as one change that 'document undo' takes back, as Person
+selection does on the website (AI tools decisions 46 to 48): the people are
+white and everything else black, so the step shows on the people. The model
+sees the picture at 1024 × 1024, and the selection is scaled back to the
+layer's size. It runs only on the server. The layer's own pixels are never
+changed, and every mask tool can correct the result; use --mode subtract on
+a mask that shows everything to keep the background instead. A step with no
+mask is given one that shows only the people.`,
+  },
+)
+
 export const documentStepDepthMapCommand = onnxMaskCommand(AiToolId.DepthMap, {
   name: 'document step depth-map',
   summary: "Add an AI depth map of a pixel layer to a step's mask",

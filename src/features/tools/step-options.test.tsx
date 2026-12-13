@@ -157,6 +157,7 @@ describe('StepOptions', () => {
         'Remove background',
         'Depth map',
         'Sky selection',
+        'Person selection',
         'Click to select',
         'Color Range',
         'Image',

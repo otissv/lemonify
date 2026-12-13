@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -289,6 +289,78 @@ describe('Sky selection with Sky-Segmentation', () => {
       expect(await readFile(licence, 'utf8')).toContain(
         'Copyright (c) 2021 xiongzhu666',
       )
+    },
+    LOAD_AND_RUN_MS,
+  )
+})
+
+/** YuNet's own example photo of a crowd taking a selfie, from its pinned commit (MIT). */
+const CROWD =
+  'https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/example_outputs/largest_selfie.jpg'
+
+/**
+ * BiRefNet portrait itself (AI tools decisions 46 to 48), on the CPU, or on
+ * the GPU with LEMONIFY_ONNX_DEVICE=webgpu: on a photo of a crowd, the
+ * people are selected and the sky above them is not.
+ */
+describe('Person selection with BiRefNet portrait', () => {
+  let root = ''
+  const engine = new OnnxEngine({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    device,
+  })
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'person-'))
+  })
+
+  afterAll(async () => {
+    await engine.close()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it(
+    'selects the people of a crowd at the size of the photo, with its licence kept beside the model',
+    async () => {
+      const response = await fetch(CROWD)
+      if (!response.ok)
+        throw new Error(
+          `The test photo could not be downloaded (${response.status}).`,
+        )
+      const input = path.join(root, 'crowd.jpg')
+      await writeFile(input, new Uint8Array(await response.arrayBuffer()))
+      const { width = 0, height = 0 } = await sharp(input).metadata()
+      const output = path.join(root, 'people.png')
+      const done = await engine.run(
+        {
+          tool: AiToolId.PersonSelection,
+          settings: {
+            model: defaultOnnxModel(AiToolId.PersonSelection, OnnxRunsOn.Server)
+              .name,
+          },
+          requests: [{ id: 'crowd', input, output }],
+        },
+        () => {},
+      ).result
+      expect(done).toEqual([{ id: 'crowd', width, height }])
+      const { data } = await sharp(output)
+        .extractChannel(0)
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      let selected = 0
+      for (const grey of data) if (grey > 127) selected += 1
+      const share = selected / data.length
+      expect(share).toBeGreaterThan(0.3)
+      expect(share).toBeLessThan(0.95)
+      const at = (x: number, y: number): number =>
+        data[Math.floor(y * height) * width + Math.floor(x * width)] ?? 0
+      expect(at(0.5, 0.9)).toBeGreaterThan(200)
+      const licence = path.join(
+        path.resolve(ONNX_MODELS_ROOT),
+        'birefnet-portrait',
+        'LICENSE',
+      )
+      expect(await readFile(licence, 'utf8')).toContain('MIT License')
     },
     LOAD_AND_RUN_MS,
   )

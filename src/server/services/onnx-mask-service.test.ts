@@ -13,6 +13,7 @@ import type { MaskStep } from '@/features/masks/mask'
 import { AiToolId } from '@/features/ai/ai-tools'
 import {
   DEPTH_MAP_IMAGE,
+  PERSON_SELECTION_IMAGE,
   REMOVE_BACKGROUND_IMAGE,
   SKY_SELECTION_IMAGE,
 } from '@/features/ai/onnx-mask'
@@ -25,6 +26,7 @@ import type { PipelineStep } from '@/features/pipeline/pipeline'
 import {
   AiToolRegistry,
   depthMapEntry,
+  personSelectionEntry,
   removeBackgroundEntry,
   skySelectionEntry,
 } from '../ai/ai-tool-registry'
@@ -233,6 +235,7 @@ beforeEach(async () => {
     removeBackgroundEntry(engine),
     depthMapEntry(engine),
     skySelectionEntry(engine),
+    personSelectionEntry(engine),
   ])
   logger = new MemoryLogger()
   handler = new AiMaskHandler({
@@ -634,6 +637,78 @@ describe('Sky selection (AI tools decisions 31 to 34)', () => {
       sky,
     )
     expect(uploads).toEqual([SKY_SELECTION_IMAGE])
+  })
+})
+
+describe('Person selection (AI tools decisions 46 to 48)', () => {
+  it('queues a GPU Job with BiRefNet portrait, the model it starts with', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const queued = await service.queue(ANN, {
+      tool: AiToolId.PersonSelection,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    const job = await jobDao.findById(queued.id)
+    expect(job?.pool).toBe('gpu')
+    expect(job?.payload).toMatchObject({
+      kind: JobKind.AiMask,
+      tool: AiToolId.PersonSelection,
+      settings: { model: 'birefnet-portrait' },
+      join: { mode: 'add', strength: 100 },
+    })
+  })
+
+  it('adds the people to the mask as an image part saved as person-selection.png, keeping the pixels (decision 47)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const { report } = await runTool({
+      tool: AiToolId.PersonSelection,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    expect(report?.outcome.state).toBe(JobState.Done)
+    const after = await documents.get(ANN, document.id)
+    const changed = after.pipeline.steps[0]
+    if (changed?.kind !== 'pixel-layer') throw new Error('Not a pixel layer.')
+    expect(changed.sourceId).toBe(layer.sourceId)
+    const part = imagePart(changed.mask?.steps[0] as MaskStep)
+    expect([...(await greysOf(part.image.sourceId))]).toEqual(
+      leftHalf(WIDTH, HEIGHT),
+    )
+    expect(uploads).toEqual([PERSON_SELECTION_IMAGE])
+  })
+
+  it("refuses another tool's model", async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    await expect(
+      service.queue(ANN, {
+        tool: AiToolId.PersonSelection,
+        documentId: document.id,
+        stepId: layer.id,
+        model: 'birefnet-lite',
+      }),
+    ).rejects.toThrow(/no model "birefnet-lite" for Person selection/)
+  })
+
+  it('refuses a selection worked out in a browser, since it runs only on the server (decision 48)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const people = await sharp(new Uint8Array(leftHalf(WIDTH, HEIGHT)), {
+      raw: { width: WIDTH, height: HEIGHT, channels: 1 },
+    })
+      .png()
+      .toBuffer()
+    const request = {
+      tool: AiToolId.PersonSelection,
+      documentId: document.id,
+      stepId: layer.id,
+    } as const
+    await expect(service.addMatte(ANN, request, people)).rejects.toThrow(
+      new ValidationError('Person selection runs only on the server.'),
+    )
+    expect(uploads).toEqual([])
   })
 })
 

@@ -12,6 +12,7 @@ import {
   defaultOnnxModel,
   findOnnxModel,
   onnxModelManifest,
+  onnxModelsFor,
 } from './onnx-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
 import { installOnnxModel, onnxModelPath } from './onnx-models.ts'
@@ -94,6 +95,36 @@ describe('the ONNX model catalogue', () => {
       std: [0.229, 0.224, 0.225],
     })
     expect(server.output).toEqual({ name: '1959', activation: 'none' })
+  })
+
+  it('pins BiRefNet portrait in fp16 for Person selection, on the server only, at 1024 × 1024 (decisions 46 and 48)', () => {
+    const server = defaultOnnxModel(AiToolId.PersonSelection, OnnxRunsOn.Server)
+    expect(server.runsOn).toEqual([OnnxRunsOn.Server])
+    expect(onnxModelsFor(AiToolId.PersonSelection, OnnxRunsOn.Browser)).toEqual(
+      [],
+    )
+    expect(server.name).toBe('birefnet-portrait')
+    expect(server.file).toEqual({
+      name: 'model_fp16.onnx',
+      url: 'https://huggingface.co/onnx-community/BiRefNet-portrait-ONNX/resolve/dd7167f6a8b54ff7efc29a4c988938d79866464f/onnx/model_fp16.onnx',
+      sha256:
+        '4c05930c0b6f1418d02eb1de81c46fe37638ba54f5a93adeb5c674521db10110',
+      bytes: 489666272,
+    })
+    expect(server.licence.name).toBe('MIT')
+    expect(server.licenceFile.sha256).toBe(
+      '92a7089e0915fc32bc40067560b398f1e6a7a5958abd7d04eda393629a5acefb',
+    )
+    expect(server.input).toEqual({
+      name: 'input_image',
+      size: { fit: 'stretch', width: 1024, height: 1024 },
+      mean: [0.485, 0.456, 0.406],
+      std: [0.229, 0.224, 0.225],
+    })
+    expect(server.output).toEqual({
+      name: 'output_image',
+      activation: 'sigmoid',
+    })
   })
 
   it('pins Depth Anything V2 Small in fp16 for Depth map, the same file on the server and in the browser (decisions 21 and 22)', () => {

@@ -7,6 +7,7 @@ import {
   OnnxRunsOn,
   defaultOnnxModel,
   findOnnxModel,
+  onnxModelsFor,
 } from '@/lib/ai/onnx-catalogue'
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -41,8 +42,9 @@ function modelName(tool: OnnxMaskToolId, asked: string | undefined): string {
 }
 
 /**
- * The mask tools on the ONNX engine, Remove background, Depth map and Sky
- * selection (AI tools decisions 1, 4, 5, 7, 21 to 23 and 31 to 33), for the website and the command
+ * The mask tools on the ONNX engine, Remove background, Depth map, Sky
+ * selection and Person selection (AI tools decisions 1, 4, 5, 7, 21 to 23,
+ * 31 to 33 and 46 to 48), for the website and the command
  * line alike. On the server, the tool's plane is worked out by a GPU Job,
  * which adds it to the step's mask when it finishes; the website's Browser
  * switch works it out in the browser instead, from the layer's pixels given
@@ -101,13 +103,17 @@ export class OnnxMaskService {
     return mattes.picture(target)
   }
 
-  /** Adds a plane worked out in the browser, a one-channel PNG of the layer's pixels' size, to the step's mask. */
+  /** Adds a plane worked out in the browser, a one-channel PNG of the layer's pixels' size, to the step's mask; a tool with no browser model, such as Person selection (decision 48), refuses it. */
   async addMatte(
     actor: Actor,
     request: OnnxMaskRequest,
     png: Uint8Array,
   ): Promise<DocumentView> {
     const asked = checked(request)
+    if (onnxModelsFor(asked.tool, OnnxRunsOn.Browser).length === 0)
+      throw new ValidationError(
+        `${AI_TOOLS[asked.tool].label} runs only on the server.`,
+      )
     const { mattes } = this.#deps
     const target = await mattes.target(
       actor,

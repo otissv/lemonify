@@ -142,6 +142,15 @@ export function skySelectionEntry(engine: AiEngine): AiToolEntry {
   }
 }
 
+/** Person selection, on the ONNX engine (AI tools decisions 46 to 48): its output is the people, for a layer's mask. */
+export function personSelectionEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.PersonSelection],
+    engine,
+    batchKey: batchBySettings(AiToolId.PersonSelection),
+  }
+}
+
 /** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
 export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
   return {

@@ -15,6 +15,7 @@ export enum AiToolId {
   ObjectRemoval = 'object-removal',
   DepthMap = 'depth-map',
   SkySelection = 'sky-selection',
+  PersonSelection = 'person-selection',
   PortraitFocus = 'portrait-focus',
 }
 
@@ -86,6 +87,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
   [AiToolId.SkySelection]: {
     id: AiToolId.SkySelection,
     label: 'Sky selection',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Mask,
+  },
+  [AiToolId.PersonSelection]: {
+    id: AiToolId.PersonSelection,
+    label: 'Person selection',
     pool: WorkerPool.Gpu,
     output: AiOutput.Mask,
   },
@@ -164,7 +171,7 @@ export function aiStepSchema<Shape extends z.ZodRawShape>(shape: Shape) {
 /** The settings of any AI step's tool. */
 export type AiSettings = z.output<ReturnType<typeof aiStepSchema>>['settings']
 
-/** The settings of a mask tool on the ONNX engine, Remove background, Depth map or Sky selection: the model, from the ONNX catalogue (AI tools decisions 1, 21 and 31). */
+/** The settings of a mask tool on the ONNX engine, Remove background, Depth map, Sky selection or Person selection: the model, from the ONNX catalogue (AI tools decisions 1, 21, 31 and 46). */
 export const OnnxMaskSettingsSchema = z.strictObject({
   model: z.string().min(1),
 })

@@ -151,6 +151,44 @@
         "name": "1959",
         "activation": "none"
       }
+    },
+    {
+      "name": "birefnet-portrait",
+      "tool": "person-selection",
+      "description": "BiRefNet portrait",
+      "runsOn": ["server"],
+      "directory": "birefnet-portrait",
+      "file": {
+        "name": "model_fp16.onnx",
+        "url": "https://huggingface.co/onnx-community/BiRefNet-portrait-ONNX/resolve/dd7167f6a8b54ff7efc29a4c988938d79866464f/onnx/model_fp16.onnx",
+        "sha256": "4c05930c0b6f1418d02eb1de81c46fe37638ba54f5a93adeb5c674521db10110",
+        "bytes": 489666272
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/ZhengPeng7/BiRefNet/7982911c8eaf343995f73bf7d73f48a9a0e4fef6/LICENSE",
+        "sha256": "92a7089e0915fc32bc40067560b398f1e6a7a5958abd7d04eda393629a5acefb",
+        "bytes": 1066
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Peng Zheng, Dehong Gao, Deng-Ping Fan, Li Liu, Jorma Laaksonen, Wanli Ouyang and Nicu Sebe",
+        "source": "https://github.com/ZhengPeng7/BiRefNet"
+      },
+      "input": {
+        "name": "input_image",
+        "size": {
+          "fit": "stretch",
+          "width": 1024,
+          "height": 1024
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "output_image",
+        "activation": "sigmoid"
+      }
     }
   ]
 }

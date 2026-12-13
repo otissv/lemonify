@@ -11,11 +11,13 @@ export type OnnxMaskToolId =
   | AiToolId.RemoveBackground
   | AiToolId.DepthMap
   | AiToolId.SkySelection
+  | AiToolId.PersonSelection
 
 export const ONNX_MASK_TOOLS = [
   AiToolId.RemoveBackground,
   AiToolId.DepthMap,
   AiToolId.SkySelection,
+  AiToolId.PersonSelection,
 ] as const satisfies ReadonlyArray<OnnxMaskToolId>
 
 /** What each ONNX mask tool's progress says while it works. */
@@ -23,6 +25,7 @@ export const ONNX_MASK_WORKING: Readonly<Record<OnnxMaskToolId, string>> = {
   [AiToolId.RemoveBackground]: 'Removing the background',
   [AiToolId.DepthMap]: 'Working out the depth',
   [AiToolId.SkySelection]: 'Finding the sky',
+  [AiToolId.PersonSelection]: 'Finding the people',
 }
 
 /** The name Remove background's mattes are saved to the library under. */
@@ -31,13 +34,15 @@ export const REMOVE_BACKGROUND_IMAGE = 'remove-background.png'
 export const DEPTH_MAP_IMAGE = 'depth-map.png'
 /** The name Sky selection's skies are saved to the library under. */
 export const SKY_SELECTION_IMAGE = 'sky-selection.png'
+/** The name Person selection's people are saved to the library under. */
+export const PERSON_SELECTION_IMAGE = 'person-selection.png'
 
 /**
  * An ONNX mask tool on a step's mask: the plane the tool's model gives for
  * pixel layer `fromId` (the step itself when it is a pixel layer) is added
  * to step `stepId`'s mask, which it is given when it has none. For Remove
  * background that is the subject's matte; for Depth map, how near each pixel
- * is, nearest white; for Sky selection, the sky, white. The original pixels stay, and the mask tools can
+ * is, nearest white; for Sky selection, the sky, white; for Person selection, the people, white. The original pixels stay, and the mask tools can
  * correct the result.
  */
 export const OnnxMaskRequestSchema = z.strictObject({

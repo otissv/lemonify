@@ -47,6 +47,18 @@ describe('where an AI tool runs (AI tools decision 7)', () => {
     ).toBe(false)
   })
 
+  it('keeps Person selection on the server, whatever the switches say (AI tools decision 48)', () => {
+    expect(BROWSER_AI_TOOLS).not.toContain(AiToolId.PersonSelection)
+    expect(
+      runsInBrowser(AiToolId.PersonSelection, AiRunPlace.Browser, {
+        [AiToolId.PersonSelection]: ToolRunChoice.Browser,
+      }),
+    ).toBe(false)
+    expect(storedRunChoices({ [AiToolId.PersonSelection]: 'browser' })).toEqual(
+      {},
+    )
+  })
+
   it('reads stored switches back, and anything not valid as the default', () => {
     expect(storedRunPlace('browser')).toBe(AiRunPlace.Browser)
     expect(storedRunPlace('gpu')).toBe(AiRunPlace.Server)

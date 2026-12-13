@@ -128,6 +128,7 @@ describe('COMMANDS', () => {
       'document step remove-background',
       'document step depth-map',
       'document step sky-selection',
+      'document step person-selection',
       'document step click-select',
       'document step remove-object',
       'document step portrait-focus add',

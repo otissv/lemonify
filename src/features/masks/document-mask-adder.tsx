@@ -19,7 +19,7 @@ import { useUiStore } from '@/store/ui-store'
 interface DocumentMaskAdderProps {
   documentId: string
   stepId: string
-  /** The pixel layers Remove background, Depth map, Sky selection, Click to select and Color Range can read; without any, only Image and Select and Mask are offered. */
+  /** The pixel layers Remove background, Depth map, Sky selection, Person selection, Click to select and Color Range can read; without any, only Image and Select and Mask are offered. */
   sources: ReadonlyArray<SelectionTarget>
 }
 
@@ -28,6 +28,7 @@ const ONNX_MASK_WAYS: Partial<Record<MaskAddWay, OnnxMaskToolId>> = {
   [MaskAddWay.RemoveBackground]: AiToolId.RemoveBackground,
   [MaskAddWay.DepthMap]: AiToolId.DepthMap,
   [MaskAddWay.SkySelection]: AiToolId.SkySelection,
+  [MaskAddWay.PersonSelection]: AiToolId.PersonSelection,
 }
 
 /** Add to mask in a document (masks decision 20): every way of adding a part, the one open kept per document, so it stays open while other tabs are looked at. */

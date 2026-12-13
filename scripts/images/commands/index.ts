@@ -44,6 +44,7 @@ import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-
 import {
   documentStepDepthMapCommand,
   documentStepSkySelectionCommand,
+  documentStepPersonSelectionCommand,
   documentStepRemoveBackgroundCommand,
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
@@ -149,6 +150,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepRemoveBackgroundCommand,
   documentStepDepthMapCommand,
   documentStepSkySelectionCommand,
+  documentStepPersonSelectionCommand,
   documentStepClickSelectCommand,
   documentStepRemoveObjectCommand,
   documentStepPortraitFocusAddCommand,
