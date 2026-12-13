@@ -85,7 +85,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 
 Checklist for decisions 65 to 70.
 
-- [ ] Release `models-restormer-1` on `otissv/lemonify` with both ONNX exports, the MIT licence and the export note (decision 67); the user publishes it.
+- [x] Release `models-restormer-1` on `otissv/lemonify` with both ONNX exports, the MIT licence and the export note (decision 67), published 2026-12-13: `restormer_motion_512_fp32.onnx` (105575093 bytes, SHA-256 `2dfe292f…`), `restormer_defocus_512_fp32.onnx` (105575093 bytes, SHA-256 `6519310d…`), `LICENSE` (1090 bytes, SHA-256 `2b937765…`).
 - [ ] Catalogue entries pinned by URL and SHA-256 (decision 6).
 - [ ] Deblur engine on the server: 512 × 512 tiles with a 32 px overlap, blended (decision 68), CPU fallback (decision 49).
 - [ ] Deblur AI step with Blur (Motion or Focus) and Strength drawn over the kept result (decisions 66 and 70), step mask.
