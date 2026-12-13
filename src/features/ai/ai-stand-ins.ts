@@ -1,6 +1,5 @@
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiContent } from '@/features/ai/ai-tools'
-import type { AiStep } from '@/features/pipeline/pipeline'
+import type { AiWork } from '@/features/ai/ai-tools'
 
 /** How the picture stands in for an AI step's result while it has none. */
 export const AiStandInKind = {
@@ -15,15 +14,16 @@ export type AiStandIn =
   | { kind: typeof AiStandInKind.PassThrough }
 
 /** What stands in for an AI step's result. */
-export type AiStandInRule = (step: AiContent<AiStep>) => AiStandIn
+export type AiStandInRule = (work: AiWork) => AiStandIn
 
-/** What stands in for this AI step's result until it has one; adding a tool adds a case here. Denoise and Face restoration keep the size, so the picture passes on unchanged (AI tools decisions 36 and 42). */
-export function aiStandIn(step: AiContent<AiStep>): AiStandIn {
-  switch (step.tool) {
+/** What stands in for this AI work's result until it has one; adding a tool adds a case here. Denoise and Face restoration keep the size, so the picture passes on unchanged (AI tools decisions 36 and 42); Saliency's matte is the size of the picture it was worked out from, and a Subject (AI) resize waiting on it is drawn as a plain cover resize (decision 59). */
+export function aiStandIn(work: AiWork): AiStandIn {
+  switch (work.tool) {
     case AiToolId.Upscale:
-      return { kind: AiStandInKind.Scale, factor: step.settings.scale }
+      return { kind: AiStandInKind.Scale, factor: work.settings.scale }
     case AiToolId.Denoise:
     case AiToolId.FaceRestore:
+    case AiToolId.Saliency:
       return { kind: AiStandInKind.PassThrough }
   }
 }

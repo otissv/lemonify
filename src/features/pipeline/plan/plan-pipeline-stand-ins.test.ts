@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { aiWorkOf } from '@/features/ai/ai-tools'
 
 import { AiStandInKind, aiStandIn } from '@/features/ai/ai-stand-ins'
 import type { AiStandIn } from '@/features/ai/ai-stand-ins'
@@ -53,7 +54,11 @@ describe('planning with stand-ins for AI steps that have not run (decisions 6 to
     expect(plan.steps).toEqual([blur, { kind: 'scale', factor: 4 }, flip])
     expect(plan.stepIds).toEqual([blur.id, ai.id, flip.id])
     expect(plan.pending).toEqual([
-      { step: ai, key: await renderKey(BASE_KEY, [blur, ai]) },
+      {
+        step: ai,
+        work: aiWorkOf(ai),
+        key: await renderKey(BASE_KEY, [blur, ai]),
+      },
     ])
     expect(plan.standIns).toEqual([ai.id])
     expect(await planKey(plan)).toBe(

@@ -229,6 +229,46 @@
         "name": "input",
         "size": 640
       }
+    },
+    {
+      "kind": "matte",
+      "name": "u2net",
+      "tool": "saliency",
+      "description": "U²-Net",
+      "runsOn": ["server", "browser"],
+      "directory": "u2net",
+      "gpuBytes": 805306368,
+      "file": {
+        "name": "u2net.onnx",
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx",
+        "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+        "bytes": 175997641
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/xuebinqin/U-2-Net/89d9a2e60d4e114de742feb17ea62445f1c9f4e5/LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane and Martin Jagersand",
+        "source": "https://github.com/xuebinqin/U-2-Net"
+      },
+      "input": {
+        "name": "input.1",
+        "size": {
+          "fit": "stretch",
+          "width": 320,
+          "height": 320
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "1959",
+        "activation": "normalise"
+      }
     }
   ]
 }

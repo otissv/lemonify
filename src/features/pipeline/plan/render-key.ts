@@ -60,6 +60,19 @@ export interface KeyedPortraitFocus {
   depth: string | null
 }
 
+/** U²-Net's matte of the picture so far, as the key of the matte a Subject (AI) resize crops by sees it (AI tools decision 59). */
+export interface KeyedSubjectMatte {
+  kind: 'subject-matte'
+  model: string
+}
+
+/** A Subject (AI) resize as the key sees it: its options and the model whose matte it crops by, which together with the steps before it say what it draws. */
+export interface KeyedSubjectResize {
+  kind: 'subject-resize'
+  options: Readonly<Record<string, unknown>>
+  model: string
+}
+
 /** A step as the key sees it. A layer's `sourceId` must already be the image's content hash, so the key means the same wherever the image is stored. */
 export type KeyedStep =
   | SharpStep
@@ -71,13 +84,17 @@ export type KeyedStep =
   | KeyedMasked
   | KeyedClipped
   | KeyedPortraitFocus
+  | KeyedSubjectMatte
+  | KeyedSubjectResize
   | PlanScale
 
 function stepIdentity(step: KeyedStep): unknown {
   if (
     step.kind === 'scale' ||
     step.kind === PipelineStepKind.MaskLayer ||
-    step.kind === PipelineStepKind.PortraitFocus
+    step.kind === PipelineStepKind.PortraitFocus ||
+    step.kind === 'subject-matte' ||
+    step.kind === 'subject-resize'
   )
     return step
   if (step.kind === 'masked')

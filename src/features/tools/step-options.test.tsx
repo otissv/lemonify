@@ -1037,4 +1037,69 @@ describe('StepOptions', () => {
       ).not.toBeInTheDocument()
     })
   })
+
+  describe('a Subject (AI) resize (AI tools decisions 56 and 59)', () => {
+    function subjectResize() {
+      return createSharpStep('resize', {
+        width: 100,
+        height: 100,
+        position: 'subject',
+      })
+    }
+
+    it("offers Run while U²-Net's matte of the picture before it is not worked out, and runs it", async () => {
+      const step = subjectResize()
+      vi.mocked(pendingAiStepTool).mockResolvedValue({
+        tool: AiToolId.Saliency,
+        settings: { model: 'u2net' },
+      })
+      vi.mocked(requestAiStep).mockResolvedValue({
+        id: 'job-1',
+        kind: 'ai-step',
+      } as never)
+      vi.mocked(waitForJob).mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      showOptionsOf(step)
+      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        key: 'k',
+        pendingStepIds: [step.id],
+        waitingLayerIds: [],
+        outOfDateDepthIds: [],
+        problems: [],
+      })
+
+      await user.click(await screen.findByRole('button', { name: 'Run' }))
+
+      expect(requestAiStep).toHaveBeenCalledWith({
+        data: { documentId: DOCUMENT_ID, stepId: step.id },
+      })
+    })
+
+    it('has no Run for a resize to a point or by Attention, which need no model', async () => {
+      showOptionsOf(
+        createSharpStep('resize', {
+          width: 100,
+          height: 100,
+          position: 'attention',
+        }),
+      )
+      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        key: 'k',
+        pendingStepIds: [],
+        waitingLayerIds: [],
+        outOfDateDepthIds: [],
+        problems: [],
+      })
+
+      expect(
+        await screen.findByRole('combobox', { name: 'Smart crop' }),
+      ).toBeVisible()
+      expect(screen.queryByText('This step has run.')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: 'Run' }),
+      ).not.toBeInTheDocument()
+    })
+  })
 })

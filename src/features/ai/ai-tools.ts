@@ -18,6 +18,7 @@ export enum AiToolId {
   PersonSelection = 'person-selection',
   FaceSelection = 'face-selection',
   PortraitFocus = 'portrait-focus',
+  Saliency = 'saliency',
 }
 
 export enum WorkerPool {
@@ -32,6 +33,8 @@ export enum AiOutput {
   Layer = 'layer',
   /** A step of its own kind that draws from what the model gave once, kept in the step (decision 25). */
   Step = 'step',
+  /** What another step reads when it draws, kept as AI step results are, under the key of the picture before that step: the matte a Subject (AI) resize crops by (decision 59). */
+  StepInput = 'step-input',
 }
 
 export interface AiToolSummary {
@@ -109,6 +112,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     pool: WorkerPool.Gpu,
     output: AiOutput.Step,
   },
+  [AiToolId.Saliency]: {
+    id: AiToolId.Saliency,
+    label: 'Smart crop',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.StepInput,
+  },
 }
 
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
@@ -183,6 +192,35 @@ export const OnnxMaskSettingsSchema = z.strictObject({
   model: z.string().min(1),
 })
 export type OnnxMaskSettings = z.output<typeof OnnxMaskSettingsSchema>
+
+/**
+ * What the AI runs for a step that waits on it: an AI step's tool and
+ * settings, or Saliency's U²-Net for a Subject (AI) resize, whose matte the
+ * resize crops by (AI tools decisions 55, 56 and 59). The planner, the GPU
+ * worker, the browser and workflow runs run any of them the same way.
+ */
+export const AiWorkSchema = z.discriminatedUnion('tool', [
+  ...aiToolSchema({}).options,
+  z.strictObject({
+    tool: z.literal(AiToolId.Saliency),
+    settings: OnnxMaskSettingsSchema,
+  }),
+])
+export type AiWork = z.output<typeof AiWorkSchema>
+
+/** Just the tool and settings of an AI step or of other AI work, without the step's id, name or mask. */
+export function aiWorkOf(content: AiWork): AiWork {
+  switch (content.tool) {
+    case AiToolId.Upscale:
+      return { tool: content.tool, settings: content.settings }
+    case AiToolId.Denoise:
+      return { tool: content.tool, settings: content.settings }
+    case AiToolId.FaceRestore:
+      return { tool: content.tool, settings: content.settings }
+    case AiToolId.Saliency:
+      return { tool: content.tool, settings: content.settings }
+  }
+}
 
 /** Click to select's settings: the model, from the ONNX catalogue's segmentation models (AI tools decision 12), and what to select (decision 15). */
 export const ClickSelectSettingsSchema = z.strictObject({

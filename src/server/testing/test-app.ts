@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import sharp from 'sharp'
 
-import type { App } from '../composition.ts'
+import type { App, AppOverrides } from '../composition.ts'
 import { createApp } from '../composition.ts'
 import { databaseEnvironment, loadConfig } from '../config/config.ts'
 import type { Config } from '../config/config.ts'
@@ -59,6 +59,7 @@ async function png(colour: string): Promise<Buffer> {
  */
 export async function createTestApp(
   settings: Record<string, string> = {},
+  engines: Pick<AppOverrides, 'maskEngine'> = {},
 ): Promise<TestApp> {
   const directory = await mkdtemp(path.join(tmpdir(), 'lemonify-test-app-'))
   const test = await createTestDatabase()
@@ -82,6 +83,7 @@ export async function createTestApp(
     aiEngine,
     logger,
     changes,
+    ...engines,
   })
   await insertTestUser(app.database, 'ann', 'Ann')
   await insertTestUser(app.database, 'bob', 'Bob')

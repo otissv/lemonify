@@ -45,7 +45,7 @@ export function segmentJobSpec({
       },
     }
   }
-  const entry = registry.get(segment.step.tool)
+  const entry = registry.get(segment.work.tool)
   return {
     ...base,
     pool: entry.summary.pool,
@@ -55,8 +55,8 @@ export function segmentJobSpec({
       sourceId,
       segment: index,
       input,
-      tool: segment.step.tool,
-      batchKey: entry.batchKey(segment.step.settings),
+      tool: segment.work.tool,
+      batchKey: entry.batchKey(segment.work.settings),
     },
   }
 }

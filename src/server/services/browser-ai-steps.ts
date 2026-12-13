@@ -5,12 +5,10 @@ import sharp from 'sharp'
 import type { OutputInfo } from 'sharp'
 
 import { aiStandIn, AiStandInKind } from '@/features/ai/ai-stand-ins'
-import { AI_TOOLS, aiToolSchema } from '@/features/ai/ai-tools'
+import { AI_TOOLS } from '@/features/ai/ai-tools'
 import { BROWSER_AI_TOOLS } from '@/features/ai/ai-run-place'
-import type {
-  AiStepResultSave,
-  AiStepTool,
-} from '@/features/ai/browser-ai-step'
+import type { AiStepResultSave } from '@/features/ai/browser-ai-step'
+import type { AiWork } from '@/features/ai/ai-tools'
 import { awaitingPlan } from '@/features/pipeline/plan/plan-pipeline'
 import type {
   PipelinePlan,
@@ -72,14 +70,13 @@ export class BrowserAiSteps {
     this.#deps = deps
   }
 
-  /** The tool and settings of the step, so the browser knows whether and how it works it out. */
+  /** What the AI runs for the step, so the browser knows whether and how it works it out. */
   async step(
     actor: Actor,
     documentId: string,
     stepId: string,
-  ): Promise<AiStepTool> {
-    const { step } = (await this.#waiting(actor, documentId, stepId)).waiting
-    return aiToolSchema({}).parse({ tool: step.tool, settings: step.settings })
+  ): Promise<AiWork> {
+    return (await this.#waiting(actor, documentId, stepId)).waiting.work
   }
 
   /** The picture before the step as a PNG, and the key its Result is kept under. */
@@ -122,7 +119,7 @@ export class BrowserAiSteps {
           stepId: waiting.step.id,
           file: output,
           fileName: fileNameForFormat(
-            `${record.name}-${waiting.step.tool}`,
+            `${record.name}-${waiting.work.tool}`,
             'png',
           ),
           mediaType: 'image/png',
@@ -159,9 +156,9 @@ export class BrowserAiSteps {
     if (waiting.documentId !== undefined && waiting.documentId !== documentId)
       return this.#waiting(actor, waiting.documentId, stepId)
     if (plan.pending[0] !== waiting) throw new ValidationError(EARLIER_FIRST)
-    if (!BROWSER_AI_TOOLS.includes(waiting.step.tool))
+    if (!BROWSER_AI_TOOLS.includes(waiting.work.tool))
       throw new ValidationError(
-        `${AI_TOOLS[waiting.step.tool].label} runs only on the server.`,
+        `${AI_TOOLS[waiting.work.tool].label} runs only on the server.`,
       )
     return { record, plan, waiting }
   }
@@ -183,7 +180,7 @@ function resultSize(
   width: number,
   height: number,
 ): { width: number; height: number } {
-  const standIn = aiStandIn(waiting.step)
+  const standIn = aiStandIn(waiting.work)
   if (standIn.kind === AiStandInKind.PassThrough) return { width, height }
   return {
     width: Math.round(width * standIn.factor),

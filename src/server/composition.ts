@@ -147,7 +147,7 @@ export type AppOverrides = {
   auth?: AuthGateway
   imageEngine?: ImageEngine
   aiEngine?: AiStepEngine
-  /** Stands in for ONNX Runtime, for Remove background. */
+  /** Stands in for ONNX Runtime, for Remove background and the other mask tools, and for Smart crop's U²-Net. */
   maskEngine?: AiEngine
   /** Stands in for SAM 2 on ONNX Runtime, for Click to select. */
   segmentEngine?: AiEngine

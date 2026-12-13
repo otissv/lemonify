@@ -41,6 +41,7 @@ import { writePyramid } from './pyramid-file.ts'
 import { RenderError, plainReason } from './render-error.ts'
 import { CHANNELS } from './raw-pixels.ts'
 import { depthBlurred } from './depth-blur.ts'
+import { subjectCrop } from './subject-resize.ts'
 
 export type { EngineLayer } from './layer-compositor.ts'
 
@@ -468,6 +469,11 @@ async function runSteps(
     }
     if (step.kind === 'depth-blur') {
       pipeline = fromPixels(await depthBlurred(await pixelsOf(pipeline), step))
+      continue
+    }
+    if (step.kind === 'subject-resize') {
+      const { region, op } = await subjectCrop(await pixelsOf(pipeline), step)
+      pipeline = await sharpStep(fromPixels(region), op, undefined)
       continue
     }
     if (step.kind === 'mask') {

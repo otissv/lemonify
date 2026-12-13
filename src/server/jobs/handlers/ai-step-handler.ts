@@ -1,7 +1,6 @@
 import path from 'node:path'
 
-import type { AiToolId } from '@/features/ai/ai-tools'
-import type { AiStep } from '@/features/pipeline/pipeline'
+import type { AiToolId, AiWork } from '@/features/ai/ai-tools'
 
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
 import { ResultKind } from '../../dao/result-dao.ts'
@@ -41,7 +40,8 @@ export type AiStepHandlerDependencies = {
 type Ready = {
   item: JobItem
   document: DocumentRecord
-  step: AiStep
+  stepId: string
+  work: AiWork
   tool: AiToolId
   batchKey: string
   key: string
@@ -120,7 +120,7 @@ export class AiStepHandler implements JobHandler {
     if (first.documentId !== undefined && first.documentId !== document.id) {
       throw new ValidationError(NOT_AN_AI_STEP)
     }
-    const { step, key } = first
+    const { step, work, key } = first
     const existing = await results.find(job.ownerId, key)
     if (existing !== undefined) return { resultId: existing.id }
     const own = awaitingPlan(plan, key)
@@ -130,7 +130,8 @@ export class AiStepHandler implements JobHandler {
     return {
       item,
       document,
-      step,
+      stepId: step.id,
+      work,
       tool: payload.tool,
       batchKey: payload.batchKey,
       key,
@@ -167,7 +168,7 @@ export class AiStepHandler implements JobHandler {
       await runAiBatch(
         registry,
         first.tool,
-        first.step.settings,
+        first.work.settings,
         group.map(({ item, input, output }) => ({ item, input, output })),
       )
     } catch (error) {
@@ -199,7 +200,7 @@ export class AiStepHandler implements JobHandler {
       kind: ResultKind.AiStep,
       key,
       documentId: document.id,
-      stepId: entry.step.id,
+      stepId: entry.stepId,
       file: output,
       fileName: fileNameForFormat(`${document.name}-${tool}`, 'png'),
       mediaType: 'image/png',

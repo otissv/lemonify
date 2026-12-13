@@ -232,18 +232,18 @@ Checklist for decisions 50 to 54. Model input: `input` float32 [1,3,640,640], BG
 
 Checklist for decisions 55 to 59.
 
-- [ ] Tests first, for every item below.
-- [ ] Catalogue entry for U²-Net with its licence file (decisions 6 and 55).
-- [ ] GPU measurement: VRAM peak and time a picture on the RTX 3080 (`gpuBytes`).
-- [ ] "Subject (AI)" in the Position control of Sharp's resize and crop, on the website and through the CLI's `position` option (decision 56).
-- [ ] The crop placed by Sharp's Attention inside the subject's box (decision 57).
-- [ ] U²-Net's matte kept for the picture before the step, as AI step results are; the resize reads it when it draws and runs again only when that picture changes (decision 59).
-- [ ] Server: runs in the GPU worker as an AI job, with the CPU fallback of decision 49.
-- [ ] Browser: runs on WebGPU under decision 7's switch (decision 58).
-- [ ] Parity entries and the schema.
-- [ ] Docs: a smart crop page, the CLI guide and the README.
-- [ ] Real model run by a process test.
-- [ ] Checked on a real photo in the browser.
+- [x] Tests first, for every item below.
+- [x] Catalogue entry for U²-Net with its licence file (decisions 6 and 55).
+- [x] GPU measurement: VRAM peak 700 MiB with U²-Net on the RTX 3080 (`gpuBytes` 768 MiB).
+- [x] "Subject (AI)" in the Position control of Sharp's resize and crop, on the website and through the CLI's `position` option (decision 56).
+- [x] The crop placed by Sharp's Attention inside the subject's box (decision 57).
+- [x] U²-Net's matte kept for the picture before the step, as AI step results are; the resize reads it when it draws and runs again only when that picture changes (decision 59).
+- [x] Server: runs in the GPU worker as an AI job, with the CPU fallback of decision 49.
+- [x] Browser: runs on WebGPU under decision 7's switch (decision 58).
+- [x] Parity entries and the schema.
+- [x] Docs: a smart crop page, the CLI guide and the README.
+- [x] Real model run by a process test.
+- [x] Checked on a real photo in the browser, on the server and with WebGPU.
 
 ## Open models only
 

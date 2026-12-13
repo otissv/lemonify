@@ -180,6 +180,26 @@ describe('the ONNX model catalogue', () => {
     expect(server.input).toEqual({ name: 'input', size: 640 })
   })
 
+  it('pins U²-Net for Smart crop on the server and in the browser, at 320 × 320, its saliency normalised to 0-1 (decisions 55 and 58)', () => {
+    const server = defaultOnnxModel(AiToolId.Saliency, OnnxRunsOn.Server)
+    expect(defaultOnnxModel(AiToolId.Saliency, OnnxRunsOn.Browser)).toBe(server)
+    expect(server.kind).toBe('matte')
+    expect(server.name).toBe('u2net')
+    expect(server.file.sha256).toBe(
+      '8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491',
+    )
+    expect(server.file.bytes).toBe(175997641)
+    expect(server.licence.name).toBe('Apache-2.0')
+    expect(server.licenceFile.url).toContain('xuebinqin/U-2-Net/89d9a2e')
+    if (server.kind !== 'matte') return
+    expect(server.input.size).toEqual({
+      fit: 'stretch',
+      width: 320,
+      height: 320,
+    })
+    expect(server.output).toEqual({ name: '1959', activation: 'normalise' })
+  })
+
   it('finds a model by name where it runs, and refuses one of another tool or place', () => {
     const server = OnnxRunsOn.Server
     expect(

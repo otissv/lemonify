@@ -351,8 +351,8 @@ export class RunItemHandler implements JobHandler {
     try {
       await runAiBatch(
         this.#deps.registry,
-        segment.step.tool,
-        segment.step.settings,
+        segment.work.tool,
+        segment.work.settings,
         batch,
       )
     } catch (error) {

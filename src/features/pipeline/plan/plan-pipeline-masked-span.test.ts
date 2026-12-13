@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { aiWorkOf } from '@/features/ai/ai-tools'
 
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
 import { AiToolId } from '@/features/ai/ai-tools'
@@ -155,7 +156,7 @@ describe('a group with a mask (masks decision 7)', () => {
       lookups({ [key]: '/r/up.png' }),
     )
 
-    expect(waiting.pending).toEqual([{ step: ai, key }])
+    expect(waiting.pending).toEqual([{ step: ai, work: aiWorkOf(ai), key }])
     expect(done.base).toEqual({ kind: 'canvas', canvas: CANVAS })
     expect(done.steps).toEqual([
       blur,
@@ -179,6 +180,7 @@ describe('an AI step with a mask (masks decision 7)', () => {
     expect(plan.pending).toEqual([
       {
         step: ai,
+        work: aiWorkOf(ai),
         key: await renderKey(BASE_KEY, [blur, createAiStepLike(ai)]),
       },
     ])

@@ -204,6 +204,15 @@ from left to right. A colour layer's fill is a colour (#rrggbb), black to
 start; how much it covers is the layer's opacity, e.g.
 '{"colour":"#ff8000","opacity":50}'. A layer mask limits where either shows.
 
+A resize with a width, a height and the cover fit can crop to its subject:
+its position "subject" (Smart crop, AI tools decisions 55 to 59) has U²-Net
+find the main subject of the picture before the step, and Sharp's Attention
+then chooses the crop inside the subject's box, e.g. --op resize --options
+'{"width":1080,"height":1350,"position":"subject"}'. U²-Net's matte of that
+picture is worked out by \`document step run\`, like an AI step's result, and
+kept, so a new width, height or fit uses it again; until then the step waits
+and the document cannot be exported.
+
 A filter or colour step can be blended with the picture as it was before the
 step: --blend takes a mode (the same as a layer's blend) and an opacity (0-100),
 e.g. '{"mode":"multiply","opacity":50}'.
@@ -825,10 +834,11 @@ export const documentStepRunCommand = defineAppCommand({
   summary: 'Run the AI steps of a document that have no result yet',
   synopsis: '<documentId> [<stepId>]',
   help: `Runs AI steps as the website's Run button does, one at a time and in order,
-because each works on the picture the steps before it made. Give <stepId> to
-run only that step; it must be the first one waiting. Prints the steps that
-were run. The AI steps of a document must have results before it can be
-exported.`,
+because each works on the picture the steps before it made. A resize whose
+position is "subject" runs too: U²-Net works out the subject of the picture
+before it (Smart crop). Give <stepId> to run only that step; it must be the
+first one waiting. Prints the steps that were run. The AI steps of a document
+must have results before it can be exported.`,
   shape: { documentId: id, stepId: id.optional() },
   positionals: ['documentId', 'stepId'],
   run: ({ app, actor, options }) =>

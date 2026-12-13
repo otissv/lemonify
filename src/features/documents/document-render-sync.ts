@@ -15,7 +15,7 @@ import {
   requestThumbnails,
 } from '@/features/render/render-functions'
 import { NO_WEBGPU, runsInBrowser } from '@/features/ai/ai-run-place'
-import type { AiStepTool } from '@/features/ai/browser-ai-step'
+import type { AiWork } from '@/features/ai/ai-tools'
 import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
 import { runAiStepInBrowser } from '@/features/ai/browser-ai-step-run'
 import { webGpuAvailable } from '@/features/ai/browser-onnx'
@@ -259,7 +259,7 @@ async function runOnServer(
 async function runInBrowser(
   documentId: string,
   stepId: string,
-  tool: AiStepTool,
+  tool: AiWork,
   signal: AbortSignal,
 ): Promise<boolean> {
   if (!(await webGpuAvailable())) {

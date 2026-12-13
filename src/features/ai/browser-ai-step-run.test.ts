@@ -11,6 +11,7 @@ import {
 } from '@/features/ai/browser-ai-step-functions'
 import { browserDenoise } from '@/features/ai/browser-denoise'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
+import { browserMatte } from '@/features/ai/browser-onnx'
 import { decodedPixels, encodedPicture } from '@/features/ai/browser-pictures'
 
 vi.mock('@/features/ai/browser-ai-step-functions', () => ({
@@ -18,6 +19,10 @@ vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   saveAiStepResult: vi.fn(),
 }))
 vi.mock('@/features/ai/browser-denoise', () => ({ browserDenoise: vi.fn() }))
+vi.mock('@/features/ai/browser-onnx', async (original) => ({
+  ...(await original<typeof import('@/features/ai/browser-onnx')>()),
+  browserMatte: vi.fn(),
+}))
 vi.mock('@/features/ai/browser-face-restore', () => ({
   browserFaceRestore: vi.fn(),
 }))
@@ -131,6 +136,56 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
     await expect(
       runAiStepInBrowser(DENOISE, run(controller.signal)),
     ).rejects.toThrow()
+    expect(saveAiStepResult).not.toHaveBeenCalled()
+  })
+})
+
+describe("a Subject (AI) resize's matte worked out in this browser (AI tools decisions 58 and 59)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(aiStepPicture).mockResolvedValue({ picture: 'AAAA', key: KEY })
+    vi.mocked(decodedPixels).mockResolvedValue({
+      data: new Uint8ClampedArray(2 * 1 * 4).fill(9),
+      width: 2,
+      height: 1,
+    } as ImageData)
+    vi.mocked(browserMatte).mockResolvedValue(new Uint8Array([0, 255]))
+    vi.mocked(encodedPicture).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    vi.mocked(saveAiStepResult).mockResolvedValue({ resultId: 'r' })
+  })
+
+  it("runs U²-Net on the picture before the resize and saves its matte as an opaque grey picture under that picture's key", async () => {
+    const steps = run()
+    await runAiStepInBrowser(
+      { tool: AiToolId.Saliency, settings: { model: 'u2net' } },
+      steps,
+    )
+    const [model, pixels, width, height, onDownload] =
+      vi.mocked(browserMatte).mock.calls[0] ?? []
+    expect(model?.name).toBe('u2net')
+    expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
+    expect([width, height]).toEqual([2, 1])
+    expect(onDownload).toBe(steps.onDownload)
+    expect(encodedPicture).toHaveBeenCalledWith(
+      new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]),
+      2,
+      1,
+    )
+    expect(saveAiStepResult).toHaveBeenCalledWith({
+      data: {
+        request: { documentId: 'd1', stepId: 's1', key: KEY },
+        result: 'AQID',
+      },
+    })
+  })
+
+  it('refuses a model that does not run in the browser', async () => {
+    await expect(
+      runAiStepInBrowser(
+        { tool: AiToolId.Saliency, settings: { model: 'not-a-model' } },
+        run(),
+      ),
+    ).rejects.toThrow(BrowserAiStepError)
     expect(saveAiStepResult).not.toHaveBeenCalled()
   })
 })

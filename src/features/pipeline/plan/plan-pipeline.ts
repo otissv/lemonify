@@ -61,6 +61,12 @@ import type {
   KeyedStep,
 } from '@/features/pipeline/plan/render-key'
 import { resolveOperands } from '@/features/pipeline/plan/resolve-operands'
+import {
+  subjectResizeIdentity,
+  waitsOnAi,
+} from '@/features/pipeline/plan/plan-subject'
+import { isSubjectResize } from '@/features/smart-crop/subject-resize'
+import type { AiWork } from '@/features/ai/ai-tools'
 
 /** A step that changes the picture: a Sharp tool, a layer drawn on it, an AI tool, or an embedded document layer placed on it like a layer. */
 export type AppliedStep =
@@ -80,8 +86,11 @@ export interface PlannedDepthStep {
   outOfDate: boolean
 }
 
+/** A step that waits on AI work with no result yet: an AI step, or a Subject (AI) resize waiting on U²-Net's matte (AI tools decision 59). */
 export interface PendingAiStep {
-  step: AiStep
+  step: AiStep | SharpStep
+  /** What the AI runs for it. */
+  work: AiWork
   key: string
   /** The used document that runs and keeps the step, when it is inside a document layer; the document being planned otherwise. */
   documentId?: string
@@ -560,6 +569,11 @@ async function usableSteps(
       resolved.set(step.id, planned.engine)
       identity.set(step.id, planned.identity)
     }
+    if (step.kind === PipelineStepKind.Sharp && isSubjectResize(step)) {
+      identity.set(step.id, subjectResizeIdentity(step))
+      usable.push(step)
+      continue
+    }
     if (step.kind === PipelineStepKind.Sharp) {
       const { mask: _mask, ...work } = step
       const operands = await resolveOperands(work, pathOf)
@@ -661,7 +675,7 @@ async function withStepMasks(
     })
     found.identity.set(step.id, keyed(identityOf(found.identity, step)))
     usable.push(step)
-    if (step.kind === PipelineStepKind.Ai) {
+    if (waitsOnAi(step)) {
       found.aiMasks.set(step.id, planned)
       continue
     }

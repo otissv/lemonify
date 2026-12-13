@@ -2,6 +2,7 @@ import { useCallback, useId } from 'react'
 
 import { OverlayHint } from '@/features/overlay/overlay-hint'
 import { AiRunControl } from '@/features/ai/ai-run-control'
+import { isSubjectResize } from '@/features/smart-crop/subject-resize'
 import { catalogueFor } from '@/features/ai/ai-defaults'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
@@ -248,6 +249,9 @@ function SharpStepOptions({
       </div>
       {supportsBlend(step.op) && (
         <SharpBlendOptions documentId={documentId} step={step} />
+      )}
+      {isSubjectResize(step) && (
+        <AiRunControl documentId={documentId} stepId={stepId} />
       )}
     </>
   )

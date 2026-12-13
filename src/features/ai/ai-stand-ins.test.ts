@@ -12,4 +12,10 @@ describe('the stand-in of each AI tool (decisions 7 and 8 of the browser preview
       }),
     ).toEqual({ kind: AiStandInKind.Scale, factor: 3 })
   })
+
+  it("keeps the size for Smart crop's matte, which is the size of the picture it was worked out from (AI tools decision 59)", () => {
+    expect(
+      aiStandIn({ tool: AiToolId.Saliency, settings: { model: 'u2net' } }),
+    ).toEqual({ kind: AiStandInKind.PassThrough })
+  })
 })

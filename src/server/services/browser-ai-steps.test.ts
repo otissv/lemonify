@@ -11,6 +11,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import type { DocumentView } from '@/features/documents/document'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
+import { SUBJECT_POSITION } from '@/features/smart-crop/subject-resize'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
@@ -312,6 +313,102 @@ describe('an AI step worked out in the browser (AI tools decision 38)', () => {
     )
     await expect(service.picture(ANN, document.id, denoise.id)).rejects.toThrow(
       NotFoundError,
+    )
+  })
+})
+
+/** A matte the size of the picture, white over its left half, where `halves` is red. */
+function leftHalfMatte(): Promise<Buffer> {
+  return sharp({
+    create: {
+      width: WIDTH,
+      height: HEIGHT,
+      channels: 4,
+      background: '#000000',
+    },
+  })
+    .composite([
+      {
+        input: {
+          create: {
+            width: WIDTH / 2,
+            height: HEIGHT,
+            channels: 4,
+            background: '#ffffff',
+          },
+        },
+        left: 0,
+        top: 0,
+      },
+    ])
+    .png()
+    .toBuffer()
+}
+
+describe('a Subject (AI) resize worked out in the browser (AI tools decisions 58 and 59)', () => {
+  function subjectResize() {
+    return createSharpStep('resize', {
+      width: HEIGHT,
+      height: HEIGHT,
+      position: SUBJECT_POSITION,
+    })
+  }
+
+  it("says it runs Smart crop's U²-Net, and gives the picture before the resize", async () => {
+    const resize = subjectResize()
+    const document = await documentWith([
+      createPixelLayerStep(await halves()),
+      resize,
+    ])
+    expect(await service.step(ANN, document.id, resize.id)).toEqual({
+      tool: AiToolId.Saliency,
+      settings: { model: 'u2net' },
+    })
+    const picture = await service.picture(ANN, document.id, resize.id)
+    const info = await sharp(picture.png).metadata()
+    expect([info.width, info.height]).toEqual([WIDTH, HEIGHT])
+  })
+
+  it('keeps the matte the browser sends, and the resize then crops by it', async () => {
+    const resize = subjectResize()
+    const document = await documentWith([
+      createPixelLayerStep(await halves()),
+      resize,
+    ])
+    const { key } = await service.picture(ANN, document.id, resize.id)
+    await service.save(
+      ANN,
+      { documentId: document.id, stepId: resize.id, key },
+      await leftHalfMatte(),
+    )
+    expect(await pendingIds(document.id)).toEqual([])
+
+    const record = await documentDao.findById(document.id)
+    if (record === null) throw new Error('No such document.')
+    const plan = await planner.plan(record)
+    expect(plan.steps.at(-1)).toMatchObject({
+      kind: 'subject-resize',
+      options: { width: HEIGHT, height: HEIGHT },
+    })
+  })
+
+  it('refuses a matte of another size than the picture before the resize', async () => {
+    const resize = subjectResize()
+    const document = await documentWith([
+      createPixelLayerStep(await halves()),
+      resize,
+    ])
+    const { key } = await service.picture(ANN, document.id, resize.id)
+    await expect(
+      service.save(
+        ANN,
+        { documentId: document.id, stepId: resize.id, key },
+        await greyPng(HEIGHT, HEIGHT),
+      ),
+    ).rejects.toThrow(
+      new ValidationError(
+        'The result is 20 × 20, not the 40 × 20 the step gives.',
+      ),
     )
   })
 })

@@ -5,7 +5,7 @@ import {
   AiStepPictureRequestSchema,
   AiStepResultSaveSchema,
 } from '@/features/ai/browser-ai-step'
-import type { AiStepTool } from '@/features/ai/browser-ai-step'
+import type { AiWork } from '@/features/ai/ai-tools'
 import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
@@ -14,7 +14,7 @@ import { appFor } from '@/server/http/server-fn-context'
 export const pendingAiStepTool = createServerFn({ method: 'POST' })
   .middleware(PROTECTED_CHAIN)
   .validator(AiStepPictureRequestSchema)
-  .handler(async ({ context, data }): Promise<AiStepTool> => {
+  .handler(async ({ context, data }): Promise<AiWork> => {
     const { app, actor } = await appFor(context)
     return app.browserAiSteps.step(actor, data.documentId, data.stepId)
   })

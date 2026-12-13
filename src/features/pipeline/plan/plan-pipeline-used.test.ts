@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { aiWorkOf } from '@/features/ai/ai-tools'
 
 import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
@@ -115,7 +116,12 @@ describe('planning a document layer', () => {
     )
 
     expect(plan.pending).toEqual([
-      { step: ai, key: expect.any(String), documentId: 'doc-b' },
+      {
+        step: ai,
+        work: aiWorkOf(ai),
+        key: expect.any(String),
+        documentId: 'doc-b',
+      },
     ])
     expect(awaitingPlan(plan, waitingKey(plan, ai.id))?.baseKey).toContain(
       '4x3',
@@ -184,7 +190,9 @@ describe('planning a workflow layer', () => {
       lookups({ 'flow-1': { canvas: OWN, steps: [ai] } }),
     )
 
-    expect(plan.pending).toEqual([{ step: ai, key: expect.any(String) }])
+    expect(plan.pending).toEqual([
+      { step: ai, work: aiWorkOf(ai), key: expect.any(String) },
+    ])
   })
 
   it('says so when the workflow or its image is gone', async () => {

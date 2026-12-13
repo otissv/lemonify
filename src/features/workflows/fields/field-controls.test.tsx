@@ -252,6 +252,22 @@ describe('option controls', () => {
         screen.getByRole('combobox', { name: 'Smart crop' }),
       ).toHaveTextContent('Off')
     })
+
+    it('crops to the subject U²-Net finds, beside Entropy and Attention (AI tools decision 56)', async () => {
+      const user = userEvent.setup()
+      show('resize', { width: 10, height: 10 })
+
+      await user.click(screen.getByRole('combobox', { name: 'Smart crop' }))
+      await user.click(screen.getByRole('option', { name: /Subject \(AI\)/ }))
+
+      expect(latest.position).toBe('subject')
+      expect(
+        screen.getByRole('combobox', { name: 'Smart crop' }),
+      ).toHaveTextContent('Subject (AI): the main subject')
+      for (const radio of screen.getAllByRole('radio')) {
+        expect(radio).not.toBeChecked()
+      }
+    })
   })
 
   describe('bounded numbers', () => {

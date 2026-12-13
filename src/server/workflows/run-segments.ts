@@ -1,13 +1,19 @@
 import { planSteps } from '@/features/pipeline/pipeline'
-import type { AiStep, Pipeline } from '@/features/pipeline/pipeline'
+import type { Pipeline } from '@/features/pipeline/pipeline'
+import type { AiWork } from '@/features/ai/ai-tools'
 
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 
 /** Draws the picture the next AI step acts on, or, last, the whole pipeline, where the Output settings apply. */
 export type DrawSegment = { kind: 'draw' }
-/** One AI step on one picture, named by the key its Result has; it runs on the GPU and can be batched with other images. */
-export type AiSegment = { kind: 'ai'; step: AiStep; key: string }
+/** The AI work of one step on one picture, named by the key its Result has: an AI step, or the matte of a Subject (AI) resize. It runs on the GPU and can be batched with other images. */
+export type AiSegment = {
+  kind: 'ai'
+  stepId: string
+  work: AiWork
+  key: string
+}
 export type RunSegment = DrawSegment | AiSegment
 
 /** Every item of a run starts by drawing. */
@@ -42,7 +48,12 @@ export async function runSegments(
     if (done.has(next.key)) throw new Error(LOOPS)
     segments.push(FIRST_SEGMENT)
     done.set(next.key, outputOf(segments.length))
-    segments.push({ kind: 'ai', step: next.step, key: next.key })
+    segments.push({
+      kind: 'ai',
+      stepId: next.step.id,
+      work: next.work,
+      key: next.key,
+    })
   }
   segments.push(FIRST_SEGMENT)
   return segments

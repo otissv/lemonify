@@ -160,6 +160,15 @@ export function faceSelectionEntry(engine: AiEngine): AiToolEntry {
   }
 }
 
+/** Smart crop's U²-Net, on the ONNX engine (AI tools decisions 55 and 59): its output is the matte a Subject (AI) resize crops by. */
+export function saliencyEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.Saliency],
+    engine,
+    batchKey: batchBySettings(AiToolId.Saliency),
+  }
+}
+
 /** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
 export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
   return {

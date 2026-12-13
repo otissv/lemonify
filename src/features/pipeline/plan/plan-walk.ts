@@ -1,4 +1,5 @@
 import { AiStandInKind } from '@/features/ai/ai-stand-ins'
+import { aiWorkOf } from '@/features/ai/ai-tools'
 import type { AiStandInRule } from '@/features/ai/ai-stand-ins'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
@@ -6,7 +7,21 @@ import {
   MASKED_SPAN,
   PipelineStepKind,
 } from '@/features/pipeline/pipeline'
-import type { AiStep, ClipSpan, MaskedSpan } from '@/features/pipeline/pipeline'
+import type {
+  AiStep,
+  ClipSpan,
+  MaskedSpan,
+  SharpStep,
+} from '@/features/pipeline/pipeline'
+import {
+  subjectMatteKey,
+  subjectResizeStep,
+  subjectStandIn,
+} from '@/features/pipeline/plan/plan-subject'
+import {
+  isSubjectResize,
+  subjectWork,
+} from '@/features/smart-crop/subject-resize'
 import type { PlannedStepMask } from '@/features/pipeline/plan/plan-mask'
 import type {
   AppliedStep,
@@ -146,8 +161,9 @@ async function walkAiStep(
   context: WalkContext,
 ): Promise<void> {
   const { lookups, options } = context
+  const work = aiWorkOf(step)
   if (walk.pending.length > 0 && options.standIn === undefined) {
-    walk.pending.push({ step, key })
+    walk.pending.push({ step, work, key })
     return
   }
   const mask = context.found.aiMasks.get(step.id)
@@ -170,7 +186,7 @@ async function walkAiStep(
     )
     return
   }
-  walk.pending.push({ step, key })
+  walk.pending.push({ step, work, key })
   if (options.standIn === undefined) return
   walk.standIns.push(step.id)
   const scale = standInStep(options.standIn, step)
@@ -180,6 +196,62 @@ async function walkAiStep(
   walk.appliedIdentity.push(
     mask === undefined ? scale : keyedMasked(mask, [scale]),
   )
+}
+
+/** Draws `step` where it stands, through its own mask when it has one on, and keys it as `identity`. */
+function drawWhereItStands(
+  walk: Walk,
+  stepId: string,
+  engine: PlanEngineStep,
+  identity: KeyedStep,
+  mask: PlannedStepMask | undefined,
+): void {
+  walk.steps.push(
+    mask === undefined ? engine : maskedStep(mask, stepId, engine),
+  )
+  walk.stepIds.push(stepId)
+  walk.appliedIdentity.push(
+    mask === undefined ? identity : keyedMasked(mask, [identity]),
+  )
+}
+
+/**
+ * Takes a Subject (AI) resize (AI tools decision 59): it crops by U²-Net's
+ * matte of the picture before it, kept under `key` as an AI step's result
+ * is. Until the matte is kept it waits, as an AI step waits, or stands in as
+ * a plain cover resize to the same size when there is a rule for stand-ins.
+ */
+async function walkSubjectResize(
+  walk: Walk,
+  step: SharpStep,
+  identity: KeyedStep,
+  key: string,
+  context: WalkContext,
+): Promise<void> {
+  const { lookups, options } = context
+  const work = subjectWork()
+  if (walk.pending.length > 0 && options.standIn === undefined) {
+    walk.pending.push({ step, work, key })
+    return
+  }
+  const mask = context.found.aiMasks.get(step.id)
+  const matte = await lookups.aiResultPath(key)
+  if (matte !== undefined) {
+    walk.steps.push(
+      mask === undefined
+        ? subjectResizeStep(step, matte)
+        : maskedStep(mask, step.id, subjectResizeStep(step, matte)),
+    )
+    walk.stepIds.push(step.id)
+    walk.applied.push(step)
+    walk.appliedIdentity.push(identity)
+    return
+  }
+  walk.pending.push({ step, work, key })
+  if (options.standIn === undefined) return
+  walk.standIns.push(step.id)
+  const standIn = subjectStandIn(step)
+  drawWhereItStands(walk, step.id, standIn, standIn, mask)
 }
 
 /**
@@ -318,6 +390,14 @@ async function walkSteps(
       context.aiSteps.push({ stepId: step.id, key })
       await walkAiStep(walk, step, key, context)
       prefix.push(identityOf(found.identity, step))
+      continue
+    }
+    if (step.kind === PipelineStepKind.Sharp && isSubjectResize(step)) {
+      const key = await subjectMatteKey(baseKey, prefix)
+      context.aiSteps.push({ stepId: step.id, key })
+      const identity = identityOf(found.identity, step)
+      await walkSubjectResize(walk, step, identity, key, context)
+      prefix.push(identity)
       continue
     }
     if (step.kind === PipelineStepKind.PortraitFocus) {

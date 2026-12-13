@@ -447,8 +447,8 @@ export class RenderService {
       return this.requestAiStep(actor, waiting.documentId, stepId)
     }
     if (plan.pending[0] !== waiting) throw new ValidationError(EARLIER_FIRST)
-    const { step } = waiting
-    const entry = this.#deps.registry.get(step.tool)
+    const { work } = waiting
+    const entry = this.#deps.registry.get(work.tool)
     const active = await this.#activeJob(
       document,
       JobKind.AiStep,
@@ -465,8 +465,8 @@ export class RenderService {
           documentId,
           revision: document.revision,
           stepId,
-          tool: step.tool,
-          batchKey: entry.batchKey(step.settings),
+          tool: work.tool,
+          batchKey: entry.batchKey(work.settings),
         },
         pool: entry.summary.pool,
         groupKey: documentId,

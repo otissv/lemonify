@@ -18,6 +18,7 @@ import {
 import { ONNX_DEVICES } from '../config/config.ts'
 import { EngineTargetKind, SharpImageEngine } from '../tools/image-engine.ts'
 import { OnnxEngine } from './onnx-engine.ts'
+import { subjectBox } from '@/lib/images/subject-crop'
 
 const SIZE = 512
 const LOAD_AND_RUN_MS = 300_000
@@ -574,6 +575,89 @@ describe('Portrait focus with the depth of Depth Anything V2 Small', () => {
       expect(spread(after, WIDTH, near)).toBeGreaterThan(
         spread(before, WIDTH, near) * 0.9,
       )
+    },
+    LOAD_AND_RUN_MS,
+  )
+})
+
+/**
+ * U²-Net itself, as a Subject (AI) resize runs it (AI tools decisions 55, 57
+ * and 59): its matte of a picture with its subject far from the middle, then
+ * the crop the resize makes by it.
+ */
+describe('Smart crop with U²-Net', () => {
+  let root = ''
+  const engine = new OnnxEngine({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    device,
+  })
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'u2net-'))
+  })
+
+  afterAll(async () => {
+    await engine.close()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it(
+    'finds a red disc near the right edge, and a square crop then keeps all of it, with its licence kept beside the model',
+    async () => {
+      const width = 1024
+      const height = 512
+      const input = path.join(root, 'disc.png')
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#8a9bb0"/><circle cx="860" cy="256" r="110" fill="#d22"/></svg>`
+      await sharp(Buffer.from(svg)).png().toFile(input)
+      const matte = path.join(root, 'matte.png')
+      const done = await engine.run(
+        {
+          tool: AiToolId.Saliency,
+          settings: {
+            model: defaultOnnxModel(AiToolId.Saliency, OnnxRunsOn.Server).name,
+          },
+          requests: [{ id: 'disc', input, output: matte }],
+        },
+        () => {},
+      ).result
+      expect(done).toEqual([{ id: 'disc', width, height }])
+      const greys = await sharp(matte).extractChannel(0).raw().toBuffer()
+      const box = subjectBox(new Uint8Array(greys), width, height)
+      expect(box).toBeDefined()
+      if (box === undefined) return
+      expect(box.left).toBeGreaterThan(700)
+      expect(box.left + box.width).toBeGreaterThan(940)
+      expect(box.top + box.height / 2).toBeCloseTo(256, -2)
+
+      const cropped = path.join(root, 'cropped.png')
+      await new SharpImageEngine().render({
+        input: { kind: 'file', path: input },
+        steps: [
+          {
+            kind: 'subject-resize',
+            options: { width: 256, height: 256 },
+            matte,
+          },
+        ],
+        target: { kind: EngineTargetKind.Intermediate },
+        output: cropped,
+      })
+      const { data, info } = await sharp(cropped)
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height]).toEqual([256, 256])
+      let red = 0
+      for (let at = 0; at < data.length; at += 3)
+        if ((data[at] ?? 0) > 180 && (data[at + 1] ?? 0) < 80) red += 1
+      const discShare = (Math.PI * 110 * 110) / (512 * 512)
+      expect(red / (256 * 256)).toBeGreaterThan(discShare * 0.95)
+      const licence = path.join(
+        path.resolve(ONNX_MODELS_ROOT),
+        'u2net',
+        'LICENSE',
+      )
+      expect(await readFile(licence, 'utf8')).toContain('Apache License')
     },
     LOAD_AND_RUN_MS,
   )

@@ -16,6 +16,7 @@ import {
   skySelectionEntry,
   personSelectionEntry,
   faceSelectionEntry,
+  saliencyEntry,
   removeBackgroundEntry,
   upscaleEntry,
 } from '../ai/ai-tool-registry.ts'
@@ -383,6 +384,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     skySelectionEntry(onnxEngine),
     personSelectionEntry(onnxEngine),
     faceSelectionEntry(onnxEngine),
+    saliencyEntry(onnxEngine),
     clickSelectEntry(
       deps.segmentEngine ??
         new SegmentEngine({

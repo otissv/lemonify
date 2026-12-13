@@ -1,6 +1,11 @@
 import { z } from 'zod'
 
 import { SHARP_OP_CATEGORIES, sharpOpSchema } from '@/lib/images/sharp/ops'
+import {
+  isSubjectResize,
+  subjectResizeProblem,
+  withoutSubject,
+} from '@/features/smart-crop/subject-resize'
 
 export enum OpFieldKind {
   Boolean = 'boolean',
@@ -254,6 +259,18 @@ function problemMessage(issue: Issue): string {
  * here; `missingSharpOptions` lists the required ones.
  */
 export function sharpOptionProblems(
+  op: string,
+  options: Readonly<Record<string, unknown>>,
+): Record<string, string> {
+  if (!isSubjectResize({ op, options })) return schemaProblems(op, options)
+  const problems = schemaProblems(op, withoutSubject(options))
+  const subject = subjectResizeProblem(options)
+  if (subject !== undefined) problems.position ??= subject
+  return problems
+}
+
+/** Problems Sharp's own schema finds; a Subject (AI) resize is checked without its position, which only Lemonify knows (AI tools decision 56). */
+function schemaProblems(
   op: string,
   options: Readonly<Record<string, unknown>>,
 ): Record<string, string> {

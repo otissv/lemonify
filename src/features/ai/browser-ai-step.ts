@@ -1,12 +1,5 @@
 import { z } from 'zod'
 
-import type { aiToolSchema } from '@/features/ai/ai-tools'
-
-/** An AI step's tool and its settings, which say how the browser works the step out. */
-export type AiStepTool = z.output<
-  ReturnType<typeof aiToolSchema<Record<never, never>>>
->
-
 /** Which AI step's picture the browser asks for, to work the step out itself (AI tools decision 38). */
 export const AiStepPictureRequestSchema = z.strictObject({
   documentId: z.string().min(1),

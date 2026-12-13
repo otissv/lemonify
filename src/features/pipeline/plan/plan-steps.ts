@@ -98,6 +98,13 @@ export interface PlanDepthBlur {
   settings: PortraitFocusSettings
 }
 
+/** A Subject (AI) resize (AI tools decisions 57 and 59): Sharp's cover resize with `options`, its crop chosen by Attention inside the subject `matte` shows, read from where the matte is kept and stretched over the picture. */
+export interface PlanSubjectResize {
+  kind: 'subject-resize'
+  options: Readonly<Record<string, unknown>>
+  matte: string
+}
+
 /** One thing the engine does to the picture, in order. */
 export type PlanEngineStep =
   | SharpStep
@@ -109,3 +116,4 @@ export type PlanEngineStep =
   | PlanClipped
   | PlanReplace
   | PlanDepthBlur
+  | PlanSubjectResize

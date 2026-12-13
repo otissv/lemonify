@@ -1,11 +1,12 @@
 import { AI_TOOLS, AiToolId } from '@/features/ai/ai-tools'
-import type { AiStepTool } from '@/features/ai/browser-ai-step'
+import type { AiWork } from '@/features/ai/ai-tools'
 import {
   aiStepPicture,
   saveAiStepResult,
 } from '@/features/ai/browser-ai-step-functions'
 import { browserDenoise } from '@/features/ai/browser-denoise'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
+import { browserMatte } from '@/features/ai/browser-onnx'
 import type { ModelProgress } from '@/features/ai/browser-onnx'
 import {
   base64Of,
@@ -14,6 +15,7 @@ import {
   encodedPicture,
 } from '@/features/ai/browser-pictures'
 import { DenoiseRunsOn, findDenoiseModel } from '@/lib/ai/denoise-catalogue'
+import { OnnxRunsOn, findOnnxModel } from '@/lib/ai/onnx-catalogue'
 import {
   FaceRestoreRunsOn,
   findFaceRestoreModel,
@@ -42,8 +44,24 @@ interface Picture {
   height: number
 }
 
+const RGBA = 4
+const OPAQUE = 255
+
+/** A matte's greys as an opaque RGBA picture, which is what a kept result is. */
+function greyPicture(greys: Uint8Array): Uint8Array {
+  const pixels = new Uint8Array(greys.length * RGBA)
+  for (const [index, grey] of greys.entries()) {
+    const at = index * RGBA
+    pixels[at] = grey
+    pixels[at + 1] = grey
+    pixels[at + 2] = grey
+    pixels[at + 3] = OPAQUE
+  }
+  return pixels
+}
+
 async function workedOut(
-  tool: AiStepTool,
+  tool: AiWork,
   picture: Picture,
   run: BrowserAiStepRun,
 ): Promise<Picture> {
@@ -86,6 +104,29 @@ async function workedOut(
       )
       return { ...picture, pixels }
     }
+    case AiToolId.Saliency: {
+      const model = findOnnxModel(
+        AiToolId.Saliency,
+        tool.settings.model,
+        OnnxRunsOn.Browser,
+      )
+      if (model === undefined)
+        throw new BrowserAiStepError(
+          `The model "${tool.settings.model}" does not run in the browser.`,
+        )
+      const greys = await browserMatte(
+        model,
+        new Uint8ClampedArray(
+          picture.pixels.buffer,
+          picture.pixels.byteOffset,
+          picture.pixels.byteLength,
+        ),
+        picture.width,
+        picture.height,
+        run.onDownload,
+      )
+      return { ...picture, pixels: greyPicture(greys) }
+    }
     case AiToolId.Upscale:
       throw new BrowserAiStepError(
         `${AI_TOOLS[tool.tool].label} runs only on the server.`,
@@ -100,7 +141,7 @@ async function workedOut(
  * Result, under the key of the picture it was worked out from.
  */
 export async function runAiStepInBrowser(
-  tool: AiStepTool,
+  tool: AiWork,
   run: BrowserAiStepRun,
 ): Promise<void> {
   const place = { documentId: run.documentId, stepId: run.stepId }
