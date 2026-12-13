@@ -59,6 +59,11 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 47  | What person selection produces | Decided | Agreed 2026-12-13: an image part in the layer's mask, people white and the rest black, saved to the library once, as for Sky selection (decision 33). |
 | 48  | Person selection in the browser | Decided | Agreed 2026-12-13: server only, as Upscale; BiRefNet portrait runs out of WebAssembly memory in the browser (`std::bad_alloc`), as BiRefNet lite does (decision 11). Decision 7's switch does not offer Browser for it. |
 | 49  | When the GPU cannot hold a model | Decided | Agreed 2026-12-13: before loading a model on WebGPU, read the Vulkan memory budget with `vulkaninfo` and run on the CPU when the model's need does not fit; also catch the out-of-memory error and run that picture again on the CPU. It says when it ran on the CPU. Applies to every ONNX tool. Needs `vulkan-tools` installed. |
+| 50  | Face detection model | Decided | Agreed 2026-12-13: YuNet (MIT, 233 KB), the file already pinned for Face restoration (`face_detection_yunet_2023mar.onnx` at commit `3cc26e7`), on the server and in the browser. Its input is fixed at 640 × 640. Chosen over UltraFace (MIT, finds fewer faces). |
+| 51  | How small faces are found | Decided | Agreed 2026-12-13: the whole picture, plus overlapping 640 px and 320 px tiles of it at full size, joined into one box per face. Measured 2026-12-13 on the CPU, 2048 × 1150 crowd photo: whole picture only 64 faces, with 640 px tiles 220 (0.45 s), with 640 and 320 px tiles 458 (1.4 s) with a few false boxes, such as one on a jacket. |
+| 52  | What Face detection produces | Decided | Agreed 2026-12-13: a Face selection mask part, faces white and the rest black, saved to the library once, as Person selection (decision 47). Privacy blur is the existing Blur step with this mask. |
+| 53  | Shape over each face | Decided | Agreed 2026-12-13: an ellipse 25% larger than the detected box, with a soft edge. |
+| 54  | Face selection in the browser | Decided | Agreed 2026-12-13: yes, the same YuNet file on WebGPU, under decision 7's switch. |
 
 ## Remove background build
 
@@ -201,6 +206,22 @@ Checklist for decisions 46 to 49. Model input: `input_image` float32 [1,3,1024,1
 - [x] `vulkan-tools` in the README's requirements.
 - [x] Real model run by a process test on the server's GPU.
 - [x] Checked on a real photo in the browser.
+
+## Face selection build
+
+Checklist for decisions 50 to 54. Model input: `input` float32 [1,3,640,640], BGR planes from 0 to 255, the picture fitted top left without stretching (`detectorInput` in `src/lib/ai/face-restore.ts`); outputs `cls`, `obj`, `bbox` and `kps` at strides 8, 16 and 32.
+
+- [ ] Tests first, for every item below.
+- [ ] Catalogue entry reusing the pinned YuNet file and its licence file (decisions 6 and 50).
+- [ ] Faces found on the whole picture and on overlapping 640 px and 320 px tiles, joined into one box per face (decision 51).
+- [ ] Face selection as a mask part: an ellipse 25% larger than each box with a soft edge, white on black, saved to the library once (decisions 52 and 53).
+- [ ] Server: runs in the GPU worker as an AI job, as Person selection, with the CPU fallback of decision 49.
+- [ ] Browser: runs on WebGPU under decision 7's switch (decision 54).
+- [ ] CLI and parity entries, as Person selection has.
+- [ ] Website: Face selection beside Person selection in the mask tools.
+- [ ] Docs: a face selection page saying how to blur faces with the Blur step, the CLI guide and the README.
+- [ ] Real model run by a process test on the server's GPU.
+- [ ] Checked on a real photo in the browser, with a Blur step over the faces.
 
 ## Open models only
 
