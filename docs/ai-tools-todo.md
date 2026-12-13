@@ -287,7 +287,7 @@ A mask is a black-and-white picture of what is selected. These tools need a desi
 | Person or portrait select | Selects the people, hair included       | Portrait edits, background blur                                   | BiRefNet portrait, MODNet                               | MIT; Apache 2.0 | Tiny (MODNet) to Small: 1 to 2 GB    |
 | Depth map                 | Estimates how far away each pixel is    | Portrait focus (a fake shallow depth of field), fog, near and far | Depth Anything V2 Small (Small only)                    | Apache 2.0      | Small: about 1 GB                    |
 | Face detection            | Finds the faces                         | Privacy blur, cropping to faces                                   | YuNet                                                   | MIT             | Tiny (the CPU is enough)             |
-| Saliency (smart crop)     | Finds what draws the eye                | Cropping to many sizes without cutting off the subject            | U²-Net saliency                                         | Apache 2.0      | Tiny                                 |
+| Saliency (smart crop)     | Finds what draws the eye                | Cropping to many sizes without cutting off the subject            | U²-Net saliency                                         | Apache 2.0      | Small: about 700 MiB (measured)      |
 | Sky selection             | Selects the sky                         | Replacing the sky, or grading the sky apart from the land         | Sky-Segmentation (xiongzhu666, a small U²-Net), CLIPSeg | MIT; Apache 2.0 | Tiny: under 1 GB; CLIPSeg about 1 GB |
 
 ## Tools for the library
