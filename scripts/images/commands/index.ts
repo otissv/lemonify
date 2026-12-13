@@ -45,6 +45,7 @@ import {
   documentStepDepthMapCommand,
   documentStepSkySelectionCommand,
   documentStepPersonSelectionCommand,
+  documentStepFaceSelectionCommand,
   documentStepRemoveBackgroundCommand,
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
@@ -151,6 +152,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepDepthMapCommand,
   documentStepSkySelectionCommand,
   documentStepPersonSelectionCommand,
+  documentStepFaceSelectionCommand,
   documentStepClickSelectCommand,
   documentStepRemoveObjectCommand,
   documentStepPortraitFocusAddCommand,

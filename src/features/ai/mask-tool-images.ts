@@ -4,6 +4,7 @@ import {
   DEPTH_MAP_IMAGE,
   REMOVE_BACKGROUND_IMAGE,
   PERSON_SELECTION_IMAGE,
+  FACE_SELECTION_IMAGE,
   SKY_SELECTION_IMAGE,
 } from '@/features/ai/onnx-mask'
 
@@ -14,6 +15,7 @@ export type AiMaskToolId =
   | AiToolId.DepthMap
   | AiToolId.SkySelection
   | AiToolId.PersonSelection
+  | AiToolId.FaceSelection
 
 /** The AI tools whose output is a matte for a layer's mask, in a list. */
 export const AI_MASK_TOOLS: ReadonlyArray<AiMaskToolId> = [
@@ -22,6 +24,7 @@ export const AI_MASK_TOOLS: ReadonlyArray<AiMaskToolId> = [
   AiToolId.DepthMap,
   AiToolId.SkySelection,
   AiToolId.PersonSelection,
+  AiToolId.FaceSelection,
 ]
 
 /** The AI mask tool whose mattes are saved under `fileName`, if any. */
@@ -36,4 +39,5 @@ export const MASK_TOOL_IMAGES: Readonly<Record<AiMaskToolId, string>> = {
   [AiToolId.DepthMap]: DEPTH_MAP_IMAGE,
   [AiToolId.SkySelection]: SKY_SELECTION_IMAGE,
   [AiToolId.PersonSelection]: PERSON_SELECTION_IMAGE,
+  [AiToolId.FaceSelection]: FACE_SELECTION_IMAGE,
 }

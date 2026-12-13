@@ -211,17 +211,17 @@ Checklist for decisions 46 to 49. Model input: `input_image` float32 [1,3,1024,1
 
 Checklist for decisions 50 to 54. Model input: `input` float32 [1,3,640,640], BGR planes from 0 to 255, the picture fitted top left without stretching (`detectorInput` in `src/lib/ai/face-restore.ts`); outputs `cls`, `obj`, `bbox` and `kps` at strides 8, 16 and 32.
 
-- [ ] Tests first, for every item below.
-- [ ] Catalogue entry reusing the pinned YuNet file and its licence file (decisions 6 and 50).
-- [ ] Faces found on the whole picture and on overlapping 640 px and 320 px tiles, joined into one box per face (decision 51).
-- [ ] Face selection as a mask part: an ellipse 25% larger than each box with a soft edge, white on black, saved to the library once (decisions 52 and 53).
-- [ ] Server: runs in the GPU worker as an AI job, as Person selection, with the CPU fallback of decision 49.
-- [ ] Browser: runs on WebGPU under decision 7's switch (decision 54).
-- [ ] CLI and parity entries, as Person selection has.
-- [ ] Website: Face selection beside Person selection in the mask tools.
-- [ ] Docs: a face selection page saying how to blur faces with the Blur step, the CLI guide and the README.
-- [ ] Real model run by a process test on the server's GPU.
-- [ ] Checked on a real photo in the browser, with a Blur step over the faces.
+- [x] Tests first, for every item below.
+- [x] Catalogue entry reusing the pinned YuNet file and its licence file (decisions 6 and 50).
+- [x] Faces found on the whole picture and on overlapping 640 px and 320 px tiles, joined into one box per face (decision 51).
+- [x] Face selection as a mask part: an ellipse 25% larger than each box with a soft edge, white on black, saved to the library once (decisions 52 and 53).
+- [x] Server: runs in the GPU worker as an AI job, as Person selection, with the CPU fallback of decision 49.
+- [x] Browser: runs on WebGPU under decision 7's switch (decision 54).
+- [x] CLI and parity entries, as Person selection has.
+- [x] Website: Face selection beside Person selection in the mask tools.
+- [x] Docs: a face selection page saying how to blur faces with the Blur step, the CLI guide and the README.
+- [x] Real model run by a process test on the server's GPU.
+- [x] Checked on a real photo in the browser, with a Blur step over the faces.
 
 ## Open models only
 

@@ -1,7 +1,9 @@
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
 
+import { faceCover, findFaces, yunetFinder } from '@/lib/ai/face-selection'
 import { matteFromOutput, modelInput, modelSize } from '@/lib/ai/matte'
-import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+import type { PlaneSize } from '@/lib/ai/matte'
+import type { FaceModel, MatteModel, OnnxModel } from '@/lib/ai/onnx-catalogue'
 import type { PinnedFile } from '@/lib/models/pinned'
 import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
 
@@ -228,10 +230,83 @@ async function session(
   return loading
 }
 
+type Outputs = Readonly<Record<string, Float32Array>>
+
+/** Runs a loaded model on one input tensor at `size`, giving every output as float32, each freed once read. */
+async function runModel(
+  model: OnnxModel,
+  loaded: Session,
+  input: Float32Array,
+  size: PlaneSize,
+): Promise<Outputs> {
+  const ort = await loadRuntime()
+  const tensor = new ort.Tensor('float32', input, [
+    1,
+    3,
+    size.height,
+    size.width,
+  ])
+  try {
+    const outputs = await loaded.run({ [model.input.name]: tensor })
+    const planes: Record<string, Float32Array> = {}
+    for (const [name, output] of Object.entries(outputs)) {
+      try {
+        const data = await output.getData()
+        if (!(data instanceof Float32Array))
+          throw new BrowserModelError(
+            `${model.description} gave its ${name} output of the wrong kind.`,
+          )
+        planes[name] = data
+      } finally {
+        output.dispose()
+      }
+    }
+    return planes
+  } finally {
+    tensor.dispose()
+  }
+}
+
+async function matte(
+  model: MatteModel,
+  loaded: Session,
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Promise<Uint8Array> {
+  const outputs = await runModel(
+    model,
+    loaded,
+    modelInput(pixels, width, height, model),
+    modelSize(model, width, height),
+  )
+  const plane = outputs[model.output.name]
+  if (plane === undefined)
+    throw new BrowserModelError(`${model.description} gave no matte.`)
+  return matteFromOutput(plane, model, pixels, width, height)
+}
+
+/** The faces, found on the whole picture and on tiles of it, each covered by a soft ellipse (AI tools decisions 51 and 53). */
+async function faces(
+  model: FaceModel,
+  loaded: Session,
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Promise<Uint8Array> {
+  const { size } = model.input
+  const finder = yunetFinder(size, (input) =>
+    runModel(model, loaded, input, { width: size, height: size }),
+  )
+  const found = await findFaces(pixels, width, height, finder)
+  return faceCover(found, pixels, width, height)
+}
+
 /**
- * The matte of an RGBA picture, worked out in this browser on WebGPU with
- * the same model and the same pixel work as the server's (decision 4), as
- * greys of the picture's size.
+ * The plane an ONNX mask tool gives for an RGBA picture, worked out in this
+ * browser on WebGPU with the same model and the same pixel work as the
+ * server's (decision 4), as greys of the picture's size: a matte or depth,
+ * or the faces (decision 54).
  */
 export async function browserMatte(
   model: OnnxModel,
@@ -241,31 +316,9 @@ export async function browserMatte(
   onDownload: ModelProgress,
 ): Promise<Uint8Array> {
   const loaded = await session(model, onDownload)
-  const ort = await loadRuntime()
-  const size = modelSize(model, width, height)
-  const input = new ort.Tensor(
-    'float32',
-    modelInput(pixels, width, height, model),
-    [1, 3, size.height, size.width],
-  )
-  try {
-    const outputs = await loaded.run({ [model.input.name]: input })
-    const output = outputs[model.output.name]
-    if (output === undefined)
-      throw new BrowserModelError(`${model.description} gave no matte.`)
-    try {
-      const data = await output.getData()
-      if (!(data instanceof Float32Array))
-        throw new BrowserModelError(
-          `${model.description} gave a matte of the wrong kind.`,
-        )
-      return matteFromOutput(data, model, pixels, width, height)
-    } finally {
-      output.dispose()
-    }
-  } finally {
-    input.dispose()
-  }
+  return model.kind === 'matte'
+    ? matte(model, loaded, pixels, width, height)
+    : faces(model, loaded, pixels, width, height)
 }
 
 /** Frees the models loaded in this browser, as when the page goes away. */

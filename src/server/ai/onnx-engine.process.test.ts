@@ -104,6 +104,8 @@ describe('Remove background with ISNet general-use, as the browser runs it (deci
         AiToolId.RemoveBackground,
         OnnxRunsOn.Browser,
       )
+      if (model.kind !== 'matte')
+        throw new Error('Remove background has no matte model.')
       const file = await installOnnxModel(path.resolve(ONNX_MODELS_ROOT), model)
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}"><rect width="${SIZE}" height="${SIZE}" fill="#8a9bb0"/><circle cx="256" cy="280" r="150" fill="#d22"/></svg>`
       const { data, info } = await sharp(Buffer.from(svg))
@@ -379,6 +381,117 @@ describe('Person selection with BiRefNet portrait', () => {
     LOAD_AND_RUN_MS,
   )
 })
+
+/**
+ * YuNet itself, on the CPU or on the GPU with LEMONIFY_ONNX_DEVICE=webgpu:
+ * on a photo of a crowd, every face at the front is covered and the faces at
+ * the back are found in the tiles, while the sky, the building and the
+ * clothes stay black. The model is downloaded the first time.
+ */
+describe('Face selection with YuNet (AI tools decisions 50 to 53)', () => {
+  let root = ''
+  const engine = new OnnxEngine({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    device,
+  })
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'face-selection-'))
+  })
+
+  afterAll(async () => {
+    await engine.close()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it(
+    'covers the faces of a crowd, the small ones at the back too, and leaves the rest black, with its licence kept beside the model',
+    async () => {
+      const response = await fetch(CROWD)
+      if (!response.ok)
+        throw new Error(
+          `The test photo could not be downloaded (${response.status}).`,
+        )
+      const input = path.join(root, 'crowd.jpg')
+      await writeFile(input, new Uint8Array(await response.arrayBuffer()))
+      const { width = 0, height = 0 } = await sharp(input).metadata()
+      const output = path.join(root, 'faces.png')
+      const done = await engine.run(
+        {
+          tool: AiToolId.FaceSelection,
+          settings: {
+            model: defaultOnnxModel(AiToolId.FaceSelection, OnnxRunsOn.Server)
+              .name,
+          },
+          requests: [{ id: 'crowd', input, output }],
+        },
+        () => {},
+      ).result
+      expect(done).toEqual([{ id: 'crowd', width, height }])
+      const { data } = await sharp(output)
+        .extractChannel(0)
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      const at = (x: number, y: number): number =>
+        data[Math.floor(y * height) * width + Math.floor(x * width)] ?? 0
+      for (const [x, y] of FRONT_FACES) expect(at(x, y)).toBe(255)
+      for (const [x, y] of NO_FACE) expect(at(x, y)).toBe(0)
+      expect(whiteAreas(data, width, height)).toBeGreaterThan(250)
+      const licence = path.join(
+        path.resolve(ONNX_MODELS_ROOT),
+        'yunet',
+        'LICENSE',
+      )
+      expect(await readFile(licence, 'utf8')).toContain('MIT License')
+    },
+    LOAD_AND_RUN_MS,
+  )
+})
+
+/** Where the faces at the front of the crowd photo are, as shares of its width and height. */
+const FRONT_FACES: ReadonlyArray<readonly [number, number]> = [
+  [0.589, 0.84],
+  [0.731, 0.74],
+  [0.66, 0.72],
+  [0.445, 0.74],
+]
+/** Where the crowd photo has no face: the sky, the building and the clothes at the front. */
+const NO_FACE: ReadonlyArray<readonly [number, number]> = [
+  [0.5, 0.05],
+  [0.1, 0.05],
+  [0.6, 0.95],
+  [0.95, 0.95],
+]
+
+/** How many separate white areas a plane has; searching the whole picture alone finds 64 faces in the crowd photo, its tiles about 450. */
+function whiteAreas(data: Buffer, width: number, height: number): number {
+  const seen = new Uint8Array(width * height)
+  const stack: number[] = []
+  let areas = 0
+  for (let start = 0; start < width * height; start += 1) {
+    if (seen[start] === 1 || (data[start] ?? 0) <= 127) continue
+    areas += 1
+    seen[start] = 1
+    stack.push(start)
+    while (stack.length > 0) {
+      const at = stack.pop() ?? 0
+      const x = at % width
+      const next = [
+        x > 0 ? at - 1 : -1,
+        x < width - 1 ? at + 1 : -1,
+        at - width,
+        at + width,
+      ]
+      for (const near of next) {
+        if (near < 0 || near >= width * height) continue
+        if (seen[near] === 1 || (data[near] ?? 0) <= 127) continue
+        seen[near] = 1
+        stack.push(near)
+      }
+    }
+  }
+  return areas
+}
 
 /** How much the pixels of a patch vary, as their spread around its mean, in the first channel. */
 function spread(

@@ -22,6 +22,7 @@ export const BROWSER_AI_TOOLS: ReadonlyArray<AiToolId> = [
   AiToolId.RemoveBackground,
   AiToolId.DepthMap,
   AiToolId.SkySelection,
+  AiToolId.FaceSelection,
   AiToolId.PortraitFocus,
   AiToolId.ClickSelect,
   AiToolId.ObjectRemoval,

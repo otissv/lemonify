@@ -14,6 +14,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import {
   DEPTH_MAP_IMAGE,
   PERSON_SELECTION_IMAGE,
+  FACE_SELECTION_IMAGE,
   REMOVE_BACKGROUND_IMAGE,
   SKY_SELECTION_IMAGE,
 } from '@/features/ai/onnx-mask'
@@ -27,6 +28,7 @@ import {
   AiToolRegistry,
   depthMapEntry,
   personSelectionEntry,
+  faceSelectionEntry,
   removeBackgroundEntry,
   skySelectionEntry,
 } from '../ai/ai-tool-registry'
@@ -240,6 +242,7 @@ beforeEach(async () => {
     depthMapEntry(engine),
     skySelectionEntry(engine),
     personSelectionEntry(engine),
+    faceSelectionEntry(engine),
   ])
   logger = new MemoryLogger()
   handler = new AiMaskHandler({
@@ -713,6 +716,62 @@ describe('Person selection (AI tools decisions 46 to 48)', () => {
       new ValidationError('Person selection runs only on the server.'),
     )
     expect(uploads).toEqual([])
+  })
+})
+
+describe('Face selection (AI tools decisions 50 to 54)', () => {
+  it('queues a GPU Job with YuNet, the model it starts with', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const queued = await service.queue(ANN, {
+      tool: AiToolId.FaceSelection,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    const job = await jobDao.findById(queued.id)
+    expect(job?.pool).toBe('gpu')
+    expect(job?.payload).toMatchObject({
+      kind: JobKind.AiMask,
+      tool: AiToolId.FaceSelection,
+      settings: { model: 'yunet' },
+      join: { mode: 'add', strength: 100 },
+    })
+  })
+
+  it('adds the faces to the mask as an image part saved as face-selection.png, keeping the pixels (decision 52)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const { report } = await runTool({
+      tool: AiToolId.FaceSelection,
+      documentId: document.id,
+      stepId: layer.id,
+    })
+    expect(report?.outcome.state).toBe(JobState.Done)
+    const after = await documents.get(ANN, document.id)
+    const changed = after.pipeline.steps[0]
+    if (changed?.kind !== 'pixel-layer') throw new Error('Not a pixel layer.')
+    expect(changed.sourceId).toBe(layer.sourceId)
+    expect(uploads).toEqual([FACE_SELECTION_IMAGE])
+  })
+
+  it('takes faces worked out in a browser, saved the same way (decision 54)', async () => {
+    const layer = createPixelLayerStep(await halves())
+    const document = await documentWith([layer])
+    const faces = await sharp(new Uint8Array(leftHalf(WIDTH, HEIGHT)), {
+      raw: { width: WIDTH, height: HEIGHT, channels: 1 },
+    })
+      .png()
+      .toBuffer()
+    await service.addMatte(
+      ANN,
+      {
+        tool: AiToolId.FaceSelection,
+        documentId: document.id,
+        stepId: layer.id,
+      },
+      faces,
+    )
+    expect(uploads).toEqual([FACE_SELECTION_IMAGE])
   })
 })
 

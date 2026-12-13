@@ -1,6 +1,7 @@
 {
   "models": [
     {
+      "kind": "matte",
       "name": "birefnet-lite",
       "tool": "remove-background",
       "description": "BiRefNet lite",
@@ -40,6 +41,7 @@
       }
     },
     {
+      "kind": "matte",
       "name": "isnet-general-use",
       "tool": "remove-background",
       "description": "ISNet general-use",
@@ -79,6 +81,7 @@
       }
     },
     {
+      "kind": "matte",
       "name": "depth-anything-v2-small",
       "tool": "depth-map",
       "description": "Depth Anything V2 Small",
@@ -118,6 +121,7 @@
       }
     },
     {
+      "kind": "matte",
       "name": "sky-segmentation",
       "tool": "sky-selection",
       "description": "Sky-Segmentation",
@@ -157,6 +161,7 @@
       }
     },
     {
+      "kind": "matte",
       "name": "birefnet-portrait",
       "tool": "person-selection",
       "description": "BiRefNet portrait",
@@ -193,6 +198,36 @@
       "output": {
         "name": "output_image",
         "activation": "sigmoid"
+      }
+    },
+    {
+      "kind": "faces",
+      "name": "yunet",
+      "tool": "face-selection",
+      "description": "YuNet",
+      "runsOn": ["server", "browser"],
+      "directory": "yunet",
+      "gpuBytes": 134217728,
+      "file": {
+        "name": "face_detection_yunet_2023mar.onnx",
+        "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+        "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "bytes": 232589
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/LICENSE",
+        "sha256": "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958",
+        "bytes": 1085
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Shiqi Yu",
+        "source": "https://huggingface.co/opencv/face_detection_yunet"
+      },
+      "input": {
+        "name": "input",
+        "size": 640
       }
     }
   ]

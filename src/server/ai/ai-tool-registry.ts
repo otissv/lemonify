@@ -151,6 +151,15 @@ export function personSelectionEntry(engine: AiEngine): AiToolEntry {
   }
 }
 
+/** Face selection, on the ONNX engine (AI tools decisions 50 to 54): its output is an ellipse over each face, for a layer's mask. */
+export function faceSelectionEntry(engine: AiEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.FaceSelection],
+    engine,
+    batchKey: batchBySettings(AiToolId.FaceSelection),
+  }
+}
+
 /** Remove background, on the ONNX engine (AI tools decisions 1 and 2): its output is a matte for a layer's mask. */
 export function removeBackgroundEntry(engine: AiEngine): AiToolEntry {
   return {

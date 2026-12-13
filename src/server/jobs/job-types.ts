@@ -103,6 +103,7 @@ const aiMaskTool = {
     AiToolId.DepthMap,
     AiToolId.SkySelection,
     AiToolId.PersonSelection,
+    AiToolId.FaceSelection,
   ]),
   settings: z.union([OnnxMaskSettingsSchema, ClickSelectSettingsSchema]),
 }

@@ -14,8 +14,15 @@ import {
   onnxModelManifest,
   onnxModelsFor,
 } from './onnx-catalogue.ts'
-import type { OnnxModel } from './onnx-catalogue.ts'
+import type { MatteModel, OnnxModel } from './onnx-catalogue.ts'
+import { faceRestoreModelManifest } from './face-restore-catalogue.ts'
 import { installOnnxModel, onnxModelPath } from './onnx-models.ts'
+
+function matteOf(model: OnnxModel): MatteModel {
+  if (model.kind !== 'matte')
+    throw new Error(`${model.name} is not a matte model.`)
+  return model
+}
 
 function pinned(name: string, content: string) {
   const bytes = Buffer.from(content)
@@ -68,7 +75,10 @@ describe('the ONNX model catalogue', () => {
       mean: [0.5, 0.5, 0.5],
       std: [1, 1, 1],
     })
-    expect(model.output).toEqual({ name: 'output_image', activation: 'none' })
+    expect(matteOf(model).output).toEqual({
+      name: 'output_image',
+      activation: 'none',
+    })
   })
 
   it('pins Sky-Segmentation for Sky selection, the same file on the server and in the browser, at 320 × 320 (decisions 31, 32 and 34)', () => {
@@ -94,7 +104,7 @@ describe('the ONNX model catalogue', () => {
       mean: [0.485, 0.456, 0.406],
       std: [0.229, 0.224, 0.225],
     })
-    expect(server.output).toEqual({ name: '1959', activation: 'none' })
+    expect(matteOf(server).output).toEqual({ name: '1959', activation: 'none' })
   })
 
   it('pins BiRefNet portrait in fp16 for Person selection, on the server only, at 1024 × 1024 (decisions 46 and 48)', () => {
@@ -121,7 +131,7 @@ describe('the ONNX model catalogue', () => {
       mean: [0.485, 0.456, 0.406],
       std: [0.229, 0.224, 0.225],
     })
-    expect(server.output).toEqual({
+    expect(matteOf(server).output).toEqual({
       name: 'output_image',
       activation: 'sigmoid',
     })
@@ -149,10 +159,25 @@ describe('the ONNX model catalogue', () => {
       mean: [0.485, 0.456, 0.406],
       std: [0.229, 0.224, 0.225],
     })
-    expect(server.output).toEqual({
+    expect(matteOf(server).output).toEqual({
       name: 'predicted_depth',
       activation: 'normalise',
     })
+  })
+
+  it('pins YuNet for Face selection, the file Face restoration finds faces with, on the server and in the browser, at 640 × 640 (decisions 50 and 54)', () => {
+    const server = defaultOnnxModel(AiToolId.FaceSelection, OnnxRunsOn.Server)
+    expect(defaultOnnxModel(AiToolId.FaceSelection, OnnxRunsOn.Browser)).toBe(
+      server,
+    )
+    const detector = faceRestoreModelManifest().models[0]?.detector
+    expect(server.kind).toBe('faces')
+    expect(server.name).toBe('yunet')
+    expect(server.file).toEqual(detector?.file)
+    expect(server.licenceFile.sha256).toBe(detector?.licenceFile.sha256)
+    expect(server.licence).toEqual({ ...detector?.licence })
+    expect(server.licence.name).toBe('MIT')
+    expect(server.input).toEqual({ name: 'input', size: 640 })
   })
 
   it('finds a model by name where it runs, and refuses one of another tool or place', () => {

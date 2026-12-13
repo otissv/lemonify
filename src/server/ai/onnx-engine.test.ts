@@ -7,15 +7,23 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
 import { onnxModelManifest } from '@/lib/ai/onnx-catalogue'
-import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+import type { FaceModel, MatteModel } from '@/lib/ai/onnx-catalogue'
+import { detectorOutputNames } from '@/lib/ai/face-restore'
 
 import { AiCancelledError, AiEngineError } from './ai-engine.ts'
 import { OnnxEngine } from './onnx-engine.ts'
 import { CpuReason } from './placed-sessions.ts'
-import type { OnnxSession, OnnxSessionFactory } from './onnx-engine.ts'
+import type {
+  OnnxOutputs,
+  OnnxSession,
+  OnnxSessionFactory,
+} from './onnx-engine.ts'
 
-const MODEL: OnnxModel = {
-  ...onnxModelManifest().models[0],
+const BASE = onnxModelManifest().models[0]
+if (BASE?.kind !== 'matte')
+  throw new Error('The catalogue starts with no matte model.')
+const MODEL: MatteModel = {
+  ...BASE,
   input: {
     name: 'input_image',
     size: { fit: 'stretch', width: 4, height: 4 },
@@ -28,13 +36,13 @@ const MODEL: OnnxModel = {
 class LeftHalfSession implements OnnxSession {
   runs = 0
   released = false
-  async run(input: Float32Array): Promise<Float32Array> {
+  async run(input: Float32Array): Promise<OnnxOutputs> {
     this.runs += 1
     expect(input).toHaveLength(3 * 16)
     const output = new Float32Array(16)
     for (let index = 0; index < 16; index += 1)
       output[index] = index % 4 < 2 ? 30 : -30
-    return output
+    return { output_image: output }
   }
   async release(): Promise<void> {
     this.released = true
@@ -114,7 +122,7 @@ describe('OnnxEngine', () => {
   })
 
   it('gives a long-side model the picture at its own proportions, and stretches its depth so the nearest is white (decisions 23 and 24)', async () => {
-    const depthModel: OnnxModel = {
+    const depthModel: MatteModel = {
       ...MODEL,
       tool: AiToolId.DepthMap,
       name: 'depth',
@@ -132,7 +140,7 @@ describe('OnnxEngine', () => {
         const output = new Float32Array(size.width * size.height)
         for (let index = 0; index < output.length; index += 1)
           output[index] = index % size.width < size.width / 2 ? 9 : 4
-        return output
+        return { predicted_depth: output }
       },
       release: async () => {},
     }
@@ -395,5 +403,115 @@ describe('OnnxEngine', () => {
     expect(error.detail).toMatch(
       /BiRefNet lite failed while running on the GPU.*LEMONIFY_ONNX_DEVICE=cpu.*Too many storage buffers/,
     )
+  })
+
+  describe('Face selection (AI tools decisions 50 to 53)', () => {
+    const FINDER = 64
+    const FACES: FaceModel = {
+      kind: 'faces',
+      name: 'yunet',
+      tool: AiToolId.FaceSelection,
+      description: 'YuNet',
+      runsOn: MODEL.runsOn,
+      directory: 'yunet',
+      gpuBytes: MODEL.gpuBytes,
+      file: MODEL.file,
+      licenceFile: MODEL.licenceFile,
+      licence: MODEL.licence,
+      input: { name: 'input', size: FINDER },
+    }
+
+    /** YuNet's outputs with one sure face, centred at (16, 16) of its square and 16 pixels wide. */
+    function oneFace(): OnnxOutputs {
+      const outputs: Record<string, Float32Array> = {}
+      for (const name of detectorOutputNames()) {
+        const [kind, strideText] = name.split('_')
+        const anchors = (FINDER / Number(strideText)) ** 2
+        const width = { cls: 1, obj: 1, bbox: 4, kps: 10 }[kind ?? 'cls'] ?? 1
+        outputs[name] = new Float32Array(anchors * width)
+      }
+      ;(outputs.cls_32 as Float32Array)[0] = 1
+      ;(outputs.obj_32 as Float32Array)[0] = 1
+      ;(outputs.bbox_32 as Float32Array).set([
+        0.5,
+        0.5,
+        Math.log(0.5),
+        Math.log(0.5),
+      ])
+      return outputs
+    }
+
+    class FaceSession implements OnnxSession {
+      sizes: Array<{ width: number; height: number }> = []
+      released = false
+      onRun: (() => void) | undefined
+      async run(
+        input: Float32Array,
+        size: { width: number; height: number },
+      ): Promise<OnnxOutputs> {
+        expect(input).toHaveLength(3 * FINDER * FINDER)
+        this.sizes.push(size)
+        this.onRun?.()
+        return oneFace()
+      }
+      async release(): Promise<void> {
+        this.released = true
+      }
+    }
+
+    it('covers each face found with a soft white ellipse a quarter larger than it, black elsewhere, loading YuNet once', async () => {
+      const faces = new FaceSession()
+      const input = await picture('people.png', 64, 48)
+      const output = path.join(root, 'faces.png')
+      const results = await engine({
+        models: [FACES],
+        createSession: async (file, device) => {
+          loads.push(`${device}:${file}`)
+          return faces
+        },
+      }).run(
+        {
+          tool: AiToolId.FaceSelection,
+          settings: { model: 'yunet' },
+          requests: [{ id: 'a', input, output }],
+        },
+        () => {},
+      ).result
+      expect(results).toEqual([{ id: 'a', width: 64, height: 48 }])
+      const { data, info } = await sharp(output)
+        .extractChannel(0)
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      expect([info.width, info.height]).toEqual([64, 48])
+      const at = (x: number, y: number): number => data[y * 64 + x] ?? -1
+      expect(at(16, 16)).toBe(255)
+      expect(at(16, 25)).toBeLessThan(255)
+      expect(at(16, 25)).toBeGreaterThan(0)
+      expect(at(60, 40)).toBe(0)
+      expect(faces.sizes).toEqual([{ width: FINDER, height: FINDER }])
+      expect(loads).toHaveLength(1)
+    })
+
+    it('searches a large picture in tiles as well as whole, and stops between tiles when cancelled', async () => {
+      const faces = new FaceSession()
+      const input = await picture('crowd.png', 1000, 700)
+      let running: ReturnType<OnnxEngine['run']> | undefined
+      faces.onRun = () => {
+        if (faces.sizes.length === 2) running?.cancel()
+      }
+      running = engine({
+        models: [FACES],
+        createSession: async () => faces,
+      }).run(
+        {
+          tool: AiToolId.FaceSelection,
+          settings: { model: 'yunet' },
+          requests: [{ id: 'a', input, output: path.join(root, 'c.png') }],
+        },
+        () => {},
+      )
+      await expect(running.result).rejects.toThrow(AiCancelledError)
+      expect(faces.sizes).toHaveLength(2)
+    })
   })
 })

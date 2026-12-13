@@ -3,10 +3,16 @@ import sharp from 'sharp'
 
 import { AI_TOOLS } from '@/features/ai/ai-tools'
 import type { OnnxMaskSettings } from '@/features/ai/ai-tools'
+import {
+  FaceSearchCancelledError,
+  faceCover,
+  findFaces,
+  yunetFinder,
+} from '@/lib/ai/face-selection'
 import { matteFromOutput, modelInput, modelSize } from '@/lib/ai/matte'
 import type { PlaneSize } from '@/lib/ai/matte'
 import { OnnxRunsOn, onnxModelManifest } from '@/lib/ai/onnx-catalogue'
-import type { OnnxModel } from '@/lib/ai/onnx-catalogue'
+import type { FaceModel, MatteModel, OnnxModel } from '@/lib/ai/onnx-catalogue'
 import { installOnnxModel } from '@/lib/ai/onnx-models'
 import { WEBGPU_MAX_SPLIT_OUTPUTS, narrowWideSplits } from '@/lib/ai/onnx-graph'
 
@@ -26,9 +32,12 @@ import type { Placed } from './placed-sessions.ts'
 
 const RGBA = 4
 
-/** A loaded model: takes the input tensor at `size`, gives the output plane at the same size. */
+/** What a model gives, each output by name. */
+export type OnnxOutputs = Readonly<Record<string, Float32Array>>
+
+/** A loaded model: takes the input tensor at `size` and gives every output. */
 export interface OnnxSession {
-  run(input: Float32Array, size: PlaneSize): Promise<Float32Array>
+  run(input: Float32Array, size: PlaneSize): Promise<OnnxOutputs>
   /** Frees the model's native memory; the session is not used again. */
   release(): Promise<void>
 }
@@ -96,14 +105,17 @@ const onnxRuntimeSession: OnnxSessionFactory = async (file, device, model) => {
       const tensor = new ort.Tensor('float32', input, [1, 3, height, width])
       try {
         const outputs = await session.run({ [model.input.name]: tensor })
-        const output = outputs[model.output.name]
-        if (output === undefined || !(output.data instanceof Float32Array))
-          throw new AiEngineError(
-            `${model.description} gave no ${model.output.name} output.`,
-          )
-        const data = output.data
-        output.dispose()
-        return data
+        const planes: Record<string, Float32Array> = {}
+        for (const [name, output] of Object.entries(outputs)) {
+          const { data } = output
+          output.dispose()
+          if (!(data instanceof Float32Array))
+            throw new AiEngineError(
+              `${model.description} gave its ${name} output as ${output.type}, not float32.`,
+            )
+          planes[name] = data
+        }
+        return planes
       } finally {
         tensor.dispose()
       }
@@ -197,7 +209,7 @@ export class OnnxEngine implements AiEngine {
     model: OnnxModel,
     input: Float32Array,
     size: PlaneSize,
-  ): Promise<Float32Array> {
+  ): Promise<OnnxOutputs> {
     try {
       return await placed.session.run(input, size)
     } catch (error) {
@@ -211,6 +223,73 @@ export class OnnxEngine implements AiEngine {
     }
   }
 
+  #run(
+    model: OnnxModel,
+    input: Float32Array,
+    size: PlaneSize,
+    onCpu: AiCpuListener,
+  ): Promise<OnnxOutputs> {
+    return this.#sessions.run(
+      model.name,
+      model.gpuBytes,
+      (device) => this.#load(model, device),
+      (placed) => this.#infer(placed, model, input, size),
+      onCpu,
+    )
+  }
+
+  async #matte(
+    model: MatteModel,
+    pixels: Uint8Array,
+    width: number,
+    height: number,
+    onCpu: AiCpuListener,
+  ): Promise<Uint8Array> {
+    const input = modelInput(pixels, width, height, model)
+    const outputs = await this.#run(
+      model,
+      input,
+      modelSize(model, width, height),
+      onCpu,
+    )
+    const plane = outputs[model.output.name]
+    if (plane === undefined)
+      throw toolFailed(
+        model,
+        `${model.description} gave no ${model.output.name} output.`,
+        new AiEngineError('The output is missing.'),
+      )
+    return matteFromOutput(plane, model, pixels, width, height)
+  }
+
+  /** The faces, found on the whole picture and on tiles of it (decision 51), each covered by a soft ellipse (decision 53). */
+  async #faces(
+    model: FaceModel,
+    pixels: Uint8Array,
+    width: number,
+    height: number,
+    onCpu: AiCpuListener,
+    isCancelled: () => boolean,
+  ): Promise<Uint8Array> {
+    const { size } = model.input
+    const finder = yunetFinder(size, (input) =>
+      this.#run(model, input, { width: size, height: size }, onCpu),
+    )
+    try {
+      const faces = await findFaces(pixels, width, height, finder, isCancelled)
+      return faceCover(faces, pixels, width, height)
+    } catch (error) {
+      if (error instanceof FaceSearchCancelledError)
+        throw new AiCancelledError()
+      if (error instanceof AiEngineError) throw error
+      throw toolFailed(
+        model,
+        `${model.description} gave outputs that could not be read.`,
+        error,
+      )
+    }
+  }
+
   async #execute(
     batch: AiBatch,
     onProgress: AiProgressListener,
@@ -218,7 +297,6 @@ export class OnnxEngine implements AiEngine {
     isCancelled: () => boolean,
   ): Promise<ReadonlyArray<AiImageResult>> {
     const model = this.#model(batch)
-    if (isCancelled()) throw new AiCancelledError()
     const done: AiImageResult[] = []
     for (const request of batch.requests) {
       if (isCancelled()) throw new AiCancelledError()
@@ -233,23 +311,18 @@ export class OnnxEngine implements AiEngine {
         data.byteOffset,
         data.byteLength,
       )
-      const input = modelInput(pixels, info.width, info.height, model)
-      const size = modelSize(model, info.width, info.height)
       if (isCancelled()) throw new AiCancelledError()
-      const output = await this.#sessions.run(
-        model.name,
-        model.gpuBytes,
-        (device) => this.#load(model, device),
-        (placed) => this.#infer(placed, model, input, size),
-        onCpu,
-      )
-      const greys = matteFromOutput(
-        output,
-        model,
-        pixels,
-        info.width,
-        info.height,
-      )
+      const greys =
+        model.kind === 'matte'
+          ? await this.#matte(model, pixels, info.width, info.height, onCpu)
+          : await this.#faces(
+              model,
+              pixels,
+              info.width,
+              info.height,
+              onCpu,
+              isCancelled,
+            )
       const png = await sharp(greys, {
         raw: { width: info.width, height: info.height, channels: 1 },
       })

@@ -133,6 +133,25 @@ with no mask is given one that shows only the sky.`,
   },
 )
 
+export const documentStepFaceSelectionCommand = onnxMaskCommand(
+  AiToolId.FaceSelection,
+  {
+    name: 'document step face-selection',
+    summary: "Add an AI selection of a pixel layer's faces to a step's mask",
+    intro: `Finds the faces of a pixel layer with an AI model (YuNet) on the
+server's GPU, and adds them to a step's mask as one change that 'document
+undo' takes back, as Face selection does on the website (AI tools decisions
+50 to 54): each face is covered by a white ellipse a quarter larger than the
+face, with a soft edge, and everything else is black, so the step shows on
+the faces. To blur the faces for privacy, give a Blur step this mask. The
+model sees a 640 × 640 square, so the whole picture is searched and then
+overlapping tiles of 640 and 320 pixels, which finds the small faces of a
+crowd. The layer's own pixels are never changed, and every mask tool can
+correct the result. A step with no mask is given one that shows only the
+faces.`,
+  },
+)
+
 export const documentStepPersonSelectionCommand = onnxMaskCommand(
   AiToolId.PersonSelection,
   {

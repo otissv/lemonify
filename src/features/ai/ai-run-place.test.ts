@@ -59,6 +59,15 @@ describe('where an AI tool runs (AI tools decision 7)', () => {
     )
   })
 
+  it('offers Face selection in the browser, under the switches (AI tools decision 54)', () => {
+    expect(BROWSER_AI_TOOLS).toContain(AiToolId.FaceSelection)
+    expect(
+      runsInBrowser(AiToolId.FaceSelection, AiRunPlace.Server, {
+        [AiToolId.FaceSelection]: ToolRunChoice.Browser,
+      }),
+    ).toBe(true)
+  })
+
   it('reads stored switches back, and anything not valid as the default', () => {
     expect(storedRunPlace('browser')).toBe(AiRunPlace.Browser)
     expect(storedRunPlace('gpu')).toBe(AiRunPlace.Server)

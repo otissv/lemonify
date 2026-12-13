@@ -144,6 +144,12 @@ describe('ai tools', () => {
             output: 'mask',
           },
           {
+            id: 'face-selection',
+            label: 'Face selection',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
             id: 'click-select',
             label: 'Click to select',
             pool: 'gpu',

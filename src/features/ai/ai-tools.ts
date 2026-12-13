@@ -16,6 +16,7 @@ export enum AiToolId {
   DepthMap = 'depth-map',
   SkySelection = 'sky-selection',
   PersonSelection = 'person-selection',
+  FaceSelection = 'face-selection',
   PortraitFocus = 'portrait-focus',
 }
 
@@ -93,6 +94,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
   [AiToolId.PersonSelection]: {
     id: AiToolId.PersonSelection,
     label: 'Person selection',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Mask,
+  },
+  [AiToolId.FaceSelection]: {
+    id: AiToolId.FaceSelection,
+    label: 'Face selection',
     pool: WorkerPool.Gpu,
     output: AiOutput.Mask,
   },

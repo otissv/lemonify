@@ -29,7 +29,7 @@ export enum OnnxRunsOn {
 const unit = z.number().min(0).max(1)
 const channels = z.tuple([unit, unit, unit])
 
-export const onnxModelSchema = z.strictObject({
+const baseModelShape = {
   name: z.string().min(1),
   tool: z.enum(AiToolId),
   description: z.string().min(1),
@@ -41,6 +41,12 @@ export const onnxModelSchema = z.strictObject({
   gpuBytes: gpuBytesSchema,
   licenceFile: pinnedFileSchema,
   licence: modelLicenceSchema,
+}
+
+/** A model that gives one plane for the whole picture: a matte, or a depth. */
+export const matteModelSchema = z.strictObject({
+  kind: z.literal('matte'),
+  ...baseModelShape,
   /** The picture the model takes: RGB, resized to its size (`modelSize`), scaled to 0-1 and normalised per channel, laid out NCHW. */
   input: z.strictObject({
     name: z.string().min(1),
@@ -69,6 +75,23 @@ export const onnxModelSchema = z.strictObject({
     activation: z.enum(['sigmoid', 'none', 'normalise']),
   }),
 })
+export type MatteModel = z.infer<typeof matteModelSchema>
+
+/** YuNet, which finds faces; its square input is BGR from 0 to 255, fitted without stretching, and it gives scores, boxes and landmarks on three grids (`src/lib/ai/face-restore.ts`). The faces become a plane in `src/lib/ai/face-selection.ts` (AI tools decisions 50 to 53). */
+export const faceModelSchema = z.strictObject({
+  kind: z.literal('faces'),
+  ...baseModelShape,
+  input: z.strictObject({
+    name: z.string().min(1),
+    size: z.number().int().positive(),
+  }),
+})
+export type FaceModel = z.infer<typeof faceModelSchema>
+
+export const onnxModelSchema = z.discriminatedUnion('kind', [
+  matteModelSchema,
+  faceModelSchema,
+])
 export type OnnxModel = z.infer<typeof onnxModelSchema>
 
 export const onnxModelManifestSchema = z.strictObject({
