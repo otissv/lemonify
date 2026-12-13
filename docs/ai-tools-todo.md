@@ -74,6 +74,26 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 62  | How Colourise changes the picture | Decided | Agreed 2026-12-13: an AI step that keeps the picture's own lightness (L) at full size and takes the colour (a/b) from the model's 512 × 512 result, scaled to the picture's size; a step mask limits it to part of the picture, as Denoise (decision 36). Chosen over the model's 512 × 512 picture scaled back up. |
 | 63  | Colourise in the browser | Decided | Agreed 2026-12-13: yes, the same fp32 file on WebGPU under decision 7's switch, Server by default; the browser downloads 980 MB once and keeps it in 64 MB parts. |
 | 64  | Colourise settings | Decided | Agreed 2026-12-13: Strength, 0 to 100%, 100% by default, mixing the model's colour with grey, as Face restoration's (decision 45); changing it needs no new run. Chosen over no settings. |
+| 65  | Deblur model | Decided | Agreed 2026-12-13: Restormer (MIT, `swz30/Restormer`), the authors' motion deblurring checkpoint (`motion_deblurring.pt` from the `swzamir/Restormer` Space, SHA-256 `e17e1875…`) and single-image defocus checkpoint (`single_image_defocus_deblurring.pth` from `deepinv/Restormer`, SHA-256 `7dce451f…`), exported by us to ONNX fp32 with the source at commit `68dc6ac`, opset 17, input fixed at 512 × 512 (about 106 MB each). Measured 2026-12-13 on three photos with motion, shake and defocus blur added: Restormer motion best on motion blur, Restormer defocus best on focus blur, neither helps the other kind, and no model fixed a strong random shake; on the RTX 3080 0.72 s a tile and 5.7 GB VRAM; in the browser 0.77 s a tile; about 15 s a tile on the CPU; GPU and browser match the CPU (largest difference 0.0003). Chosen over NAFNet GoPro width64 (MIT, 272 MB, 0.11 s a tile and 1.3 GB, but blue and yellow blotches on strong blur and no focus model) and Restormer motion only. |
+| 66  | How the blur type is chosen | Decided | Agreed 2026-12-13: one Deblur tool with a Blur setting, Motion or Focus, Motion by default; changing it runs the step again. Chosen over two tools. |
+| 67  | Where the Deblur models are downloaded from | Decided | Agreed 2026-12-13: our ONNX exports, with Restormer's MIT licence file and a note on how they were made, are release assets on the public `otissv/lemonify` GitHub repo (release `models-restormer-1`), pinned by URL and SHA-256 in the catalogue (decision 6), as Colourise (decision 61); the user publishes it. |
+| 68  | How Deblur changes the picture | Decided | Agreed 2026-12-13: an AI step that gives the sharpened picture, in 512 × 512 tiles with a 32 px overlap blended where they overlap; a step mask limits it to part of the picture, as Denoise (decisions 36 and 37). |
+| 69  | Deblur in the browser | Decided | Agreed 2026-12-13: yes, the same files on WebGPU under decision 7's switch, Server by default. |
+| 70  | Deblur settings | Decided | Agreed 2026-12-13: Strength, 0 to 100%, 100% by default, mixing the sharpened picture with the original, as Face restoration's (decision 45); changing it needs no new run. Chosen over no settings beyond the blur type. |
+
+## Deblur build
+
+Checklist for decisions 65 to 70.
+
+- [ ] Release `models-restormer-1` on `otissv/lemonify` with both ONNX exports, the MIT licence and the export note (decision 67); the user publishes it.
+- [ ] Catalogue entries pinned by URL and SHA-256 (decision 6).
+- [ ] Deblur engine on the server: 512 × 512 tiles with a 32 px overlap, blended (decision 68), CPU fallback (decision 49).
+- [ ] Deblur AI step with Blur (Motion or Focus) and Strength drawn over the kept result (decisions 66 and 70), step mask.
+- [ ] Browser runtime on WebGPU under decision 7's switch (decision 69).
+- [ ] CLI command and parity entries.
+- [ ] Website: step options.
+- [ ] Docs: deblur, the CLI guide and the README.
+- [ ] Server run on the GPU and browser run on WebGPU.
 
 ## Remove background build
 
@@ -293,7 +313,7 @@ Inpainting does not need much on its own. LaMa, the usual model for removing obj
 | Object removal (inpainting) | Fills a painted area with what was likely behind it        | Removing people, wires, spots, text or your own watermarks                        | LaMa, MI-GAN                                          | Apache 2.0; MIT      | Small: 1 to 3 GB on a crop (MI-GAN: Tiny)                                           |
 | Generative fill             | Paints new content into a painted area from a prompt       | Replacing an object or the sky with something described, such as "a wooden bench" | Kandinsky 2.2 inpaint                                 | Apache 2.0           | Large: about 6 to 8 GB; about 4 GB with the prior moved off the GPU when it is done |
 | Denoise                     | Removes sensor noise and keeps detail                      | Low-light and high-ISO photos                                                     | SCUNet, NAFNet                                        | Apache 2.0; MIT      | Small: 1 to 3 GB, in tiles                                                          |
-| Deblur                      | Sharpens motion and focus blur                             | Shaky or slightly missed shots                                                    | NAFNet                                                | MIT                  | Small: 1 to 3 GB, in tiles                                                          |
+| Deblur                      | Sharpens motion and focus blur                             | Shaky or slightly missed shots                                                    | Restormer (motion, defocus), NAFNet                   | MIT                  | Medium: 5.7 GB at 512 px tiles (measured)                                           |
 | Colourise                   | Adds plausible colour to black-and-white photos            | Old family photos, archive scans                                                  | DDColor (tiny, large)                                 | Apache 2.0           | Small: 1 to 3 GB                                                                    |
 | Face restoration            | Rebuilds the detail of small or damaged faces              | Old photos, group shots, heavily compressed images                                | RestoreFormer++, PMRF                                 | Apache 2.0; MIT      | Small: 1 to 3 GB (faces are worked at 512 px)                                       |
 | Low-light enhance           | Brightens dark photos without blowing out the bright parts | Night and indoor shots                                                            | Retinexformer, HVI-CIDNet, MIRNet (low-light weights) | MIT; MIT; Apache 2.0 | Tiny; MIRNet Small: 1 to 2 GB                                                       |
