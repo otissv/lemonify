@@ -86,6 +86,29 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 74  | Low-light enhance in the browser | Decided | Agreed 2026-12-14: yes, the same file on WebGPU under decision 7's switch, Server by default. |
 | 75  | Low-light enhance Strength | Decided | Agreed 2026-12-14: Strength, 0 to 100%, 100% by default, mixing the result with the picture before the step, as Deblur (decision 70); changing it needs no new run. |
 | 76  | Low-light Brightness setting | Decided | Agreed 2026-12-14: none; the model chooses the level and Strength tones it down. Chosen over a gamma curve before the model, which would run it again on each change. |
+| 77  | Search model | Decided | Agreed 2026-12-14: SigLIP 2 base (Apache-2.0), `onnx-community/siglip2-base-patch16-224-ONNX` at commit `dedd1e3`: `vision_model.onnx` (371807752 bytes, SHA-256 `c0573e3f…`) and `text_model.onnx` (1129469657 bytes, SHA-256 `baf12d94…`), 768 numbers a picture, text lowercased and padded to 64 tokens, understands other languages. Measured 2026-12-14 on 44 pictures and 20 searches: the right picture first in 11 of 11, with the clearest gap (0.12 to 0.18 against 0.07); 116 ms a picture on the CPU; 247 to 312 ms on WebGPU, 1187 MiB VRAM; GPU matches the CPU. No model gave sensible results for searches with no match. Chosen over SigLIP base (11 of 11, smaller gap, no licence on the ONNX copy, English only) and CLIP B/32 (8 of 11). |
+| 78  | Where the search model runs | Decided | Agreed 2026-12-14: the CPU worker pool, faster than WebGPU for this model and using no VRAM. Chosen over the GPU pool with a CPU fallback. |
+| 79  | Where the picture numbers are kept | Decided | Agreed 2026-12-14: pgvector, a `vector(768)` column, one row per picture and model (3 KB), deleted with the picture; a search is one SQL query (`<=>`) returning only the top matches, with owner, name matches and "More like this" in the same query; an HNSW index if the library grows past tens of thousands of pictures. Every Postgres server, test database and CI image needs the extension (`CREATE EXTENSION vector` in the migration); queries use `knex.raw`. Chosen over a Postgres table compared in Node (every search fetches every picture's numbers, or needs a cache in each process) and files in `.data`. |
+| 80  | When pictures are worked out | Decided | Agreed 2026-12-14: a background job when a picture is added, plus one job for the existing library; the library page shows how many pictures are waiting. Chosen over on the first search and a button. |
+| 81  | How search is offered | Decided | Agreed 2026-12-14: the existing library search box finds by file name and by meaning, name matches first; search moves from screen-only to the server (changes library-page-todo decision 7, search and sort); the CLI gets `source search <text>`. Chosen over a separate "By meaning" switch. |
+| 82  | Which search results are shown | Decided | Agreed 2026-12-14: pictures scoring within 0.03 of the best match, at most 50, the margin tuned on the library during the build; a search with no real match still shows its closest few. Chosen over a fixed top 20 and an absolute score threshold. |
+| 83  | "More like this" | Decided | Agreed 2026-12-14: yes, in a picture's actions in the library, ranking by the numbers already kept with no model run; the CLI gets `source similar <id>`. |
+| 84  | Search by meaning in the browser | Decided | Agreed 2026-12-14: no, server only; running the text model in the browser would save about 0.2 s for a 1.1 GB download. |
+
+## Search by meaning build
+
+Checklist for decisions 77 to 84.
+
+- [ ] Catalogue entry for SigLIP 2 base pinned by URL and SHA-256 (decisions 6 and 77).
+- [ ] pgvector migration: `CREATE EXTENSION vector` and a table of `vector(768)` per picture and model, deleted with the picture (decision 79); the extension on test databases and CI images.
+- [ ] Search engine in the CPU worker pool: picture and text models (decision 78).
+- [ ] Background job on picture add, and one job for the existing library; waiting count on the library page (decision 80).
+- [ ] Server search: name matches first, then meaning, within 0.03 of the best, at most 50, margin tuned on the library (decisions 81 and 82); library-page-todo decision 7 updated.
+- [ ] "More like this" in a picture's actions (decision 83).
+- [ ] CLI: `source search <text>` and `source similar <id>`, registered in `parity.ts`.
+- [ ] Website: the library search box and "More like this".
+- [ ] Docs: a search by meaning page, the CLI guide and the README.
+- [ ] Checked in the website and the CLI on the library.
 
 ## Low-light enhance build
 
