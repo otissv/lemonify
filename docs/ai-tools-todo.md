@@ -91,7 +91,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 
 Checklist for decisions 71 to 76.
 
-- [ ] Release `models-cidnet-1` on `otissv/lemonify` with the ONNX export, the MIT licence and the export note (decision 72); the user publishes it.
+- [x] Release `models-cidnet-1` on `otissv/lemonify` with the ONNX export, the MIT licence and the export note (decision 72), published 2026-12-14: `cidnet_generalization_fp32.onnx` (7979066 bytes, SHA-256 `18dc8f9d…`), `LICENSE` (1068 bytes, SHA-256 `e0cf0687…`).
 - [ ] Catalogue entry pinned by URL and SHA-256 (decision 6).
 - [ ] Low-light engine on the server on the shared 512 × 512 tiles (decision 73), CPU fallback (decision 49).
 - [ ] Low-light AI step with Strength drawn over the kept result (decision 75), step mask.
