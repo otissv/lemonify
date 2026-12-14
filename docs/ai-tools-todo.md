@@ -116,6 +116,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 104 | How generative fill is used | Decided | Agreed 2026-12-14: a Generative fill step: the area painted with the shared mask tools, a prompt, the result as an AI layer, with a seed and "Try again"; the CLI gets the same options. |
 | 105 | Generative fill in the browser | Decided | Agreed 2026-12-14: no, server only. |
 | 106 | Generative fill GPU backend | Decided | Agreed 2026-12-14: WebGPU, as every other AI tool, with the MoVQ encoder and decoder on the CPU (they ran out of graphics memory on WebGPU at 768); about 55 s per 768 fill. Chosen over ONNX Runtime's CUDA backend (10.9 s, 5.3 GB, NVIDIA only, a new dependency). |
+| 107 | Where the generative fill files come from | Decided | Agreed 2026-12-14: a release asset set on the public `otissv/lemonify` GitHub repo (release `models-kandinsky-1`), as decisions 61, 67 and 72, pinned by URL and SHA-256; the UNet's weights are split into two files under GitHub's 2 GiB limit per asset; the user publishes it. |
 
 ## Generative fill build
 
