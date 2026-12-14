@@ -73,3 +73,29 @@ describe('the settings a new Deblur step starts with (AI tools decisions 66 and 
     ).toBe('Focus blur · 60%')
   })
 })
+
+const LOW_LIGHT: AiCatalogue = {
+  tool: AiToolId.LowLight,
+  defaultModel: 'cidnet-generalization',
+  models: [{ name: 'cidnet-generalization', description: 'HVI-CIDNet' }],
+}
+
+describe('the settings a new Low-light enhance step starts with (AI tools decisions 72, 75 and 76)', () => {
+  it("starts with its catalogue's model at full Strength", () => {
+    expect(startingAiContent(AiToolId.LowLight, LOW_LIGHT)).toEqual({
+      tool: AiToolId.LowLight,
+      settings: { model: 'cidnet-generalization', strength: 100 },
+    })
+  })
+
+  it('sums the step up by its model and Strength', () => {
+    expect(
+      aiStepSummary(
+        createAiStep({
+          tool: AiToolId.LowLight,
+          settings: { model: 'cidnet-generalization', strength: 40 },
+        }),
+      ),
+    ).toBe('cidnet-generalization · 40%')
+  })
+})

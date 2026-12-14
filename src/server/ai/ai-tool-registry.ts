@@ -123,6 +123,16 @@ export function deblurEntry(engine: AiStepEngine): AiToolEntry {
   }
 }
 
+/** Low-light enhance, on its ONNX engine (AI tools decisions 71 and 73): an AI step whose output is the brightened picture, with the models its catalogue offers. */
+export function lowLightEntry(engine: AiStepEngine): AiToolEntry {
+  return {
+    summary: AI_TOOLS[AiToolId.LowLight],
+    engine,
+    batchKey: batchBySettings(AiToolId.LowLight),
+    catalogue: () => engine.catalogue(AiToolId.LowLight),
+  }
+}
+
 /** Click to select, on the segmentation engine (AI tools decisions 12 and 13): its output is a matte for a layer's mask. Each set of clicks is a batch of its own. */
 export function clickSelectEntry(engine: AiEngine): AiToolEntry {
   return {

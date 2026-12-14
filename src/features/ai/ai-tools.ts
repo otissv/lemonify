@@ -21,6 +21,7 @@ export enum AiToolId {
   Saliency = 'saliency',
   Colourise = 'colourise',
   Deblur = 'deblur',
+  LowLight = 'low-light',
 }
 
 export enum WorkerPool {
@@ -132,6 +133,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     pool: WorkerPool.Gpu,
     output: AiOutput.Image,
   },
+  [AiToolId.LowLight]: {
+    id: AiToolId.LowLight,
+    label: 'Low-light enhance',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Image,
+  },
 }
 
 export const AI_TOOL_IDS: ReadonlyArray<AiToolId> = Object.values(AiToolId)
@@ -143,6 +150,7 @@ export type AiStepToolId =
   | AiToolId.FaceRestore
   | AiToolId.Colourise
   | AiToolId.Deblur
+  | AiToolId.LowLight
 
 export function isAiStepTool(tool: AiToolId): tool is AiStepToolId {
   return AI_TOOLS[tool].output === AiOutput.Image
@@ -206,6 +214,20 @@ export const DeblurSettingsSchema = z.strictObject({
 })
 export type DeblurSettings = z.output<typeof DeblurSettingsSchema>
 
+/** How much of the brightened picture shows over the picture before the step, in per cent (AI tools decision 75). */
+export const LOW_LIGHT_STRENGTH = { min: 0, max: 100, start: 100 } as const
+
+/** Low-light enhance's settings: the model, from the low-light catalogue, and Strength (AI tools decisions 71, 75 and 76). Strength is drawn over the kept result, so changing it runs nothing again. */
+export const LowLightSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+  strength: z
+    .number()
+    .int()
+    .min(LOW_LIGHT_STRENGTH.min)
+    .max(LOW_LIGHT_STRENGTH.max),
+})
+export type LowLightSettings = z.output<typeof LowLightSettingsSchema>
+
 /**
  * `tool` and that tool's settings, plus whatever `shape` adds. The union is
  * keyed by `tool`, so each tool's settings are checked by its own schema;
@@ -237,6 +259,11 @@ export function aiToolSchema<Shape extends z.ZodRawShape>(shape: Shape) {
       ...shape,
       tool: z.literal(AiToolId.Deblur),
       settings: DeblurSettingsSchema,
+    }),
+    z.strictObject({
+      ...shape,
+      tool: z.literal(AiToolId.LowLight),
+      settings: LowLightSettingsSchema,
     }),
   ])
 }
@@ -282,6 +309,8 @@ export function aiWorkOf(content: AiWork): AiWork {
     case AiToolId.Colourise:
       return { tool: content.tool, settings: content.settings }
     case AiToolId.Deblur:
+      return { tool: content.tool, settings: content.settings }
+    case AiToolId.LowLight:
       return { tool: content.tool, settings: content.settings }
     case AiToolId.Saliency:
       return { tool: content.tool, settings: content.settings }
@@ -340,6 +369,13 @@ export interface ColouriseCatalogue {
   models: ReadonlyArray<NamedModelSummary>
 }
 
+/** Low-light enhance's models and which one a new step starts with. */
+export interface LowLightCatalogue {
+  tool: AiToolId.LowLight
+  defaultModel: string
+  models: ReadonlyArray<NamedModelSummary>
+}
+
 /** One model Deblur offers: the kind of blur it takes away. */
 export interface DeblurModelSummary extends NamedModelSummary {
   blur: DeblurBlur
@@ -359,3 +395,4 @@ export type AiCatalogue =
   | FaceRestoreCatalogue
   | ColouriseCatalogue
   | DeblurCatalogue
+  | LowLightCatalogue

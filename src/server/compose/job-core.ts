@@ -12,6 +12,7 @@ import {
   denoiseEntry,
   colouriseEntry,
   deblurEntry,
+  lowLightEntry,
   faceRestoreEntry,
   objectRemovalEntry,
   depthMapEntry,
@@ -25,6 +26,7 @@ import {
 import type { AiEngine, AiStepEngine } from '../ai/ai-engine.ts'
 import { ColouriseEngine } from '../ai/colourise-engine.ts'
 import { DeblurEngine } from '../ai/deblur-engine.ts'
+import { LowLightEngine } from '../ai/low-light-engine.ts'
 import { DenoiseEngine } from '../ai/denoise-engine.ts'
 import { FaceRestoreEngine } from '../ai/face-restore-engine.ts'
 import { InpaintEngine } from '../ai/inpaint-engine.ts'
@@ -113,6 +115,8 @@ export type JobCoreDeps = {
   colouriseEngine?: AiStepEngine
   /** Restormer on ONNX Runtime, for Deblur, unless a test stands in for it. */
   deblurEngine?: AiStepEngine
+  /** HVI-CIDNet on ONNX Runtime, for Low-light enhance, unless a test stands in for it. */
+  lowLightEngine?: AiStepEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -397,6 +401,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     deblurEntry(
       deps.deblurEngine ??
         new DeblurEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
+    lowLightEntry(
+      deps.lowLightEngine ??
+        new LowLightEngine({
           modelsRoot: path.resolve(ONNX_MODELS_ROOT),
           device: config.onnxDevice,
         }),

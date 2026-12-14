@@ -21,6 +21,7 @@ export const BROWSER_AI_TOOLS: ReadonlyArray<AiToolId> = [
   AiToolId.FaceRestore,
   AiToolId.Colourise,
   AiToolId.Deblur,
+  AiToolId.LowLight,
   AiToolId.RemoveBackground,
   AiToolId.DepthMap,
   AiToolId.SkySelection,

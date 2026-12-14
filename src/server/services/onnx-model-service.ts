@@ -33,10 +33,17 @@ import {
   deblurModelsFor,
 } from '@/lib/ai/deblur-catalogue'
 import type { DeblurModel } from '@/lib/ai/deblur-catalogue'
+import {
+  LowLightRunsOn,
+  lowLightModelFile,
+  lowLightModelsFor,
+} from '@/lib/ai/low-light-catalogue'
+import type { LowLightModel } from '@/lib/ai/low-light-catalogue'
 import type { FaceRestoreModelPaths } from '@/lib/ai/onnx-models'
 import {
   installColouriseModel,
   installDeblurModel,
+  installLowLightModel,
   installDenoiseModel,
   installFaceRestoreModel,
   installInpaintModel,
@@ -68,6 +75,7 @@ export interface OnnxModelServiceDeps {
   installDenoise?: (root: string, model: DenoiseModel) => Promise<string>
   installColourise?: (root: string, model: ColouriseModel) => Promise<string>
   installDeblur?: (root: string, model: DeblurModel) => Promise<string>
+  installLowLight?: (root: string, model: LowLightModel) => Promise<string>
   installFaceRestore?: (
     root: string,
     model: FaceRestoreModel,
@@ -95,7 +103,7 @@ async function streamed(file: string): Promise<StreamedFile> {
  * model's (decision 38) and each of Face restoration's two models, the
  * restoring model and its face finder (decision 44), and a colourising
  * model's one file (decision 63), and each deblurring model's one file
- * (decision 69).
+ * (decision 69), and a low-light model's one file (decision 74).
  */
 export class OnnxModelService {
   readonly #deps: OnnxModelServiceDeps
@@ -152,6 +160,15 @@ export class OnnxModelService {
         throw new NotFoundError(MISSING)
       const install = this.#deps.installDeblur ?? installDeblurModel
       return streamed(await install(modelsRoot, deblur))
+    }
+    const lowLight = lowLightModelsFor(LowLightRunsOn.Browser).find(
+      (model) => model.name === name,
+    )
+    if (lowLight !== undefined) {
+      if (lowLightModelFile(lowLight, fileName) === undefined)
+        throw new NotFoundError(MISSING)
+      const install = this.#deps.installLowLight ?? installLowLightModel
+      return streamed(await install(modelsRoot, lowLight))
     }
     const faces = faceRestoreModelManifest().models.find(
       (model) =>

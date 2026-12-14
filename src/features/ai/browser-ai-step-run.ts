@@ -20,6 +20,7 @@ import {
   findColouriseModel,
 } from '@/lib/ai/colourise-catalogue'
 import { DeblurRunsOn, deblurModelFor } from '@/lib/ai/deblur-catalogue'
+import { LowLightRunsOn, findLowLightModel } from '@/lib/ai/low-light-catalogue'
 import { DenoiseRunsOn, findDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import { OnnxRunsOn, findOnnxModel } from '@/lib/ai/onnx-catalogue'
 import {
@@ -132,6 +133,24 @@ async function workedOut(
     case AiToolId.Deblur: {
       const pixels = await browserTiledModel(
         deblurModelFor(tool.settings.blur, DeblurRunsOn.Browser),
+        picture.pixels,
+        picture.width,
+        picture.height,
+        run,
+      )
+      return { ...picture, pixels }
+    }
+    case AiToolId.LowLight: {
+      const model = findLowLightModel(
+        tool.settings.model,
+        LowLightRunsOn.Browser,
+      )
+      if (model === undefined)
+        throw new BrowserAiStepError(
+          `The model "${tool.settings.model}" does not run in the browser.`,
+        )
+      const pixels = await browserTiledModel(
+        model,
         picture.pixels,
         picture.width,
         picture.height,

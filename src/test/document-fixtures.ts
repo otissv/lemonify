@@ -98,6 +98,14 @@ export const AI_CATALOGUES: AiCatalogues = [
       ],
     },
   },
+  {
+    tool: AiToolId.LowLight,
+    catalogue: {
+      tool: AiToolId.LowLight,
+      defaultModel: 'cidnet-generalization',
+      models: [{ name: 'cidnet-generalization', description: 'HVI-CIDNet' }],
+    },
+  },
 ]
 
 /** The layer every document starts with, which sets its canvas, with an id that stays the same between calls. */

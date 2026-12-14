@@ -19,11 +19,13 @@ import type {
   ColouriseSettings,
   DeblurSettings,
   FaceRestoreSettings,
+  LowLightSettings,
 } from '@/features/ai/ai-tools'
 import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
 import { ColouriseSettingsForm } from '@/features/colourise/colourise-settings-form'
 import { DeblurSettingsForm } from '@/features/deblur/deblur-settings-form'
 import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
+import { LowLightSettingsForm } from '@/features/low-light/low-light-settings-form'
 import { CanvasForm } from '@/features/documents/canvas-form'
 import { ClipToggle } from '@/features/pipeline/clip-toggle'
 import type { DocumentChange } from '@/features/pipeline/document-change'
@@ -129,6 +131,10 @@ function AiSettingsForm({
     onChange({ tool: AiToolId.Deblur, settings })
   }
 
+  function handleLowLightChange(settings: LowLightSettings): void {
+    onChange({ tool: AiToolId.LowLight, settings })
+  }
+
   if (step.tool === AiToolId.Upscale && catalogue.tool === AiToolId.Upscale)
     return (
       <UpscaleSettingsForm
@@ -170,6 +176,14 @@ function AiSettingsForm({
         catalogue={catalogue}
         settings={step.settings}
         onChange={handleDeblurChange}
+      />
+    )
+  if (step.tool === AiToolId.LowLight && catalogue.tool === AiToolId.LowLight)
+    return (
+      <LowLightSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleLowLightChange}
       />
     )
   return (

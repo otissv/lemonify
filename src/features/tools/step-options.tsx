@@ -16,11 +16,14 @@ import type {
   DeblurSettings,
   FaceRestoreCatalogue,
   FaceRestoreSettings,
+  LowLightCatalogue,
+  LowLightSettings,
 } from '@/features/ai/ai-tools'
 import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
 import { ColouriseSettingsForm } from '@/features/colourise/colourise-settings-form'
 import { DeblurSettingsForm } from '@/features/deblur/deblur-settings-form'
 import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
+import { LowLightSettingsForm } from '@/features/low-light/low-light-settings-form'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   PipelineStepKind,
@@ -244,6 +247,12 @@ interface DeblurStepOptionsProps {
   catalogue: DeblurCatalogue
 }
 
+interface LowLightStepOptionsProps {
+  documentId: string
+  step: Extract<AiStep, { tool: AiToolId.LowLight }>
+  catalogue: LowLightCatalogue
+}
+
 type SharpOptions = SharpStep['options']
 
 function SharpStepOptions({
@@ -430,6 +439,32 @@ function DeblurStepOptions({
   )
 }
 
+function LowLightStepOptions({
+  documentId,
+  step,
+  catalogue,
+}: LowLightStepOptionsProps): React.JSX.Element {
+  const stepId = step.id
+
+  const handleChange = useCallback(
+    (settings: LowLightSettings): void => {
+      setAiSettings(documentId, stepId, { tool: AiToolId.LowLight, settings })
+    },
+    [documentId, stepId],
+  )
+
+  return (
+    <>
+      <LowLightSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleChange}
+      />
+      <AiRunControl documentId={documentId} stepId={stepId} />
+    </>
+  )
+}
+
 interface ContainerOptionsProps {
   documentId: string
   group: ContainerStep
@@ -562,6 +597,7 @@ export function StepOptions({
   const faceRestoreCatalogue = catalogueFor(catalogues, AiToolId.FaceRestore)
   const colouriseCatalogue = catalogueFor(catalogues, AiToolId.Colourise)
   const deblurCatalogue = catalogueFor(catalogues, AiToolId.Deblur)
+  const lowLightCatalogue = catalogueFor(catalogues, AiToolId.LowLight)
   const sizeBefore = usePictureSizeBefore(documentId, selectedId)
   const handleReset = useCallback(
     (change: DocumentChange): void => {
@@ -691,6 +727,16 @@ export function StepOptions({
             documentId={documentId}
             step={step}
             catalogue={deblurCatalogue}
+          />
+        )}
+      {step.kind === PipelineStepKind.Ai &&
+        step.tool === AiToolId.LowLight &&
+        lowLightCatalogue?.tool === AiToolId.LowLight && (
+          <LowLightStepOptions
+            key={step.id}
+            documentId={documentId}
+            step={step}
+            catalogue={lowLightCatalogue}
           />
         )}
       <StepResetButton

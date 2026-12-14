@@ -149,6 +149,36 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
     expect(saveAiStepResult).toHaveBeenCalledOnce()
   })
 
+  it("runs Low-light enhance's model in tiles, at full Strength whatever the step's Strength (AI tools decisions 73, 74 and 75)", async () => {
+    vi.mocked(browserTiledModel).mockResolvedValue(new Uint8Array(8).fill(6))
+    const steps = run()
+    await runAiStepInBrowser(
+      {
+        tool: AiToolId.LowLight,
+        settings: { model: 'cidnet-generalization', strength: 30 },
+      },
+      steps,
+    )
+    const [model, pixels, width, height, progress] =
+      vi.mocked(browserTiledModel).mock.calls[0] ?? []
+    expect(model?.name).toBe('cidnet-generalization')
+    expect(model?.input.tile).toBe(512)
+    expect([...(pixels ?? [])]).toEqual(Array(8).fill(9))
+    expect([width, height]).toEqual([2, 1])
+    expect(progress).toBe(steps)
+    expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(6), 2, 1)
+    expect(saveAiStepResult).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a Low-light enhance model the browser does not have', async () => {
+    await expect(
+      runAiStepInBrowser(
+        { tool: AiToolId.LowLight, settings: { model: 'gone', strength: 100 } },
+        run(),
+      ),
+    ).rejects.toBeInstanceOf(BrowserAiStepError)
+  })
+
   it('refuses a model that does not run in the browser, saving nothing', async () => {
     await expect(
       runAiStepInBrowser(

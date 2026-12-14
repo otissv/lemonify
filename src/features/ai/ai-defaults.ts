@@ -3,6 +3,7 @@ import {
   COLOURISE_STRENGTH,
   DEBLUR_BLUR_LABELS,
   DEBLUR_STRENGTH,
+  LOW_LIGHT_STRENGTH,
   FACE_RESTORE_STRENGTH,
 } from '@/features/ai/ai-tools'
 import type { AiStepToolId } from '@/features/ai/ai-tools'
@@ -56,6 +57,14 @@ export function startingAiContent(
           strength: DEBLUR_STRENGTH.start,
         },
       }
+    case AiToolId.LowLight:
+      return {
+        tool: catalogue.tool,
+        settings: {
+          model: catalogue.defaultModel,
+          strength: LOW_LIGHT_STRENGTH.start,
+        },
+      }
   }
 }
 
@@ -76,6 +85,7 @@ export function aiStepSummary(step: AiStep): string {
       return step.settings.model
     case AiToolId.FaceRestore:
     case AiToolId.Colourise:
+    case AiToolId.LowLight:
       return `${step.settings.model} · ${step.settings.strength}%`
     case AiToolId.Deblur:
       return `${DEBLUR_BLUR_LABELS[step.settings.blur]} blur · ${step.settings.strength}%`

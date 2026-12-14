@@ -12,6 +12,10 @@ import {
 import { DenoiseRunsOn, defaultDenoiseModel } from '@/lib/ai/denoise-catalogue'
 import { DeblurRunsOn, deblurModelsFor } from '@/lib/ai/deblur-catalogue'
 import {
+  LowLightRunsOn,
+  defaultLowLightModel,
+} from '@/lib/ai/low-light-catalogue'
+import {
   FaceRestoreRunsOn,
   defaultFaceRestoreModel,
 } from '@/lib/ai/face-restore-catalogue'
@@ -62,6 +66,12 @@ beforeEach(async () => {
       installed.push(model.name)
       const file = path.join(root, model.file.name)
       await writeFile(file, 'scunet')
+      return file
+    },
+    installLowLight: async (_root, model) => {
+      installed.push(model.name)
+      const file = path.join(root, model.file.name)
+      await writeFile(file, 'cidnet')
       return file
     },
     installDeblur: async (_root, model) => {
@@ -164,6 +174,16 @@ describe("the model files the browser runs, from the server's checked copies (AI
     const served = await service.browserFile(model.name, model.file.name)
     expect(installed).toEqual([model.name])
     expect(await contentOf(served)).toBe('ddcolor')
+    await expect(
+      service.browserFile(model.name, model.licenceFile.name),
+    ).rejects.toThrow(NotFoundError)
+  })
+
+  it("serves Low-light enhance's model, which runs in both places (decision 74), and not its licence file", async () => {
+    const model = defaultLowLightModel(LowLightRunsOn.Browser)
+    const served = await service.browserFile(model.name, model.file.name)
+    expect(installed).toEqual([model.name])
+    expect(await contentOf(served)).toBe('cidnet')
     await expect(
       service.browserFile(model.name, model.licenceFile.name),
     ).rejects.toThrow(NotFoundError)

@@ -4,6 +4,7 @@ import { installModelFiles } from '../images/model-install.ts'
 import type { Fetcher } from '../images/model-install.ts'
 import type { ColouriseModel } from './colourise-catalogue.ts'
 import type { DeblurModel } from './deblur-catalogue.ts'
+import type { LowLightModel } from './low-light-catalogue.ts'
 import type { DenoiseModel } from './denoise-catalogue.ts'
 import { faceRestoreModelFiles } from './face-restore-catalogue.ts'
 import type { FaceRestoreModel } from './face-restore-catalogue.ts'
@@ -83,6 +84,21 @@ export async function installColouriseModel(
 export async function installDeblurModel(
   root: string,
   model: DeblurModel,
+  fetcher?: Fetcher,
+): Promise<string> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: [model.file, model.licenceFile],
+    fetch: fetcher,
+  })
+  return path.join(directory, model.file.name)
+}
+
+/** Downloads a low-light model and its licence file into `root` unless they are there with the pinned fingerprints (AI tools decisions 6, 71 and 72); gives the model file's path. */
+export async function installLowLightModel(
+  root: string,
+  model: LowLightModel,
   fetcher?: Fetcher,
 ): Promise<string> {
   const directory = path.join(root, model.directory)

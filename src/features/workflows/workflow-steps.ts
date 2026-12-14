@@ -30,6 +30,7 @@ function aiSummary(step: AiStep): string {
       return step.settings.model
     case AiToolId.FaceRestore:
     case AiToolId.Colourise:
+    case AiToolId.LowLight:
       return `${step.settings.model} · ${step.settings.strength}%`
     case AiToolId.Deblur:
       return `${DEBLUR_BLUR_LABELS[step.settings.blur]} blur · ${step.settings.strength}%`

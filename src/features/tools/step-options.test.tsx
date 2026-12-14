@@ -983,6 +983,52 @@ describe('StepOptions', () => {
     })
   })
 
+  describe('a Low-light enhance step (AI tools decisions 72, 75 and 76)', () => {
+    function lowLightStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.LowLight,
+        settings: { model: 'cidnet-generalization', strength },
+      })
+    }
+
+    it('shows its model, its Strength and no Brightness', () => {
+      showOptionsOf(lowLightStep(70))
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+        'HVI-CIDNet',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('70')
+      expect(screen.queryByRole('slider', { name: 'Brightness' })).toBeNull()
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(lowLightStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '35{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'cidnet-generalization', strength: 35 },
+        })
+      })
+    })
+
+    it('resets to its model at full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(lowLightStep(20))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'cidnet-generalization', strength: 100 },
+        })
+      })
+    })
+  })
+
   describe('an upscale step', () => {
     it('starts from the settings it was added with', () => {
       showOptionsOf(upscaleStep())

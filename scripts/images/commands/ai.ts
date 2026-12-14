@@ -39,6 +39,7 @@ function modelLines(catalogue: AiCatalogue): string[] {
     case AiToolId.Denoise:
     case AiToolId.FaceRestore:
     case AiToolId.Colourise:
+    case AiToolId.LowLight:
       for (const model of catalogue.models)
         lines.push(
           `${mark(model.name === catalogue.defaultModel)}${model.name.padEnd(NAME_COLUMN)}${model.description}`,

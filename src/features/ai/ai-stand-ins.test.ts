@@ -31,6 +31,15 @@ describe('the stand-in of each AI tool (decisions 7 and 8 of the browser preview
     ).toEqual({ kind: AiStandInKind.PassThrough })
   })
 
+  it('passes the picture on unchanged for Low-light enhance, which keeps the size (AI tools decision 73)', () => {
+    expect(
+      aiStandIn({
+        tool: AiToolId.LowLight,
+        settings: { model: 'cidnet-generalization', strength: 50 },
+      }),
+    ).toEqual({ kind: AiStandInKind.PassThrough })
+  })
+
   it("keeps the size for Smart crop's matte, which is the size of the picture it was worked out from (AI tools decision 59)", () => {
     expect(
       aiStandIn({ tool: AiToolId.Saliency, settings: { model: 'u2net' } }),

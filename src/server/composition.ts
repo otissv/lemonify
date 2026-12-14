@@ -161,6 +161,8 @@ export type AppOverrides = {
   colouriseEngine?: AiStepEngine
   /** Stands in for Restormer on ONNX Runtime, for Deblur. */
   deblurEngine?: AiStepEngine
+  /** Stands in for HVI-CIDNet on ONNX Runtime, for Low-light enhance. */
+  lowLightEngine?: AiStepEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -247,6 +249,7 @@ export async function createApp(
     faceRestoreEngine: overrides.faceRestoreEngine,
     colouriseEngine: overrides.colouriseEngine,
     deblurEngine: overrides.deblurEngine,
+    lowLightEngine: overrides.lowLightEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {

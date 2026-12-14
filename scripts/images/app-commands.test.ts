@@ -122,6 +122,12 @@ describe('ai tools', () => {
           { id: 'colourise', label: 'Colourise', pool: 'gpu', output: 'image' },
           { id: 'deblur', label: 'Deblur', pool: 'gpu', output: 'image' },
           {
+            id: 'low-light',
+            label: 'Low-light enhance',
+            pool: 'gpu',
+            output: 'image',
+          },
+          {
             id: 'remove-background',
             label: 'Remove background',
             pool: 'gpu',
@@ -230,6 +236,22 @@ describe('ai catalogue', () => {
               description: 'Restormer defocus',
               blur: 'focus',
             },
+          ],
+        },
+      },
+    })
+  })
+
+  it("prints Low-light enhance's HVI-CIDNet model as the one a new step starts with (AI tools decisions 71 and 72)", async () => {
+    expect(await runJson(['ai', 'catalogue', 'low-light'])).toEqual({
+      command: 'ai catalogue',
+      result: {
+        tool: 'low-light',
+        catalogue: {
+          tool: 'low-light',
+          defaultModel: 'cidnet-generalization',
+          models: [
+            { name: 'cidnet-generalization', description: 'HVI-CIDNet' },
           ],
         },
       },
