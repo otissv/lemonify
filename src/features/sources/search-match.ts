@@ -6,6 +6,8 @@ export enum MatchedBy {
   Name = 'name',
   /** Its caption holds every word of the search (AI tools decision 90). */
   Caption = 'caption',
+  /** The text read in it holds every word of the search (AI tools decision 96). */
+  Text = 'text',
   /** Its picture is close in meaning to the search, or to the picture "More like this" started from. */
   Meaning = 'meaning',
 }
@@ -19,7 +21,7 @@ export type LibraryMatch = {
 
 /** What a search or "More like this" found (AI tools decisions 81 to 83). */
 export type LibrarySearchResults = {
-  /** Name matches first, then caption matches, each newest first, then meaning matches, closest first. */
+  /** Name matches first, then caption matches, then read text matches, each newest first, then meaning matches, closest first. */
   matches: LibraryMatch[]
   /** How many pictures cannot be found by meaning yet. */
   waiting: number

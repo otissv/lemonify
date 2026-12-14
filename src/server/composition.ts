@@ -48,6 +48,8 @@ import type { ResultService } from './services/result-service.ts'
 import type { SearchService } from './services/search-service.ts'
 import type { CaptionService } from './services/caption-service.ts'
 import type { CaptionEngine } from './ai/caption-engine.ts'
+import type { TextReadingEngine } from './ai/text-reading-engine.ts'
+import type { TextReadingService } from './services/text-reading-service.ts'
 import type { SearchEngine } from './ai/search-engine.ts'
 import type { SourceService } from './services/source-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
@@ -112,6 +114,8 @@ export type App = {
   search: SearchService
   /** Captions of library pictures, written by Florence-2 base on the CPU workers and edited by their owners (AI tools decisions 85 to 90). */
   captions: CaptionService
+  /** The text read in library pictures by PaddleOCR on the CPU workers, in each person's script (AI tools decisions 92 to 98). */
+  texts: TextReadingService
   renders: RenderService
   bundles: DocumentBundleService
   jobs: JobService
@@ -175,6 +179,8 @@ export type AppOverrides = {
   searchEngine?: SearchEngine
   /** Stands in for Florence-2 base on ONNX Runtime, for captions. */
   captionEngine?: CaptionEngine
+  /** Stands in for PaddleOCR on ONNX Runtime, for text reading. */
+  textEngine?: TextReadingEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -264,6 +270,7 @@ export async function createApp(
     lowLightEngine: overrides.lowLightEngine,
     searchEngine: overrides.searchEngine,
     captionEngine: overrides.captionEngine,
+    textEngine: overrides.textEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -382,6 +389,7 @@ export async function createApp(
     await removeOlderThan(workDir(config), WORK_FOLDER_MAX_AGE_MS)
     await core.search.queueWaiting()
     await core.captions.queueWaiting()
+    await core.texts.queueWaiting()
   }
 
   let maintenanceTimer: ReturnType<typeof setInterval> | undefined
@@ -409,6 +417,7 @@ export async function createApp(
     previewCopies,
     search: core.search,
     captions: core.captions,
+    texts: core.texts,
     renders,
     bundles,
     jobs,
@@ -441,6 +450,7 @@ export async function createApp(
         await aiTools.close()
         await core.searchEngine.close()
         await core.captionEngine.close()
+        await core.textEngine.close()
         await channel?.close()
         await auth.close()
         await database.destroy()

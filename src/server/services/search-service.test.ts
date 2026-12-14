@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WorkerPool } from '@/features/ai/ai-tools'
 
 import { MemoryCaptionDao } from '../dao/memory/caption-dao.ts'
+import { MemoryTextDao } from '../dao/memory/text-dao.ts'
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemorySearchDao } from '../dao/memory/search-dao.ts'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
@@ -35,6 +36,7 @@ let store: MemoryStore
 let sources: MemorySourceDao
 let search: MemorySearchDao
 let captions: MemoryCaptionDao
+let pictureTexts: MemoryTextDao
 let jobDao: MemoryJobDao
 let jobs: JobService
 let service: SearchService
@@ -106,6 +108,7 @@ beforeEach(() => {
   sources = new MemorySourceDao(store)
   search = new MemorySearchDao(store)
   captions = new MemoryCaptionDao(store)
+  pictureTexts = new MemoryTextDao(store)
   jobDao = new MemoryJobDao()
   logger = new MemoryLogger()
   mode = 'make'
@@ -130,6 +133,7 @@ beforeEach(() => {
     sources,
     search,
     captions,
+    texts: pictureTexts,
     jobs,
     jobDao,
     model: MODEL,
@@ -235,6 +239,25 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
       MatchedBy.Caption,
       MatchedBy.Meaning,
       MatchedBy.Meaning,
+    ])
+  })
+
+  it('shows read text matches after caption matches, each picture once (AI tools decision 96)', async () => {
+    await captions.write('far', 'A cat on a sign.', NOW)
+    await pictureTexts.put('cat-close', 'latin', 'CAT CAFÉ\nopen daily', NOW)
+    await pictureTexts.put('far', 'latin', 'cat', NOW)
+    const results = await service.search(ANN, 'cat café')
+    expect(results.matches[0]).toEqual(
+      expect.objectContaining({ by: MatchedBy.Text, score: null }),
+    )
+    expect(ids(results)[0]).toBe('cat-close')
+    const cats = await service.search(ANN, 'cat')
+    expect(
+      cats.matches.slice(0, 3).map(({ source, by }) => [source.id, by]),
+    ).toEqual([
+      ['cat-named', MatchedBy.Name],
+      ['far', MatchedBy.Caption],
+      ['cat-close', MatchedBy.Text],
     ])
   })
 

@@ -106,6 +106,7 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
       : (state.showOriginal[documentId] ?? false),
   )
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
+  const setTextScriptOpen = useUiStore((state) => state.setTextScriptOpen)
   const sidePanelTab = useUiStore((state) =>
     state.workflowSidePanelOpen ? state.workflowSidePanelTab : undefined,
   )
@@ -117,6 +118,10 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
       await navigate({ to: '/sign-in' })
     })()
   }, [router, navigate])
+
+  const handleTextScript = useCallback((): void => {
+    setTextScriptOpen(true)
+  }, [setTextScriptOpen])
 
   const editSections: Sections = [
     [{ actionId: 'edit.undo' }, { actionId: 'edit.redo' }],
@@ -170,6 +175,9 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
           <MenubarTrigger>Account</MenubarTrigger>
           <MenubarContent>
             {actor !== null && <MenubarLabel>{actor.name}</MenubarLabel>}
+            <MenubarItem onSelect={handleTextScript}>
+              Text in pictures…
+            </MenubarItem>
             <MenubarItem onSelect={handleSignOut}>Sign out</MenubarItem>
           </MenubarContent>
         </MenubarMenu>

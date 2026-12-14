@@ -53,6 +53,7 @@ export class MemorySourceDao implements SourceDao {
     this.#store.sources.delete(id)
     this.#store.embeddings.delete(id)
     this.#store.captions.delete(id)
+    this.#store.texts.delete(id)
   }
 
   async countByHash(contentHash: string): Promise<number> {

@@ -35,6 +35,8 @@ export enum JobKind {
   SearchText = 'search-text',
   /** Captions of a newly added picture, or of every picture of the User still waiting (AI tools decision 88). */
   CaptionPictures = 'caption-pictures',
+  /** The text in a newly added picture, or in every picture of the User not yet read with their script (AI tools decision 95). */
+  ReadText = 'read-text',
 }
 
 export enum JobState {
@@ -68,6 +70,7 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.SearchPictures]: 3,
   [JobKind.SearchText]: 0,
   [JobKind.CaptionPictures]: 3,
+  [JobKind.ReadText]: 3,
 }
 
 /**
@@ -81,6 +84,7 @@ export const UNCOUNTED_JOB_KINDS: ReadonlyArray<JobKind> = [
   JobKind.SearchPictures,
   JobKind.SearchText,
   JobKind.CaptionPictures,
+  JobKind.ReadText,
 ]
 
 export function isCounted(kind: JobKind): boolean {
@@ -256,6 +260,13 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     sourceId: id.optional(),
   }),
   z.strictObject({
+    kind: z.literal(JobKind.ReadText),
+    /** The script to read with; a job for a script that is no longer the User's does nothing. */
+    script: id,
+    /** The newly added picture; absent, every picture of the User not yet read with the script. */
+    sourceId: id.optional(),
+  }),
+  z.strictObject({
     kind: z.literal(JobKind.AiLayer),
     documentId: id,
     /** The pixel layer the tool works on; the new layer goes above it. */
@@ -382,6 +393,11 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal(JobKind.CaptionPictures),
     /** How many pictures were captioned, or found to have nothing to caption. */
+    worked: z.number().int().nonnegative(),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.ReadText),
+    /** How many pictures were read, with text or without. */
     worked: z.number().int().nonnegative(),
   }),
   z.strictObject({

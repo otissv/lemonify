@@ -49,6 +49,8 @@ interface LibraryStateData {
   searchVersion: number
   /** Raised whenever images' captions may have changed: written by the model or edited here or elsewhere (AI tools decisions 88 and 89). */
   captionVersion: number
+  /** Raised whenever the text read in images may have changed: read by the model, or read again in another script (AI tools decisions 93 and 95). */
+  textVersion: number
   /** The AI results and exports kept for each document that has asked, by document id. */
   results: Keyed<ReadonlyArray<ResultView>>
   usage: ResultUsage | undefined
@@ -70,6 +72,8 @@ interface LibraryStateActions {
   noteSearchChanged: () => void
   /** Says that images' captions may have changed, and so what a search finds. */
   noteCaptionsChanged: () => void
+  /** Says that the text read in images may have changed, and so what a search finds. */
+  noteTextsChanged: () => void
   /** Uploads the image (see `uploadSource`), telling `onProgress` how much has gone; the same image uploaded twice is the same Source, so it is added to the list only once. */
   upload: (
     file: File,
@@ -107,6 +111,7 @@ export const INITIAL_LIBRARY_STATE: Readonly<LibraryStateData> = {
   usageVersion: 0,
   searchVersion: 0,
   captionVersion: 0,
+  textVersion: 0,
   results: {},
   usage: undefined,
   resultsVersion: 0,
@@ -175,6 +180,10 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     },
     noteCaptionsChanged: () => {
       set(({ captionVersion }) => ({ captionVersion: captionVersion + 1 }))
+      get().noteSearchChanged()
+    },
+    noteTextsChanged: () => {
+      set(({ textVersion }) => ({ textVersion: textVersion + 1 }))
       get().noteSearchChanged()
     },
     upload: async (file, onProgress) => {

@@ -11,6 +11,7 @@ import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { AiToolsDialog } from '@/features/ai/ai-tools-dialog'
 import { CreditsDialog } from '@/features/credits/credits-dialog'
+import { TextScriptDialog } from '@/features/library/text-script-dialog'
 import { ShortcutsDialog } from '@/features/keybindings/shortcuts-dialog'
 import { ColourRangeDialog } from '@/features/painting/colour-range-dialog'
 import { SelectAndMaskDialog } from '@/features/painting/select-and-mask-dialog'
@@ -106,6 +107,7 @@ export function AppLayout(): React.JSX.Element {
           <AppSidebar />
           <ShortcutsDialog />
           <CreditsDialog />
+          <TextScriptDialog />
           <AiToolsDialog />
           <SelectionAmountDialog />
           <SelectAndMaskDialog />

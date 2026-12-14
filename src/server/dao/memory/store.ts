@@ -1,6 +1,7 @@
 import type { CaptionRecord } from '../caption-dao.ts'
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
+import type { TextRecord } from '../text-dao.ts'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
 
 /** The data the in-memory DAOs share, so a Source knows which Documents and Workflows use it. */
@@ -20,6 +21,10 @@ export class MemoryStore {
   readonly embeddings = new Map<string, Map<string, Float32Array | null>>()
   /** Each Source's caption, by Source id (AI tools decisions 85 to 91). */
   readonly captions = new Map<string, CaptionRecord>()
+  /** The text read in each Source, by Source id (AI tools decisions 92 to 98). */
+  readonly texts = new Map<string, TextRecord>()
+  /** The script each person reads text with, by owner id (AI tools decision 93). */
+  readonly textScripts = new Map<string, string>()
   /** The Sources each Workflow uses, by Workflow id. */
   readonly workflowOperands = new Map<string, Set<string>>()
 }

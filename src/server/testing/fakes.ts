@@ -22,6 +22,7 @@ import type { PreviewCopyRequests } from '../services/preview-copy-service.ts'
 import type { NewPictureRequests } from '../services/new-picture-requests.ts'
 import type { SearchEngine } from '../ai/search-engine.ts'
 import type { CaptionEngine } from '../ai/caption-engine.ts'
+import type { TextReadingEngine } from '../ai/text-reading-engine.ts'
 import { defaultCaptionModel } from '@/lib/ai/caption-catalogue'
 import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
@@ -322,6 +323,18 @@ export class FakeCaptionEngine implements CaptionEngine {
   async caption(file: string): Promise<string> {
     this.pictures.push(file)
     return `A picture of ${path.basename(file)}.`
+  }
+
+  async close(): Promise<void> {}
+}
+
+/** Stands in for PaddleOCR: every picture's text names its file and the script, so text reading runs with no model. */
+export class FakeTextReadingEngine implements TextReadingEngine {
+  readonly pictures: Array<{ file: string; script: string }> = []
+
+  async read(file: string, script: string): Promise<string> {
+    this.pictures.push({ file, script })
+    return `Text of ${path.basename(file)} in ${script}`
   }
 
   async close(): Promise<void> {}

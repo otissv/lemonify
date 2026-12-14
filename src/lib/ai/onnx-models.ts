@@ -11,6 +11,12 @@ import type { FaceRestoreModel } from './face-restore-catalogue.ts'
 import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
 import { captionModelFiles } from './caption-catalogue.ts'
+import {
+  textDetectorFiles,
+  textReadingManifest,
+  textScriptFiles,
+} from './text-reading-catalogue.ts'
+import type { TextScript } from './text-reading-catalogue.ts'
 import type { CaptionModel } from './caption-catalogue.ts'
 import { searchModelFiles } from './search-catalogue.ts'
 import type { SearchModel } from './search-catalogue.ts'
@@ -167,6 +173,45 @@ export async function installCaptionModel(
     encoder: path.join(directory, model.encoder.file.name),
     decoder: path.join(directory, model.decoder.file.name),
     tokenizer: path.join(directory, model.tokenizer.name),
+  }
+}
+
+/** Downloads text reading's text finder and its licence file into its folder of `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 97); gives the finder's path. */
+export async function installTextDetector(
+  root: string,
+  fetcher?: Fetcher,
+): Promise<string> {
+  const { detector } = textReadingManifest()
+  const directory = path.join(root, detector.directory)
+  await installModelFiles({
+    directory,
+    files: textDetectorFiles(),
+    fetch: fetcher,
+  })
+  return path.join(directory, detector.file.name)
+}
+
+/** Where a script's reader and its dictionary are, once installed. */
+export interface TextScriptPaths {
+  reader: string
+  dictionary: string
+}
+
+/** Downloads a script's reader and dictionary into text reading's folder of `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 93); gives their paths. */
+export async function installTextScript(
+  root: string,
+  script: TextScript,
+  fetcher?: Fetcher,
+): Promise<TextScriptPaths> {
+  const directory = path.join(root, textReadingManifest().detector.directory)
+  await installModelFiles({
+    directory,
+    files: textScriptFiles(script),
+    fetch: fetcher,
+  })
+  return {
+    reader: path.join(directory, script.file.name),
+    dictionary: path.join(directory, script.dictionary.name),
   }
 }
 

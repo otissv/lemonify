@@ -61,10 +61,11 @@ export const sourceSearchCommand = defineAppCommand({
   synopsis: '<text>',
   help: `Finds your images whose file name holds every word of <text>, then those
 whose picture is close to <text> in meaning, worked out by the SigLIP 2 model on
-the CPU (AI tools decisions 77 to 82), and those whose caption holds every word
-(decision 90). Name matches come first, then caption matches, each newest first;
+the CPU (AI tools decisions 77 to 82), those whose caption holds every word
+(decision 90), and those whose read text holds every word (decision 96). Name
+matches come first, then caption matches, then text matches, each newest first;
 meaning matches follow, closest first: those scoring within ${MEANING_MARGIN} of the best
-one, at most ${MAX_MATCHES}. Each match has "by" ("name", "caption" or "meaning") and, for a meaning
+one, at most ${MAX_MATCHES}. Each match has "by" ("name", "caption", "text" or "meaning") and, for a meaning
 match, its "score" (1 at best). "waiting" is how many images are not worked out
 yet and so cannot be found by meaning; "notice" says why meaning matches are
 missing, when they are. <text> is 1 to ${MAX_SEARCH_TEXT_LENGTH} characters.`,
@@ -119,6 +120,51 @@ alt text and is matched by \`source search\`.`,
       return app.captions.caption(actor, options.id)
     return app.captions.write(actor, options.id, options.text)
   },
+})
+
+export const sourceTextCommand = defineAppCommand({
+  name: 'source text',
+  summary: 'Show the text read in a source',
+  synopsis: '<id>',
+  help: `Prints the text read in the source (AI tools decisions 92 to 96) by
+PaddleOCR on the CPU workers, in the script you read in (see \`source
+text-script\`), one line per line of text. "state" is "waiting" until it has
+been read in your script, "none" when no text was found, and "read" when it
+has text. While it waits after you changed script, "text" is what was read
+before. The text is matched by \`source search\` and cannot be edited.`,
+  shape: { id: z.string().min(1) },
+  positionals: ['id'],
+  async run({ app, actor, options }) {
+    return app.texts.text(actor, options.id)
+  },
+  format: (view) =>
+    view.text ??
+    `(${view.state === 'waiting' ? 'waiting to be read' : 'no text'})`,
+})
+
+export const sourceTextScriptCommand = defineAppCommand({
+  name: 'source text-script',
+  summary: 'Show or choose the script text is read in',
+  synopsis: '[<script>]',
+  help: `Prints the script the text in your images is read in, and the scripts
+you can choose, each with the languages it reads (AI tools decision 93).
+Latin is the default. With <script>, reads in that script from now on: all
+your images are read again in the background, and their old text is still
+found by \`source search\` until then. A script's reader is downloaded the
+first time anyone uses it.`,
+  shape: { script: z.string().min(1).max(64).optional() },
+  positionals: ['script'],
+  async run({ app, actor, options }) {
+    if (options.script === undefined) return app.texts.script(actor)
+    return app.texts.setScript(actor, options.script)
+  },
+  format: ({ script, scripts }) =>
+    scripts
+      .map(
+        ({ id, name, languages }) =>
+          `${id === script ? '*' : ' '} ${id}  ${name}  ${languages}`,
+      )
+      .join('\n'),
 })
 
 export const sourceUsageCommand = defineAppCommand({

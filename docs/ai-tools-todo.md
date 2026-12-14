@@ -101,6 +101,26 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 89  | Editing captions | Decided | Agreed 2026-12-14: yes; an edited caption is kept and never overwritten by the model; the website gets an editable field, the CLI `source caption <id> [text]`. |
 | 90  | How captions are used | Decided | Agreed 2026-12-14: shown and edited on the picture, alt text on exports, and matched by library search after names and before meaning. |
 | 91  | Where the captions model comes from | Decided | Agreed 2026-12-14: the four fp32 ONNX files from `onnx-community/Florence-2-base-ft` at `e88a44e`, SHA-256 pinned, with the MIT `LICENSE` from `microsoft/Florence-2-base-ft` at `f6c1a25` (1141 bytes). |
+| 92  | Text reading model | Decided | Agreed 2026-12-14: PaddleOCR PP-OCRv5 with the small v3 text finder (2.4 MB) and the Latin-script reader (7.9 MB), Apache-2.0: every line right on the trial screenshot, receipt, slide, sign and small text, and 40 of 40 lines on a full A4 page, 0.1 to 1.4 s on the CPU; the v5 text finder (88 MB) was 10 to 30 times slower and Florence-2 invented text on the page. |
+| 93  | Which scripts text reading reads | Decided | Agreed 2026-12-14: one script per person, Latin (32 languages) by default, changed in settings and with the CLI; another script's reader downloads the first time anyone chooses it, and changing the script reads that person's library again in the background, the old text staying searchable meanwhile. |
+| 94  | Where text reading runs | Decided | Agreed 2026-12-14: the CPU worker pool, as search by meaning and captions. |
+| 95  | When text is read | Decided | Agreed 2026-12-14: in the background: on upload, and one low-priority job per person for the library, as captions. |
+| 96  | How the read text is used | Decided | Agreed 2026-12-14: matched by library search after names and captions, and shown read-only in the details panel; the CLI gets `source text <id>`. |
+| 97  | Where the text reading models come from | Decided | Agreed 2026-12-14: the ONNX files from `monkt/paddleocr-onnx` at `7b02d0a`, pinned by SHA-256, with the Apache-2.0 `LICENSE` from PaddlePaddle's GitHub at `5cf9233` (11376 bytes, SHA-256 `3840c5c0…`). |
+| 98  | Text reading in the browser | Decided | Agreed 2026-12-14: no, server only. |
+
+## Text reading build
+
+Checklist for decisions 92 to 98.
+
+- [x] Catalogue pinned by URL and SHA-256 (decisions 6 and 97), 11 scripts (Latin, English, Chinese and Japanese, Cyrillic, Greek, Arabic, Devanagari, Korean, Tamil, Telugu, Thai): `detection/v3/det.onnx` (2429873 bytes, `ee40e800…`), and per script its `rec.onnx` and `dict.txt` (Latin: 7862832 bytes, `614ffc2d…`; `dict.txt` `3c0a8a79…`), with PaddlePaddle's Apache-2.0 `LICENSE` (11376 bytes, `3840c5c0…`).
+- [x] Text reading engine in the CPU worker pool (decision 94): find lines at full size, read each line, CTC decoding with the script's dictionary, lines below a confidence threshold left out. `OnnxTextReadingEngine`; the process test reads "Café crème 3,20" and "Straße geöffnet" exactly.
+- [x] Script setting per person, Latin by default (decision 93): Account > Text in pictures… and `source text-script [<script>]`; changing it reads the library again in the background.
+- [x] Storage: `source_texts` (the text of each picture with the script it was read in, deleted with the picture) and `user_text_scripts`.
+- [x] Background job on picture add, and one job per person for the existing library (decision 95): `read-text`.
+- [x] Uses: library search after names and captions; read-only text in the details panel; CLI `source text <id>` (decision 96), registered in `parity.ts` (`TEXT_COMMANDS`).
+- [x] Docs: [text reading](text-reading.md), the CLI guide, the README and search by meaning.
+- [x] Checked in the website and the CLI on the library, 2026-12-14: 121 pictures read by the CPU worker with no failures, in English and then again in Latin after the script changed. The library is mostly plain gradients, so most have no text. A test upload of the trial settings screenshot read all six lines exactly on both, and "authentication" found it by its text on both. The script dialog lists the 11 scripts. The test upload was deleted afterwards.
 
 ## Captions build
 

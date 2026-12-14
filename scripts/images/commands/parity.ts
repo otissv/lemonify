@@ -23,6 +23,7 @@ import type { ResultService } from '../../../src/server/services/result-service.
 import type { SourceService } from '../../../src/server/services/source-service.ts'
 import type { SearchService } from '../../../src/server/services/search-service.ts'
 import type { CaptionService } from '../../../src/server/services/caption-service.ts'
+import type { TextReadingService } from '../../../src/server/services/text-reading-service.ts'
 import type { UserService } from '../../../src/server/services/user-service.ts'
 import type { WorkflowService } from '../../../src/server/services/workflow-service.ts'
 import type { ImageCommand } from '../cli.ts'
@@ -102,6 +103,8 @@ import {
   sourceSearchCommand,
   sourceSimilarCommand,
   sourceCaptionCommand,
+  sourceTextCommand,
+  sourceTextScriptCommand,
   sourceUsageCommand,
 } from './source.ts'
 import { userListCommand } from './user.ts'
@@ -372,6 +375,16 @@ export const CAPTION_COMMANDS = {
   },
   queueWaiting: BACKGROUND,
 } as const satisfies Record<keyof CaptionService, Coverage>
+
+export const TEXT_COMMANDS = {
+  text: [sourceTextCommand],
+  script: [sourceTextScriptCommand],
+  setScript: [sourceTextScriptCommand],
+  request: {
+    internal: 'queued by the library when a new image is uploaded',
+  },
+  queueWaiting: BACKGROUND,
+} as const satisfies Record<keyof TextReadingService, Coverage>
 
 export const RESULT_COMMANDS = {
   list: [resultListCommand],

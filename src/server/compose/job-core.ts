@@ -5,6 +5,10 @@ import type { WorkerPool } from '@/features/ai/ai-tools'
 import path from 'node:path'
 
 import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
+import {
+  textReadingManifest,
+  textScriptChoices,
+} from '@/lib/ai/text-reading-catalogue'
 
 import {
   AiToolRegistry,
@@ -34,6 +38,8 @@ import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
 import { OnnxCaptionEngine } from '../ai/caption-engine.ts'
+import { OnnxTextReadingEngine } from '../ai/text-reading-engine.ts'
+import type { TextReadingEngine } from '../ai/text-reading-engine.ts'
 import type { CaptionEngine } from '../ai/caption-engine.ts'
 import { OnnxSearchEngine } from '../ai/search-engine.ts'
 import type { SearchEngine } from '../ai/search-engine.ts'
@@ -49,6 +55,7 @@ import type { JobDao } from '../dao/job-dao.ts'
 import { PostgresJobDao } from '../dao/postgres/job-dao.ts'
 import { PostgresResultDao } from '../dao/postgres/result-dao.ts'
 import { PostgresCaptionDao } from '../dao/postgres/caption-dao.ts'
+import { PostgresTextDao } from '../dao/postgres/text-dao.ts'
 import { PostgresSearchDao } from '../dao/postgres/search-dao.ts'
 import { PostgresSourceDao } from '../dao/postgres/source-dao.ts'
 import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
@@ -94,6 +101,8 @@ import { ResultService } from '../services/result-service.ts'
 import { SEARCH_WAIT_MS, SearchService } from '../services/search-service.ts'
 import { CaptionService } from '../services/caption-service.ts'
 import { CaptionPicturesHandler } from '../jobs/handlers/caption-handlers.ts'
+import { ReadTextHandler } from '../jobs/handlers/text-handlers.ts'
+import { TextReadingService } from '../services/text-reading-service.ts'
 import { UsedItems } from '../services/used-items.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
 import { SharpImageEngine } from '../tools/image-engine.ts'
@@ -134,6 +143,8 @@ export type JobCoreDeps = {
   searchEngine?: SearchEngine
   /** Florence-2 base on ONNX Runtime on the CPU, for captions, unless a test stands in for it. */
   captionEngine?: CaptionEngine
+  /** PaddleOCR on ONNX Runtime on the CPU, for text reading, unless a test stands in for it. */
+  textEngine?: TextReadingEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -150,6 +161,7 @@ export type JobCore = {
     workflows: PostgresWorkflowDao
     search: PostgresSearchDao
     captions: PostgresCaptionDao
+    texts: PostgresTextDao
   }
   stores: {
     sources: FileSourceStore
@@ -166,6 +178,10 @@ export type JobCore = {
   captions: CaptionService
   /** The caption model, loaded in this process when a job first needs it; closed with the app. */
   captionEngine: CaptionEngine
+  /** Text reading: the text in each library picture read by a CPU worker in its owner's script (AI tools decisions 92 to 98). */
+  texts: TextReadingService
+  /** The text reading models, loaded in this process when a job first needs them; closed with the app. */
+  textEngine: TextReadingEngine
   usedItems: UsedItems
   /** The library, which AI mask tools save their mattes to (AI tools decision 5). */
   sources: SourceService
@@ -223,6 +239,7 @@ function buildDaos(database: Knex, changes: ChangePublisher): JobCore['daos'] {
     workflows: new PostgresWorkflowDao(database),
     search: new PostgresSearchDao(database),
     captions: new PostgresCaptionDao(database),
+    texts: new PostgresTextDao(database),
   }
 }
 
@@ -326,6 +343,16 @@ function buildHandlers(
       clock: deps.clock,
       logger,
     }),
+    [JobKind.ReadText]: new ReadTextHandler({
+      sources: daos.sources,
+      sourceStore: stores.sources,
+      texts: daos.texts,
+      engine: parts.textEngine,
+      defaultScript: textReadingManifest().defaultScript,
+      changes,
+      clock: deps.clock,
+      logger,
+    }),
     [JobKind.SearchText]: new SearchTextHandler({
       engine: parts.searchEngine,
       logger,
@@ -379,6 +406,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     sources: daos.sources,
     search: daos.search,
     captions: daos.captions,
+    texts: daos.texts,
     jobs,
     jobDao: daos.jobs,
     model: searchEngine.model.name,
@@ -394,6 +422,20 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     jobs,
     jobDao: daos.jobs,
     model: captionEngine.model.name,
+    changes,
+    clock,
+    logger,
+  })
+  const textEngine =
+    deps.textEngine ??
+    new OnnxTextReadingEngine({ modelsRoot: path.resolve(ONNX_MODELS_ROOT) })
+  const texts = new TextReadingService({
+    sources: daos.sources,
+    texts: daos.texts,
+    jobs,
+    jobDao: daos.jobs,
+    scripts: textScriptChoices(),
+    defaultScript: textReadingManifest().defaultScript,
     changes,
     clock,
     logger,
@@ -422,7 +464,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     maxUploadBytes: config.maxUploadBytes,
     changes,
     previewCopies,
-    newPictures: [search, captions],
+    newPictures: [search, captions, texts],
   })
   const documents = new DocumentService({
     documents: daos.documents,
@@ -569,6 +611,8 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     searchEngine,
     captions,
     captionEngine,
+    texts,
+    textEngine,
     usedItems,
     sources,
     documents,

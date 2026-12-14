@@ -75,6 +75,8 @@ import {
   sourceSearchCommand,
   sourceSimilarCommand,
   sourceCaptionCommand,
+  sourceTextCommand,
+  sourceTextScriptCommand,
   sourceUsageCommand,
 } from './source.ts'
 import {
@@ -125,6 +127,8 @@ export const COMMANDS: readonly ImageCommand[] = [
   sourceSearchCommand,
   sourceSimilarCommand,
   sourceCaptionCommand,
+  sourceTextCommand,
+  sourceTextScriptCommand,
   sourceUsageCommand,
   sourceDeleteCommand,
   documentCreateCommand,

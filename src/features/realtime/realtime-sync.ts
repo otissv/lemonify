@@ -105,6 +105,9 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
         case 'captions.changed':
           useLibraryStore.getState().noteCaptionsChanged()
           return
+        case 'texts.changed':
+          useLibraryStore.getState().noteTextsChanged()
+          return
         case 'document.updated':
           usageChanged()
           planInputCache.forgetItem(event.documentId)

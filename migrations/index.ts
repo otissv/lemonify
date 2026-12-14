@@ -9,6 +9,7 @@ import { portraitDepthsMigration } from './20261212000100-portrait-depths.ts'
 import { ranOnCpuMigration } from './20261213000100-ran-on-cpu.ts'
 import { sourceEmbeddingsMigration } from './20261214000100-source-embeddings.ts'
 import { sourceCaptionsMigration } from './20261214000200-source-captions.ts'
+import { sourceTextsMigration } from './20261214000300-source-texts.ts'
 
 export type Migration = {
   name: string
@@ -27,4 +28,5 @@ export const MIGRATIONS: readonly Migration[] = [
   ranOnCpuMigration,
   sourceEmbeddingsMigration,
   sourceCaptionsMigration,
+  sourceTextsMigration,
 ]

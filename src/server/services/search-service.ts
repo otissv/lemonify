@@ -2,6 +2,7 @@ import { WorkerPool } from '@/features/ai/ai-tools'
 import { filterByQuery } from '@/features/app/sidebar-search'
 
 import type { CaptionDao } from '../dao/caption-dao.ts'
+import type { TextDao } from '../dao/text-dao.ts'
 import type { JobDao } from '../dao/job-dao.ts'
 import type { SearchDao } from '../dao/search-dao.ts'
 import type { SourceDao, SourceRecord } from '../dao/source-dao.ts'
@@ -50,7 +51,7 @@ export type SearchMatch = {
 }
 
 export type SearchResults = {
-  /** Name matches first, then caption matches, each newest first, then meaning matches, closest first. */
+  /** Name matches first, then caption matches, then read text matches, each newest first, then meaning matches, closest first. */
   matches: SearchMatch[]
   /** How many of the person's pictures are still waiting to be worked out, and so cannot be found by meaning yet. */
   waiting: number
@@ -63,6 +64,8 @@ export type SearchServiceDependencies = {
   search: SearchDao
   /** The pictures' captions, which a search's words are matched against too (AI tools decision 90). */
   captions: CaptionDao
+  /** The text read in the pictures, which a search's words are matched against after captions (AI tools decision 96). */
+  texts: Pick<TextDao, 'textsOf'>
   jobs: JobService
   jobDao: JobDao
   /** The search model's name; numbers of other models are never compared. */
@@ -100,25 +103,32 @@ function byId(sources: ReadonlyArray<SourceRecord>): Map<string, SourceRecord> {
   return found
 }
 
-/** The pictures whose file name holds every word of `text`, then those whose caption does (decisions 81 and 90). */
+/** Words kept about each picture that a search is matched against, by picture id. */
+type PictureWords = { by: MatchedBy; words: ReadonlyMap<string, string> }
+
+/** The pictures whose file name holds every word of `text`, then those whose caption does, then those whose read text does, each picture once (decisions 81, 90 and 96). */
 function wordMatches(
   sources: ReadonlyArray<SourceRecord>,
-  captions: ReadonlyMap<string, string>,
+  kept: ReadonlyArray<PictureWords>,
   text: string,
 ): SearchMatch[] {
   const matches: SearchMatch[] = []
-  const named = new Set<string>()
+  const found = new Set<string>()
   for (const source of filterByQuery(sources, text, ({ fileName }) => [
     fileName,
   ])) {
-    named.add(source.id)
+    found.add(source.id)
     matches.push({ source, by: MatchedBy.Name, score: null })
   }
-  const unnamed = sources.filter(({ id }) => !named.has(id))
-  for (const source of filterByQuery(unnamed, text, ({ id }) => [
-    captions.get(id) ?? '',
-  ]))
-    matches.push({ source, by: MatchedBy.Caption, score: null })
+  for (const { by, words } of kept) {
+    const rest = sources.filter(({ id }) => !found.has(id))
+    for (const source of filterByQuery(rest, text, ({ id }) => [
+      words.get(id) ?? '',
+    ])) {
+      found.add(source.id)
+      matches.push({ source, by, score: null })
+    }
+  }
   return matches
 }
 
@@ -176,18 +186,21 @@ export class SearchService implements NewPictureRequests {
     return this.#deps.search.countWaiting(actor.userId, this.#deps.model)
   }
 
-  /** The person's pictures whose file name holds every word of `text`, then those whose caption does, then those close to it in meaning (decisions 81, 82 and 90). */
+  /** The person's pictures whose file name holds every word of `text`, then those whose caption does, then those whose read text does, then those close to it in meaning (decisions 81, 82, 90 and 96). */
   async search(
     actor: Actor,
     raw: string,
     signal?: AbortSignal,
   ): Promise<SearchResults> {
     const text = textOf(raw)
-    const { sources, search, captions, model } = this.#deps
+    const { sources, search, captions, texts, model } = this.#deps
     const library = await sources.listByOwner(actor.userId)
     const named = wordMatches(
       library,
-      await captions.textsOf(actor.userId),
+      [
+        { by: MatchedBy.Caption, words: await captions.textsOf(actor.userId) },
+        { by: MatchedBy.Text, words: await texts.textsOf(actor.userId) },
+      ],
       text,
     )
     const waiting = await search.countWaiting(actor.userId, model)

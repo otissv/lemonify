@@ -99,6 +99,8 @@ describe('COMMANDS', () => {
       'source search',
       'source similar',
       'source caption',
+      'source text',
+      'source text-script',
       'source usage',
       'source delete',
       'document create',

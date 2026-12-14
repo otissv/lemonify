@@ -33,6 +33,8 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('search.changed') }),
   /** Library pictures' captions were written or edited: what a picture's caption says, and what a search finds, is out of date (AI tools decisions 88 to 90). */
   z.strictObject({ type: z.literal('captions.changed') }),
+  /** Text was read in library pictures, or the person chose another script: what a picture's text says, and what a search finds, is out of date (AI tools decisions 93, 95 and 96). */
+  z.strictObject({ type: z.literal('texts.changed') }),
   /** A workflow's content or name is now at this revision. */
   z.strictObject({
     type: z.literal('workflow.updated'),
