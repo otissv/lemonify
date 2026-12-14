@@ -80,6 +80,26 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 68  | How Deblur changes the picture | Decided | Agreed 2026-12-13: an AI step that gives the sharpened picture, in 512 × 512 tiles with a 32 px overlap blended where they overlap; a step mask limits it to part of the picture, as Denoise (decisions 36 and 37). |
 | 69  | Deblur in the browser | Decided | Agreed 2026-12-13: yes, the same files on WebGPU under decision 7's switch, Server by default. |
 | 70  | Deblur settings | Decided | Agreed 2026-12-13: Strength, 0 to 100%, 100% by default, mixing the sharpened picture with the original, as Face restoration's (decision 45); changing it needs no new run. Chosen over no settings beyond the blur type. |
+| 71  | Low-light model | Decided | Agreed 2026-12-14: HVI-CIDNet Generalization (MIT, `Fediory/HVI-CIDNet`), `Fediory/HVI-CIDNet-Generalization` `model.safetensors` at commit `51481ef` (SHA-256 `22914071…`), exported by us to ONNX fp32 with the source at commit `1a695d6`, opset 17, any picture size (8 MB); its HVI colour conversion rewritten with `torch.where` for the export, giving the same output. Measured 2026-12-13 on three photos darkened to two levels: the best on average, natural and low in noise; a 512 × 512 tile takes 108 ms and 1330 MiB VRAM on the RTX 3080 (0.7 s to load), 112 ms in the browser (2 s to load), 0.9 s on the CPU; GPU and browser match the CPU; a whole 1920 × 1080 picture runs out of memory on both. Chosen over Retinexformer LOL v2 real (grain, a green cast on one photo) and CIDNet's LOLv1 and SICE weights (grain; too dim). MIRNet is left out: Academic Public License, non-commercial. |
+| 72  | Where the Low-light model is downloaded from | Decided | Agreed 2026-12-14: our ONNX export, with CIDNet's MIT licence file and a note on how it was made, is a release asset on the public `otissv/lemonify` GitHub repo (release `models-cidnet-1`), pinned by URL and SHA-256 in the catalogue (decision 6), as decisions 61 and 67; the user publishes it. |
+| 73  | How Low-light enhance changes the picture | Decided | Agreed 2026-12-14: an AI step that gives the brightened picture, in 512 × 512 tiles with a 32 px overlap blended where they overlap, as Denoise and Deblur (decision 68); a step mask limits it. Measured: tiles came within 26 to 31 dB of a whole-picture run with no seams. Chosen over a small run carried to full size as a gain, which brought the noise back. |
+| 74  | Low-light enhance in the browser | Decided | Agreed 2026-12-14: yes, the same file on WebGPU under decision 7's switch, Server by default. |
+| 75  | Low-light enhance Strength | Decided | Agreed 2026-12-14: Strength, 0 to 100%, 100% by default, mixing the result with the picture before the step, as Deblur (decision 70); changing it needs no new run. |
+| 76  | Low-light Brightness setting | Decided | Agreed 2026-12-14: none; the model chooses the level and Strength tones it down. Chosen over a gamma curve before the model, which would run it again on each change. |
+
+## Low-light enhance build
+
+Checklist for decisions 71 to 76.
+
+- [ ] Release `models-cidnet-1` on `otissv/lemonify` with the ONNX export, the MIT licence and the export note (decision 72); the user publishes it.
+- [ ] Catalogue entry pinned by URL and SHA-256 (decision 6).
+- [ ] Low-light engine on the server on the shared 512 × 512 tiles (decision 73), CPU fallback (decision 49).
+- [ ] Low-light AI step with Strength drawn over the kept result (decision 75), step mask.
+- [ ] Browser runtime on WebGPU under decision 7's switch (decision 74).
+- [ ] CLI command.
+- [ ] Website: step options and workflow options.
+- [ ] Docs: low-light enhance, the CLI guide and the README.
+- [ ] Server run on the GPU and browser run on WebGPU.
 
 ## Deblur build
 
@@ -316,7 +336,7 @@ Inpainting does not need much on its own. LaMa, the usual model for removing obj
 | Deblur                      | Sharpens motion and focus blur                             | Shaky or slightly missed shots                                                    | Restormer (motion, defocus), NAFNet                   | MIT                  | Medium: 5.7 GB at 512 px tiles (measured)                                           |
 | Colourise                   | Adds plausible colour to black-and-white photos            | Old family photos, archive scans                                                  | DDColor (tiny, large)                                 | Apache 2.0           | Small: 1 to 3 GB                                                                    |
 | Face restoration            | Rebuilds the detail of small or damaged faces              | Old photos, group shots, heavily compressed images                                | RestoreFormer++, PMRF                                 | Apache 2.0; MIT      | Small: 1 to 3 GB (faces are worked at 512 px)                                       |
-| Low-light enhance           | Brightens dark photos without blowing out the bright parts | Night and indoor shots                                                            | Retinexformer, HVI-CIDNet, MIRNet (low-light weights) | MIT; MIT; Apache 2.0 | Tiny; MIRNet Small: 1 to 2 GB                                                       |
+| Low-light enhance           | Brightens dark photos without blowing out the bright parts | Night and indoor shots                                                            | HVI-CIDNet, Retinexformer                             | MIT                  | Small: 1.3 GB at 512 px tiles (measured)                                         |
 
 ## Tools that make a selection (a mask) for later steps
 
