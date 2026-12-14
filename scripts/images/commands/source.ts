@@ -57,7 +57,7 @@ export const sourceListCommand = defineAppCommand({
 
 export const sourceSearchCommand = defineAppCommand({
   name: 'source search',
-  summary: 'Find your sources by file name and by meaning',
+  summary: 'Find your sources by file name, caption, text and meaning',
   synopsis: '<text>',
   help: `Finds your images whose file name holds every word of <text>, then those
 whose picture is close to <text> in meaning, worked out by the SigLIP 2 model on
