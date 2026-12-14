@@ -26,7 +26,7 @@ interface LibraryToolbarProps {
   onFiles: (files: ReadonlyArray<File>) => void
 }
 
-/** Above the images: search by file name, the order, and uploading from this computer. */
+/** Above the images: search by file name and by meaning, the order, and uploading from this computer. */
 export function LibraryToolbar({
   query,
   sort,
@@ -64,7 +64,7 @@ export function LibraryToolbar({
         <Input
           type="search"
           aria-label="Search the library"
-          placeholder="Search the library"
+          placeholder="Search by name or meaning"
           className="pl-9"
           value={query}
           onChange={handleQuery}

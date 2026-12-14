@@ -1,0 +1,59 @@
+{
+  "models": [
+    {
+      "name": "siglip2-base-patch16-224",
+      "description": "SigLIP 2 base",
+      "directory": "siglip2-base-patch16-224",
+      "dimensions": 768,
+      "picture": {
+        "file": {
+          "name": "vision_model.onnx",
+          "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/vision_model.onnx",
+          "sha256": "c0573e3f4140c3a7c4e9cc5912bd6b26a033b46a6a8e8af26cbea262b163bcad",
+          "bytes": 371807752
+        },
+        "input": {
+          "name": "pixel_values",
+          "size": 224,
+          "mean": [0.5, 0.5, 0.5],
+          "std": [0.5, 0.5, 0.5]
+        },
+        "output": {
+          "name": "pooler_output"
+        }
+      },
+      "text": {
+        "file": {
+          "name": "text_model.onnx",
+          "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/onnx/text_model.onnx",
+          "sha256": "baf12d941beabafafb14f7b4adb38dc15be18681b964a84410ec53d9d65e6293",
+          "bytes": 1129469657
+        },
+        "tokenizer": {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/resolve/dedd1e35000301332db9d8d769b3c0f9d5af72ad/tokenizer.json",
+          "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322",
+          "bytes": 34363039
+        },
+        "input": {
+          "name": "input_ids"
+        },
+        "lowercase": true,
+        "output": {
+          "name": "pooler_output"
+        }
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/google-research/big_vision/7f662cea36eedf97ec34719202edfe3f1953de5b/LICENSE",
+        "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1",
+        "bytes": 11356
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Michael Tschannen, Alexey Gritsenko, Xiao Wang and others at Google DeepMind",
+        "source": "https://huggingface.co/google/siglip2-base-patch16-224"
+      }
+    }
+  ]
+}

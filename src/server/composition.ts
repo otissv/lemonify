@@ -45,6 +45,8 @@ import { DocumentBundleService } from './services/document-bundle-service.ts'
 import { RenderService } from './services/render-service.ts'
 import type { PreviewCopyService } from './services/preview-copy-service.ts'
 import type { ResultService } from './services/result-service.ts'
+import type { SearchService } from './services/search-service.ts'
+import type { SearchEngine } from './ai/search-engine.ts'
 import type { SourceService } from './services/source-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { UserService } from './services/user-service.ts'
@@ -104,6 +106,8 @@ export type App = {
   results: ResultService
   /** The copies of uploaded images and AI results that the browser engines render from. */
   previewCopies: PreviewCopyService
+  /** Search by meaning: finds library pictures by text and by a picture (AI tools decisions 77 to 84). */
+  search: SearchService
   renders: RenderService
   bundles: DocumentBundleService
   jobs: JobService
@@ -163,6 +167,8 @@ export type AppOverrides = {
   deblurEngine?: AiStepEngine
   /** Stands in for HVI-CIDNet on ONNX Runtime, for Low-light enhance. */
   lowLightEngine?: AiStepEngine
+  /** Stands in for SigLIP 2 on ONNX Runtime, for search by meaning. */
+  searchEngine?: SearchEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -250,6 +256,7 @@ export async function createApp(
     colouriseEngine: overrides.colouriseEngine,
     deblurEngine: overrides.deblurEngine,
     lowLightEngine: overrides.lowLightEngine,
+    searchEngine: overrides.searchEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -366,6 +373,7 @@ export async function createApp(
     await results.sweepOrphans(ORPHAN_GRACE_MS)
     await jobs.sweepFinished(config.jobRetentionDays)
     await removeOlderThan(workDir(config), WORK_FOLDER_MAX_AGE_MS)
+    await core.search.queueWaiting()
   }
 
   let maintenanceTimer: ReturnType<typeof setInterval> | undefined
@@ -391,6 +399,7 @@ export async function createApp(
     onnxModels,
     results,
     previewCopies,
+    search: core.search,
     renders,
     bundles,
     jobs,
@@ -421,6 +430,7 @@ export async function createApp(
         await workers?.stop()
         await running.stop({ abort: true })
         await aiTools.close()
+        await core.searchEngine.close()
         await channel?.close()
         await auth.close()
         await database.destroy()

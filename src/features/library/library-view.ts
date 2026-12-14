@@ -1,5 +1,7 @@
 import type { SourceSummary } from '@/features/documents/document'
 import { filterByQuery } from '@/features/app/sidebar-search'
+import { MatchedBy } from '@/features/sources/search-match'
+import type { LibraryMatch } from '@/features/sources/search-match'
 
 /** The orders the library page can show its images in. */
 export enum LibrarySort {
@@ -47,4 +49,33 @@ export function shownSources(
     case LibrarySort.Largest:
       return kept.sort((a, b) => b.bytes - a.bytes)
   }
+}
+
+/**
+ * The images a server search found, as the library holds them now (an image
+ * deleted since is left out): the name matches in the order asked for, then
+ * the meaning matches, closest first, as the search gave them (AI tools
+ * decision 81).
+ */
+export function searchedSources(
+  sources: ReadonlyArray<SourceSummary>,
+  matches: ReadonlyArray<LibraryMatch>,
+  sort: LibrarySort,
+): SourceSummary[] {
+  const held = new Map<string, SourceSummary>()
+  for (const source of sources) held.set(source.id, source)
+  const named = new Set<string>()
+  const byMeaning: SourceSummary[] = []
+  for (const { source, by } of matches) {
+    const current = held.get(source.id)
+    if (current === undefined) continue
+    if (by === MatchedBy.Name) named.add(source.id)
+    else byMeaning.push(current)
+  }
+  const byName = shownSources(
+    sources.filter(({ id }) => named.has(id)),
+    '',
+    sort,
+  )
+  return [...byName, ...byMeaning]
 }

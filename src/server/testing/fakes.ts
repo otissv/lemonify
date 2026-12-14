@@ -18,6 +18,9 @@ import type { Actor } from '../domain/actor.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { PreviewCopyImage } from '../jobs/job-types.ts'
 import type { PreviewCopyRequests } from '../services/preview-copy-service.ts'
+import type { SearchPictureRequests } from '../services/search-service.ts'
+import type { SearchEngine } from '../ai/search-engine.ts'
+import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { ValidationError } from '../errors.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
@@ -280,6 +283,40 @@ export class RecordingPreviewCopies implements PreviewCopyRequests {
 
   async request(actor: Actor, image: PreviewCopyImage): Promise<void> {
     this.requests.push({ userId: actor.userId, image })
+  }
+}
+
+/** Stands in for SigLIP 2: every picture and text is given the same numbers, so search runs with no model. */
+export class FakeSearchEngine implements SearchEngine {
+  readonly model = defaultSearchModel()
+  readonly pictures: string[] = []
+  readonly texts: string[] = []
+
+  #numbers(): Float32Array {
+    const numbers = new Float32Array(this.model.dimensions)
+    numbers[0] = 1
+    return numbers
+  }
+
+  async picture(file: string): Promise<Float32Array> {
+    this.pictures.push(file)
+    return this.#numbers()
+  }
+
+  async text(text: string): Promise<Float32Array> {
+    this.texts.push(text)
+    return this.#numbers()
+  }
+
+  async close(): Promise<void> {}
+}
+
+/** Remembers the pictures a service asked to have worked out for search, instead of queueing them. */
+export class RecordingSearchPictures implements SearchPictureRequests {
+  readonly requests: Array<{ userId: string; sourceId: string }> = []
+
+  async request(actor: Actor, sourceId: string): Promise<void> {
+    this.requests.push({ userId: actor.userId, sourceId })
   }
 }
 

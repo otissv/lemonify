@@ -10,6 +10,8 @@ import { faceRestoreModelFiles } from './face-restore-catalogue.ts'
 import type { FaceRestoreModel } from './face-restore-catalogue.ts'
 import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
+import { searchModelFiles } from './search-catalogue.ts'
+import type { SearchModel } from './search-catalogue.ts'
 import { segmentModelFiles } from './segment-catalogue.ts'
 import type { SegmentModel } from './segment-catalogue.ts'
 
@@ -108,6 +110,32 @@ export async function installLowLightModel(
     fetch: fetcher,
   })
   return path.join(directory, model.file.name)
+}
+
+/** Where a search model's files are, once installed. */
+export interface SearchModelPaths {
+  picture: string
+  text: string
+  tokenizer: string
+}
+
+/** Downloads a search model's picture and text models, its tokenizer and its licence file into one folder of `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 77); gives their paths. */
+export async function installSearchModel(
+  root: string,
+  model: SearchModel,
+  fetcher?: Fetcher,
+): Promise<SearchModelPaths> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: searchModelFiles(model),
+    fetch: fetcher,
+  })
+  return {
+    picture: path.join(directory, model.picture.file.name),
+    text: path.join(directory, model.text.file.name),
+    tokenizer: path.join(directory, model.text.tokenizer.name),
+  }
 }
 
 /** Where Face restoration's two models are, once installed. */

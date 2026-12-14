@@ -9,7 +9,14 @@ import {
   MAX_SOURCES_PER_DELETE,
   toSourceSummary,
 } from '../../../src/server/services/source-service.ts'
+import { MAX_SEARCH_TEXT_LENGTH } from '../../../src/server/jobs/job-types.ts'
+import {
+  MAX_MATCHES,
+  MEANING_MARGIN,
+  toSearchView,
+} from '../../../src/server/services/search-service.ts'
 import { defineAppCommand } from '../app-command.ts'
+import { withWorkers } from '../job-workers.ts'
 
 export const sourceAddCommand = defineAppCommand({
   name: 'source add',
@@ -44,6 +51,47 @@ export const sourceListCommand = defineAppCommand({
   async run({ app, actor }) {
     const sources = await app.sources.list(actor)
     return { sources: sources.map(toSourceSummary) }
+  },
+})
+
+export const sourceSearchCommand = defineAppCommand({
+  name: 'source search',
+  summary: 'Find your sources by file name and by meaning',
+  synopsis: '<text>',
+  help: `Finds your images whose file name holds every word of <text>, then those
+whose picture is close to <text> in meaning, worked out by the SigLIP 2 model on
+the CPU (AI tools decisions 77 to 82). Name matches come first, newest first;
+meaning matches follow, closest first: those scoring within ${MEANING_MARGIN} of the best
+one, at most ${MAX_MATCHES}. Each match has "by" ("name" or "meaning") and, for a meaning
+match, its "score" (1 at best). "waiting" is how many images are not worked out
+yet and so cannot be found by meaning; "notice" says why meaning matches are
+missing, when they are. <text> is 1 to ${MAX_SEARCH_TEXT_LENGTH} characters.`,
+  shape: { text: z.string().min(1).max(MAX_SEARCH_TEXT_LENGTH) },
+  positionals: ['text'],
+  async run({ app, actor, options }) {
+    return toSearchView(
+      await withWorkers(app, () => app.search.search(actor, options.text)),
+      toSourceSummary,
+    )
+  },
+})
+
+export const sourceSimilarCommand = defineAppCommand({
+  name: 'source similar',
+  summary: 'List your sources most like one source',
+  synopsis: '<id>',
+  help: `Lists your other images closest in meaning to the source, closest first, at
+most ${MAX_MATCHES} (AI tools decision 83), each with its "score" (1 at best). It runs no
+model: it compares the numbers kept for each image. Fails while
+the source is still waiting to be worked out (exit code 7) or could not be read
+(exit code 4).`,
+  shape: { id: z.string().min(1) },
+  positionals: ['id'],
+  async run({ app, actor, options }) {
+    return toSearchView(
+      await app.search.similar(actor, options.id),
+      toSourceSummary,
+    )
   },
 })
 

@@ -29,6 +29,10 @@ export enum JobKind {
   AiLayer = 'ai-layer',
   /** The depth a Portrait focus step blurs by, worked out once from the picture before it and kept in the step (AI tools decisions 25 and 30). */
   PortraitDepth = 'portrait-depth',
+  /** Search by meaning's numbers of a newly added picture, or of every picture of the User still waiting (AI tools decision 80). */
+  SearchPictures = 'search-pictures',
+  /** Search by meaning's numbers of a search text, for the person waiting on the search (AI tools decisions 78 and 81). */
+  SearchText = 'search-text',
 }
 
 export enum JobState {
@@ -59,6 +63,8 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.AiMaskPreview]: 0,
   [JobKind.AiLayer]: 0,
   [JobKind.PortraitDepth]: 0,
+  [JobKind.SearchPictures]: 3,
+  [JobKind.SearchText]: 0,
 }
 
 /**
@@ -67,7 +73,11 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
  * by it, so adding a thousand images to a workflow never stops the User's own
  * previews from being queued.
  */
-export const UNCOUNTED_JOB_KINDS: ReadonlyArray<JobKind> = [JobKind.PreviewCopy]
+export const UNCOUNTED_JOB_KINDS: ReadonlyArray<JobKind> = [
+  JobKind.PreviewCopy,
+  JobKind.SearchPictures,
+  JobKind.SearchText,
+]
 
 export function isCounted(kind: JobKind): boolean {
   return !UNCOUNTED_JOB_KINDS.includes(kind)
@@ -75,6 +85,16 @@ export function isCounted(kind: JobKind): boolean {
 
 const id = z.string().min(1)
 const revision = z.number().int().nonnegative()
+
+/** The longest search text, in characters (AI tools decision 81). */
+export const MAX_SEARCH_TEXT_LENGTH = 200
+
+/** A search text as the search model is given it. */
+export const SearchTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_SEARCH_TEXT_LENGTH)
 
 /** What a preview copy is made of: an uploaded image, or an AI result by its key. */
 export enum PreviewCopyOf {
@@ -213,6 +233,18 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     batchKey: z.string().min(1),
   }),
   z.strictObject({
+    kind: z.literal(JobKind.SearchPictures),
+    /** The search model the numbers are for; a job for another model than the server's does nothing. */
+    model: id,
+    /** The newly added picture; absent, every picture of the User still waiting. */
+    sourceId: id.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.SearchText),
+    model: id,
+    text: SearchTextSchema,
+  }),
+  z.strictObject({
     kind: z.literal(JobKind.AiLayer),
     documentId: id,
     /** The pixel layer the tool works on; the new layer goes above it. */
@@ -325,6 +357,16 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     /** Where those pixels start in the layer's own coordinates. */
     left: z.number().int(),
     top: z.number().int(),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.SearchPictures),
+    /** How many pictures were worked out. */
+    worked: z.number().int().nonnegative(),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.SearchText),
+    /** The text's numbers, of unit length. */
+    numbers: z.array(z.number()).min(1),
   }),
   z.strictObject({
     kind: z.literal(JobKind.AiLayer),

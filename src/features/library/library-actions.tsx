@@ -1,9 +1,10 @@
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
 import { DeleteImagesDialog } from '@/features/library/delete-images-dialog'
+import { similarSearchOf } from '@/features/library/library-search'
 import type { LibraryNotice } from '@/features/library/use-library-actions'
 import { useLibraryActions } from '@/features/library/use-library-actions'
 import type { SourceUsage } from '@/features/library/use-source-usage'
@@ -94,6 +95,8 @@ export function LibraryActions({
 }: LibraryActionsProps): React.JSX.Element {
   const { workflows } = rootRoute.useLoaderData()
   const actions = useLibraryActions(selected, onChanged)
+  const navigate = useNavigate()
+  const [only] = selected
   const [asking, setAsking] = useState<Asking | undefined>(undefined)
   const reasonId = useId()
   const blocked = inUse(usage)
@@ -125,6 +128,11 @@ export function LibraryActions({
     void actions.openAsDocuments()
   }
 
+  function handleMoreLikeThis(): void {
+    if (only === undefined) return
+    void navigate({ to: '/library', search: similarSearchOf(only.id) })
+  }
+
   function handleDelete(): void {
     setAsking(undefined)
     void actions.deleteSelected()
@@ -152,6 +160,11 @@ export function LibraryActions({
         >
           Run workflow on these…
         </Button>
+        {selected.length === 1 && (
+          <Button variant="secondary" size="sm" onClick={handleMoreLikeThis}>
+            More like this
+          </Button>
+        )}
         <Button
           variant="destructive"
           size="sm"

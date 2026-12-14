@@ -20,6 +20,7 @@ import {
   FixedClock,
   MemorySourceStore,
   RecordingPreviewCopies,
+  RecordingSearchPictures,
   RecordingPublisher,
   SequenceIds,
   bytesOf,
@@ -44,6 +45,7 @@ let clock: FixedClock
 let workflows: MemoryWorkflowDao
 let changes: RecordingPublisher
 let previewCopies: RecordingPreviewCopies
+let searchPictures: RecordingSearchPictures
 let service: SourceService
 
 beforeEach(() => {
@@ -51,6 +53,7 @@ beforeEach(() => {
   workflows = new MemoryWorkflowDao(memory)
   changes = new RecordingPublisher()
   previewCopies = new RecordingPreviewCopies()
+  searchPictures = new RecordingSearchPictures()
   store = new MemorySourceStore()
   inspector = new FakeImageInspector()
   clock = new FixedClock()
@@ -65,6 +68,7 @@ beforeEach(() => {
     maxUploadBytes: 100,
     changes,
     previewCopies,
+    searchPictures,
   })
 })
 
@@ -391,6 +395,7 @@ describe('SourceService.deleteMany', () => {
       maxUploadBytes: 100,
       changes,
       previewCopies,
+      searchPictures,
     })
 
     await expect(broken.deleteMany(ANN, [source.id])).rejects.toThrow(
@@ -421,12 +426,21 @@ describe('SourceService telling the open tabs', () => {
     expect(previewCopies.requests).toEqual([copy, copy])
   })
 
+  it('has a new image worked out for search by meaning, and not the same image again (AI tools decision 80)', async () => {
+    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
+    await service.upload(ANN, bytesOf('hello'), 'b.png')
+    expect(searchPictures.requests).toEqual([
+      { userId: 'ann', sourceId: source.id },
+    ])
+  })
+
   it('asks for no preview copy when an upload is refused', async () => {
     inspector.refused.add(sha256('hello'))
     await expect(
       service.upload(ANN, bytesOf('hello'), 'a.png'),
     ).rejects.toBeInstanceOf(ValidationError)
     expect(previewCopies.requests).toEqual([])
+    expect(searchPictures.requests).toEqual([])
   })
 
   it('says nothing when an upload is refused', async () => {
@@ -499,6 +513,7 @@ describe('SourceService.delete racing a workflow change', () => {
       maxUploadBytes: 100,
       changes,
       previewCopies,
+      searchPictures,
     })
 
     await expect(racing.delete(ANN, source.id)).rejects.toThrow(

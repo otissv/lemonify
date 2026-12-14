@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SourceSummary } from '@/features/documents/document'
-import { LibrarySort, shownSources } from '@/features/library/library-view'
+import {
+  LibrarySort,
+  searchedSources,
+  shownSources,
+} from '@/features/library/library-view'
+import { MatchedBy } from '@/features/sources/search-match'
 
 function source(id: string, fileName: string, bytes: number): SourceSummary {
   return { id, fileName, mediaType: 'image/png', bytes, width: 4, height: 3 }
@@ -63,5 +68,52 @@ describe('shownSources', () => {
     const list = [...NEWEST_FIRST]
     shownSources(list, '', LibrarySort.Oldest)
     expect(list).toEqual(NEWEST_FIRST)
+  })
+})
+
+describe('searchedSources (AI tools decision 81)', () => {
+  const named = (found: SourceSummary) => ({
+    source: found,
+    by: MatchedBy.Name,
+    score: null,
+  })
+  const meaning = (found: SourceSummary, score: number) => ({
+    source: found,
+    by: MatchedBy.Meaning,
+    score,
+  })
+  const [zebra, apple, mango] = NEWEST_FIRST as [
+    SourceSummary,
+    SourceSummary,
+    SourceSummary,
+  ]
+
+  it('puts the name matches first, in the order asked for, then the meaning matches as the search ranked them', () => {
+    const matches = [named(zebra), named(apple), meaning(mango, 0.2)]
+    expect(
+      ids(searchedSources(NEWEST_FIRST, matches, LibrarySort.Newest)),
+    ).toEqual(['c', 'b', 'a'])
+    expect(
+      ids(searchedSources(NEWEST_FIRST, matches, LibrarySort.Name)),
+    ).toEqual(['b', 'c', 'a'])
+    expect(
+      ids(
+        searchedSources(
+          NEWEST_FIRST,
+          [meaning(apple, 0.2), meaning(zebra, 0.19)],
+          LibrarySort.Name,
+        ),
+      ),
+    ).toEqual(['b', 'c'])
+  })
+
+  it('leaves out an image the library no longer holds, and shows the one it holds now', () => {
+    const renamed = { ...apple, fileName: 'renamed.jpg' }
+    const shown = searchedSources(
+      [zebra, renamed],
+      [meaning(apple, 0.2), meaning(mango, 0.1)],
+      LibrarySort.Newest,
+    )
+    expect(shown).toEqual([renamed])
   })
 })

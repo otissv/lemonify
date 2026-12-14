@@ -94,21 +94,43 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 82  | Which search results are shown | Decided | Agreed 2026-12-14: pictures scoring within 0.03 of the best match, at most 50, the margin tuned on the library during the build; a search with no real match still shows its closest few. Chosen over a fixed top 20 and an absolute score threshold. |
 | 83  | "More like this" | Decided | Agreed 2026-12-14: yes, in a picture's actions in the library, ranking by the numbers already kept with no model run; the CLI gets `source similar <id>`. |
 | 84  | Search by meaning in the browser | Decided | Agreed 2026-12-14: no, server only; running the text model in the browser would save about 0.2 s for a 1.1 GB download. |
+| 85  | Captions model | Decided | Agreed 2026-12-14: Florence-2 base, `onnx-community/Florence-2-base-ft` at commit `e88a44e`, MIT: best captions in the 44-picture trial, 1.1 GB, about 3.0 s per picture on the CPU; large was no better, 3× slower and wrote nonsense on WebGPU. |
+| 86  | Where captions run | Decided | Agreed 2026-12-14: the CPU worker pool, as search by meaning; WebGPU was slower (5.3 to 6.1 s per picture) and took 2554 MiB of graphics memory; not in the browser. |
+| 87  | Caption length | Decided | Agreed 2026-12-14: one sentence, from the short-caption prompt. |
+| 88  | When captions are written | Decided | Agreed 2026-12-14: in the background: on upload, and a low-priority job for the existing library, as `search-pictures`. |
+| 89  | Editing captions | Decided | Agreed 2026-12-14: yes; an edited caption is kept and never overwritten by the model; the website gets an editable field, the CLI `source caption <id> [text]`. |
+| 90  | How captions are used | Decided | Agreed 2026-12-14: shown and edited on the picture, alt text on exports, and matched by library search after names and before meaning. |
+| 91  | Where the captions model comes from | Decided | Agreed 2026-12-14: the four fp32 ONNX files from `onnx-community/Florence-2-base-ft` at `e88a44e`, SHA-256 pinned, with the MIT `LICENSE` from `microsoft/Florence-2-base-ft` at `f6c1a25` (1141 bytes). |
+
+## Captions build
+
+Checklist for decisions 85 to 91.
+
+- [ ] Catalogue entry pinned by URL and SHA-256 (decisions 6 and 91): `vision_encoder.onnx` (366549825 bytes, SHA-256 `d67258cd…`), `embed_tokens.onnx` (157560044 bytes, `90cae3de…`), `encoder_model.onnx` (173380723 bytes, `cb0bccc2…`), `decoder_model_merged.onnx` (388421753 bytes, `5207affa…`), the tokenizer, and Microsoft's MIT `LICENSE`.
+- [ ] Caption engine in the CPU worker pool (decision 86): 768 × 768 bicubic input with ImageNet mean and std, short-caption prompt (decision 87), merged decoder with its cache, `num_beams` 3 and `no_repeat_ngram_size` 3; our tokenizer reader decodes the ids, checked against Hugging Face.
+- [ ] Storage: a caption per picture with who wrote it (model or user), deleted with the picture (decision 89).
+- [ ] Background job on picture add, and one job for the existing library; waiting count (decision 88).
+- [ ] Editing: a user's caption is never overwritten (decision 89).
+- [ ] Uses: alt text on exports, library search matches captions after names and before meaning (decision 90).
+- [ ] CLI: `source caption <id> [text]`, registered in `parity.ts`.
+- [ ] Website: the caption shown and editable on the picture.
+- [ ] Docs: a captions page, the CLI guide and the README.
+- [ ] Checked in the website and the CLI on the library.
 
 ## Search by meaning build
 
 Checklist for decisions 77 to 84.
 
-- [ ] Catalogue entry for SigLIP 2 base pinned by URL and SHA-256 (decisions 6 and 77).
-- [ ] pgvector migration: `CREATE EXTENSION vector` and a table of `vector(768)` per picture and model, deleted with the picture (decision 79); the extension on test databases and CI images.
-- [ ] Search engine in the CPU worker pool: picture and text models (decision 78).
-- [ ] Background job on picture add, and one job for the existing library; waiting count on the library page (decision 80).
-- [ ] Server search: name matches first, then meaning, within 0.03 of the best, at most 50, margin tuned on the library (decisions 81 and 82); library-page-todo decision 7 updated.
-- [ ] "More like this" in a picture's actions (decision 83).
-- [ ] CLI: `source search <text>` and `source similar <id>`, registered in `parity.ts`.
-- [ ] Website: the library search box and "More like this".
-- [ ] Docs: a search by meaning page, the CLI guide and the README.
-- [ ] Checked in the website and the CLI on the library.
+- [x] Catalogue entry for SigLIP 2 base pinned by URL and SHA-256 (decisions 6 and 77): `src/lib/ai/search-models.json`, with `tokenizer.json` (34363039 bytes, SHA-256 `cb9140fa…`) and big_vision's Apache 2.0 `LICENSE` at commit `7f662ce` (11356 bytes, SHA-256 `43070e2d…`).
+- [x] pgvector migration: `CREATE EXTENSION vector` and a table of `vector(768)` per picture and model, deleted with the picture (decision 79); `compose.yaml` runs `pgvector/pgvector:pg18`, which the test databases use too.
+- [x] Search engine in the CPU worker pool: picture and text models (decision 78), with our own reader of Gemma's `tokenizer.json` (`bpe-tokenizer.ts`), checked against the Hugging Face library's ids for 15 texts.
+- [x] Background job on picture add, and one job for the existing library; waiting count on the library page (decision 80).
+- [x] Server search: name matches first, then meaning, within 0.03 of the best, at most 50 (decisions 81 and 82); library-page-todo decision 7 updated. Margin checked 2026-12-14 on the 44 library pictures and 20 trial searches: specific searches keep 1 to 6 pictures with a clear gap below them, searches with no match keep 12 to 15 near-ties; 0.03 kept.
+- [x] "More like this" in a picture's actions (decision 83).
+- [x] CLI: `source search <text>` and `source similar <id>`, registered in `parity.ts`.
+- [x] Website: the library search box and "More like this".
+- [x] Docs: [search by meaning](search-by-meaning.md), the CLI guide and the README.
+- [x] Checked in the website and the CLI on the library, 2026-12-14: 75 waiting pictures worked out by the CPU worker with the count updating; "a red bridge in fog" finds only `golden-gate.jpg` on both; "More like this" on the tiger puts its depth maps and masks first on both.
 
 ## Low-light enhance build
 

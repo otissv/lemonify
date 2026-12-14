@@ -23,6 +23,7 @@ import { JobService } from '../../../src/server/services/job-service.ts'
 import { RenderService } from '../../../src/server/services/render-service.ts'
 import { ResultService } from '../../../src/server/services/result-service.ts'
 import { SourceService } from '../../../src/server/services/source-service.ts'
+import { SearchService } from '../../../src/server/services/search-service.ts'
 import { UserService } from '../../../src/server/services/user-service.ts'
 import { WorkflowService } from '../../../src/server/services/workflow-service.ts'
 import { COMMANDS } from './index.ts'
@@ -47,6 +48,7 @@ import {
   PREVIEW_COPY_COMMANDS,
   RENDER_COMMANDS,
   RESULT_COMMANDS,
+  SEARCH_COMMANDS,
   SOURCE_COMMANDS,
   USER_COMMANDS,
   WORKFLOW_CHANGE_COMMANDS,
@@ -93,6 +95,7 @@ const SERVICES: ReadonlyArray<
   ['BrowserAiSteps', BrowserAiSteps, BROWSER_AI_STEP_COMMANDS],
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
+  ['SearchService', SearchService, SEARCH_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],
   ['WorkflowService', WorkflowService, WORKFLOW_COMMANDS],

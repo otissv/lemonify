@@ -99,6 +99,9 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           planInputCache.forgetImages()
           void library.request()
           return
+        case 'search.changed':
+          useLibraryStore.getState().noteSearchChanged()
+          return
         case 'document.updated':
           usageChanged()
           planInputCache.forgetItem(event.documentId)

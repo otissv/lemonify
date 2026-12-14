@@ -15,6 +15,8 @@ export class MemoryStore {
   readonly strokes = new Map<string, Map<string, StrokeRecord>>()
   /** The Portrait focus depths each Document keeps, by Document id and then digest (AI tools decision 40). */
   readonly depths = new Map<string, Map<string, Uint8Array>>()
+  /** Search by meaning's numbers of each Source, by Source id and then model; null for a picture the model could not read (AI tools decision 79). */
+  readonly embeddings = new Map<string, Map<string, Float32Array | null>>()
   /** The Sources each Workflow uses, by Workflow id. */
   readonly workflowOperands = new Map<string, Set<string>>()
 }

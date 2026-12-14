@@ -159,6 +159,17 @@ describe('createRealtimeSync', () => {
     expect(invalidate).not.toHaveBeenCalled()
   })
 
+  it('says what a library search finds may have changed when pictures were worked out for search by meaning', () => {
+    const { sync, invalidate } = make()
+    const before = useLibraryStore.getState().searchVersion
+
+    sync.handle({ type: 'search.changed' })
+
+    expect(useLibraryStore.getState().searchVersion).toBe(before + 1)
+    expect(refreshSources).not.toHaveBeenCalled()
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
   it('reads the library once more, not many times, for a burst of changes', async () => {
     let finish: () => void = () => undefined
     refreshSources

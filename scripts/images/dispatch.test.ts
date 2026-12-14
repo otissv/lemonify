@@ -96,6 +96,8 @@ describe('COMMANDS', () => {
       'keys import',
       'source add',
       'source list',
+      'source search',
+      'source similar',
       'source usage',
       'source delete',
       'document create',

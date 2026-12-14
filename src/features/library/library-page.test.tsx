@@ -11,6 +11,14 @@ import {
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
+import { filterByQuery } from '@/features/app/sidebar-search'
+import {
+  searchLibrary,
+  searchWaiting,
+  similarImages,
+} from '@/features/sources/search-functions'
+import { MatchedBy } from '@/features/sources/search-match'
+import type { LibrarySearchResults } from '@/features/sources/search-match'
 import { SidebarTab, useUiStore } from '@/store/ui-store'
 import { renderApp } from '@/test/render-app'
 import { LibrarySort } from '@/features/library/library-view'
@@ -25,6 +33,11 @@ vi.mock('@/features/sources/source-functions', () => ({
   deleteSource: vi.fn(),
   deleteSources: vi.fn(),
   getSourceUsage: vi.fn(),
+}))
+vi.mock('@/features/sources/search-functions', () => ({
+  searchLibrary: vi.fn(),
+  similarImages: vi.fn(),
+  searchWaiting: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
@@ -71,8 +84,26 @@ async function openLibrary(): Promise<ReturnType<typeof userEvent.setup>> {
   return user
 }
 
+/** The server's search as far as file names go, over the library the server lists, with no meaning matches. */
+function nameSearch() {
+  return async ({ data }: { data: { q: string } }) => ({
+    matches: filterByQuery(await listSources(), data.q, ({ fileName }) => [
+      fileName,
+    ]).map((found) => ({ source: found, by: MatchedBy.Name, score: null })),
+    waiting: 0,
+    notice: null,
+  })
+}
+
 beforeEach(() => {
   resetStores()
+  vi.mocked(searchWaiting).mockResolvedValue(0)
+  vi.mocked(searchLibrary).mockImplementation(nameSearch())
+  vi.mocked(similarImages).mockResolvedValue({
+    matches: [],
+    waiting: 0,
+    notice: null,
+  })
   vi.mocked(listDocuments).mockResolvedValue([])
   vi.mocked(listWorkflows).mockResolvedValue([])
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
@@ -238,9 +269,171 @@ describe('the library page', () => {
       screen.getByRole('searchbox', { name: 'Search the library' }),
       'zebra',
     )
-    expect(screen.getByText('No images match “zebra”.')).toHaveAttribute(
+    expect(await screen.findByText('No images match “zebra”.')).toHaveAttribute(
       'role',
       'status',
+    )
+  })
+})
+
+describe('search by meaning (AI tools decisions 80 to 83)', () => {
+  it('says it is searching, not that nothing matches, until the server answers', async () => {
+    let answer: (results: LibrarySearchResults) => void = () => undefined
+    vi.mocked(searchLibrary).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    const user = await openLibrary()
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'zebra',
+    )
+    expect(await screen.findByText('Searching…')).toHaveAttribute(
+      'role',
+      'status',
+    )
+    expect(screen.queryByText('No images match “zebra”.')).toBeNull()
+
+    act(() => {
+      answer({ matches: [], waiting: 0, notice: null })
+    })
+    expect(await screen.findByText('No images match “zebra”.')).toBeVisible()
+    expect(screen.queryByText('Searching…')).toBeNull()
+  })
+
+  it('shows the name matches first, then the images the server found by meaning', async () => {
+    vi.mocked(searchLibrary).mockResolvedValue({
+      matches: [
+        { source: OWL, by: MatchedBy.Name, score: null },
+        { source: DOG, by: MatchedBy.Meaning, score: 0.2 },
+        { source: CAT, by: MatchedBy.Meaning, score: 0.18 },
+      ],
+      waiting: 0,
+      notice: null,
+    })
+    const user = await openLibrary()
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'owl',
+    )
+
+    await waitFor(() => {
+      expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
+    })
+    expect(vi.mocked(searchLibrary)).toHaveBeenLastCalledWith({
+      data: { q: 'owl' },
+    })
+  })
+
+  it('says how many images are still being prepared, and why meaning matches are missing', async () => {
+    vi.mocked(searchWaiting).mockResolvedValue(2)
+    vi.mocked(searchLibrary).mockResolvedValue({
+      matches: [],
+      waiting: 1,
+      notice: 'Search by meaning is not ready yet. Try again in a moment.',
+    })
+    const user = await openLibrary()
+    expect(
+      await screen.findByText(
+        '2 images are still being prepared for search by meaning.',
+      ),
+    ).toHaveAttribute('role', 'status')
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'zebra',
+    )
+    expect(
+      await screen.findByText(
+        '1 image is still being prepared for search by meaning.',
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        'Search by meaning is not ready yet. Try again in a moment.',
+      ),
+    ).toBeVisible()
+  })
+
+  it('reads the waiting count again when pictures were worked out', async () => {
+    vi.mocked(searchWaiting).mockResolvedValueOnce(3).mockResolvedValue(0)
+    await openLibrary()
+    await screen.findByText(
+      '3 images are still being prepared for search by meaning.',
+    )
+
+    act(() => {
+      useLibraryStore.getState().noteSearchChanged()
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/still being prepared for search by meaning/),
+      ).toBeNull()
+    })
+  })
+
+  it('shows the images most like the one selected, kept in the address, and goes back to every image', async () => {
+    vi.mocked(similarImages).mockResolvedValue({
+      matches: [
+        { source: OWL, by: MatchedBy.Meaning, score: 0.9 },
+        { source: DOG, by: MatchedBy.Meaning, score: 0.4 },
+      ],
+      waiting: 0,
+      notice: null,
+    })
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Select cat.png' }),
+    )
+
+    await user.click(
+      within(details()).getByRole('button', { name: 'More like this' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Images like cat.png' }),
+    ).toBeVisible()
+    await waitFor(() => {
+      expect(shownNames()).toEqual(['owl.png', 'dog.jpg'])
+    })
+    expect(router.state.location.search).toEqual({ similar: 'cat' })
+    expect(vi.mocked(similarImages)).toHaveBeenCalledWith({
+      data: { id: 'cat' },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Show all images' }))
+    await waitFor(() => {
+      expect(shownNames()).toHaveLength(3)
+    })
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it('offers More like this for one image only', async () => {
+    const user = await openLibrary()
+    await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
+    expect(
+      within(details()).getByRole('button', { name: 'More like this' }),
+    ).toBeVisible()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select dog.jpg' }))
+    expect(
+      within(details()).queryByRole('button', { name: 'More like this' }),
+    ).toBeNull()
+  })
+
+  it('says why the images like one could not be shown', async () => {
+    vi.mocked(similarImages).mockRejectedValue(
+      new Error(
+        'This image is still being prepared for search. Try again in a moment.',
+      ),
+    )
+    await renderApp('/library?similar=cat')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This image is still being prepared for search. Try again in a moment.',
     )
   })
 })

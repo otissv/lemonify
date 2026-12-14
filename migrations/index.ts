@@ -7,6 +7,7 @@ import { strokesMigration } from './20261130000100-strokes.ts'
 import { pixelLayerMigration } from './20261205000100-pixel-layer.ts'
 import { portraitDepthsMigration } from './20261212000100-portrait-depths.ts'
 import { ranOnCpuMigration } from './20261213000100-ran-on-cpu.ts'
+import { sourceEmbeddingsMigration } from './20261214000100-source-embeddings.ts'
 
 export type Migration = {
   name: string
@@ -23,4 +24,5 @@ export const MIGRATIONS: readonly Migration[] = [
   pixelLayerMigration,
   portraitDepthsMigration,
   ranOnCpuMigration,
+  sourceEmbeddingsMigration,
 ]

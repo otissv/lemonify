@@ -33,6 +33,8 @@ import { InpaintEngine } from '../ai/inpaint-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
+import { OnnxSearchEngine } from '../ai/search-engine.ts'
+import type { SearchEngine } from '../ai/search-engine.ts'
 import {
   renderCacheDir,
   resultsDir,
@@ -44,6 +46,7 @@ import { PostgresDocumentDao } from '../dao/postgres/document-dao.ts'
 import type { JobDao } from '../dao/job-dao.ts'
 import { PostgresJobDao } from '../dao/postgres/job-dao.ts'
 import { PostgresResultDao } from '../dao/postgres/result-dao.ts'
+import { PostgresSearchDao } from '../dao/postgres/search-dao.ts'
 import { PostgresSourceDao } from '../dao/postgres/source-dao.ts'
 import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
@@ -56,6 +59,10 @@ import { AiStepHandler } from '../jobs/handlers/ai-step-handler.ts'
 import { ExportHandler } from '../jobs/handlers/export-handler.ts'
 import { PreviewCopyHandler } from '../jobs/handlers/preview-copy-handler.ts'
 import { PreviewHandler } from '../jobs/handlers/preview-handler.ts'
+import {
+  SearchPicturesHandler,
+  SearchTextHandler,
+} from '../jobs/handlers/search-handlers.ts'
 import { RunItemHandler } from '../jobs/handlers/run-item-handler.ts'
 import { ThumbnailHandler } from '../jobs/handlers/thumbnail-handler.ts'
 import { WorkflowPreviewHandler } from '../jobs/handlers/workflow-preview-handler.ts'
@@ -81,6 +88,7 @@ import {
   PreviewCopyService,
 } from '../services/preview-copy-service.ts'
 import { ResultService } from '../services/result-service.ts'
+import { SEARCH_WAIT_MS, SearchService } from '../services/search-service.ts'
 import { UsedItems } from '../services/used-items.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
 import { SharpImageEngine } from '../tools/image-engine.ts'
@@ -117,6 +125,8 @@ export type JobCoreDeps = {
   deblurEngine?: AiStepEngine
   /** HVI-CIDNet on ONNX Runtime, for Low-light enhance, unless a test stands in for it. */
   lowLightEngine?: AiStepEngine
+  /** SigLIP 2 on ONNX Runtime on the CPU, for search by meaning, unless a test stands in for it. */
+  searchEngine?: SearchEngine
   /** How many Jobs of each pool this process runs at once; a pool with none is never run here. */
   slots: Readonly<Record<WorkerPool, number>>
   /** Told after Jobs are queued here, for processes that run them elsewhere (the web server's workers). */
@@ -131,6 +141,7 @@ export type JobCore = {
     results: PostgresResultDao
     jobs: JobDao
     workflows: PostgresWorkflowDao
+    search: PostgresSearchDao
   }
   stores: {
     sources: FileSourceStore
@@ -139,6 +150,10 @@ export type JobCore = {
   }
   results: ResultService
   previewCopies: PreviewCopyService
+  /** Search by meaning: the library's pictures worked out by CPU workers, and found by text or by a picture (AI tools decisions 77 to 84). */
+  search: SearchService
+  /** The search models, loaded in this process when a job first needs them; closed with the app. */
+  searchEngine: SearchEngine
   usedItems: UsedItems
   /** The library, which AI mask tools save their mattes to (AI tools decision 5). */
   sources: SourceService
@@ -194,6 +209,7 @@ function buildDaos(database: Knex, changes: ChangePublisher): JobCore['daos'] {
     results: new PostgresResultDao(database),
     jobs: new AnnouncedJobDao(new PostgresJobDao(database), changes),
     workflows: new PostgresWorkflowDao(database),
+    search: new PostgresSearchDao(database),
   }
 }
 
@@ -278,6 +294,19 @@ function buildHandlers(
       engine,
       logger,
     }),
+    [JobKind.SearchPictures]: new SearchPicturesHandler({
+      sources: daos.sources,
+      sourceStore: stores.sources,
+      search: daos.search,
+      engine: parts.searchEngine,
+      changes,
+      clock: deps.clock,
+      logger,
+    }),
+    [JobKind.SearchText]: new SearchTextHandler({
+      engine: parts.searchEngine,
+      logger,
+    }),
     [JobKind.RunItem]: new RunItemHandler({
       workflows: daos.workflows,
       documents: daos.documents,
@@ -319,6 +348,18 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     logger,
     waitMs: PREVIEW_COPY_WAIT_MS,
   })
+  const searchEngine =
+    deps.searchEngine ??
+    new OnnxSearchEngine({ modelsRoot: path.resolve(ONNX_MODELS_ROOT) })
+  const search = new SearchService({
+    sources: daos.sources,
+    search: daos.search,
+    jobs,
+    jobDao: daos.jobs,
+    model: searchEngine.model.name,
+    logger,
+    waitMs: SEARCH_WAIT_MS,
+  })
   const results = new ResultService({
     results: daos.results,
     store: stores.results,
@@ -343,6 +384,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     maxUploadBytes: config.maxUploadBytes,
     changes,
     previewCopies,
+    searchPictures: search,
   })
   const documents = new DocumentService({
     documents: daos.documents,
@@ -485,6 +527,8 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     stores,
     results,
     previewCopies,
+    search,
+    searchEngine,
     usedItems,
     sources,
     documents,

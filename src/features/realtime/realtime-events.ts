@@ -29,6 +29,8 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('results.changed') }),
   /** An image was uploaded to the library or deleted from it: the library is out of date. */
   z.strictObject({ type: z.literal('sources.changed') }),
+  /** Library pictures were worked out for search by meaning: how many still wait, and what a search finds, is out of date (AI tools decision 80). */
+  z.strictObject({ type: z.literal('search.changed') }),
   /** A workflow's content or name is now at this revision. */
   z.strictObject({
     type: z.literal('workflow.updated'),

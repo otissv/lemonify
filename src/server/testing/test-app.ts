@@ -13,7 +13,12 @@ import type { Actor } from '../domain/actor.ts'
 import type { AuthGateway } from '../auth/auth-gateway.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { createTestDatabase, insertTestUser } from './test-database.ts'
-import { FakeAiEngine, FakeImageEngine, RecordingPublisher } from './fakes.ts'
+import {
+  FakeAiEngine,
+  FakeImageEngine,
+  FakeSearchEngine,
+  RecordingPublisher,
+} from './fakes.ts'
 
 /** An auth system that is never asked anything; tests act as an Actor directly. */
 const NO_AUTH: AuthGateway = {
@@ -30,6 +35,8 @@ export type TestApp = {
   directory: string
   imageEngine: FakeImageEngine
   aiEngine: FakeAiEngine
+  /** Stands in for SigLIP 2, for search by meaning. */
+  searchEngine: FakeSearchEngine
   logger: MemoryLogger
   /** What the services told people's tabs. */
   changes: RecordingPublisher
@@ -75,12 +82,14 @@ export async function createTestApp(
   )
   const imageEngine = new FakeImageEngine()
   const aiEngine = new FakeAiEngine()
+  const searchEngine = new FakeSearchEngine()
   const logger = new MemoryLogger()
   const changes = new RecordingPublisher()
   const app = await createApp(config, {
     auth: NO_AUTH,
     imageEngine,
     aiEngine,
+    searchEngine,
     logger,
     changes,
     ...engines,
@@ -94,6 +103,7 @@ export async function createTestApp(
     directory,
     imageEngine,
     aiEngine,
+    searchEngine,
     logger,
     changes,
     ann,
