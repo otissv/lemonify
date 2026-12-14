@@ -38,6 +38,7 @@ import type {
 } from '@/features/pipeline/plan/plan-steps'
 import { pyramidBytes } from '@/lib/images/tile-pyramid'
 import { writePyramid } from './pyramid-file.ts'
+import { altTextXmp } from './alt-text-xmp.ts'
 import { RenderError, plainReason } from './render-error.ts'
 import { CHANNELS } from './raw-pixels.ts'
 import { depthBlurred } from './depth-blur.ts'
@@ -90,6 +91,8 @@ export type EngineTarget =
       settings: ExportSettings
       /** Shrink or grow to this width, keeping the proportions. */
       width?: number
+      /** The picture's caption, written into the file as its alt text (AI tools decision 90). */
+      altText?: string
     }
 
 export interface EngineRequest {
@@ -161,8 +164,9 @@ function encodeExport(
   target: Extract<EngineTarget, { kind: EngineTargetKind.Export }>,
   original: OriginalFormat,
 ): Sharp {
-  const { settings, width } = target
+  const { settings, width, altText } = target
   let next = settings.keepMetadata ? image.keepMetadata() : image
+  if (altText !== undefined) next = next.withXmp(altTextXmp(altText))
   if (width !== undefined) next = next.resize({ width })
   if (settings.format === ExportFormat.Original) {
     const kept = next.toFormat(original.format, original.options)

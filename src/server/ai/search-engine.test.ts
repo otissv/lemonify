@@ -9,9 +9,9 @@ import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { SearchModel } from '@/lib/ai/search-catalogue'
 
 import { AiEngineError } from './ai-engine.ts'
+import { UnreadablePictureError } from './picture-input.ts'
 import {
   OnnxSearchEngine,
-  UnreadablePictureError,
   searchPictureInput,
   unitLength,
 } from './search-engine.ts'

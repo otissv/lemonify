@@ -45,6 +45,15 @@ vi.mock('@/features/sources/source-functions', () => ({
   deleteSources: vi.fn(),
   getSourceUsage: vi.fn(),
 }))
+vi.mock('@/features/sources/caption-functions', () => ({
+  imageCaption: vi.fn(async ({ data }: { data: { id: string } }) => ({
+    sourceId: data.id,
+    state: 'waiting',
+    text: null,
+    writtenBy: null,
+  })),
+  writeImageCaption: vi.fn(),
+}))
 vi.mock('@/features/sources/search-functions', () => ({
   searchLibrary: vi.fn(),
   similarImages: vi.fn(),

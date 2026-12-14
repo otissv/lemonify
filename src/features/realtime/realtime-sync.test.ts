@@ -170,6 +170,19 @@ describe('createRealtimeSync', () => {
     expect(invalidate).not.toHaveBeenCalled()
   })
 
+  it("says images' captions, and so what a search finds, may have changed when captions were written or edited", () => {
+    const { sync, invalidate } = make()
+    const before = useLibraryStore.getState()
+
+    sync.handle({ type: 'captions.changed' })
+
+    const after = useLibraryStore.getState()
+    expect(after.captionVersion).toBe(before.captionVersion + 1)
+    expect(after.searchVersion).toBe(before.searchVersion + 1)
+    expect(refreshSources).not.toHaveBeenCalled()
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
   it('reads the library once more, not many times, for a burst of changes', async () => {
     let finish: () => void = () => undefined
     refreshSources

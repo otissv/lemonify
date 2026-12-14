@@ -106,16 +106,16 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 
 Checklist for decisions 85 to 91.
 
-- [ ] Catalogue entry pinned by URL and SHA-256 (decisions 6 and 91): `vision_encoder.onnx` (366549825 bytes, SHA-256 `d67258cd…`), `embed_tokens.onnx` (157560044 bytes, `90cae3de…`), `encoder_model.onnx` (173380723 bytes, `cb0bccc2…`), `decoder_model_merged.onnx` (388421753 bytes, `5207affa…`), the tokenizer, and Microsoft's MIT `LICENSE`.
-- [ ] Caption engine in the CPU worker pool (decision 86): 768 × 768 bicubic input with ImageNet mean and std, short-caption prompt (decision 87), merged decoder with its cache, `num_beams` 3 and `no_repeat_ngram_size` 3; our tokenizer reader decodes the ids, checked against Hugging Face.
-- [ ] Storage: a caption per picture with who wrote it (model or user), deleted with the picture (decision 89).
-- [ ] Background job on picture add, and one job for the existing library; waiting count (decision 88).
-- [ ] Editing: a user's caption is never overwritten (decision 89).
-- [ ] Uses: alt text on exports, library search matches captions after names and before meaning (decision 90).
-- [ ] CLI: `source caption <id> [text]`, registered in `parity.ts`.
-- [ ] Website: the caption shown and editable on the picture.
-- [ ] Docs: a captions page, the CLI guide and the README.
-- [ ] Checked in the website and the CLI on the library.
+- [x] Catalogue entry pinned by URL and SHA-256 (decisions 6 and 91): `src/lib/ai/caption-models.json`, with `vision_encoder.onnx` (366549825 bytes, SHA-256 `d67258cd…`), `embed_tokens.onnx` (157560044 bytes, `90cae3de…`), `encoder_model.onnx` (173380723 bytes, `cb0bccc2…`), `decoder_model_merged.onnx` (388421753 bytes, `5207affa…`), `tokenizer.json` (2297961 bytes, `d69dcdb2…`) and Microsoft's MIT `LICENSE` (1141 bytes, `c2cfccb8…`).
+- [x] Caption engine in the CPU worker pool (decision 86): 768 × 768 bicubic input with ImageNet mean and std, short-caption prompt with its ids pinned (decision 87), merged decoder with its cache, greedy decoding with the first token forced, no repeated run of 3 tokens, at most 60 tokens, as the trial measured; "unanswerable" is kept as no caption. Our byte-level BPE reader (`byte-level-decoder.ts`) decodes the ids; the process test checks the pinned prompt ids read back as the prompt.
+- [x] Storage: `source_captions`, one row per picture with who wrote it (model or person), deleted with the picture (decision 89).
+- [x] Background job on picture add, and one job per person for the existing library at startup and daily (decision 88); the library loop is shared with search by meaning.
+- [x] Editing: a person's caption replaces the row and the model only adds rows, so it is never overwritten (decision 89).
+- [x] Uses: alt text on exports and workflow outputs in XMP (IPTC Alt Text and Dublin Core description); library search matches captions after names and before meaning (decision 90).
+- [x] CLI: `source caption <id> [<text>]`, registered in `parity.ts` (`CAPTION_COMMANDS`).
+- [x] Website: the caption shown with who wrote it, and editable, in the library's details panel; live through `captions.changed`.
+- [x] Docs: [captions](captions.md), the CLI guide, the README and search by meaning.
+- [x] Checked in the website and the CLI on the library, 2026-12-14: 121 pictures captioned by the CPU worker with no failures; golden-gate.jpg reads "A large bridge over a body of water." written by the model on both; "large bridge water" finds it first by its caption on both, then sky-selection.png by meaning.
 
 ## Search by meaning build
 

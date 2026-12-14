@@ -47,6 +47,8 @@ interface LibraryStateData {
   usageVersion: number
   /** Raised whenever what a library search finds may have changed: images were added, deleted or worked out for search by meaning (AI tools decision 80). */
   searchVersion: number
+  /** Raised whenever images' captions may have changed: written by the model or edited here or elsewhere (AI tools decisions 88 and 89). */
+  captionVersion: number
   /** The AI results and exports kept for each document that has asked, by document id. */
   results: Keyed<ReadonlyArray<ResultView>>
   usage: ResultUsage | undefined
@@ -66,6 +68,8 @@ interface LibraryStateActions {
   noteUsageChanged: () => void
   /** Says that what a search finds, and how many images wait to be worked out for it, may have changed. */
   noteSearchChanged: () => void
+  /** Says that images' captions may have changed, and so what a search finds. */
+  noteCaptionsChanged: () => void
   /** Uploads the image (see `uploadSource`), telling `onProgress` how much has gone; the same image uploaded twice is the same Source, so it is added to the list only once. */
   upload: (
     file: File,
@@ -102,6 +106,7 @@ export const INITIAL_LIBRARY_STATE: Readonly<LibraryStateData> = {
   error: null,
   usageVersion: 0,
   searchVersion: 0,
+  captionVersion: 0,
   results: {},
   usage: undefined,
   resultsVersion: 0,
@@ -167,6 +172,10 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
     },
     noteSearchChanged: () => {
       set(({ searchVersion }) => ({ searchVersion: searchVersion + 1 }))
+    },
+    noteCaptionsChanged: () => {
+      set(({ captionVersion }) => ({ captionVersion: captionVersion + 1 }))
+      get().noteSearchChanged()
     },
     upload: async (file, onProgress) => {
       const source = await uploadSource(file, onProgress)

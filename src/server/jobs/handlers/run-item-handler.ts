@@ -7,6 +7,8 @@ import type { Pipeline } from '@/features/pipeline/pipeline'
 import { itemPipeline } from '@/features/workflows/segments'
 
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
+import { altTextOf } from '../../dao/caption-dao.ts'
+import type { CaptionDao } from '../../dao/caption-dao.ts'
 import type { DocumentDao } from '../../dao/document-dao.ts'
 import { ResultKind } from '../../dao/result-dao.ts'
 import type { SourceDao, SourceRecord } from '../../dao/source-dao.ts'
@@ -59,6 +61,8 @@ export type RunItemHandlerDependencies = {
   renders: DepthFileStore
   sources: SourceDao
   sourceStore: SourceStore
+  /** Each input image's caption is its outputs' alt text (AI tools decision 90). */
+  captions: Pick<CaptionDao, 'find'>
   engine: ImageEngine
   registry: AiToolRegistry
   results: ResultService
@@ -276,9 +280,10 @@ export class RunItemHandler implements JobHandler {
     item: JobItem,
     results: ResultService,
   ): Promise<string[]> {
-    const { engine, sourceStore } = this.#deps
+    const { engine, sourceStore, captions } = this.#deps
     const { job, run, source } = loaded
     const settings = run.definition.output
+    const altText = await altTextOf(captions, source.id)
     const names = outputFileNames(source.fileName, settings)
     const widths: Array<number | undefined> =
       settings.widths.length > 0 ? [...settings.widths] : [undefined]
@@ -300,6 +305,7 @@ export class RunItemHandler implements JobHandler {
             keepMetadata: settings.keepMetadata,
           },
           width,
+          altText,
         },
         output: file,
       })

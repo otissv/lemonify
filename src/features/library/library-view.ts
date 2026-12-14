@@ -53,9 +53,9 @@ export function shownSources(
 
 /**
  * The images a server search found, as the library holds them now (an image
- * deleted since is left out): the name matches in the order asked for, then
- * the meaning matches, closest first, as the search gave them (AI tools
- * decision 81).
+ * deleted since is left out): the name matches, then the caption matches, each
+ * in the order asked for, then the meaning matches, closest first, as the
+ * search gave them (AI tools decisions 81 and 90).
  */
 export function searchedSources(
   sources: ReadonlyArray<SourceSummary>,
@@ -65,17 +65,20 @@ export function searchedSources(
   const held = new Map<string, SourceSummary>()
   for (const source of sources) held.set(source.id, source)
   const named = new Set<string>()
+  const captioned = new Set<string>()
   const byMeaning: SourceSummary[] = []
   for (const { source, by } of matches) {
     const current = held.get(source.id)
     if (current === undefined) continue
     if (by === MatchedBy.Name) named.add(source.id)
+    else if (by === MatchedBy.Caption) captioned.add(source.id)
     else byMeaning.push(current)
   }
-  const byName = shownSources(
-    sources.filter(({ id }) => named.has(id)),
-    '',
-    sort,
-  )
-  return [...byName, ...byMeaning]
+  const sorted = (found: ReadonlySet<string>): SourceSummary[] =>
+    shownSources(
+      sources.filter(({ id }) => found.has(id)),
+      '',
+      sort,
+    )
+  return [...sorted(named), ...sorted(captioned), ...byMeaning]
 }

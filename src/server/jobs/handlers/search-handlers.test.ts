@@ -4,7 +4,7 @@ import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { SearchModel } from '@/lib/ai/search-catalogue'
 
 import { AiEngineError } from '../../ai/ai-engine.ts'
-import { UnreadablePictureError } from '../../ai/search-engine.ts'
+import { UnreadablePictureError } from '../../ai/picture-input.ts'
 import type { SearchEngine } from '../../ai/search-engine.ts'
 import { job as jobRecord } from '../../dao/contract/job-dao.contract.ts'
 import { MemorySearchDao } from '../../dao/memory/search-dao.ts'

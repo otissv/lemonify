@@ -52,6 +52,7 @@ export class MemorySourceDao implements SourceDao {
     if (this.#isReferenced(id)) throw new ConflictError(SOURCE_IN_USE_MESSAGE)
     this.#store.sources.delete(id)
     this.#store.embeddings.delete(id)
+    this.#store.captions.delete(id)
   }
 
   async countByHash(contentHash: string): Promise<number> {

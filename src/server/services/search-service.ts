@@ -1,6 +1,7 @@
 import { WorkerPool } from '@/features/ai/ai-tools'
 import { filterByQuery } from '@/features/app/sidebar-search'
 
+import type { CaptionDao } from '../dao/caption-dao.ts'
 import type { JobDao } from '../dao/job-dao.ts'
 import type { SearchDao } from '../dao/search-dao.ts'
 import type { SourceDao, SourceRecord } from '../dao/source-dao.ts'
@@ -16,6 +17,7 @@ import {
 } from '../jobs/job-types.ts'
 import type { JobRecord } from '../jobs/job-types.ts'
 import type { JobService, JobView } from './job-service.ts'
+import type { NewPictureRequests } from './new-picture-requests.ts'
 import { MatchedBy } from '@/features/sources/search-match'
 import type { LibrarySearchResults } from '@/features/sources/search-match'
 import type { SourceSummary } from '@/features/documents/document'
@@ -48,7 +50,7 @@ export type SearchMatch = {
 }
 
 export type SearchResults = {
-  /** Name matches first, newest first, then meaning matches, closest first. */
+  /** Name matches first, then caption matches, each newest first, then meaning matches, closest first. */
   matches: SearchMatch[]
   /** How many of the person's pictures are still waiting to be worked out, and so cannot be found by meaning yet. */
   waiting: number
@@ -56,15 +58,11 @@ export type SearchResults = {
   notice: string | null
 }
 
-/** What the library calls when a picture is added, to have it worked out for search (decision 80). */
-export interface SearchPictureRequests {
-  /** Queues the picture. Never fails what added it: a picture that cannot be queued is logged and worked out with the rest of the library later. */
-  request(actor: Actor, sourceId: string): Promise<void>
-}
-
 export type SearchServiceDependencies = {
   sources: SourceDao
   search: SearchDao
+  /** The pictures' captions, which a search's words are matched against too (AI tools decision 90). */
+  captions: CaptionDao
   jobs: JobService
   jobDao: JobDao
   /** The search model's name; numbers of other models are never compared. */
@@ -102,15 +100,25 @@ function byId(sources: ReadonlyArray<SourceRecord>): Map<string, SourceRecord> {
   return found
 }
 
-function nameMatches(
+/** The pictures whose file name holds every word of `text`, then those whose caption does (decisions 81 and 90). */
+function wordMatches(
   sources: ReadonlyArray<SourceRecord>,
+  captions: ReadonlyMap<string, string>,
   text: string,
 ): SearchMatch[] {
   const matches: SearchMatch[] = []
+  const named = new Set<string>()
   for (const source of filterByQuery(sources, text, ({ fileName }) => [
     fileName,
-  ]))
+  ])) {
+    named.add(source.id)
     matches.push({ source, by: MatchedBy.Name, score: null })
+  }
+  const unnamed = sources.filter(({ id }) => !named.has(id))
+  for (const source of filterByQuery(unnamed, text, ({ id }) => [
+    captions.get(id) ?? '',
+  ]))
+    matches.push({ source, by: MatchedBy.Caption, score: null })
   return matches
 }
 
@@ -122,7 +130,7 @@ function nameMatches(
  * worked out by a CPU worker too, as the web server runs no model. "More like
  * this" ranks the library by a picture's own numbers, with no model run.
  */
-export class SearchService implements SearchPictureRequests {
+export class SearchService implements NewPictureRequests {
   readonly #deps: SearchServiceDependencies
   /** Search texts' numbers, the most recently used last. */
   readonly #texts = new Map<string, Float32Array>()
@@ -168,16 +176,20 @@ export class SearchService implements SearchPictureRequests {
     return this.#deps.search.countWaiting(actor.userId, this.#deps.model)
   }
 
-  /** The person's pictures whose file name holds every word of `text`, then those close to it in meaning (decisions 81 and 82). */
+  /** The person's pictures whose file name holds every word of `text`, then those whose caption does, then those close to it in meaning (decisions 81, 82 and 90). */
   async search(
     actor: Actor,
     raw: string,
     signal?: AbortSignal,
   ): Promise<SearchResults> {
     const text = textOf(raw)
-    const { sources, search, model } = this.#deps
+    const { sources, search, captions, model } = this.#deps
     const library = await sources.listByOwner(actor.userId)
-    const named = nameMatches(library, text)
+    const named = wordMatches(
+      library,
+      await captions.textsOf(actor.userId),
+      text,
+    )
     const waiting = await search.countWaiting(actor.userId, model)
     if (waiting >= library.length)
       return { matches: named, waiting, notice: null }

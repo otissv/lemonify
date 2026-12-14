@@ -24,6 +24,7 @@ import { RenderService } from '../../../src/server/services/render-service.ts'
 import { ResultService } from '../../../src/server/services/result-service.ts'
 import { SourceService } from '../../../src/server/services/source-service.ts'
 import { SearchService } from '../../../src/server/services/search-service.ts'
+import { CaptionService } from '../../../src/server/services/caption-service.ts'
 import { UserService } from '../../../src/server/services/user-service.ts'
 import { WorkflowService } from '../../../src/server/services/workflow-service.ts'
 import { COMMANDS } from './index.ts'
@@ -49,6 +50,7 @@ import {
   RENDER_COMMANDS,
   RESULT_COMMANDS,
   SEARCH_COMMANDS,
+  CAPTION_COMMANDS,
   SOURCE_COMMANDS,
   USER_COMMANDS,
   WORKFLOW_CHANGE_COMMANDS,
@@ -96,6 +98,7 @@ const SERVICES: ReadonlyArray<
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['SearchService', SearchService, SEARCH_COMMANDS],
+  ['CaptionService', CaptionService, CAPTION_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],
   ['WorkflowService', WorkflowService, WORKFLOW_COMMANDS],

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
+import { ImageCaption } from '@/features/library/image-caption'
 import { LibraryActions } from '@/features/library/library-actions'
 import {
   ImageFacts,
@@ -46,7 +47,10 @@ export function LibraryDetails({
       {single === undefined ? (
         <SelectionFacts sources={selected} />
       ) : (
-        <ImageFacts source={single} />
+        <>
+          <ImageFacts source={single} />
+          <ImageCaption key={single.id} sourceId={single.id} />
+        </>
       )}
       {usage && <UsedBy usage={usage} />}
       <LibraryActions

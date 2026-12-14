@@ -310,6 +310,43 @@ describe('SharpImageEngine', () => {
     expect([...data.subarray(0, 3)]).toEqual([0x33, 0x88, 0xff])
   })
 
+  it("writes the picture's caption into the export as its alt text, whether metadata is kept or not (AI tools decision 90)", async () => {
+    for (const keepMetadata of [false, true]) {
+      const output = path.join(directory, `alt-${keepMetadata}.webp`)
+      await engine.render({
+        input: file(input),
+        steps: [],
+        target: {
+          kind: EngineTargetKind.Export,
+          settings: { format: ExportFormat.Webp, options: {}, keepMetadata },
+          altText: 'A red square.',
+        },
+        output,
+      })
+      expect((await sharp(output).metadata()).xmpAsString).toContain(
+        'A red square.',
+      )
+    }
+  })
+
+  it('writes no alt text into an export of a picture with no caption', async () => {
+    const output = path.join(directory, 'no-alt.png')
+    await engine.render({
+      input: file(input),
+      steps: [],
+      target: {
+        kind: EngineTargetKind.Export,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
+      },
+      output,
+    })
+    expect((await sharp(output).metadata()).xmpAsString).toBeUndefined()
+  })
+
   it('exports in the chosen format at the chosen width', async () => {
     const output = path.join(directory, 'out.jpg')
     const info = await engine.render({

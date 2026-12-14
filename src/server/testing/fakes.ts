@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
@@ -18,8 +19,10 @@ import type { Actor } from '../domain/actor.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { PreviewCopyImage } from '../jobs/job-types.ts'
 import type { PreviewCopyRequests } from '../services/preview-copy-service.ts'
-import type { SearchPictureRequests } from '../services/search-service.ts'
+import type { NewPictureRequests } from '../services/new-picture-requests.ts'
 import type { SearchEngine } from '../ai/search-engine.ts'
+import type { CaptionEngine } from '../ai/caption-engine.ts'
+import { defaultCaptionModel } from '@/lib/ai/caption-catalogue'
 import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { ValidationError } from '../errors.ts'
@@ -311,8 +314,21 @@ export class FakeSearchEngine implements SearchEngine {
   async close(): Promise<void> {}
 }
 
-/** Remembers the pictures a service asked to have worked out for search, instead of queueing them. */
-export class RecordingSearchPictures implements SearchPictureRequests {
+/** Stands in for Florence-2: every picture's caption names its file, so captions run with no model. */
+export class FakeCaptionEngine implements CaptionEngine {
+  readonly model = defaultCaptionModel()
+  readonly pictures: string[] = []
+
+  async caption(file: string): Promise<string> {
+    this.pictures.push(file)
+    return `A picture of ${path.basename(file)}.`
+  }
+
+  async close(): Promise<void> {}
+}
+
+/** Remembers the pictures a service asked to have worked out in the background, instead of queueing them. */
+export class RecordingNewPictures implements NewPictureRequests {
   readonly requests: Array<{ userId: string; sourceId: string }> = []
 
   async request(actor: Actor, sourceId: string): Promise<void> {

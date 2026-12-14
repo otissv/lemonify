@@ -19,7 +19,7 @@ import {
 } from '../errors.ts'
 import { PreviewCopyOf } from '../jobs/job-types.ts'
 import type { PreviewCopyRequests } from './preview-copy-service.ts'
-import type { SearchPictureRequests } from './search-service.ts'
+import type { NewPictureRequests } from './new-picture-requests.ts'
 import type { ItemUser } from './used-items.ts'
 import type { ImageInspector } from '../tools/image-inspector.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
@@ -45,8 +45,8 @@ export type SourceServiceDependencies = {
   changes: ChangePublisher
   /** Has the browser's copy of each uploaded image made (decision 4 of the browser preview to-do). */
   previewCopies: PreviewCopyRequests
-  /** Has each new image worked out for search by meaning (AI tools decision 80). */
-  searchPictures: SearchPictureRequests
+  /** Has each new image worked out in the background: for search by meaning and its caption (AI tools decisions 80 and 88). */
+  newPictures: ReadonlyArray<NewPictureRequests>
 }
 
 export type OpenedSource = {
@@ -152,7 +152,8 @@ export class SourceService {
       await this.#keepFile(staged, source, created)
       if (created) {
         this.#changed(actor)
-        await this.#deps.searchPictures.request(actor, source.id)
+        for (const requests of this.#deps.newPictures)
+          await requests.request(actor, source.id)
       }
       await this.#deps.previewCopies.request(actor, {
         of: PreviewCopyOf.Source,

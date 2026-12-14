@@ -4,6 +4,8 @@ import type { SourceSummary } from '@/features/documents/document'
 export enum MatchedBy {
   /** Its file name holds every word of the search. */
   Name = 'name',
+  /** Its caption holds every word of the search (AI tools decision 90). */
+  Caption = 'caption',
   /** Its picture is close in meaning to the search, or to the picture "More like this" started from. */
   Meaning = 'meaning',
 }
@@ -17,7 +19,7 @@ export type LibraryMatch = {
 
 /** What a search or "More like this" found (AI tools decisions 81 to 83). */
 export type LibrarySearchResults = {
-  /** Name matches first, newest first, then meaning matches, closest first. */
+  /** Name matches first, then caption matches, each newest first, then meaning matches, closest first. */
   matches: LibraryMatch[]
   /** How many pictures cannot be found by meaning yet. */
   waiting: number

@@ -1,4 +1,4 @@
-import { UnreadablePictureError } from '../../ai/search-engine.ts'
+import { UnreadablePictureError } from '../../ai/picture-input.ts'
 import type { SearchEngine } from '../../ai/search-engine.ts'
 import type { SearchDao } from '../../dao/search-dao.ts'
 import type { SourceDao } from '../../dao/source-dao.ts'
@@ -19,12 +19,8 @@ import type {
   JobReport,
 } from '../job-handler.ts'
 import { JobKind, JobState } from '../job-types.ts'
+import { workWaitingPictures } from './waiting-pictures.ts'
 import type { JobPayload } from '../job-types.ts'
-
-/** How many waiting pictures a library job reads at a time. */
-const WAITING_BATCH = 100
-/** The owner's tabs are told at most this often while a library job works. */
-const TELL_EVERY_MS = 1000
 
 type PicturesPayload = Extract<JobPayload, { kind: JobKind.SearchPictures }>
 
@@ -91,33 +87,22 @@ export class SearchPicturesHandler implements JobHandler {
     return worked ? 1 : 0
   }
 
-  async #library(
+  #library(
     ownerId: string,
     payload: PicturesPayload,
     context: JobContext,
   ): Promise<number> {
     const { search, clock } = this.#deps
-    const total = await search.countWaiting(ownerId, payload.model)
-    let count = 0
-    let toldAt = clock.now().getTime()
-    for (;;) {
-      const batch = await search.waiting(ownerId, payload.model, WAITING_BATCH)
-      let progressed = false
-      for (const sourceId of batch) {
-        if (await this.#work(ownerId, sourceId, context)) {
-          count += 1
-          progressed = true
-        }
-        context.setProgress(total === 0 ? 1 : Math.min(1, count / total))
-        if (clock.now().getTime() - toldAt >= TELL_EVERY_MS) {
-          this.#tell(ownerId)
-          toldAt = clock.now().getTime()
-        }
-      }
-      if (batch.length < WAITING_BATCH || !progressed) break
-    }
-    context.setProgress(1)
-    return count
+    return workWaitingPictures(
+      {
+        countWaiting: () => search.countWaiting(ownerId, payload.model),
+        waiting: (limit) => search.waiting(ownerId, payload.model, limit),
+        work: (sourceId) => this.#work(ownerId, sourceId, context),
+        tell: () => this.#tell(ownerId),
+      },
+      context,
+      clock,
+    )
   }
 
   /** Works out and keeps one picture's numbers; false when there was nothing to do. */

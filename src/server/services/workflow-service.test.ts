@@ -27,7 +27,7 @@ import { openZip } from '../bundle/zip.ts'
 import { ResultKind } from '../dao/result-dao.ts'
 import { RunState } from '../dao/workflow-dao.ts'
 import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
-import { JobKind } from '../jobs/job-types.ts'
+import { isCounted } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
@@ -209,9 +209,7 @@ describe('running a workflow', () => {
       /Needs/,
     )
     const queued = await t.app.jobs.list(t.ann)
-    expect(queued.filter(({ kind }) => kind !== JobKind.PreviewCopy)).toEqual(
-      [],
-    )
+    expect(queued.filter(({ kind }) => isCounted(kind))).toEqual([])
     expect(await t.app.workflows.listRuns(t.ann)).toEqual([])
   })
 
@@ -235,6 +233,19 @@ describe('running a workflow', () => {
         ({ target }) => target.kind === EngineTargetKind.Export,
       ),
     ).toBe(true)
+  })
+
+  it("writes each input image's caption into its outputs as their alt text (AI tools decision 90)", async () => {
+    const a = await t.uploadImage(t.ann, '#111111', 'a.png')
+    await t.app.captions.write(t.ann, a.id, 'A dark square.')
+    const { run } = await startRun(
+      definitionOf([a.id], createSharpStep('flip')),
+    )
+    expect((await runFinished(run.id)).state).toBe(RunState.Done)
+    const exported = t.imageEngine.requests.find(
+      ({ target }) => target.kind === EngineTargetKind.Export,
+    )
+    expect(exported?.target).toMatchObject({ altText: 'A dark square.' })
   })
 
   it('writes one image per width, named by width', async () => {

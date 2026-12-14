@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
 
+import { MemoryCaptionDao } from '../dao/memory/caption-dao.ts'
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemorySearchDao } from '../dao/memory/search-dao.ts'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
@@ -33,6 +34,7 @@ type WorkerMode = 'make' | 'fail' | 'hold'
 let store: MemoryStore
 let sources: MemorySourceDao
 let search: MemorySearchDao
+let captions: MemoryCaptionDao
 let jobDao: MemoryJobDao
 let jobs: JobService
 let service: SearchService
@@ -103,6 +105,7 @@ beforeEach(() => {
   store = new MemoryStore()
   sources = new MemorySourceDao(store)
   search = new MemorySearchDao(store)
+  captions = new MemoryCaptionDao(store)
   jobDao = new MemoryJobDao()
   logger = new MemoryLogger()
   mode = 'make'
@@ -126,6 +129,7 @@ beforeEach(() => {
   service = new SearchService({
     sources,
     search,
+    captions,
     jobs,
     jobDao,
     model: MODEL,
@@ -210,7 +214,33 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
     expect(results).toMatchObject({ waiting: 0, notice: null })
   })
 
+  it('shows caption matches after name matches and before meaning matches, each picture once (AI tools decision 90)', async () => {
+    await captions.putModel(
+      'far',
+      'florence',
+      'A grey Cat asleep on a sofa.',
+      NOW,
+    )
+    await captions.write('cat-named', 'A cat on a mat.', NOW)
+    await captions.putModel('cat-close', 'florence', null, NOW)
+    const results = await service.search(ANN, 'cat asleep')
+    expect(results.matches.slice(0, 1)).toEqual([
+      expect.objectContaining({ by: MatchedBy.Caption, score: null }),
+    ])
+    expect(ids(results)[0]).toBe('far')
+    const cats = await service.search(ANN, 'cat')
+    expect(ids(cats)).toEqual(['cat-named', 'far', 'cat-photo', 'cat-close'])
+    expect(cats.matches.map(({ by }) => by)).toEqual([
+      MatchedBy.Name,
+      MatchedBy.Caption,
+      MatchedBy.Meaning,
+      MatchedBy.Meaning,
+    ])
+  })
+
   it("never finds another person's pictures", async () => {
+    await captions.putModel('bea-cat', 'florence', 'A dog.', NOW)
+    expect(ids(await service.search(ANN, 'dog'))).not.toContain('bea-cat')
     const results = await service.search(BEA, 'cat')
     expect(ids(results)).toEqual(['bea-cat'])
   })

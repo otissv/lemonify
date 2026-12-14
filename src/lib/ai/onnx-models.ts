@@ -10,6 +10,8 @@ import { faceRestoreModelFiles } from './face-restore-catalogue.ts'
 import type { FaceRestoreModel } from './face-restore-catalogue.ts'
 import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
+import { captionModelFiles } from './caption-catalogue.ts'
+import type { CaptionModel } from './caption-catalogue.ts'
 import { searchModelFiles } from './search-catalogue.ts'
 import type { SearchModel } from './search-catalogue.ts'
 import { segmentModelFiles } from './segment-catalogue.ts'
@@ -135,6 +137,36 @@ export async function installSearchModel(
     picture: path.join(directory, model.picture.file.name),
     text: path.join(directory, model.text.file.name),
     tokenizer: path.join(directory, model.text.tokenizer.name),
+  }
+}
+
+/** Where a caption model's graphs and tokenizer are, once installed. */
+export interface CaptionModelPaths {
+  vision: string
+  embed: string
+  encoder: string
+  decoder: string
+  tokenizer: string
+}
+
+/** Downloads a caption model's four graphs, its tokenizer and its licence file into one folder of `root` unless they are there with the pinned fingerprints (AI tools decisions 6, 85 and 91); gives their paths. */
+export async function installCaptionModel(
+  root: string,
+  model: CaptionModel,
+  fetcher?: Fetcher,
+): Promise<CaptionModelPaths> {
+  const directory = path.join(root, model.directory)
+  await installModelFiles({
+    directory,
+    files: captionModelFiles(model),
+    fetch: fetcher,
+  })
+  return {
+    vision: path.join(directory, model.vision.file.name),
+    embed: path.join(directory, model.embed.file.name),
+    encoder: path.join(directory, model.encoder.file.name),
+    decoder: path.join(directory, model.decoder.file.name),
+    tokenizer: path.join(directory, model.tokenizer.name),
   }
 }
 

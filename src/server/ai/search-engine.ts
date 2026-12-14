@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import sharp from 'sharp'
 
 import { BpeTokenizer } from '@/lib/ai/bpe-tokenizer'
 import { installSearchModel } from '@/lib/ai/onnx-models'
@@ -8,18 +7,11 @@ import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { SearchModel } from '@/lib/ai/search-catalogue'
 
 import { AiEngineError } from './ai-engine.ts'
+import { Lazy } from './lazy.ts'
+import { normalisedPicture } from './picture-input.ts'
 import { onnxRuntimeSearchSessions } from './search-session.ts'
 
-const RGB = 3
 const FAILED = 'Search by meaning failed.'
-
-/** The picture file could not be read as a picture, so it can never be found by meaning; the model itself is fine. */
-export class UnreadablePictureError extends Error {
-  constructor(options?: ErrorOptions) {
-    super('The picture could not be read for search by meaning.', options)
-    this.name = 'UnreadablePictureError'
-  }
-}
 
 /** A loaded model of search by meaning: takes its input, gives the numbers of each item. */
 export interface SearchSession<Input> {
@@ -87,59 +79,12 @@ export function unitLength(
   return scaled
 }
 
-/** The picture as the model takes it: upright, flattened on white, stretched to its square, normalised per channel, laid out NCHW. */
-export async function searchPictureInput(
+/** The picture as SigLIP 2 takes it. */
+export function searchPictureInput(
   file: string,
   model: SearchModel,
 ): Promise<Float32Array> {
-  const { size, mean, std } = model.picture.input
-  const { data, info } = await sharp(file)
-    .rotate()
-    .flatten({ background: '#ffffff' })
-    .resize(size, size, { fit: 'fill', kernel: 'cubic' })
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-    .catch((error: unknown) => {
-      throw new UnreadablePictureError({ cause: error })
-    })
-  if (info.channels !== RGB || info.width !== size || info.height !== size)
-    throw new UnreadablePictureError()
-  const plane = size * size
-  const input = new Float32Array(RGB * plane)
-  for (let pixel = 0; pixel < plane; pixel += 1) {
-    for (let channel = 0; channel < RGB; channel += 1) {
-      const value = (data[pixel * RGB + channel] ?? 0) / 255
-      input[channel * plane + pixel] =
-        (value - (mean[channel] ?? 0)) / (std[channel] ?? 1)
-    }
-  }
-  return input
-}
-
-/** A value loaded once on first use and shared by every caller; a load that fails is tried again next time. */
-class Lazy<T> {
-  #loading: Promise<T> | undefined
-  readonly #load: () => Promise<T>
-
-  constructor(load: () => Promise<T>) {
-    this.#load = load
-  }
-
-  get(): Promise<T> {
-    this.#loading ??= this.#load().catch((error: unknown) => {
-      this.#loading = undefined
-      throw error
-    })
-    return this.#loading
-  }
-
-  /** What was loaded, if it loaded, and forgets it. */
-  async take(): Promise<T | undefined> {
-    const loading = this.#loading
-    this.#loading = undefined
-    return loading?.catch(() => undefined)
-  }
+  return normalisedPicture(file, model.picture.input)
 }
 
 type TextModel = {

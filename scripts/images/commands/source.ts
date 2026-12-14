@@ -15,6 +15,7 @@ import {
   MEANING_MARGIN,
   toSearchView,
 } from '../../../src/server/services/search-service.ts'
+import { MAX_CAPTION_LENGTH } from '../../../src/features/sources/caption.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { withWorkers } from '../job-workers.ts'
 
@@ -60,9 +61,10 @@ export const sourceSearchCommand = defineAppCommand({
   synopsis: '<text>',
   help: `Finds your images whose file name holds every word of <text>, then those
 whose picture is close to <text> in meaning, worked out by the SigLIP 2 model on
-the CPU (AI tools decisions 77 to 82). Name matches come first, newest first;
+the CPU (AI tools decisions 77 to 82), and those whose caption holds every word
+(decision 90). Name matches come first, then caption matches, each newest first;
 meaning matches follow, closest first: those scoring within ${MEANING_MARGIN} of the best
-one, at most ${MAX_MATCHES}. Each match has "by" ("name" or "meaning") and, for a meaning
+one, at most ${MAX_MATCHES}. Each match has "by" ("name", "caption" or "meaning") and, for a meaning
 match, its "score" (1 at best). "waiting" is how many images are not worked out
 yet and so cannot be found by meaning; "notice" says why meaning matches are
 missing, when they are. <text> is 1 to ${MAX_SEARCH_TEXT_LENGTH} characters.`,
@@ -92,6 +94,30 @@ the source is still waiting to be worked out (exit code 7) or could not be read
       await app.search.similar(actor, options.id),
       toSourceSummary,
     )
+  },
+})
+
+export const sourceCaptionCommand = defineAppCommand({
+  name: 'source caption',
+  summary: "Show a source's caption, or write your own",
+  synopsis: '<id> [<text>]',
+  help: `Prints the source's caption (AI tools decisions 85 to 90): "state" is
+"waiting" until the Florence-2 base model on the CPU workers has captioned it,
+"none" when the model could not read it or found nothing in it to name, and
+"written" when it has a caption; "writtenBy" says whether the model ("model")
+or you ("person") wrote it. With <text>, keeps <text> as the caption instead
+(1 to ${MAX_CAPTION_LENGTH} characters, quoted as one argument); the model never
+writes over a caption you wrote. The caption is written into exports as their
+alt text and is matched by \`source search\`.`,
+  shape: {
+    id: z.string().min(1),
+    text: z.string().min(1).max(MAX_CAPTION_LENGTH).optional(),
+  },
+  positionals: ['id', 'text'],
+  async run({ app, actor, options }) {
+    if (options.text === undefined)
+      return app.captions.caption(actor, options.id)
+    return app.captions.write(actor, options.id, options.text)
   },
 })
 

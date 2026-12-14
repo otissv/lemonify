@@ -17,6 +17,7 @@ import {
   FakeAiEngine,
   FakeImageEngine,
   FakeSearchEngine,
+  FakeCaptionEngine,
   RecordingPublisher,
 } from './fakes.ts'
 
@@ -37,6 +38,8 @@ export type TestApp = {
   aiEngine: FakeAiEngine
   /** Stands in for SigLIP 2, for search by meaning. */
   searchEngine: FakeSearchEngine
+  /** Stands in for Florence-2, for captions. */
+  captionEngine: FakeCaptionEngine
   logger: MemoryLogger
   /** What the services told people's tabs. */
   changes: RecordingPublisher
@@ -83,6 +86,7 @@ export async function createTestApp(
   const imageEngine = new FakeImageEngine()
   const aiEngine = new FakeAiEngine()
   const searchEngine = new FakeSearchEngine()
+  const captionEngine = new FakeCaptionEngine()
   const logger = new MemoryLogger()
   const changes = new RecordingPublisher()
   const app = await createApp(config, {
@@ -90,6 +94,7 @@ export async function createTestApp(
     imageEngine,
     aiEngine,
     searchEngine,
+    captionEngine,
     logger,
     changes,
     ...engines,
@@ -104,6 +109,7 @@ export async function createTestApp(
     imageEngine,
     aiEngine,
     searchEngine,
+    captionEngine,
     logger,
     changes,
     ann,

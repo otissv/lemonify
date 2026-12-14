@@ -888,6 +888,22 @@ describe('exports', () => {
     expect(opened.fileName).toBe('cat.webp')
   })
 
+  it("writes the original picture's caption into the export as its alt text (AI tools decision 90)", async () => {
+    const document = await newDocument()
+    const view = await t.app.documents.get(t.ann, document.id)
+    const sourceId = view.source?.id
+    if (sourceId === undefined) throw new Error('The document has no picture.')
+    await t.app.captions.write(t.ann, sourceId, 'A grey cat on a mat.')
+    const done = await run(
+      await t.app.renders.requestExport(t.ann, document.id, JPEG),
+    )
+    expect(done.state).toBe(JobState.Done)
+    const exported = t.imageEngine.requests.find(
+      ({ target }) => target.kind === EngineTargetKind.Export,
+    )
+    expect(exported?.target).toMatchObject({ altText: 'A grey cat on a mat.' })
+  })
+
   it('refuses before queueing when the options are not valid for the format', async () => {
     const document = await newDocument()
     await expect(

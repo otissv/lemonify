@@ -14,16 +14,20 @@ import {
   mediaTypeOfFormat,
 } from '../../tools/image-formats.ts'
 import { withWorkDirectory } from '../../tools/work-directory.ts'
+import { altTextOf } from '../../dao/caption-dao.ts'
+import type { CaptionDao } from '../../dao/caption-dao.ts'
 import { ResultKind } from '../../dao/result-dao.ts'
 import { WrongJobKindError, runEach } from '../job-handler.ts'
 import type { JobHandler, JobItem, JobReport } from '../job-handler.ts'
 import { JobKind, JobState } from '../job-types.ts'
 import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
-import { findStep } from '@/features/pipeline/pipeline'
+import { findStep, originalSourceId } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 
 export type ExportHandlerDependencies = {
   planner: DocumentPlanner
+  /** The document's original picture's caption is the export's alt text (AI tools decision 90). */
+  captions: Pick<CaptionDao, 'find'>
   engine: ImageEngine
   results: ResultService
   workRoot: string
@@ -62,7 +66,7 @@ export class ExportHandler implements JobHandler {
       async ({ job, context }) => {
         const { payload } = job
         if (payload.kind !== JobKind.Export) throw new WrongJobKindError(job)
-        const { planner, engine, results, workRoot } = this.#deps
+        const { planner, engine, results, workRoot, captions } = this.#deps
         const document = await planner.loadForJob(
           job.ownerId,
           payload.documentId,
@@ -70,6 +74,10 @@ export class ExportHandler implements JobHandler {
         )
         const plan = await planner.plan(document)
         requireCompletePlan(plan, document.pipeline)
+        const altText = await altTextOf(
+          captions,
+          originalSourceId(document.pipeline),
+        )
         context.setProgress(0.1)
         const resultId = await withWorkDirectory(
           workRoot,
@@ -83,6 +91,7 @@ export class ExportHandler implements JobHandler {
                 kind: EngineTargetKind.Export,
                 settings: payload.settings,
                 width: payload.width,
+                altText,
               },
               output,
             })

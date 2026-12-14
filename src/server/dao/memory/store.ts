@@ -1,3 +1,4 @@
+import type { CaptionRecord } from '../caption-dao.ts'
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
@@ -17,6 +18,8 @@ export class MemoryStore {
   readonly depths = new Map<string, Map<string, Uint8Array>>()
   /** Search by meaning's numbers of each Source, by Source id and then model; null for a picture the model could not read (AI tools decision 79). */
   readonly embeddings = new Map<string, Map<string, Float32Array | null>>()
+  /** Each Source's caption, by Source id (AI tools decisions 85 to 91). */
+  readonly captions = new Map<string, CaptionRecord>()
   /** The Sources each Workflow uses, by Workflow id. */
   readonly workflowOperands = new Map<string, Set<string>>()
 }

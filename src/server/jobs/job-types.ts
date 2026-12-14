@@ -33,6 +33,8 @@ export enum JobKind {
   SearchPictures = 'search-pictures',
   /** Search by meaning's numbers of a search text, for the person waiting on the search (AI tools decisions 78 and 81). */
   SearchText = 'search-text',
+  /** Captions of a newly added picture, or of every picture of the User still waiting (AI tools decision 88). */
+  CaptionPictures = 'caption-pictures',
 }
 
 export enum JobState {
@@ -65,6 +67,7 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.PortraitDepth]: 0,
   [JobKind.SearchPictures]: 3,
   [JobKind.SearchText]: 0,
+  [JobKind.CaptionPictures]: 3,
 }
 
 /**
@@ -77,6 +80,7 @@ export const UNCOUNTED_JOB_KINDS: ReadonlyArray<JobKind> = [
   JobKind.PreviewCopy,
   JobKind.SearchPictures,
   JobKind.SearchText,
+  JobKind.CaptionPictures,
 ]
 
 export function isCounted(kind: JobKind): boolean {
@@ -245,6 +249,13 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     text: SearchTextSchema,
   }),
   z.strictObject({
+    kind: z.literal(JobKind.CaptionPictures),
+    /** The caption model; a job for another model than the server's does nothing. */
+    model: id,
+    /** The newly added picture; absent, every picture of the User still waiting. */
+    sourceId: id.optional(),
+  }),
+  z.strictObject({
     kind: z.literal(JobKind.AiLayer),
     documentId: id,
     /** The pixel layer the tool works on; the new layer goes above it. */
@@ -367,6 +378,11 @@ export const JobResultSchema = z.discriminatedUnion('kind', [
     kind: z.literal(JobKind.SearchText),
     /** The text's numbers, of unit length. */
     numbers: z.array(z.number()).min(1),
+  }),
+  z.strictObject({
+    kind: z.literal(JobKind.CaptionPictures),
+    /** How many pictures were captioned, or found to have nothing to caption. */
+    worked: z.number().int().nonnegative(),
   }),
   z.strictObject({
     kind: z.literal(JobKind.AiLayer),

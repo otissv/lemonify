@@ -88,6 +88,21 @@ describe('searchedSources (AI tools decision 81)', () => {
     SourceSummary,
   ]
 
+  it('puts the caption matches after the name matches, each in the order asked for, before the meaning matches (AI tools decision 90)', () => {
+    const captioned = (found: SourceSummary) => ({
+      source: found,
+      by: MatchedBy.Caption,
+      score: null,
+    })
+    const matches = [named(mango), captioned(zebra), captioned(apple)]
+    expect(
+      ids(searchedSources(NEWEST_FIRST, matches, LibrarySort.Newest)),
+    ).toEqual(['a', 'c', 'b'])
+    expect(
+      ids(searchedSources(NEWEST_FIRST, matches, LibrarySort.Name)),
+    ).toEqual(['a', 'b', 'c'])
+  })
+
   it('puts the name matches first, in the order asked for, then the meaning matches as the search ranked them', () => {
     const matches = [named(zebra), named(apple), meaning(mango, 0.2)]
     expect(
