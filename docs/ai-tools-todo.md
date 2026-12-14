@@ -108,6 +108,27 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 96  | How the read text is used | Decided | Agreed 2026-12-14: matched by library search after names and captions, and shown read-only in the details panel; the CLI gets `source text <id>`. |
 | 97  | Where the text reading models come from | Decided | Agreed 2026-12-14: the ONNX files from `monkt/paddleocr-onnx` at `7b02d0a`, pinned by SHA-256, with the Apache-2.0 `LICENSE` from PaddlePaddle's GitHub at `5cf9233` (11376 bytes, SHA-256 `3840c5c0…`). |
 | 98  | Text reading in the browser | Decided | Agreed 2026-12-14: no, server only. |
+| 99  | Generative fill model | Decided | Agreed 2026-12-14: Kandinsky 2.2 inpaint (`kandinsky-community/kandinsky-2-2-prior` at `9fc51ad` and `kandinsky-community/kandinsky-2-2-decoder-inpaint` at `db790ad`, Apache-2.0). In the trial on the RTX 3080 it fitted only with model CPU offload: 3.3 GB peak, 7 to 9 s at 512, 10 to 11 s at 768 and 15 to 16 s at 1024 with 50 steps; filling with a prompt worked, "remove" prompts gave a flat colour. |
+| 100 | Generative fill engine | Decided | Agreed 2026-12-14: exported to ONNX and run on ONNX Runtime in the GPU worker, as every other AI tool; the prior, decoder and scheduler steps written in TypeScript. A short export trial comes first; if the export fails, this decision is reopened. |
+| 101 | How generative fill shares the graphics card | Decided | Agreed 2026-12-14: one model on the card at a time: the prior makes the embeddings and is freed, then the decoder is loaded; about 3.5 GB at the peak. |
+| 102 | What part of the picture is filled | Decided | Agreed 2026-12-14: a square crop around the painted area, scaled to 768 and pasted back, as Object removal does with LaMa. |
+| 103 | Generative fill steps | Decided | Agreed 2026-12-14: 50, as the trial ran. |
+| 104 | How generative fill is used | Decided | Agreed 2026-12-14: a Generative fill step: the area painted with the shared mask tools, a prompt, the result as an AI layer, with a seed and "Try again"; the CLI gets the same options. |
+| 105 | Generative fill in the browser | Decided | Agreed 2026-12-14: no, server only. |
+
+## Generative fill build
+
+Checklist for decisions 99 to 105.
+
+- [x] ONNX export trial (decision 100), `.tools/model-trials/generative-fill/export.py`: text encoder, prior and UNet in fp16 (1.33, 1.96 and 2.39 GB), MoVQ encoder and decoder in fp32 (105 and 154 MB), within 0.2 to 0.34% of PyTorch; the fill at 768 with 50 steps matched the PyTorch trial in 10.9 s on CUDA. The card peaked at 8.2 GB with about 2.9 GB held by other processes.
+- [ ] Graphics memory on WebGPU in Node, one graph at a time (decision 101): measure the peak; if it is well over 3.5 GB, decision 101 is reopened.
+- [ ] Publish the five graphs, `clip_mean`, `clip_std` and the blank-picture embedding, with the Apache-2.0 licence, and pin them in a catalogue by URL and SHA-256 (decision 6).
+- [ ] CLIP tokenizer, and the prior (UnCLIP) and decoder (DDPM) schedulers in TypeScript, checked against diffusers' numbers.
+- [ ] Engine in the GPU worker: prior, then the decoder, one graph on the card at a time; 50 steps (decision 103); a square crop around the painted area at 768, pasted back (decision 102); seeded.
+- [ ] Generative fill step: the shared mask tools, a prompt, the result as an AI layer, a seed and "Try again" (decision 104); server only (decision 105).
+- [ ] CLI with the same options, registered in `parity.ts`.
+- [ ] Docs: a generative fill page, the CLI guide, the README and credits.
+- [ ] Checked in the website and the CLI.
 
 ## Text reading build
 
