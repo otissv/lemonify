@@ -21,7 +21,7 @@ import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { useGenerativeFillStore } from '@/store/generative-fill-store'
 
 const HINT =
-  'Paint where to fill, describe what to paint there, then Generate. The fill is added as a new layer above this one. A fill takes about a minute, and other AI tools wait for it.'
+  'Paint where to fill, describe what to paint there, then Generate. The fill is added as a new layer above this one. A fill takes about a minute on a free graphics card, or about 8 minutes on the CPU when the card is shared, and other AI tools wait for it.'
 
 /** A typed seed: none when empty, so a new one is picked; a reason when it is not a seed. */
 type TypedSeed = { seed: number | undefined } | { problem: string }
