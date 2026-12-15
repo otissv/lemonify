@@ -5,6 +5,7 @@ import {
 } from '@/features/painting/selection-tools'
 import { describe, expect, it } from 'vitest'
 
+import { GENERATIVE_FILL_TOOL } from '@/features/ai/generative-fill-tool'
 import { OBJECT_REMOVAL_TOOL } from '@/features/ai/object-removal-tool'
 import { isLayerToolGroup } from '@/features/layer-tools/layer-tool'
 import {
@@ -34,7 +35,7 @@ import { FOCUS_TOOL } from '@/features/portrait-focus/focus-tool'
 import { LAYER_TOOLS } from './document-layer-tools'
 
 describe("a document's layer tools", () => {
-  it('are the marquees, the lassos and the magic wand, then the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket, then Object removal, then the Focus of Portrait focus', () => {
+  it('are the marquees, the lassos and the magic wand, then the brush, the eraser, the smudge, the clone, the heal, the shape tools, then the gradient and paint bucket, then Object removal, Generative fill, then the Focus of Portrait focus', () => {
     expect(LAYER_TOOLS).toEqual([
       MARQUEE_TOOLS,
       LASSO_TOOLS,
@@ -47,6 +48,7 @@ describe("a document's layer tools", () => {
       SHAPE_TOOLS,
       FILL_TOOLS,
       OBJECT_REMOVAL_TOOL,
+      GENERATIVE_FILL_TOOL,
       FOCUS_TOOL,
     ])
   })

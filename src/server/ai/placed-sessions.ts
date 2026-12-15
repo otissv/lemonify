@@ -78,6 +78,15 @@ export class PlacedSessions<Session extends ReleasableSession> {
     }
   }
 
+  /** Frees the models loaded on the GPU, for a tool that needs the card to itself (AI tools decision 101); they load again when next used. */
+  async releaseGpu(): Promise<void> {
+    const prefix = this.#slot('', 'webgpu')
+    const keys: string[] = []
+    for (const slot of this.#sessions.keys())
+      if (slot.startsWith(prefix)) keys.push(slot.slice(prefix.length))
+    for (const key of keys) await this.#forget(key, 'webgpu')
+  }
+
   async close(): Promise<void> {
     const loading = [...this.#sessions.values()]
     this.#sessions.clear()

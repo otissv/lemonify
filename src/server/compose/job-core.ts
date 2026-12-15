@@ -19,6 +19,7 @@ import {
   lowLightEntry,
   faceRestoreEntry,
   objectRemovalEntry,
+  generativeFillEntry,
   depthMapEntry,
   skySelectionEntry,
   personSelectionEntry,
@@ -34,6 +35,7 @@ import { LowLightEngine } from '../ai/low-light-engine.ts'
 import { DenoiseEngine } from '../ai/denoise-engine.ts'
 import { FaceRestoreEngine } from '../ai/face-restore-engine.ts'
 import { InpaintEngine } from '../ai/inpaint-engine.ts'
+import { GenerativeFillEngine } from '../ai/generative-fill-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
@@ -86,7 +88,7 @@ import { WorkflowPlanner } from '../render/workflow-planner.ts'
 import { DocumentService } from '../services/document-service.ts'
 import { MaskPartPlacer } from '../services/mask-part-placer.ts'
 import { MatteMasks } from '../services/matte-masks.ts'
-import { ObjectFills } from '../services/object-fills.ts'
+import { LayerFills } from '../services/layer-fills.ts'
 import { PortraitDepths } from '../services/portrait-depths.ts'
 import { BrowserAiSteps } from '../services/browser-ai-steps.ts'
 import { PortraitDepthHandler } from '../jobs/handlers/portrait-depth-handler.ts'
@@ -129,6 +131,8 @@ export type JobCoreDeps = {
   segmentEngine?: AiEngine
   /** LaMa on ONNX Runtime, for Object removal, unless a test stands in for it. */
   inpaintEngine?: AiEngine
+  /** Kandinsky 2.2 on ONNX Runtime, for generative fill, unless a test stands in for it. */
+  generativeFillEngine?: AiEngine
   /** SCUNet on ONNX Runtime, for Denoise, unless a test stands in for it. */
   denoiseEngine?: AiStepEngine
   /** RestoreFormer++ and YuNet on ONNX Runtime, for Face restoration, unless a test stands in for them. */
@@ -191,8 +195,8 @@ export type JobCore = {
   maskParts: MaskPartPlacer
   /** Adds AI mattes to masks, from the GPU worker or the browser (AI tools decision 5). */
   mattes: MatteMasks
-  /** Adds Object removal's fills as new pixel layers, from the GPU worker or the browser (AI tools decision 19). */
-  fills: ObjectFills
+  /** Adds Object removal's and generative fill's fills as new pixel layers, from the GPU worker or, for Object removal, the browser (AI tools decisions 19 and 104). */
+  fills: LayerFills
   /** Works out and keeps the depths of Portrait focus steps, from the GPU worker or the browser (AI tools decisions 25 and 28). */
   portraitDepths: PortraitDepths
   aiTools: AiToolRegistry
@@ -484,7 +488,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     library: sources,
   })
   const mattes = new MatteMasks({ placer: maskParts, documents })
-  const fills = new ObjectFills({
+  const fills = new LayerFills({
     placer: maskParts,
     documents,
     library: sources,
@@ -550,6 +554,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     objectRemovalEntry(
       deps.inpaintEngine ??
         new InpaintEngine({
+          modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+          device: config.onnxDevice,
+        }),
+    ),
+    generativeFillEntry(
+      deps.generativeFillEngine ??
+        new GenerativeFillEngine({
           modelsRoot: path.resolve(ONNX_MODELS_ROOT),
           device: config.onnxDevice,
         }),

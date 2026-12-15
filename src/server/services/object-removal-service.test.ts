@@ -42,7 +42,7 @@ import { FileSourceStore } from '../tools/source-store'
 import { DocumentService } from './document-service'
 import { JobService } from './job-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
-import { ObjectFills } from './object-fills'
+import { LayerFills } from './layer-fills'
 import { ObjectRemovalService } from './object-removal-service'
 import { UsedItems } from './used-items'
 
@@ -56,7 +56,7 @@ let root: string
 let sources: MemorySourceDao
 let documents: DocumentService
 let service: ObjectRemovalService
-let fills: ObjectFills
+let fills: LayerFills
 let uploads: string[]
 let jobDao: MemoryJobDao
 let handler: AiLayerHandler
@@ -206,7 +206,7 @@ beforeEach(async () => {
     sourceStore: new FileSourceStore(root),
     library,
   })
-  fills = new ObjectFills({ placer, documents, library })
+  fills = new LayerFills({ placer, documents, library })
   jobDao = new MemoryJobDao()
   session = new BlueSession()
   const registry = new AiToolRegistry([

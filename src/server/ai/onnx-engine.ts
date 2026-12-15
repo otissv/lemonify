@@ -169,6 +169,10 @@ export class OnnxEngine implements AiEngine {
     return this.#sessions.close()
   }
 
+  releaseGpu(): Promise<void> {
+    return this.#sessions.releaseGpu()
+  }
+
   #model(batch: AiBatch): OnnxModel {
     const name = settingsModel(batch)
     const models = this.#options.models ?? onnxModelManifest().models

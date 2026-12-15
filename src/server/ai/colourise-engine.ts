@@ -162,6 +162,10 @@ export class ColouriseEngine implements AiStepEngine {
     return this.#sessions.close()
   }
 
+  releaseGpu(): Promise<void> {
+    return this.#sessions.releaseGpu()
+  }
+
   #models(): ReadonlyArray<ColouriseModel> {
     if (this.#options.models !== undefined) return this.#options.models
     const models: ColouriseModel[] = []

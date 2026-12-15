@@ -9,7 +9,7 @@ import {
 } from '@/features/ai/object-removal-run'
 import type { ObjectArea } from '@/features/ai/object-area'
 import { useAiRunPlace } from '@/features/ai/use-ai-run-place'
-import { areaOf, useObjectRemovalStore } from '@/store/object-removal-store'
+import { areaOf, usePaintedAreaStore } from '@/store/painted-area-store'
 
 const FAILED = 'Object removal failed.'
 
@@ -53,8 +53,8 @@ export function useObjectRemoval(
   layerId: string,
 ): ObjectRemovalRunner {
   const { browser, blocked } = useAiRunPlace(AiToolId.ObjectRemoval)
-  const painted = useObjectRemovalStore((state) => state.areas[documentId])
-  const clear = useObjectRemovalStore((state) => state.clear)
+  const painted = usePaintedAreaStore((state) => state.areas[documentId])
+  const clear = usePaintedAreaStore((state) => state.clear)
   const area = useMemo(() => areaOf(painted, layerId), [painted, layerId])
   const [progress, setProgress] = useState<
     ObjectRemovalProgressState | undefined

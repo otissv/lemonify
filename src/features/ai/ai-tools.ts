@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
 import { ClickPromptSchema } from '@/features/ai/click-prompt'
+import {
+  GenerativeFillPromptSchema,
+  SeedSchema,
+} from '@/features/ai/generative-fill'
 import { StoredAreaSchema } from '@/features/ai/object-area'
 import { UpscaleSettingsSchema } from '@/features/upscale/upscale-settings'
 import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
@@ -22,6 +26,7 @@ export enum AiToolId {
   Colourise = 'colourise',
   Deblur = 'deblur',
   LowLight = 'low-light',
+  GenerativeFill = 'generative-fill',
 }
 
 export enum WorkerPool {
@@ -138,6 +143,12 @@ export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
     label: 'Low-light enhance',
     pool: WorkerPool.Gpu,
     output: AiOutput.Image,
+  },
+  [AiToolId.GenerativeFill]: {
+    id: AiToolId.GenerativeFill,
+    label: 'Generative fill',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Layer,
   },
 }
 
@@ -331,12 +342,24 @@ export const ObjectRemovalSettingsSchema = z.strictObject({
 })
 export type ObjectRemovalSettings = z.output<typeof ObjectRemovalSettingsSchema>
 
+/** Generative fill's settings: the model, from its catalogue (AI tools decision 99), the area to fill as Object removal's is, what to paint there and the seed (decision 104). */
+export const GenerativeFillSettingsSchema = z.strictObject({
+  model: z.string().min(1),
+  area: StoredAreaSchema,
+  prompt: GenerativeFillPromptSchema,
+  seed: SeedSchema,
+})
+export type GenerativeFillSettings = z.output<
+  typeof GenerativeFillSettingsSchema
+>
+
 /** The settings any AI tool runs with: an AI step's, a mask tool's or a layer tool's. */
 export type AiToolSettings =
   | AiSettings
   | OnnxMaskSettings
   | ClickSelectSettings
   | ObjectRemovalSettings
+  | GenerativeFillSettings
 
 /** The tool and settings of an AI step or node, as one value so the two always match. */
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =

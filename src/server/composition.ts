@@ -35,6 +35,7 @@ import { TransparencyMaskService } from './services/transparency-mask-service.ts
 import { OnnxMaskService } from './services/onnx-mask-service.ts'
 import { ClickSelectService } from './services/click-select-service.ts'
 import { ObjectRemovalService } from './services/object-removal-service.ts'
+import { GenerativeFillService } from './services/generative-fill-service.ts'
 import type { BrowserAiSteps } from './services/browser-ai-steps.ts'
 import { OnnxModelService } from './services/onnx-model-service.ts'
 import { PortraitFocusService } from './services/portrait-focus-service.ts'
@@ -101,6 +102,8 @@ export type App = {
   clickSelect: ClickSelectService
   /** Object removal: fills an area painted on a pixel layer, added as a new pixel layer above it (AI tools decisions 16 to 20). */
   objectRemoval: ObjectRemovalService
+  /** Generative fill: paints what a prompt describes into an area painted on a pixel layer, added as a new pixel layer above it (AI tools decisions 99 to 105). */
+  generativeFill: GenerativeFillService
   /** Portrait focus: a blur by depth, worked out once with the Depth map model and kept in the step (AI tools decisions 25 to 30). */
   portraitFocus: PortraitFocusService
   /** AI steps worked out in the browser, such as Denoise and Face restoration: the picture before the step, and its result kept as the step's Result (AI tools decision 38). */
@@ -165,6 +168,8 @@ export type AppOverrides = {
   segmentEngine?: AiEngine
   /** Stands in for LaMa on ONNX Runtime, for Object removal. */
   inpaintEngine?: AiEngine
+  /** Stands in for Kandinsky 2.2 on ONNX Runtime, for generative fill. */
+  generativeFillEngine?: AiEngine
   /** Stands in for SCUNet on ONNX Runtime, for Denoise. */
   denoiseEngine?: AiStepEngine
   /** Stands in for RestoreFormer++ and YuNet on ONNX Runtime, for Face restoration. */
@@ -263,6 +268,7 @@ export async function createApp(
     maskEngine: overrides.maskEngine,
     segmentEngine: overrides.segmentEngine,
     inpaintEngine: overrides.inpaintEngine,
+    generativeFillEngine: overrides.generativeFillEngine,
     denoiseEngine: overrides.denoiseEngine,
     faceRestoreEngine: overrides.faceRestoreEngine,
     colouriseEngine: overrides.colouriseEngine,
@@ -321,6 +327,11 @@ export async function createApp(
     jobs,
   })
   const objectRemoval = new ObjectRemovalService({
+    fills: core.fills,
+    registry: aiTools,
+    jobs,
+  })
+  const generativeFill = new GenerativeFillService({
     fills: core.fills,
     registry: aiTools,
     jobs,
@@ -410,6 +421,7 @@ export async function createApp(
     onnxMasks,
     clickSelect,
     objectRemoval,
+    generativeFill,
     portraitFocus,
     browserAiSteps: core.browserAiSteps,
     onnxModels,

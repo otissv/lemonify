@@ -159,6 +159,10 @@ export class DeblurEngine implements AiStepEngine {
     return this.#sessions.close()
   }
 
+  releaseGpu(): Promise<void> {
+    return this.#sessions.releaseGpu()
+  }
+
   #models(): ReadonlyArray<DeblurModel> {
     return this.#options.models ?? deblurModelsFor(DeblurRunsOn.Server)
   }

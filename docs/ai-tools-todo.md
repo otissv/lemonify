@@ -110,7 +110,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 98  | Text reading in the browser | Decided | Agreed 2026-12-14: no, server only. |
 | 99  | Generative fill model | Decided | Agreed 2026-12-14: Kandinsky 2.2 inpaint (`kandinsky-community/kandinsky-2-2-prior` at `9fc51ad` and `kandinsky-community/kandinsky-2-2-decoder-inpaint` at `db790ad`, Apache-2.0). In the trial on the RTX 3080 it fitted only with model CPU offload: 3.3 GB peak, 7 to 9 s at 512, 10 to 11 s at 768 and 15 to 16 s at 1024 with 50 steps; filling with a prompt worked, "remove" prompts gave a flat colour. |
 | 100 | Generative fill engine | Decided | Agreed 2026-12-14: exported to ONNX and run on ONNX Runtime in the GPU worker, as every other AI tool; the prior, decoder and scheduler steps written in TypeScript. A short export trial comes first; if the export fails, this decision is reopened. |
-| 101 | How generative fill shares the graphics card | Decided | Agreed 2026-12-14, after the WebGPU measurement: one graph on the card at a time; the UNet takes about 6.2 GB on WebGPU, so a fill job holds the GPU alone while it runs and other GPU jobs wait for it, up to about a minute. (First agreed as about 3.5 GB, which the measurement disproved.) |
+| 101 | How generative fill shares the graphics card | Decided | Agreed 2026-12-14, after the WebGPU measurement: one graph on the card at a time; the UNet takes 6,220 MiB (about 6.5 GB) on WebGPU, so a fill job holds the GPU alone while it runs and other GPU jobs wait for it, up to about a minute. (First agreed as about 3.5 GB, which the measurement disproved.) |
 | 102 | What part of the picture is filled | Decided | Agreed 2026-12-14: a square crop around the painted area, scaled to 768 and pasted back, as Object removal does with LaMa. |
 | 103 | Generative fill steps | Decided | Agreed 2026-12-14: 50, as the trial ran. |
 | 104 | How generative fill is used | Decided | Agreed 2026-12-14: a Generative fill step: the area painted with the shared mask tools, a prompt, the result as an AI layer, with a seed and "Try again"; the CLI gets the same options. |
@@ -123,14 +123,14 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 Checklist for decisions 99 to 105.
 
 - [x] ONNX export trial (decision 100), `.tools/model-trials/generative-fill/export.py`: text encoder, prior and UNet in fp16 (1.33, 1.96 and 2.39 GB), MoVQ encoder and decoder in fp32 (105 and 154 MB), within 0.2 to 0.34% of PyTorch; the fill at 768 with 50 steps matched the PyTorch trial in 10.9 s on CUDA. The card peaked at 8.2 GB with about 2.9 GB held by other processes.
-- [x] Graphics memory on WebGPU in Node, one graph at a time (decisions 101 and 106), `.tools/model-trials/generative-fill/webgpu-memory.mjs`: text encoder 1.45 GB and 0.15 s, prior 1.98 GB and 0.1 s a step, UNet 6.2 GB and 0.52 s a step, each freed on release; the MoVQ encoder ran out of memory on WebGPU at 768, so MoVQ runs on the CPU: 6.5 s to encode and 15.3 s to decode. About 55 s per 768 fill.
-- [ ] Publish the five graphs, `clip_mean`, `clip_std` and the blank-picture embedding, with the Apache-2.0 licence, and pin them in a catalogue by URL and SHA-256 (decision 6).
-- [ ] CLIP tokenizer, and the prior (UnCLIP) and decoder (DDPM) schedulers in TypeScript, checked against diffusers' numbers.
-- [ ] Engine in the GPU worker: prior, then the decoder, one graph on the card at a time; 50 steps (decision 103); a square crop around the painted area at 768, pasted back (decision 102); seeded.
-- [ ] Generative fill step: the shared mask tools, a prompt, the result as an AI layer, a seed and "Try again" (decision 104); server only (decision 105).
-- [ ] CLI with the same options, registered in `parity.ts`.
-- [ ] Docs: a generative fill page, the CLI guide, the README and credits.
-- [ ] Checked in the website and the CLI.
+- [x] Graphics memory on WebGPU in Node, one graph at a time (decisions 101 and 106), `.tools/model-trials/generative-fill/webgpu-memory.mjs`: text encoder 1,452 MiB and 0.15 s, prior 1,975 MiB and 0.1 s a step, UNet 6,220 MiB and 0.52 s a step, each freed on release; the MoVQ encoder ran out of memory on WebGPU at 768, so MoVQ runs on the CPU: 6.5 s to encode and 15.3 s to decode. About 55 s per 768 fill.
+- [x] Publish the five graphs, `clip_mean`, `clip_std` and the blank-picture embedding, with the Apache-2.0 licence, and pin them in a catalogue by URL and SHA-256 (decision 6): release `models-kandinsky-1`, pinned in `src/lib/ai/generative-fill-models.json` with CLIP's `vocab.json` and `merges.txt` from the prior's repository at `9fc51ad`.
+- [x] CLIP tokenizer, and the prior (UnCLIP) and decoder (DDPM) schedulers in TypeScript, checked against diffusers' numbers: the tokenizer gives the Hugging Face library's ids for 13 prompts, and the schedulers its steps to float32 rounding.
+- [x] Engine in the GPU worker: prior, then the decoder, one graph on the card at a time; 50 steps (decision 103); a square crop around the painted area at 768, pasted back (decision 102); seeded. Other engines free their graphics memory before a fill runs (decision 101). A full fill on the CPU took 8.3 minutes in the process test.
+- [x] Generative fill step: the shared mask tools, a prompt, the result as an AI layer, a seed and "Try again" (decision 104); server only (decision 105).
+- [x] CLI with the same options, registered in `parity.ts`: `document step generative-fill`.
+- [x] Docs: a generative fill page, the CLI guide, the README and credits (none needed: Apache-2.0, like LaMa, and the credits list only CC BY models).
+- [x] Checked in the website and the CLI on the tiger document, 2026-12-15: the website filled a painted area on the CPU after "not enough graphics memory", with the result live as a "Generative fill" layer and "Try again" showing its seed; the CLI filled `--rect 20,120,100,60` with seed 42, printed that the model ran on the CPU, and added the layer.
 
 ## Text reading build
 

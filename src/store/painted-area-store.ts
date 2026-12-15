@@ -11,23 +11,23 @@ import type {
   ObjectArea,
 } from '@/features/ai/object-area'
 
-export const DEFAULT_REMOVAL_BRUSH_SIZE = 40
-export const MIN_REMOVAL_BRUSH_SIZE = 1
-export const MAX_REMOVAL_BRUSH_SIZE = MAX_AREA_RADIUS * 2
+export const DEFAULT_AREA_BRUSH_SIZE = 40
+export const MIN_AREA_BRUSH_SIZE = 1
+export const MAX_AREA_BRUSH_SIZE = MAX_AREA_RADIUS * 2
 
-/** What is painted for Object removal on a document: the pixel layer it is on, and its strokes in the layer's own coordinates. */
+/** What is painted for Object removal or generative fill on a document: the pixel layer it is on, and its strokes in the layer's own coordinates. */
 export interface PaintedArea {
   layerId: string
   strokes: ReadonlyArray<AreaStroke>
 }
 
-interface ObjectRemovalData {
+interface PaintedAreaData {
   /** The brush's width, in the layer's own pixels. */
   brushSize: number
   areas: Readonly<Record<string, PaintedArea | undefined>>
 }
 
-interface ObjectRemovalActions {
+interface PaintedAreaActions {
   setBrushSize: (size: number) => void
   /** Starts a stroke on `layerId`; painting on another layer than before starts the area again. */
   beginStroke: (documentId: string, layerId: string, point: AreaPoint) => void
@@ -37,10 +37,10 @@ interface ObjectRemovalActions {
   clear: (documentId: string) => void
 }
 
-export type ObjectRemovalState = ObjectRemovalData & ObjectRemovalActions
+export type PaintedAreaState = PaintedAreaData & PaintedAreaActions
 
-export const INITIAL_OBJECT_REMOVAL_STATE: Readonly<ObjectRemovalData> = {
-  brushSize: DEFAULT_REMOVAL_BRUSH_SIZE,
+export const INITIAL_PAINTED_AREA_STATE: Readonly<PaintedAreaData> = {
+  brushSize: DEFAULT_AREA_BRUSH_SIZE,
   areas: {},
 }
 
@@ -63,12 +63,13 @@ function extended(stroke: AreaStroke, point: AreaPoint): AreaStroke {
 }
 
 /**
- * The area Object removal fills (AI tools decision 18), painted with a brush
- * of its own on the canvas and shared with its options in the sidebar, per
- * document. It is about the screen only until Apply sends it to the core, so
- * it is never saved.
+ * The area Object removal and generative fill fill (AI tools decisions 18 and
+ * 104), painted with the brush they share on the canvas and shared with their
+ * options in the sidebar, per document, so an area painted with one tool can
+ * be filled with the other. It is about the screen only until Apply or
+ * Generate sends it to the core, so it is never saved.
  */
-export const useObjectRemovalStore = create<ObjectRemovalState>()((set) => {
+export const usePaintedAreaStore = create<PaintedAreaState>()((set) => {
   function change(
     documentId: string,
     update: (painted: PaintedArea) => PaintedArea | undefined,
@@ -81,12 +82,12 @@ export const useObjectRemovalStore = create<ObjectRemovalState>()((set) => {
   }
 
   return {
-    ...INITIAL_OBJECT_REMOVAL_STATE,
+    ...INITIAL_PAINTED_AREA_STATE,
     setBrushSize: (size) => {
       set({
         brushSize: Math.min(
-          MAX_REMOVAL_BRUSH_SIZE,
-          Math.max(MIN_REMOVAL_BRUSH_SIZE, size),
+          MAX_AREA_BRUSH_SIZE,
+          Math.max(MIN_AREA_BRUSH_SIZE, size),
         ),
       })
     },

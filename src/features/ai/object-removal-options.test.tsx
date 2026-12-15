@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
-import { useObjectRemovalStore } from '@/store/object-removal-store'
+import { usePaintedAreaStore } from '@/store/painted-area-store'
 import { resetStores } from '@/store/reset-stores'
 import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
 
@@ -42,7 +42,7 @@ function renderOptions(): void {
 
 function paint(): void {
   act(() => {
-    useObjectRemovalStore
+    usePaintedAreaStore
       .getState()
       .beginStroke(DOCUMENT_ID, LAYER.id, { x: 1, y: 1 })
   })
@@ -71,10 +71,10 @@ describe('Object removal in Tool options (AI tools decisions 16 to 20)', () => {
     paint()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(
-      useObjectRemovalStore.getState().areas[DOCUMENT_ID]?.strokes,
+      usePaintedAreaStore.getState().areas[DOCUMENT_ID]?.strokes,
     ).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
-    expect(useObjectRemovalStore.getState().areas[DOCUMENT_ID]).toBeUndefined()
+    expect(usePaintedAreaStore.getState().areas[DOCUMENT_ID]).toBeUndefined()
   })
 
   it('sets the size of the brush', () => {
@@ -82,7 +82,7 @@ describe('Object removal in Tool options (AI tools decisions 16 to 20)', () => {
     const size = screen.getByRole('slider', { name: 'Size' })
     size.focus()
     fireEvent.keyDown(size, { key: 'ArrowRight' })
-    expect(useObjectRemovalStore.getState().brushSize).toBe(41)
+    expect(usePaintedAreaStore.getState().brushSize).toBe(41)
   })
 
   it('fills the painted area on the server, and clears the painting once the layer is added', async () => {
@@ -100,7 +100,7 @@ describe('Object removal in Tool options (AI tools decisions 16 to 20)', () => {
       strokes: [{ radius: 20, points: [{ x: 1, y: 1 }] }],
       rectangles: [],
     })
-    expect(useObjectRemovalStore.getState().areas[DOCUMENT_ID]).toBeUndefined()
+    expect(usePaintedAreaStore.getState().areas[DOCUMENT_ID]).toBeUndefined()
   })
 
   it('shows why it stopped, and keeps the painting', async () => {
@@ -116,7 +116,7 @@ describe('Object removal in Tool options (AI tools decisions 16 to 20)', () => {
       'Paint over what to remove.',
     )
     expect(
-      useObjectRemovalStore.getState().areas[DOCUMENT_ID]?.strokes,
+      usePaintedAreaStore.getState().areas[DOCUMENT_ID]?.strokes,
     ).toHaveLength(1)
   })
 
@@ -149,7 +149,7 @@ describe('Object removal in Tool options (AI tools decisions 16 to 20)', () => {
     expect(signal?.aborted).toBe(true)
     expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
     expect(
-      useObjectRemovalStore.getState().areas[DOCUMENT_ID]?.strokes,
+      usePaintedAreaStore.getState().areas[DOCUMENT_ID]?.strokes,
     ).toHaveLength(1)
   })
 

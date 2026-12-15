@@ -50,6 +50,7 @@ import {
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
 import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
+import { documentStepGenerativeFillCommand } from './document-step-generative-fill.ts'
 import {
   documentStepPortraitFocusAddCommand,
   documentStepPortraitFocusDepthCommand,
@@ -165,6 +166,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepFaceSelectionCommand,
   documentStepClickSelectCommand,
   documentStepRemoveObjectCommand,
+  documentStepGenerativeFillCommand,
   documentStepPortraitFocusAddCommand,
   documentStepPortraitFocusSetCommand,
   documentStepPortraitFocusDepthCommand,

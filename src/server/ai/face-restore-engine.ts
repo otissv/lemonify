@@ -143,6 +143,10 @@ export class FaceRestoreEngine implements AiStepEngine {
     return this.#sessions.close()
   }
 
+  releaseGpu(): Promise<void> {
+    return this.#sessions.releaseGpu()
+  }
+
   #models(): ReadonlyArray<FaceRestoreModel> {
     if (this.#options.models !== undefined) return this.#options.models
     const models: FaceRestoreModel[] = []

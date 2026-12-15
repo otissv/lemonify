@@ -22,9 +22,13 @@ import {
   usePipelineStore,
 } from '@/store/pipeline-store'
 import {
-  INITIAL_OBJECT_REMOVAL_STATE,
-  useObjectRemovalStore,
-} from '@/store/object-removal-store'
+  INITIAL_PAINTED_AREA_STATE,
+  usePaintedAreaStore,
+} from '@/store/painted-area-store'
+import {
+  INITIAL_GENERATIVE_FILL_STATE,
+  useGenerativeFillStore,
+} from '@/store/generative-fill-store'
 import { INITIAL_UI_STATE, useUiStore } from '@/store/ui-store'
 import { INITIAL_UPLOAD_STATE, useUploadStore } from '@/store/upload-store'
 
@@ -40,5 +44,6 @@ export function resetStores(): void {
   useEngineSurfaceStore.setState(INITIAL_ENGINE_SURFACE_STATE)
   useCursorStore.setState(INITIAL_CURSOR_STATE)
   useClickSelectStore.setState(INITIAL_CLICK_SELECT_STATE)
-  useObjectRemovalStore.setState(INITIAL_OBJECT_REMOVAL_STATE)
+  usePaintedAreaStore.setState(INITIAL_PAINTED_AREA_STATE)
+  useGenerativeFillStore.setState(INITIAL_GENERATIVE_FILL_STATE)
 }

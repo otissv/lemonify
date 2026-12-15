@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
-import { useObjectRemovalStore } from '@/store/object-removal-store'
+import { usePaintedAreaStore } from '@/store/painted-area-store'
 import { resetStores } from '@/store/reset-stores'
 import {
   DOCUMENT_ID,
@@ -56,13 +56,13 @@ function pointer(
 }
 
 function painted() {
-  return useObjectRemovalStore.getState().areas[DOCUMENT_ID]
+  return usePaintedAreaStore.getState().areas[DOCUMENT_ID]
 }
 
 beforeEach(() => {
   resetStores()
   loadDocumentIntoEditor(VIEW)
-  useObjectRemovalStore.getState().setBrushSize(4)
+  usePaintedAreaStore.getState().setBrushSize(4)
 })
 
 describe('Object removal on the canvas (AI tools decision 18)', () => {
@@ -109,12 +109,10 @@ describe('Object removal on the canvas (AI tools decision 18)', () => {
 
   it('tints what is painted over the picture', () => {
     const surface = renderOverlay()
-    expect(
-      surface.querySelector('[data-slot="object-removal-tint"]'),
-    ).toBeNull()
+    expect(surface.querySelector('[data-slot="painted-area-tint"]')).toBeNull()
     pointer(surface, 'pointerDown', 125, 235)
     expect(
-      surface.querySelector('[data-slot="object-removal-tint"]'),
+      surface.querySelector('[data-slot="painted-area-tint"]'),
     ).not.toBeNull()
   })
 

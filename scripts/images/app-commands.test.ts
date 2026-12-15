@@ -175,6 +175,12 @@ describe('ai tools', () => {
             pool: 'gpu',
             output: 'layer',
           },
+          {
+            id: 'generative-fill',
+            label: 'Generative fill',
+            pool: 'gpu',
+            output: 'layer',
+          },
         ],
       },
     })

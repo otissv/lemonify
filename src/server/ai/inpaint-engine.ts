@@ -122,6 +122,10 @@ export class InpaintEngine implements AiEngine {
     return this.#sessions.close()
   }
 
+  releaseGpu(): Promise<void> {
+    return this.#sessions.releaseGpu()
+  }
+
   #model(name: string): InpaintModel {
     const models = this.#options.models ?? inpaintModelManifest().models
     const model = models.find((candidate) => candidate.name === name)

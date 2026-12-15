@@ -1,0 +1,138 @@
+{
+  "models": [
+    {
+      "name": "kandinsky-2-2",
+      "tool": "generative-fill",
+      "description": "Kandinsky 2.2",
+      "directory": "kandinsky-2-2",
+      "tokenizer": {
+        "vocab": {
+          "name": "vocab.json",
+          "url": "https://huggingface.co/kandinsky-community/kandinsky-2-2-prior/resolve/9fc51ad5732afc5d031724219d22e6c42179c5a8/tokenizer/vocab.json",
+          "sha256": "5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363",
+          "bytes": 862328
+        },
+        "merges": {
+          "name": "merges.txt",
+          "url": "https://huggingface.co/kandinsky-community/kandinsky-2-2-prior/resolve/9fc51ad5732afc5d031724219d22e6c42179c5a8/tokenizer/merges.txt",
+          "sha256": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+          "bytes": 524619
+        },
+        "length": 77
+      },
+      "textEncoder": {
+        "graph": {
+          "name": "prior_text.onnx",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/prior_text.onnx",
+          "sha256": "36dffc61b05a2d6ebca68f1c80b6267d73a18d4e5d4a8a03c48cc106df40c57d",
+          "bytes": 836382
+        },
+        "weights": [
+          {
+            "name": "prior_text.onnx.data",
+            "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/prior_text.onnx.data",
+            "sha256": "944bcb824665ea055a13879715e75958e14fdce3bef4ee3aa8b15c9a426ed4de",
+            "bytes": 1389319680
+          }
+        ],
+        "gpuBytes": 1522532352
+      },
+      "prior": {
+        "graph": {
+          "name": "prior.onnx",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/prior.onnx",
+          "sha256": "eefdbb3f3b0853736263acedfc50a58bfc6fe2dce83083c3b9e1c148d5b4cf90",
+          "bytes": 457561
+        },
+        "weights": [
+          {
+            "name": "prior.onnx.data",
+            "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/prior.onnx.data",
+            "sha256": "ff01b920fc28fdd3671e10a855ae99db088271ade45ade507380eb005e1b1de2",
+            "bytes": 2052446720
+          }
+        ],
+        "gpuBytes": 2070937600,
+        "steps": 25,
+        "guidance": 4,
+        "clipMean": {
+          "name": "clip_mean.f32",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/clip_mean.f32",
+          "sha256": "8126ff87703889c70b625fbd121cd69128ab5a6444cf4917fde9bc543a78bab8",
+          "bytes": 5120
+        },
+        "clipStd": {
+          "name": "clip_std.f32",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/clip_std.f32",
+          "sha256": "39287fa6dfdbe9f3eed9a843b5d4212a49ee6ae144b2ed70f680b6c98991b7a8",
+          "bytes": 5120
+        },
+        "blankEmbedding": {
+          "name": "zero_embed.f32",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/zero_embed.f32",
+          "sha256": "fc35cad1fba682ccc91fb56858d656d471d3574a18634559777b2070d4a418ff",
+          "bytes": 5120
+        }
+      },
+      "decoder": {
+        "graph": {
+          "name": "unet.onnx",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/unet.onnx",
+          "sha256": "eff1a425986a64451fe99d292a10647cfea663fce764a62ac6dfa8523ea54300",
+          "bytes": 1345919
+        },
+        "weights": [
+          {
+            "name": "unet.onnx.data-1",
+            "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/unet.onnx.data-1",
+            "sha256": "1c6840e3ffb41d92ae6faadf9569fed848cb369bb0ce3883d5414897b10327e5",
+            "bytes": 2080258560
+          },
+          {
+            "name": "unet.onnx.data-2",
+            "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/unet.onnx.data-2",
+            "sha256": "440ec30190bab48719f0387e93264b060b992ef222b3a60ef2910b4142e2fb0d",
+            "bytes": 425852928
+          }
+        ],
+        "gpuBytes": 6522142720,
+        "steps": 50,
+        "guidance": 4
+      },
+      "movqEncoder": {
+        "graph": {
+          "name": "movq_encoder.onnx",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/movq_encoder.onnx",
+          "sha256": "4bc115ac81f2b892453eacfc546af4da607a449831aeba3398c35ca4ee5dbb92",
+          "bytes": 109738158
+        },
+        "weights": []
+      },
+      "movqDecoder": {
+        "graph": {
+          "name": "movq_decoder.onnx",
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/movq_decoder.onnx",
+          "sha256": "531e5b84f841b62b639ebe707f00c9350ff53d6b6739d887466c4dd083d827a6",
+          "bytes": 161832210
+        },
+        "weights": []
+      },
+      "crop": {
+        "size": 768,
+        "minimum": 384,
+        "latentScale": 8
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "AI Forever (Sber AI)",
+        "source": "https://github.com/ai-forever/Kandinsky-2"
+      }
+    }
+  ]
+}

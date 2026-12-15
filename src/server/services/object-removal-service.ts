@@ -14,7 +14,8 @@ import { ValidationError } from '../errors.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import { toView } from './job-service.ts'
 import type { JobService, JobView } from './job-service.ts'
-import type { ObjectFills } from './object-fills.ts'
+import { OBJECT_REMOVAL_FILL } from './layer-fill-tools.ts'
+import type { LayerFills } from './layer-fills.ts'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const TOOL: AiToolId.ObjectRemoval = AiToolId.ObjectRemoval
@@ -28,7 +29,7 @@ export interface FillPicture {
 }
 
 export interface ObjectRemovalServiceDeps {
-  fills: ObjectFills
+  fills: LayerFills
   registry: AiToolRegistry
   jobs: JobService
 }
@@ -76,7 +77,10 @@ export class ObjectRemovalService {
     const target = await fills.target(actor, asked.documentId, asked.layerId)
     const settings: ObjectRemovalSettings = {
       model: model.name,
-      area: await fills.storedArea(target, asked.area, mask),
+      area: await fills.storedArea(target, asked.area, {
+        nothing: OBJECT_REMOVAL_FILL.nothing,
+        mask,
+      }),
     }
     const entry = registry.get(TOOL)
     const [queued] = await jobs.enqueue(actor, [
@@ -121,12 +125,14 @@ export class ObjectRemovalService {
     const model = objectRemovalModel(asked.model)
     const { fills } = this.#deps
     const target = await fills.target(actor, asked.documentId, asked.layerId)
-    const area = await fills.storedArea(target, asked.area)
-    const crop = await fills.crop(target, area, model)
+    const { nothing, names } = OBJECT_REMOVAL_FILL
+    const area = await fills.storedArea(target, asked.area, { nothing })
+    const crop = await fills.crop(target, area, model.input, nothing)
     const { document } = await fills.apply(
       actor,
       target,
       await fills.fillOf(png, crop),
+      names,
     )
     return document
   }

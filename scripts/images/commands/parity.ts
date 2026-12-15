@@ -10,6 +10,7 @@ import type { TransparencyMaskService } from '../../../src/server/services/trans
 import type { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
 import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
 import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
+import type { GenerativeFillService } from '../../../src/server/services/generative-fill-service.ts'
 import type { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
 import type { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
 import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
@@ -70,6 +71,7 @@ import {
 } from './document-step-onnx-mask.ts'
 import { documentStepClickSelectCommand } from './document-step-click-select.ts'
 import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
+import { documentStepGenerativeFillCommand } from './document-step-generative-fill.ts'
 import {
   documentStepPortraitFocusAddCommand,
   documentStepPortraitFocusDepthCommand,
@@ -293,6 +295,10 @@ export const OBJECT_REMOVAL_COMMANDS = {
       "adds what the browser filled (AI tools decision 17); the CLI's command adds the server's fill the same way",
   },
 } as const satisfies Record<keyof ObjectRemovalService, Coverage>
+
+export const GENERATIVE_FILL_COMMANDS = {
+  queue: [documentStepGenerativeFillCommand],
+} as const satisfies Record<keyof GenerativeFillService, Coverage>
 
 export const PORTRAIT_FOCUS_COMMANDS = {
   add: [documentStepPortraitFocusAddCommand],
@@ -528,4 +534,8 @@ export const AI_TOOL_COMMANDS = {
   catalogue: [aiCatalogueCommand],
   get: { internal: 'the services look a tool up to run or batch it' },
   close: { internal: 'the app frees the loaded models when it shuts down' },
+  releaseGpuExcept: {
+    internal:
+      'a GPU job whose tool holds the card alone frees the other models first (AI tools decision 101)',
+  },
 } as const satisfies Record<keyof AiToolRegistry, Coverage>

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   AiToolId,
   ClickSelectSettingsSchema,
+  GenerativeFillSettingsSchema,
   ObjectRemovalSettingsSchema,
   OnnxMaskSettingsSchema,
 } from '@/features/ai/ai-tools'
@@ -137,6 +138,15 @@ const aiMaskTool = {
 }
 
 /** What a Job is asked to do. A `revision` pins it to one state of its Document. */
+/** A Job whose tool adds a new pixel layer above the layer it works on (AI tools decisions 19 and 104). */
+const AiLayerPayloadBaseSchema = z.strictObject({
+  kind: z.literal(JobKind.AiLayer),
+  documentId: id,
+  /** The pixel layer the tool works on; the new layer goes above it. */
+  layerId: id,
+  batchKey: z.string().min(1),
+})
+
 export const JobPayloadSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal(JobKind.Preview),
@@ -266,15 +276,16 @@ export const JobPayloadSchema = z.discriminatedUnion('kind', [
     /** The newly added picture; absent, every picture of the User not yet read with the script. */
     sourceId: id.optional(),
   }),
-  z.strictObject({
-    kind: z.literal(JobKind.AiLayer),
-    documentId: id,
-    /** The pixel layer the tool works on; the new layer goes above it. */
-    layerId: id,
-    tool: z.literal(AiToolId.ObjectRemoval),
-    settings: ObjectRemovalSettingsSchema,
-    batchKey: z.string().min(1),
-  }),
+  z.discriminatedUnion('tool', [
+    AiLayerPayloadBaseSchema.extend({
+      tool: z.literal(AiToolId.ObjectRemoval),
+      settings: ObjectRemovalSettingsSchema,
+    }),
+    AiLayerPayloadBaseSchema.extend({
+      tool: z.literal(AiToolId.GenerativeFill),
+      settings: GenerativeFillSettingsSchema,
+    }),
+  ]),
 ])
 
 export type JobPayload = z.output<typeof JobPayloadSchema>
