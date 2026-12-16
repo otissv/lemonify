@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 
 import {
   GenerativeFillError,
@@ -7,9 +7,13 @@ import {
 } from '@/features/ai/generative-fill-run'
 import type { GenerativeFillAsk } from '@/features/ai/generative-fill-run'
 import type { ObjectArea } from '@/features/ai/object-area'
+import { AiToolId } from '@/features/ai/ai-tools'
+import { cancelToolRun, startToolRun } from '@/features/ai/tool-run'
 import { useGenerativeFillStore } from '@/store/generative-fill-store'
 import type { LastFill } from '@/store/generative-fill-store'
 import { areaOf, usePaintedAreaStore } from '@/store/painted-area-store'
+import { useToolRunStore } from '@/store/tool-run-store'
+import type { ToolRun } from '@/store/tool-run-store'
 
 const FAILED = 'Generative fill failed.'
 
@@ -19,18 +23,13 @@ export const GENERATIVE_FILL_PHASE_LABELS: Readonly<
   [GenerativeFillPhase.Working]: 'Generating',
 }
 
-export interface GenerativeFillProgressState {
-  phase: GenerativeFillPhase
-  fraction: number
-}
-
 export interface GenerativeFillRunner {
   /** What is painted on the layer, as the core takes it; undefined while nothing is. */
   area: ObjectArea | undefined
   /** The last fill on this document, which "Try again" fills again. */
   lastFill: LastFill | undefined
   /** How far a fill has got; undefined while none is running. */
-  progress: GenerativeFillProgressState | undefined
+  progress: ToolRun | undefined
   problem: string
   /** Fills the painted area from the prompt, with `seed` or a new one; resolves whether the layer was added. */
   generate: (prompt: string, seed: number | undefined) => Promise<boolean>
@@ -47,8 +46,8 @@ function problemOf(error: unknown): string {
  * Generative fill from painting to a new layer (AI tools decision 104):
  * Generate fills what is painted on pixel layer `layerId` from the prompt on
  * the server, clears the painting once the layer is added and remembers the
- * fill, which "Try again" fills again with a new seed. Leaving the tool stops
- * a fill.
+ * fill, which "Try again" fills again with a new seed. A fill goes on after
+ * the tool is closed, and only Cancel stops it.
  */
 export function useGenerativeFill(
   documentId: string,
@@ -61,51 +60,34 @@ export function useGenerativeFill(
   )
   const filled = useGenerativeFillStore((state) => state.filled)
   const area = useMemo(() => areaOf(painted, layerId), [painted, layerId])
-  const [progress, setProgress] = useState<
-    GenerativeFillProgressState | undefined
-  >(undefined)
-  const [problem, setProblem] = useState('')
-  const running = useRef<AbortController | undefined>(undefined)
-
-  useEffect(() => () => running.current?.abort(), [])
-
-  const handleProgress = useCallback(
-    (phase: GenerativeFillPhase, fraction: number): void => {
-      setProgress({ phase, fraction })
-    },
-    [],
-  )
+  const key = `${AiToolId.GenerativeFill}:${documentId}`
+  const progress = useToolRunStore((state) => state.runs[key])
+  const problem = useToolRunStore((state) => state.problems[key]) ?? ''
 
   const run = useCallback(
-    async (onLayer: string, ask: GenerativeFillAsk): Promise<boolean> => {
-      const controller = new AbortController()
-      running.current = controller
-      setProblem('')
-      setProgress({ phase: GenerativeFillPhase.Working, fraction: 0 })
-      try {
-        const seed = await new GenerativeFillRun({
-          documentId,
-          layerId: onLayer,
-        }).generate(ask, controller.signal, handleProgress)
-        if (seed === undefined) return false
-        filled(documentId, {
-          layerId: onLayer,
-          area: ask.area,
-          prompt: ask.prompt,
-          seed,
-        })
-        return true
-      } catch (error) {
-        if (controller.signal.aborted) return false
-        console.error('Generative fill failed', error)
-        setProblem(problemOf(error))
-        return false
-      } finally {
-        if (running.current === controller) running.current = undefined
-        setProgress(undefined)
-      }
+    (onLayer: string, ask: GenerativeFillAsk): Promise<boolean> => {
+      const label = GENERATIVE_FILL_PHASE_LABELS[GenerativeFillPhase.Working]
+      return startToolRun(
+        { key, documentId, label, name: 'Generative fill', problemOf },
+        async (signal, report) => {
+          const seed = await new GenerativeFillRun({
+            documentId,
+            layerId: onLayer,
+          }).generate(ask, signal, (phase, fraction) =>
+            report(GENERATIVE_FILL_PHASE_LABELS[phase], fraction),
+          )
+          if (seed === undefined) return false
+          filled(documentId, {
+            layerId: onLayer,
+            area: ask.area,
+            prompt: ask.prompt,
+            seed,
+          })
+          return true
+        },
+      )
     },
-    [documentId, handleProgress, filled],
+    [key, documentId, filled],
   )
 
   const generate = useCallback(
@@ -127,9 +109,7 @@ export function useGenerativeFill(
     })
   }, [lastFill, run])
 
-  const cancel = useCallback((): void => {
-    running.current?.abort()
-  }, [])
+  const cancel = useCallback((): void => cancelToolRun(key), [key])
 
   return { area, lastFill, progress, problem, generate, tryAgain, cancel }
 }

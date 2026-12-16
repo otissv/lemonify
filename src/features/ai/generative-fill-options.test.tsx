@@ -185,3 +185,35 @@ describe('Generative fill in Tool options (AI tools decision 104)', () => {
     expect(screen.queryByRole('button', { name: 'Generate' })).toBeNull()
   })
 })
+
+describe('a fill after the tool is closed', () => {
+  it('keeps running, shows how far it has got when the tool is opened again, and stops only on Cancel', async () => {
+    let signal: AbortSignal | undefined
+    generate.mockImplementation(
+      (_ask, given: AbortSignal, progress: (p: string, f: number) => void) => {
+        signal = given
+        progress('working', 0.4)
+        return new Promise<undefined>((resolve) =>
+          given.addEventListener('abort', () => resolve(undefined)),
+        )
+      },
+    )
+    const view = render(
+      <GenerativeFillOptions
+        documentId={DOCUMENT_ID}
+        target={{ kind: 'layer', step: LAYER }}
+      />,
+    )
+    paint()
+    write('Prompt', 'a white dove')
+    await click('Generate')
+    view.unmount()
+    expect(signal?.aborted).toBe(false)
+
+    renderOptions()
+    expect(screen.getByRole('status')).toHaveTextContent('Generating… 40%')
+    await click('Cancel')
+    expect(signal?.aborted).toBe(true)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})

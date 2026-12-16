@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AiRunPlace, ToolRunChoice } from '@/features/ai/ai-run-place'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { MaskOnnxTool } from '@/features/masks/mask-onnx-tool'
+import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 
 const run = vi.hoisted(() => ({
@@ -25,6 +26,7 @@ const OTHER = { id: 'layer-2', name: 'Sky' }
 
 describe('MaskOnnxTool for Remove background', () => {
   beforeEach(() => {
+    resetStores()
     run.runOnnxMask.mockReset()
     run.webGpuAvailable.mockResolvedValue(true)
     useUiStore.setState({ aiRunPlace: AiRunPlace.Server, aiToolRunChoices: {} })
@@ -195,6 +197,7 @@ describe('MaskOnnxTool for Remove background', () => {
 
 describe('MaskOnnxTool for Depth map (AI tools decisions 21 to 23)', () => {
   beforeEach(() => {
+    resetStores()
     run.runOnnxMask.mockReset()
     run.webGpuAvailable.mockResolvedValue(true)
     useUiStore.setState({ aiRunPlace: AiRunPlace.Server, aiToolRunChoices: {} })

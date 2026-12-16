@@ -42,8 +42,11 @@ export function MaskOnnxTool({
 }: MaskOnnxToolProps): React.JSX.Element | null {
   const [fromId, setFromId] = useState(layers[0]?.id ?? '')
   const [mode, setMode] = useState<SelectionMode>('add')
-  const { progress, progressLabel, problem, blocked, run, cancel } =
-    useOnnxMask(documentId, stepId, tool)
+  const { progress, problem, blocked, run, cancel } = useOnnxMask(
+    documentId,
+    stepId,
+    tool,
+  )
 
   const handleClick = useCallback(async (): Promise<void> => {
     if (await run({ fromId, mode })) onAdded?.()
@@ -80,7 +83,7 @@ export function MaskOnnxTool({
         </Button>
       ) : (
         <AiProgressRow
-          label={progressLabel}
+          label={progress.label}
           fraction={progress.fraction}
           onCancel={cancel}
         />

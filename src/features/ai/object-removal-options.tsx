@@ -3,10 +3,7 @@ import { useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { AiProgressRow } from '@/features/ai/ai-progress-row'
 import { AreaBrush } from '@/features/ai/area-brush'
-import {
-  OBJECT_REMOVAL_PHASE_LABELS,
-  useObjectRemoval,
-} from '@/features/ai/use-object-removal'
+import { useObjectRemoval } from '@/features/ai/use-object-removal'
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
 import { ToolHint } from '@/features/painting/stroke-tool-options'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -42,7 +39,7 @@ function RemovalApply({
         </Button>
       ) : (
         <AiProgressRow
-          label={OBJECT_REMOVAL_PHASE_LABELS[progress.phase]}
+          label={progress.label}
           fraction={progress.fraction}
           onCancel={cancel}
         />

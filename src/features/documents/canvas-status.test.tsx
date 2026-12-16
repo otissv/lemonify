@@ -28,6 +28,7 @@ import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { JobState } from '@/server/jobs/job-types'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
+import { useToolRunStore } from '@/store/tool-run-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
@@ -296,5 +297,23 @@ describe('the Quick Mask badge (masks decision 13)', () => {
     expect(
       screen.getByRole('switch', { name: 'Show the mask alone' }),
     ).toBeVisible()
+  })
+})
+
+describe('the badge for an AI tool at work', () => {
+  it('says what the tool is doing on this document and how far it has got, though the tool is closed', () => {
+    render(<AiGeneratingBadge documentId={DOCUMENT_ID} />)
+    act(() => {
+      useToolRunStore.getState().setRun('fill', {
+        documentId: DOCUMENT_ID,
+        label: 'Generating',
+        fraction: 0.4,
+      })
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('Generating… 40%')
+    act(() => {
+      useToolRunStore.getState().setRun('fill', undefined)
+    })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 })

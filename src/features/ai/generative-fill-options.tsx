@@ -11,10 +11,7 @@ import {
   MAX_PROMPT_LENGTH,
   SeedSchema,
 } from '@/features/ai/generative-fill'
-import {
-  GENERATIVE_FILL_PHASE_LABELS,
-  useGenerativeFill,
-} from '@/features/ai/use-generative-fill'
+import { useGenerativeFill } from '@/features/ai/use-generative-fill'
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
 import { ToolHint } from '@/features/painting/stroke-tool-options'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -153,7 +150,7 @@ function FillActions({
         </div>
       ) : (
         <AiProgressRow
-          label={GENERATIVE_FILL_PHASE_LABELS[progress.phase]}
+          label={progress.label}
           fraction={progress.fraction}
           onCancel={cancel}
         />

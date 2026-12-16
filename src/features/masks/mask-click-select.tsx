@@ -6,10 +6,7 @@ import { JOIN_CHOICES } from '@/features/masks/colour-range-join'
 import { LayerPicker } from '@/features/masks/layer-picker'
 import type { SelectionTarget } from '@/features/masks/load-mask-selection'
 import { MaskChoice } from '@/features/masks/mask-fields'
-import {
-  CLICK_SELECT_PHASE_LABELS,
-  useClickSelect,
-} from '@/features/masks/use-click-select'
+import { useClickSelect } from '@/features/masks/use-click-select'
 import type { SelectionMode } from '@/features/painting/selection-modes'
 import { FULL_STRENGTH } from '@/features/painting/selection-modes'
 import { useClickSelectStore } from '@/store/click-select-store'
@@ -110,7 +107,7 @@ function ClickSelectForm({
         </Button>
       ) : (
         <AiProgressRow
-          label={CLICK_SELECT_PHASE_LABELS[progress.phase]}
+          label={progress.label}
           fraction={progress.fraction}
           onCancel={cancel}
         />

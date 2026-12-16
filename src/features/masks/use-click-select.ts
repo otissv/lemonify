@@ -7,10 +7,12 @@ import {
   ClickSelectPhase,
   ClickSelectRun,
 } from '@/features/ai/click-select-run'
+import { cancelToolRun, startToolRun } from '@/features/ai/tool-run'
 import { useAiRunPlace } from '@/features/ai/use-ai-run-place'
 import { usePreview } from '@/features/pipeline/use-preview'
 import type { ColourRangeJoin } from '@/features/masks/colour-range'
 import { marksPrompt, useClickSelectStore } from '@/store/click-select-store'
+import { useToolRunStore } from '@/store/tool-run-store'
 
 const FAILED = 'Click to select failed.'
 
@@ -32,7 +34,7 @@ export interface ClickSelectRunner {
   /** Whether a preview of the clicks is being worked out. */
   selecting: boolean
   /** How far a download or Apply has got; undefined while neither runs. */
-  progress: ClickSelectProgressState | undefined
+  progress: { label: string; fraction: number } | undefined
   problem: string
   blocked: string | undefined
   /** Adds the selection to the mask; resolves whether it was added. */
@@ -70,11 +72,14 @@ export function useClickSelect(
   const prompt = usePrompt(documentId)
   const revision = usePreview(documentId)?.document.revision
   const [selecting, setSelecting] = useState(false)
-  const [progress, setProgress] = useState<
+  const [download, setDownload] = useState<
     ClickSelectProgressState | undefined
   >(undefined)
-  const [problem, setProblem] = useState('')
-  const applying = useRef<AbortController | undefined>(undefined)
+  const [previewProblem, setPreviewProblem] = useState('')
+  const key = `${AiToolId.ClickSelect}:${stepId}`
+  const applyRun = useToolRunStore((state) => state.runs[key])
+  const applyProblem = useToolRunStore((state) => state.problems[key])
+  const applying = useRef<Promise<boolean> | undefined>(undefined)
 
   const run = useMemo(
     () => new ClickSelectRun({ documentId, stepId, fromId }, { browser }),
@@ -84,9 +89,10 @@ export function useClickSelect(
   useEffect(() => {
     start(documentId, stepId, fromId)
     return () => {
-      applying.current?.abort()
       stop(documentId)
-      void run.close()
+      const close = (): void => void run.close()
+      if (applying.current === undefined) close()
+      else void applying.current.finally(close)
     }
   }, [documentId, stepId, fromId, run, start, stop])
 
@@ -96,7 +102,7 @@ export function useClickSelect(
 
   const handleProgress = useCallback(
     (phase: ClickSelectPhase, fraction: number): void => {
-      setProgress(
+      setDownload(
         fraction >= 1 && phase === ClickSelectPhase.Downloading
           ? undefined
           : { phase, fraction },
@@ -110,7 +116,7 @@ export function useClickSelect(
     if (prompt === undefined || blocked !== undefined) return
     const controller = new AbortController()
     setSelecting(true)
-    setProblem('')
+    setPreviewProblem('')
     run
       .preview(prompt, controller.signal, handleProgress)
       .then((selection) => {
@@ -120,12 +126,12 @@ export function useClickSelect(
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         console.error('Click to select failed', error)
-        setProblem(FAILED)
+        setPreviewProblem(FAILED)
       })
       .finally(() => {
         if (controller.signal.aborted) return
         setSelecting(false)
-        setProgress(undefined)
+        setDownload(undefined)
       })
     return () => controller.abort()
   }, [
@@ -139,31 +145,40 @@ export function useClickSelect(
   ])
 
   const apply = useCallback(
-    async (join: ColourRangeJoin): Promise<boolean> => {
-      if (prompt === undefined) return false
-      const controller = new AbortController()
-      applying.current = controller
-      setProblem('')
-      setProgress({ phase: ClickSelectPhase.Working, fraction: 0 })
-      try {
-        await run.apply(prompt, join, controller.signal, handleProgress)
-        return !controller.signal.aborted
-      } catch (error) {
-        if (controller.signal.aborted) return false
-        console.error('Click to select failed', error)
-        setProblem(FAILED)
-        return false
-      } finally {
-        if (applying.current === controller) applying.current = undefined
-        setProgress(undefined)
-      }
+    (join: ColourRangeJoin): Promise<boolean> => {
+      if (prompt === undefined) return Promise.resolve(false)
+      setPreviewProblem('')
+      const label = CLICK_SELECT_PHASE_LABELS[ClickSelectPhase.Working]
+      const applied = startToolRun(
+        {
+          key,
+          documentId,
+          label,
+          name: 'Click to select',
+          problemOf: () => FAILED,
+        },
+        async (signal, report) => {
+          await run.apply(prompt, join, signal, (phase, fraction) =>
+            report(CLICK_SELECT_PHASE_LABELS[phase], fraction),
+          )
+          return true
+        },
+      )
+      applying.current = applied
+      return applied
     },
-    [prompt, run, handleProgress],
+    [prompt, run, key, documentId],
   )
 
-  const cancel = useCallback((): void => {
-    applying.current?.abort()
-  }, [])
+  const cancel = useCallback((): void => cancelToolRun(key), [key])
+
+  const progress =
+    applyRun ??
+    (download && {
+      label: CLICK_SELECT_PHASE_LABELS[download.phase],
+      fraction: download.fraction,
+    })
+  const problem = applyProblem ?? previewProblem
 
   return { prompt, selecting, progress, problem, blocked, apply, cancel }
 }

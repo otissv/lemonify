@@ -22,6 +22,8 @@ import { JobState } from '@/server/jobs/job-types'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { usePipelineStore } from '@/store/pipeline-store'
+import { useToolRunStore } from '@/store/tool-run-store'
+import { PERCENT } from '@/lib/numbers'
 
 const BADGE =
   'flex items-center gap-1.5 rounded-full border border-border bg-card/90 px-2.5 py-1 text-caption text-muted-foreground shadow-xs'
@@ -95,7 +97,7 @@ const GENERATING: ReadonlySet<string> = new Set([
   JobState.Running,
 ])
 
-/** A loading icon while an AI step runs; the steps above it stay live and can still be changed (decision 6 of the browser preview to-do). */
+/** A loading icon while an AI step or tool runs, with how far a tool has got; the steps above it stay live and can still be changed (decision 6 of the browser preview to-do). */
 export function AiGeneratingBadge({
   documentId,
 }: BadgeProps): React.JSX.Element | null {
@@ -103,11 +105,16 @@ export function AiGeneratingBadge({
     const run = state.aiRuns[documentId]
     return run !== undefined && GENERATING.has(run.state)
   })
-  if (!generating) return null
+  const toolRun = useToolRunStore((state) =>
+    Object.values(state.runs).find((run) => run?.documentId === documentId),
+  )
+  if (!generating && toolRun === undefined) return null
   return (
     <p role="status" data-slot="ai-generating-badge" className={BADGE}>
       <RiLoader4Line aria-hidden="true" className="size-4 animate-spin" />
-      Generating…
+      {toolRun === undefined
+        ? 'Generating…'
+        : `${toolRun.label}… ${Math.round(toolRun.fraction * PERCENT)}%`}
     </p>
   )
 }

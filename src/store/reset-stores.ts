@@ -29,6 +29,7 @@ import {
   INITIAL_GENERATIVE_FILL_STATE,
   useGenerativeFillStore,
 } from '@/store/generative-fill-store'
+import { INITIAL_TOOL_RUN_STATE, useToolRunStore } from '@/store/tool-run-store'
 import { INITIAL_UI_STATE, useUiStore } from '@/store/ui-store'
 import { INITIAL_UPLOAD_STATE, useUploadStore } from '@/store/upload-store'
 
@@ -46,4 +47,5 @@ export function resetStores(): void {
   useClickSelectStore.setState(INITIAL_CLICK_SELECT_STATE)
   usePaintedAreaStore.setState(INITIAL_PAINTED_AREA_STATE)
   useGenerativeFillStore.setState(INITIAL_GENERATIVE_FILL_STATE)
+  useToolRunStore.setState(INITIAL_TOOL_RUN_STATE)
 }
