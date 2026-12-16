@@ -57,7 +57,7 @@ export function RenderingBadge({
   if (preview.status !== PreviewStatus.Rendering) return null
   return (
     <p role="status" data-slot="rendering-badge" className={BADGE}>
-      Rendering…
+      Updating…
     </p>
   )
 }
@@ -107,7 +107,7 @@ export function AiGeneratingBadge({
   return (
     <p role="status" data-slot="ai-generating-badge" className={BADGE}>
       <RiLoader4Line aria-hidden="true" className="size-4 animate-spin" />
-      The AI is generating…
+      Generating…
     </p>
   )
 }

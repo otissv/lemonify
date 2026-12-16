@@ -24,8 +24,6 @@ const FAILED = 'Object removal failed.'
 export enum ObjectRemovalPhase {
   Downloading = 'downloading',
   Working = 'working',
-  /** Working on the server's CPU: the graphics card had too little free memory (AI tools decision 49). */
-  WorkingOnCpu = 'working-on-cpu',
 }
 
 export type ObjectRemovalProgress = (
@@ -83,12 +81,7 @@ export class ObjectRemovalRun {
       const done = cancelOnAbort(queued.id, signal)
       try {
         const ended = await followJob(queued.id, signal, (job) =>
-          onProgress(
-            job.ranOnCpu
-              ? ObjectRemovalPhase.WorkingOnCpu
-              : ObjectRemovalPhase.Working,
-            job.progress,
-          ),
+          onProgress(ObjectRemovalPhase.Working, job.progress),
         )
         if (ended?.state === JobState.Failed)
           throw new ObjectRemovalError(ended.error ?? FAILED)

@@ -42,7 +42,7 @@ export function ModelSelectField({
       </Select>
       {!known && (
         <p role="alert" className="text-caption text-destructive">
-          The model "{value}" is not available on the server.
+          The model "{value}" is not available.
         </p>
       )}
     </div>

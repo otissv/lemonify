@@ -176,7 +176,9 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
     render(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
-    expect(await screen.findByText(/no WebGPU/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Not available in this browser/),
+    ).toBeInTheDocument()
     expect(run.created.at(-1)?.where).toEqual({ browser: true })
   })
 

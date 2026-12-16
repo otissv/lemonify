@@ -69,7 +69,7 @@ export function DocumentView({
     return (
       <div className="flex size-full items-center justify-center">
         <p role="status" className="text-body-md text-muted-foreground">
-          Rendering…
+          Updating…
         </p>
       </div>
     )

@@ -838,25 +838,6 @@ describe('DocumentSteps', () => {
       expect(cancelJob).toHaveBeenCalledWith({ data: { id: 'job-1' } })
     })
 
-    it('says when the server ran it on the CPU (AI tools decision 49)', async () => {
-      const user = userEvent.setup()
-      const list = await showSteps([UPSCALE], user)
-
-      usePipelineStore.getState().setAiRun(DOCUMENT_ID, {
-        jobId: 'job-1',
-        stepId: UPSCALE.id,
-        state: JobState.Running,
-        progress: 0.4,
-        ranOnCpu: true,
-      })
-
-      expect(
-        await within(list).findByText(
-          'Running 40% on the CPU (not enough graphics memory)',
-        ),
-      ).toBeVisible()
-    })
-
     it('shows why a run failed', async () => {
       const user = userEvent.setup()
       const list = await showSteps([UPSCALE], user)

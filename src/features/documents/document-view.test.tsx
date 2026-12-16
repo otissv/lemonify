@@ -97,7 +97,7 @@ describe('DocumentView', () => {
     vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
     await renderApp(`/documents/${DOCUMENT_ID}`)
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Rendering…')
+    expect(await screen.findByRole('status')).toHaveTextContent('Updating…')
   })
 
   it('shows the picture on a checkerboard, so transparency can be seen', async () => {

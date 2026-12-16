@@ -107,7 +107,7 @@ function AiSettingsForm({
   if (catalogue === undefined) {
     return (
       <p role="alert" className="p-4 text-body-md text-destructive">
-        This tool is not available on the server.
+        This tool is not available.
       </p>
     )
   }
@@ -188,7 +188,7 @@ function AiSettingsForm({
     )
   return (
     <p role="alert" className="p-4 text-body-md text-destructive">
-      This tool is not available on the server.
+      This tool is not available.
     </p>
   )
 }

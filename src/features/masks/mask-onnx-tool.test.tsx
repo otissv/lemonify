@@ -99,11 +99,9 @@ describe('MaskOnnxTool for Remove background', () => {
     await user.click(screen.getByRole('button', { name: 'Remove background' }))
     act(() => report('downloading', 0.4))
     expect(
-      screen.getByRole('progressbar', { name: 'Downloading the model' }),
+      screen.getByRole('progressbar', { name: 'Preparing' }),
     ).toHaveAttribute('aria-valuenow', '40')
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Downloading the model… 40%',
-    )
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing… 40%')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(signal?.aborted).toBe(true)
     expect(
@@ -143,7 +141,9 @@ describe('MaskOnnxTool for Remove background', () => {
         layers={[LAYER]}
       />,
     )
-    expect(await screen.findByText(/no WebGPU/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Not available in this browser/),
+    ).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Remove background' }),
     ).toBeDisabled()

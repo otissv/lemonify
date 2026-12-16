@@ -9,8 +9,6 @@ const FAILED = 'Generative fill failed.'
 /** What generative fill is doing, for its progress bar. */
 export enum GenerativeFillPhase {
   Working = 'working',
-  /** Working on the server's CPU: the graphics card had too little free memory (AI tools decision 49). */
-  WorkingOnCpu = 'working-on-cpu',
 }
 
 export type GenerativeFillProgress = (
@@ -71,12 +69,7 @@ export class GenerativeFillRun {
     const done = cancelOnAbort(job.id, signal)
     try {
       const ended = await followJob(job.id, signal, (followed) =>
-        onProgress(
-          followed.ranOnCpu
-            ? GenerativeFillPhase.WorkingOnCpu
-            : GenerativeFillPhase.Working,
-          followed.progress,
-        ),
+        onProgress(GenerativeFillPhase.Working, followed.progress),
       )
       if (ended?.state === JobState.Failed)
         throw new GenerativeFillError(ended.error ?? FAILED)

@@ -94,6 +94,16 @@ describe('working out a Portrait focus depth on the page (AI tools decisions 25,
     expect(usePortraitDepthStore.getState().failures).toEqual({})
   })
 
+  it('says only that it failed when the model fails in this browser', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    useUiStore.setState({ aiRunPlace: AiRunPlace.Browser })
+    run.runPortraitDepth.mockRejectedValueOnce(new Error('Out of GPU memory.'))
+    await startPortraitDepth(TARGET)
+    expect(usePortraitDepthStore.getState().failures[TARGET.stepId]).toBe(
+      'The depth could not be worked out.',
+    )
+  })
+
   it('stops when cancelled, with nothing to report', async () => {
     let signal: AbortSignal | undefined
     run.runPortraitDepth.mockImplementation(

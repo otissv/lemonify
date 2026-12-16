@@ -138,9 +138,8 @@ export function AiToolsDialog(): React.JSX.Element {
         <DialogHeader>
           <DialogTitle>AI tools</DialogTitle>
           <DialogDescription>
-            Where the AI tools run in this browser. On Browser, a tool downloads
-            its model the first time it runs and keeps it. Exports, workflows
-            and the command line always run on the server.
+            Choose where the AI tools run. Exports, workflows and the command
+            line always run on the server.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">

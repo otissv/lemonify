@@ -109,7 +109,7 @@ describe('DeblurSettingsForm (AI tools decisions 66 and 70)', () => {
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The server has no model for focus blur.',
+      'Fixing focus blur is not available.',
     )
   })
 })

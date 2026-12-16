@@ -124,7 +124,7 @@ describe("Portrait focus's options (AI tools decisions 27 and 30)", () => {
     render(
       <PortraitFocusOptions documentId="doc" step={WITH_DEPTH} outOfDate />,
     )
-    expect(screen.getByText('Downloading the model… 25%')).toBeInTheDocument()
+    expect(screen.getByText('Preparing… 25%')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(calls.cancelPortraitDepth).toHaveBeenCalledWith(WITH_DEPTH.id)
   })

@@ -35,7 +35,7 @@ describe('DenoiseSettingsForm (AI tools decision 39)', () => {
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The model "gone" is not available on the server.',
+      'The model "gone" is not available.',
     )
   })
 })

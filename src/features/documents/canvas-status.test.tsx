@@ -72,7 +72,7 @@ describe('what the canvas says about its picture', () => {
 
     show()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Rendering…')
+    expect(screen.getByRole('status')).toHaveTextContent('Updating…')
   })
 
   it('says nothing once the picture is up to date, or before there is one', () => {
@@ -104,9 +104,7 @@ describe('what the canvas says about its picture', () => {
           progress: 0,
         })
       })
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'The AI is generating…',
-      )
+      expect(screen.getByRole('status')).toHaveTextContent('Generating…')
     }
 
     act(() => {

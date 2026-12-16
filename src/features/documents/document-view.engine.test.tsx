@@ -203,7 +203,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     expect(loadTile).not.toHaveBeenCalled()
     expect(requestPreview).not.toHaveBeenCalled()
     expect(requestPictureTiles).not.toHaveBeenCalled()
-    expect(screen.queryByText('Rendering…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Updating…')).not.toBeInTheDocument()
   })
 
   it('draws the server’s picture through a step the browser cannot draw (decision 5)', async () => {
@@ -219,7 +219,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     expect(requestPictureTiles).toHaveBeenCalledWith({
       data: { documentId: DOCUMENT_ID, throughStepId: MEDIAN.id },
     })
-    expect(screen.queryByText('Rendering…')).not.toBeInTheDocument()
+    expect(screen.queryByText('Updating…')).not.toBeInTheDocument()
   })
 
   it('says it is rendering while the server’s picture is not the one the browser planned', async () => {
@@ -235,7 +235,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
         `server:${'d'.repeat(64)}@0_0_0`,
       ),
     )
-    expect(screen.getByText('Rendering…')).toBeInTheDocument()
+    expect(screen.getByText('Updating…')).toBeInTheDocument()
   })
 
   it('lets the eyedropper pick from the engine’s own pixels', async () => {
@@ -340,7 +340,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
       })
     })
     await waitFor(() => expect(isEngineFrame(enginePicture())).toBe(true))
-    expect(screen.getByText('The AI is generating…')).toBeInTheDocument()
+    expect(screen.getByText('Generating…')).toBeInTheDocument()
     const drawn = engine.render.mock.calls.length
     const first =
       useBrowserPictureStore.getState().engineFrames[DOCUMENT_ID]?.key
@@ -368,7 +368,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
       ).not.toBe(first),
     )
     expect(engine.render.mock.calls.length).toBeGreaterThan(drawn)
-    expect(screen.getByText('The AI is generating…')).toBeInTheDocument()
+    expect(screen.getByText('Generating…')).toBeInTheDocument()
     expect(requestPreview).not.toHaveBeenCalled()
   })
 

@@ -36,7 +36,7 @@ export type ToolRunChoices = Partial<Record<AiToolId, ToolRunChoice>>
 
 /** Why the Browser switch is greyed out where WebGPU is missing. */
 export const NO_WEBGPU =
-  'This browser has no WebGPU, so the AI tools run on the server. Chrome, Edge and Safari 26 have it.'
+  'Not available in this browser. Chrome, Edge and Safari 26 support it.'
 
 /** Whether `tool` runs in the browser, from the global switch and the tool's own. */
 export function runsInBrowser(

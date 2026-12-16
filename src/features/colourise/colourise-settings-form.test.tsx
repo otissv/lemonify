@@ -80,7 +80,7 @@ describe('ColouriseSettingsForm (AI tools decisions 60 and 64)', () => {
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The model "gone" is not available on the server.',
+      'The model "gone" is not available.',
     )
   })
 })

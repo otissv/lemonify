@@ -1,5 +1,4 @@
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
-import { onTheCpu } from '@/features/ai/on-the-cpu'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { DepthRunPhase } from '@/features/portrait-focus/portrait-depth-run'
 import { DEPTH_OUT_OF_DATE } from '@/features/portrait-focus/portrait-focus'
@@ -13,9 +12,8 @@ export interface DepthStatusLine {
 }
 
 const PHASES: Readonly<Record<DepthRunPhase, string>> = {
-  [DepthRunPhase.Downloading]: 'Downloading the model',
+  [DepthRunPhase.Downloading]: 'Preparing',
   [DepthRunPhase.Working]: 'Working out the depth',
-  [DepthRunPhase.WorkingOnCpu]: onTheCpu('Working out the depth'),
 }
 
 /**

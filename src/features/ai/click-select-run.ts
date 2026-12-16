@@ -33,8 +33,6 @@ const PREVIEW_TYPE = 'image/webp'
 export enum ClickSelectPhase {
   Downloading = 'downloading',
   Working = 'working',
-  /** Working on the server's CPU: the graphics card had too little free memory (AI tools decision 49). */
-  WorkingOnCpu = 'working-on-cpu',
 }
 
 export type ClickSelectProgress = (
@@ -122,12 +120,7 @@ export class ClickSelectRun {
       const done = cancelOnAbort(queued.id, signal)
       try {
         const ended = await followJob(queued.id, signal, (job) =>
-          onProgress(
-            job.ranOnCpu
-              ? ClickSelectPhase.WorkingOnCpu
-              : ClickSelectPhase.Working,
-            job.progress,
-          ),
+          onProgress(ClickSelectPhase.Working, job.progress),
         )
         if (ended?.state === JobState.Failed)
           throw new ClickSelectError(ended.error ?? FAILED)

@@ -243,7 +243,6 @@ async function runOnServer(
       stepId,
       state: job.state,
       progress: job.progress,
-      ranOnCpu: job.ranOnCpu,
     })
   })
   if (ended?.state === JobState.Done) return finishRun(documentId)
@@ -285,8 +284,12 @@ async function runInBrowser(
       onWork: report(JobState.Running),
     })
   } catch (error) {
-    if (!controller.signal.aborted) throw error
-    usePipelineStore.getState().setAiRun(documentId, undefined)
+    if (controller.signal.aborted) {
+      usePipelineStore.getState().setAiRun(documentId, undefined)
+    } else {
+      console.error('The AI step failed in this browser', error)
+      failRun(documentId, stepId, AI_FAILED)
+    }
     return true
   } finally {
     browserRuns.delete(documentId)

@@ -7,7 +7,6 @@ import {
 } from '@/features/ai/generative-fill-run'
 import type { GenerativeFillAsk } from '@/features/ai/generative-fill-run'
 import type { ObjectArea } from '@/features/ai/object-area'
-import { onTheCpu } from '@/features/ai/on-the-cpu'
 import { useGenerativeFillStore } from '@/store/generative-fill-store'
 import type { LastFill } from '@/store/generative-fill-store'
 import { areaOf, usePaintedAreaStore } from '@/store/painted-area-store'
@@ -18,7 +17,6 @@ export const GENERATIVE_FILL_PHASE_LABELS: Readonly<
   Record<GenerativeFillPhase, string>
 > = {
   [GenerativeFillPhase.Working]: 'Generating',
-  [GenerativeFillPhase.WorkingOnCpu]: onTheCpu('Generating'),
 }
 
 export interface GenerativeFillProgressState {

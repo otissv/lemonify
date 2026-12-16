@@ -66,7 +66,7 @@ export function DeblurSettingsForm({
         </Select>
         {!known && (
           <p role="alert" className="text-caption text-destructive">
-            The server has no model for {settings.blur} blur.
+            Fixing {settings.blur} blur is not available.
           </p>
         )}
       </div>

@@ -39,8 +39,7 @@ import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 import type { PixelSource } from '@/features/render-engine/renderer'
 
-const SERVER_PICTURE_FAILED =
-  'The server could not make its part of the picture.'
+const SERVER_PICTURE_FAILED = 'The picture could not be made.'
 
 /** Where the engine picture starts, as the browser gets it. */
 export const StartSourceKind = {

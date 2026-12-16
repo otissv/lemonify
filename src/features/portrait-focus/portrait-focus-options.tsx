@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import { onTheCpu } from '@/features/ai/on-the-cpu'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -27,9 +26,8 @@ import { PERCENT } from '@/lib/numbers'
 import { usePortraitDepthStore } from '@/store/portrait-depth-store'
 
 const PHASE_LABELS: Readonly<Record<DepthRunPhase, string>> = {
-  [DepthRunPhase.Downloading]: 'Downloading the model',
+  [DepthRunPhase.Downloading]: 'Preparing',
   [DepthRunPhase.Working]: 'Working out the depth',
-  [DepthRunPhase.WorkingOnCpu]: onTheCpu('Working out the depth'),
 }
 
 export const FOCUS_HINT =

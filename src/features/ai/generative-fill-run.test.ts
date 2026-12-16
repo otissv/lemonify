@@ -48,10 +48,10 @@ describe('generative fill on the website (AI tools decisions 104 and 105)', () =
       data: { ...PLACE, area: AREA, prompt: 'a bench', seed: 5 },
     })
     followJob.mock.calls[0]?.[2]({ progress: 0.25 })
-    followJob.mock.calls[0]?.[2]({ progress: 0.5, ranOnCpu: true })
+    followJob.mock.calls[0]?.[2]({ progress: 0.5 })
     expect(seen).toEqual([
       [GenerativeFillPhase.Working, 0.25],
-      [GenerativeFillPhase.WorkingOnCpu, 0.5],
+      [GenerativeFillPhase.Working, 0.5],
     ])
   })
 

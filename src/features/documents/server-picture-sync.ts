@@ -12,7 +12,7 @@ import type { JobResult } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 
-const PICTURE_FAILED = 'The server could not make its part of the picture.'
+const PICTURE_FAILED = 'The picture could not be made.'
 
 /** The last picture, with a new status: it stays on screen while the next is made or fails. */
 function withStatus(

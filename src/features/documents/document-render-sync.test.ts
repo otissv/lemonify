@@ -388,14 +388,14 @@ describe('runPendingAiSteps', () => {
       })
     })
 
-    it('shows the reason when the browser run fails', async () => {
+    it('says only that the step failed when the browser run fails', async () => {
       vi.mocked(runAiStepInBrowser).mockRejectedValue(
         new Error('Out of GPU memory.'),
       )
       await runPendingAiSteps('d1')
       expect(usePipelineStore.getState().aiRuns.d1).toMatchObject({
         state: JobState.Failed,
-        error: 'Out of GPU memory.',
+        error: 'The AI step could not be run.',
       })
     })
 

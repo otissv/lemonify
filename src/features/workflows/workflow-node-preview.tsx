@@ -55,7 +55,7 @@ function PreviewNotice({
     case NodePreviewStatus.Rendering:
       return (
         <p role="status" className={cn(placed, 'text-muted-foreground')}>
-          Rendering…
+          Updating…
         </p>
       )
     case NodePreviewStatus.None:

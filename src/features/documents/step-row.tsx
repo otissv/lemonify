@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button'
 import { aiStepSummary } from '@/features/ai/ai-defaults'
 import type { AiRun } from '@/features/documents/document-render'
 import { cancelAiRun } from '@/features/documents/document-render-sync'
-import { onTheCpu } from '@/features/ai/on-the-cpu'
 import { DEFAULT_STEP_BLEND } from '@/features/pipeline/step-blend'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
@@ -100,9 +99,8 @@ function runStatus(run: AiRun): StepStatus {
   }
   if (run.state === JobState.Running) {
     const percent = Math.round(run.progress * PERCENT)
-    const text = `Running ${percent}%`
     return {
-      text: run.ranOnCpu === true ? onTheCpu(text) : text,
+      text: `Running ${percent}%`,
       problem: false,
       running: true,
     }

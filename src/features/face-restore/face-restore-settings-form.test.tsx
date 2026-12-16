@@ -80,7 +80,7 @@ describe('FaceRestoreSettingsForm (AI tools decisions 41 and 45)', () => {
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The model "gone" is not available on the server.',
+      'The model "gone" is not available.',
     )
   })
 })

@@ -44,7 +44,6 @@ import {
   drawsInBrowser,
   renderEngine,
 } from '@/features/render-engine/use-render-engine'
-import { errorMessage } from '@/lib/error-message'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
@@ -253,13 +252,10 @@ async function drawPicture(
     return drawn
   } catch (error) {
     if (kept.aborted) return undefined
+    console.error('Drawing the picture failed', error)
     useBrowserPictureStore
       .getState()
-      .setEngineStatus(
-        id,
-        PreviewStatus.Failed,
-        errorMessage(error, DRAW_FAILED),
-      )
+      .setEngineStatus(id, PreviewStatus.Failed, DRAW_FAILED)
     return undefined
   }
 }

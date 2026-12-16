@@ -322,7 +322,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       expect(shown()).toEqual({
         status: PreviewStatus.Failed,
         frame,
-        error: 'The GPU was lost.',
+        error: 'The browser could not draw the picture.',
       }),
     )
   })

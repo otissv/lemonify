@@ -3,6 +3,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import { webGpuAvailable } from '@/features/ai/browser-onnx'
 import {
   DepthRunPhase,
+  PortraitDepthError,
   runPortraitDepth,
 } from '@/features/portrait-focus/portrait-depth-run'
 import type { DepthTargetIds } from '@/features/portrait-focus/portrait-depth-run'
@@ -21,6 +22,12 @@ async function inThisBrowser(): Promise<boolean> {
     return false
   if (!(await webGpuAvailable())) throw new Error(NO_WEBGPU)
   return true
+}
+
+/** A failure inside this browser's model says only that it failed. */
+function problemOf(error: unknown, browser: boolean): string {
+  if (browser && !(error instanceof PortraitDepthError)) return FAILED
+  return errorMessage(error, FAILED)
 }
 
 /**
@@ -44,8 +51,9 @@ export async function startPortraitDepth(
     phase: DepthRunPhase.Working,
     fraction: 0,
   })
+  let browser = false
   try {
-    const browser = await inThisBrowser()
+    browser = await inThisBrowser()
     await runPortraitDepth(
       target,
       { browser },
@@ -62,7 +70,7 @@ export async function startPortraitDepth(
       console.error('Working out the Portrait focus depth failed', error)
       usePortraitDepthStore
         .getState()
-        .setFailure(stepId, errorMessage(error, FAILED))
+        .setFailure(stepId, problemOf(error, browser))
     }
   } finally {
     if (controllers.get(stepId) === controller) {

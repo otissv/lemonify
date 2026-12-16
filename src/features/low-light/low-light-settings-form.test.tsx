@@ -92,7 +92,7 @@ describe('LowLightSettingsForm (AI tools decisions 72, 75 and 76)', () => {
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'The model "gone" is not available on the server.',
+      'The model "gone" is not available.',
     )
   })
 })

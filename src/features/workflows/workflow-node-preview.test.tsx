@@ -127,7 +127,7 @@ describe('WorkflowNodePreview', () => {
     )
     renderPreview()
 
-    expect(screen.getByRole('status')).toHaveTextContent('Rendering…')
+    expect(screen.getByRole('status')).toHaveTextContent('Updating…')
     const picture = await screen.findByRole('img', { name: 'Output' })
     expect(picture).toHaveAttribute(
       'src',
