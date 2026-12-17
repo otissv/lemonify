@@ -12,9 +12,10 @@ import type { PinnedFile } from '../models/pinned.ts'
 import manifestJson from './generative-fill-models.json' with { type: 'json' }
 
 /**
- * The catalogue of generative fill models (AI tools decisions 99 to 107):
+ * The catalogue of generative fill models (AI tools decisions 99 to 108):
  * Kandinsky 2.2 inpaint exported to ONNX as five graphs, published as the
- * `models-kandinsky-1` release (decision 107), with the prior's CLIP
+ * `models-kandinsky-1` release (decision 107), the UNet's graph file from
+ * `models-kandinsky-2`, repaired for WebGPU (decision 108), with the prior's CLIP
  * tokenizer from its own repository. Each file is pinned by SHA-256 and kept
  * in one folder below `ONNX_MODELS_ROOT`, since a graph finds its weights
  * files beside it by name. Server only (decision 105).

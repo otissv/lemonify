@@ -117,6 +117,7 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 105 | Generative fill in the browser | Decided | Agreed 2026-12-14: no, server only. |
 | 106 | Generative fill GPU backend | Decided | Agreed 2026-12-14: WebGPU, as every other AI tool, with the MoVQ encoder and decoder on the CPU (they ran out of graphics memory on WebGPU at 768); about 55 s per 768 fill. Chosen over ONNX Runtime's CUDA backend (10.9 s, 5.3 GB, NVIDIA only, a new dependency). |
 | 107 | Where the generative fill files come from | Decided | Agreed 2026-12-14: a release asset set on the public `otissv/lemonify` GitHub repo (release `models-kandinsky-1`), as decisions 61, 67 and 72, pinned by URL and SHA-256; the UNet's weights are split into two files under GitHub's 2 GiB limit per asset; the user publishes it. |
+| 108 | Generative fill came out as noise on the graphics card | Decided | Agreed 2026-12-17: replace `unet.onnx` with a rebuilt graph file, its first convolution padded from 9 to 12 input channels with zeros and the timestep sine and cosine in fp32, pinned in the catalogue; the weights files stay as they are; the user publishes it as a release asset. Measured 2026-12-17 on the RTX 3080 (ONNX Runtime 1.31.1, WebGPU): of the UNet's 442 heavy nodes run alone, only the first convolution (9 channels in) was wrong, 120% off the CPU in fp16 and fp32 at every size tried; padded to 10, 11, 12 or 16 channels it was within 0.11%. The sine and cosine were 6 to 9% off in fp16 and exact in fp32. Chosen over rewriting the graph when the server loads it and running that convolution on the CPU. |
 
 ## Generative fill build
 
@@ -131,6 +132,11 @@ Checklist for decisions 99 to 105.
 - [x] CLI with the same options, registered in `parity.ts`: `document step generative-fill`.
 - [x] Docs: a generative fill page, the CLI guide, the README and credits (none needed: Apache-2.0, like LaMa, and the credits list only CC BY models).
 - [x] Checked in the website and the CLI on the tiger document, 2026-12-15: the website filled a painted area on the CPU after "not enough graphics memory", with the result live as a "Generative fill" layer and "Try again" showing its seed; the CLI filled `--rect 20,120,100,60` with seed 42, printed that the model ran on the CPU, and added the layer.
+- [x] Rebuild `unet.onnx` (decision 108): the first convolution padded to 12 input channels and the timestep sine and cosine in fp32, by `.tools/model-trials/generative-fill/repair.py`, which `export.py` applies to a new export; 1,429,388 bytes, within 0.05% of PyTorch on the CPU (the graph it replaces: 0.09%).
+- [x] Checked the rebuilt UNet on the RTX 3080 with `pnpm compare:fill-devices`, 2026-12-17 (decision 108): all 50 decoder steps ran on the card, the sampled ones 1.2 to 4.6% from the CPU (63% before), and the picture around the area came back within 7.5 of 255.
+- [x] Pin the new `unet.onnx` in the catalogue by URL, SHA-256 and size, as the `models-kandinsky-2` release (decisions 107 and 108).
+- [x] The user published `.tools/model-trials/generative-fill/release-2` (`unet.onnx` and `EXPORT.md`) as the `models-kandinsky-2` release of `otissv/lemonify`, 2026-12-17; the asset's SHA-256 and size match the catalogue (decisions 107 and 108).
+- [x] Docs: the generative fill page and the release's `EXPORT.md` describe the rebuilt graph (decision 108).
 
 ## Text reading build
 

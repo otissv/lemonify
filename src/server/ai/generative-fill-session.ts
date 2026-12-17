@@ -10,13 +10,14 @@ export async function onnxRuntimeGraph(
   _graph: FillGraph,
   file: string,
   device: OnnxDevice,
+  optimization: 'all' | 'disabled' = 'all',
 ): Promise<GraphSession> {
   // ONNX Runtime reports usage to Microsoft unless told not to, read when it first loads; Lemonify sends nothing about its users anywhere.
   process.env.ORT_DISABLE_TELEMETRY = '1'
   const ort = await import('onnxruntime-node')
   const session = await ort.InferenceSession.create(file, {
     executionProviders: [device],
-    graphOptimizationLevel: 'all',
+    graphOptimizationLevel: optimization,
     logSeverityLevel: 3,
   })
   return {

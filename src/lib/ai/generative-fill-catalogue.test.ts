@@ -17,23 +17,20 @@ import { installGenerativeFillModel } from './onnx-models.ts'
 
 const RELEASE =
   'https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/'
+/** The UNet graph repaired for WebGPU (decision 108). */
+const REPAIRED =
+  'https://github.com/otissv/lemonify/releases/download/models-kandinsky-2/'
 const TOKENIZER =
   'https://huggingface.co/kandinsky-community/kandinsky-2-2-prior/resolve/9fc51ad5732afc5d031724219d22e6c42179c5a8/tokenizer/'
 
 const MIB = 1024 * 1024
 
-describe('the generative fill catalogue (AI tools decisions 99 to 107)', () => {
+describe('the generative fill catalogue (AI tools decisions 99 to 108)', () => {
   it('pins Kandinsky 2.2 inpaint from the models-kandinsky-1 release by SHA-256, with its Apache-2.0 licence file', () => {
     const model = defaultGenerativeFillModel()
     expect(model.name).toBe('kandinsky-2-2')
     expect(model.tool).toBe(AiToolId.GenerativeFill)
-    expect(model.decoder.graph).toEqual({
-      name: 'unet.onnx',
-      url: `${RELEASE}unet.onnx`,
-      sha256:
-        'eff1a425986a64451fe99d292a10647cfea663fce764a62ac6dfa8523ea54300',
-      bytes: 1345919,
-    })
+    expect(model.prior.graph.url).toBe(`${RELEASE}prior.onnx`)
     expect(model.licenceFile).toEqual({
       name: 'LICENSE',
       url: `${RELEASE}LICENSE`,
@@ -42,6 +39,21 @@ describe('the generative fill catalogue (AI tools decisions 99 to 107)', () => {
       bytes: 11357,
     })
     expect(model.licence.name).toBe('Apache-2.0')
+  })
+
+  it('pins the UNet graph repaired for WebGPU from the models-kandinsky-2 release, over the weights of models-kandinsky-1 (decision 108)', () => {
+    const { graph, weights } = defaultGenerativeFillModel().decoder
+    expect(graph).toEqual({
+      name: 'unet.onnx',
+      url: `${REPAIRED}unet.onnx`,
+      sha256:
+        '26a06bd8b5fc48ff786b8ed301eba25d26df5d8683bb04416feca20dc4d1ab4d',
+      bytes: 1429388,
+    })
+    expect(weights.map(({ url }) => url)).toEqual([
+      `${RELEASE}unet.onnx.data-1`,
+      `${RELEASE}unet.onnx.data-2`,
+    ])
   })
 
   it("splits the UNet's weights into two files under GitHub's 2 GiB limit per asset (decision 107)", () => {

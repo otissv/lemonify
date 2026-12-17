@@ -9,12 +9,14 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import { ClipTokenizer } from '@/lib/ai/clip-tokenizer'
 import fixture from '@/lib/ai/clip-tokenizer.fixture.json' with { type: 'json' }
 import { defaultGenerativeFillModel } from '@/lib/ai/generative-fill-catalogue'
+import { inpaintCrop } from '@/lib/ai/inpaint'
 import {
   ONNX_MODELS_ROOT,
   installGenerativeFillModel,
 } from '@/lib/ai/onnx-models'
 
 import { ONNX_DEVICES } from '../config/config.ts'
+import { keptDifference } from './fill-measures.ts'
 import { GenerativeFillEngine } from './generative-fill-engine.ts'
 import { storedAreaPng } from './stored-area.ts'
 
@@ -23,6 +25,8 @@ const HEIGHT = 640
 const LOAD_AND_RUN_MS = 1_800_000
 const BOX = { left: 380, top: 380, width: 200, height: 160 }
 const OPAQUE = 200
+/** Levels of 0 to 255 a working fill stays within around its area; noise is far past it. */
+const KEPT_DIFFERENCE_LIMIT = 30
 const RGBA = 4
 const GRASS = { r: 70, g: 140, b: 60 }
 
@@ -121,6 +125,11 @@ describe('generative fill with Kandinsky 2.2', () => {
       }
       expect(opaque).toBe(BOX.width * BOX.height)
       expect(unlikeGrass / opaque).toBeGreaterThan(0.5)
+      const picture = await sharp(input)
+        .extract(inpaintCrop(BOX, { width: WIDTH, height: HEIGHT }, model.crop))
+        .raw()
+        .toBuffer()
+      expect(keptDifference(picture, data)).toBeLessThan(KEPT_DIFFERENCE_LIMIT)
     },
     LOAD_AND_RUN_MS,
   )

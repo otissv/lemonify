@@ -77,9 +77,9 @@
       "decoder": {
         "graph": {
           "name": "unet.onnx",
-          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-1/unet.onnx",
-          "sha256": "eff1a425986a64451fe99d292a10647cfea663fce764a62ac6dfa8523ea54300",
-          "bytes": 1345919
+          "url": "https://github.com/otissv/lemonify/releases/download/models-kandinsky-2/unet.onnx",
+          "sha256": "26a06bd8b5fc48ff786b8ed301eba25d26df5d8683bb04416feca20dc4d1ab4d",
+          "bytes": 1429388
         },
         "weights": [
           {
