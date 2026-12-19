@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises'
+import { decodeLut } from '@/features/luts/lut'
+import { applyLut } from '@/features/luts/lut-lookup'
+import type { PlanLut } from '@/features/pipeline/plan/plan-steps'
 import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -316,6 +320,16 @@ async function sharpStep(
   return fromPixels(await blendPictures(before, await pixelsOf(after), blend))
 }
 
+/** The picture looked up in the step's LUT, blended over the picture as it was. */
+async function lutStep(before: RawImage, step: PlanLut): Promise<RawImage> {
+  const lut = decodeLut(await readFile(step.lut))
+  const data = applyLut(before.data, lut, step.input)
+  const after = { ...before, data: Buffer.from(data.buffer) }
+  return step.blend === undefined
+    ? after
+    : blendPictures(before, after, step.blend)
+}
+
 /** The picture scaled by `factor`, keeping its proportions, as the stand-in of an AI step that changes the size. */
 async function scaled(image: Sharp, factor: number): Promise<Sharp> {
   const pixels = await pixelsOf(image)
@@ -469,6 +483,10 @@ async function runSteps(
     }
     if (step.kind === 'scale') {
       pipeline = await scaled(pipeline, step.factor)
+      continue
+    }
+    if (step.kind === 'lut') {
+      pipeline = fromPixels(await lutStep(await pixelsOf(pipeline), step))
       continue
     }
     if (step.kind === 'depth-blur') {

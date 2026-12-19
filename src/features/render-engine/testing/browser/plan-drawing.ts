@@ -15,6 +15,7 @@ import type {
 } from '@/features/pipeline/plan/plan-steps'
 import {
   enginePicture,
+  planLutPaths,
   planMaskImagePaths,
   StartPictureKind,
 } from '@/features/pipeline/plan/render-request'
@@ -23,7 +24,9 @@ import { isSharpOpName } from '@/lib/images/sharp/ops'
 import type { LeveledPicture } from '@/features/render-engine/pictures/level-picture'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import { canvasPixels } from '@/features/documents/mask-image-loader'
+import type { Lut } from '@/features/luts/lut'
 import type { MaskPixels } from '@/features/masks/mask-image'
+import { testLut } from '@/features/render-engine/testing/test-luts'
 import type { ImageNode } from '@/features/render-engine/render-graph'
 import { PixelSourceKind } from '@/features/render-engine/renderer'
 import type { Pixels, Renderer } from '@/features/render-engine/renderer'
@@ -118,6 +121,12 @@ function browserSteps(
       })
       continue
     }
+    if (step.kind === 'lut') {
+      const version = versions.lut
+      if (version === undefined) throw new Error('No LUT version.')
+      drawn.push({ stepId, step, version })
+      continue
+    }
     if (step.kind === 'mask') {
       const version = versions.maskLayer
       if (version === undefined || version.accepts?.(step) === false) {
@@ -189,7 +198,12 @@ export async function renderPicture(
       data: new Uint8Array(canvasPixels(bitmap).buffer),
     })
   }
-  return { picture: enginePicture(plan, start, images, maskImages), tiles }
+  const luts = new Map<string, Lut>()
+  for (const name of planLutPaths(plan)) luts.set(name, testLut(name))
+  return {
+    picture: enginePicture(plan, start, images, maskImages, luts),
+    tiles,
+  }
 }
 
 /**

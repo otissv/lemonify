@@ -101,18 +101,21 @@ export function BlendModeSelect({
 }
 
 interface OpacitySliderProps {
+  /** What the share is called; "Opacity" unless the step calls it something else. */
+  label?: string
   value: number
   onChange: (opacity: number) => void
 }
 
 /** Opacity as a percentage, 0 to 100. */
 export function OpacitySlider({
+  label = 'Opacity',
   value,
   onChange,
 }: OpacitySliderProps): React.JSX.Element {
   return (
     <NumberSlider
-      label="Opacity"
+      label={label}
       value={value}
       min={MIN_LAYER_OPACITY}
       max={MAX_LAYER_OPACITY}

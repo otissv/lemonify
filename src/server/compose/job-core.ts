@@ -45,6 +45,7 @@ import { OnnxSearchEngine } from '../ai/search-engine.ts'
 import type { SearchEngine } from '../ai/search-engine.ts'
 import {
   renderCacheDir,
+  lutsDir,
   resultsDir,
   sourcesDir,
   workDir,
@@ -58,6 +59,9 @@ import { PostgresCaptionDao } from '../dao/postgres/caption-dao.ts'
 import { PostgresTextDao } from '../dao/postgres/text-dao.ts'
 import { PostgresSearchDao } from '../dao/postgres/search-dao.ts'
 import { PostgresSourceDao } from '../dao/postgres/source-dao.ts'
+import { PostgresLutDao } from '../dao/postgres/lut-dao.ts'
+import { LutExportService } from '../services/lut-export-service.ts'
+import { LutService } from '../services/lut-service.ts'
 import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
@@ -155,6 +159,7 @@ export type JobCoreDeps = {
 export type JobCore = {
   daos: {
     sources: PostgresSourceDao
+    luts: PostgresLutDao
     documents: PostgresDocumentDao
     results: PostgresResultDao
     jobs: JobDao
@@ -165,6 +170,7 @@ export type JobCore = {
   }
   stores: {
     sources: FileSourceStore
+    luts: FileSourceStore
     results: FileResultStore
     renders: FileRenderStore
   }
@@ -185,6 +191,10 @@ export type JobCore = {
   usedItems: UsedItems
   /** The library, which AI mask tools save their mattes to (AI tools decision 5). */
   sources: SourceService
+  /** The LUTs in each person's library (LUT decision 6). */
+  luts: LutService
+  /** Bakes a document's colour steps into a LUT (LUT decisions 1 to 4). */
+  lutExports: LutExportService
   /** Documents, which AI mask tools change as their owner (AI tools decision 5). */
   documents: DocumentService
   /** Makes mask parts from greys worked out on a pixel layer: Color Range's and AI mattes. */
@@ -233,6 +243,7 @@ function batchLimitOf(
 function buildDaos(database: Knex, changes: ChangePublisher): JobCore['daos'] {
   return {
     sources: new PostgresSourceDao(database),
+    luts: new PostgresLutDao(database),
     documents: new PostgresDocumentDao(database),
     results: new PostgresResultDao(database),
     jobs: new AnnouncedJobDao(new PostgresJobDao(database), changes),
@@ -247,6 +258,7 @@ function buildStores(config: Config): JobCore['stores'] {
   return {
     sources: new FileSourceStore(sourcesDir(config)),
     results: new FileResultStore(resultsDir(config)),
+    luts: new FileSourceStore(lutsDir(config)),
     renders: new FileRenderStore(
       renderCacheDir(config),
       config.renderCacheBytes,
@@ -363,6 +375,8 @@ function buildHandlers(
       documents: daos.documents,
       sources: daos.sources,
       sourceStore: stores.sources,
+      luts: daos.luts,
+      lutStore: stores.luts,
       renders: stores.renders,
       engine,
       registry: parts.aiTools,
@@ -466,7 +480,18 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     previewCopies,
     newPictures: [search, captions, texts],
   })
+  const luts = new LutService({
+    luts: daos.luts,
+    documents: daos.documents,
+    workflows: daos.workflows,
+    store: stores.luts,
+    clock,
+    ids,
+    maxUploadBytes: config.maxUploadBytes,
+    changes,
+  })
   const documents = new DocumentService({
+    luts: daos.luts,
     documents: daos.documents,
     sources: daos.sources,
     clock,
@@ -561,6 +586,8 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     sources: daos.sources,
     sourceStore: stores.sources,
     renders: stores.renders,
+    luts: daos.luts,
+    lutStore: stores.luts,
     results,
   })
   const workflowPlanner = new WorkflowPlanner({
@@ -569,8 +596,11 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     sources: daos.sources,
     sourceStore: stores.sources,
     renders: stores.renders,
+    luts: daos.luts,
+    lutStore: stores.luts,
   })
   const workflows = new WorkflowService({
+    luts: daos.luts,
     workflows: daos.workflows,
     sources: daos.sources,
     jobs,
@@ -586,6 +616,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
   const imageEngine =
     deps.imageEngine ??
     new SharpImageEngine(new FilePaintCheckpoints(stores.renders))
+  const lutExports = new LutExportService({
+    documents: daos.documents,
+    planner,
+    engine: imageEngine,
+    luts,
+    workRoot: workDir(config),
+  })
   const portraitDepths = new PortraitDepths({
     documents,
     documentDao: daos.documents,
@@ -615,6 +652,8 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     textEngine,
     usedItems,
     sources,
+    luts,
+    lutExports,
     documents,
     maskParts,
     mattes,

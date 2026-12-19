@@ -10,6 +10,7 @@ import {
   CLIP_VERSION,
   STEP_MASK_VERSION,
 } from '@/features/render-engine/versions/layer-versions'
+import { LUT_VERSION } from '@/features/render-engine/versions/lut-version'
 import { SHARP_COLOUR_VERSIONS } from '@/features/render-engine/versions/sharp/colour-versions'
 import { SHARP_FILTER_VERSIONS } from '@/features/render-engine/versions/sharp/filter-versions'
 import {
@@ -67,6 +68,8 @@ export interface BrowserVersions {
   aiStandIn: BrowserVersion | undefined
   /** A mask layer (decision 2 of the masks to-do). */
   maskLayer: BrowserVersion | undefined
+  /** A LUT step (decision 6 of the LUT to-do). */
+  lut: BrowserVersion | undefined
   /** A step drawn through its own mask (masks decisions 3 and 7). */
   stepMask: BrowserVersion | undefined
   /** Steps clipped to a base (masks decision 14). */
@@ -81,6 +84,7 @@ export const NO_BROWSER_VERSIONS: BrowserVersions = {
   strokes: {},
   aiStandIn: undefined,
   maskLayer: undefined,
+  lut: undefined,
   stepMask: undefined,
   clip: undefined,
 }
@@ -116,6 +120,7 @@ export const BROWSER_VERSIONS: BrowserVersions = {
   },
   aiStandIn: AI_STAND_IN_VERSION,
   maskLayer: MASK_LAYER_VERSION,
+  lut: LUT_VERSION,
   stepMask: STEP_MASK_VERSION,
   clip: CLIP_VERSION,
 }

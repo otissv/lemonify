@@ -13,6 +13,8 @@ import {
   LIGHTNESS,
   LIGHTNESS_BLUR,
   LIGHTNESS_BLUR_HELPERS,
+  LUT,
+  LUT_HELPERS,
   MOVE,
   MOVE_HELPERS,
   SHARPEN,
@@ -1121,6 +1123,10 @@ export const WEBGL2_FRAGMENT_SHADERS: Readonly<Record<RenderProgram, string>> =
       helpers: SRGB8 + COLOUR_HELPERS,
       body: COLOUR,
     }),
+    [RenderProgram.Lut]: fragment(RenderProgram.Lut, {
+      helpers: LUT_HELPERS,
+      body: LUT,
+    }),
     [RenderProgram.Convolve]: fragment(RenderProgram.Convolve, {
       helpers: ENCODING + CONVOLVE_HELPERS,
       body: CONVOLVE,
@@ -1173,6 +1179,7 @@ export const WEBGL2_VERTEX_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.SelectionMix]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.ClipMix]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Colour]: WEBGL2_VERTEX_SHADER,
+  [RenderProgram.Lut]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Convolve]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.FixedConvolve]: WEBGL2_VERTEX_SHADER,
   [RenderProgram.Lightness]: WEBGL2_VERTEX_SHADER,

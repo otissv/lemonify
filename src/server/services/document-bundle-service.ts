@@ -1,3 +1,5 @@
+import { encodeLut } from '@/features/luts/lut'
+import { stepLutIds } from '@/features/luts/lut-ids'
 import { randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
@@ -119,6 +121,7 @@ export class DocumentBundleService {
       results: [],
       documents: [],
       workflows: [],
+      luts: [],
     }
     const objects = new Map<string, StoredObject>()
     const imageIds = await this.#collectUsed(actor, document, manifest)
@@ -126,6 +129,7 @@ export class DocumentBundleService {
     await this.#collectResults(actor, document, manifest, objects)
     const strokes = await this.#collectStrokes(document, manifest)
     await this.#collectDepths(actor, document, manifest, objects)
+    await this.#collectLuts(actor, manifest, objects)
     this.#checkSize(objects)
     await mkdir(path.dirname(target), { recursive: true })
     const partial = `${target}.${randomUUID()}.partial`
@@ -277,6 +281,25 @@ export class DocumentBundleService {
       const png = await this.#deps.documents.ownedDepth(actor.userId, digest)
       if (png === null) throw new ValidationError(DEPTH_GONE)
       objects.set(digest, { data: png, bytes: png.byteLength })
+    }
+  }
+
+  /** The LUTs the steps of the document and of what it uses look colours up in, each once. */
+  async #collectLuts(
+    actor: Actor,
+    manifest: Manifest,
+    objects: Map<string, StoredObject>,
+  ): Promise<void> {
+    const { luts } = this.#deps
+    const steps = [...manifest.pipeline.steps]
+    for (const used of manifest.documents) steps.push(...used.pipeline.steps)
+    for (const used of manifest.workflows)
+      steps.push(...used.definition.pipeline.steps)
+    for (const id of stepLutIds(steps)) {
+      const { contentHash, name } = await luts.get(actor, id)
+      const data = encodeLut(await luts.load(actor, id))
+      objects.set(contentHash, { data, bytes: data.byteLength })
+      manifest.luts.push({ id, hash: contentHash, name })
     }
   }
 

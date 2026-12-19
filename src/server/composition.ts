@@ -52,6 +52,8 @@ import type { TextReadingEngine } from './ai/text-reading-engine.ts'
 import type { TextReadingService } from './services/text-reading-service.ts'
 import type { SearchEngine } from './ai/search-engine.ts'
 import type { SourceService } from './services/source-service.ts'
+import type { LutService } from './services/lut-service.ts'
+import type { LutExportService } from './services/lut-export-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { UserService } from './services/user-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
@@ -88,6 +90,10 @@ export type App = {
   emailEnabled: boolean
   users: UserService
   sources: SourceService
+  /** The LUTs in each person's library, which LUT steps look the picture up in. */
+  luts: LutService
+  /** Exports a document's colour steps as a LUT. */
+  lutExports: LutExportService
   documents: DocumentService
   /** Finds the area a paint bucket fills, from a pixel layer's own pixels. */
   paintBucket: PaintBucketService
@@ -293,6 +299,8 @@ export async function createApp(
     workflows,
     aiTools,
     sources,
+    luts,
+    lutExports,
     documents,
   } = core
   const inspector = new SharpImageInspector()
@@ -341,6 +349,7 @@ export async function createApp(
     usedItems,
     sources,
     results,
+    luts,
     planner: core.planner,
     inspector,
     logger,
@@ -384,6 +393,7 @@ export async function createApp(
 
   async function runMaintenance(): Promise<void> {
     await sources.sweepOrphans(ORPHAN_GRACE_MS)
+    await luts.sweepOrphans(ORPHAN_GRACE_MS)
     await results.sweepOrphans(ORPHAN_GRACE_MS)
     await jobs.sweepFinished(config.jobRetentionDays)
     await removeOlderThan(workDir(config), WORK_FOLDER_MAX_AGE_MS)
@@ -402,6 +412,8 @@ export async function createApp(
     emailEnabled: email !== null,
     users,
     sources,
+    luts,
+    lutExports,
     documents,
     paintBucket,
     masks,

@@ -11,6 +11,7 @@ import { RunsResult, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { cubeFile } from './lut-files.ts'
 import { uniqueName } from './workflow-page.ts'
 
 /**
@@ -54,6 +55,7 @@ let workflowId = ''
 let workflowRender = ''
 let runId = ''
 let resultId = ''
+let lutId = ''
 let failedRunId = ''
 
 async function asUser(
@@ -87,6 +89,9 @@ function ownedFiles(): ReadonlyArray<string> {
     `/api/results/${resultId}`,
     `/api/workflow-runs/${runId}/archive`,
     workflowRender,
+    `/api/luts/${lutId}`,
+    `/api/luts/${lutId}/cube`,
+    `/api/luts/${lutId}/hald`,
   ]
 }
 
@@ -431,6 +436,34 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
   )
 })
 
+test('POST /api/luts keeps a LUT for its owner, and the LUT routes give it back', async () => {
+  const data = Buffer.from(cubeFile(4, (value) => value))
+  const headers = { 'X-File-Name': 'api.cube' }
+  await expectFailure(await visitor.post('/api/luts', { data, headers }), 401)
+  await expectFailure(
+    await owner.post('/api/luts', {
+      data: Buffer.from('not a LUT'),
+      headers,
+    }),
+    422,
+  )
+
+  const imported = await owner.post('/api/luts', { data, headers })
+  expect(imported.status()).toBe(201)
+  const [lut] = ImportSchema.parse(await imported.json()).data
+  lutId = lut?.id ?? ''
+
+  const stored = await owner.get(`/api/luts/${lutId}`)
+  expect(stored.status()).toBe(200)
+  expect(stored.headers()['content-type']).toBe('application/octet-stream')
+  const cube = await owner.get(`/api/luts/${lutId}/cube`)
+  expect(cube.headers()['content-disposition']).toContain('api.cube')
+  expect(await cube.text()).toContain('LUT_3D_SIZE 4')
+  const hald = await owner.get(`/api/luts/${lutId}/hald`)
+  expect(hald.headers()['content-type']).toBe('image/png')
+  await expectFailure(await owner.get(`/api/luts/${lutId}/3dl`), 404)
+})
+
 test('every file route refuses someone who is not signed in', async () => {
   for (const route of ownedFiles()) {
     expect(await expectFailure(await visitor.get(route), 401), route).not.toBe(
@@ -461,6 +494,9 @@ test('the routes take only the methods they have, and say which', async () => {
     ['POST', `/api/results/${resultId}`, 'GET'],
     ['PUT', '/api/documents/import', 'POST'],
     ['PATCH', `/api/workflow-runs/${runId}/archive`, 'GET'],
+    ['GET', '/api/luts', 'POST'],
+    ['DELETE', `/api/luts/${lutId}`, 'GET'],
+    ['POST', `/api/luts/${lutId}/cube`, 'GET'],
   ] as const) {
     const response = await owner.fetch(route, { method })
     expect(response.headers()['allow'], `${method} ${route}`).toBe(allowed)

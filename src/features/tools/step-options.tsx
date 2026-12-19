@@ -1,3 +1,6 @@
+import type { LutInput } from '@/features/luts/lut-lookup'
+import { LutStepOptions } from '@/features/luts/lut-step-options'
+import type { LutStep } from '@/features/luts/lut-step'
 import { useCallback, useId } from 'react'
 
 import { OverlayHint } from '@/features/overlay/overlay-hint'
@@ -63,6 +66,7 @@ import {
   setLayerSettings,
   setSharpOptions,
   setStepBlend,
+  setLut,
   setEmbedded,
   setStepMask,
   setOwnMask,
@@ -281,6 +285,37 @@ function SharpStepOptions({
         <AiRunControl documentId={documentId} stepId={stepId} />
       )}
     </>
+  )
+}
+
+interface DocumentLutOptionsProps {
+  documentId: string
+  step: LutStep
+}
+
+function DocumentLutOptions({
+  documentId,
+  step,
+}: DocumentLutOptionsProps): React.JSX.Element {
+  const stepId = step.id
+  const handleLutChange = useCallback(
+    (lutId: string | null, input: LutInput): void => {
+      setLut(documentId, stepId, lutId, input)
+    },
+    [documentId, stepId],
+  )
+  const handleBlendChange = useCallback(
+    (blend: StepBlend): void => {
+      setStepBlend(documentId, stepId, blend)
+    },
+    [documentId, stepId],
+  )
+  return (
+    <LutStepOptions
+      step={step}
+      onLutChange={handleLutChange}
+      onBlendChange={handleBlendChange}
+    />
   )
 }
 
@@ -670,6 +705,9 @@ export function StepOptions({
           destinations={maskDestinations(preview.pipeline, step.id)}
           sources={colourSources(preview.pipeline, step)}
         />
+      )}
+      {step.kind === PipelineStepKind.Lut && (
+        <DocumentLutOptions key={step.id} documentId={documentId} step={step} />
       )}
       {step.kind === PipelineStepKind.PortraitFocus && (
         <PortraitFocusOptions

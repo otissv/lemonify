@@ -209,6 +209,16 @@ export const RenderProgram = {
    */
   Colour: 'colour',
   /**
+   * Each colour of a picture looked up in a LUT, as `applyLut` looks it up:
+   * input 0 is the picture, input 1 the LUT's values, one a pixel, row by
+   * row, each the bytes of its 32-bit float, lowest first. A 3D LUT is read
+   * by tetrahedral interpolation, a 1D one as a curve for each channel;
+   * alpha is kept. Uniforms: the LUT's dimension (1 or 3) and size, 1 for
+   * one that expects linear light, then its domain's minimum (red, green,
+   * blue) and maximum.
+   */
+  Lut: 'lut',
+  /**
    * A region of a picture convolved as libvips' float conv convolves one
    * (Sharp's convolve, mild blur and mild sharpen, and a float Gaussian
    * blur): straight colour in, premultiplied in whole levels, each sum of
@@ -329,6 +339,7 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.SelectionMix]: { inputs: 3, uniforms: 0 },
   [RenderProgram.ClipMix]: { inputs: 3, uniforms: 0 },
   [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
+  [RenderProgram.Lut]: { inputs: 2, uniforms: 9 },
   [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },
   [RenderProgram.FixedConvolve]: {
     inputs: 2,

@@ -8,6 +8,7 @@ import type { Mask } from '@/features/masks/mask'
 import { createMaskLayerStep } from '@/features/pipeline/pipeline'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -68,6 +69,7 @@ beforeEach(() => {
   documentDao = new MemoryDocumentDao(store)
   published = new RecordingPublisher()
   documents = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: documentDao,
     sources,
     clock: new FixedClock(),

@@ -5,6 +5,7 @@ import {
   resultPreviewCopyUrl,
   sourcePreviewCopyUrl,
 } from '@/features/documents/image-urls'
+import { lutUrl } from '@/features/luts/lut-url'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import type {
   PlanImage,
@@ -64,6 +65,7 @@ export class PlanInputCache {
     paintings: {},
     aiResults: {},
     depths: {},
+    luts: {},
   }
   readonly #asking = new Map<string, Promise<void>>()
   /** Strokes being digested, by the key of the painting they end. */
@@ -82,6 +84,7 @@ export class PlanInputCache {
     Object.assign(this.#inputs.paintings, inputs.paintings)
     Object.assign(this.#inputs.aiResults, inputs.aiResults)
     Object.assign(this.#inputs.depths, inputs.depths)
+    Object.assign(this.#inputs.luts, inputs.luts)
   }
 
   /**
@@ -162,6 +165,14 @@ export class PlanInputCache {
     )
   }
 
+  /** A library LUT's content, or undefined when it is gone. */
+  async lut(id: string): Promise<{ contentHash: string } | undefined> {
+    const found = await this.#known({ kind: 'lut', id }, () =>
+      heldIn(this.#inputs.luts, id),
+    )
+    return found ?? undefined
+  }
+
   /** Calls `listener` whenever something held is forgotten, so plans made from it are made again; returns how to stop. */
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener)
@@ -193,12 +204,19 @@ export class PlanInputCache {
     this.#changed()
   }
 
+  /** A LUT was added or deleted: whether each LUT is still there is asked again. */
+  forgetLuts(): void {
+    clear(this.#inputs.luts)
+    this.#changed()
+  }
+
   /** After a time with no live updates, everything that can change is read again; a painting never changes under its newest stroke, so it is kept. */
   forgetChangeable(): void {
     clear(this.#inputs.images)
     clear(this.#inputs.documents)
     clear(this.#inputs.workflows)
     clear(this.#inputs.aiResults)
+    clear(this.#inputs.luts)
     this.#changed()
   }
 
@@ -252,6 +270,10 @@ export function browserLookups(cache: PlanInputCache): PlanLookups {
     },
     async depth(digest) {
       return (await cache.depth(digest)) ? portraitDepthUrl(digest) : undefined
+    },
+    async lut(id) {
+      const found = await cache.lut(id)
+      return found === undefined ? undefined : { ...found, path: lutUrl(id) }
     },
   }
 }

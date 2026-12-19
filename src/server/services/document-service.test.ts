@@ -8,6 +8,7 @@ import { createSharpStep } from '@/features/pipeline/pipeline'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { ConflictError, NotFoundError, ValidationError } from '../errors'
@@ -81,6 +82,7 @@ beforeEach(async () => {
   }
   publisher = new RecordingPublisher()
   service = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: new MemoryDocumentDao(store),
     sources: sourceDao,
     clock,

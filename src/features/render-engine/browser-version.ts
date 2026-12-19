@@ -1,3 +1,4 @@
+import type { Lut } from '@/features/luts/lut'
 import type { MaskPixels } from '@/features/masks/mask-coverage'
 import type { Stroke } from '@/features/painting/stroke'
 import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
@@ -20,6 +21,8 @@ export interface DrawContext {
   image(path: string): LeveledPicture
   /** A library image a mask reads, decoded from its preview copy for the shared mask code (masks decisions 9 and 23). */
   maskImage(path: string): MaskPixels
+  /** A LUT a step looks colours up in, read from the server. */
+  lut(path: string): Lut
   /** A picture of its own, drawn from `start` through `steps` at whatever level it is asked for. */
   picture(start: PlanBase, steps: ReadonlyArray<BrowserStep>): LeveledPicture
   /** The picture before the step at another level, for a step drawn at a finer level and then shrunk (decision 26). */

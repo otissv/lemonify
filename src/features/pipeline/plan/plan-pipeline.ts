@@ -30,10 +30,12 @@ import type {
   ClipSpan,
   MaskLayerStep,
   MaskedSpan,
+  LutStep,
   PlanStep,
   PortraitFocusStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import { LUT_GONE } from '@/features/luts/lut-step'
 import {
   DEPTH_GONE,
   DEPTH_NOT_WORKED_OUT,
@@ -48,6 +50,7 @@ import type {
   PlanDepthBlur,
   PlanEngineStep,
   PlanLayer,
+  PlanLut,
 } from '@/features/pipeline/plan/plan-steps'
 import { identityOf, walkPipeline } from '@/features/pipeline/plan/plan-walk'
 import type {
@@ -57,6 +60,7 @@ import type {
 import type { PlannedStepMask } from '@/features/pipeline/plan/plan-mask'
 import { USED_PICTURE, renderKey } from '@/features/pipeline/plan/render-key'
 import type {
+  KeyedLut,
   KeyedPortraitFocus,
   KeyedStep,
 } from '@/features/pipeline/plan/render-key'
@@ -76,6 +80,7 @@ export type AppliedStep =
   | EmbeddedDocumentStep
   | MaskLayerStep
   | PortraitFocusStep
+  | LutStep
   | MaskedSpan
   | ClipSpan
 
@@ -140,6 +145,14 @@ export interface PlanLookups {
   painting(head: string): Promise<ReadonlyArray<PaintStroke> | undefined>
   /** Where the owner's Portrait focus depth with this digest can be read, or undefined when no document of theirs keeps it (AI tools decision 40). */
   depth(digest: string): Promise<string | undefined>
+  /** The content hash of the User's library LUT and where it can be read, or undefined when it is gone or not theirs. */
+  lut(id: string): Promise<PlanLutFile | undefined>
+}
+
+/** A stored LUT as planning needs it. */
+export interface PlanLutFile {
+  contentHash: string
+  path: string
 }
 
 /** What it takes to show a Pipeline: where to start and which steps to apply. */
@@ -496,6 +509,17 @@ async function usableSteps(
       skipped.push({ stepId: step.id, message: problem })
       continue
     }
+    if (step.kind === PipelineStepKind.Lut) {
+      const planned = await planLut(step, lookups)
+      if (planned === undefined) {
+        skipped.push({ stepId: step.id, message: LUT_GONE })
+        continue
+      }
+      identity.set(step.id, planned.identity)
+      resolved.set(step.id, planned.engine)
+      usable.push(step)
+      continue
+    }
     if (isLayerStep(step)) {
       const plan = await layerKind(step).plan(step, imageOf, canvas)
       if (plan.state === 'gone') {
@@ -588,6 +612,26 @@ async function usableSteps(
   }
   const found = { ...maps, originalFrom, usable }
   return withStepMasks(found, canvas, imageOf, lookups)
+}
+
+/** A LUT step, keyed by the content of its LUT; undefined when that is gone. */
+async function planLut(
+  step: LutStep,
+  lookups: PlanLookups,
+): Promise<{ identity: KeyedLut; engine: PlanLut } | undefined> {
+  const { lutId, input, blend } = step
+  const file = lutId === undefined ? undefined : await lookups.lut(lutId)
+  if (file === undefined) return undefined
+  const kind = PipelineStepKind.Lut
+  return {
+    identity: { kind, lut: file.contentHash, input, blend },
+    engine: {
+      kind,
+      lut: file.path,
+      input,
+      ...(blend === undefined ? {} : { blend }),
+    },
+  }
 }
 
 interface PlannedPortraitFocus {

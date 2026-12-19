@@ -1,4 +1,6 @@
 import type { Knex } from 'knex'
+import { stepLutIds } from '@/features/luts/lut-ids'
+import { linkLuts } from './lut-links.ts'
 import { z } from 'zod'
 
 import { HistoryPatchSchema } from '@/features/pipeline/document-change'
@@ -282,6 +284,12 @@ export class PostgresDocumentDao implements DocumentDao {
         position: await firstPosition(trx, document.ownerId),
       })
       await linkOperands(trx, document.id, sourceIds)
+      await linkLuts(
+        trx,
+        'document',
+        document.id,
+        stepLutIds(document.pipeline.steps),
+      )
       if (painted !== undefined) {
         await storeStrokes(trx, document.id, document.ownerId, painted)
       }
@@ -355,6 +363,12 @@ export class PostgresDocumentDao implements DocumentDao {
         .andWhere('position', '<', cursor - change.maxEntries)
         .delete()
       await linkOperands(trx, change.id, change.operandSourceIds)
+      await linkLuts(
+        trx,
+        'document',
+        change.id,
+        stepLutIds(change.pipeline.steps),
+      )
       await trx('documents')
         .where({ id: change.id })
         .update({
@@ -383,6 +397,7 @@ export class PostgresDocumentDao implements DocumentDao {
     return this.#database.transaction(async (trx) => {
       const row = await lockedRow(trx, move.id, move.expectedRevision)
       await linkOperands(trx, move.id, move.operandSourceIds)
+      await linkLuts(trx, 'document', move.id, stepLutIds(move.pipeline.steps))
       await trx('documents')
         .where({ id: move.id })
         .update({
@@ -424,6 +439,19 @@ export class PostgresDocumentDao implements DocumentDao {
         'id',
         this.#database('document_operands')
           .where({ source_id: sourceId })
+          .select('document_id'),
+      )
+      .orderBy('updated_at', 'desc')
+      .orderBy('id', 'asc')
+    return rows.map(toRecord)
+  }
+
+  async listByLut(lutId: string): Promise<DocumentRecord[]> {
+    const rows: DocumentRow[] = await this.#database('documents')
+      .whereIn(
+        'id',
+        this.#database('document_luts')
+          .where({ lut_id: lutId })
           .select('document_id'),
       )
       .orderBy('updated_at', 'desc')

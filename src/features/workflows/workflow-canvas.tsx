@@ -1,3 +1,5 @@
+import { useLutNames } from '@/features/luts/use-lut-name'
+import type { LutNames } from '@/features/luts/use-lut-name'
 import '@xyflow/react/dist/style.css'
 
 import {
@@ -91,6 +93,7 @@ function describe(
   workflow: Workflow,
   node: GraphNode,
   names: LayerNames,
+  lutName: LutNames,
 ): { label: string; summary: string; enabled: boolean } {
   switch (node.kind) {
     case 'canvas': {
@@ -123,7 +126,7 @@ function describe(
       if (step === undefined) return { label: '', summary: '', enabled: false }
       return {
         label: stepLabel(step),
-        summary: stepSummary(step, names),
+        summary: stepSummary(step, names, lutName),
         enabled: step.enabled,
       }
     }
@@ -144,6 +147,7 @@ function toFlowNodes(
   nodes: ReadonlyArray<GraphNode>,
   selection: Selection,
   names: LayerNames,
+  lutName: LutNames,
   thumbnails: ReadonlyArray<ShownThumbnail>,
   onRemoveStep: (stepId: string) => void,
   draggedPosition: (id: string) => DiagramPoint | undefined,
@@ -161,7 +165,7 @@ function toFlowNodes(
     // The selection is the page's, given to the node as data: a node React
     // Flow thinks is selected would take the arrow keys to move itself.
     const isChosen = selectionIsNode(selection, node, chosen)
-    const described = describe(workflow, node, names)
+    const described = describe(workflow, node, names, lutName)
     if (node.kind === 'frame') {
       const container = findStep(workflow.pipeline, node.id)?.step
       return {
@@ -260,6 +264,7 @@ function WorkflowDiagram({
     () => ({ ...items, image: imageName }),
     [items, imageName],
   )
+  const lutName = useLutNames(workflow)
   const frameRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
   const graph = useMemo(() => workflowGraph(workflow), [workflow])
@@ -287,6 +292,7 @@ function WorkflowDiagram({
         graph.nodes,
         selection,
         names,
+        lutName,
         thumbnails,
         onRemoveStep,
         drag.positionOf,
@@ -296,6 +302,7 @@ function WorkflowDiagram({
       graph.nodes,
       selection,
       names,
+      lutName,
       thumbnails,
       onRemoveStep,
       drag.positionOf,

@@ -1,3 +1,4 @@
+import type { LutDao } from '../../dao/lut-dao.ts'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -22,6 +23,7 @@ import {
 } from '@/features/pipeline/plan/plan-pipeline'
 import {
   ownedDepthFile,
+  ownedLut,
   ownedImage,
   ownedPainting,
   snapshotSources,
@@ -61,6 +63,9 @@ export type RunItemHandlerDependencies = {
   renders: DepthFileStore
   sources: SourceDao
   sourceStore: SourceStore
+  /** The library LUTs the run's LUT steps look the picture up in. */
+  luts: LutDao
+  lutStore: SourceStore
   /** Each input image's caption is its outputs' alt text (AI tools decision 90). */
   captions: Pick<CaptionDao, 'find'>
   engine: ImageEngine
@@ -176,6 +181,7 @@ export class RunItemHandler implements JobHandler {
       used: (item) => usedPicture(item, copies),
       painting: ownedPainting(job.ownerId, this.#deps.documents),
       depth: ownedDepthFile(job.ownerId, this.#deps),
+      lut: ownedLut(job.ownerId, this.#deps),
     }
     const segments = await runSegments(pipeline, lookups, (index) =>
       segmentOutput(directory, source.id, index),

@@ -46,6 +46,7 @@ function imageAnswer(id: string): PlanInputs {
     paintings: {},
     aiResults: {},
     depths: {},
+    luts: {},
   }
 }
 

@@ -2,7 +2,9 @@ import type { Canvas } from '@/features/pipeline/canvas'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import type { SharpStep } from '@/features/pipeline/pipeline'
 import type { Stroke } from '@/features/painting/stroke'
+import type { LutInput } from '@/features/luts/lut-lookup'
 import type { Mask } from '@/features/masks/mask'
+import type { StepBlend } from '@/features/pipeline/step-blend'
 import type { PortraitFocusSettings } from '@/features/portrait-focus/portrait-focus'
 
 /**
@@ -98,6 +100,14 @@ export interface PlanDepthBlur {
   settings: PortraitFocusSettings
 }
 
+/** The picture looked up in a LUT, read from where it is stored, and blended over the picture before it. */
+export interface PlanLut {
+  kind: 'lut'
+  lut: string
+  input: LutInput
+  blend?: StepBlend
+}
+
 /** A Subject (AI) resize (AI tools decisions 57 and 59): Sharp's cover resize with `options`, its crop chosen by Attention inside the subject `matte` shows, read from where the matte is kept and stretched over the picture. */
 export interface PlanSubjectResize {
   kind: 'subject-resize'
@@ -116,4 +126,5 @@ export type PlanEngineStep =
   | PlanClipped
   | PlanReplace
   | PlanDepthBlur
+  | PlanLut
   | PlanSubjectResize

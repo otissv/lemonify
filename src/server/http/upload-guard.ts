@@ -12,9 +12,9 @@ const MAGIC_BYTES_NEEDED = 12
 const WRONG_TYPE = `Use one of: ${SOURCE_MEDIA_TYPES.join(', ')}.`
 const NOT_THE_DECLARED_TYPE =
   'That file is not the kind of image its type says it is.'
-const TOO_LARGE = 'The image is too large.'
-const NO_BODY = 'Send the image in the body of the request.'
-const NO_NAME = 'Send the image name in the X-File-Name header.'
+const TOO_LARGE = 'The file is too large.'
+const NO_BODY = 'Send the file in the body of the request.'
+const NO_NAME = 'Send the file name in the X-File-Name header.'
 
 function startsWith(
   bytes: Uint8Array,
@@ -114,6 +114,17 @@ async function* checked(
 export type GuardedUpload = {
   fileName: string
   body: AsyncIterable<Uint8Array>
+}
+
+/** Checks a LUT upload before it is read: a declared size within the limit and a name. What the bytes are is decided by the LUT service, which parses all of them. */
+export function guardLutUpload(
+  request: Request,
+  maxBytes: number,
+): GuardedUpload {
+  const fileName = declaredName(request)
+  declaredLength(request, maxBytes)
+  if (request.body === null) throw new ValidationError(NO_BODY)
+  return { fileName, body: request.body }
 }
 
 /**

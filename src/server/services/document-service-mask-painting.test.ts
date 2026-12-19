@@ -6,6 +6,7 @@ import type { BrushStroke } from '@/features/painting/stroke'
 import { createMaskLayerStep, findStep } from '@/features/pipeline/pipeline'
 import type { MaskLayerStep } from '@/features/pipeline/pipeline'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -65,6 +66,7 @@ beforeEach(() => {
   store = new MemoryStore()
   documents = new MemoryDocumentDao(store)
   service = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents,
     sources: new MemorySourceDao(store),
     clock: new FixedClock(),

@@ -9,7 +9,7 @@ import type { ItemUser } from '@/server/services/used-items'
 const LINK_CLASS =
   'flex min-w-0 items-center gap-2 rounded-sm text-body-md text-link outline-none hover:text-link-active focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
-function Fact({
+export function Fact({
   term,
   value,
 }: {
@@ -84,7 +84,13 @@ function UserLink({ user }: { user: ItemUser }): React.JSX.Element {
   )
 }
 
-function UsedByBody({ usage }: { usage: SourceUsage }): React.JSX.Element {
+interface UsedByProps {
+  usage: SourceUsage
+  /** What is used, as the empty answer names it. */
+  subject?: string
+}
+
+function UsedByBody({ usage, subject }: UsedByProps): React.JSX.Element {
   if (usage.state === 'loading') {
     return (
       <p className="text-body-md text-muted-foreground">
@@ -102,7 +108,7 @@ function UsedByBody({ usage }: { usage: SourceUsage }): React.JSX.Element {
   if (usage.users.length === 0) {
     return (
       <p className="text-body-md text-muted-foreground">
-        Nothing uses this image.
+        Nothing uses this {subject}.
       </p>
     )
   }
@@ -117,12 +123,15 @@ function UsedByBody({ usage }: { usage: SourceUsage }): React.JSX.Element {
   )
 }
 
-/** The documents and workflows that use an image, each a link to it. */
-export function UsedBy({ usage }: { usage: SourceUsage }): React.JSX.Element {
+/** The documents and workflows that use an image or a LUT, each a link to it. */
+export function UsedBy({
+  usage,
+  subject = 'image',
+}: UsedByProps): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-body-md font-medium">Used by</h3>
-      <UsedByBody usage={usage} />
+      <UsedByBody usage={usage} subject={subject} />
     </section>
   )
 }

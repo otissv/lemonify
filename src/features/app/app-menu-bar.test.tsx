@@ -27,6 +27,7 @@ import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   getWorkflow,
+  changeWorkflow,
   listWorkflowRuns,
   listWorkflows,
 } from '@/features/workflows/workflow-functions'
@@ -73,6 +74,7 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   listWorkflowRuns: vi.fn(),
+  changeWorkflow: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -454,6 +456,30 @@ describe('AppMenuBar', () => {
       )
     })
 
+    it('adds a LUT step from Edit, after the selected step (LUT decision 5)', async () => {
+      const view = documentView([BLUR])
+      vi.mocked(getDocument).mockResolvedValue(view)
+      echoChanges(vi.mocked(changeDocument), view)
+      const user = userEvent.setup()
+      await renderApp(`/documents/${DOCUMENT_ID}`)
+      await screen.findByRole('dialog', { name: 'Tools' })
+      useUiStore.getState().selectStep(DOCUMENT_ID, BLUR.id)
+
+      const edit = await openMenu(user, 'Edit')
+      await user.click(within(edit).getByRole('menuitem', { name: 'Add LUT' }))
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            change: expect.objectContaining({
+              type: 'add-step',
+              step: expect.objectContaining({ kind: 'lut', input: 'srgb' }),
+            }),
+          }),
+        })
+      })
+    })
+
     it('replaces the document’s image with one from the library, adding no step', async () => {
       const view = documentView([BLUR])
       vi.mocked(getDocument).mockResolvedValue(view)
@@ -637,6 +663,7 @@ describe('AppMenuBar', () => {
         'Replace image',
         'Canvas size…',
         'Show original',
+        'Add LUT',
         'AI tools…',
       ])
       await user.click(
@@ -903,6 +930,7 @@ describe('AppMenuBar', () => {
         'Add gradient layer',
         'Add colour layer',
         'Canvas size…',
+        'Add LUT',
         'AI tools…',
       ])
       await user.keyboard('{Escape}')
@@ -925,6 +953,27 @@ describe('AppMenuBar', () => {
       expect(
         within(file).getByRole('menuitem', { name: /Close document/ }),
       ).toBeVisible()
+    })
+
+    it('adds a LUT step to a workflow from the Edit menu (LUT decision 5)', async () => {
+      const user = userEvent.setup()
+      await renderApp(`/workflows/${WORKFLOW_ID}`)
+      await screen.findByRole('region', { name: 'Side panel' })
+
+      const edit = await openMenu(user, 'Edit')
+      await user.click(within(edit).getByRole('menuitem', { name: 'Add LUT' }))
+
+      await waitFor(() => {
+        expect(changeWorkflow).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            id: WORKFLOW_ID,
+            change: expect.objectContaining({
+              type: 'add-step',
+              step: expect.objectContaining({ kind: 'lut' }),
+            }),
+          }),
+        })
+      })
     })
 
     it('shows the canvas size of a workflow from the Edit menu', async () => {

@@ -32,6 +32,14 @@ function refOf(item: UsedItem): ItemRef {
     : { kind: 'workflow', id: item.workflowId }
 }
 
+/** "the document "A", the workflow "B" and the workflow "C"" */
+export function namedUsers(users: ReadonlyArray<ItemUser>): string {
+  const names: string[] = []
+  for (const { kind, name } of users) names.push(`the ${kind} "${name}"`)
+  const last = names.pop()
+  return names.length === 0 ? (last ?? '') : `${names.join(', ')} and ${last}`
+}
+
 function keyOf(ref: ItemRef): string {
   return `${ref.kind}:${ref.id}`
 }

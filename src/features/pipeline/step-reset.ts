@@ -9,6 +9,7 @@ import {
 } from '@/features/pipeline/pipeline'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import { startingSharpOptions } from '@/features/pipeline/sharp-starting-options'
+import { LutInput } from '@/features/luts/lut-lookup'
 import { DEFAULT_PORTRAIT_FOCUS_SETTINGS } from '@/features/portrait-focus/portrait-focus'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import type { z } from 'zod'
@@ -71,5 +72,9 @@ export function resetStep(
     return { ...step, mask: REVEAL_ALL }
   if (step.kind === PipelineStepKind.PortraitFocus)
     return { ...step, settings: DEFAULT_PORTRAIT_FOCUS_SETTINGS }
+  if (step.kind === PipelineStepKind.Lut) {
+    const { blend: _blend, ...unblended } = step
+    return { ...unblended, input: LutInput.Srgb }
+  }
   return { ...step, ...DEFAULT_LAYER_SETTINGS }
 }

@@ -11,6 +11,7 @@ import {
 import type { BrushStroke } from '@/features/painting/stroke'
 import { pipelineOf } from '@/test/pipelines'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -51,6 +52,7 @@ function stroke(n: number, points = 40): BrushStroke {
 
 function serviceWith(strokeByteLimit: number): DocumentService {
   return new DocumentService({
+    luts: new MemoryLutDao(store),
     documents,
     sources: new MemorySourceDao(store),
     clock: new FixedClock(),

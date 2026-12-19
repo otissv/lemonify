@@ -28,6 +28,7 @@ function lookups(
     source: async () => undefined,
     used: async () => undefined,
     painting: async (head) => (head === HEAD ? [...painting] : undefined),
+    lut: async () => undefined,
     depth: async () => undefined,
   }
 }

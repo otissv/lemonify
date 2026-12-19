@@ -10,6 +10,7 @@ import {
   createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
+import { createLutStep } from '@/features/luts/lut-step'
 import { REVEAL_ALL } from '@/features/masks/mask'
 import { NO_PORTRAIT_FOCUS_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
@@ -47,6 +48,8 @@ export function newWorkflowStep(
       return {
         step: createSharpStep(choice.value, startingSharpOptions(choice.value)),
       }
+    case 'lut':
+      return { step: createLutStep() }
     case 'portrait-focus':
       return { problem: NO_PORTRAIT_FOCUS_IN_WORKFLOWS }
     case 'ai': {

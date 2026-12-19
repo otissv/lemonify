@@ -2,12 +2,15 @@ import { BlendModeSelect, OpacitySlider } from '@/features/tools/blend-controls'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 
 interface StepBlendFormProps {
+  /** What the opacity is called here. */
+  opacityLabel?: string
   blend: StepBlend
   onChange: (blend: StepBlend) => void
 }
 
 /** How the result of a step is blended with the picture as it was before the step. The defaults, normal and 100%, leave the result as it is. */
 export function StepBlendForm({
+  opacityLabel,
   blend,
   onChange,
 }: StepBlendFormProps): React.JSX.Element {
@@ -26,6 +29,7 @@ export function StepBlendForm({
         }}
       />
       <OpacitySlider
+        label={opacityLabel}
         value={blend.opacity}
         onChange={(opacity) => {
           onChange({ ...blend, opacity })

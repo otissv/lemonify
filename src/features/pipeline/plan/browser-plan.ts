@@ -270,6 +270,10 @@ function browserStep(
       return browserMasked(stepId, step, plan, drawing)
     case 'clipped':
       return browserClipped(stepId, step, plan, drawing)
+    case 'lut': {
+      const version = versions.lut
+      return version === undefined ? undefined : { stepId, step, version }
+    }
     case 'replace':
       return undefined
     case 'mask': {

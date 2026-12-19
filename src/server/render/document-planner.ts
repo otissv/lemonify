@@ -15,6 +15,7 @@ import type { ResultService } from '../services/result-service.ts'
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import {
   ownedDepthFile,
+  ownedLut,
   ownedPainting,
   ownedUsedSources,
 } from './used-pictures.ts'
@@ -168,6 +169,9 @@ export class DocumentPlanner {
       case 'depth':
         await lookups.depth(query.digest)
         break
+      case 'lut':
+        await lookups.lut(query.id)
+        break
     }
     return inputs
   }
@@ -178,6 +182,7 @@ export class DocumentPlanner {
       painting: ownedPainting(ownerId, this.#deps.documents),
       aiResultPath: (key) => this.#deps.results.findPath(ownerId, key),
       depth: ownedDepthFile(ownerId, this.#deps),
+      lut: ownedLut(ownerId, this.#deps),
     }
   }
 
@@ -190,6 +195,7 @@ export class DocumentPlanner {
       used: (item) => usedPicture(item, readers.used),
       painting: readers.painting,
       depth: readers.depth,
+      lut: readers.lut,
     }
   }
 }

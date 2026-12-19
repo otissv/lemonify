@@ -1,4 +1,5 @@
 import type { CaptionRecord } from '../caption-dao.ts'
+import type { LutRecord } from '../lut-dao.ts'
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
 import type { TextRecord } from '../text-dao.ts'
@@ -25,6 +26,10 @@ export class MemoryStore {
   readonly texts = new Map<string, TextRecord>()
   /** The script each person reads text with, by owner id (AI tools decision 93). */
   readonly textScripts = new Map<string, string>()
+  readonly luts = new Map<string, LutRecord>()
+  /** The LUTs each Document and each Workflow uses, by its id. */
+  readonly documentLuts = new Map<string, Set<string>>()
+  readonly workflowLuts = new Map<string, Set<string>>()
   /** The Sources each Workflow uses, by Workflow id. */
   readonly workflowOperands = new Map<string, Set<string>>()
 }

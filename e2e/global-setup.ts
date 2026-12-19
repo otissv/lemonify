@@ -67,6 +67,7 @@ export const SCRATCH_ACCOUNTS = {
   layerTools: scratchAccount('layer-tools', ['blur-default']),
   painting: scratchAccount('painting', ['blur-default']),
   libraryEmpty: scratchAccount('library-empty', []),
+  luts: scratchAccount('luts', ['blur-default']),
 } as const
 
 export const E2E_USER = {

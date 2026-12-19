@@ -21,6 +21,8 @@ import type {
   SharpRender,
 } from './sharp-picture.ts'
 import { SharpPicture as SharpPictures } from './sharp-picture.ts'
+import { encodeLut } from '../../luts/lut.ts'
+import { TEST_LUTS, testLut } from './test-luts.ts'
 
 const ALPHA_MAX = 255
 
@@ -129,9 +131,20 @@ function stepFiles(
       })
       continue
     }
+    if (step.kind === 'lut') {
+      testLut(step.lut)
+      resolved.push({ ...step, lut: path.join(folder, `${step.lut}.lut`) })
+      continue
+    }
     resolved.push(step)
   }
   return resolved
+}
+
+async function writeLuts(folder: string): Promise<void> {
+  for (const [name, lut] of Object.entries(TEST_LUTS)) {
+    await writeFile(path.join(folder, `${name}.lut`), encodeLut(lut))
+  }
 }
 
 async function writePictures(folder: string): Promise<void> {
@@ -237,6 +250,7 @@ export const sharpRender: BrowserCommand<[render: SharpRender]> = async (
   const folder = await mkdtemp(path.join(tmpdir(), 'sharp-render-'))
   try {
     await writePictures(folder)
+    await writeLuts(folder)
     const output = path.join(folder, 'picture.png')
     await new SharpImageEngine().render({
       input: baseFiles(render.input, folder),

@@ -20,6 +20,7 @@ import {
 import { PreviewCopyOf } from '../jobs/job-types.ts'
 import type { PreviewCopyRequests } from './preview-copy-service.ts'
 import type { NewPictureRequests } from './new-picture-requests.ts'
+import { namedUsers } from './used-items.ts'
 import type { ItemUser } from './used-items.ts'
 import type { ImageInspector } from '../tools/image-inspector.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
@@ -91,14 +92,6 @@ export function cleanFileName(raw: string): string {
   return trimmed === '' || trimmed === '.' || trimmed === '..'
     ? DEFAULT_FILE_NAME
     : trimmed
-}
-
-/** "the document "A", the workflow "B" and the workflow "C"" */
-function namedUsers(users: ReadonlyArray<ItemUser>): string {
-  const names: string[] = []
-  for (const { kind, name } of users) names.push(`the ${kind} "${name}"`)
-  const last = names.pop()
-  return names.length === 0 ? (last ?? '') : `${names.join(', ')} and ${last}`
 }
 
 function inUseMessage(users: ReadonlyArray<ItemUser>): string {

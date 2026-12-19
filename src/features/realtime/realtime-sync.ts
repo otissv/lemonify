@@ -3,6 +3,7 @@ import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
 import { forgetItem } from '@/store/forget-item'
 import { useLibraryStore } from '@/store/library-store'
+import { useLutStore } from '@/store/lut-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
@@ -99,6 +100,10 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           planInputCache.forgetImages()
           void library.request()
           return
+        case 'luts.changed':
+          planInputCache.forgetLuts()
+          void useLutStore.getState().refresh()
+          return
         case 'search.changed':
           useLibraryStore.getState().noteSearchChanged()
           return
@@ -155,6 +160,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
         lists.request(),
         library.request(),
         useLibraryStore.getState().refreshResults(),
+        useLutStore.getState().refresh(),
         ...Object.keys(usePipelineStore.getState().sessions).map((id) =>
           reconcile(id),
         ),

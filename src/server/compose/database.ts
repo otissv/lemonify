@@ -4,6 +4,7 @@ import type { Knex } from 'knex'
 
 import {
   renderCacheDir,
+  lutsDir,
   resultsDir,
   sourcesDir,
   workDir,
@@ -33,6 +34,7 @@ export function prepareDataDirectories(config: Config): void {
     config.dataDir,
     sourcesDir(config),
     resultsDir(config),
+    lutsDir(config),
     renderCacheDir(config),
     workDir(config),
   ]) {

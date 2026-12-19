@@ -3,6 +3,7 @@ import type { WorkflowRecord } from '../dao/workflow-dao.ts'
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import {
   ownedDepthFile,
+  ownedLut,
   ownedPainting,
   ownedUsedSources,
 } from './used-pictures.ts'
@@ -93,6 +94,7 @@ export class WorkflowPlanner {
       used: (item) => usedPicture(item, used),
       painting: ownedPainting(ownerId, this.#deps.documents),
       depth: ownedDepthFile(ownerId, this.#deps),
+      lut: ownedLut(ownerId, this.#deps),
     }
   }
 }

@@ -80,6 +80,8 @@ export interface WorkflowDao {
   listByOwner(ownerId: string): Promise<WorkflowRecord[]>
   /** The Workflows whose definition uses the Source now, of any User, most recently changed first. */
   listBySource(sourceId: string): Promise<WorkflowRecord[]>
+  /** The Workflows whose pipeline uses this LUT, most recently changed first. */
+  listByLut(lutId: string): Promise<WorkflowRecord[]>
   rename(id: string, name: string, now: string): Promise<WorkflowRecord>
   /**
    * Writes the new definition, drops the undone entries, records the patch at

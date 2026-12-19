@@ -1,3 +1,4 @@
+import type { Lut } from '@/features/luts/lut'
 import type { MaskPixels } from '@/features/masks/mask-coverage'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
@@ -87,6 +88,7 @@ class PlanDrawing {
   constructor(
     private readonly images: ReadonlyMap<string, TiledImageSource>,
     private readonly maskImages: ReadonlyMap<string, MaskPixels>,
+    private readonly luts: ReadonlyMap<string, Lut>,
   ) {}
 
   /** What the step at `index` of `steps` draws with, at `level`. */
@@ -100,6 +102,7 @@ class PlanDrawing {
       level,
       image: (path) => tiledImage(this.#image(path)),
       maskImage: (path) => this.#maskImage(path),
+      lut: (path) => this.#lut(path),
       picture: (base, inner) => this.picture(this.start(base), inner),
       before: (at) => this.at(start, steps.slice(0, index), at),
     }
@@ -141,6 +144,14 @@ class PlanDrawing {
       throw new RenderPlanError(`The mask's image at ${path} is not read.`)
     }
     return pixels
+  }
+
+  #lut(path: string): Lut {
+    const lut = this.luts.get(path)
+    if (lut === undefined) {
+      throw new RenderPlanError(`The LUT at ${path} is not read.`)
+    }
+    return lut
   }
 
   #image(path: string): TiledImageSource {
@@ -191,8 +202,9 @@ export function enginePicture(
   start: LoadedStart,
   images: ReadonlyMap<string, TiledImageSource>,
   maskImages: ReadonlyMap<string, MaskPixels>,
+  luts: ReadonlyMap<string, Lut>,
 ): LeveledPicture {
-  return new PlanDrawing(images, maskImages).picture(
+  return new PlanDrawing(images, maskImages, luts).picture(
     startOf(plan, start),
     plan.steps,
   )
@@ -324,5 +336,23 @@ function addMaskImagePaths(
 export function planMaskImagePaths(plan: BrowserRenderPlan): string[] {
   const paths = new Set<string>()
   addMaskImagePaths(plan.steps, paths)
+  return [...paths]
+}
+
+function addLutPaths(
+  steps: ReadonlyArray<BrowserStep>,
+  paths: Set<string>,
+): void {
+  for (const { step, base, inner } of steps) {
+    if (step.kind === 'lut') paths.add(step.lut)
+    addLutPaths(base ?? [], paths)
+    addLutPaths(inner ?? [], paths)
+  }
+}
+
+/** Where the LUTs the plan's browser steps look colours up in are read, each once. */
+export function planLutPaths(plan: BrowserRenderPlan): string[] {
+  const paths = new Set<string>()
+  addLutPaths(plan.steps, paths)
   return [...paths]
 }

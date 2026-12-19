@@ -25,6 +25,7 @@ const LOOKUPS: Omit<PlanLookups, 'aiResultPath'> = {
   source: async () => undefined,
   used: async () => undefined,
   painting: async () => undefined,
+  lut: async () => undefined,
   depth: async () => undefined,
 }
 const SALIENCY = {

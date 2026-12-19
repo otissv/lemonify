@@ -131,6 +131,8 @@ export interface DocumentDao {
   ): Promise<HistoryEntryRecord[]>
   /** Documents whose Pipeline uses the Source, as its image, a layer or a second image. */
   listBySource(sourceId: string): Promise<DocumentRecord[]>
+  /** The Documents whose Pipeline uses this LUT, most recently changed first. */
+  listByLut(lutId: string): Promise<DocumentRecord[]>
   /** The document's strokes from the first up to \`head\`, in the order they were painted; empty when it has no such stroke. */
   strokeChain(documentId: string, head: string): Promise<StrokeRecord[]>
   /** One of the document's strokes, or null when it has none with that id. */

@@ -91,6 +91,7 @@ function lookups(images: Record<string, string>): PlanLookups {
       head === STROKE_ID
         ? [{ stroke: FILL, digest: 'd'.repeat(64) }]
         : undefined,
+    lut: async () => undefined,
     depth: async () => undefined,
   }
 }

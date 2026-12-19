@@ -58,6 +58,15 @@ const HARD_BLENDS: ReadonlySet<StepBlend['mode']> = new Set([
   'colour-burn',
 ])
 
+/** As near full size as fits for a blend that jumps (decision 26); undefined when the blend does not. */
+export function blendLevel(
+  blend: StepBlend | undefined,
+): DrawLevel | undefined {
+  return blend !== undefined && HARD_BLENDS.has(blend.mode)
+    ? NEAR_FULL_SIZE
+    : undefined
+}
+
 /** The level a step is drawn at: as near full size as fits with a blend that jumps (decision 26), else where its operation says, or at the view when it leaves the picture as it is. */
 function drawLevel<Name extends SharpOpName>(
   drawing: SharpDrawing<Name>,
@@ -65,7 +74,8 @@ function drawLevel<Name extends SharpOpName>(
   blend: StepBlend | undefined,
   size: PictureSize,
 ): DrawLevel {
-  if (blend !== undefined && HARD_BLENDS.has(blend.mode)) return NEAR_FULL_SIZE
+  const hard = blendLevel(blend)
+  if (hard !== undefined) return hard
   return drawing.leaves(op) ? AT_THE_VIEW : drawing.drawsAt(op, size)
 }
 
@@ -132,25 +142,47 @@ export function sharpVersion<Name extends SharpOpName>(
         )
       }
       const { blend } = step
-      const drawn = (picture: LevelPicture, at: DrawContext): LevelPicture => {
-        const after = drawing.leaves(op)
-          ? picture
-          : drawing.draw(op, picture, at)
-        if (blend === undefined || isDefaultBlend(blend)) return after
-        return blendedPicture(picture, after, blend)
-      }
-      const { level } = context
-      const at = drawLevel(drawing, op, blend, input.size)(level)
-      if (at > level || at < finestLevel(level)) {
-        throw new RenderPlanError(
-          `${stepId} is drawn at level ${at} for a view at level ${level}.`,
-        )
-      }
-      if (at === level) return drawn(input, context)
-      const finer = drawn(context.before(at), atLevel(context, at))
-      return resizedPicture(finer, levelSize(finer.size, level))
+      return drawBlended(input, context, {
+        stepId,
+        blend,
+        drawLevel: drawLevel(drawing, op, blend, input.size),
+        draw: (picture, at) =>
+          drawing.leaves(op) ? picture : drawing.draw(op, picture, at),
+      })
     },
   }
+}
+
+/** A step that keeps the picture's size, so it can be blended over it. */
+export interface BlendableStep {
+  stepId: string
+  blend: StepBlend | undefined
+  drawLevel: DrawLevel
+  draw(picture: LevelPicture, context: DrawContext): LevelPicture
+}
+
+/** Draws the step at its level, blended over the picture as it was when its blend says so, and shrinks a finer drawing to the view. */
+export function drawBlended(
+  input: LevelPicture,
+  context: DrawContext,
+  step: BlendableStep,
+): LevelPicture {
+  const { blend, stepId } = step
+  const drawn = (picture: LevelPicture, at: DrawContext): LevelPicture => {
+    const after = step.draw(picture, at)
+    if (blend === undefined || isDefaultBlend(blend)) return after
+    return blendedPicture(picture, after, blend)
+  }
+  const { level } = context
+  const at = step.drawLevel(level)
+  if (at > level || at < finestLevel(level)) {
+    throw new RenderPlanError(
+      `${stepId} is drawn at level ${at} for a view at level ${level}.`,
+    )
+  }
+  if (at === level) return drawn(input, context)
+  const finer = drawn(context.before(at), atLevel(context, at))
+  return resizedPicture(finer, levelSize(finer.size, level))
 }
 
 /** The largest side of the region a step drawn finer than the view reads (decision 33 of the browser preview to-do). */
@@ -170,6 +202,7 @@ function atLevel(context: DrawContext, level: number): DrawContext {
     level,
     image: (path) => context.image(path),
     maskImage: (path) => context.maskImage(path),
+    lut: (path) => context.lut(path),
     picture: (start, steps) => context.picture(start, steps),
     before: (level) => context.before(level),
   }

@@ -1,3 +1,4 @@
+import type { LutInput } from '@/features/luts/lut-lookup'
 import { applyEdit, loadDocument } from '@/features/pipeline/pipeline-sync'
 import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import type { Mask, StepMask } from '@/features/masks/mask'
@@ -329,7 +330,10 @@ export function setStepBlend(
   blend: StepBlend,
 ): void {
   const step = stepOf(documentId, stepId)
-  if (step?.kind !== PipelineStepKind.Sharp || !supportsBlend(step.op)) return
+  const blendable =
+    step?.kind === PipelineStepKind.Lut ||
+    (step?.kind === PipelineStepKind.Sharp && supportsBlend(step.op))
+  if (!blendable) return
   void applyEdit(documentId, { type: 'set-blend', stepId, blend })
 }
 
@@ -367,6 +371,17 @@ export function setPortraitFocus(
   if (stepOf(documentId, stepId)?.kind !== PipelineStepKind.PortraitFocus)
     return
   void applyEdit(documentId, { type: 'set-portrait-focus', stepId, settings })
+}
+
+/** Sets a LUT step's LUT and the colour space it expects, as one undoable change; nothing if the step is gone. */
+export function setLut(
+  documentId: string,
+  stepId: string,
+  lutId: string | null,
+  input: LutInput,
+): void {
+  if (stepOf(documentId, stepId)?.kind !== PipelineStepKind.Lut) return
+  void applyEdit(documentId, { type: 'set-lut', stepId, lutId, input })
 }
 
 /** Sets the settings of an AI step, as one undoable change; nothing if the step is gone. */

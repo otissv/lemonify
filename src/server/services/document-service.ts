@@ -1,3 +1,6 @@
+import { stepLutIds } from '@/features/luts/lut-ids'
+import { MISSING_LUT_MESSAGE } from '../dao/lut-dao.ts'
+import type { LutDao } from '../dao/lut-dao.ts'
 import type {
   DocumentSummary,
   DocumentView,
@@ -78,6 +81,7 @@ export interface DocumentCleanup {
 
 export type DocumentServiceDependencies = {
   documents: DocumentDao
+  luts: LutDao
   sources: SourceDao
   clock: Clock
   ids: IdGenerator
@@ -535,6 +539,13 @@ export class DocumentService {
 
   /** Every Source a Pipeline uses (as a layer or as a second image) must be the actor's own. */
   async #ownedOperands(actor: Actor, pipeline: Pipeline): Promise<string[]> {
+    for (const id of stepLutIds(pipeline.steps)) {
+      requireOwned(
+        actor,
+        await this.#deps.luts.findById(id),
+        MISSING_LUT_MESSAGE,
+      )
+    }
     const ids = pipelineOperandSourceIds(pipeline)
     for (const id of ids) {
       requireOwned(

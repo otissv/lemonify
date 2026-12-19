@@ -34,6 +34,7 @@ import { workflowDefinition } from '@/test/workflow-fixtures'
 
 import { MemoryDocumentDao } from '../dao/memory/document-dao.ts'
 import { MemoryResultDao } from '../dao/memory/result-dao.ts'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
 import { MemoryStore } from '../dao/memory/store.ts'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao.ts'
@@ -166,6 +167,8 @@ beforeEach(async () => {
     previewCopies: new RecordingPreviewCopies(),
   })
   planner = new DocumentPlanner({
+    luts: new MemoryLutDao(memory),
+    lutStore: new MemorySourceStore(),
     documents,
     workflows: new MemoryWorkflowDao(memory),
     sources: new MemorySourceDao(memory),

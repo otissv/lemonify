@@ -57,6 +57,9 @@ function context(): DrawContext & { asked: Asked } {
     before() {
       throw new Error('A layer is drawn at the level of the picture.')
     },
+    lut: () => {
+      throw new Error('No LUT is read.')
+    },
     maskImage() {
       throw new Error('This layer reads no mask image.')
     },

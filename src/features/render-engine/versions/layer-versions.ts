@@ -180,6 +180,7 @@ function drawSteps(
       level,
       image: (path) => context.image(path),
       maskImage: (path) => context.maskImage(path),
+      lut: (path) => context.lut(path),
       picture: (start, nested) => context.picture(start, nested),
       before: (at) => drawSteps(steps.slice(0, index), startAt, at, context),
     }

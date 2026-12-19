@@ -4,6 +4,8 @@ import type { DocumentChange } from '../../../src/features/pipeline/document-cha
 import type { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
+import type { LutExportService } from '../../../src/server/services/lut-export-service.ts'
+import type { LutService } from '../../../src/server/services/lut-service.ts'
 import type { MaskService } from '../../../src/server/services/mask-service.ts'
 import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
 import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
@@ -53,6 +55,13 @@ import {
   documentStepSetCommand,
 } from './document-step.ts'
 import { documentCanvasCommand } from './document-canvas.ts'
+import {
+  lutDeleteCommand,
+  lutExportCommand,
+  lutImportCommand,
+  lutListCommand,
+  lutUsageCommand,
+} from './lut.ts'
 import { documentStepConvertCommand } from './document-step-convert.ts'
 import { documentStepResetCommand } from './document-step-reset.ts'
 import {
@@ -188,6 +197,7 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'mask-from-selection': [documentStepSetCommand],
   'set-masks': [documentStepSetCommand],
   'set-clipped': [documentStepSetCommand],
+  'set-lut': [documentStepSetCommand],
   'set-portrait-focus': [
     documentStepPortraitFocusSetCommand,
     documentStepSetCommand,
@@ -356,6 +366,26 @@ export const SOURCE_COMMANDS = {
   open: { screenOnly: 'serves the picture to the page' },
   sweepOrphans: BACKGROUND,
 } as const satisfies Record<keyof SourceService, Coverage>
+
+export const LUT_COMMANDS = {
+  import: [lutImportCommand],
+  add: [lutImportCommand, lutExportCommand],
+  list: [lutListCommand],
+  usage: [lutUsageCommand],
+  delete: [lutDeleteCommand],
+  deleteMany: [lutDeleteCommand],
+  file: [lutExportCommand],
+  get: { internal: 'other methods look a LUT up by id' },
+  load: { internal: 'reads a stored LUT to write it as a file' },
+  open: {
+    screenOnly: 'serves the LUT the browser engines draw with',
+  },
+  sweepOrphans: BACKGROUND,
+} as const satisfies Record<keyof LutService, Coverage>
+
+export const LUT_EXPORT_COMMANDS = {
+  export: [lutExportCommand],
+} as const satisfies Record<keyof LutExportService, Coverage>
 
 export const SEARCH_COMMANDS = {
   search: [sourceSearchCommand],

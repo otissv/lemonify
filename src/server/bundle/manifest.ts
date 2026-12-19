@@ -17,8 +17,10 @@ import { paintingHeads } from '../painting/stroke-records.ts'
 import { SOURCE_MEDIA_TYPES } from '../tools/image-inspector.ts'
 
 export const BUNDLE_FORMAT = 'lemonify-document'
-/** The version files are written in: 3 added the strokes of painted layers, 4 the depths of Portrait focus steps (AI tools decision 40), held as objects by their digest. */
-export const BUNDLE_VERSION = 4
+/** The version files are written in: 3 added the strokes of painted layers, 4 the depths of Portrait focus steps (AI tools decision 40), held as objects by their digest, 5 the LUTs of LUT steps. */
+export const BUNDLE_VERSION = 5
+/** The last version before files could hold LUTs. */
+const VERSION_BEFORE_LUTS = 4
 /** The oldest version that can still be read: 2, when images became layers. */
 export const MIN_BUNDLE_VERSION = 2
 export const MANIFEST_ENTRY = 'manifest.json'
@@ -73,6 +75,13 @@ const usedWorkflowSchema = z.strictObject({
   definition: WorkflowDefinitionSchema,
 })
 
+/** A library LUT a LUT step uses, by the id the file's steps give it; its object is the LUT as the library stores it. */
+const lutEntrySchema = z.strictObject({
+  id: z.string().min(1),
+  hash: hashSchema,
+  name: z.string().min(1).max(255),
+})
+
 /**
  * What a document file says about the document: its name and pipeline, the
  * documents and workflows its layers use, and a list of the images it holds. The images are stored by the hash of their
@@ -84,6 +93,7 @@ export const ManifestSchema = z
     format: z.literal(BUNDLE_FORMAT),
     version: z.union([
       z.literal(MIN_BUNDLE_VERSION),
+      z.literal(VERSION_BEFORE_LUTS),
       z.literal(BUNDLE_VERSION),
     ]),
     name: z.string().min(1).max(MAX_DOCUMENT_NAME_LENGTH),
@@ -93,7 +103,12 @@ export const ManifestSchema = z
     /** Every document and workflow the layers use, however deep: an import makes each anew. */
     documents: z.array(usedDocumentSchema),
     workflows: z.array(usedWorkflowSchema),
+    luts: z.array(lutEntrySchema).default([]),
   })
+  .refine(
+    ({ luts }) => isUnique(luts.map(({ id }) => id)),
+    'A LUT is listed twice.',
+  )
   .refine(
     ({ documents, workflows }) =>
       isUnique([

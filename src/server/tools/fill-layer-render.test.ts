@@ -36,6 +36,7 @@ async function drawn(step: FillLayerStep): Promise<RawImage> {
     used: async () => undefined,
     painting: async () => undefined,
     depth: async () => undefined,
+    lut: async () => undefined,
   })
   const [layer] = plan.steps
   if (layer?.kind !== 'layer') throw new Error('A fill layer plans as a layer.')

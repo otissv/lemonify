@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { AppMenuBar } from '@/features/app/app-menu-bar'
 import { FloatingPanel } from '@/features/tools/floating-panel'
 import { ExportOptions } from '@/features/export/export-options'
+import { LutExportOptions } from '@/features/luts/lut-export-options'
 import { StepOptions } from '@/features/tools/step-options'
 import { DOCUMENT_TOOLS, ToolTabs, shownTool } from '@/features/tools/tool-tabs'
 import { layerToolById } from '@/features/layer-tools/layer-tool'
@@ -99,6 +100,7 @@ export function ToolsPanel({
         </TabsContent>
         <TabsContent value={Tool.Export} className="min-w-0 overflow-y-auto">
           <ExportOptions documentId={documentId} />
+          <LutExportOptions documentId={documentId} />
         </TabsContent>
         <TabsContent value={Tool.Results} className="min-w-0 overflow-y-auto">
           <ResultsPanel documentId={documentId} />

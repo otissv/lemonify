@@ -380,3 +380,79 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   return unpremultiplyLevels(vec4f(levels, floor(straight.a * 255.0 + 0.5)) / 255.0);
 }
 `
+
+/** A picture looked up in a LUT (`RenderProgram.Lut`), as `applyLut` does it. */
+export const LUT = /* wgsl */ `
+fn tableValue(index: i32) -> f32 {
+  let width = i32(textureDimensions(input1).x);
+  let bytes = vec4u(floor(textureLoad(input1, vec2i(index % width, index / width), 0) * 255.0 + vec4f(0.5)));
+  return bitcast<f32>(bytes.x | (bytes.y << 8u) | (bytes.z << 16u) | (bytes.w << 24u));
+}
+
+fn tableColour(entry: i32) -> vec3f {
+  return vec3f(tableValue(entry * 3), tableValue(entry * 3 + 1), tableValue(entry * 3 + 2));
+}
+
+/** Where a colour falls on the grid: 0 at the domain's minimum, size - 1 at its maximum, clamped to both. */
+fn gridPosition(value: vec3f) -> vec3f {
+  let low = vec3f(param(3u), param(4u), param(5u));
+  let high = vec3f(param(6u), param(7u), param(8u));
+  return clamp((value - low) / (high - low), vec3f(0.0), vec3f(1.0)) * (param(1u) - 1.0);
+}
+
+fn curve(at: vec3f, size: i32) -> vec3f {
+  var result: vec3f;
+  for (var channel = 0; channel < 3; channel++) {
+    let lower = min(i32(floor(at[channel])), size - 2);
+    let low = tableValue(lower * 3 + channel);
+    result[channel] = low + (tableValue((lower + 1) * 3 + channel) - low) * (at[channel] - f32(lower));
+  }
+  return result;
+}
+
+fn tetrahedral(at: vec3f, size: i32) -> vec3f {
+  let cell = min(vec3i(floor(at)), vec3i(size - 2));
+  let f = at - vec3f(cell);
+  let dr = 1;
+  let dg = size;
+  let db = size * size;
+  var first = dg;
+  var second = dr;
+  var share = f.grb;
+  if (f.r > f.g) {
+    if (f.g > f.b) { first = dr; second = dg; share = f.rgb; }
+    else if (f.r > f.b) { first = dr; second = db; share = f.rbg; }
+    else { first = db; second = dr; share = f.brg; }
+  } else if (f.b > f.g) { first = db; second = dg; share = f.bgr; }
+  else if (f.b > f.r) { first = dg; second = db; share = f.gbr; }
+  let low = cell.r * dr + cell.g * dg + cell.b * db;
+  let c0 = tableColour(low);
+  let c1 = tableColour(low + first);
+  let c2 = tableColour(low + first + second);
+  let c3 = tableColour(low + dr + dg + db);
+  return c0 + (c1 - c0) * share.x + (c2 - c1) * share.y + (c3 - c2) * share.z;
+}
+
+fn toLinear(value: vec3f) -> vec3f {
+  return select(value / 12.92, pow((value + vec3f(0.055)) / 1.055, vec3f(2.4)), value > vec3f(0.04045));
+}
+
+fn toSrgb(value: vec3f) -> vec3f {
+  return select(value * 12.92, 1.055 * pow(value, vec3f(1.0 / 2.4)) - vec3f(0.055), value > vec3f(0.0031308));
+}
+
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let pixel = textureLoad(input0, vec2i(position.xy), 0);
+  let inLight = param(2u) > 0.5;
+  let size = i32(round(param(1u)));
+  var value = pixel.rgb;
+  if (inLight) { value = toLinear(value); }
+  let at = gridPosition(value);
+  var found: vec3f;
+  if (i32(round(param(0u))) == 1) { found = curve(at, size); } else { found = tetrahedral(at, size); }
+  found = clamp(found, vec3f(0.0), vec3f(1.0));
+  if (inLight) { found = toSrgb(found); }
+  return vec4f(floor(found * 255.0 + vec3f(0.5)) / 255.0, pixel.a);
+}
+`

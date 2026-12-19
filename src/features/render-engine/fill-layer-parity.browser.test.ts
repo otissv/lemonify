@@ -92,6 +92,7 @@ async function renderOf(test: FillCase): Promise<SharpRender> {
     used: async () => undefined,
     painting: async () => undefined,
     depth: async () => undefined,
+    lut: async () => undefined,
   })
   return {
     input: { kind: 'file', path: SharpPicture.Scene },

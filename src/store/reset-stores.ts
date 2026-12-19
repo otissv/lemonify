@@ -13,6 +13,7 @@ import {
   useEngineSurfaceStore,
 } from '@/store/engine-surface-store'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
+import { INITIAL_LUT_STATE, useLutStore } from '@/store/lut-store'
 import {
   INITIAL_PENDING_EDITS_STATE,
   usePendingEditsStore,
@@ -34,6 +35,7 @@ export function resetStores(): void {
   useUiStore.setState(INITIAL_UI_STATE)
   usePipelineStore.setState(INITIAL_PIPELINE_STATE)
   useLibraryStore.setState(INITIAL_LIBRARY_STATE)
+  useLutStore.setState(INITIAL_LUT_STATE)
   usePendingEditsStore.setState(INITIAL_PENDING_EDITS_STATE)
   useUploadStore.setState(INITIAL_UPLOAD_STATE)
   useColourPickStore.setState(INITIAL_COLOUR_PICK_STATE)

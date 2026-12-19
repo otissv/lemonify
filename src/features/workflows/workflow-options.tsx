@@ -1,3 +1,6 @@
+import type { LutInput } from '@/features/luts/lut-lookup'
+import { LutStepOptions } from '@/features/luts/lut-step-options'
+import type { StepBlend } from '@/features/pipeline/step-blend'
 import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
 import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
@@ -220,6 +223,14 @@ function StepOptions({
     onChange({ type: 'set-mask', stepId: step.id, mask: asStepMask(mask) })
   }
 
+  function handleLut(lutId: string | null, input: LutInput): void {
+    onChange({ type: 'set-lut', stepId: step.id, lutId, input })
+  }
+
+  function handleBlend(blend: StepBlend): void {
+    onChange({ type: 'set-blend', stepId: step.id, blend })
+  }
+
   if (isLayerStep(step)) {
     return (
       <WorkflowLayerOptions
@@ -262,6 +273,14 @@ function StepOptions({
             />
           </MaskOptions>
         </div>
+      )
+    case PipelineStepKind.Lut:
+      return (
+        <LutStepOptions
+          step={step}
+          onLutChange={handleLut}
+          onBlendChange={handleBlend}
+        />
       )
     case PipelineStepKind.PortraitFocus:
       return (

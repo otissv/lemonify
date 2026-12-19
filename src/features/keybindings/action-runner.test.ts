@@ -627,6 +627,19 @@ describe('tool actions', () => {
     )
   })
 
+  it('add a LUT step, which needs no AI catalogue (LUT decision 5)', () => {
+    expect(runAction('tool.lut.lut', context({ catalogues: undefined }))).toBe(
+      true,
+    )
+    expect(applyEdit).toHaveBeenCalledWith(
+      DOCUMENT_ID,
+      expect.objectContaining({
+        type: 'add-step',
+        step: expect.objectContaining({ kind: 'lut' }),
+      }),
+    )
+  })
+
   it('add an AI tool, but only when its catalogue is known', () => {
     expect(
       runAction('tool.ai.upscale', context({ catalogues: undefined })),

@@ -11,8 +11,9 @@ import { Button } from '@/components/ui/button'
 import { aiStepSummary } from '@/features/ai/ai-defaults'
 import type { AiRun } from '@/features/documents/document-render'
 import { cancelAiRun } from '@/features/documents/document-render-sync'
-import { DEFAULT_STEP_BLEND } from '@/features/pipeline/step-blend'
-import type { StepBlend } from '@/features/pipeline/step-blend'
+import { blendSummary } from '@/features/pipeline/step-blend'
+import { lutSummary } from '@/features/luts/lut-summary'
+import { useLutName } from '@/features/luts/use-lut-name'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
@@ -109,20 +110,13 @@ function runStatus(run: AiRun): StepStatus {
 }
 
 /** "multiply 50%": how a step's result is blended, naming only what differs from normal and 100%. */
-function blendSummary(blend: StepBlend): string {
-  const parts: string[] = []
-  if (blend.mode !== DEFAULT_STEP_BLEND.mode) parts.push(blend.mode)
-  if (blend.opacity !== DEFAULT_STEP_BLEND.opacity)
-    parts.push(`${blend.opacity}%`)
-  return parts.join(' ')
-}
-
 function statusOf(
   step: LeafStep,
   names: LayerNames,
   outOfDate: boolean,
   skipped: string | undefined,
   run: AiRun | undefined,
+  lutName: string | undefined,
 ): StepStatus {
   const problem = stepProblem(step) ?? skipped
   if (problem !== undefined)
@@ -148,6 +142,10 @@ function statusOf(
   }
   if (step.kind === PipelineStepKind.PortraitFocus) {
     const text = portraitFocusSummary(step.settings)
+    return { text, problem: false, running: false }
+  }
+  if (step.kind === PipelineStepKind.Lut) {
+    const text = lutSummary(step, lutName)
     return { text, problem: false, running: false }
   }
   if (run?.stepId === step.id) return runStatus(run)
@@ -181,10 +179,11 @@ export function StepRow({
   onMove,
 }: StepRowProps): React.JSX.Element {
   const label = pipelineStepTitle(step)
+  const lutName = useLutName(step)
   const depth = usePortraitFocusStatus(step, depthOutOfDate, skipped)
   const status =
     depth === undefined
-      ? statusOf(step, names, outOfDate, skipped, run)
+      ? statusOf(step, names, outOfDate, skipped, run, lutName)
       : { ...depth, running: false }
 
   function handleSelect(event: React.MouseEvent<HTMLButtonElement>): void {

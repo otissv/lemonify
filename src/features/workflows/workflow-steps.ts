@@ -1,3 +1,4 @@
+import { lutSummary } from '@/features/luts/lut-summary'
 import { AiToolId, DEBLUR_BLUR_LABELS } from '@/features/ai/ai-tools'
 import { maskSummary } from '@/features/masks/mask-summary'
 import { portraitFocusSummary } from '@/features/portrait-focus/portrait-focus'
@@ -42,7 +43,11 @@ function aiSummary(step: AiStep): string {
  * the names of what a layer uses (its image, document or workflow), which only
  * the page knows.
  */
-export function stepSummary(step: PipelineStep, names: LayerNames): string {
+export function stepSummary(
+  step: PipelineStep,
+  names: LayerNames,
+  lutName: (lutId: string) => string | undefined = () => undefined,
+): string {
   if (isLayerStep(step)) return layerKind(step).display(step, names).text
   switch (step.kind) {
     case PipelineStepKind.Group:
@@ -55,6 +60,10 @@ export function stepSummary(step: PipelineStep, names: LayerNames): string {
       return maskSummary(step.mask)
     case PipelineStepKind.PortraitFocus:
       return portraitFocusSummary(step.settings)
+    case PipelineStepKind.Lut: {
+      const { lutId } = step
+      return lutSummary(step, lutId === undefined ? undefined : lutName(lutId))
+    }
     case PipelineStepKind.Sharp: {
       const missing = missingSharpOptions(step.op, step.options).length
       if (missing > 0) return `Needs ${plural(missing, 'option', 'options')}`

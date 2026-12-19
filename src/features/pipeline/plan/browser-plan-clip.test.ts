@@ -26,6 +26,7 @@ const lookups: PlanLookups = {
   source: async (id) => (id === SOURCE ? IMAGE : undefined),
   used: async () => undefined,
   painting: async () => undefined,
+  lut: async () => undefined,
   depth: async () => undefined,
 }
 

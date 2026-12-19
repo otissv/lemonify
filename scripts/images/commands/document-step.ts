@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { LutInput } from '../../../src/features/luts/lut-lookup.ts'
+import { createLutStep } from '../../../src/features/luts/lut-step.ts'
 import { MaskSchema, REVEAL_ALL } from '../../../src/features/masks/mask.ts'
 import type { Mask } from '../../../src/features/masks/mask.ts'
 
@@ -119,7 +121,18 @@ function newStep(input: {
   workflowLayer?: { workflowId: string; source: string | undefined }
   maskLayer?: Mask
   fillLayer?: FillLayerStep['kind']
+  lut?: { lutId: string; input: LutInput | undefined }
 }): LeafStep {
+  if (input.lut !== undefined) {
+    const step = createLutStep(input.lut.lutId)
+    return {
+      ...step,
+      input: input.lut.input ?? step.input,
+      ...(input.blend === undefined
+        ? {}
+        : { blend: stepBlendSchema.parse(input.blend) }),
+    }
+  }
   if (input.maskLayer !== undefined) return createMaskLayerStep(input.maskLayer)
   if (input.fillLayer !== undefined) {
     return fillLayerFromSettings(input.fillLayer, input.settings ?? {})
@@ -158,9 +171,9 @@ function newStep(input: {
 export const documentStepAddCommand = defineAppCommand({
   name: 'document step add',
   summary:
-    'Add a Sharp, AI, pixel layer, document layer, workflow layer, mask layer, gradient layer or colour layer step, or a workflow, to a document',
+    'Add a Sharp, AI, LUT, pixel layer, document layer, workflow layer, mask layer, gradient layer or colour layer step, or a workflow, to a document',
   synopsis:
-    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --mask-layer [--mask <json>] | --gradient-layer [--settings <json>] | --colour-layer [--settings <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
+    '<documentId> (--op <name> [--options <json>] [--blend <json>] | --ai <tool> --settings <json> | --lut <lutId> [--lut-input <srgb|linear>] [--blend <json>] | --pixel-layer [--source <sourceId>] [--settings <json>] | --document-layer <documentId> [--settings <json>] | --workflow-layer <workflowId> [--source <sourceId>] [--settings <json>] | --mask-layer [--mask <json>] | --gradient-layer [--settings <json>] | --colour-layer [--settings <json>] | --workflow <workflowId> [--source <sourceId>]) [--index <n>] [--into <stepId>] [--preview <path>]',
   help: `Adds a step to the end of the pipeline, or at --index. A Sharp step is an operation by name
 (\`${'pnpm images sharp --help'}\` and \`pnpm images schema sharp\` list them) with its
 options; an AI step names a tool (${Object.values(AiToolId).join(', ')}) and its settings; an image
@@ -183,6 +196,10 @@ cannot lead back to the document that holds it, and everything nested,
 counting the documents and workflows layers use, goes at most 8 deep. A
 document or workflow that a layer uses cannot be deleted until the layer is
 removed.
+
+A LUT step looks each colour of the picture before it up in one of your
+library LUTs (\`lut list\`). --lut-input says which colour space the LUT expects,
+srgb (the default) or linear; its --blend opacity is its strength.
 
 A mask layer makes everything below it transparent where its mask is black,
 partly where grey, and leaves the steps after it alone. In an embedded document
@@ -220,8 +237,10 @@ e.g. '{"mode":"multiply","opacity":50}'.
 Options:
   --op <name>          A Sharp operation, e.g. blur or resize
   --options <json>     The operation's options (${JSON_VALUE})
-  --blend <json>       Blend of a filter or colour step: mode and opacity (${JSON_VALUE})
+  --blend <json>       Blend of a filter, colour or LUT step: mode and opacity (${JSON_VALUE})
   --ai <tool>          An AI tool
+  --lut <lutId>        Add a LUT step using this library LUT
+  --lut-input <space>  The colour space the LUT expects: srgb or linear
   --pixel-layer        Add a pixel layer
   --document-layer <id>
                        Add a layer that draws this document
@@ -247,6 +266,8 @@ ${PREVIEW_HELP}`,
     options: json.optional(),
     blend: json.optional(),
     ai: z.enum(AiToolId).optional(),
+    lut: id.optional(),
+    lutInput: z.enum(LutInput).optional(),
     settings: json.optional(),
     pixelLayer: z.boolean().default(false),
     source: id.optional(),
@@ -267,6 +288,8 @@ ${PREVIEW_HELP}`,
     options: { type: 'string', json: true },
     blend: { type: 'string', json: true },
     ai: { type: 'string' },
+    lut: { type: 'string' },
+    'lut-input': { type: 'string' },
     settings: { type: 'string', json: true },
     'pixel-layer': { type: 'boolean' },
     source: { type: 'string' },
@@ -299,10 +322,13 @@ ${PREVIEW_HELP}`,
       mask,
       gradientLayer,
       colourLayer,
+      lut,
+      lutInput,
     } = context.options
     const given = [
       op,
       ai,
+      lut,
       pixelLayer ? true : undefined,
       documentLayer,
       workflowLayer,
@@ -313,7 +339,7 @@ ${PREVIEW_HELP}`,
     ].filter((value) => value !== undefined)
     if (given.length !== 1) {
       throw new ValidationError(
-        'Give one of --op, --ai, --pixel-layer, --document-layer, --workflow-layer, --mask-layer, --gradient-layer, --colour-layer or --workflow.',
+        'Give one of --op, --ai, --lut, --pixel-layer, --document-layer, --workflow-layer, --mask-layer, --gradient-layer, --colour-layer or --workflow.',
       )
     }
     if (mask !== undefined && !maskLayer) {
@@ -327,8 +353,11 @@ ${PREVIEW_HELP}`,
         }),
       }))
     }
-    if (blend !== undefined && op === undefined) {
-      throw new ValidationError('--blend goes with --op.')
+    if (blend !== undefined && op === undefined && lut === undefined) {
+      throw new ValidationError('--blend goes with --op or --lut.')
+    }
+    if (lutInput !== undefined && lut === undefined) {
+      throw new ValidationError('--lut-input goes with --lut.')
     }
     if (source !== undefined && !pixelLayer && workflowLayer === undefined) {
       throw new ValidationError(
@@ -349,6 +378,7 @@ ${PREVIEW_HELP}`,
       ...(maskLayer ? { maskLayer: mask ?? REVEAL_ALL } : {}),
       ...(gradientLayer ? { fillLayer: GRADIENT_LAYER_KIND } : {}),
       ...(colourLayer ? { fillLayer: COLOUR_LAYER_KIND } : {}),
+      ...(lut === undefined ? {} : { lut: { lutId: lut, input: lutInput } }),
     })
     return change(context, (current) => ({
       type: 'add-step',
@@ -413,9 +443,10 @@ ${PREVIEW_HELP}`,
 
 export const documentStepSetCommand = defineAppCommand({
   name: 'document step set',
-  summary: "Replace a step's options, blend, settings, image, mask or clip",
+  summary:
+    "Replace a step's options, blend, settings, image, LUT, mask or clip",
   synopsis:
-    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --mask-from-selection <reveal|hide> | --mask-from-transparency | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
+    '<documentId> <stepId> (--options <json> | --blend <json> | --settings <json> | --source <sourceId> | --clear-source | [--lut <lutId> | --no-lut] [--lut-input <srgb|linear>] | --embedded-document <on|off> | [--mask <json>] [--mask-enabled <on|off>] [--mask-pinned <on|off>] | --no-mask | --mask-from-selection <reveal|hide> | --mask-from-transparency | --copy-mask-from <stepId> | --move-mask-from <stepId> | --clipped <on|off>) [--preview <path>]',
   help: `Replaces the options of a Sharp step, the blend of a filter or colour step,
 the settings of an AI step or of a layer (every setting not given goes back to
 its default), the fill of a gradient or colour layer (its --settings with only
@@ -423,6 +454,10 @@ fill settings: those given replace the fill's, the rest are kept), or the image 
 goes in its workflow's input layer (--source, or --clear-source to leave it
 empty); a document layer has no
 image of its own. A blend of {} takes the blend away.
+
+A LUT step takes --lut to use another library LUT, --no-lut to have none, and
+--lut-input for the colour space the LUT expects. Its strength and blend mode
+are set with --blend.
 
 A group takes --embedded-document on to become an embedded document layer: a
 document inside this one, with a blank canvas the size of its parent's, which
@@ -447,6 +482,9 @@ Options:
   --settings <json>    New settings for an AI step or a layer (${JSON_VALUE})
   --source <sourceId>  The source a pixel layer or a workflow layer's input layer shows
   --clear-source       Take the image away and leave the layer empty
+  --lut <lutId>        The library LUT a LUT step uses
+  --no-lut             Take the LUT away from a LUT step
+  --lut-input <space>  The colour space a LUT step's LUT expects: srgb or linear
   --embedded-document <on|off>  Whether a group is an embedded document layer
   --clipped <on|off>   Whether the step is clipped to the step below it
 ${MASK_FLAGS_HELP}
@@ -459,6 +497,9 @@ ${PREVIEW_HELP}`,
     settings: json.optional(),
     source: id.optional(),
     clearSource: z.boolean().default(false),
+    lut: id.optional(),
+    noLut: z.boolean().default(false),
+    lutInput: z.enum(LutInput).optional(),
     embeddedDocument: z.enum(['on', 'off']).optional(),
     mask: MaskSchema.optional(),
     noMask: z.boolean().default(false),
@@ -479,6 +520,9 @@ ${PREVIEW_HELP}`,
     settings: { type: 'string', json: true },
     source: { type: 'string' },
     'clear-source': { type: 'boolean' },
+    lut: { type: 'string' },
+    'no-lut': { type: 'boolean' },
+    'lut-input': { type: 'string' },
     'embedded-document': { type: 'string' },
     mask: { type: 'string', json: true },
     'no-mask': { type: 'boolean' },
@@ -509,6 +553,9 @@ ${PREVIEW_HELP}`,
         maskFromSelection,
         maskFromTransparency,
         clipped,
+        lut,
+        noLut,
+        lutInput,
       } = context.options
       if (clipped !== undefined) {
         if (givenBesides(context.options, 'clipped'))
@@ -519,6 +566,10 @@ ${PREVIEW_HELP}`,
         throw new ValidationError('Give --source or --clear-source, not both.')
       }
       const step = requireStep(current, stepId)
+      if (lut !== undefined || noLut || lutInput !== undefined) {
+        const given = context.options
+        return lutChange(step, given)
+      }
       if (maskFromTransparency) {
         if (givenBesides(context.options, 'maskFromTransparency'))
           throw new ValidationError('Give --mask-from-transparency on its own.')
@@ -590,6 +641,41 @@ function givenBesides(
     if (value !== undefined && value !== false) return true
   }
   return false
+}
+
+const LUT_FLAGS: ReadonlySet<string> = new Set(['lut', 'noLut', 'lutInput'])
+
+/** The change of a LUT step's LUT and input, each kept unless given. */
+function lutChange(
+  step: PipelineStep,
+  given: Record<string, unknown> & {
+    lut?: string | undefined
+    noLut: boolean
+    lutInput?: LutInput | undefined
+  },
+): DocumentChange {
+  if (step.kind !== PipelineStepKind.Lut) {
+    throw new ValidationError(
+      '--lut, --no-lut and --lut-input go with a LUT step.',
+    )
+  }
+  for (const [name, value] of Object.entries(given)) {
+    if (LUT_FLAGS.has(name) || NOT_SETTINGS.has(name)) continue
+    if (value !== undefined && value !== false) {
+      throw new ValidationError(
+        'Give --lut, --no-lut and --lut-input without the other settings.',
+      )
+    }
+  }
+  if (given.lut !== undefined && given.noLut) {
+    throw new ValidationError('Give --lut or --no-lut, not both.')
+  }
+  return {
+    type: 'set-lut',
+    stepId: step.id,
+    lutId: given.noLut ? null : (given.lut ?? step.lutId ?? null),
+    input: given.lutInput ?? step.input,
+  }
 }
 
 type Given = {
@@ -682,6 +768,10 @@ function setChange(step: PipelineStep, given: Given): DocumentChange {
     )
   }
   switch (step.kind) {
+    case PipelineStepKind.Lut:
+      throw new ValidationError(
+        'Give --lut, --no-lut, --lut-input or --blend for a LUT step.',
+      )
     case PipelineStepKind.Sharp:
       return {
         type: 'set-options',

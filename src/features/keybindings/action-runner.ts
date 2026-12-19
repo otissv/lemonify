@@ -262,7 +262,10 @@ export function canRunAction(id: string, context: ActionContext): boolean {
   const now = snapshot(documentId)
   if (definition.tool !== undefined) {
     if (!now.hasSession) return false
-    return definition.tool.kind === 'sharp' || context.catalogues !== undefined
+    const { kind } = definition.tool
+    return (
+      kind === 'sharp' || kind === 'lut' || context.catalogues !== undefined
+    )
   }
   if (isSelectAction(id)) return canRunSelectAction(id, documentId)
   if (id.startsWith('step.')) return stepKeyEnabled(id, now)

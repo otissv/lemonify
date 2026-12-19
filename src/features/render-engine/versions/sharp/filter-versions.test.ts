@@ -48,6 +48,9 @@ function contextAt(level: number): DrawContext & { asked: number[] } {
     picture() {
       throw new Error('A filter step draws no picture of its own.')
     },
+    lut: () => {
+      throw new Error('No LUT is read.')
+    },
     maskImage(): never {
       throw new Error('This step reads no mask image.')
     },

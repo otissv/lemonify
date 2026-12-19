@@ -1,3 +1,5 @@
+import { LutInputSchema } from '@/features/luts/lut-step'
+import type { LutStep } from '@/features/luts/lut-step'
 import {
   StepMaskSchema,
   asStepMask,
@@ -141,6 +143,13 @@ export const DocumentChangeSchema = z.discriminatedUnion('type', [
     type: z.literal('set-portrait-depth'),
     stepId: z.string().min(1),
     depth: PortraitDepthSchema.nullable(),
+  }),
+  /** A LUT step's LUT, none with null, and the colour space the LUT expects (LUT decisions 6 and 8). */
+  z.strictObject({
+    type: z.literal('set-lut'),
+    stepId: z.string().min(1),
+    lutId: z.string().min(1).nullable(),
+    input: LutInputSchema,
   }),
   z.strictObject({
     type: z.literal('set-layer'),
@@ -485,6 +494,10 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
       const step = requirePortraitFocus(pipeline, change.stepId)
       return { ...change, depth: step.depth ?? null }
     }
+    case 'set-lut': {
+      const step = requireLut(pipeline, change.stepId)
+      return { ...change, lutId: step.lutId ?? null, input: step.input }
+    }
     case 'set-layer': {
       const { step } = requireStep(pipeline, change.stepId)
       if (!hasPlacement(step)) throw wrongKind()
@@ -526,7 +539,11 @@ function inverseOf(pipeline: Pipeline, change: DocumentChange): DocumentChange {
     }
     case 'set-blend': {
       const { step } = requireStep(pipeline, change.stepId)
-      if (step.kind !== PipelineStepKind.Sharp) throw wrongKind()
+      if (
+        step.kind !== PipelineStepKind.Sharp &&
+        step.kind !== PipelineStepKind.Lut
+      )
+        throw wrongKind()
       return {
         type: 'set-blend',
         stepId: change.stepId,
@@ -624,6 +641,12 @@ function requirePortraitFocus(
 }
 
 /** The document layer or workflow layer `stepId`: one that uses another item. */
+function requireLut(pipeline: Pipeline, stepId: string): LutStep {
+  const { step } = requireStep(pipeline, stepId)
+  if (step.kind !== PipelineStepKind.Lut) throw wrongKind()
+  return step
+}
+
 function requireUsedLayer(pipeline: Pipeline, stepId: string): LayerStep {
   const { step } = requireStep(pipeline, stepId)
   if (!isLayerStep(step) || layerKind(step).uses(step) === undefined) {
@@ -850,6 +873,14 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
         ...requirePortraitFocus(pipeline, change.stepId),
         settings: change.settings,
       })
+    case 'set-lut': {
+      const { lutId: _previous, ...step } = requireLut(pipeline, change.stepId)
+      const { lutId, input } = change
+      return replaceStep(
+        pipeline,
+        lutId === null ? { ...step, input } : { ...step, lutId, input },
+      )
+    }
     case 'set-portrait-depth': {
       const { depth: _previous, ...step } = requirePortraitFocus(
         pipeline,
@@ -887,9 +918,12 @@ function applyUnchecked(pipeline: Pipeline, change: DocumentChange): Pipeline {
       return setStepEnabled(pipeline, change.stepId, change.enabled)
     case 'set-blend': {
       const { step } = requireStep(pipeline, change.stepId)
-      if (step.kind !== PipelineStepKind.Sharp || !supportsBlend(step.op)) {
+      const blendable =
+        step.kind === PipelineStepKind.Lut ||
+        (step.kind === PipelineStepKind.Sharp && supportsBlend(step.op))
+      if (!blendable) {
         throw new InvalidChangeError(
-          'Only filters and colour tools can have a blend.',
+          'Only filters, colour tools and LUTs can have a blend.',
         )
       }
       const { blend: _previous, ...unblended } = step

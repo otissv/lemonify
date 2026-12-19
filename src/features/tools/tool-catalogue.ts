@@ -1,6 +1,7 @@
 import { AI_TOOLS, AiToolId, isAiStepTool } from '@/features/ai/ai-tools'
 import type { AiStepToolId, AiToolSummary } from '@/features/ai/ai-tools'
 import { EDITING_OP_NAMES } from '@/features/pipeline/pipeline'
+import { LUT_STEP_KIND, LUT_STEP_LABEL } from '@/features/luts/lut-step'
 import {
   PORTRAIT_FOCUS_KIND,
   PORTRAIT_FOCUS_LABEL,
@@ -12,6 +13,7 @@ export type ToolChoice =
   | { kind: 'sharp'; value: string }
   | { kind: 'ai'; value: AiStepToolId }
   | { kind: 'portrait-focus'; value: typeof PORTRAIT_FOCUS_KIND }
+  | { kind: 'lut'; value: typeof LUT_STEP_KIND }
 
 /** A tool that can be added to a document's pipeline as a step, with the name it is listed by. */
 export type ToolEntry = ToolChoice & { label: string }
@@ -37,6 +39,9 @@ function aiGroup(tools: ReadonlyArray<AiToolSummary>): ToolGroup {
   return { label: 'AI', tools: entries }
 }
 
+/** The group the LUT step is listed in, with Sharp's colour tools (LUT decision 5). */
+export const LUT_TOOL_GROUP = 'Colour'
+
 function editingGroups(): Array<ToolGroup> {
   const groups: Array<ToolGroup> = []
   for (const group of SHARP_OP_GROUPS) {
@@ -46,6 +51,8 @@ function editingGroups(): Array<ToolGroup> {
         tools.push({ kind: 'sharp', value: op, label: opLabel(op) })
       }
     }
+    if (group.label === LUT_TOOL_GROUP)
+      tools.push({ kind: 'lut', value: LUT_STEP_KIND, label: LUT_STEP_LABEL })
     if (tools.length > 0) groups.push({ label: group.label, tools })
   }
   return groups

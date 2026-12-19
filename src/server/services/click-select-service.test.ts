@@ -27,6 +27,7 @@ import { AiMaskPreviewHandler } from '../jobs/handlers/ai-mask-preview-handler'
 import { JobKind, JobState } from '../jobs/job-types'
 import type { JobRecord } from '../jobs/job-types'
 import { MemoryLogger } from '../http/logger'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -174,6 +175,7 @@ beforeEach(async () => {
   sources = new MemorySourceDao(store)
   const documentDao = new MemoryDocumentDao(store)
   documents = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: documentDao,
     sources,
     clock: new FixedClock(),

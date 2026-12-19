@@ -40,6 +40,8 @@ import {
   PAINT_VERSION,
   SMUDGE_VERSION,
 } from '@/features/render-engine/versions/stroke-versions'
+import { createLutStep } from '@/features/luts/lut-step'
+import { LUT_VERSION } from '@/features/render-engine/versions/lut-version'
 
 /** Larger than the old 2560 px preview size, which the browser draws at full size (decision 27). */
 const CANVAS = canvasOfSize(5120, 2560)
@@ -74,6 +76,7 @@ function lookups(results: Record<string, string> = {}): PlanLookups {
     source: async (id) => (id === 'image' ? IMAGE : undefined),
     used: async () => undefined,
     painting: async () => undefined,
+    lut: async () => undefined,
     depth: async () => undefined,
   }
 }
@@ -401,6 +404,28 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
       kind: BrowserStartKind.Server,
       throughStepId: embedded.id,
     })
+  })
+
+  it('draws a LUT step in the browser, from the LUT the server sends (LUT decision 6)', async () => {
+    const step = createLutStep('grade')
+    const found: PlanLookups = {
+      ...lookups(),
+      lut: async () => ({
+        contentHash: 'a'.repeat(64),
+        path: '/api/luts/grade',
+      }),
+    }
+
+    const drawn = await plan([step], BROWSER_VERSIONS, found)
+
+    expect(drawn.start).toMatchObject({ kind: BrowserStartKind.Canvas })
+    expect(drawn.steps).toMatchObject([
+      {
+        stepId: step.id,
+        step: { kind: 'lut', lut: '/api/luts/grade', input: 'srgb' },
+        version: LUT_VERSION,
+      },
+    ])
   })
 
   it('reports the steps left out, as the server does', async () => {

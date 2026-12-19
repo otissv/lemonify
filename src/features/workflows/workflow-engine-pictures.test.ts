@@ -55,6 +55,7 @@ const LOOKUPS: PlanLookups = {
   source: async (id) => (id === 'image' ? IMAGE : undefined),
   used: async () => undefined,
   painting: async () => undefined,
+  lut: async () => undefined,
   depth: async () => undefined,
 }
 

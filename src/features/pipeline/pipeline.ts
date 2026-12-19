@@ -35,6 +35,7 @@ import {
   PORTRAIT_FOCUS_KIND,
   PortraitFocusStepSchema,
 } from '@/features/portrait-focus/portrait-focus'
+import { LUT_STEP_KIND, LutStepSchema } from '@/features/luts/lut-step'
 /** The kinds of step a pipeline can hold, in a document and in a workflow alike. */
 export const PipelineStepKind = {
   Sharp: 'sharp',
@@ -47,6 +48,8 @@ export const PipelineStepKind = {
   MaskLayer: 'mask-layer',
   /** An AI step of its own (AI tools decision 25) that blurs the picture before it by a depth worked out once, and renders like a filter. */
   PortraitFocus: PORTRAIT_FOCUS_KIND,
+  /** An effect step that looks the picture before it up in a LUT from the library (LUT decision 5). */
+  Lut: LUT_STEP_KIND,
 } as const
 
 /**
@@ -116,6 +119,7 @@ export const LeafStepSchema = z.discriminatedUnion('kind', [
   aiStepOptions,
   maskLayerStepSchema,
   PortraitFocusStepSchema,
+  LutStepSchema,
   ...LAYER_KIND_SCHEMAS,
 ])
 
@@ -143,6 +147,7 @@ export const GroupMemberSchema = z.discriminatedUnion('kind', [
   aiStepOptions,
   maskLayerStepSchema,
   PortraitFocusStepSchema,
+  LutStepSchema,
   ...LAYER_KIND_SCHEMAS,
   GroupStepSchema,
 ])
@@ -171,6 +176,7 @@ export const PipelineStepSchema = z.discriminatedUnion('kind', [
   aiStepOptions,
   maskLayerStepSchema,
   PortraitFocusStepSchema,
+  LutStepSchema,
   ...LAYER_KIND_SCHEMAS,
   GroupStepSchema,
   EmbeddedDocumentStepSchema,
@@ -195,6 +201,7 @@ export type {
 } from '@/features/pipeline/layer-kinds'
 export type AiStep = Extract<LeafStep, { kind: typeof AI_STEP_KIND }>
 export type { PortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
+export type { LutStep } from '@/features/luts/lut-step'
 export type MaskLayerStep = Extract<
   LeafStep,
   { kind: typeof PipelineStepKind.MaskLayer }

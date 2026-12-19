@@ -17,24 +17,24 @@ A list of what needs doing, in build order, not a plan. A **LUT** (lookup table)
 
 ## 1. LUTs in the library
 
-- [ ] Tests first: importing a `.cube` file (1D or 3D) or a Hald PNG checks its size, domain and number of values and adds it to the library as a LUT; a bad file is refused with a plain message; LUTs are listed in a **LUTs** tab on the Library page, not in the **Images** tab, and never in `ImageLibraryDialog` (decisions 6 and 7).
-- [ ] Core: shared parsing for `.cube` and Hald PNG, the LUT kept in the library with its service, a migration, and a library change published on import and delete ([live updates](live-updates.md)).
-- [ ] Website: the **LUTs** tab on the Library page, with import, delete and "Used by", built from the shared library parts.
-- [ ] CLI: commands to import, list and delete LUTs, the service methods in `parity.ts`, and `schema`.
-- [ ] The [library page to-do](library-page-todo.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
+- [x] Tests first: importing a `.cube` file (1D or 3D) or a Hald PNG checks its size, domain and number of values and adds it to the library as a LUT; a bad file is refused with a plain message; LUTs are listed in a **LUTs** tab on the Library page, not in the **Images** tab, and never in `ImageLibraryDialog` (decisions 6 and 7).
+- [x] Core: shared parsing for `.cube` and Hald PNG, the LUT kept in the library with its service, a migration, and a library change published on import and delete ([live updates](live-updates.md)).
+- [x] Website: the **LUTs** tab on the Library page, with import, delete and "Used by", built from the shared library parts.
+- [x] CLI: commands to import, list and delete LUTs, the service methods in `parity.ts`, and `schema`.
+- [x] The [library page to-do](library-page-todo.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
 
 ## 2. LUT step
 
-- [ ] Tests first: a LUT step changes the picture before it by its LUT, the same on the server and in both browser engines within the parity tolerance; its strength blends from the picture before the step to the LUT result; its input setting (sRGB or linear) converts the picture before the lookup and back after it; a mask limits where it shows; changing its settings is one change that undo takes back (decisions 5, 6 and 8).
-- [ ] The step kind in `src/features/pipeline/layer-kinds`, reading its LUT from the library, with one shared tetrahedral lookup: on raw float pixels on the server, and a 3D texture in both browser engines.
-- [ ] Website: added from the Tools panel and the **Edit** menu, in documents and workflows; its options pick a LUT from the library and set strength, blend and input.
-- [ ] CLI: adding and setting the step, the `DocumentChange` kinds in `parity.ts`, and `schema`.
-- [ ] [Layer pipeline](layer-pipeline.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
+- [x] Tests first: a LUT step changes the picture before it by its LUT, the same on the server and in both browser engines within the parity tolerance; its strength blends from the picture before the step to the LUT result; its input setting (sRGB or linear) converts the picture before the lookup and back after it; a mask limits where it shows; changing its settings is one change that undo takes back (decisions 5, 6 and 8).
+- [x] The step kind in `src/features/pipeline/layer-kinds`, reading its LUT from the library, with one shared tetrahedral lookup: on raw float pixels on the server, and a table texture of the LUT’s float values in both browser engines.
+- [x] Website: added from the Tools panel and the **Edit** menu, in documents and workflows; its options pick a LUT from the library and set strength, blend and input.
+- [x] CLI: adding and setting the step, the `DocumentChange` kinds in `parity.ts`, and `schema`.
+- [x] [Layer pipeline](layer-pipeline.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
 
 ## 3. LUT export
 
-- [ ] Tests first: a document with no colour steps exports an identity LUT; at every grid point the exported LUT gives the colour the document's colour steps give; steps a LUT cannot hold are left out and listed in the result; the grid is 33³ by default, or 17³ or 65³; it writes `.cube` and Hald PNG; the LUT is saved to the library (decisions 1 to 4).
-- [ ] Core: an export service that runs the identity grid through the document's colour steps without a mask, in pipeline order, with the same pipeline code that draws the picture, and writes both formats.
-- [ ] Website: an export control with grid size and format that downloads the file and saves the LUT to the library.
-- [ ] CLI: an export command with grid size, format and output path, the service method in `parity.ts`, and `schema`.
-- [ ] [Layer pipeline](layer-pipeline.md), the glossary and the [CLI reference](../doc/cli.md).
+- [x] Tests first: a document with no colour steps exports an identity LUT; at every grid point the exported LUT gives the colour the document's colour steps give; steps a LUT cannot hold are left out and listed in the result; the grid is 33³ by default, or 17³ or 65³; it writes `.cube` and Hald PNG; the LUT is saved to the library (decisions 1 to 4).
+- [x] Core: an export service that runs the identity grid through the document's colour steps without a mask, in pipeline order, with the same pipeline code that draws the picture, and writes both formats.
+- [x] Website: an export control with grid size and format that downloads the file and saves the LUT to the library.
+- [x] CLI: an export command with grid size, format and output path, the service method in `parity.ts`, and `schema`.
+- [x] [Layer pipeline](layer-pipeline.md), the glossary and the [CLI reference](../doc/cli.md).

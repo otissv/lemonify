@@ -1,5 +1,9 @@
 import { createReadStream } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+
+import { decodeLut, LutFileError } from '@/features/luts/lut'
+import type { Lut } from '@/features/luts/lut'
 
 import {
   MANIFEST_ENTRY,
@@ -52,6 +56,7 @@ function referencedObjects(manifest: Manifest): string[] {
   const hashes = new Set<string>()
   for (const source of manifest.sources) hashes.add(source.hash)
   for (const result of manifest.results) hashes.add(result.hash)
+  for (const lut of manifest.luts) hashes.add(lut.hash)
   for (const digest of depthDigests(manifestPipelines(manifest)))
     hashes.add(digest)
   return [...hashes]
@@ -134,6 +139,15 @@ export async function importBundle(
   }
 }
 
+function storedLut(bytes: Uint8Array): Lut {
+  try {
+    return decodeLut(bytes)
+  } catch (error) {
+    if (!(error instanceof LutFileError)) throw error
+    throw new ValidationError(DAMAGED, { cause: error })
+  }
+}
+
 class BundleImport {
   readonly #deps: DocumentBundleServiceDependencies
   readonly #actor: Actor
@@ -142,6 +156,7 @@ class BundleImport {
   readonly #strokes: ReadonlyArray<StrokeEntry>
   readonly #directory: string
   readonly #addedSourceIds = new Set<string>()
+  readonly #addedLutIds = new Set<string>()
   #documentId: string | undefined
   #used: UsedItemsImport | undefined
 
@@ -176,6 +191,7 @@ class BundleImport {
 
   async #build(kept: Set<string>): Promise<ImportedBundle> {
     const ids = await this.#addSources(kept)
+    const lutIds = await this.#addLuts()
     const depthsOf = (pipeline: Pipeline) =>
       fileDepths(this.#archive, pipeline, this.#deps.maxBundleBytes)
     const used = new UsedItemsImport(
@@ -185,6 +201,7 @@ class BundleImport {
       ids,
       this.#strokes,
       depthsOf,
+      lutIds,
     )
     this.#used = used
     used.requireHeld(this.#manifest.pipeline)
@@ -230,6 +247,25 @@ class BundleImport {
         kept.add(source.contentHash)
       }
       ids.set(entry.id, source.id)
+    }
+    return ids
+  }
+
+  /** Puts each LUT of the file in the User's library; one already there is used as it is. */
+  async #addLuts(): Promise<Map<string, string>> {
+    const { luts } = this.#deps
+    const kept = new Set(
+      (await luts.list(this.#actor)).map(({ contentHash }) => contentHash),
+    )
+    const ids = new Map<string, string>()
+    for (const entry of this.#manifest.luts) {
+      const bytes = await readFile(await this.#unpack(entry.hash))
+      const lut = await luts.add(this.#actor, storedLut(bytes), entry.name)
+      if (!kept.has(lut.contentHash)) {
+        this.#addedLutIds.add(lut.id)
+        kept.add(lut.contentHash)
+      }
+      ids.set(entry.id, lut.id)
     }
     return ids
   }
@@ -287,12 +323,15 @@ class BundleImport {
 
   /** Removes what this import added. Images the User already had are kept; a failure here is logged and never hides the error that caused the undo. */
   async #undo(): Promise<void> {
-    const { documentService, sources, logger } = this.#deps
+    const { documentService, sources, luts, logger } = this.#deps
     try {
       if (this.#documentId !== undefined) {
         await documentService.delete(this.#actor, this.#documentId)
       }
       await this.#used?.undo()
+      for (const id of this.#addedLutIds) {
+        await luts.delete(this.#actor, id)
+      }
       for (const id of this.#addedSourceIds) {
         await sources.delete(this.#actor, id)
       }

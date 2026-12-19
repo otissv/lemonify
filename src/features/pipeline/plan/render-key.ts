@@ -1,6 +1,8 @@
 import { sha256Hex } from '@/lib/sha256'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
+import type { LutInput } from '@/features/luts/lut-lookup'
+import type { StepBlend } from '@/features/pipeline/step-blend'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import type { AiStep, SharpStep } from '@/features/pipeline/pipeline'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
@@ -60,6 +62,14 @@ export interface KeyedPortraitFocus {
   depth: string | null
 }
 
+/** A LUT step as the key sees it: its LUT by content hash, and how it is applied. */
+export interface KeyedLut {
+  kind: typeof PipelineStepKind.Lut
+  lut: string
+  input: LutInput
+  blend: StepBlend | undefined
+}
+
 /** U²-Net's matte of the picture so far, as the key of the matte a Subject (AI) resize crops by sees it (AI tools decision 59). */
 export interface KeyedSubjectMatte {
   kind: 'subject-matte'
@@ -84,6 +94,7 @@ export type KeyedStep =
   | KeyedMasked
   | KeyedClipped
   | KeyedPortraitFocus
+  | KeyedLut
   | KeyedSubjectMatte
   | KeyedSubjectResize
   | PlanScale
@@ -93,6 +104,7 @@ function stepIdentity(step: KeyedStep): unknown {
     step.kind === 'scale' ||
     step.kind === PipelineStepKind.MaskLayer ||
     step.kind === PipelineStepKind.PortraitFocus ||
+    step.kind === PipelineStepKind.Lut ||
     step.kind === 'subject-matte' ||
     step.kind === 'subject-resize'
   )

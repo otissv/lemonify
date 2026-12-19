@@ -15,6 +15,7 @@ import {
   combinedRequest,
   engineRender,
   planImagePaths,
+  planLutPaths,
   thumbnailRender,
 } from '@/features/pipeline/plan/render-request'
 import type { BrowserVersion } from '@/features/render-engine/browser-version'
@@ -92,6 +93,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
         new Map(),
+        new Map(),
       ),
       {
         level: 2,
@@ -133,6 +135,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
         new Map(),
+        new Map(),
       ),
       { level: 0, tiles: [FIRST] },
     )
@@ -160,6 +163,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         },
         NO_IMAGES,
         new Map(),
+        new Map(),
       ),
       { level: 0, tiles: [FIRST] },
     )
@@ -182,6 +186,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
         new Map(),
       ),
       { level: 0, tiles: [FIRST] },
@@ -219,6 +224,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
         new Map(),
+        new Map(),
       ),
       { level: 1, tiles: [{ level: 1, column: 0, row: 0 }] },
     )
@@ -238,6 +244,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           { kind: StartPictureKind.Canvas },
           NO_IMAGES,
           new Map(),
+          new Map(),
         ),
         { level: 0, tiles: [FIRST] },
       ),
@@ -252,6 +259,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           { kind: StartPictureKind.Canvas },
           NO_IMAGES,
           new Map(),
+          new Map(),
         ),
         { level: 0, tiles: [{ level: 0, column: 1, row: 0 }] },
       ),
@@ -262,6 +270,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           plan({}),
           { kind: StartPictureKind.Canvas },
           NO_IMAGES,
+          new Map(),
           new Map(),
         ),
         { level: 0, tiles: [{ level: 1, column: 0, row: 0 }] },
@@ -276,6 +285,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         plan({ steps: [stepOf(createSharpStep('flip', {}), nothing)] }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
         new Map(),
       ),
       { level: 0, tiles: [FIRST] },
@@ -294,6 +304,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         new Map([['/copy', IMAGE]]),
+        new Map(),
         new Map(),
       ),
       { level: 0, tiles: [FIRST] },
@@ -315,6 +326,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
           }),
           { kind: StartPictureKind.Canvas },
           new Map([['/copy', IMAGE]]),
+          new Map(),
           new Map(),
         ),
         { level: 0, tiles: [FIRST] },
@@ -347,6 +359,7 @@ describe('the render the browser engine draws for a plan (sections 4 and 5 of th
         }),
         { kind: StartPictureKind.Canvas },
         NO_IMAGES,
+        new Map(),
         new Map(),
       ),
       { level: 1, tiles: [{ level: 1, column: 0, row: 0 }] },
@@ -438,12 +451,33 @@ describe('the images a browser plan draws from', () => {
   })
 })
 
+describe('the LUTs a browser plan draws with', () => {
+  it('are those of its LUT steps, inside masks and clips too, each once', () => {
+    const lut = (path: string): BrowserStep => ({
+      stepId: path,
+      step: { kind: 'lut', lut: path, input: 'srgb' },
+      version: COPY,
+    })
+    const masked: BrowserStep = {
+      ...lut('/outer'),
+      step: { kind: 'replace' } as BrowserStep['step'],
+      base: [lut('/base')],
+      inner: [lut('/a')],
+    }
+    expect(planLutPaths(plan({ steps: [lut('/a'), masked] }))).toEqual([
+      '/a',
+      '/base',
+    ])
+  })
+})
+
 describe('drawing only what the screen does not keep already', () => {
   const canvas = { ...canvasOfSize(1000, 500), background: '#ff0000' }
   const picture = enginePicture(
     plan({ start: { kind: BrowserStartKind.Canvas, canvas } }),
     { kind: StartPictureKind.Canvas },
     NO_IMAGES,
+    new Map(),
     new Map(),
   )
   const BOTH = {
@@ -507,6 +541,7 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
       { kind: StartPictureKind.Canvas },
       NO_IMAGES,
       new Map(),
+      new Map(),
     )
 
     const render = thumbnailRender(picture)
@@ -529,6 +564,7 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
       }),
       { kind: StartPictureKind.Canvas },
       NO_IMAGES,
+      new Map(),
       new Map(),
     )
     const full = engineRender(picture, {
@@ -562,6 +598,7 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
           }),
           { kind: StartPictureKind.Canvas },
           NO_IMAGES,
+          new Map(),
           new Map(),
         ),
       ).key

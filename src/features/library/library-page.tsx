@@ -1,11 +1,10 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { SourceSummary } from '@/features/documents/document'
-import { Page } from '@/features/keybindings/actions'
-import { KeyBindings } from '@/features/keybindings/key-bindings'
-import { LibraryDropZone } from '@/features/library/library-drop-zone'
+import { LibraryDetails } from '@/features/library/library-details'
+import { LibraryFrame, LibraryTab } from '@/features/library/library-frame'
+import { LutLibrary } from '@/features/library/lut-library'
 import { LibraryImages } from '@/features/library/library-images'
 import { LibraryPanel } from '@/features/library/library-panel'
 import { LibraryStatus } from '@/features/library/library-parts'
@@ -39,11 +38,6 @@ import { useUiStore } from '@/store/ui-store'
 import { useUploadStore } from '@/store/upload-store'
 
 const libraryRoute = getRouteApi('/library')
-
-/** The kinds of item the library holds, one tab each. Documents are to join later. */
-enum LibraryTab {
-  Images = 'images',
-}
 
 function idsOf(sources: ReadonlyArray<SourceSummary>): string[] {
   const ids: string[] = []
@@ -95,7 +89,7 @@ function imagesShown(
  * shown can be selected, so a search lets go of the ones it hides, and an
  * image deleted elsewhere goes from the selection with the list.
  */
-export function LibraryPage(): React.JSX.Element {
+function ImageLibrary(): React.JSX.Element {
   const { sources, error, empty } = useLibrarySources()
   const uploads = useUploadStore((state) => state.items)
   const addUploads = useUploadStore((state) => state.add)
@@ -148,96 +142,77 @@ export function LibraryPage(): React.JSX.Element {
   }, [])
 
   return (
-    <div className="@container relative flex size-full flex-col">
-      <KeyBindings page={Page.Library} />
-      <LibraryDropZone
-        label="Library images"
+    <LibraryFrame
+      tab={LibraryTab.Images}
+      dropLabel="Library images"
+      dropHint="Drop images to upload them"
+      onFiles={addUploads}
+      panel={
+        <LibraryPanel>
+          <LibraryDetails
+            selected={selected}
+            choice={choice}
+            onClearSelection={handleClearSelection}
+          />
+        </LibraryPanel>
+      }
+    >
+      <LibraryToolbar
+        query={query}
+        sort={sort}
+        onQueryChange={handleQueryChange}
+        onSortChange={setSort}
         onFiles={addUploads}
-        className="min-h-0 w-full flex-1 overflow-y-auto"
-      >
-        <div className="flex flex-col gap-6 px-6 py-8 @min-[32rem]:pr-88">
-          <h1 className="text-display-md font-light text-muted-foreground">
-            Library
-          </h1>
-          <Tabs value={LibraryTab.Images} className="gap-4">
-            <TabsList>
-              <TabsTrigger value={LibraryTab.Images}>Images</TabsTrigger>
-            </TabsList>
-            <TabsContent
-              value={LibraryTab.Images}
-              className="flex flex-col gap-4"
-            >
-              <LibraryToolbar
-                query={query}
-                sort={sort}
-                onQueryChange={handleQueryChange}
-                onSortChange={setSort}
-                onFiles={addUploads}
-              />
-              <LibraryUploads
-                items={uploads}
-                onClearFinished={clearFinishedUploads}
-              />
-              <LibraryStatus error={error} empty={empty} />
-              {similarId !== undefined && (
-                <SimilarHeading
-                  fileName={similarTo?.fileName ?? 'this image'}
-                  onShowAll={handleShowAll}
-                />
-              )}
-              <SearchNotices
-                waiting={search.waiting}
-                notice={sameAsk(search.answered, ask) ? search.notice : null}
-                error={sameAsk(search.answered, ask) ? search.error : null}
-              />
-              {ask.kind === 'search' &&
-                !sameAsk(search.answered, ask) &&
-                shown.length === 0 && (
-                  <p
-                    role="status"
-                    className="text-body-md text-muted-foreground"
-                  >
-                    Searching…
-                  </p>
-                )}
-              {ask.kind === 'search' &&
-                sameAsk(search.answered, ask) &&
-                sources.length > 0 &&
-                shown.length === 0 && (
-                  <p
-                    role="status"
-                    className="text-body-md text-muted-foreground"
-                  >
-                    No images match “{query.trim()}”.
-                  </p>
-                )}
-              {ask.kind === 'similar' &&
-                sameAsk(search.answered, ask) &&
-                search.error === null &&
-                shown.length === 0 && (
-                  <p
-                    role="status"
-                    className="text-body-md text-muted-foreground"
-                  >
-                    No other images are like it yet.
-                  </p>
-                )}
-              <LibraryImages
-                sources={shown}
-                selectedIds={selectedIds}
-                onSelect={handleSelect}
-                onSelectAll={handleSelectAll}
-                onClearSelection={handleClearSelection}
-              />
-            </TabsContent>
-          </Tabs>
-        </div>
-      </LibraryDropZone>
-      <LibraryPanel
-        selected={selected}
-        choice={choice}
+      />
+      <LibraryUploads items={uploads} onClearFinished={clearFinishedUploads} />
+      <LibraryStatus error={error} empty={empty} />
+      {similarId !== undefined && (
+        <SimilarHeading
+          fileName={similarTo?.fileName ?? 'this image'}
+          onShowAll={handleShowAll}
+        />
+      )}
+      <SearchNotices
+        waiting={search.waiting}
+        notice={sameAsk(search.answered, ask) ? search.notice : null}
+        error={sameAsk(search.answered, ask) ? search.error : null}
+      />
+      {ask.kind === 'search' &&
+        !sameAsk(search.answered, ask) &&
+        shown.length === 0 && (
+          <p role="status" className="text-body-md text-muted-foreground">
+            Searching…
+          </p>
+        )}
+      {ask.kind === 'search' &&
+        sameAsk(search.answered, ask) &&
+        sources.length > 0 &&
+        shown.length === 0 && (
+          <p role="status" className="text-body-md text-muted-foreground">
+            No images match “{query.trim()}”.
+          </p>
+        )}
+      {ask.kind === 'similar' &&
+        sameAsk(search.answered, ask) &&
+        search.error === null &&
+        shown.length === 0 && (
+          <p role="status" className="text-body-md text-muted-foreground">
+            No other images are like it yet.
+          </p>
+        )}
+      <LibraryImages
+        sources={shown}
+        selectedIds={selectedIds}
+        onSelect={handleSelect}
+        onSelectAll={handleSelectAll}
         onClearSelection={handleClearSelection}
       />
-    </div>
+    </LibraryFrame>
   )
+}
+
+/** The library page: the tab its address names. */
+export function LibraryPage(): React.JSX.Element {
+  const tab = libraryRoute.useSearch({ select: (search) => search.tab })
+  return tab === 'luts' ? <LutLibrary /> : <ImageLibrary />
 }

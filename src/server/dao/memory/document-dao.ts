@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError } from '../../errors.ts'
+import { stepLutIds } from '@/features/luts/lut-ids'
 import {
   DepthQuotaError,
   STALE_DOCUMENT_MESSAGE,
@@ -42,6 +43,7 @@ export class MemoryDocumentDao implements DocumentDao {
   #save(document: DocumentRecord, operandSourceIds: string[]): DocumentRecord {
     this.#store.documents.set(document.id, document)
     this.#store.operands.set(document.id, new Set(operandSourceIds))
+    this.#linkLuts(document)
     return document
   }
 
@@ -122,6 +124,7 @@ export class MemoryDocumentDao implements DocumentDao {
     this.#store.documentOrder.unshift(document.id)
     this.#store.entries.set(document.id, [])
     this.#store.operands.set(document.id, new Set(sourceIds))
+    this.#linkLuts(document)
   }
 
   async findById(id: string): Promise<DocumentRecord | null> {
@@ -163,6 +166,7 @@ export class MemoryDocumentDao implements DocumentDao {
     )
     this.#store.entries.delete(id)
     this.#store.operands.delete(id)
+    this.#store.documentLuts.delete(id)
     this.#store.strokes.delete(id)
     this.#store.depths.delete(id)
   }
@@ -240,6 +244,22 @@ export class MemoryDocumentDao implements DocumentDao {
       if (entry.position >= from && entry.position < to) listed.push(entry)
     }
     return listed.sort((a, b) => a.position - b.position)
+  }
+
+  #linkLuts({ id, pipeline }: DocumentRecord): void {
+    this.#store.documentLuts.set(id, new Set(stepLutIds(pipeline.steps)))
+  }
+
+  async listByLut(lutId: string): Promise<DocumentRecord[]> {
+    const using: DocumentRecord[] = []
+    for (const [id, luts] of this.#store.documentLuts) {
+      const document = this.#store.documents.get(id)
+      if (document !== undefined && luts.has(lutId)) using.push(document)
+    }
+    return using.sort(
+      (a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+    )
   }
 
   async listBySource(sourceId: string): Promise<DocumentRecord[]> {

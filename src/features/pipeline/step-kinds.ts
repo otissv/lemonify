@@ -21,6 +21,7 @@ import type {
   GroupMember,
   GroupStep,
   LeafStep,
+  LutStep,
   MaskLayerStep,
   PipelineStep,
   PortraitFocusStep,
@@ -117,6 +118,7 @@ export const STEP_KINDS: {
   [PipelineStepKind.Ai]: StepKindDefinition<AiStep>
   [PipelineStepKind.MaskLayer]: StepKindDefinition<MaskLayerStep>
   [PipelineStepKind.PortraitFocus]: StepKindDefinition<PortraitFocusStep>
+  [PipelineStepKind.Lut]: StepKindDefinition<LutStep>
   [PIXEL_LAYER_KIND]: StepKindDefinition<LayerStep>
   [INPUT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [DOCUMENT_LAYER_KIND]: StepKindDefinition<LayerStep>
@@ -128,6 +130,7 @@ export const STEP_KINDS: {
   [PipelineStepKind.Ai]: { copy: asIs() },
   [PipelineStepKind.MaskLayer]: MASK_LAYER_COPY,
   [PipelineStepKind.PortraitFocus]: { copy: asIs() },
+  [PipelineStepKind.Lut]: { copy: asIs() },
   [PIXEL_LAYER_KIND]: LAYER_COPY,
   [INPUT_LAYER_KIND]: INPUT_LAYER_COPY,
   [DOCUMENT_LAYER_KIND]: LAYER_COPY,
@@ -150,6 +153,8 @@ function copyLeaf(step: LeafStep, context: CopyContext): LeafStep {
         step,
         context,
       )
+    case PipelineStepKind.Lut:
+      return STEP_KINDS[PipelineStepKind.Lut].copy[target](step, context)
     default:
       return STEP_KINDS[step.kind].copy[target](step, context)
   }

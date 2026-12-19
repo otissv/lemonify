@@ -248,6 +248,7 @@ function imageAnswer(): PlanInputs {
     paintings: {},
     aiResults: {},
     depths: {},
+    luts: {},
   }
 }
 

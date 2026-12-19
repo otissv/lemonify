@@ -159,7 +159,7 @@ export function fixedKeepsOpaque(mask: FixedPointMask): boolean {
 
 /** Weights as a picture a shader reads: one a pixel, row by row, each the bytes of its 32-bit float, lowest first. */
 export function kernelPixels(
-  weights: ReadonlyArray<number>,
+  weights: ReadonlyArray<number> | Float32Array,
   width: number,
   height: number,
 ): Pixels {

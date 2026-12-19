@@ -13,6 +13,8 @@ import {
   pickGroupActionId,
   pickToolActionId,
 } from '@/features/layer-tools/layer-tool-groups'
+import { LUT_STEP_KIND, LUT_STEP_LABEL } from '@/features/luts/lut-step'
+import { LUT_TOOL_GROUP } from '@/features/tools/tool-catalogue'
 import type { ToolChoice } from '@/features/tools/tool-catalogue'
 import { SHARP_OP_GROUPS, opLabel } from '@/features/workflows/sharp-op-fields'
 
@@ -238,6 +240,13 @@ function toolActions(): ActionDefinition[] {
       { kind: 'portrait-focus', value: PORTRAIT_FOCUS_KIND },
       `Add ${PORTRAIT_FOCUS_LABEL}`,
       AI_GROUP,
+    ),
+  )
+  tools.push(
+    toolAction(
+      { kind: 'lut', value: LUT_STEP_KIND },
+      `Add ${LUT_STEP_LABEL}`,
+      `${TOOL_GROUP_PREFIX}${LUT_TOOL_GROUP}`,
     ),
   )
   for (const group of SHARP_OP_GROUPS) {

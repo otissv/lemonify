@@ -6,6 +6,7 @@ import { createPortraitFocusStep } from '@/features/portrait-focus/portrait-focu
 import type { PortraitFocusStep } from '@/features/pipeline/pipeline'
 import { pipelineOf } from '@/test/pipelines'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -27,6 +28,7 @@ let focus: PortraitFocusStep
 
 function serviceWith(depthByteLimit: number): DocumentService {
   return new DocumentService({
+    luts: new MemoryLutDao(store),
     documents,
     sources: new MemorySourceDao(store),
     clock: new FixedClock(),

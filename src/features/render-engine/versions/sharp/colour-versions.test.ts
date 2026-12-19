@@ -35,6 +35,9 @@ const CONTEXT: DrawContext = {
   picture() {
     throw new Error('A colour step draws no picture of its own.')
   },
+  lut: () => {
+    throw new Error('No LUT is read.')
+  },
   maskImage(): never {
     throw new Error('This step reads no mask image.')
   },

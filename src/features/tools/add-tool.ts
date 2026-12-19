@@ -1,5 +1,6 @@
 import { catalogueFor, createAiStepFor } from '@/features/ai/ai-defaults'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
+import { createLutStep } from '@/features/luts/lut-step'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { createSharpStep, findStep } from '@/features/pipeline/pipeline'
 import { startPortraitDepth } from '@/features/portrait-focus/portrait-depth-start'
@@ -71,6 +72,10 @@ export function addTool(
     }
     const options = documentStartingOptions(documentId, tool.value)
     addStepAfter(documentId, createSharpStep(tool.value, options), afterId)
+    return undefined
+  }
+  if (tool.kind === 'lut') {
+    addStepAfter(documentId, createLutStep(), afterId)
     return undefined
   }
   if (tool.kind === 'portrait-focus') {

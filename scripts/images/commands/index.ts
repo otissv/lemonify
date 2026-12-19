@@ -80,6 +80,13 @@ import {
   sourceUsageCommand,
 } from './source.ts'
 import {
+  lutDeleteCommand,
+  lutExportCommand,
+  lutImportCommand,
+  lutListCommand,
+  lutUsageCommand,
+} from './lut.ts'
+import {
   keysExportCommand,
   keysImportCommand,
   keysListCommand,
@@ -131,6 +138,11 @@ export const COMMANDS: readonly ImageCommand[] = [
   sourceTextScriptCommand,
   sourceUsageCommand,
   sourceDeleteCommand,
+  lutImportCommand,
+  lutListCommand,
+  lutUsageCommand,
+  lutDeleteCommand,
+  lutExportCommand,
   documentCreateCommand,
   documentListCommand,
   documentShowCommand,

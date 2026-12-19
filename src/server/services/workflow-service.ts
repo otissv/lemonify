@@ -1,3 +1,5 @@
+import { MISSING_LUT_MESSAGE } from '../dao/lut-dao.ts'
+import type { LutDao } from '../dao/lut-dao.ts'
 import { rm } from 'node:fs/promises'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -16,6 +18,7 @@ import {
   WorkflowNameSchema,
   createWorkflow,
   workflowSourceIds,
+  definitionLutIds,
 } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import {
@@ -137,6 +140,7 @@ export type RunOutput = {
 export type WorkflowServiceDependencies = {
   workflows: WorkflowDao
   sources: SourceDao
+  luts: LutDao
   jobs: JobService
   jobDao: JobDao
   registry: AiToolRegistry
@@ -645,12 +649,19 @@ export class WorkflowService {
         throw new ValidationError(MISSING_WORKFLOW_IMAGE_MESSAGE)
       }
     }
+    for (const id of definitionLutIds(definition)) {
+      const lut = await this.#deps.luts.findById(id)
+      if (lut === null || lut.ownerId !== actor.userId) {
+        throw new ValidationError(MISSING_LUT_MESSAGE)
+      }
+    }
   }
 
   /** Refuses a Sharp step that is on and not set up, saying which one. */
   #requireSetUp(definition: WorkflowDefinition): void {
     for (const step of leafSteps(definition.pipeline)) {
-      if (step.kind !== 'sharp' || !step.enabled) continue
+      if ((step.kind !== 'sharp' && step.kind !== 'lut') || !step.enabled)
+        continue
       const problem = stepProblem(step)
       if (problem !== undefined) {
         throw new ValidationError(`${pipelineStepLabel(step)}: ${problem}`)

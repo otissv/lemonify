@@ -315,6 +315,10 @@ export function sourcesDir(config: Pick<Config, 'dataDir'>): string {
   return path.join(config.dataDir, 'sources')
 }
 
+export function lutsDir(config: Pick<Config, 'dataDir'>): string {
+  return path.join(config.dataDir, 'luts')
+}
+
 export function resultsDir(config: Pick<Config, 'dataDir'>): string {
   return path.join(config.dataDir, 'results')
 }

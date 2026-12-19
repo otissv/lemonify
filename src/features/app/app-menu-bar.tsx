@@ -12,8 +12,9 @@ import {
 import { signOut } from '@/features/auth/auth-client'
 import { ActionMenu } from '@/features/keybindings/action-menu-items'
 import type { ActionMenuEntry } from '@/features/keybindings/action-menu-items'
-import { Page } from '@/features/keybindings/actions'
+import { Page, toolActionId } from '@/features/keybindings/actions'
 import { useActionContext } from '@/features/keybindings/use-action-context'
+import { LUT_STEP_KIND } from '@/features/luts/lut-step'
 import { SidePanelTab, useUiStore } from '@/store/ui-store'
 
 const rootRoute = getRouteApi('__root__')
@@ -139,7 +140,10 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
     ],
     [{ actionId: 'edit.setCanvas', label: 'Canvas size…' }],
     [{ actionId: 'edit.showOriginal', checked: showOriginal }],
-    [{ actionId: 'edit.aiTools', label: 'AI tools…' }],
+    [
+      { actionId: toolActionId('lut', LUT_STEP_KIND) },
+      { actionId: 'edit.aiTools', label: 'AI tools…' },
+    ],
   ]
   const viewSections: Sections = [
     PANEL_SECTION,

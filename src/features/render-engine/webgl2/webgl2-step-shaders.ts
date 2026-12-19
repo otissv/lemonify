@@ -151,7 +151,7 @@ vec4 modulate(vec4 pixel) {
 export const COLOUR = /* glsl */ `
   vec4 pixel = rint4(texelFetch(u_input0, ivec2(gl_FragCoord.xy), 0) * 255.0);
   vec4 result = pixel;
-  switch (int(rint(param(0)))) {
+  switch (int(round(param(0)))) {
     case 0: result = vec4(255.0 - pixel.rgb, pixel.a); break;
     case 1: result = linearStep(pixel); break;
     case 2: result = recomb(pixel); break;
@@ -356,4 +356,77 @@ export const SHARPEN = /* glsl */ `
   vec3 lab = vec3(lightness / LABS_LIGHTNESS, labs.y / LABS_AB, labs.z / LABS_AB);
   vec3 levels = level3(labToLight(lab));
   colour = unpremultiplyLevels(vec4(levels, floor(straight.a * 255.0 + 0.5)) / 255.0);
+`
+
+/** The helpers of a picture looked up in a LUT (`RenderProgram.Lut`), as `applyLut` does it. */
+export const LUT_HELPERS = /* glsl */ `
+float tableValue(int index) {
+  int width = textureSize(u_input1, 0).x;
+  uvec4 bytes = uvec4(floor(texelFetch(u_input1, ivec2(index % width, index / width), 0) * 255.0 + vec4(0.5)));
+  return uintBitsToFloat(bytes.x | (bytes.y << 8u) | (bytes.z << 16u) | (bytes.w << 24u));
+}
+
+vec3 tableColour(int entry) {
+  return vec3(tableValue(entry * 3), tableValue(entry * 3 + 1), tableValue(entry * 3 + 2));
+}
+
+/* Where a colour falls on the grid: 0 at the domain's minimum, size - 1 at its maximum, clamped to both. */
+vec3 gridPosition(vec3 value) {
+  vec3 low = vec3(param(3), param(4), param(5));
+  vec3 high = vec3(param(6), param(7), param(8));
+  return clamp((value - low) / (high - low), 0.0, 1.0) * (param(1) - 1.0);
+}
+
+vec3 curve(vec3 at, int size) {
+  vec3 result;
+  for (int channel = 0; channel < 3; channel++) {
+    int lower = min(int(floor(at[channel])), size - 2);
+    float from = tableValue(lower * 3 + channel);
+    result[channel] = from + (tableValue((lower + 1) * 3 + channel) - from) * (at[channel] - float(lower));
+  }
+  return result;
+}
+
+vec3 tetrahedral(vec3 at, int size) {
+  ivec3 cell = min(ivec3(floor(at)), ivec3(size - 2));
+  vec3 f = at - vec3(cell);
+  int dr = 1;
+  int dg = size;
+  int db = size * size;
+  int first;
+  int second;
+  vec3 share;
+  if (f.r > f.g) {
+    if (f.g > f.b) { first = dr; second = dg; share = f.rgb; }
+    else if (f.r > f.b) { first = dr; second = db; share = f.rbg; }
+    else { first = db; second = dr; share = f.brg; }
+  } else if (f.b > f.g) { first = db; second = dg; share = f.bgr; }
+  else if (f.b > f.r) { first = dg; second = db; share = f.gbr; }
+  else { first = dg; second = dr; share = f.grb; }
+  int low = cell.r * dr + cell.g * dg + cell.b * db;
+  vec3 c0 = tableColour(low);
+  vec3 c1 = tableColour(low + first);
+  vec3 c2 = tableColour(low + first + second);
+  vec3 c3 = tableColour(low + dr + dg + db);
+  return c0 + (c1 - c0) * share.x + (c2 - c1) * share.y + (c3 - c2) * share.z;
+}
+
+vec3 toLinear(vec3 value) {
+  return mix(value / 12.92, pow((value + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), value));
+}
+
+vec3 toSrgb(vec3 value) {
+  return mix(value * 12.92, 1.055 * pow(value, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), value));
+}
+`
+
+/** The body of a picture looked up in a LUT (`RenderProgram.Lut`). */
+export const LUT = /* glsl */ `
+  vec4 pixel = texelFetch(u_input0, ivec2(gl_FragCoord.xy), 0);
+  bool inLight = param(2) > 0.5;
+  int size = int(round(param(1)));
+  vec3 at = gridPosition(inLight ? toLinear(pixel.rgb) : pixel.rgb);
+  vec3 found = clamp(int(round(param(0))) == 1 ? curve(at, size) : tetrahedral(at, size), 0.0, 1.0);
+  if (inLight) found = toSrgb(found);
+  colour = vec4(floor(found * 255.0 + 0.5) / 255.0, pixel.a);
 `

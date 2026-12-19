@@ -15,6 +15,8 @@ import type { PlannedThumbnail } from '@/features/documents/engine-thumbnails'
 import type { PictureAddress } from '@/features/documents/image-urls'
 import { maskImagesOf } from '@/features/documents/mask-image-loader'
 import type { PictureLoader } from '@/features/documents/picture-loader'
+import type { Lut } from '@/features/luts/lut'
+import { readLuts } from '@/features/luts/lut-loader'
 import type { MaskPixels } from '@/features/masks/mask-coverage'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
@@ -24,6 +26,7 @@ import {
   combinedRequest,
   enginePicture,
   planImagePaths,
+  planLutPaths,
   planMaskImagePaths,
   thumbnailRender,
 } from '@/features/pipeline/plan/render-request'
@@ -112,6 +115,8 @@ interface Reading {
   addresses: Map<string, string>
   /** The library images the plans' masks read, decoded, by where they are read (masks decision 23). */
   maskImages: Map<string, MaskPixels>
+  /** The LUTs the plans' steps look colours up in, by where they are read. */
+  luts: ReadonlyMap<string, Lut>
 }
 
 async function readAll(
@@ -135,6 +140,10 @@ async function readAll(
   const maskPaths = new Set<string>()
   for (const { plan } of drawables)
     for (const path of planMaskImagePaths(plan)) maskPaths.add(path)
+  const lutPaths = new Set<string>()
+  for (const { plan } of drawables)
+    for (const path of planLutPaths(plan)) lutPaths.add(path)
+  const lutReads = readLuts([...lutPaths], signal)
   const maskReads = Promise.all(
     [...maskPaths].map(
       async (path): Promise<[string, MaskPixels]> => [
@@ -152,7 +161,12 @@ async function readAll(
     const size = sizes[index]
     if (size !== undefined) read.set(picture, size)
   }
-  return { sizes: read, addresses, maskImages: new Map(await maskReads) }
+  return {
+    sizes: read,
+    addresses,
+    maskImages: new Map(await maskReads),
+    luts: await lutReads,
+  }
 }
 
 function tiledSource(
@@ -193,7 +207,7 @@ function planRender(drawable: Drawable, reading: Reading): ThumbnailRender {
         image: tiledSource(start.tiled.picture, start.tiled.key, reading.sizes),
       }
   return thumbnailRender(
-    enginePicture(plan, loaded, images, reading.maskImages),
+    enginePicture(plan, loaded, images, reading.maskImages, reading.luts),
   )
 }
 

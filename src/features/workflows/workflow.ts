@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { stepLutIds } from '@/features/luts/lut-ids'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
@@ -119,6 +120,13 @@ export function createWorkflow(
     inputs: [],
     output: defaultOutputSettings(),
   })
+}
+
+/** Every library LUT the workflow's pipeline uses. */
+export function definitionLutIds(
+  definition: Pick<WorkflowDefinition, 'pipeline'>,
+): string[] {
+  return stepLutIds(definition.pipeline.steps)
 }
 
 /** Every Source the workflow uses: its input images, then the images its pipeline draws at any depth, each once. */

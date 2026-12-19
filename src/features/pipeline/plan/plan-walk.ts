@@ -124,10 +124,11 @@ export function identityOf(
     step.kind === PipelineStepKind.EmbeddedDocument ||
     step.kind === MASKED_SPAN ||
     step.kind === CLIP_SPAN ||
-    step.kind === PipelineStepKind.PortraitFocus
+    step.kind === PipelineStepKind.PortraitFocus ||
+    step.kind === PipelineStepKind.Lut
   ) {
     throw new Error(
-      'A picture of its own, a masked group, a clip or a Portrait focus step was applied without being planned.',
+      'A picture of its own, a masked group, a clip, a Portrait focus step or a LUT step was applied without being planned.',
     )
   }
   return step

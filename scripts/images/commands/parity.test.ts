@@ -23,6 +23,8 @@ import { JobService } from '../../../src/server/services/job-service.ts'
 import { RenderService } from '../../../src/server/services/render-service.ts'
 import { ResultService } from '../../../src/server/services/result-service.ts'
 import { SourceService } from '../../../src/server/services/source-service.ts'
+import { LutService } from '../../../src/server/services/lut-service.ts'
+import { LutExportService } from '../../../src/server/services/lut-export-service.ts'
 import { SearchService } from '../../../src/server/services/search-service.ts'
 import { CaptionService } from '../../../src/server/services/caption-service.ts'
 import { TextReadingService } from '../../../src/server/services/text-reading-service.ts'
@@ -54,6 +56,8 @@ import {
   CAPTION_COMMANDS,
   TEXT_COMMANDS,
   SOURCE_COMMANDS,
+  LUT_COMMANDS,
+  LUT_EXPORT_COMMANDS,
   USER_COMMANDS,
   WORKFLOW_CHANGE_COMMANDS,
   WORKFLOW_COMMANDS,
@@ -99,6 +103,8 @@ const SERVICES: ReadonlyArray<
   ['BrowserAiSteps', BrowserAiSteps, BROWSER_AI_STEP_COMMANDS],
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
+  ['LutService', LutService, LUT_COMMANDS],
+  ['LutExportService', LutExportService, LUT_EXPORT_COMMANDS],
   ['SearchService', SearchService, SEARCH_COMMANDS],
   ['CaptionService', CaptionService, CAPTION_COMMANDS],
   ['TextReadingService', TextReadingService, TEXT_COMMANDS],

@@ -1,3 +1,4 @@
+import { MemorySourceStore } from '../testing/fakes'
 // @vitest-environment node
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -16,6 +17,7 @@ import type { PipelineStep } from '@/features/pipeline/pipeline'
 
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryResultDao } from '../dao/memory/result-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -142,6 +144,7 @@ beforeEach(async () => {
   const usedItems = new UsedItems({ documents: documentDao, workflows })
   changes = new RecordingPublisher()
   documents = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: documentDao,
     sources,
     clock: new FixedClock(),
@@ -162,6 +165,8 @@ beforeEach(async () => {
     previewCopies: new RecordingPreviewCopies(),
   })
   planner = new DocumentPlanner({
+    luts: new MemoryLutDao(store),
+    lutStore: new MemorySourceStore(),
     documents: documentDao,
     workflows,
     sources,

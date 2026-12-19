@@ -3,7 +3,10 @@ import { z } from 'zod'
 import { StrokeSchema } from '@/features/painting/stroke'
 import type { UsedItem } from '@/features/pipeline/layer-kinds'
 import { PipelineSchema } from '@/features/pipeline/pipeline'
-import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
+import type {
+  PlanLookups,
+  PlanLutFile,
+} from '@/features/pipeline/plan/plan-pipeline'
 import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { UsedSources } from '@/features/pipeline/plan/used-picture'
@@ -43,6 +46,11 @@ export const PlanInputsSchema = z.strictObject({
   aiResults: z.record(z.string(), z.boolean()),
   /** Whether a Portrait focus depth is kept in one of the User's documents, by its digest (AI tools decision 40). */
   depths: z.record(z.string(), z.boolean()),
+  /** A library LUT's content hash, by its id. */
+  luts: z.record(
+    z.string(),
+    z.strictObject({ contentHash: z.string().regex(KEY_PATTERN) }).nullable(),
+  ),
 })
 
 export type PlanInputs = z.output<typeof PlanInputsSchema>
@@ -61,6 +69,7 @@ export const PlanInputQuerySchema = z.discriminatedUnion('kind', [
     kind: z.literal('depth'),
     digest: z.string().regex(KEY_PATTERN),
   }),
+  z.strictObject({ kind: z.literal('lut'), id: z.string().min(1) }),
 ])
 
 export type PlanInputQuery = z.output<typeof PlanInputQuerySchema>
@@ -73,6 +82,7 @@ export function emptyPlanInputs(): PlanInputs {
     paintings: {},
     aiResults: {},
     depths: {},
+    luts: {},
   }
 }
 
@@ -83,6 +93,7 @@ export interface PlanReaders {
   aiResultPath(key: string): Promise<string | undefined>
   /** Where the engine reads a Portrait focus depth, or undefined when none of the User's documents keeps it. */
   depth(digest: string): Promise<string | undefined>
+  lut(id: string): Promise<PlanLutFile | undefined>
 }
 
 /**
@@ -134,6 +145,12 @@ export function recordingLookups(
       const path = await readers.depth(digest)
       inputs.depths[digest] = path !== undefined
       return path
+    },
+    async lut(id) {
+      const found = await readers.lut(id)
+      inputs.luts[id] =
+        found === undefined ? null : { contentHash: found.contentHash }
+      return found
     },
   }
 }

@@ -61,10 +61,10 @@ describe('tool catalogue', () => {
     ])
   })
 
-  it('has every editing tool, 10 geometry, 18 filter and 10 colour, plus Upscale', () => {
+  it('has every editing tool, 10 geometry, 18 filter and 10 colour, plus Upscale and LUT', () => {
     const counts = TOOL_GROUPS.map(({ tools }) => tools.length)
 
-    expect(counts).toEqual([1, 10, 18, 10])
+    expect(counts).toEqual([1, 10, 18, 11])
   })
 
   it('has Scale in Geometry, next to Resize, and Opacity in Colour', () => {

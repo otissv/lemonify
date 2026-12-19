@@ -8,6 +8,8 @@ import type { DrawTiming } from '@/features/documents/draw-timings'
 import type { PictureAddress } from '@/features/documents/image-urls'
 import { maskImagesOf } from '@/features/documents/mask-image-loader'
 import type { PictureLoader } from '@/features/documents/picture-loader'
+import type { Lut } from '@/features/luts/lut'
+import { readLuts } from '@/features/luts/lut-loader'
 import type { MaskPixels } from '@/features/masks/mask-coverage'
 import { engineViews } from '@/features/documents/screen-tiles'
 import type { EngineViews, ScreenView } from '@/features/documents/screen-tiles'
@@ -21,6 +23,7 @@ import {
   enginePicture,
   engineRender,
   planImagePaths,
+  planLutPaths,
   planMaskImagePaths,
 } from '@/features/pipeline/plan/render-request'
 import type {
@@ -146,6 +149,8 @@ export interface Reading {
   pictures: Map<string, string>
   /** The library images the plan's masks read, decoded, by where they are read (masks decision 23). */
   maskImages: Map<string, MaskPixels>
+  /** The LUTs the plan's steps look colours up in, by where they are read. */
+  luts: ReadonlyMap<string, Lut>
 }
 
 async function sizeOf(
@@ -165,6 +170,7 @@ async function describeAll(
   const paths = planImagePaths(input.plan)
   const maskPaths = planMaskImagePaths(input.plan)
   const { start } = input
+  const lutReads = readLuts(planLutPaths(input.plan), signal)
   const maskReads = Promise.all(
     maskPaths.map((path) => maskImagesOf(pictures).pixels(path, signal)),
   )
@@ -179,6 +185,7 @@ async function describeAll(
     images: new Map(),
     pictures: new Map(),
     maskImages: new Map(),
+    luts: await lutReads,
   }
   for (const [index, pixels] of (await maskReads).entries()) {
     const path = maskPaths[index]
@@ -318,6 +325,7 @@ export async function planned(
     reading.start,
     reading.images,
     reading.maskImages,
+    reading.luts,
   )
   const views = engineViews(picture.size, input.screen)
   return { reading, picture, views, began, sized }

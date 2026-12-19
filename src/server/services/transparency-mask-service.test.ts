@@ -15,6 +15,7 @@ import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
@@ -104,6 +105,7 @@ beforeEach(async () => {
   sources = new MemorySourceDao(store)
   const documentDao = new MemoryDocumentDao(store)
   documents = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: documentDao,
     sources,
     clock: new FixedClock(),

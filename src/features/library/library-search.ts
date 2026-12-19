@@ -9,6 +9,8 @@ import { z } from 'zod'
 export const LibrarySearchSchema = z.object({
   q: z.string().min(1).optional().catch(undefined),
   similar: z.string().min(1).optional().catch(undefined),
+  /** The tab shown; the Images tab when there is none. */
+  tab: z.enum(['luts']).optional().catch(undefined),
 })
 
 export type LibrarySearch = z.infer<typeof LibrarySearchSchema>
