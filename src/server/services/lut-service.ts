@@ -8,19 +8,24 @@ import { LutFormat } from '@/features/luts/lut-export'
 import { LutFileError, decodeLut, encodeLut } from '@/features/luts/lut'
 import type { Lut } from '@/features/luts/lut'
 import type { LutSummary } from '@/features/luts/lut.schema'
+import {
+  STANDARD_LUT_CHANGES,
+  STANDARD_LUT_CREDIT,
+} from '@/features/luts/standard-lut'
+import type { LutCategory } from '@/features/luts/standard-lut'
 
 import type { DocumentDao } from '../dao/document-dao.ts'
-import { MISSING_LUT_MESSAGE } from '../dao/lut-dao.ts'
+import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
 import type { LutDao, LutRecord } from '../dao/lut-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
-import { requireOwned } from '../domain/ownership.ts'
 import {
   ConflictError,
   ErrorKind,
   LimitError,
+  NotFoundError,
   ValidationError,
   isAppError,
 } from '../errors.ts'
@@ -30,6 +35,8 @@ import { cleanFileName } from './source-service.ts'
 import { namedUsers } from './used-items.ts'
 import type { ItemUser } from './used-items.ts'
 
+/** How many standard LUTs one page of the Library page's list holds. */
+export const STANDARD_LUT_PAGE = 48
 /** The largest LUT file that is read: a cube of 129 points a side is under 60 MB. */
 export const MAX_LUT_FILE_BYTES = 64 * 1024 * 1024
 /** The most LUTs one request may delete. */
@@ -39,6 +46,13 @@ const MAX_HALD_PIXELS = 1331 * 1331
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 const NOT_TEXT = 'A LUT file is a cube text file or a Hald PNG image.'
 const BAD_PNG = 'The PNG image could not be read.'
+const KEEPS_STANDARD = 'Standard LUTs cannot be deleted.'
+/** Written into the cube file of a standard LUT, whose licence requires the credit. */
+const CREDIT_COMMENTS = [
+  `Based on a LUT by ${STANDARD_LUT_CREDIT.author} (${STANDARD_LUT_CREDIT.source})`,
+  `Licensed under ${STANDARD_LUT_CREDIT.licence} (${STANDARD_LUT_CREDIT.licenceUrl})`,
+  `Changed: ${STANDARD_LUT_CHANGES}`,
+]
 const NOTHING_TO_DELETE = 'Choose at least one LUT to delete.'
 const TOO_MANY_TO_DELETE = `Delete at most ${MAX_LUTS_PER_DELETE} LUTs at once.`
 
@@ -77,8 +91,8 @@ export type RefusedLut = {
 export type DeletedLuts = { deleted: string[]; refused: RefusedLut[] }
 
 export function toLutSummary(lut: LutRecord): LutSummary {
-  const { id, name, dimension, size, bytes, createdAt } = lut
-  return { id, name, dimension, size, bytes, createdAt }
+  const { id, name, category, dimension, size, bytes, createdAt } = lut
+  return { id, name, category, dimension, size, bytes, createdAt }
 }
 
 async function readAll(
@@ -174,7 +188,8 @@ function inUseMessage(users: ReadonlyArray<ItemUser>): string {
 }
 
 /**
- * The LUTs in a User's library (LUT decision 6). A LUT is kept in one form,
+ * The LUTs in a User's library (LUT decision 6), and the standard LUTs that
+ * every User can use (standard LUTs decision 3). A LUT is kept in one form,
  * whatever file it came from, in a file named by its content hash, and is
  * never changed.
  */
@@ -196,15 +211,21 @@ export class LutService {
     return this.add(actor, lut, lutName(fileName))
   }
 
-  /** Keeps a checked LUT in the User's library; the same LUT already there is returned as it is. */
+  /** Keeps a checked LUT in the User's library; the same LUT already there, or among the standard ones, is returned as it is. */
   async add(actor: Actor, lut: Lut, name: string): Promise<LutRecord> {
     const { store, luts, ids, clock } = this.#deps
     const stored = encodeLut(lut)
     const staged = await store.stage(one(stored), stored.byteLength)
     try {
+      const standard = await luts.findStandardByHash(staged.contentHash)
+      if (standard !== null) {
+        await staged.discard()
+        return standard
+      }
       const { lut: record, created } = await luts.insert({
         id: ids.next(),
         ownerId: actor.userId,
+        category: null,
         contentHash: staged.contentHash,
         name: cleanFileName(name),
         dimension: lut.dimension,
@@ -230,12 +251,32 @@ export class LutService {
     return this.#deps.luts.listByOwner(actor.userId)
   }
 
-  async get(actor: Actor, id: string): Promise<LutRecord> {
-    return requireOwned(
-      actor,
-      await this.#deps.luts.findById(id),
-      MISSING_LUT_MESSAGE,
+  /** The standard LUTs, the same for every User, by category and name. */
+  standard(): Promise<LutRecord[]> {
+    return this.#deps.luts.listStandard()
+  }
+
+  /** One page of a category's standard LUTs, and the name the next starts after. */
+  async standardPage(
+    category: LutCategory,
+    after?: string,
+  ): Promise<{ luts: LutRecord[]; next: string | null }> {
+    const found = await this.#deps.luts.listStandardPage(
+      category,
+      after,
+      STANDARD_LUT_PAGE + 1,
     )
+    const luts = found.slice(0, STANDARD_LUT_PAGE)
+    const last = found.length > luts.length ? luts.at(-1) : undefined
+    return { luts, next: last?.name ?? null }
+  }
+
+  async get(actor: Actor, id: string): Promise<LutRecord> {
+    const lut = await this.#deps.luts.findById(id)
+    if (!canUseLut(lut, actor.userId)) {
+      throw new NotFoundError(MISSING_LUT_MESSAGE)
+    }
+    return lut
   }
 
   /** The stored LUT, as the browser engines read it. */
@@ -255,13 +296,14 @@ export class LutService {
 
   /** The LUT as a cube file or Hald PNG (LUT decision 3). */
   async file(actor: Actor, id: string, format: LutFormat): Promise<LutFile> {
-    const { name } = await this.get(actor, id)
+    const { name, ownerId } = await this.get(actor, id)
     const lut = await this.load(actor, id)
     if (format === LutFormat.Hald) {
       const bytes = await haldFile(lut)
       return { fileName: `${name}.png`, mediaType: 'image/png', bytes }
     }
-    const bytes = Buffer.from(writeCube(lut, name), 'utf8')
+    const comments = ownerId === null ? CREDIT_COMMENTS : []
+    const bytes = Buffer.from(writeCube(lut, name, comments), 'utf8')
     return { fileName: `${name}.cube`, mediaType: 'text/plain', bytes }
   }
 
@@ -320,7 +362,8 @@ export class LutService {
 
   /** The check names what uses the LUT; the database has the last word, so a late user is read again to name it. */
   async #delete(actor: Actor, id: string): Promise<void> {
-    await this.get(actor, id)
+    const { ownerId } = await this.get(actor, id)
+    if (ownerId === null) throw new ConflictError(KEEPS_STANDARD)
     const users = await this.#usersOf(actor.userId, id)
     if (users.length > 0) throw new ConflictError(inUseMessage(users))
     try {

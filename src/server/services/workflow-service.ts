@@ -1,4 +1,4 @@
-import { MISSING_LUT_MESSAGE } from '../dao/lut-dao.ts'
+import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
 import type { LutDao } from '../dao/lut-dao.ts'
 import { rm } from 'node:fs/promises'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
@@ -650,8 +650,7 @@ export class WorkflowService {
       }
     }
     for (const id of definitionLutIds(definition)) {
-      const lut = await this.#deps.luts.findById(id)
-      if (lut === null || lut.ownerId !== actor.userId) {
+      if (!canUseLut(await this.#deps.luts.findById(id), actor.userId)) {
         throw new ValidationError(MISSING_LUT_MESSAGE)
       }
     }

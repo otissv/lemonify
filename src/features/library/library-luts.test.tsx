@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,10 +7,12 @@ import {
   deleteLuts,
   getLutUsage,
   listLuts,
+  listStandardLutPage,
 } from '@/features/luts/lut-functions'
 import { uploadLut } from '@/features/luts/upload-lut'
 import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { LutCategory } from '@/features/luts/standard-lut'
 import { resetStores } from '@/store/reset-stores'
 import { renderApp } from '@/test/render-app'
 
@@ -38,6 +40,7 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
 }))
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
+  listStandardLutPage: vi.fn(),
   deleteLuts: vi.fn(),
   getLutUsage: vi.fn(),
 }))
@@ -45,11 +48,19 @@ vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
 
 const FILM = {
   id: 'film',
+  category: null,
   name: 'Film',
   dimension: 3 as const,
   size: 33,
   bytes: 2048,
   createdAt: '2026-01-02T00:00:00.000Z',
+}
+const FRY = {
+  ...FILM,
+  id: 'standard-fry',
+  name: 'Fry',
+  size: 17,
+  category: LutCategory.ColorMoods,
 }
 const CURVE = {
   ...FILM,
@@ -60,6 +71,34 @@ const CURVE = {
   createdAt: '2026-01-01T00:00:00.000Z',
 }
 
+const observers = new Set<FakeObserver>()
+
+class FakeObserver {
+  readonly #callback: IntersectionObserverCallback
+  constructor(callback: IntersectionObserverCallback) {
+    this.#callback = callback
+  }
+  observe(): void {
+    observers.add(this)
+  }
+  disconnect(): void {
+    observers.delete(this)
+  }
+  reach(): void {
+    this.#callback(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    )
+  }
+}
+
+/** The end of the list scrolls into view. */
+function scrollToEnd(): void {
+  act(() => {
+    for (const observer of [...observers]) observer.reach()
+  })
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
   resetStores()
@@ -67,6 +106,9 @@ beforeEach(() => {
   vi.mocked(listWorkflows).mockResolvedValue([])
   vi.mocked(listSources).mockResolvedValue([])
   vi.mocked(listLuts).mockResolvedValue([FILM, CURVE])
+  vi.mocked(listStandardLutPage).mockResolvedValue({ luts: [FRY], next: null })
+  vi.stubGlobal('IntersectionObserver', FakeObserver)
+  observers.clear()
   vi.mocked(getLutUsage).mockResolvedValue([])
 })
 
@@ -162,5 +204,96 @@ describe('the LUTs tab of the library page (LUT decision 6)', () => {
     await renderApp('/library?tab=luts')
 
     expect(await screen.findByText('You have no LUTs yet.')).toBeVisible()
+  })
+})
+
+async function choose(
+  user: ReturnType<typeof userEvent.setup>,
+  collection: string,
+): Promise<void> {
+  await user.click(screen.getByRole('combobox', { name: 'Collection' }))
+  await user.click(await screen.findByRole('option', { name: collection }))
+}
+
+describe('the standard LUTs on the LUTs tab', () => {
+  it('are shown by category, leaving the credit to Help > Credits', async () => {
+    const user = await openLuts()
+
+    await choose(user, 'Colour moods')
+
+    expect(screen.getByRole('button', { name: 'Select Fry' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Select Film' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Q-DDL' })).toBeNull()
+  })
+
+  it('cannot be deleted', async () => {
+    const user = await openLuts()
+    await choose(user, 'Colour moods')
+
+    await user.click(screen.getByRole('button', { name: 'Select Fry' }))
+
+    expect(within(details()).getByText('Standard LUT')).toBeVisible()
+    expect(
+      within(details()).queryByRole('button', { name: 'Delete' }),
+    ).toBeNull()
+  })
+
+  it('give way to your own LUTs when one is imported', async () => {
+    vi.mocked(uploadLut).mockResolvedValue({ ...FILM, id: 'new', name: 'New' })
+    const user = await openLuts()
+    await choose(user, 'Colour moods')
+
+    await user.upload(
+      screen.getByLabelText('Import LUTs… file'),
+      new File(['x'], 'new.cube'),
+    )
+
+    expect(
+      await screen.findByRole('button', { name: 'Select New' }),
+    ).toBeVisible()
+  })
+})
+
+describe('scrolling through a category of standard LUTs', () => {
+  const next = { ...FRY, id: 'standard-gomez', name: 'Gomez' }
+
+  async function openMoods(): Promise<void> {
+    const user = await openLuts()
+    await choose(user, 'Colour moods')
+    await screen.findByRole('button', { name: 'Select Fry' })
+  }
+
+  it('asks for one page, and the next only at the end of the list', async () => {
+    vi.mocked(listStandardLutPage)
+      .mockResolvedValueOnce({ luts: [FRY], next: 'Fry' })
+      .mockResolvedValueOnce({ luts: [next], next: null })
+    await openMoods()
+
+    expect(listStandardLutPage).toHaveBeenCalledTimes(1)
+    scrollToEnd()
+
+    expect(
+      await screen.findByRole('button', { name: 'Select Gomez' }),
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Select Fry' })).toBeVisible()
+    expect(listStandardLutPage).toHaveBeenLastCalledWith({
+      data: { category: 'color-moods', after: 'Fry' },
+    })
+    scrollToEnd()
+    expect(listStandardLutPage).toHaveBeenCalledTimes(2)
+  })
+
+  it('says why a page failed, and reads it again when asked', async () => {
+    vi.mocked(listStandardLutPage)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ luts: [FRY], next: null })
+    const user = await openLuts()
+    await choose(user, 'Colour moods')
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(
+      await screen.findByRole('button', { name: 'Select Fry' }),
+    ).toBeVisible()
   })
 })

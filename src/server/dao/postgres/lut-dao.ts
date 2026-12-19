@@ -1,13 +1,16 @@
 import type { Knex } from 'knex'
 
+import { LutCategorySchema } from '../../../features/luts/standard-lut.ts'
+import type { LutCategory } from '../../../features/luts/standard-lut.ts'
 import { ConflictError, DataIntegrityError } from '../../errors.ts'
 import { LUT_IN_USE_MESSAGE } from '../lut-dao.ts'
-import type { LutDao, LutRecord } from '../lut-dao.ts'
+import type { LutDao, LutRecord, UserLutRecord } from '../lut-dao.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
 
 type LutRow = {
   id: string
-  owner_id: string
+  owner_id: string | null
+  category: string | null
   content_hash: string
   name: string
   dimension: number
@@ -20,9 +23,14 @@ function toRecord(row: LutRow): LutRecord {
   if (row.dimension !== 1 && row.dimension !== 3) {
     throw new DataIntegrityError('A saved LUT could not be read.')
   }
+  const category = LutCategorySchema.nullable().safeParse(row.category)
+  if (!category.success) {
+    throw new DataIntegrityError('A saved LUT could not be read.')
+  }
   return {
     id: row.id,
     ownerId: row.owner_id,
+    category: category.data,
     contentHash: row.content_hash,
     name: row.name,
     dimension: row.dimension,
@@ -39,7 +47,9 @@ export class PostgresLutDao implements LutDao {
     this.#database = database
   }
 
-  async insert(lut: LutRecord): Promise<{ lut: LutRecord; created: boolean }> {
+  async insert(
+    lut: UserLutRecord,
+  ): Promise<{ lut: LutRecord; created: boolean }> {
     const inserted: Array<{ id: string }> = await this.#database('luts')
       .insert({
         id: lut.id,
@@ -79,6 +89,35 @@ export class PostgresLutDao implements LutDao {
       .orderBy('created_at', 'desc')
       .orderBy('id', 'asc')
     return rows.map(toRecord)
+  }
+
+  async listStandard(): Promise<LutRecord[]> {
+    const rows: LutRow[] = await this.#database('luts')
+      .whereNull('owner_id')
+      .orderBy('category', 'asc')
+      .orderBy('name', 'asc')
+    return rows.map(toRecord)
+  }
+
+  async listStandardPage(
+    category: LutCategory,
+    after: string | undefined,
+    limit: number,
+  ): Promise<LutRecord[]> {
+    const query = this.#database('luts')
+      .whereNull('owner_id')
+      .where({ category })
+    if (after !== undefined) query.where('name', '>', after)
+    const rows: LutRow[] = await query.orderBy('name', 'asc').limit(limit)
+    return rows.map(toRecord)
+  }
+
+  async findStandardByHash(contentHash: string): Promise<LutRecord | null> {
+    const row: LutRow | undefined = await this.#database('luts')
+      .whereNull('owner_id')
+      .where({ content_hash: contentHash })
+      .first()
+    return row === undefined ? null : toRecord(row)
   }
 
   async delete(id: string): Promise<void> {

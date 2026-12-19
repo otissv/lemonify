@@ -1,19 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deleteLuts, listLuts } from '@/features/luts/lut-functions'
+import {
+  deleteLuts,
+  listLuts,
+  listStandardLuts,
+} from '@/features/luts/lut-functions'
 import { uploadLut } from '@/features/luts/upload-lut'
+import { LutCategory } from '@/features/luts/standard-lut'
 import { resetStores } from '@/store/reset-stores'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 import { UploadState } from '@/store/upload-store'
 
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
+  listStandardLuts: vi.fn(),
   deleteLuts: vi.fn(),
 }))
 vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
 
 const FILM = {
   id: 'film',
+  category: null,
   name: 'Film',
   dimension: 3 as const,
   size: 33,
@@ -21,10 +28,17 @@ const FILM = {
   createdAt: '2026-01-01T00:00:00.000Z',
 }
 const NOIR = { ...FILM, id: 'noir', name: 'Noir' }
+const FRY = {
+  ...FILM,
+  id: 'standard-fry',
+  name: 'Fry',
+  category: LutCategory.ColorMoods,
+}
 
 beforeEach(() => {
   vi.resetAllMocks()
   resetStores()
+  vi.mocked(listStandardLuts).mockResolvedValue([FRY])
 })
 
 function cube(name: string): File {
@@ -81,6 +95,26 @@ describe('useLutStore', () => {
     ])
     useLutStore.getState().clearFinishedImports()
     expect(useLutStore.getState().imports).toEqual([])
+  })
+
+  it('reads the standard LUTs once, however often the library changes', async () => {
+    vi.mocked(listLuts).mockResolvedValue([FILM])
+    await useLutStore.getState().load()
+    expect(listStandardLuts).not.toHaveBeenCalled()
+    await useLutStore.getState().loadStandard()
+    await useLutStore.getState().loadStandard()
+    await useLutStore.getState().refresh()
+
+    expect(useLutStore.getState().standard).toEqual([FRY])
+    expect(listStandardLuts).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a standard LUT out of your own when a file holding one is imported', async () => {
+    vi.mocked(uploadLut).mockResolvedValue(FRY)
+
+    await useLutStore.getState().importFiles([cube('fry.cube')])
+
+    expect(useLutStore.getState().luts).toEqual([])
   })
 
   it('takes deleted LUTs out of the list', async () => {

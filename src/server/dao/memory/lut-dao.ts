@@ -1,7 +1,8 @@
 import { ConflictError } from '../../errors.ts'
 import { LUT_IN_USE_MESSAGE } from '../lut-dao.ts'
-import type { LutDao, LutRecord } from '../lut-dao.ts'
+import type { LutDao, LutRecord, UserLutRecord } from '../lut-dao.ts'
 import type { MemoryStore } from './store.ts'
+import type { LutCategory } from '../../../features/luts/standard-lut.ts'
 
 export class MemoryLutDao implements LutDao {
   readonly #store: MemoryStore
@@ -10,7 +11,9 @@ export class MemoryLutDao implements LutDao {
     this.#store = store
   }
 
-  async insert(lut: LutRecord): Promise<{ lut: LutRecord; created: boolean }> {
+  async insert(
+    lut: UserLutRecord,
+  ): Promise<{ lut: LutRecord; created: boolean }> {
     for (const existing of this.#store.luts.values()) {
       if (
         existing.ownerId === lut.ownerId &&
@@ -34,6 +37,39 @@ export class MemoryLutDao implements LutDao {
         (a, b) =>
           b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
       )
+  }
+
+  async listStandard(): Promise<LutRecord[]> {
+    return [...this.#store.luts.values()]
+      .filter((lut) => lut.ownerId === null)
+      .sort(
+        (a, b) =>
+          String(a.category).localeCompare(String(b.category)) ||
+          a.name.localeCompare(b.name, 'en'),
+      )
+  }
+
+  async listStandardPage(
+    category: LutCategory,
+    after: string | undefined,
+    limit: number,
+  ): Promise<LutRecord[]> {
+    const page: LutRecord[] = []
+    for (const lut of await this.listStandard()) {
+      if (page.length === limit) break
+      if (lut.category !== category) continue
+      if (after === undefined || lut.name.localeCompare(after, 'en') > 0) {
+        page.push(lut)
+      }
+    }
+    return page
+  }
+
+  async findStandardByHash(contentHash: string): Promise<LutRecord | null> {
+    for (const lut of this.#store.luts.values()) {
+      if (lut.ownerId === null && lut.contentHash === contentHash) return lut
+    }
+    return null
   }
 
   async delete(id: string): Promise<void> {

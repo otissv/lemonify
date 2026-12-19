@@ -3,6 +3,7 @@ import { lutDaoContract } from './contract/lut-dao.contract'
 import { MemoryDocumentDao } from './memory/document-dao'
 import { MemoryLutDao } from './memory/lut-dao'
 import { MemoryStore } from './memory/store'
+import { seedStandardLuts } from './memory/standard-luts'
 import { MemoryWorkflowDao } from './memory/workflow-dao'
 import { PostgresDocumentDao } from './postgres/document-dao'
 import { PostgresLutDao } from './postgres/lut-dao'
@@ -10,6 +11,7 @@ import { PostgresWorkflowDao } from './postgres/workflow-dao'
 
 lutDaoContract('memory', async () => {
   const store = new MemoryStore()
+  seedStandardLuts(store)
   return {
     luts: new MemoryLutDao(store),
     documents: new MemoryDocumentDao(store),

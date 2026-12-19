@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { LutFormatSchema, LutGridSchema } from '@/features/luts/lut-export'
 import type { LeftOutStep } from '@/features/luts/lut-export'
 import type { LutSummary } from '@/features/luts/lut.schema'
+import { LutCategorySchema } from '@/features/luts/standard-lut'
 import { PROTECTED_CHAIN, protectedChain } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 import {
@@ -22,6 +23,34 @@ export const listLuts = createServerFn({ method: 'GET' })
     const { app, actor } = await appFor(context)
     return (await app.luts.list(actor)).map(toLutSummary)
   })
+
+/** The standard LUTs, by category and name. */
+export const listStandardLuts = createServerFn({ method: 'GET' })
+  .middleware(PROTECTED_CHAIN)
+  .handler(async ({ context }): Promise<LutSummary[]> => {
+    const { app } = await appFor(context)
+    return (await app.luts.standard()).map(toLutSummary)
+  })
+
+/** One page of a category's standard LUTs, for the Library page's scrolling. */
+export const listStandardLutPage = createServerFn({ method: 'GET' })
+  .middleware(PROTECTED_CHAIN)
+  .validator(
+    z.object({
+      category: LutCategorySchema,
+      after: z.string().min(1).optional(),
+    }),
+  )
+  .handler(
+    async ({
+      context,
+      data,
+    }): Promise<{ luts: LutSummary[]; next: string | null }> => {
+      const { app } = await appFor(context)
+      const page = await app.luts.standardPage(data.category, data.after)
+      return { luts: page.luts.map(toLutSummary), next: page.next }
+    },
+  )
 
 /** The documents and workflows that use a LUT now. */
 export const getLutUsage = createServerFn({ method: 'GET' })

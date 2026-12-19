@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { listCredits } from '@/features/credits/credits-functions'
+import { STANDARD_LUT_CHANGES } from '@/features/luts/standard-lut'
 import type { CreditedModel } from '@/lib/images/model-credit'
 import { useUiStore } from '@/store/ui-store'
 
@@ -18,12 +19,12 @@ interface CreditsListProps {
   credits: ReadonlyArray<CreditedModel>
 }
 
-/** Each model that needs credit: its name linked to where it is published, its authors and its licence linked. */
+/** Each work that needs credit: its name linked to where it is published, its authors and its licence linked. */
 export function CreditsList({ credits }: CreditsListProps): React.JSX.Element {
   if (credits.length === 0)
     return (
       <p className="text-body-md text-muted-foreground">
-        No model needs credit.
+        Nothing needs credit.
       </p>
     )
   return (
@@ -76,7 +77,7 @@ function useCredits(open: boolean): CreditsState {
   return credits
 }
 
-/** Help > Credits: the models whose licence requires credit (AI tools decision 8). */
+/** Help > Credits: the standard LUTs and models whose licence requires credit (AI tools decision 8). */
 export function CreditsDialog(): React.JSX.Element {
   const open = useUiStore((state) => state.creditsOpen)
   const setOpen = useUiStore((state) => state.setCreditsOpen)
@@ -87,8 +88,9 @@ export function CreditsDialog(): React.JSX.Element {
         <DialogHeader>
           <DialogTitle>Credits</DialogTitle>
           <DialogDescription>
-            These models are licensed under CC BY 4.0, which asks for credit.
-            Lemonify runs them unchanged.
+            These are licensed under CC BY 4.0, which asks for credit. Lemonify
+            runs the models unchanged. The standard LUTs are changed:{' '}
+            {STANDARD_LUT_CHANGES}
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">

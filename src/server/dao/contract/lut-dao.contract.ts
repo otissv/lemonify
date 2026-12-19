@@ -5,9 +5,11 @@ import { createGroupStep } from '@/features/pipeline/pipeline'
 import { createWorkflow } from '@/features/workflows/workflow'
 import { pipelineOf } from '@/test/pipelines'
 
+import { LutCategory } from '@/features/luts/standard-lut'
+
 import { ConflictError } from '../../errors.ts'
 import type { DocumentDao } from '../document-dao.ts'
-import type { LutDao, LutRecord } from '../lut-dao.ts'
+import type { LutDao, UserLutRecord } from '../lut-dao.ts'
 import type { WorkflowDao } from '../workflow-dao.ts'
 import { documentRecord } from './library-dao.contract.ts'
 import { workflow } from './workflow-dao.contract.ts'
@@ -22,10 +24,11 @@ export type LutFixture = {
 
 const ID = '00000000-0000-4000-8000-000000000001'
 
-function lut(overrides: Partial<LutRecord> = {}): LutRecord {
+function lut(overrides: Partial<UserLutRecord> = {}): UserLutRecord {
   return {
     id: ID,
     ownerId: 'ann',
+    category: null,
     contentHash: 'a'.repeat(64),
     name: 'Warm',
     dimension: 3,
@@ -91,6 +94,53 @@ export function lutDaoContract(
       await fixture.luts.insert(newer)
 
       expect(await fixture.luts.listByOwner('ann')).toEqual([newer, lut()])
+    })
+
+    it('lists the standard LUTs apart from every person’s own, by category and name', async () => {
+      const standard = await fixture.luts.listStandard()
+
+      expect(standard.length).toBeGreaterThan(0)
+      expect(standard.every(({ ownerId }) => ownerId === null)).toBe(true)
+      expect(standard).toEqual(
+        [...standard].sort(
+          (a, b) =>
+            String(a.category).localeCompare(String(b.category)) ||
+            a.name.localeCompare(b.name, 'en'),
+        ),
+      )
+      expect(await fixture.luts.listByOwner('ann')).toEqual([lut()])
+    })
+
+    it('pages one category of the standard LUTs by name', async () => {
+      const all = (await fixture.luts.listStandard()).filter(
+        ({ category }) => category === LutCategory.ColorMoods,
+      )
+
+      const first = await fixture.luts.listStandardPage(
+        LutCategory.ColorMoods,
+        undefined,
+        3,
+      )
+      const second = await fixture.luts.listStandardPage(
+        LutCategory.ColorMoods,
+        first[2]?.name,
+        3,
+      )
+
+      expect([...first, ...second]).toEqual(all.slice(0, 6))
+    })
+
+    it('finds a standard LUT by its content, and never a person’s', async () => {
+      const [first] = await fixture.luts.listStandard()
+      if (first === undefined) throw new Error('No standard LUT.')
+
+      expect(first.category).toBe(LutCategory.Cinematic)
+      expect(await fixture.luts.findStandardByHash(first.contentHash)).toEqual(
+        first,
+      )
+      expect(
+        await fixture.luts.findStandardByHash(lut().contentHash),
+      ).toBeNull()
     })
 
     it('forgets a LUT nothing uses', async () => {

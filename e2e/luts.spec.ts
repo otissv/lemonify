@@ -174,6 +174,29 @@ test('exports the colour steps as a LUT, on both front doors', async ({
   expect(exported.leftOut.map(({ name }) => name)).toContain('Blur')
 })
 
+test('offers the standard LUTs, which cannot be deleted', async ({ page }) => {
+  const { luts } = await cliResult(
+    E2E_STORE,
+    ['lut', 'list', '--category', 'cinematic', ...USER],
+    LutsResult,
+  )
+  const [first] = luts
+  if (first === undefined) throw new Error('No standard LUT.')
+  const refused = await images(E2E_STORE, ['lut', 'delete', first.id, ...USER])
+  expect(refused.code).toBe(4)
+
+  await page.goto('/library?tab=luts')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('combobox', { name: 'Collection' }).click()
+  await page.getByRole('option', { name: 'Cinematic' }).click()
+  await page.getByRole('button', { name: `Select ${first.name}` }).click()
+
+  await expect(details(page).getByText('Standard LUT')).toBeVisible()
+  await expect(
+    details(page).getByRole('button', { name: 'Delete' }),
+  ).toBeHidden()
+})
+
 test('deletes a LUT nothing uses, and an open tab lets go of it', async ({
   page,
 }, testInfo) => {

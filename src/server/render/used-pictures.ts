@@ -14,6 +14,7 @@ import type {
   PlanLutFile,
   PlanSource,
 } from '@/features/pipeline/plan/plan-pipeline'
+import { canUseLut } from '../dao/lut-dao.ts'
 import type { LutDao } from '../dao/lut-dao.ts'
 
 /** Where the User's own items and images are read from as they are now. */
@@ -45,14 +46,14 @@ export function ownedImage(
   }
 }
 
-/** One of the owner's library LUTs as planning needs it, or undefined when it is gone or someone else's. */
+/** One of the owner's library LUTs, or a standard one, as planning needs it, or undefined when it is gone or someone else's. */
 export function ownedLut(
   ownerId: string,
   items: Pick<OwnedItems, 'luts' | 'lutStore'>,
 ): (lutId: string) => Promise<PlanLutFile | undefined> {
   return async (lutId) => {
     const lut = await items.luts.findById(lutId)
-    if (lut === null || lut.ownerId !== ownerId) return undefined
+    if (!canUseLut(lut, ownerId)) return undefined
     return {
       contentHash: lut.contentHash,
       path: items.lutStore.pathOf(lut.contentHash),

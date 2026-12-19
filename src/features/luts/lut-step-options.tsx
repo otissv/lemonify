@@ -1,6 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
+import {
+  LutCollectionSelect,
+  OWN_LUTS,
+  lutsIn,
+} from '@/features/luts/lut-collection'
+import type { LutCollection } from '@/features/luts/lut-collection'
 import { LutInput } from '@/features/luts/lut-lookup'
 import { LUT_GONE } from '@/features/luts/lut-step'
 import type { LutStep } from '@/features/luts/lut-step'
@@ -29,21 +35,34 @@ function LutPicker({
   step,
   onLutChange,
 }: Omit<LutStepOptionsProps, 'onBlendChange'>): React.JSX.Element {
-  const luts = useLutStore((state) => state.luts)
+  const own = useLutStore((state) => state.luts)
+  const standard = useLutStore((state) => state.standard)
   const status = useLutStore((state) => state.status)
   const error = useLutStore((state) => state.error)
   const load = useLutStore((state) => state.load)
+  const loadStandard = useLutStore((state) => state.loadStandard)
   useEffect(() => {
     void load()
-  }, [load])
+    void loadStandard()
+  }, [load, loadStandard])
 
   const { lutId, input } = step
+  const [browsed, setBrowsed] = useState<LutCollection>()
+  const chosen =
+    own.find(({ id }) => id === lutId) ??
+    standard.find(({ id }) => id === lutId)
+  const collection = browsed ?? chosen?.category ?? OWN_LUTS
   const labels: Record<string, string> = { [NO_LUT]: 'None' }
-  for (const { id, name } of luts) labels[id] = name
+  for (const { id, name } of lutsIn(collection, own, standard)) {
+    labels[id] = name
+  }
+  // The step's LUT stays named while another collection is looked through.
+  if (chosen !== undefined) labels[chosen.id] = chosen.name
   const gone =
     status === LutsStatus.Ready &&
+    standard.length > 0 &&
     lutId !== undefined &&
-    !Object.hasOwn(labels, lutId)
+    chosen === undefined
   const handleLutChange = useCallback(
     (next: string): void => onLutChange(next === NO_LUT ? null : next, input),
     [onLutChange, input],
@@ -51,6 +70,7 @@ function LutPicker({
 
   return (
     <div className="flex flex-col gap-2">
+      <LutCollectionSelect value={collection} onChange={setBrowsed} />
       <OptionSelect
         label="LUT"
         value={lutId ?? NO_LUT}
@@ -68,15 +88,17 @@ function LutPicker({
           {LUT_GONE}
         </p>
       )}
-      {status === LutsStatus.Ready && luts.length === 0 && (
-        <Link
-          to="/library"
-          search={{ tab: 'luts' }}
-          className="text-caption underline"
-        >
-          Import one in the library
-        </Link>
-      )}
+      {status === LutsStatus.Ready &&
+        collection === OWN_LUTS &&
+        own.length === 0 && (
+          <Link
+            to="/library"
+            search={{ tab: 'luts' }}
+            className="text-caption underline"
+          >
+            Import one in the library
+          </Link>
+        )}
     </div>
   )
 }

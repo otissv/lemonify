@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { creditedModels } from '../../../src/lib/images/model-credit.ts'
+import { credits } from '../../../src/features/credits/credits.ts'
 import type { CreditedModel } from '../../../src/lib/images/model-credit.ts'
 import { PROGRAM, defineCommand, parseCliArgs } from '../cli.ts'
 import type { ArgsOptions, ParsedCommand } from '../cli.ts'
@@ -11,9 +11,10 @@ const AUTHOR_COLUMN = 24
 
 const USAGE = `Usage: ${PROGRAM} credits
 
-Lists the models whose licence requires credit (CC BY 4.0), each with its
-authors, the licence and where it is published, as Help > Credits does on
-the website. Models under other licences need no credit and are not listed.
+Lists the standard LUTs and the models whose licence requires credit
+(CC BY 4.0), each with its authors, the licence and where it is published, as
+Help > Credits does on the website. Models under other licences need no
+credit and are not listed.
 
 Options:
   -h, --help           Show this help`
@@ -34,7 +35,7 @@ function parse(argv: readonly string[]): ParsedCommand<CreditsOptions> {
 }
 
 async function run(_options: CreditsOptions): Promise<CreditedModel[]> {
-  return creditedModels()
+  return credits()
 }
 
 function format(credits: CreditedModel[]): string {
@@ -51,7 +52,7 @@ function format(credits: CreditedModel[]): string {
 
 export const creditsCommand = defineCommand({
   name: 'credits',
-  summary: 'List the models whose licence requires credit',
+  summary: 'List the LUTs and models whose licence requires credit',
   usage: USAGE,
   schema: creditsOptionsSchema,
   parse,

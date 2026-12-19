@@ -140,9 +140,14 @@ function written(values: Iterable<number>): string {
   return words.join(' ')
 }
 
-/** The LUT as the text of a cube file, its values to six decimal places. */
-export function writeCube(lut: Lut, title: string): string {
+/** The LUT as the text of a cube file, its values to six decimal places, with each comment on a line of its own above it. */
+export function writeCube(
+  lut: Lut,
+  title: string,
+  comments: ReadonlyArray<string> = [],
+): string {
   const lines = [
+    ...comments.map((comment) => `# ${comment}`),
     `TITLE "${title.replaceAll(/["\r\n]/g, "'")}"`,
     `LUT_${lut.dimension}D_SIZE ${lut.size}`,
     `DOMAIN_MIN ${written(lut.domainMin)}`,

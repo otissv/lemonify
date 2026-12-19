@@ -2,14 +2,16 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { listLuts } from '@/features/luts/lut-functions'
+import { listLuts, listStandardLuts } from '@/features/luts/lut-functions'
 import { LUT_GONE, createLutStep } from '@/features/luts/lut-step'
 import type { LutStep } from '@/features/luts/lut-step'
 import { LutStepOptions } from '@/features/luts/lut-step-options'
+import { LutCategory } from '@/features/luts/standard-lut'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
+  listStandardLuts: vi.fn(),
   deleteLuts: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
@@ -20,6 +22,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 const FILM = {
   id: 'film',
+  category: null,
   name: 'Film',
   dimension: 3 as const,
   size: 33,
@@ -27,9 +30,17 @@ const FILM = {
   createdAt: '2026-01-01T00:00:00.000Z',
 }
 
+const FRY = {
+  ...FILM,
+  id: 'standard-fry',
+  name: 'Fry',
+  category: LutCategory.ColorMoods,
+}
+
 beforeEach(() => {
   resetStores()
   vi.mocked(listLuts).mockResolvedValue([FILM])
+  vi.mocked(listStandardLuts).mockResolvedValue([FRY])
 })
 
 function show(step: LutStep = createLutStep()) {
@@ -54,6 +65,34 @@ describe('LutStepOptions', () => {
     await user.click(await screen.findByRole('option', { name: 'Film' }))
 
     expect(onLutChange).toHaveBeenCalledWith('film', 'linear')
+  })
+
+  it('picks a standard LUT from its category', async () => {
+    const user = userEvent.setup()
+    const { onLutChange } = show()
+
+    await user.click(
+      await screen.findByRole('combobox', { name: 'Collection' }),
+    )
+    await user.click(
+      await screen.findByRole('option', { name: 'Colour moods' }),
+    )
+    await user.click(screen.getByRole('combobox', { name: 'LUT' }))
+    await user.click(await screen.findByRole('option', { name: 'Fry' }))
+
+    expect(onLutChange).toHaveBeenCalledWith('standard-fry', 'srgb')
+  })
+
+  it('opens on the category of the standard LUT it uses', async () => {
+    show(createLutStep('standard-fry'))
+
+    expect(
+      await screen.findByRole('combobox', { name: 'LUT' }),
+    ).toHaveTextContent('Fry')
+    expect(
+      screen.getByRole('combobox', { name: 'Collection' }),
+    ).toHaveTextContent('Colour moods')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('sets the colour space the LUT expects, keeping the LUT', async () => {

@@ -261,7 +261,7 @@ class BundleImport {
     for (const entry of this.#manifest.luts) {
       const bytes = await readFile(await this.#unpack(entry.hash))
       const lut = await luts.add(this.#actor, storedLut(bytes), entry.name)
-      if (!kept.has(lut.contentHash)) {
+      if (lut.ownerId !== null && !kept.has(lut.contentHash)) {
         this.#addedLutIds.add(lut.id)
         kept.add(lut.contentHash)
       }

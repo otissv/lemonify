@@ -11,6 +11,10 @@ import {
   LutFormat,
   LutFormatSchema,
 } from '../../../src/features/luts/lut-export.ts'
+import {
+  LutCategory,
+  LutCategorySchema,
+} from '../../../src/features/luts/standard-lut.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import {
   MAX_LUTS_PER_DELETE,
@@ -48,12 +52,36 @@ Importing the same LUT again returns the same one.`,
 export const lutListCommand = defineAppCommand({
   name: 'lut list',
   summary: 'List your LUTs',
-  synopsis: '',
-  help: 'Lists the LUTs in your library, newest first.',
-  shape: {},
-  async run({ app, actor }) {
-    const luts = await app.luts.list(actor)
-    return { luts: luts.map(toLutSummary) }
+  synopsis: '[--standard] [--category <name>]',
+  help: `Lists the LUTs in your library, newest first. With --standard, lists
+instead the standard LUTs that ship with Lemonify, which every User can use in
+a LUT step and nobody can delete (by Q-DDL, CC BY 4.0: see \`credits\`).
+
+Options:
+  --standard           List the standard LUTs, by category and name
+  --category <name>    List one group of standard LUTs:
+                       ${Object.values(LutCategory).join(', ')}`,
+  shape: {
+    standard: z.boolean().default(false),
+    category: LutCategorySchema.optional(),
+  },
+  flags: {
+    standard: { type: 'boolean' },
+    category: { type: 'string' },
+  },
+  async run({ app, actor, options }) {
+    const { standard, category } = options
+    if (!standard && category === undefined) {
+      const own = await app.luts.list(actor)
+      return { luts: own.map(toLutSummary) }
+    }
+    const luts = []
+    for (const lut of await app.luts.standard()) {
+      if (category === undefined || lut.category === category) {
+        luts.push(toLutSummary(lut))
+      }
+    }
+    return { luts }
   },
 })
 

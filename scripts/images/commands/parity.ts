@@ -371,6 +371,11 @@ export const LUT_COMMANDS = {
   import: [lutImportCommand],
   add: [lutImportCommand, lutExportCommand],
   list: [lutListCommand],
+  standard: [lutListCommand],
+  standardPage: {
+    screenOnly:
+      'pages the standard LUTs as the Library page scrolls; `lut list` lists them all',
+  },
   usage: [lutUsageCommand],
   delete: [lutDeleteCommand],
   deleteMany: [lutDeleteCommand],

@@ -275,9 +275,9 @@ pnpm images upscale photo.jpg ./out --model-path ./my-models --model-name my-mod
 | `--install <name>`  | Download and verify a model; repeat for several              |
 | `--install-all`     | Download and verify every model (about 1.1 GB)               |
 
-### `credits`: models that need credit
+### `credits`: LUTs and models that need credit
 
-`credits` lists the models whose licence requires credit (CC BY 4.0), each with its authors, the licence and where it is published, the same list as Help > Credits on the website (AI tools decision 8). Models under other licences need no credit and are not listed.
+`credits` lists the standard LUTs and the models whose licence requires credit (CC BY 4.0), each with its authors, the licence and where it is published, the same list as Help > Credits on the website (AI tools decision 8). Models under other licences need no credit and are not listed.
 
 ### `keys`: key bindings
 
@@ -297,7 +297,7 @@ pnpm images upscale photo.jpg ./out --model-path ./my-models --model-name my-mod
 
 ### `lut`: LUTs and LUT export
 
-`lut import <path>` adds a `.cube` file (1D or 3D) or a Hald PNG to your library, `lut list` lists your LUTs, `lut usage <id>` lists the documents and workflows that use one, and `lut delete <id>…` deletes those nothing uses. `lut export <documentId> --out <path> [--grid 17|33|65] [--format cube|hald]` bakes the document's colour steps into a LUT, writes the file and keeps the LUT in your library; `leftOut` in its output lists each step a LUT cannot hold and why. A Hald image holds only square grids, so `--format hald` uses 16, 36 or 64.
+`lut import <path>` adds a `.cube` file (1D or 3D) or a Hald PNG to your library, `lut list` lists your LUTs, `lut list --standard [--category cinematic|color-grading|film-simulation|color-moods]` lists the 842 standard LUTs that ship with Lemonify (by [Q-DDL](https://quickddl.net/free_color_luts/index.html), CC BY 4.0), which every user can use in a LUT step and nobody can delete, `lut usage <id>` lists the documents and workflows that use one, and `lut delete <id>…` deletes those nothing uses. `lut export <documentId> --out <path> [--grid 17|33|65] [--format cube|hald]` bakes the document's colour steps into a LUT, writes the file and keeps the LUT in your library; `leftOut` in its output lists each step a LUT cannot hold and why. A Hald image holds only square grids, so `--format hald` uses 16, 36 or 64.
 
 A LUT step is added with `document step add <documentId> --lut <lutId> [--lut-input srgb|linear] [--blend <json>]` and changed with `document step set <documentId> <stepId>` and `--lut`, `--no-lut`, `--lut-input` or `--blend`, whose opacity is the step's strength.
 

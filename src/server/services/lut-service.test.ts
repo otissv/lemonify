@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { writeCube } from '@/features/luts/cube-file'
 import { lutToHald } from '@/features/luts/hald'
-import { identityLut } from '@/features/luts/lut'
+import { encodeLut, identityLut } from '@/features/luts/lut'
 import { createLutStep } from '@/features/luts/lut-step'
+import { LutCategory } from '@/features/luts/standard-lut'
 import { createGroupStep } from '@/features/pipeline/pipeline'
 import { documentRecord } from '../dao/contract/library-dao.contract'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
@@ -25,7 +26,8 @@ import {
   bytesOf,
 } from '../testing/fakes'
 import { pipelineOf } from '@/test/pipelines'
-import { LutService } from './lut-service'
+import { seedStandardLuts } from '../dao/memory/standard-luts'
+import { LutService, STANDARD_LUT_PAGE } from './lut-service'
 
 const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
@@ -201,5 +203,120 @@ describe('LutService usage and delete', () => {
 
     expect(await service.sweepOrphans(HOUR)).toBe(1)
     expect(store.files.size).toBe(0)
+  })
+})
+
+describe('LutService.standardPage over many', () => {
+  it(`gives ${STANDARD_LUT_PAGE} at a time until the last`, async () => {
+    seedStandardLuts(memory)
+    const names: string[] = []
+    let after: string | undefined
+    do {
+      const page = await service.standardPage(LutCategory.Cinematic, after)
+      expect(page.luts.length).toBeLessThanOrEqual(STANDARD_LUT_PAGE)
+      for (const { name } of page.luts) names.push(name)
+      after = page.next ?? undefined
+    } while (after !== undefined)
+
+    const all = (await service.standard()).filter(
+      ({ category }) => category === LutCategory.Cinematic,
+    )
+    expect(names).toEqual(all.map(({ name }) => name))
+  })
+})
+
+describe('LutService standard LUTs', () => {
+  const SHIPPED = identityLut(5)
+
+  async function ship(): Promise<string> {
+    const staged = await store.stage(one(encodeLut(SHIPPED)), 100_000)
+    await staged.commit()
+    memory.luts.set('standard-fry', {
+      id: 'standard-fry',
+      ownerId: null,
+      category: LutCategory.ColorMoods,
+      contentHash: staged.contentHash,
+      name: 'Fry',
+      dimension: 3,
+      size: 5,
+      bytes: staged.bytes,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    return 'standard-fry'
+  }
+
+  it('lists them for everyone, apart from each library', async () => {
+    const id = await ship()
+
+    expect((await service.standard()).map((lut) => lut.id)).toEqual([id])
+    expect(await service.list(ANN)).toEqual([])
+  })
+
+  it('pages a category, naming where the next page starts', async () => {
+    await ship()
+
+    expect(await service.standardPage(LutCategory.ColorMoods)).toEqual({
+      luts: await service.standard(),
+      next: null,
+    })
+    expect(await service.standardPage(LutCategory.ColorMoods, 'Fry')).toEqual({
+      luts: [],
+      next: null,
+    })
+  })
+
+  it('lets every User read and use one', async () => {
+    const id = await ship()
+
+    for (const actor of [ANN, BEA]) {
+      expect((await service.get(actor, id)).name).toBe('Fry')
+      expect(await service.load(actor, id)).toEqual(SHIPPED)
+      expect(await service.usage(actor, id)).toEqual([])
+    }
+  })
+
+  it('refuses to delete one', async () => {
+    const id = await ship()
+
+    await expect(service.delete(ANN, id)).rejects.toThrow(ConflictError)
+    const result = await service.deleteMany(ANN, [id])
+    expect(result.refused).toEqual([
+      { id, kind: 'conflict', reason: 'Standard LUTs cannot be deleted.' },
+    ])
+    expect(await service.standard()).toHaveLength(1)
+    expect(changes.eventsFor('ann')).toEqual([])
+  })
+
+  it('gives the standard LUT when the same LUT is imported', async () => {
+    const id = await ship()
+
+    const lut = await service.import(
+      ANN,
+      bytesOf(writeCube(SHIPPED, 'copy')),
+      'copy.cube',
+    )
+
+    expect(lut.id).toBe(id)
+    expect(await service.list(ANN)).toEqual([])
+    expect(changes.eventsFor('ann')).toEqual([])
+  })
+
+  it('writes the credit into the cube file of a standard LUT only', async () => {
+    const id = await ship()
+    const own = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+
+    const shipped = await service.file(ANN, id, 'cube')
+    const mine = await service.file(ANN, own.id, 'cube')
+
+    expect(String(shipped.bytes)).toMatch(/^# Based on a LUT by Q-DDL /m)
+    expect(String(shipped.bytes)).toMatch(/^# Licensed under CC BY 4\.0 /m)
+    expect(String(mine.bytes)).not.toContain('Q-DDL')
+  })
+
+  it('keeps its file through the sweep', async () => {
+    await ship()
+    clock.advance(2 * HOUR)
+
+    expect(await service.sweepOrphans(HOUR)).toBe(0)
   })
 })

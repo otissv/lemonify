@@ -32,6 +32,6 @@ describe('CreditsList', () => {
 
   it('says so when no model needs credit', () => {
     render(<CreditsList credits={[]} />)
-    expect(screen.getByText(/No model needs credit/)).toBeInTheDocument()
+    expect(screen.getByText(/Nothing needs credit/)).toBeInTheDocument()
   })
 })

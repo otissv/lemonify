@@ -9,6 +9,7 @@ import {
   lutDeleteCommand,
   lutExportCommand,
   lutImportCommand,
+  lutListCommand,
   lutUsageCommand,
 } from './lut.ts'
 import { CliUsageError } from '../cli.ts'
@@ -27,6 +28,19 @@ describe('lut commands (LUT decisions 2 to 7)', () => {
       ids: ['a', 'b'],
     })
     expect(options(lutUsageCommand.parse(['a']))).toMatchObject({ id: 'a' })
+  })
+
+  it('lists your own LUTs, or the standard ones, by category if asked', () => {
+    expect(options(lutListCommand.parse([]))).toMatchObject({
+      standard: false,
+    })
+    expect(options(lutListCommand.parse(['--standard']))).toMatchObject({
+      standard: true,
+    })
+    expect(
+      options(lutListCommand.parse(['--category', 'film-simulation'])),
+    ).toMatchObject({ category: 'film-simulation' })
+    expect(() => lutListCommand.parse(['--category', 'other'])).toThrow()
   })
 
   it('exports a document’s colour steps, 33 points and cube unless told otherwise', () => {

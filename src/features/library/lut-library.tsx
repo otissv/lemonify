@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { LibraryFrame, LibraryTab } from '@/features/library/library-frame'
 import { LibraryPanel } from '@/features/library/library-panel'
+import { LibraryScrollEnd } from '@/features/library/library-scroll-end'
+import { useStandardLutPages } from '@/features/library/use-standard-lut-pages'
 import {
   NO_SELECTION,
   keepExisting,
@@ -14,6 +16,8 @@ import type { SelectMode } from '@/features/library/library-selection'
 import { LibraryUploads } from '@/features/library/library-uploads'
 import { LutDetails } from '@/features/library/lut-details'
 import { LutGrid } from '@/features/library/lut-grid'
+import { LutCollectionSelect, OWN_LUTS } from '@/features/luts/lut-collection'
+import type { LutCollection } from '@/features/luts/lut-collection'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 
@@ -90,9 +94,18 @@ function useLutSelection(luts: ReadonlyArray<LutSummary>) {
   return { ids: selection.ids, select, all, clear }
 }
 
-/** The library page's LUTs tab (LUT decision 6): the User's LUTs, to import, look over and delete. */
+/** The library page's LUTs tab (LUT decision 6): the User's LUTs, to import, look over and delete, and the standard LUTs to look over. */
 export function LutLibrary(): React.JSX.Element {
-  const { luts, status, error, imports } = useLutStore()
+  const { luts: own, status, error, imports } = useLutStore()
+  const [collection, setCollection] = useState<LutCollection>(OWN_LUTS)
+  const shipped = useStandardLutPages(
+    collection === OWN_LUTS ? undefined : collection,
+  )
+  const luts = collection === OWN_LUTS ? own : shipped.luts
+  const handleScrollEnd = useCallback(
+    () => void shipped.loadMore(),
+    [shipped.loadMore],
+  )
   const load = useLutStore((state) => state.load)
   const importFiles = useLutStore((state) => state.importFiles)
   const clearImports = useLutStore((state) => state.clearFinishedImports)
@@ -102,7 +115,10 @@ export function LutLibrary(): React.JSX.Element {
   const selection = useLutSelection(luts)
   const selectedIds = useMemo(() => new Set(selection.ids), [selection.ids])
   const handleFiles = useCallback(
-    (files: ReadonlyArray<File>) => void importFiles(files),
+    (files: ReadonlyArray<File>) => {
+      setCollection(OWN_LUTS)
+      void importFiles(files)
+    },
     [importFiles],
   )
 
@@ -128,11 +144,16 @@ export function LutLibrary(): React.JSX.Element {
           {error}
         </p>
       )}
-      {status === LutsStatus.Ready && luts.length === 0 && (
-        <p role="status" className="text-body-md text-muted-foreground">
-          You have no LUTs yet.
-        </p>
-      )}
+      <div className="max-w-64">
+        <LutCollectionSelect value={collection} onChange={setCollection} />
+      </div>
+      {collection === OWN_LUTS &&
+        status === LutsStatus.Ready &&
+        luts.length === 0 && (
+          <p role="status" className="text-body-md text-muted-foreground">
+            You have no LUTs yet.
+          </p>
+        )}
       <LutGrid
         luts={luts}
         selectedIds={selectedIds}
@@ -140,6 +161,19 @@ export function LutLibrary(): React.JSX.Element {
         onSelectAll={selection.all}
         onClearSelection={selection.clear}
       />
+      {shipped.hasMore && (
+        <LibraryScrollEnd onReach={handleScrollEnd}>
+          Loading LUTs…
+        </LibraryScrollEnd>
+      )}
+      {shipped.error !== null && (
+        <div role="alert" className="flex items-center gap-2">
+          <p className="text-body-md text-destructive">{shipped.error}</p>
+          <Button variant="secondary" size="sm" onClick={handleScrollEnd}>
+            Try again
+          </Button>
+        </div>
+      )}
     </LibraryFrame>
   )
 }

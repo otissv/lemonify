@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 
-import { deleteLuts, listLuts } from '@/features/luts/lut-functions'
+import {
+  deleteLuts,
+  listLuts,
+  listStandardLuts,
+} from '@/features/luts/lut-functions'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { uploadLut } from '@/features/luts/upload-lut'
 import { errorMessage } from '@/lib/error-message'
@@ -21,6 +25,8 @@ const IMPORT_FAILED = 'The LUT could not be imported.'
 interface LutStateData {
   /** The User's library LUTs, newest first. */
   luts: ReadonlyArray<LutSummary>
+  /** The standard LUTs, by category and name; they never change while the app runs. */
+  standard: ReadonlyArray<LutSummary>
   status: LutsStatus
   error: string | null
   /** The files being imported and how each went. */
@@ -29,6 +35,8 @@ interface LutStateData {
 
 interface LutStateActions {
   load: () => Promise<void>
+  /** Reads the standard LUTs, once, for a step's picker and names. */
+  loadStandard: () => Promise<void>
   /** Reads the LUTs again after a change; a tab that never read them does not. */
   refresh: () => Promise<void>
   /** Imports each file in turn; a file that is refused keeps its reason and never stops the rest. */
@@ -42,12 +50,15 @@ export type LutState = LutStateData & LutStateActions
 
 export const INITIAL_LUT_STATE: Readonly<LutStateData> = {
   luts: [],
+  standard: [],
   status: LutsStatus.Idle,
   error: null,
   imports: [],
 }
 
 export const useLutStore = create<LutState>()((set, get) => {
+  let standardRead: Promise<LutSummary[]> | undefined
+
   async function read(): Promise<void> {
     try {
       set({ luts: await listLuts(), status: LutsStatus.Ready, error: null })
@@ -72,7 +83,10 @@ export const useLutStore = create<LutState>()((set, get) => {
     try {
       const lut = await uploadLut(file)
       set(({ luts }) => ({
-        luts: luts.some(({ id }) => id === lut.id) ? luts : [lut, ...luts],
+        luts:
+          lut.category !== null || luts.some(({ id }) => id === lut.id)
+            ? luts
+            : [lut, ...luts],
       }))
       note(key, { state: UploadState.Done })
     } catch (caught) {
@@ -90,6 +104,17 @@ export const useLutStore = create<LutState>()((set, get) => {
       if (status === LutsStatus.Loading || status === LutsStatus.Ready) return
       set({ status: LutsStatus.Loading, error: null })
       await read()
+    },
+    loadStandard: async () => {
+      if (get().standard.length > 0) return
+      try {
+        standardRead ??= listStandardLuts()
+        set({ standard: await standardRead })
+      } catch (caught) {
+        set({ error: errorMessage(caught, LOAD_FAILED) })
+      } finally {
+        standardRead = undefined
+      }
     },
     refresh: async () => {
       if (get().status === LutsStatus.Idle) return

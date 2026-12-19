@@ -117,6 +117,11 @@ import { FilePaintCheckpoints } from '../tools/paint-checkpoints.ts'
 import { FileRenderStore } from '../tools/render-store.ts'
 import { FileResultStore } from '../tools/result-store.ts'
 import { FileSourceStore } from '../tools/source-store.ts'
+import type { SourceStore } from '../tools/source-store.ts'
+import {
+  STANDARD_LUTS_ROOT,
+  StandardLutStore,
+} from '../tools/standard-lut-store.ts'
 
 export type JobCoreDeps = {
   config: Config
@@ -172,7 +177,7 @@ export type JobCore = {
   }
   stores: {
     sources: FileSourceStore
-    luts: FileSourceStore
+    luts: SourceStore
     results: FileResultStore
     renders: FileRenderStore
   }
@@ -260,7 +265,10 @@ function buildStores(config: Config): JobCore['stores'] {
   return {
     sources: new FileSourceStore(sourcesDir(config)),
     results: new FileResultStore(resultsDir(config)),
-    luts: new FileSourceStore(lutsDir(config)),
+    luts: new StandardLutStore(
+      new FileSourceStore(lutsDir(config)),
+      path.resolve(STANDARD_LUTS_ROOT),
+    ),
     renders: new FileRenderStore(
       renderCacheDir(config),
       config.renderCacheBytes,

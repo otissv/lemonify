@@ -40,6 +40,7 @@ function LutFacts({ lut }: { lut: LutSummary }): React.JSX.Element {
         <Fact term="Grid" value={lutShape(lut)} />
         <Fact term="File size" value={formatSize(lut.bytes)} />
       </dl>
+      {lut.category !== null && <p className="text-body-md">Standard LUT</p>}
     </div>
   )
 }
@@ -150,6 +151,7 @@ export function LutDetails({
   const usage = useUsage(getLutUsage, USAGE_FAILED, single?.id, changed)
   const [problems, setProblems] = useState<ReadonlyArray<string>>([])
   const blocked = usage?.state === 'ready' && usage.users.length > 0
+  const deletable = selected.every(({ category }) => category === null)
 
   return (
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
@@ -174,11 +176,13 @@ export function LutDetails({
             <LutFacts lut={single} />
           )}
           {usage && <UsedBy usage={usage} subject="LUT" />}
-          <LutDelete
-            selected={selected}
-            blocked={blocked}
-            onProblems={setProblems}
-          />
+          {deletable && (
+            <LutDelete
+              selected={selected}
+              blocked={blocked}
+              onProblems={setProblems}
+            />
+          )}
           <Button variant="ghost" size="sm" onClick={onClearSelection}>
             Clear selection
           </Button>

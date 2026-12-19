@@ -11,6 +11,7 @@ import { sourceEmbeddingsMigration } from './20261214000100-source-embeddings.ts
 import { sourceCaptionsMigration } from './20261214000200-source-captions.ts'
 import { sourceTextsMigration } from './20261214000300-source-texts.ts'
 import { lutsMigration } from './20261219000100-luts.ts'
+import { standardLutsMigration } from './20261219000200-standard-luts.ts'
 
 export type Migration = {
   name: string
@@ -31,4 +32,5 @@ export const MIGRATIONS: readonly Migration[] = [
   sourceCaptionsMigration,
   sourceTextsMigration,
   lutsMigration,
+  standardLutsMigration,
 ]
