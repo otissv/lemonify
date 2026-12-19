@@ -53,7 +53,10 @@ export const TERMINAL_STATES: ReadonlyArray<JobState> = [
   JobState.Cancelled,
 ]
 
-/** Lower runs first. A person waiting on a preview is served before background work. */
+/**
+ * Lower runs first. A person waiting on a preview is served before background
+ * work, and picture indexing, which nobody waits on, comes after a workflow run.
+ */
 export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.Preview]: 0,
   [JobKind.Thumbnail]: 1,
@@ -67,10 +70,10 @@ export const JOB_PRIORITY: Readonly<Record<JobKind, number>> = {
   [JobKind.AiMaskPreview]: 0,
   [JobKind.AiLayer]: 0,
   [JobKind.PortraitDepth]: 0,
-  [JobKind.SearchPictures]: 3,
+  [JobKind.SearchPictures]: 4,
   [JobKind.SearchText]: 0,
-  [JobKind.CaptionPictures]: 3,
-  [JobKind.ReadText]: 3,
+  [JobKind.CaptionPictures]: 4,
+  [JobKind.ReadText]: 4,
 }
 
 /**
