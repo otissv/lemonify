@@ -6,11 +6,11 @@ import { resetStores } from '@/store/reset-stores'
 import { useToolRunStore } from '@/store/tool-run-store'
 
 const REQUEST: ToolRunRequest = {
-  key: 'fill:doc',
+  key: 'removal:doc',
   documentId: 'doc',
-  name: 'Generative fill',
-  label: 'Generating',
-  problemOf: () => 'Generative fill failed.',
+  name: 'Object removal',
+  label: 'Removing the object',
+  problemOf: () => 'Object removal failed.',
 }
 
 const runs = () => useToolRunStore.getState().runs
@@ -40,7 +40,7 @@ describe('an AI tool run', () => {
       throw new Error('GPU lost')
     })
     expect(done).toBe(false)
-    expect(problems()[REQUEST.key]).toBe('Generative fill failed.')
+    expect(problems()[REQUEST.key]).toBe('Object removal failed.')
     expect(runs()).toEqual({})
   })
 

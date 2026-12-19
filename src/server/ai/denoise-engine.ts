@@ -158,10 +158,6 @@ export class DenoiseEngine implements AiStepEngine {
     return this.#sessions.close()
   }
 
-  releaseGpu(): Promise<void> {
-    return this.#sessions.releaseGpu()
-  }
-
   #models(): ReadonlyArray<DenoiseModel> {
     if (this.#options.models !== undefined) return this.#options.models
     const models: DenoiseModel[] = []

@@ -137,7 +137,6 @@ describe('COMMANDS', () => {
       'document step face-selection',
       'document step click-select',
       'document step remove-object',
-      'document step generative-fill',
       'document step portrait-focus add',
       'document step portrait-focus set',
       'document step portrait-focus depth',

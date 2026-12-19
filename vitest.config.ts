@@ -15,9 +15,6 @@ import {
  * Tests that start processes of their own (workers, CLI commands, a web
  * server's pool) are named `*.process.test.ts`. They run after the rest, so
  * the processes they start do not take the CPU from tests with short timeouts.
- * They also run one file at a time: with LEMONIFY_ONNX_DEVICE=webgpu the
- * engines' tests load real models onto the one graphics card, and generative
- * fill's UNet alone takes about 6.2 GB of it.
  */
 const PROCESS_TESTS = [
   'src/**/*.process.test.ts',
@@ -105,7 +102,6 @@ export default defineConfig({
           name: 'processes',
           include: PROCESS_TESTS,
           sequence: { groupOrder: 1 },
-          fileParallelism: false,
         },
       },
       browserProject('browser-chromium', 'chromium', CHROMIUM_WEBGPU_ARGS),

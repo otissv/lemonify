@@ -11,8 +11,6 @@ import type { FaceRestoreModel } from './face-restore-catalogue.ts'
 import type { InpaintModel } from './inpaint-catalogue.ts'
 import type { OnnxModel } from './onnx-catalogue.ts'
 import { captionModelFiles } from './caption-catalogue.ts'
-import { generativeFillModelFiles } from './generative-fill-catalogue.ts'
-import type { GenerativeFillModel } from './generative-fill-catalogue.ts'
 import {
   textDetectorFiles,
   textReadingManifest,
@@ -262,46 +260,5 @@ export async function installSegmentModel(
   return {
     encoder: path.join(directory, model.encoder.graph.name),
     decoder: path.join(directory, model.decoder.graph.name),
-  }
-}
-
-/** Where generative fill's graphs, tokenizer and embeddings are, once installed; each graph's weights files sit beside it. */
-export interface GenerativeFillModelPaths {
-  vocab: string
-  merges: string
-  textEncoder: string
-  prior: string
-  clipMean: string
-  clipStd: string
-  blankEmbedding: string
-  decoder: string
-  movqEncoder: string
-  movqDecoder: string
-}
-
-/** Downloads generative fill's five graphs, their weights, the CLIP tokenizer, the prior's embeddings and the licence file into one folder of `root` unless they are there with the pinned fingerprints (AI tools decisions 6 and 107); gives their paths. */
-export async function installGenerativeFillModel(
-  root: string,
-  model: GenerativeFillModel,
-  fetcher?: Fetcher,
-): Promise<GenerativeFillModelPaths> {
-  const directory = path.join(root, model.directory)
-  await installModelFiles({
-    directory,
-    files: generativeFillModelFiles(model),
-    fetch: fetcher,
-  })
-  const at = (file: { name: string }): string => path.join(directory, file.name)
-  return {
-    vocab: at(model.tokenizer.vocab),
-    merges: at(model.tokenizer.merges),
-    textEncoder: at(model.textEncoder.graph),
-    prior: at(model.prior.graph),
-    clipMean: at(model.prior.clipMean),
-    clipStd: at(model.prior.clipStd),
-    blankEmbedding: at(model.prior.blankEmbedding),
-    decoder: at(model.decoder.graph),
-    movqEncoder: at(model.movqEncoder.graph),
-    movqDecoder: at(model.movqDecoder.graph),
   }
 }

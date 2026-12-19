@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 
+import { findInpaintModel } from '@/lib/ai/inpaint-catalogue'
+import { AiEngineError } from '../../ai/ai-engine.ts'
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
 import { actorForOwner } from '../../domain/system-actor.ts'
 import type { Logger } from '../../http/logger.ts'
-import { layerFillTool } from '../../services/layer-fill-tools.ts'
-import type { FillTarget, LayerFills } from '../../services/layer-fills.ts'
+import type { FillTarget, ObjectFills } from '../../services/object-fills.ts'
 import { withWorkDirectory } from '../../tools/work-directory.ts'
 import { outcomeOfError } from '../job-failure.ts'
 import { WrongJobKindError } from '../job-handler.ts'
@@ -21,7 +22,7 @@ const PROGRESS_AFTER_READING = 0.05
 type AiLayerPayload = Extract<JobPayload, { kind: JobKind.AiLayer }>
 
 export type AiLayerHandlerDependencies = {
-  fills: LayerFills
+  fills: ObjectFills
   registry: AiToolRegistry
   workRoot: string
   logger: Logger
@@ -42,10 +43,10 @@ function payloadOf(item: JobItem): AiLayerPayload {
 }
 
 /**
- * Runs an AI tool whose output is a new pixel layer, Object removal or
- * generative fill (AI tools decisions 19 and 104), in the GPU worker: the
- * pixel layer's own pixels go to the tool's engine, and what it fills is
- * added as a new pixel layer above it, as the Job's owner. Jobs that share a batch key arrive together and go to the engine as
+ * Runs an AI tool whose output is a new pixel layer (AI tools decision 19)
+ * in the GPU worker: the pixel layer's own pixels go to the tool's engine,
+ * and what it fills is added as a new pixel layer above it, as the Job's
+ * owner. Jobs that share a batch key arrive together and go to the engine as
  * one batch, so the model loads once.
  */
 export class AiLayerHandler implements JobHandler {
@@ -139,20 +140,18 @@ export class AiLayerHandler implements JobHandler {
     const { item, payload, target, output } = entry
     if (item.context.signal.aborted)
       return { outcome: { state: JobState.Cancelled } }
-    const tool = layerFillTool(payload)
+    const model = findInpaintModel(payload.tool, payload.settings.model)
+    if (model === undefined)
+      throw new AiEngineError(
+        `There is no inpainting model "${payload.settings.model}".`,
+      )
     const { fills } = this.#deps
-    const crop = await fills.crop(
-      target,
-      payload.settings.area,
-      tool.crop,
-      tool.nothing,
-    )
+    const crop = await fills.crop(target, payload.settings.area, model)
     const fill = await fills.fillOf(await readFile(output), crop)
     const { document, layerId } = await fills.apply(
       actorForOwner(item.job.ownerId),
       target,
       fill,
-      tool.names,
     )
     return {
       outcome: {

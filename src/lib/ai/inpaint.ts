@@ -169,7 +169,8 @@ export function inpaintTensors(
   return { image, mask }
 }
 
-function sample(
+/** The plane's value at a point between its pixels, by bilinear blending, the point kept on the plane. */
+export function sample(
   plane: Float32Array,
   size: number,
   x: number,

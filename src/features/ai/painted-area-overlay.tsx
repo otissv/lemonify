@@ -111,8 +111,7 @@ export interface PaintedAreaLabels {
 }
 
 /**
- * The area brush on the canvas, shared by Object removal and generative fill
- * (AI tools decisions 18 and 104): dragging paints the area with the brush,
+ * The area brush on the canvas (AI tools decision 18): dragging paints the area with the brush,
  * kept in the selected pixel layer's own coordinates, where the core takes
  * it, and tinted over the picture. The tool names the surface.
  */

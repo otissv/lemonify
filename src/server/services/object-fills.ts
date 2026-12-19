@@ -1,8 +1,12 @@
 import sharp from 'sharp'
 import type { OutputInfo } from 'sharp'
 
-import { rasterArea } from '@/features/ai/object-area'
+import { NOTHING_TO_REMOVE, rasterArea } from '@/features/ai/object-area'
 import type { ObjectArea, StoredArea } from '@/features/ai/object-area'
+import {
+  OBJECT_REMOVAL_IMAGE,
+  OBJECT_REMOVAL_LAYER_NAME,
+} from '@/features/ai/object-removal'
 import type { DocumentView } from '@/features/documents/document'
 import type { LayerFrame } from '@/features/painting/layer-space'
 import { layerSettingsOf } from '@/features/pipeline/layer'
@@ -10,7 +14,8 @@ import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { findStep } from '@/features/pipeline/pipeline'
 import { areaBounds, inpaintCrop } from '@/lib/ai/inpaint'
-import type { InpaintCropSpec, InpaintFill, PixelBox } from '@/lib/ai/inpaint'
+import type { InpaintFill, PixelBox } from '@/lib/ai/inpaint'
+import type { InpaintModel } from '@/lib/ai/inpaint-catalogue'
 import { storedAreaGreys, storedAreaPng } from '../ai/stored-area.ts'
 import type { DocumentRecord } from '../dao/document-dao.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -30,31 +35,19 @@ const MASK_WRONG_SIZE =
 const FILL_WRONG_SIZE =
   'The fill is not the size of the crop around the area; the layer may have changed. Run it again.'
 
-export interface LayerFillsDeps {
+export interface ObjectFillsDeps {
   placer: Pick<MaskPartPlacer, 'owned' | 'raster'>
   documents: Pick<DocumentService, 'get' | 'change'>
   /** Where the fills are saved, as any upload is. */
   library: Pick<SourceService, 'upload'>
 }
 
-/** The pixel layer a fill is worked out for, its own pixels and where it lies. */
+/** The pixel layer Object removal works on, its own pixels and where it lies. */
 export interface FillTarget {
   record: DocumentRecord
   layer: PixelLayerStep
   raster: LayerRaster
   frame: LayerFrame
-}
-
-/** What the new layer and its saved image are called, by the tool that filled it. */
-export interface LayerFillNames {
-  layerName: string
-  imageName: string
-}
-
-/** The area as a tool reads it: with the area image the command line may give, and what it says when the area covers none of the layer. */
-export interface AreaReading {
-  nothing: string
-  mask?: Uint8Array
 }
 
 async function* oneChunk(bytes: Uint8Array): AsyncIterable<Uint8Array> {
@@ -93,19 +86,18 @@ async function maskGreys(
 }
 
 /**
- * Adds what Object removal or generative fill fills as a new pixel layer
- * above the layer it worked on (AI tools decisions 19 and 104), wherever the
- * fill was worked out: by the GPU worker, or, for Object removal, by the
- * browser. The fill is saved to the library once, on an
+ * Adds what Object removal fills as a new pixel layer above the layer it
+ * worked on (AI tools decision 19), wherever the fill was worked out: by the
+ * GPU worker, or by the browser. The fill is saved to the library once, on an
  * image the size of the layer's own surface, transparent but for the area,
  * and the new layer is placed as the old one is, so the fill lands over what
  * it hides. The old layer is never changed; hiding or deleting the new one
  * takes the removal back.
  */
-export class LayerFills {
-  readonly #deps: LayerFillsDeps
+export class ObjectFills {
+  readonly #deps: ObjectFillsDeps
 
-  constructor(deps: LayerFillsDeps) {
+  constructor(deps: ObjectFillsDeps) {
     this.#deps = deps
   }
 
@@ -137,7 +129,7 @@ export class LayerFills {
   async storedArea(
     target: FillTarget,
     area: ObjectArea,
-    { nothing, mask }: AreaReading,
+    mask?: Uint8Array,
   ): Promise<StoredArea> {
     const { raster } = target
     const greys = rasterArea(area, {
@@ -152,7 +144,7 @@ export class LayerFills {
         greys[index] = Math.max(greys[index] ?? 0, given[index] ?? 0)
     }
     const bounds = areaBounds(greys, raster.width, raster.height)
-    if (bounds === undefined) throw new ValidationError(nothing)
+    if (bounds === undefined) throw new ValidationError(NOTHING_TO_REMOVE)
     const cropped = new Uint8Array(bounds.width * bounds.height)
     for (let y = 0; y < bounds.height; y += 1) {
       const from = (bounds.top + y) * raster.width + bounds.left
@@ -164,12 +156,11 @@ export class LayerFills {
     }
   }
 
-  /** The crop the model fills for this area on the target's pixels, as the engine and the browser work it out (decisions 20 and 102). */
+  /** The crop the model fills for this area on the target's pixels, as the engine and the browser work it out (decision 20). */
   async crop(
     target: FillTarget,
     area: StoredArea,
-    spec: InpaintCropSpec,
-    nothing: string,
+    model: InpaintModel,
   ): Promise<PixelBox> {
     const { width, height } = target.raster
     let greys: Uint8Array
@@ -182,8 +173,8 @@ export class LayerFills {
       )
     }
     const bounds = areaBounds(greys, width, height)
-    if (bounds === undefined) throw new ValidationError(nothing)
-    return inpaintCrop(bounds, { width, height }, spec)
+    if (bounds === undefined) throw new ValidationError(NOTHING_TO_REMOVE)
+    return inpaintCrop(bounds, { width, height }, model.input)
   }
 
   /** A fill PNG worked out for `crop`, read as RGBA; refused when it is not the crop's size. */
@@ -211,13 +202,12 @@ export class LayerFills {
     actor: Actor,
     target: FillTarget,
     fill: InpaintFill,
-    names: LayerFillNames,
   ): Promise<{ document: DocumentView; layerId: string }> {
-    const sourceId = await this.#saved(actor, target, fill, names.imageName)
+    const sourceId = await this.#saved(actor, target, fill)
     const step = {
       ...createPixelLayerStep(sourceId),
       ...layerSettingsOf(target.layer),
-      name: names.layerName,
+      name: OBJECT_REMOVAL_LAYER_NAME,
     }
     const { documents } = this.#deps
     for (let attempt = 1; ; attempt += 1) {
@@ -250,7 +240,6 @@ export class LayerFills {
     actor: Actor,
     target: FillTarget,
     fill: InpaintFill,
-    imageName: string,
   ): Promise<string> {
     const surface = surfaceOf(target.frame)
     const left = target.raster.left + fill.left - surface.left
@@ -277,7 +266,7 @@ export class LayerFills {
     const source = await this.#deps.library.upload(
       actor,
       oneChunk(png),
-      imageName,
+      OBJECT_REMOVAL_IMAGE,
     )
     return source.id
   }

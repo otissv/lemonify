@@ -48,8 +48,6 @@ export interface AiEngine {
   ): RunningAi
   /** Frees what the engine holds, such as loaded models; it is not used again. */
   close?(): Promise<void>
-  /** Frees the graphics memory its loaded models hold, for a tool that needs the card to itself (AI tools decision 101); they load again when next used. */
-  releaseGpu?(): Promise<void>
 }
 
 /** An engine whose tools are AI steps, which also lists the models a step can choose. */

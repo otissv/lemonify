@@ -157,7 +157,6 @@ export const PIXEL_LAYER_TOOL_IDS: ReadonlyArray<string> = [
   'gradient',
   'bucket',
   'objectRemoval',
-  'generativeFill',
 ]
 
 const pixelLayerKind: LayerKindDefinition<PixelLayerStep> = {

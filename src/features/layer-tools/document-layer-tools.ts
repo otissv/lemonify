@@ -1,4 +1,3 @@
-import { GENERATIVE_FILL_TOOL } from '@/features/ai/generative-fill-tool'
 import { OBJECT_REMOVAL_TOOL } from '@/features/ai/object-removal-tool'
 import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
 import { FOCUS_TOOL } from '@/features/portrait-focus/focus-tool'
@@ -27,6 +26,5 @@ export const LAYER_TOOLS: ReadonlyArray<LayerToolEntry> = [
   SHAPE_TOOLS,
   FILL_TOOLS,
   OBJECT_REMOVAL_TOOL,
-  GENERATIVE_FILL_TOOL,
   FOCUS_TOOL,
 ]

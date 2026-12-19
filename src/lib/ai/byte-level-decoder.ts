@@ -1,7 +1,5 @@
 import { z } from 'zod'
 
-import { byteOfCharacter } from './byte-level-characters.ts'
-
 /** The tokenizer file is not a byte-level BPE tokenizer this reader can decode. */
 export class UnsupportedTokenizerError extends Error {
   constructor(detail: string, options?: ErrorOptions) {
@@ -24,6 +22,34 @@ const tokenizerSchema = z.object({
     vocab: z.record(z.string(), z.number().int().nonnegative()),
   }),
 })
+
+const BYTES = 256
+const PRINTABLE: ReadonlyArray<readonly [number, number]> = [
+  [0x21, 0x7e],
+  [0xa1, 0xac],
+  [0xae, 0xff],
+]
+
+/**
+ * GPT-2's spelling of bytes as characters, reversed: printable bytes are their
+ * own character, every other byte the next character above 255.
+ */
+function byteOfCharacter(): Map<string, number> {
+  const printable = new Set<number>()
+  for (const [from, to] of PRINTABLE)
+    for (let byte = from; byte <= to; byte += 1) printable.add(byte)
+  const bytes = new Map<string, number>()
+  let shifted = 0
+  for (let byte = 0; byte < BYTES; byte += 1) {
+    if (printable.has(byte)) {
+      bytes.set(String.fromCodePoint(byte), byte)
+      continue
+    }
+    bytes.set(String.fromCodePoint(BYTES + shifted), byte)
+    shifted += 1
+  }
+  return bytes
+}
 
 /** A token's text or bytes, or nothing for a special token. */
 type Piece =

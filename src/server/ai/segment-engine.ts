@@ -163,10 +163,6 @@ export class SegmentEngine implements AiEngine {
     return this.#sessions.close()
   }
 
-  releaseGpu(): Promise<void> {
-    return this.#sessions.releaseGpu()
-  }
-
   /** Frees the encodings made on `device`; they belong to the session being released. */
   async #forgetEmbeddings(device: OnnxDevice): Promise<void> {
     const forgotten: Promise<SegmentEmbedding>[] = []

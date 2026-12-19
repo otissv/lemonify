@@ -108,35 +108,20 @@ Decisions 1 to 8 agreed on 2026-12-07, 9 to 11 on 2026-12-08 and 12 to 30 on 202
 | 96  | How the read text is used | Decided | Agreed 2026-12-14: matched by library search after names and captions, and shown read-only in the details panel; the CLI gets `source text <id>`. |
 | 97  | Where the text reading models come from | Decided | Agreed 2026-12-14: the ONNX files from `monkt/paddleocr-onnx` at `7b02d0a`, pinned by SHA-256, with the Apache-2.0 `LICENSE` from PaddlePaddle's GitHub at `5cf9233` (11376 bytes, SHA-256 `3840c5c0…`). |
 | 98  | Text reading in the browser | Decided | Agreed 2026-12-14: no, server only. |
-| 99  | Generative fill model | Decided | Agreed 2026-12-14: Kandinsky 2.2 inpaint (`kandinsky-community/kandinsky-2-2-prior` at `9fc51ad` and `kandinsky-community/kandinsky-2-2-decoder-inpaint` at `db790ad`, Apache-2.0). In the trial on the RTX 3080 it fitted only with model CPU offload: 3.3 GB peak, 7 to 9 s at 512, 10 to 11 s at 768 and 15 to 16 s at 1024 with 50 steps; filling with a prompt worked, "remove" prompts gave a flat colour. |
-| 100 | Generative fill engine | Decided | Agreed 2026-12-14: exported to ONNX and run on ONNX Runtime in the GPU worker, as every other AI tool; the prior, decoder and scheduler steps written in TypeScript. A short export trial comes first; if the export fails, this decision is reopened. |
-| 101 | How generative fill shares the graphics card | Decided | Agreed 2026-12-14, after the WebGPU measurement: one graph on the card at a time; the UNet takes 6,220 MiB (about 6.5 GB) on WebGPU, so a fill job holds the GPU alone while it runs and other GPU jobs wait for it, up to about a minute. (First agreed as about 3.5 GB, which the measurement disproved.) |
-| 102 | What part of the picture is filled | Decided | Agreed 2026-12-14: a square crop around the painted area, scaled to 768 and pasted back, as Object removal does with LaMa. |
-| 103 | Generative fill steps | Decided | Agreed 2026-12-14: 50, as the trial ran. |
-| 104 | How generative fill is used | Decided | Agreed 2026-12-14: a Generative fill step: the area painted with the shared mask tools, a prompt, the result as an AI layer, with a seed and "Try again"; the CLI gets the same options. |
-| 105 | Generative fill in the browser | Decided | Agreed 2026-12-14: no, server only. |
-| 106 | Generative fill GPU backend | Decided | Agreed 2026-12-14: WebGPU, as every other AI tool, with the MoVQ encoder and decoder on the CPU (they ran out of graphics memory on WebGPU at 768); about 55 s per 768 fill. Chosen over ONNX Runtime's CUDA backend (10.9 s, 5.3 GB, NVIDIA only, a new dependency). |
-| 107 | Where the generative fill files come from | Decided | Agreed 2026-12-14: a release asset set on the public `otissv/lemonify` GitHub repo (release `models-kandinsky-1`), as decisions 61, 67 and 72, pinned by URL and SHA-256; the UNet's weights are split into two files under GitHub's 2 GiB limit per asset; the user publishes it. |
-| 108 | Generative fill came out as noise on the graphics card | Decided | Agreed 2026-12-17: replace `unet.onnx` with a rebuilt graph file, its first convolution padded from 9 to 12 input channels with zeros and the timestep sine and cosine in fp32, pinned in the catalogue; the weights files stay as they are; the user publishes it as a release asset. Measured 2026-12-17 on the RTX 3080 (ONNX Runtime 1.31.1, WebGPU): of the UNet's 442 heavy nodes run alone, only the first convolution (9 channels in) was wrong, 120% off the CPU in fp16 and fp32 at every size tried; padded to 10, 11, 12 or 16 channels it was within 0.11%. The sine and cosine were 6 to 9% off in fp16 and exact in fp32. Chosen over rewriting the graph when the server loads it and running that convolution on the CPU. |
+| 99  | Generative fill model | Dropped 2026-12-19 | Agreed 2026-12-14: Kandinsky 2.2 inpaint (`kandinsky-community/kandinsky-2-2-prior` at `9fc51ad` and `kandinsky-community/kandinsky-2-2-decoder-inpaint` at `db790ad`, Apache-2.0). In the trial on the RTX 3080 it fitted only with model CPU offload: 3.3 GB peak, 7 to 9 s at 512, 10 to 11 s at 768 and 15 to 16 s at 1024 with 50 steps; filling with a prompt worked, "remove" prompts gave a flat colour. |
+| 100 | Generative fill engine | Dropped 2026-12-19 | Agreed 2026-12-14: exported to ONNX and run on ONNX Runtime in the GPU worker, as every other AI tool; the prior, decoder and scheduler steps written in TypeScript. A short export trial comes first; if the export fails, this decision is reopened. |
+| 101 | How generative fill shares the graphics card | Dropped 2026-12-19 | Agreed 2026-12-14, after the WebGPU measurement: one graph on the card at a time; the UNet takes 6,220 MiB (about 6.5 GB) on WebGPU, so a fill job holds the GPU alone while it runs and other GPU jobs wait for it, up to about a minute. (First agreed as about 3.5 GB, which the measurement disproved.) |
+| 102 | What part of the picture is filled | Dropped 2026-12-19 | Agreed 2026-12-14: a square crop around the painted area, scaled to 768 and pasted back, as Object removal does with LaMa. |
+| 103 | Generative fill steps | Dropped 2026-12-19 | Agreed 2026-12-14: 50, as the trial ran. |
+| 104 | How generative fill is used | Dropped 2026-12-19 | Agreed 2026-12-14: a Generative fill step: the area painted with the shared mask tools, a prompt, the result as an AI layer, with a seed and "Try again"; the CLI gets the same options. |
+| 105 | Generative fill in the browser | Dropped 2026-12-19 | Agreed 2026-12-14: no, server only. |
+| 106 | Generative fill GPU backend | Dropped 2026-12-19 | Agreed 2026-12-14: WebGPU, as every other AI tool, with the MoVQ encoder and decoder on the CPU (they ran out of graphics memory on WebGPU at 768); about 55 s per 768 fill. Chosen over ONNX Runtime's CUDA backend (10.9 s, 5.3 GB, NVIDIA only, a new dependency). |
+| 107 | Where the generative fill files come from | Dropped 2026-12-19 | Agreed 2026-12-14: a release asset set on the public `otissv/lemonify` GitHub repo (release `models-kandinsky-1`), as decisions 61, 67 and 72, pinned by URL and SHA-256; the UNet's weights are split into two files under GitHub's 2 GiB limit per asset; the user publishes it. |
+| 108 | Generative fill came out as noise on the graphics card | Dropped 2026-12-19 | Agreed 2026-12-17: replace `unet.onnx` with a rebuilt graph file, its first convolution padded from 9 to 12 input channels with zeros and the timestep sine and cosine in fp32, pinned in the catalogue; the weights files stay as they are; the user publishes it as a release asset. Measured 2026-12-17 on the RTX 3080 (ONNX Runtime 1.31.1, WebGPU): of the UNet's 442 heavy nodes run alone, only the first convolution (9 channels in) was wrong, 120% off the CPU in fp16 and fp32 at every size tried; padded to 10, 11, 12 or 16 channels it was within 0.11%. The sine and cosine were 6 to 9% off in fp16 and exact in fp32. Chosen over rewriting the graph when the server loads it and running that convolution on the CPU. |
 
-## Generative fill build
+## Generative fill
 
-Checklist for decisions 99 to 105.
-
-- [x] ONNX export trial (decision 100), `.tools/model-trials/generative-fill/export.py`: text encoder, prior and UNet in fp16 (1.33, 1.96 and 2.39 GB), MoVQ encoder and decoder in fp32 (105 and 154 MB), within 0.2 to 0.34% of PyTorch; the fill at 768 with 50 steps matched the PyTorch trial in 10.9 s on CUDA. The card peaked at 8.2 GB with about 2.9 GB held by other processes.
-- [x] Graphics memory on WebGPU in Node, one graph at a time (decisions 101 and 106), `.tools/model-trials/generative-fill/webgpu-memory.mjs`: text encoder 1,452 MiB and 0.15 s, prior 1,975 MiB and 0.1 s a step, UNet 6,220 MiB and 0.52 s a step, each freed on release; the MoVQ encoder ran out of memory on WebGPU at 768, so MoVQ runs on the CPU: 6.5 s to encode and 15.3 s to decode. About 55 s per 768 fill.
-- [x] Publish the five graphs, `clip_mean`, `clip_std` and the blank-picture embedding, with the Apache-2.0 licence, and pin them in a catalogue by URL and SHA-256 (decision 6): release `models-kandinsky-1`, pinned in `src/lib/ai/generative-fill-models.json` with CLIP's `vocab.json` and `merges.txt` from the prior's repository at `9fc51ad`.
-- [x] CLIP tokenizer, and the prior (UnCLIP) and decoder (DDPM) schedulers in TypeScript, checked against diffusers' numbers: the tokenizer gives the Hugging Face library's ids for 13 prompts, and the schedulers its steps to float32 rounding.
-- [x] Engine in the GPU worker: prior, then the decoder, one graph on the card at a time; 50 steps (decision 103); a square crop around the painted area at 768, pasted back (decision 102); seeded. Other engines free their graphics memory before a fill runs (decision 101). A full fill on the CPU took 8.3 minutes in the process test.
-- [x] Generative fill step: the shared mask tools, a prompt, the result as an AI layer, a seed and "Try again" (decision 104); server only (decision 105).
-- [x] CLI with the same options, registered in `parity.ts`: `document step generative-fill`.
-- [x] Docs: a generative fill page, the CLI guide, the README and credits (none needed: Apache-2.0, like LaMa, and the credits list only CC BY models).
-- [x] Checked in the website and the CLI on the tiger document, 2026-12-15: the website filled a painted area on the CPU after "not enough graphics memory", with the result live as a "Generative fill" layer and "Try again" showing its seed; the CLI filled `--rect 20,120,100,60` with seed 42, printed that the model ran on the CPU, and added the layer.
-- [x] Rebuild `unet.onnx` (decision 108): the first convolution padded to 12 input channels and the timestep sine and cosine in fp32, by `.tools/model-trials/generative-fill/repair.py`, which `export.py` applies to a new export; 1,429,388 bytes, within 0.05% of PyTorch on the CPU (the graph it replaces: 0.09%).
-- [x] Checked the rebuilt UNet on the RTX 3080 with `pnpm compare:fill-devices`, 2026-12-17 (decision 108): all 50 decoder steps ran on the card, the sampled ones 1.2 to 4.6% from the CPU (63% before), and the picture around the area came back within 7.5 of 255.
-- [x] Pin the new `unet.onnx` in the catalogue by URL, SHA-256 and size, as the `models-kandinsky-2` release (decisions 107 and 108).
-- [x] The user published `.tools/model-trials/generative-fill/release-2` (`unet.onnx` and `EXPORT.md`) as the `models-kandinsky-2` release of `otissv/lemonify`, 2026-12-17; the asset's SHA-256 and size match the catalogue (decisions 107 and 108).
-- [x] Docs: the generative fill page and the release's `EXPORT.md` describe the rebuilt graph (decision 108).
+Generative fill will not be implemented on the server (2026-12-19). It was built with Kandinsky 2.2 inpaint (decisions 99 to 108) and then removed: the fills were not good enough, and on the graphics card the text encoder and the prior gave a washed-out result.
 
 ## Text reading build
 
@@ -416,7 +401,7 @@ The figures are estimates of the peak VRAM for one image, about 1024 px on the l
 | Large  | 6 to 10 GB | 8 to 12 GB GPUs; at the edge of a 10 GB RTX 3080         |
 | Huge   | over 10 GB | Not on a 10 GB GPU                                       |
 
-Inpainting does not need much on its own. LaMa, the usual model for removing objects, has 51 million parameters and is a Small tool when it works on a crop around the area to fill, which is how it is normally run. What needs a lot of VRAM is generative fill with a diffusion model, which paints new content from a text prompt. The one open model that fits a 10 GB GPU is Kandinsky 2.2 inpaint (about 2.4 billion parameters, Large). It is not a micro model and is much slower than LaMa, so it comes last, and its VRAM is measured before anything else is built for it. The other diffusion models are left out: Stable Diffusion's OpenRAIL licences restrict use, FLUX.1 Fill [dev] forbids commercial use, and Kandinsky 3 is too large.
+Inpainting does not need much on its own. LaMa, the usual model for removing objects, has 51 million parameters and is a Small tool when it works on a crop around the area to fill, which is how it is normally run. What needs a lot of VRAM is generative fill with a diffusion model, which paints new content from a text prompt; it will not be implemented on the server (see [Generative fill](#generative-fill)).
 
 ## Tools that change the picture
 
@@ -425,7 +410,6 @@ Inpainting does not need much on its own. LaMa, the usual model for removing obj
 | Upscale (built)             | Enlarges the image 2× to 4× and adds detail                | Small or old images, print                                                        | Real-ESRGAN family                                    | BSD 3; see below     | Small: 0.5 to 2 GB, in tiles                                                        |
 | Remove background           | Cuts the subject out and makes the rest transparent        | Product shots, portraits, stickers, a subject on a new background                 | BiRefNet lite, BiRefNet, U²-Net                       | MIT; Apache 2.0      | Small: 1 to 2 GB (lite); Medium: 3 to 4 GB                                          |
 | Object removal (inpainting) | Fills a painted area with what was likely behind it        | Removing people, wires, spots, text or your own watermarks                        | LaMa, MI-GAN                                          | Apache 2.0; MIT      | Small: 1 to 3 GB on a crop (MI-GAN: Tiny)                                           |
-| Generative fill             | Paints new content into a painted area from a prompt       | Replacing an object or the sky with something described, such as "a wooden bench" | Kandinsky 2.2 inpaint                                 | Apache 2.0           | Large: about 6 to 8 GB; about 4 GB with the prior moved off the GPU when it is done |
 | Denoise                     | Removes sensor noise and keeps detail                      | Low-light and high-ISO photos                                                     | SCUNet, NAFNet                                        | Apache 2.0; MIT      | Small: 1 to 3 GB, in tiles                                                          |
 | Deblur                      | Sharpens motion and focus blur                             | Shaky or slightly missed shots                                                    | Restormer (motion, defocus), NAFNet                   | MIT                  | Medium: 5.7 GB at 512 px tiles (measured)                                           |
 | Colourise                   | Adds plausible colour to black-and-white photos            | Old family photos, archive scans                                                  | DDColor (tiny, large)                                 | Apache 2.0           | Small: 1 to 3 GB                                                                    |
@@ -472,10 +456,11 @@ These work on the library, not the picture, so they are a separate feature from 
 | Stable Diffusion 1.5, SDXL       | Generative fill   | OpenRAIL licences restrict use, so they are not open source, and they are not micro models.                                                                                                                                                                                                                                                                  |
 | FLUX.1 Fill [dev]                | Generative fill   | Non-commercial licence, and over 10 GB.                                                                                                                                                                                                                                                                                                                      |
 | Kandinsky 3 and 3.1 inpaint      | Generative fill   | Apache 2.0, but about 12 billion parameters: over 10 GB.                                                                                                                                                                                                                                                                                                     |
+| Kandinsky 2.2 inpaint | Generative fill | Apache 2.0, but its fills were not good enough; generative fill will not be implemented on the server. |
 
 ## Build order
 
-Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All of these are Small or Tiny except generative fill, which is Large and comes last.
+Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All of these are Small or Tiny.
 
 1. Remove background.
 2. Click to select, which brings the mask design every selection tool needs.
@@ -491,7 +476,6 @@ Ordered by how useful a tool is, keeping to what runs on a 10 GB RTX 3080. All o
 12. Deblur.
 13. Low-light enhance.
 14. The library tools: search by meaning, then captions, then text reading.
-15. Generative fill (Kandinsky 2.2 inpaint), once its VRAM is measured on this machine.
 
 ## Before the first tool
 

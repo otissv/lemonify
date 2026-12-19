@@ -27,8 +27,7 @@ function cancelWhenAllAbort(
 
 /**
  * Runs Jobs that share a tool and settings as one batch on the tool's
- * engine, so the model loads once; a tool that holds the GPU alone has every
- * other engine free its graphics memory first (AI tools decision 101). Throws if the engine fails or the whole
+ * engine, so the model loads once. Throws if the engine fails or the whole
  * batch is cancelled; on return every output file is written.
  */
 export async function runAiBatch(
@@ -37,9 +36,7 @@ export async function runAiBatch(
   settings: AiToolSettings,
   entries: ReadonlyArray<AiBatchEntry>,
 ): Promise<void> {
-  const entry = registry.get(tool)
-  if (entry.holdsGpuAlone) await registry.releaseGpuExcept(tool)
-  const running = entry.engine.run(
+  const running = registry.get(tool).engine.run(
     {
       tool,
       settings,

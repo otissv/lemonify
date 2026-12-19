@@ -161,10 +161,6 @@ export class LowLightEngine implements AiStepEngine {
     return this.#sessions.close()
   }
 
-  releaseGpu(): Promise<void> {
-    return this.#sessions.releaseGpu()
-  }
-
   #models(): ReadonlyArray<LowLightModel> {
     return this.#options.models ?? lowLightModelsFor(LowLightRunsOn.Server)
   }

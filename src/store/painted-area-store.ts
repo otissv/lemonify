@@ -15,7 +15,7 @@ export const DEFAULT_AREA_BRUSH_SIZE = 40
 export const MIN_AREA_BRUSH_SIZE = 1
 export const MAX_AREA_BRUSH_SIZE = MAX_AREA_RADIUS * 2
 
-/** What is painted for Object removal or generative fill on a document: the pixel layer it is on, and its strokes in the layer's own coordinates. */
+/** What is painted for Object removal on a document: the pixel layer it is on, and its strokes in the layer's own coordinates. */
 export interface PaintedArea {
   layerId: string
   strokes: ReadonlyArray<AreaStroke>
@@ -63,11 +63,9 @@ function extended(stroke: AreaStroke, point: AreaPoint): AreaStroke {
 }
 
 /**
- * The area Object removal and generative fill fill (AI tools decisions 18 and
- * 104), painted with the brush they share on the canvas and shared with their
- * options in the sidebar, per document, so an area painted with one tool can
- * be filled with the other. It is about the screen only until Apply or
- * Generate sends it to the core, so it is never saved.
+ * The area Object removal fills (AI tools decision 18), painted with the brush
+ * on the canvas and shared with its options in the sidebar, per document. It is
+ * about the screen only until Apply sends it to the core, so it is never saved.
  */
 export const usePaintedAreaStore = create<PaintedAreaState>()((set) => {
   function change(

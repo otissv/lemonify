@@ -1,12 +1,19 @@
+import { readFile, stat } from 'node:fs/promises'
+import path from 'node:path'
+
 import { z } from 'zod'
 
 import { AiToolId } from '../../../src/features/ai/ai-tools.ts'
+import { AreaRectangleSchema } from '../../../src/features/ai/object-area.ts'
+import type { AreaRectangle } from '../../../src/features/ai/object-area.ts'
 import {
   OBJECT_REMOVAL_IMAGE,
   OBJECT_REMOVAL_LAYER_NAME,
 } from '../../../src/features/ai/object-removal.ts'
 import { defaultInpaintModel } from '../../../src/lib/ai/inpaint-catalogue.ts'
-import { JobFailedError } from '../../../src/server/errors.ts'
+import { ImageOptionsError } from '../../../src/lib/images/errors.ts'
+import { parseWithSchema } from '../../../src/lib/images/validation.ts'
+import { JobFailedError, ValidationError } from '../../../src/server/errors.ts'
 import { JobKind, JobState } from '../../../src/server/jobs/job-types.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { withWorkers } from '../job-workers.ts'
@@ -17,9 +24,46 @@ import {
   withPreview,
 } from '../preview-flag.ts'
 import { waitForJob } from '../wait-for-job.ts'
-import { areaImage, rectanglesFromFlags } from './fill-area-flags.ts'
 
 const FAILED = 'Object removal did not finish.'
+const NUMBER = String.raw`-?\d+(?:\.\d+)?`
+const RECTANGLE = new RegExp(
+  `^(${NUMBER}),(${NUMBER}),(${NUMBER}),(${NUMBER})$`,
+)
+
+/** The rectangles to fill, from --rect, in the layer's own pixels (AI tools decision 18). */
+export function rectanglesFromFlags(
+  texts: ReadonlyArray<string>,
+): AreaRectangle[] {
+  const rectangles: AreaRectangle[] = []
+  for (const text of texts) {
+    const match = RECTANGLE.exec(text)
+    if (match === null)
+      throw new ImageOptionsError([
+        `"${text}" is not a rectangle: give it as left,top,width,height in the layer's own pixels.`,
+      ])
+    rectangles.push(
+      parseWithSchema(AreaRectangleSchema, {
+        left: Number(match[1]),
+        top: Number(match[2]),
+        width: Number(match[3]),
+        height: Number(match[4]),
+      }),
+    )
+  }
+  return rectangles
+}
+
+async function areaImage(
+  file: string | undefined,
+): Promise<Uint8Array | undefined> {
+  if (file === undefined) return undefined
+  const resolved = path.resolve(file)
+  const info = await stat(resolved).catch(() => undefined)
+  if (info === undefined || !info.isFile())
+    throw new ValidationError('That area image does not exist.')
+  return new Uint8Array(await readFile(resolved))
+}
 
 export const documentStepRemoveObjectCommand = defineAppCommand({
   name: 'document step remove-object',

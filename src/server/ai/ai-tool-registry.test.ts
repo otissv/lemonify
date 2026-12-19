@@ -3,10 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 
 import { FakeAiEngine } from '../testing/fakes.ts'
-import type { AiEngine } from './ai-engine.ts'
 import {
   AiToolRegistry,
-  generativeFillEntry,
   objectRemovalEntry,
   upscaleEntry,
 } from './ai-tool-registry.ts'
@@ -72,40 +70,5 @@ describe('AiToolRegistry', () => {
     expect(batchKey({ model: 'lama', area: { ...area, left: 2 } })).not.toBe(
       key,
     )
-  })
-
-  it("frees every other engine's graphics memory for a tool that holds the GPU alone, as generative fill does (decision 101)", async () => {
-    const freed: string[] = []
-    const engineNamed = (name: string): AiEngine => ({
-      run: () => ({ result: Promise.resolve([]), cancel() {} }),
-      async releaseGpu() {
-        freed.push(name)
-      },
-    })
-    const inpaint = engineNamed('inpaint')
-    const fill = engineNamed('fill')
-    const withFill = new AiToolRegistry([
-      objectRemovalEntry(inpaint),
-      generativeFillEntry(fill),
-      upscaleEntry(new FakeAiEngine()),
-    ])
-    expect(withFill.get(AiToolId.GenerativeFill).holdsGpuAlone).toBe(true)
-    expect(withFill.get(AiToolId.ObjectRemoval).holdsGpuAlone).toBeUndefined()
-    await withFill.releaseGpuExcept(AiToolId.GenerativeFill)
-    expect(freed).toEqual(['inpaint'])
-  })
-
-  it('keys a generative fill batch by a fingerprint of its settings, so each fill is its own batch', () => {
-    const { batchKey } = new AiToolRegistry([
-      generativeFillEntry(new FakeAiEngine()),
-    ]).get(AiToolId.GenerativeFill)
-    const settings = {
-      model: 'kandinsky-2-2',
-      area: { left: 0, top: 0, width: 1, height: 1, png: 'x'.repeat(5000) },
-      prompt: 'a bench',
-      seed: 1,
-    }
-    expect(batchKey(settings)).toMatch(/^generative-fill:[0-9a-f]{64}$/)
-    expect(batchKey({ ...settings, seed: 2 })).not.toBe(batchKey(settings))
   })
 })

@@ -20,8 +20,6 @@ export interface AiToolEntry {
   maxBatch?: number
   /** The models an AI step's tool offers; a mask tool has none to choose. */
   catalogue?: () => Promise<AiCatalogue>
-  /** The tool needs the graphics card to itself: every other engine frees its graphics memory before it runs (AI tools decision 101). */
-  holdsGpuAlone?: true
 }
 
 /** Batching by identical settings, which is right for any tool that has one model load per settings. */
@@ -66,15 +64,6 @@ export class AiToolRegistry {
         `The AI tool "${tool}" is not a step and has no models to choose.`,
       )
     return catalogue()
-  }
-
-  /** Lets every engine but `tool`'s free the graphics memory its loaded models hold. */
-  async releaseGpuExcept(tool: AiToolId): Promise<void> {
-    const own = this.get(tool).engine
-    const engines = new Set<AiEngine>()
-    for (const entry of this.#entries.values())
-      if (entry.engine !== own) engines.add(entry.engine)
-    for (const engine of engines) await engine.releaseGpu?.()
   }
 
   /** Lets each engine free what it holds, such as loaded models. */
@@ -153,32 +142,15 @@ export function clickSelectEntry(engine: AiEngine): AiToolEntry {
   }
 }
 
-/** Batching by a fingerprint of the settings rather than the settings themselves, for tools whose settings hold an area image. */
-function batchByFingerprint(
-  tool: AiToolId,
-): (settings: AiToolSettings) => string {
-  return (settings) =>
-    `${tool}:${createHash('sha256')
-      .update(JSON.stringify(sortedEntries(settings)))
-      .digest('hex')}`
-}
-
 /** Object removal, on the inpainting engine (AI tools decisions 16 and 19): its output is a new pixel layer. Each area is a batch of its own, keyed by a fingerprint of its settings rather than the area itself. */
 export function objectRemovalEntry(engine: AiEngine): AiToolEntry {
   return {
     summary: AI_TOOLS[AiToolId.ObjectRemoval],
     engine,
-    batchKey: batchByFingerprint(AiToolId.ObjectRemoval),
-  }
-}
-
-/** Generative fill, on Kandinsky 2.2 (AI tools decisions 99 to 106): its output is a new pixel layer. Each fill is a batch of its own, keyed by a fingerprint of its settings, and it holds the GPU alone while it runs (decision 101). */
-export function generativeFillEntry(engine: AiEngine): AiToolEntry {
-  return {
-    summary: AI_TOOLS[AiToolId.GenerativeFill],
-    engine,
-    batchKey: batchByFingerprint(AiToolId.GenerativeFill),
-    holdsGpuAlone: true,
+    batchKey: (settings) =>
+      `${AiToolId.ObjectRemoval}:${createHash('sha256')
+        .update(JSON.stringify(sortedEntries(settings)))
+        .digest('hex')}`,
   }
 }
 

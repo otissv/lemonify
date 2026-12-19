@@ -231,27 +231,4 @@ describe('placing a model on the GPU or the CPU (AI tools decision 49)', () => {
       ['cpu', true],
     ])
   })
-
-  it('frees the models it holds on the GPU when asked, keeping those on the CPU, and loads them again when next used', async () => {
-    const pool = new PlacedSessions<FakeSession>({
-      device: 'webgpu',
-      freeGpuBytes: async () => 8 * GB,
-    })
-    const sessions: FakeSession[] = []
-    const load = async (device: OnnxDevice) => {
-      const session = new FakeSession(device)
-      sessions.push(session)
-      return session
-    }
-    const use = async (session: FakeSession) => session.device
-    await pool.run('gpu', GB, load, use, () => {})
-    await pool.run('cpu', 9 * GB, load, use, () => {})
-    await pool.releaseGpu()
-    expect(sessions.map(({ device, released }) => [device, released])).toEqual([
-      ['webgpu', true],
-      ['cpu', false],
-    ])
-    expect(await pool.run('gpu', GB, load, use, () => {})).toBe('webgpu')
-    expect(sessions).toHaveLength(3)
-  })
 })
