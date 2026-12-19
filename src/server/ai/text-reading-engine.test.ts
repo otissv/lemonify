@@ -92,19 +92,24 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
+const THREADS = 3
+
 function engineWith(
   reader: FakeReader,
   overrides: Partial<TextReadingSessions> = {},
 ) {
   const detector = new FakeDetector()
   const loads = { detector: 0, reader: 0, installs: [] as string[] }
+  const threads: number[] = []
   const sessions: TextReadingSessions = {
-    detector: async () => {
+    detector: async (_file, given) => {
       loads.detector += 1
+      threads.push(given)
       return detector
     },
-    reader: async () => {
+    reader: async (_file, given) => {
       loads.reader += 1
+      threads.push(given)
       return reader
     },
     ...overrides,
@@ -118,8 +123,9 @@ function engineWith(
     },
     readDictionary: async () => DICTIONARY,
     sessions,
+    threads: THREADS,
   })
-  return { engine, detector, loads }
+  return { engine, detector, loads, threads }
 }
 
 describe('readerCharacters', () => {
@@ -151,6 +157,12 @@ describe('OnnxTextReadingEngine', () => {
     await engine.close()
     expect(detector.released).toBe(true)
     expect(reader.released).toBe(true)
+  })
+
+  it('loads each model with the threads the engine was given', async () => {
+    const { engine, threads } = engineWith(new FakeReader([]))
+    await engine.read(picture, 'latin')
+    expect(threads).toEqual([THREADS, THREADS])
   })
 
   it("loads another script's reader the first time that script is asked for", async () => {

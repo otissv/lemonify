@@ -1,6 +1,7 @@
 import type { CaptionModel } from '@/lib/ai/caption-catalogue'
 
 import { AiEngineError } from './ai-engine.ts'
+import { createCpuSession } from './cpu-session.ts'
 import type {
   CaptionNetworks,
   CaptionRun,
@@ -25,14 +26,6 @@ async function loadRuntime(): Promise<Ort> {
   // ONNX Runtime reports usage to Microsoft unless told not to, read when it first loads; Lemonify sends nothing about its users anywhere.
   process.env.ORT_DISABLE_TELEMETRY = '1'
   return import('onnxruntime-node')
-}
-
-function cpuSession(ort: Ort, file: string): Promise<Session> {
-  return ort.InferenceSession.create(file, {
-    executionProviders: ['cpu'],
-    graphOptimizationLevel: 'all',
-    logSeverityLevel: 3,
-  })
 }
 
 function broken(model: CaptionModel, detail: string): AiEngineError {
@@ -281,6 +274,7 @@ class OrtCaptionRun implements CaptionRun {
 export const onnxRuntimeCaptionNetworks: LoadCaptionNetworks = async (
   paths,
   model,
+  threads,
 ) => {
   const ort = await loadRuntime()
   const sessions: Session[] = []
@@ -291,7 +285,7 @@ export const onnxRuntimeCaptionNetworks: LoadCaptionNetworks = async (
       paths.encoder,
       paths.decoder,
     ])
-      sessions.push(await cpuSession(ort, file))
+      sessions.push(await createCpuSession(ort, file, threads))
   } catch (error) {
     for (const session of sessions) await session.release()
     throw error

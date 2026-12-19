@@ -1,6 +1,7 @@
 import type { SearchModel } from '@/lib/ai/search-catalogue'
 
 import { AiEngineError } from './ai-engine.ts'
+import { createCpuSession } from './cpu-session.ts'
 import type { SearchSessionFactories } from './search-engine.ts'
 
 type Ort = typeof import('onnxruntime-node')
@@ -10,14 +11,6 @@ async function loadRuntime(): Promise<Ort> {
   // ONNX Runtime reports usage to Microsoft unless told not to, read when it first loads; Lemonify sends nothing about its users anywhere.
   process.env.ORT_DISABLE_TELEMETRY = '1'
   return import('onnxruntime-node')
-}
-
-async function cpuSession(ort: Ort, file: string): Promise<Session> {
-  return ort.InferenceSession.create(file, {
-    executionProviders: ['cpu'],
-    graphOptimizationLevel: 'all',
-    logSeverityLevel: 3,
-  })
 }
 
 /** Runs one feed and gives a copy of the named output, freeing every tensor. */
@@ -44,9 +37,9 @@ async function runOne(
 
 /** SigLIP 2's picture and text models on ONNX Runtime for Node, on the CPU (AI tools decision 78). */
 export const onnxRuntimeSearchSessions: SearchSessionFactories = {
-  async picture(file, model) {
+  async picture(file, model, threads) {
     const ort = await loadRuntime()
-    const session = await cpuSession(ort, file)
+    const session = await createCpuSession(ort, file, threads)
     const { input, output } = model.picture
     return {
       run: (pixels) =>
@@ -66,9 +59,9 @@ export const onnxRuntimeSearchSessions: SearchSessionFactories = {
       release: () => session.release(),
     }
   },
-  async text(file, model) {
+  async text(file, model, threads) {
     const ort = await loadRuntime()
-    const session = await cpuSession(ort, file)
+    const session = await createCpuSession(ort, file, threads)
     const { input, output } = model.text
     return {
       run: (ids) =>

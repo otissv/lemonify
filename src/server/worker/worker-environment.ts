@@ -60,11 +60,11 @@ export function workerPriority(serverPriority: number): number {
 }
 
 /**
- * How many threads Sharp may use for one image in a CPU worker: the cores the
+ * How many threads Sharp, or a model of picture indexing, may use for one job in a CPU worker: the cores the
  * web server does not keep (`CORES_KEPT_FOR_WEB_SERVER`), shared between the
  * CPU workers, so together they never take the cores its requests need.
  */
-export function imageThreadsPerWorker(
+export function threadsPerCpuWorker(
   cpuCount: number,
   cpuWorkers: number,
 ): number {

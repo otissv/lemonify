@@ -24,6 +24,7 @@ const SIGN = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240">
 describe('text reading with PaddleOCR', () => {
   const engine = new OnnxTextReadingEngine({
     modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    threads: 4,
   })
   let directory = ''
 

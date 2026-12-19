@@ -114,6 +114,8 @@ class FakeNetworks implements CaptionNetworks {
   }
 }
 
+const THREADS = 3
+
 const PATHS: CaptionModelPaths = {
   vision: 'vision.onnx',
   embed: 'embed.onnx',
@@ -127,6 +129,7 @@ let picture = ''
 let networks: FakeNetworks
 let installs = 0
 let loads = 0
+let loadedWith: number[] = []
 
 function engine(options: { failInstall?: boolean } = {}): OnnxCaptionEngine {
   return new OnnxCaptionEngine({
@@ -137,7 +140,9 @@ function engine(options: { failInstall?: boolean } = {}): OnnxCaptionEngine {
       if (options.failInstall) throw new Error('offline')
       return PATHS
     },
-    networks: async () => {
+    threads: THREADS,
+    networks: async (_paths, _model, threads) => {
+      loadedWith.push(threads)
       loads += 1
       return networks
     },
@@ -146,6 +151,7 @@ function engine(options: { failInstall?: boolean } = {}): OnnxCaptionEngine {
 }
 
 beforeEach(async () => {
+  loadedWith = []
   directory = await mkdtemp(path.join(os.tmpdir(), 'caption-engine-'))
   picture = path.join(directory, 'red.png')
   await sharp({
@@ -169,6 +175,11 @@ afterEach(async () => {
 })
 
 describe('nextToken', () => {
+  it('loads the graphs with the threads the engine was given', async () => {
+    await engine().caption(picture)
+    expect(loadedWith).toEqual([THREADS])
+  })
+
   it('picks the likeliest token', () => {
     expect(nextToken(logitsFor(5), [2, 0], 3)).toBe(5)
   })

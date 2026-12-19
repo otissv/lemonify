@@ -35,6 +35,7 @@ export interface CaptionNetworks {
 export type LoadCaptionNetworks = (
   paths: CaptionModelPaths,
   model: CaptionModel,
+  threads: number,
 ) => Promise<CaptionNetworks>
 
 /** Writes one-sentence captions of pictures (AI tools decisions 85 to 87). */
@@ -50,6 +51,8 @@ export interface CaptionEngine {
 export type OnnxCaptionEngineOptions = {
   /** Where the models are downloaded to and kept (`ONNX_MODELS_ROOT`). */
   modelsRoot: string
+  /** The threads each model may work with. */
+  threads: number
   /** The pinned catalogue's model unless a test gives its own. */
   model?: CaptionModel
   /** Downloads the model's files on first use, checked by SHA-256 (decision 6). */
@@ -149,7 +152,8 @@ export class OnnxCaptionEngine implements CaptionEngine {
       const tokens = ByteLevelDecoder.fromJson(
         await readTokenizer(paths.tokenizer),
       )
-      return { networks: await load(paths, this.model), tokens }
+      const networks = await load(paths, this.model, options.threads)
+      return { networks, tokens }
     })
   }
 

@@ -35,6 +35,7 @@ describe('captions with Florence-2 base', () => {
   const model = defaultCaptionModel()
   const engine = new OnnxCaptionEngine({
     modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    threads: 4,
   })
   let directory = ''
 

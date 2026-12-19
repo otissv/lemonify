@@ -25,8 +25,13 @@ export interface SearchSessionFactories {
   picture(
     file: string,
     model: SearchModel,
+    threads: number,
   ): Promise<SearchSession<Float32Array>>
-  text(file: string, model: SearchModel): Promise<SearchSession<BigInt64Array>>
+  text(
+    file: string,
+    model: SearchModel,
+    threads: number,
+  ): Promise<SearchSession<BigInt64Array>>
 }
 
 /** Works out the numbers that search by meaning compares (AI tools decisions 77 and 78). */
@@ -44,6 +49,8 @@ export interface SearchEngine {
 export interface OnnxSearchEngineOptions {
   /** Where the models are downloaded to and kept (`ONNX_MODELS_ROOT`). */
   modelsRoot: string
+  /** The threads each model may work with. */
+  threads: number
   /** The pinned catalogue's model unless a test gives its own. */
   model?: SearchModel
   /** Downloads the model's files on first use, checked by SHA-256 (decision 6). */
@@ -117,14 +124,23 @@ export class OnnxSearchEngine implements SearchEngine {
         JSON.parse(await readFile(file, 'utf8')) as unknown)
     this.#files = new Lazy(() => install(options.modelsRoot, this.model))
     this.#picture = new Lazy(async () =>
-      sessions.picture((await this.#files.get()).picture, this.model),
+      sessions.picture(
+        (await this.#files.get()).picture,
+        this.model,
+        options.threads,
+      ),
     )
     this.#text = new Lazy(async () => {
       const files = await this.#files.get()
       const tokenizer = BpeTokenizer.fromJson(
         await readTokenizer(files.tokenizer),
       )
-      return { session: await sessions.text(files.text, this.model), tokenizer }
+      const session = await sessions.text(
+        files.text,
+        this.model,
+        options.threads,
+      )
+      return { session, tokenizer }
     })
   }
 

@@ -47,8 +47,8 @@ export interface TextReaderSession {
 
 /** Loads the text finder and the readers (AI tools decision 92), on the CPU (decision 94). */
 export interface TextReadingSessions {
-  detector(file: string): Promise<TextDetectorSession>
-  reader(file: string): Promise<TextReaderSession>
+  detector(file: string, threads: number): Promise<TextDetectorSession>
+  reader(file: string, threads: number): Promise<TextReaderSession>
 }
 
 /** Reads the text in pictures (AI tools decisions 92 to 94). */
@@ -61,6 +61,8 @@ export interface TextReadingEngine {
 export type OnnxTextReadingEngineOptions = {
   /** Where the models are downloaded to and kept (`ONNX_MODELS_ROOT`). */
   modelsRoot: string
+  /** The threads each model may work with. */
+  threads: number
   /** The pinned catalogue unless a test gives its own. */
   manifest?: TextReadingManifest
   installDetector?: (root: string) => Promise<string>
@@ -164,7 +166,10 @@ export class OnnxTextReadingEngine implements TextReadingEngine {
     this.#sessions = options.sessions ?? onnxRuntimeTextSessions
     const install = options.installDetector ?? installTextDetector
     this.#detector = new Lazy(async () =>
-      this.#sessions.detector(await install(options.modelsRoot)),
+      this.#sessions.detector(
+        await install(options.modelsRoot),
+        options.threads,
+      ),
     )
   }
 
@@ -280,7 +285,11 @@ export class OnnxTextReadingEngine implements TextReadingEngine {
       const characters = readerCharacters(
         await readDictionary(paths.dictionary),
       )
-      return { session: await this.#sessions.reader(paths.reader), characters }
+      const session = await this.#sessions.reader(
+        paths.reader,
+        this.#options.threads,
+      )
+      return { session, characters }
     })
     this.#readers.set(script.id, lazy)
     return lazy

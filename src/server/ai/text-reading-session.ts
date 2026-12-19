@@ -1,4 +1,5 @@
 import { AiEngineError } from './ai-engine.ts'
+import { createCpuSession } from './cpu-session.ts'
 import type {
   TextDetectorSession,
   TextReaderSession,
@@ -15,14 +16,6 @@ async function loadRuntime(): Promise<Ort> {
   // ONNX Runtime reports usage to Microsoft unless told not to, read when it first loads; Lemonify sends nothing about its users anywhere.
   process.env.ORT_DISABLE_TELEMETRY = '1'
   return import('onnxruntime-node')
-}
-
-function cpuSession(ort: Ort, file: string): Promise<Session> {
-  return ort.InferenceSession.create(file, {
-    executionProviders: ['cpu'],
-    graphOptimizationLevel: 'all',
-    logSeverityLevel: 3,
-  })
 }
 
 /** Runs a graph with one input and gives its one output's numbers, freeing every tensor. */
@@ -95,12 +88,12 @@ class OrtTextReader implements TextReaderSession {
 
 /** PaddleOCR's text finder and readers on ONNX Runtime for Node, on the CPU (AI tools decisions 92 and 94). */
 export const onnxRuntimeTextSessions: TextReadingSessions = {
-  async detector(file) {
+  async detector(file, threads) {
     const ort = await loadRuntime()
-    return new OrtTextDetector(ort, await cpuSession(ort, file))
+    return new OrtTextDetector(ort, await createCpuSession(ort, file, threads))
   },
-  async reader(file) {
+  async reader(file, threads) {
     const ort = await loadRuntime()
-    return new OrtTextReader(ort, await cpuSession(ort, file))
+    return new OrtTextReader(ort, await createCpuSession(ort, file, threads))
   },
 }

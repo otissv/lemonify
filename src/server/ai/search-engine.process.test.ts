@@ -41,6 +41,7 @@ describe('search by meaning with SigLIP 2', () => {
   const model = defaultSearchModel()
   const engine = new OnnxSearchEngine({
     modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+    threads: 4,
   })
   let directory = ''
 

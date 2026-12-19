@@ -19,6 +19,7 @@ import type { SearchSession, SearchSessionFactories } from './search-engine.ts'
 
 const DIMENSIONS = 4
 const LENGTH = 6
+const THREADS = 3
 
 const model: SearchModel = { ...defaultSearchModel(), dimensions: DIMENSIONS }
 
@@ -71,17 +72,20 @@ function fakeSessions(
   text = new FakeSession<BigInt64Array>(Float32Array.of(0, 2, 0, 0)),
 ) {
   const loads: string[] = []
+  const threads: number[] = []
   const factories: SearchSessionFactories = {
-    picture: async (file) => {
+    picture: async (file, _model, given) => {
       loads.push(file)
+      threads.push(given)
       return picture
     },
-    text: async (file) => {
+    text: async (file, _model, given) => {
       loads.push(file)
+      threads.push(given)
       return text
     },
   }
-  return { factories, loads, picture, text }
+  return { factories, loads, threads, picture, text }
 }
 
 describe('the search engine (AI tools decisions 77 and 78)', () => {
@@ -112,6 +116,7 @@ describe('the search engine (AI tools decisions 77 and 78)', () => {
       modelsRoot: directory,
       model,
       sessions,
+      threads: THREADS,
       install: async (root) => {
         installs.push(root)
         return {
@@ -176,15 +181,23 @@ describe('the search engine (AI tools decisions 77 and 78)', () => {
     expect(installs).toEqual([directory])
   })
 
+  it('loads each model with the threads the engine was given', async () => {
+    const { factories, threads } = fakeSessions()
+    const search = engine(factories)
+    await search.picture(redFile)
+    await search.text('a')
+    expect(threads).toEqual([THREADS, THREADS])
+  })
+
   it('tries loading again after a load failed, and says search failed', async () => {
     let attempts = 0
     const { factories } = fakeSessions()
     const search = engine({
       ...factories,
-      picture: async (file, used) => {
+      picture: async (file, used, threads) => {
         attempts += 1
         if (attempts === 1) throw new Error('out of memory')
-        return factories.picture(file, used)
+        return factories.picture(file, used, threads)
       },
     })
     await expect(search.picture(redFile)).rejects.toThrow(

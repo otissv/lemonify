@@ -2,6 +2,7 @@ import type { Knex } from 'knex'
 
 import type { WorkerPool } from '@/features/ai/ai-tools'
 
+import os from 'node:os'
 import path from 'node:path'
 
 import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
@@ -50,6 +51,7 @@ import {
   sourcesDir,
   workDir,
 } from '../config/config.ts'
+import { threadsPerCpuWorker } from '../worker/worker-environment.ts'
 import type { Config } from '../config/config.ts'
 import { PostgresDocumentDao } from '../dao/postgres/document-dao.ts'
 import type { JobDao } from '../dao/job-dao.ts'
@@ -413,9 +415,16 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     logger,
     waitMs: PREVIEW_COPY_WAIT_MS,
   })
+  const modelThreads = threadsPerCpuWorker(
+    os.availableParallelism(),
+    config.cpuWorkers,
+  )
   const searchEngine =
     deps.searchEngine ??
-    new OnnxSearchEngine({ modelsRoot: path.resolve(ONNX_MODELS_ROOT) })
+    new OnnxSearchEngine({
+      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+      threads: modelThreads,
+    })
   const search = new SearchService({
     sources: daos.sources,
     search: daos.search,
@@ -429,7 +438,10 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
   })
   const captionEngine =
     deps.captionEngine ??
-    new OnnxCaptionEngine({ modelsRoot: path.resolve(ONNX_MODELS_ROOT) })
+    new OnnxCaptionEngine({
+      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+      threads: modelThreads,
+    })
   const captions = new CaptionService({
     sources: daos.sources,
     captions: daos.captions,
@@ -442,7 +454,10 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
   })
   const textEngine =
     deps.textEngine ??
-    new OnnxTextReadingEngine({ modelsRoot: path.resolve(ONNX_MODELS_ROOT) })
+    new OnnxTextReadingEngine({
+      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
+      threads: modelThreads,
+    })
   const texts = new TextReadingService({
     sources: daos.sources,
     texts: daos.texts,
