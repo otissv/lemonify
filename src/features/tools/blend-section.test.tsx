@@ -4,15 +4,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { DEFAULT_STEP_BLEND } from '@/features/pipeline/step-blend'
 import type { StepBlend } from '@/features/pipeline/step-blend'
-import { StepBlendForm } from '@/features/tools/step-blend-form'
+import { BlendSection, StepBlendOptions } from '@/features/tools/blend-section'
 
 function show(blend: StepBlend = DEFAULT_STEP_BLEND) {
   const onChange = vi.fn()
-  render(<StepBlendForm blend={blend} onChange={onChange} />)
+  render(<BlendSection blend={blend} onChange={onChange} />)
   return onChange
 }
 
-describe('StepBlendForm', () => {
+describe('BlendSection', () => {
   it('is headed Blend and shows the blend mode and opacity', () => {
     show({ mode: 'multiply', opacity: 40 })
 
@@ -44,5 +44,26 @@ describe('StepBlendForm', () => {
     await user.keyboard('{ArrowLeft}')
 
     expect(onChange).toHaveBeenCalledWith({ mode: 'overlay', opacity: 99 })
+  })
+})
+
+describe('StepBlendOptions', () => {
+  it('commits a change when focus leaves it', async () => {
+    const user = userEvent.setup()
+    const onBlendChange = vi.fn()
+    render(
+      <StepBlendOptions
+        blend={DEFAULT_STEP_BLEND}
+        onBlendChange={onBlendChange}
+      />,
+    )
+
+    await user.click(screen.getByRole('slider', { name: 'Opacity' }))
+    await user.keyboard('{ArrowLeft}')
+    await user.tab()
+    await user.tab()
+    await user.tab()
+
+    expect(onBlendChange).toHaveBeenCalledWith({ mode: 'normal', opacity: 99 })
   })
 })

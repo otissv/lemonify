@@ -149,11 +149,11 @@ describe('LutStepOptions', () => {
     expect(onLutChange).toHaveBeenCalledWith('film', 'linear')
   })
 
-  it('sets the strength as the opacity of its blend', async () => {
+  it('sets its opacity in the blend section, as every step does', async () => {
     const user = userEvent.setup()
     const { onBlendChange } = show(createLutStep('film'))
 
-    await user.click(screen.getByRole('slider', { name: 'Strength' }))
+    await user.click(screen.getByRole('slider', { name: 'Opacity' }))
     await user.keyboard('{ArrowLeft}')
     await user.tab()
     await user.tab()

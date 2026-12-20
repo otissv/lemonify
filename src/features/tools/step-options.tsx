@@ -78,7 +78,7 @@ import {
 } from '@/features/pipeline/step-blend'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 import { StepResetButton } from '@/features/tools/step-reset-button'
-import { StepBlendForm } from '@/features/tools/step-blend-form'
+import { StepBlendOptions } from '@/features/tools/blend-section'
 import { StepNameField } from '@/features/tools/step-name-field'
 import { LayerSettingsForm } from '@/features/tools/layer-settings-form'
 import { LayerStepOptions } from '@/features/tools/layer-step-options'
@@ -324,18 +324,13 @@ function SharpBlendOptions({
   step,
 }: SharpStepOptionsProps): React.JSX.Element {
   const stepId = step.id
-  const { draft, change, flush } = useStepDraft<StepBlend>(
-    step.blend ?? DEFAULT_STEP_BLEND,
-    (blend) => {
-      setStepBlend(documentId, stepId, blend)
-    },
-  )
-
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: blur bubbles from the form's fields, so this only saves the pending edit when focus leaves them
-    <div onBlur={flush}>
-      <StepBlendForm blend={draft} onChange={change} />
-    </div>
+    <StepBlendOptions
+      blend={step.blend ?? DEFAULT_STEP_BLEND}
+      onBlendChange={(blend) => {
+        setStepBlend(documentId, stepId, blend)
+      }}
+    />
   )
 }
 

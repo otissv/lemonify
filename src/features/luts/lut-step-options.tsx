@@ -13,9 +13,8 @@ import { LUT_GONE } from '@/features/luts/lut-step'
 import type { LutStep } from '@/features/luts/lut-step'
 import { DEFAULT_STEP_BLEND } from '@/features/pipeline/step-blend'
 import type { StepBlend } from '@/features/pipeline/step-blend'
-import { useStepDraft } from '@/features/pipeline/use-step-draft'
 import { OptionSelect } from '@/features/tools/blend-controls'
-import { StepBlendForm } from '@/features/tools/step-blend-form'
+import { StepBlendOptions } from '@/features/tools/blend-section'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 
 export const LUT_INPUT_LABELS: Readonly<Record<LutInput, string>> = {
@@ -128,10 +127,6 @@ export function LutStepOptions({
   onBlendChange,
 }: LutStepOptionsProps): React.JSX.Element {
   const { lutId, input } = step
-  const { draft, change, flush } = useStepDraft<StepBlend>(
-    step.blend ?? DEFAULT_STEP_BLEND,
-    onBlendChange,
-  )
   const handleInputChange = useCallback(
     (next: LutInput): void => onLutChange(lutId ?? null, next),
     [onLutChange, lutId],
@@ -149,14 +144,10 @@ export function LutStepOptions({
           onChange={handleInputChange}
         />
       </div>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: blur bubbles from the form's fields, so this only saves the pending edit when focus leaves them */}
-      <div onBlur={flush}>
-        <StepBlendForm
-          opacityLabel="Strength"
-          blend={draft}
-          onChange={change}
-        />
-      </div>
+      <StepBlendOptions
+        blend={step.blend ?? DEFAULT_STEP_BLEND}
+        onBlendChange={onBlendChange}
+      />
     </>
   )
 }

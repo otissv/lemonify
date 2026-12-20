@@ -199,7 +199,7 @@ removed.
 
 A LUT step looks each colour of the picture before it up in one of your
 library LUTs (\`lut list\`). --lut-input says which colour space the LUT expects,
-srgb (the default) or linear; its --blend opacity is its strength.
+srgb (the default) or linear; its --blend opacity says how much of the LUT shows.
 
 A mask layer makes everything below it transparent where its mask is black,
 partly where grey, and leaves the steps after it alone. In an embedded document
@@ -456,7 +456,7 @@ empty); a document layer has no
 image of its own. A blend of {} takes the blend away.
 
 A LUT step takes --lut to use another library LUT, --no-lut to have none, and
---lut-input for the colour space the LUT expects. Its strength and blend mode
+--lut-input for the colour space the LUT expects. Its opacity and blend mode
 are set with --blend.
 
 A group takes --embedded-document on to become an embedded document layer: a

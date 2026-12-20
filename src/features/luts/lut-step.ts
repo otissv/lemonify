@@ -22,7 +22,7 @@ export const LUT_GONE = 'This LUT is no longer available.'
 
 /**
  * A LUT step: the picture before it looked up in a LUT from the library. Its
- * strength is its blend's opacity, from the picture before the step to the
+ * blend's opacity goes from the picture before the step to the
  * LUT's result.
  */
 export const LutStepSchema = z.strictObject({
