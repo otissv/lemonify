@@ -7,6 +7,7 @@ import {
   LibraryGrid,
   LibraryPicture,
   LibraryTile,
+  LIBRARY_TILE_COLUMNS,
 } from '@/features/library/library-parts'
 import { SelectMode } from '@/features/library/library-selection'
 
@@ -156,7 +157,7 @@ export function LibraryImages({
   return (
     <LibraryGrid
       label="Images"
-      className="grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]"
+      className={LIBRARY_TILE_COLUMNS}
       onKeyDown={handleKeyDown}
     >
       {sources.map((source) => (

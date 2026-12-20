@@ -1,5 +1,8 @@
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import sharp from 'sharp'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { writeCube } from '@/features/luts/cube-file'
 import { lutToHald } from '@/features/luts/hald'
@@ -33,6 +36,20 @@ const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
 const HOUR = 3_600_000
 const CUBE = writeCube(identityLut(2), 'identity')
+const SAMPLE = path.join(tmpdir(), `lut-preview-sample-${process.pid}.png`)
+const SAMPLE_COLOUR = { r: 200, g: 100, b: 50 }
+
+beforeAll(async () => {
+  await sharp({
+    create: { width: 4, height: 4, channels: 3, background: SAMPLE_COLOUR },
+  })
+    .png()
+    .toFile(SAMPLE)
+})
+
+afterAll(async () => {
+  await rm(SAMPLE, { force: true })
+})
 
 let memory: MemoryStore
 let documents: MemoryDocumentDao
@@ -56,6 +73,7 @@ beforeEach(() => {
     ids: new SequenceIds('lut'),
     maxUploadBytes: 100_000,
     changes,
+    previewSample: SAMPLE,
   })
 })
 
@@ -318,5 +336,30 @@ describe('LutService standard LUTs', () => {
     clock.advance(2 * HOUR)
 
     expect(await service.sweepOrphans(HOUR)).toBe(0)
+  })
+})
+
+describe('LutService.preview', () => {
+  async function colourOf(webp: Buffer): Promise<number[]> {
+    const data = await sharp(webp).removeAlpha().raw().toBuffer()
+    return [...data.subarray(0, 3)]
+  }
+
+  it('shows the sample picture through the LUT', async () => {
+    const inverted = identityLut(2)
+    inverted.values = inverted.values.map((value) => 1 - value)
+    const lut = await service.add(ANN, inverted, 'Invert')
+
+    const shown = await colourOf(await service.preview(ANN, lut.id))
+
+    for (const [channel, value] of [55, 155, 205].entries()) {
+      expect(Math.abs((shown[channel] ?? 0) - value)).toBeLessThanOrEqual(3)
+    }
+  })
+
+  it('shows only a LUT the User can use', async () => {
+    const lut = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+
+    await expect(service.preview(BEA, lut.id)).rejects.toThrow(NotFoundError)
   })
 })

@@ -372,6 +372,7 @@ export const LUT_COMMANDS = {
   add: [lutImportCommand, lutExportCommand],
   list: [lutListCommand],
   standard: [lutListCommand],
+  preview: { screenOnly: 'pictures each LUT on the Library page' },
   standardPage: {
     screenOnly:
       'pages the standard LUTs as the Library page scrolls; `lut list` lists them all',

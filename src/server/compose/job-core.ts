@@ -116,6 +116,7 @@ import type { ImageEngine } from '../tools/image-engine.ts'
 import { FilePaintCheckpoints } from '../tools/paint-checkpoints.ts'
 import { FileRenderStore } from '../tools/render-store.ts'
 import { FileResultStore } from '../tools/result-store.ts'
+import { LUT_PREVIEW_SAMPLE } from '../tools/lut-preview.ts'
 import { FileSourceStore } from '../tools/source-store.ts'
 import type { SourceStore } from '../tools/source-store.ts'
 import {
@@ -512,6 +513,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     ids,
     maxUploadBytes: config.maxUploadBytes,
     changes,
+    previewSample: path.resolve(LUT_PREVIEW_SAMPLE),
   })
   const documents = new DocumentService({
     luts: daos.luts,

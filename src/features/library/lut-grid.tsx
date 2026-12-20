@@ -3,9 +3,14 @@ import {
   useGridKeys,
   useSelectHandlers,
 } from '@/features/library/library-images'
-import { LibraryGrid, LibraryTile } from '@/features/library/library-parts'
+import {
+  LibraryGrid,
+  LibraryTile,
+  LIBRARY_TILE_COLUMNS,
+} from '@/features/library/library-parts'
 import type { SelectMode } from '@/features/library/library-selection'
 import type { LutSummary } from '@/features/luts/lut.schema'
+import { lutPreviewUrl } from '@/features/luts/lut-url'
 import { cn } from '@/lib/utils'
 
 /** "3D · 33": the kind of LUT and the size of its grid. */
@@ -38,7 +43,7 @@ function LutTile({ lut, selected, onSelect }: LutTileProps): React.JSX.Element {
         aria-pressed={selected}
         title={lut.name}
         className={cn(
-          'flex min-w-0 flex-col items-start gap-1 rounded-md border-2 px-3 pt-8 pb-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          'flex min-w-0 flex-col items-start gap-1 overflow-hidden rounded-md border-2 pb-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
           selected
             ? 'border-primary'
             : 'border-border hover:border-foreground/40',
@@ -47,8 +52,14 @@ function LutTile({ lut, selected, onSelect }: LutTileProps): React.JSX.Element {
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
       >
-        <span className="w-full truncate text-body-md">{lut.name}</span>
-        <span className="text-caption text-muted-foreground">
+        <img
+          src={lutPreviewUrl(lut.id)}
+          alt=""
+          loading="lazy"
+          className="aspect-square w-full bg-muted object-cover"
+        />
+        <span className="w-full truncate px-3 text-body-md">{lut.name}</span>
+        <span className="px-3 text-caption text-muted-foreground">
           {lutShape(lut)}
         </span>
       </button>
@@ -80,7 +91,7 @@ export function LutGrid({
   return (
     <LibraryGrid
       label="LUTs"
-      className="grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
+      className={LIBRARY_TILE_COLUMNS}
       onKeyDown={handleKeyDown}
     >
       {luts.map((lut) => (

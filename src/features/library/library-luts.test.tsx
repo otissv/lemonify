@@ -137,6 +137,17 @@ describe('the LUTs tab of the library page (LUT decision 6)', () => {
     expect(screen.queryByRole('list', { name: 'Images' })).toBeNull()
   })
 
+  it('pictures each LUT, read as it scrolls into view', async () => {
+    await openLuts()
+
+    const picture = screen
+      .getByRole('button', { name: 'Select Film' })
+      .querySelector('img')
+    expect(picture).toHaveAttribute('src', '/api/luts/film/preview')
+    expect(picture).toHaveAttribute('loading', 'lazy')
+    expect(picture).toHaveAttribute('alt', '')
+  })
+
   it('is reached from the Images tab', async () => {
     const user = userEvent.setup()
     await renderApp('/library')

@@ -4,6 +4,10 @@ import { cn } from '@/lib/utils'
 
 const EMPTY = 'Your library is empty.'
 
+/** The library page's tiles, the same size on every tab. */
+export const LIBRARY_TILE_COLUMNS =
+  'grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'
+
 interface LibraryGridProps {
   /** What the list holds, for assistive technology. */
   label?: string

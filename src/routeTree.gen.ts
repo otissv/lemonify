@@ -26,6 +26,7 @@ import { Route as ApiResultsIdRouteImport } from './routes/api/results.$id'
 import { Route as ApiSourcesIdRouteImport } from './routes/api/sources.$id'
 import { Route as ApiDocumentsIdBundleRouteImport } from './routes/api/documents.$id.bundle'
 import { Route as ApiLutsIdFormatRouteImport } from './routes/api/luts.$id.$format'
+import { Route as ApiLutsIdPreviewRouteImport } from './routes/api/luts.$id.preview'
 import { Route as ApiOnnxModelsNameFileRouteImport } from './routes/api/onnx-models.$name.$file'
 import { Route as ApiWorkflowRunsIdArchiveRouteImport } from './routes/api/workflow-runs.$id.archive'
 import { Route as ApiPreviewCopiesResultsKeyInfoRouteImport } from './routes/api/preview-copies.results.$key.info'
@@ -124,6 +125,11 @@ const ApiLutsIdFormatRoute = ApiLutsIdFormatRouteImport.update({
   path: '/$format',
   getParentRoute: () => ApiLutsIdRoute,
 } as any)
+const ApiLutsIdPreviewRoute = ApiLutsIdPreviewRouteImport.update({
+  id: '/preview',
+  path: '/preview',
+  getParentRoute: () => ApiLutsIdRoute,
+} as any)
 const ApiOnnxModelsNameFileRoute = ApiOnnxModelsNameFileRouteImport.update({
   id: '/api/onnx-models/$name/$file',
   path: '/api/onnx-models/$name/$file',
@@ -214,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
+  '/api/luts/$id/preview': typeof ApiLutsIdPreviewRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
   '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
@@ -245,6 +252,7 @@ export interface FileRoutesByTo {
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
+  '/api/luts/$id/preview': typeof ApiLutsIdPreviewRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
   '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
@@ -277,6 +285,7 @@ export interface FileRoutesById {
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
+  '/api/luts/$id/preview': typeof ApiLutsIdPreviewRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
   '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
@@ -310,6 +319,7 @@ export interface FileRouteTypes {
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
+    | '/api/luts/$id/preview'
     | '/api/onnx-models/$name/$file'
     | '/api/workflow-runs/$id/archive'
     | '/api/preview-copies/results/$key/info'
@@ -341,6 +351,7 @@ export interface FileRouteTypes {
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
+    | '/api/luts/$id/preview'
     | '/api/onnx-models/$name/$file'
     | '/api/workflow-runs/$id/archive'
     | '/api/preview-copies/results/$key/info'
@@ -372,6 +383,7 @@ export interface FileRouteTypes {
     | '/api/sources/$id'
     | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
+    | '/api/luts/$id/preview'
     | '/api/onnx-models/$name/$file'
     | '/api/workflow-runs/$id/archive'
     | '/api/preview-copies/results/$key/info'
@@ -536,6 +548,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLutsIdFormatRouteImport
       parentRoute: typeof ApiLutsIdRoute
     }
+    '/api/luts/$id/preview': {
+      id: '/api/luts/$id/preview'
+      path: '/preview'
+      fullPath: '/api/luts/$id/preview'
+      preLoaderRoute: typeof ApiLutsIdPreviewRouteImport
+      parentRoute: typeof ApiLutsIdRoute
+    }
     '/api/onnx-models/$name/$file': {
       id: '/api/onnx-models/$name/$file'
       path: '/api/onnx-models/$name/$file'
@@ -625,10 +644,12 @@ declare module '@tanstack/react-router' {
 
 interface ApiLutsIdRouteChildren {
   ApiLutsIdFormatRoute: typeof ApiLutsIdFormatRoute
+  ApiLutsIdPreviewRoute: typeof ApiLutsIdPreviewRoute
 }
 
 const ApiLutsIdRouteChildren: ApiLutsIdRouteChildren = {
   ApiLutsIdFormatRoute: ApiLutsIdFormatRoute,
+  ApiLutsIdPreviewRoute: ApiLutsIdPreviewRoute,
 }
 
 const ApiLutsIdRouteWithChildren = ApiLutsIdRoute._addFileChildren(
