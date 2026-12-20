@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { LutFormatSchema, LutGridSchema } from '@/features/luts/lut-export'
 import type { LeftOutStep } from '@/features/luts/lut-export'
 import type { LutSummary } from '@/features/luts/lut.schema'
-import { LutCategorySchema } from '@/features/luts/standard-lut'
+import type { LutCategory } from '@/features/luts/standard-catalogue'
 import { PROTECTED_CHAIN, protectedChain } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 import {
@@ -32,12 +32,21 @@ export const listStandardLuts = createServerFn({ method: 'GET' })
     return (await app.luts.standard()).map(toLutSummary)
   })
 
-/** One page of a category's standard LUTs, for the Library page's scrolling. */
+/** The categories and subcategories the standard LUTs are filed under. */
+export const listStandardCategories = createServerFn({ method: 'GET' })
+  .middleware(PROTECTED_CHAIN)
+  .handler(async ({ context }): Promise<LutCategory[]> => {
+    const { app } = await appFor(context)
+    return app.luts.categories()
+  })
+
+/** One page of a category's or subcategory's standard LUTs, for the Library page's scrolling. */
 export const listStandardLutPage = createServerFn({ method: 'GET' })
   .middleware(PROTECTED_CHAIN)
   .validator(
     z.object({
-      category: LutCategorySchema,
+      category: z.string().min(1),
+      subcategory: z.string().min(1).optional(),
       after: z.string().min(1).optional(),
     }),
   )
@@ -47,7 +56,8 @@ export const listStandardLutPage = createServerFn({ method: 'GET' })
       data,
     }): Promise<{ luts: LutSummary[]; next: string | null }> => {
       const { app } = await appFor(context)
-      const page = await app.luts.standardPage(data.category, data.after)
+      const { after, ...shelf } = data
+      const page = await app.luts.standardPage(shelf, after)
       return { luts: page.luts.map(toLutSummary), next: page.next }
     },
   )

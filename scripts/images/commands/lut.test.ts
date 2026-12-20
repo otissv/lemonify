@@ -6,6 +6,7 @@ import {
   documentStepSetCommand,
 } from './document-step.ts'
 import {
+  lutCategoriesCommand,
   lutDeleteCommand,
   lutExportCommand,
   lutImportCommand,
@@ -40,7 +41,11 @@ describe('lut commands (LUT decisions 2 to 7)', () => {
     expect(
       options(lutListCommand.parse(['--category', 'film-simulation'])),
     ).toMatchObject({ category: 'film-simulation' })
-    expect(() => lutListCommand.parse(['--category', 'other'])).toThrow()
+    expect(
+      options(lutListCommand.parse(['--subcategory', 'warm'])),
+    ).toMatchObject({ subcategory: 'warm' })
+    expect(() => lutListCommand.parse(['--category', ''])).toThrow()
+    expect(lutCategoriesCommand.parse([])).toMatchObject({ kind: 'run' })
   })
 
   it('exports a document’s colour steps, 33 points and cube unless told otherwise', () => {

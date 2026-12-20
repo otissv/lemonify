@@ -11,10 +11,6 @@ import {
   LutFormat,
   LutFormatSchema,
 } from '../../../src/features/luts/lut-export.ts'
-import {
-  LutCategory,
-  LutCategorySchema,
-} from '../../../src/features/luts/standard-lut.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import {
   MAX_LUTS_PER_DELETE,
@@ -52,36 +48,47 @@ Importing the same LUT again returns the same one.`,
 export const lutListCommand = defineAppCommand({
   name: 'lut list',
   summary: 'List your LUTs',
-  synopsis: '[--standard] [--category <name>]',
+  synopsis: '[--standard] [--category <id>] [--subcategory <id>]',
   help: `Lists the LUTs in your library, newest first. With --standard, lists
 instead the standard LUTs that ship with Lemonify, which every User can use in
-a LUT step and nobody can delete (by Q-DDL, CC BY 4.0: see \`credits\`).
+a LUT step and nobody can delete, each with its name, category, subcategory
+and description. \`lut categories\` lists the categories and subcategories, and
+\`credits\` says who made the LUTs.
 
 Options:
   --standard           List the standard LUTs, by category and name
-  --category <name>    List one group of standard LUTs:
-                       ${Object.values(LutCategory).join(', ')}`,
+  --category <id>      List one category of standard LUTs
+  --subcategory <id>   List one subcategory, of that category or of all`,
   shape: {
     standard: z.boolean().default(false),
-    category: LutCategorySchema.optional(),
+    category: id.optional(),
+    subcategory: id.optional(),
   },
   flags: {
     standard: { type: 'boolean' },
     category: { type: 'string' },
+    subcategory: { type: 'string' },
   },
   async run({ app, actor, options }) {
-    const { standard, category } = options
-    if (!standard && category === undefined) {
+    const { standard, category, subcategory } = options
+    if (!standard && category === undefined && subcategory === undefined) {
       const own = await app.luts.list(actor)
       return { luts: own.map(toLutSummary) }
     }
-    const luts = []
-    for (const lut of await app.luts.standard()) {
-      if (category === undefined || lut.category === category) {
-        luts.push(toLutSummary(lut))
-      }
-    }
-    return { luts }
+    const luts = await app.luts.standard({ category, subcategory })
+    return { luts: luts.map(toLutSummary) }
+  },
+})
+
+export const lutCategoriesCommand = defineAppCommand({
+  name: 'lut categories',
+  summary: 'List the categories of the standard LUTs',
+  synopsis: '',
+  help: `Lists the categories the standard LUTs are filed under, and the
+subcategories of each, with the ids \`lut list\` takes.`,
+  shape: {},
+  async run({ app }) {
+    return { categories: app.luts.categories() }
   },
 })
 

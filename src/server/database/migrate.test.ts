@@ -81,6 +81,24 @@ describe('migrations', () => {
     expect(await migrateToLatest(test.database)).toEqual([])
   })
 
+  it('bring the standard LUTs back up to their catalogue on every run', async () => {
+    const luts = () => test.database('luts').whereNull('owner_id')
+    const [{ count: shipped } = { count: 0 }] = await luts().count({
+      count: '*',
+    })
+    await luts().where({ id: 'standard-avila' }).update({ name: 'Old' })
+    await luts().where({ id: 'standard-barton' }).delete()
+
+    await migrateToLatest(test.database)
+
+    const [{ count } = { count: 0 }] = await luts().count({ count: '*' })
+    expect(Number(shipped)).toBeGreaterThan(0)
+    expect(count).toBe(shipped)
+    expect(
+      await luts().where({ id: 'standard-avila' }).first('name'),
+    ).not.toEqual({ name: 'Old' })
+  })
+
   it('leave nothing for Better Auth to create', async () => {
     const pool = new pg.Pool(connectionSettings(test.config))
     try {

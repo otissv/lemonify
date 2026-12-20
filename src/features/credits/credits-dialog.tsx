@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { listCredits } from '@/features/credits/credits-functions'
-import { STANDARD_LUT_CHANGES } from '@/features/luts/standard-lut'
 import type { CreditedModel } from '@/lib/images/model-credit'
 import { useUiStore } from '@/store/ui-store'
 
@@ -48,6 +47,7 @@ export function CreditsList({ credits }: CreditsListProps): React.JSX.Element {
           >
             {model.licence}
           </a>
+          {model.changes !== undefined && `. Changed: ${model.changes}`}
         </li>
       ))}
     </ul>
@@ -89,8 +89,7 @@ export function CreditsDialog(): React.JSX.Element {
           <DialogTitle>Credits</DialogTitle>
           <DialogDescription>
             These are licensed under CC BY 4.0, which asks for credit. Lemonify
-            runs the models unchanged. The standard LUTs are changed:{' '}
-            {STANDARD_LUT_CHANGES}
+            runs the models unchanged.
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">

@@ -1,16 +1,22 @@
 import type { Knex } from 'knex'
 
-import { LutCategorySchema } from '../../../features/luts/standard-lut.ts'
-import type { LutCategory } from '../../../features/luts/standard-lut.ts'
 import { ConflictError, DataIntegrityError } from '../../errors.ts'
-import { LUT_IN_USE_MESSAGE } from '../lut-dao.ts'
-import type { LutDao, LutRecord, UserLutRecord } from '../lut-dao.ts'
+import { LUT_IN_USE_MESSAGE, planStandardSync } from '../lut-dao.ts'
+import type {
+  LutDao,
+  LutRecord,
+  LutShelf,
+  StandardLutRecord,
+  UserLutRecord,
+} from '../lut-dao.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
 
 type LutRow = {
   id: string
   owner_id: string | null
   category: string | null
+  subcategory: string | null
+  description: string | null
   content_hash: string
   name: string
   dimension: number
@@ -23,20 +29,39 @@ function toRecord(row: LutRow): LutRecord {
   if (row.dimension !== 1 && row.dimension !== 3) {
     throw new DataIntegrityError('A saved LUT could not be read.')
   }
-  const category = LutCategorySchema.nullable().safeParse(row.category)
-  if (!category.success) {
-    throw new DataIntegrityError('A saved LUT could not be read.')
-  }
   return {
     id: row.id,
     ownerId: row.owner_id,
-    category: category.data,
+    category: row.category,
+    subcategory: row.subcategory,
+    description: row.description,
     contentHash: row.content_hash,
     name: row.name,
     dimension: row.dimension,
     size: row.size,
     bytes: Number(row.bytes),
     createdAt: row.created_at,
+  }
+}
+
+/** Holds every process that starts at once to one sync at a time. */
+const SYNC_LOCK = 'SELECT pg_advisory_xact_lock(hashtext(?))'
+const SYNC_LOCK_NAME = 'lemonify-standard-luts'
+const SYNC_BATCH = 100
+
+/** The columns the catalogue decides. */
+function catalogueColumns(lut: StandardLutRecord): Omit<LutRow, 'created_at'> {
+  return {
+    id: lut.id,
+    owner_id: null,
+    category: lut.category,
+    subcategory: lut.subcategory,
+    description: lut.description,
+    content_hash: lut.contentHash,
+    name: lut.name,
+    dimension: lut.dimension,
+    size: lut.size,
+    bytes: lut.bytes,
   }
 }
 
@@ -100,13 +125,14 @@ export class PostgresLutDao implements LutDao {
   }
 
   async listStandardPage(
-    category: LutCategory,
+    { category, subcategory }: LutShelf,
     after: string | undefined,
     limit: number,
   ): Promise<LutRecord[]> {
     const query = this.#database('luts')
       .whereNull('owner_id')
       .where({ category })
+    if (subcategory !== undefined) query.where({ subcategory })
     if (after !== undefined) query.where('name', '>', after)
     const rows: LutRow[] = await query.orderBy('name', 'asc').limit(limit)
     return rows.map(toRecord)
@@ -118,6 +144,36 @@ export class PostgresLutDao implements LutDao {
       .where({ content_hash: contentHash })
       .first()
     return row === undefined ? null : toRecord(row)
+  }
+
+  async syncStandard(luts: ReadonlyArray<StandardLutRecord>): Promise<void> {
+    await this.#database.transaction(async (transaction) => {
+      await transaction.raw(SYNC_LOCK, [SYNC_LOCK_NAME])
+      const rows: LutRow[] = await transaction('luts').whereNull('owner_id')
+      const { added, changed, dropped } = planStandardSync(
+        rows.map(toRecord),
+        luts,
+      )
+      if (dropped.length > 0) {
+        await transaction('luts')
+          .whereIn('id', dropped)
+          .whereNotIn('id', transaction('document_luts').select('lut_id'))
+          .whereNotIn('id', transaction('workflow_luts').select('lut_id'))
+          .delete()
+      }
+      for (const lut of changed) {
+        await transaction('luts')
+          .where({ id: lut.id })
+          .update(catalogueColumns(lut))
+      }
+      const inserts = added.map((lut) => ({
+        ...catalogueColumns(lut),
+        created_at: lut.createdAt,
+      }))
+      if (inserts.length > 0) {
+        await transaction.batchInsert('luts', inserts, SYNC_BATCH)
+      }
+    })
   }
 
   async delete(id: string): Promise<void> {

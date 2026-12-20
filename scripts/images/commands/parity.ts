@@ -59,6 +59,7 @@ import {
   lutDeleteCommand,
   lutExportCommand,
   lutImportCommand,
+  lutCategoriesCommand,
   lutListCommand,
   lutUsageCommand,
 } from './lut.ts'
@@ -372,6 +373,7 @@ export const LUT_COMMANDS = {
   add: [lutImportCommand, lutExportCommand],
   list: [lutListCommand],
   standard: [lutListCommand],
+  categories: [lutCategoriesCommand],
   preview: { screenOnly: 'pictures each LUT on the Library page' },
   standardPage: {
     screenOnly:

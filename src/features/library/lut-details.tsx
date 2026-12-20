@@ -30,13 +30,36 @@ function countText(count: number): string {
   return count === 1 ? '1 LUT' : `${count} LUTs`
 }
 
+/** The category and subcategory a standard LUT is filed under. */
+function LutShelfFacts({ lut }: { lut: LutSummary }): React.JSX.Element | null {
+  const category = useLutStore((state) =>
+    state.categories.find(({ id }) => id === lut.category),
+  )
+  if (category === undefined) return null
+  const subcategory = category.subcategories.find(
+    ({ id }) => id === lut.subcategory,
+  )
+  return (
+    <>
+      <Fact term="Category" value={category.label} />
+      {subcategory !== undefined && (
+        <Fact term="Subcategory" value={subcategory.label} />
+      )}
+    </>
+  )
+}
+
 function LutFacts({ lut }: { lut: LutSummary }): React.JSX.Element {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h2 className="truncate text-title-md font-medium" title={lut.name}>
         {lut.name}
       </h2>
+      {lut.description !== null && (
+        <p className="text-body-md">{lut.description}</p>
+      )}
       <dl className="flex flex-col gap-1 text-body-md">
+        <LutShelfFacts lut={lut} />
         <Fact term="Grid" value={lutShape(lut)} />
         <Fact term="File size" value={formatSize(lut.bytes)} />
       </dl>

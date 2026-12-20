@@ -13,21 +13,20 @@ import path from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { encodeLut, identityLut } from '@/features/luts/lut'
-import {
-  STANDARD_LUT_SIZE,
-  packStandardLut,
-  unpackStandardLut,
-} from '@/features/luts/standard-lut'
+import { decodeLut, encodeLut, identityLut } from '@/features/luts/lut'
+import type { Lut } from '@/features/luts/lut'
 
 import { DataIntegrityError } from '../errors'
 import { bytesOf } from '../testing/fakes'
 import { FileSourceStore } from './source-store'
 import { StandardLutStore } from './standard-lut-store'
 
-const PACKED = packStandardLut(identityLut(STANDARD_LUT_SIZE))
-const ENCODED = encodeLut(unpackStandardLut(PACKED))
-const HASH = createHash('sha256').update(ENCODED).digest('hex')
+const hashOf = (bytes: Uint8Array): string =>
+  createHash('sha256').update(bytes).digest('hex')
+
+const ENCODED = encodeLut(identityLut(17))
+const HASH = hashOf(ENCODED)
+const FILE = 'q-ddl/identity.lut.gz'
 
 let root: string
 let assets: string
@@ -38,16 +37,23 @@ beforeEach(async () => {
   assets = path.join(root, 'assets')
   await mkdir(assets)
   await mkdir(path.join(root, 'data'))
-  await writeFile(path.join(assets, `${HASH}.gz`), gzipSync(PACKED))
-  store = new StandardLutStore(
-    new FileSourceStore(path.join(root, 'data')),
-    assets,
-  )
+  await mkdir(path.join(assets, 'q-ddl'))
+  await writeFile(path.join(assets, FILE), gzipSync(ENCODED))
+  store = shipping(HASH)
 })
 
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
+
+/** A store that ships the LUT of this hash in the test file. */
+function shipping(contentHash: string): StandardLutStore {
+  return new StandardLutStore(
+    new FileSourceStore(path.join(root, 'data')),
+    assets,
+    new Map([[contentHash, FILE]]),
+  )
+}
 
 async function read(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const parts: Buffer[] = []
@@ -61,6 +67,28 @@ describe('StandardLutStore', () => {
 
     expect(new Uint8Array(await readFile(file))).toEqual(ENCODED)
     expect(await readdir(path.join(root, 'data'))).toEqual([HASH])
+  })
+
+  it.each<[string, Lut]>([
+    ['a 3D LUT of 33 points', identityLut(33)],
+    [
+      'a 1D LUT on its own domain, with values outside 0 to 1',
+      {
+        dimension: 1,
+        size: 2,
+        domainMin: [-1, -1, -1],
+        domainMax: [2, 2, 2],
+        values: new Float32Array([-0.5, 0, 0.1, 1, 1.5, 2]),
+      },
+    ],
+  ])('ships %s unchanged', async (_, lut) => {
+    const encoded = encodeLut(lut)
+    await writeFile(path.join(assets, FILE), gzipSync(encoded))
+    store = shipping(hashOf(encoded))
+
+    const file = store.pathOf(hashOf(encoded))
+
+    expect(decodeLut(await readFile(file))).toEqual(lut)
   })
 
   it('opens a shipped LUT', async () => {
@@ -80,12 +108,9 @@ describe('StandardLutStore', () => {
   })
 
   it('refuses a shipped file that does not match its name, and writes nothing', async () => {
-    const other = identityLut(STANDARD_LUT_SIZE)
+    const other = identityLut(17)
     other.values[0] = 1
-    await writeFile(
-      path.join(assets, `${HASH}.gz`),
-      gzipSync(packStandardLut(other)),
-    )
+    await writeFile(path.join(assets, FILE), gzipSync(encodeLut(other)))
 
     expect(() => store.pathOf(HASH)).toThrow(DataIntegrityError)
     expect(await readdir(path.join(root, 'data'))).toEqual([])

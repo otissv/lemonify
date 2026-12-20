@@ -84,6 +84,7 @@ import {
   lutExportCommand,
   lutImportCommand,
   lutListCommand,
+  lutCategoriesCommand,
   lutUsageCommand,
 } from './lut.ts'
 import {
@@ -140,6 +141,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   sourceDeleteCommand,
   lutImportCommand,
   lutListCommand,
+  lutCategoriesCommand,
   lutUsageCommand,
   lutDeleteCommand,
   lutExportCommand,

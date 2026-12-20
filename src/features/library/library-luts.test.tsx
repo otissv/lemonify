@@ -7,12 +7,12 @@ import {
   deleteLuts,
   getLutUsage,
   listLuts,
+  listStandardCategories,
   listStandardLutPage,
 } from '@/features/luts/lut-functions'
 import { uploadLut } from '@/features/luts/upload-lut'
 import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
-import { LutCategory } from '@/features/luts/standard-lut'
 import { resetStores } from '@/store/reset-stores'
 import { renderApp } from '@/test/render-app'
 
@@ -40,6 +40,7 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
 }))
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
+  listStandardCategories: vi.fn(),
   listStandardLutPage: vi.fn(),
   deleteLuts: vi.fn(),
   getLutUsage: vi.fn(),
@@ -49,6 +50,8 @@ vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
 const FILM = {
   id: 'film',
   category: null,
+  subcategory: null,
+  description: null,
   name: 'Film',
   dimension: 3 as const,
   size: 33,
@@ -60,8 +63,20 @@ const FRY = {
   id: 'standard-fry',
   name: 'Fry',
   size: 17,
-  category: LutCategory.ColorMoods,
+  category: 'color-moods',
+  subcategory: 'warm',
+  description: 'Warm cast.',
 }
+const CATEGORIES = [
+  {
+    id: 'color-moods',
+    label: 'Colour moods',
+    subcategories: [
+      { id: 'warm', label: 'Warm' },
+      { id: 'cool', label: 'Cool' },
+    ],
+  },
+]
 const CURVE = {
   ...FILM,
   id: 'curve',
@@ -106,6 +121,7 @@ beforeEach(() => {
   vi.mocked(listWorkflows).mockResolvedValue([])
   vi.mocked(listSources).mockResolvedValue([])
   vi.mocked(listLuts).mockResolvedValue([FILM, CURVE])
+  vi.mocked(listStandardCategories).mockResolvedValue(CATEGORIES)
   vi.mocked(listStandardLutPage).mockResolvedValue({ luts: [FRY], next: null })
   vi.stubGlobal('IntersectionObserver', FakeObserver)
   observers.clear()
@@ -235,6 +251,32 @@ describe('the standard LUTs on the LUTs tab', () => {
     expect(screen.getByRole('button', { name: 'Select Fry' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Select Film' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Q-DDL' })).toBeNull()
+  })
+
+  it('are narrowed to a subcategory', async () => {
+    const user = await openLuts()
+    expect(screen.queryByRole('combobox', { name: 'Subcategory' })).toBeNull()
+    await choose(user, 'Colour moods')
+
+    await user.click(screen.getByRole('combobox', { name: 'Subcategory' }))
+    await user.click(await screen.findByRole('option', { name: 'Cool' }))
+
+    await waitFor(() =>
+      expect(listStandardLutPage).toHaveBeenLastCalledWith({
+        data: { category: 'color-moods', subcategory: 'cool' },
+      }),
+    )
+  })
+
+  it('say what they do to colour and where they are filed', async () => {
+    const user = await openLuts()
+    await choose(user, 'Colour moods')
+
+    await user.click(screen.getByRole('button', { name: 'Select Fry' }))
+
+    expect(within(details()).getByText('Warm cast.')).toBeVisible()
+    expect(within(details()).getByText('Colour moods')).toBeVisible()
+    expect(within(details()).getByText('Warm')).toBeVisible()
   })
 
   it('cannot be deleted', async () => {

@@ -16,8 +16,13 @@ import type { SelectMode } from '@/features/library/library-selection'
 import { LibraryUploads } from '@/features/library/library-uploads'
 import { LutDetails } from '@/features/library/lut-details'
 import { LutGrid } from '@/features/library/lut-grid'
-import { LutCollectionSelect, OWN_LUTS } from '@/features/luts/lut-collection'
-import type { LutCollection } from '@/features/luts/lut-collection'
+import {
+  LutCollectionSelect,
+  LutSubcategorySelect,
+  OWN_LUTS,
+  OWN_VIEW,
+} from '@/features/luts/lut-collection'
+import type { LutView } from '@/features/luts/lut-collection'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 
@@ -97,10 +102,13 @@ function useLutSelection(luts: ReadonlyArray<LutSummary>) {
 /** The library page's LUTs tab (LUT decision 6): the User's LUTs, to import, look over and delete, and the standard LUTs to look over. */
 export function LutLibrary(): React.JSX.Element {
   const { luts: own, status, error, imports } = useLutStore()
-  const [collection, setCollection] = useState<LutCollection>(OWN_LUTS)
+  const [view, setView] = useState<LutView>(OWN_VIEW)
+  const { collection } = view
   const shipped = useStandardLutPages(
-    collection === OWN_LUTS ? undefined : collection,
+    collection === OWN_LUTS ? undefined : view,
   )
+  const categories = useLutStore((state) => state.categories)
+  const loadCategories = useLutStore((state) => state.loadCategories)
   const luts = collection === OWN_LUTS ? own : shipped.luts
   const handleScrollEnd = useCallback(
     () => void shipped.loadMore(),
@@ -111,12 +119,13 @@ export function LutLibrary(): React.JSX.Element {
   const clearImports = useLutStore((state) => state.clearFinishedImports)
   useEffect(() => {
     void load()
-  }, [load])
+    void loadCategories()
+  }, [load, loadCategories])
   const selection = useLutSelection(luts)
   const selectedIds = useMemo(() => new Set(selection.ids), [selection.ids])
   const handleFiles = useCallback(
     (files: ReadonlyArray<File>) => {
-      setCollection(OWN_LUTS)
+      setView(OWN_VIEW)
       void importFiles(files)
     },
     [importFiles],
@@ -144,8 +153,17 @@ export function LutLibrary(): React.JSX.Element {
           {error}
         </p>
       )}
-      <div className="max-w-64">
-        <LutCollectionSelect value={collection} onChange={setCollection} />
+      <div className="flex max-w-lg flex-wrap gap-4 *:min-w-48">
+        <LutCollectionSelect
+          categories={categories}
+          value={view}
+          onChange={setView}
+        />
+        <LutSubcategorySelect
+          categories={categories}
+          value={view}
+          onChange={setView}
+        />
       </div>
       {collection === OWN_LUTS &&
         status === LutsStatus.Ready &&

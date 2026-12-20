@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { parseCube } from '@/features/luts/cube-file'
 import { lutFromHald } from '@/features/luts/hald'
+import { STANDARD_CATALOGUE } from '../tools/standard-catalogue'
 import { identityLut } from '@/features/luts/lut'
 import type { Lut } from '@/features/luts/lut'
 import { createLutStep, LUT_GONE } from '@/features/luts/lut-step'
@@ -55,6 +56,7 @@ beforeEach(async () => {
   const shared = {
     clock: new FixedClock(),
     changes: new RecordingPublisher(),
+    catalogue: STANDARD_CATALOGUE,
   }
   luts = new LutService({
     ...shared,

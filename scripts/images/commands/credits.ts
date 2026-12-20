@@ -46,6 +46,7 @@ function format(credits: CreditedModel[]): string {
       `  ${model.source}`,
       `  ${model.licenceUrl}`,
     )
+    if (model.changes !== undefined) lines.push(`  Changed: ${model.changes}`)
   }
   return lines.join('\n')
 }

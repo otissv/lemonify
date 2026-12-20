@@ -27,6 +27,8 @@ export interface CreditedModel {
   licence: string
   licenceUrl: string
   source: string
+  /** What was changed from the work as published; absent when it is used as published. */
+  changes?: string
 }
 
 interface LicensedModel {

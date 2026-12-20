@@ -1,8 +1,13 @@
 import { ConflictError } from '../../errors.ts'
-import { LUT_IN_USE_MESSAGE } from '../lut-dao.ts'
-import type { LutDao, LutRecord, UserLutRecord } from '../lut-dao.ts'
+import { LUT_IN_USE_MESSAGE, planStandardSync } from '../lut-dao.ts'
+import type {
+  LutDao,
+  LutRecord,
+  LutShelf,
+  StandardLutRecord,
+  UserLutRecord,
+} from '../lut-dao.ts'
 import type { MemoryStore } from './store.ts'
-import type { LutCategory } from '../../../features/luts/standard-lut.ts'
 
 export class MemoryLutDao implements LutDao {
   readonly #store: MemoryStore
@@ -50,7 +55,7 @@ export class MemoryLutDao implements LutDao {
   }
 
   async listStandardPage(
-    category: LutCategory,
+    { category, subcategory }: LutShelf,
     after: string | undefined,
     limit: number,
   ): Promise<LutRecord[]> {
@@ -58,6 +63,7 @@ export class MemoryLutDao implements LutDao {
     for (const lut of await this.listStandard()) {
       if (page.length === limit) break
       if (lut.category !== category) continue
+      if (subcategory !== undefined && lut.subcategory !== subcategory) continue
       if (after === undefined || lut.name.localeCompare(after, 'en') > 0) {
         page.push(lut)
       }
@@ -73,12 +79,28 @@ export class MemoryLutDao implements LutDao {
   }
 
   async delete(id: string): Promise<void> {
+    if (this.#isUsed(id)) throw new ConflictError(LUT_IN_USE_MESSAGE)
+    this.#store.luts.delete(id)
+  }
+
+  async syncStandard(luts: ReadonlyArray<StandardLutRecord>): Promise<void> {
+    const { added, changed, dropped } = planStandardSync(
+      await this.listStandard(),
+      luts,
+    )
+    for (const id of dropped) {
+      if (!this.#isUsed(id)) this.#store.luts.delete(id)
+    }
+    for (const lut of [...changed, ...added]) this.#store.luts.set(lut.id, lut)
+  }
+
+  #isUsed(id: string): boolean {
     for (const links of [this.#store.documentLuts, this.#store.workflowLuts]) {
       for (const ids of links.values()) {
-        if (ids.has(id)) throw new ConflictError(LUT_IN_USE_MESSAGE)
+        if (ids.has(id)) return true
       }
     }
-    this.#store.luts.delete(id)
+    return false
   }
 
   async countByHash(contentHash: string): Promise<number> {

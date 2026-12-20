@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 
 import {
   LutCollectionSelect,
+  LutSubcategorySelect,
   OWN_LUTS,
   lutsIn,
 } from '@/features/luts/lut-collection'
-import type { LutCollection } from '@/features/luts/lut-collection'
+import type { LutView } from '@/features/luts/lut-collection'
 import { LutInput } from '@/features/luts/lut-lookup'
 import { LUT_GONE } from '@/features/luts/lut-step'
 import type { LutStep } from '@/features/luts/lut-step'
@@ -39,21 +40,24 @@ function LutPicker({
   const standard = useLutStore((state) => state.standard)
   const status = useLutStore((state) => state.status)
   const error = useLutStore((state) => state.error)
+  const categories = useLutStore((state) => state.categories)
   const load = useLutStore((state) => state.load)
   const loadStandard = useLutStore((state) => state.loadStandard)
+  const loadCategories = useLutStore((state) => state.loadCategories)
   useEffect(() => {
     void load()
     void loadStandard()
-  }, [load, loadStandard])
+    void loadCategories()
+  }, [load, loadStandard, loadCategories])
 
   const { lutId, input } = step
-  const [browsed, setBrowsed] = useState<LutCollection>()
+  const [browsed, setBrowsed] = useState<LutView>()
   const chosen =
     own.find(({ id }) => id === lutId) ??
     standard.find(({ id }) => id === lutId)
-  const collection = browsed ?? chosen?.category ?? OWN_LUTS
+  const view = browsed ?? { collection: chosen?.category ?? OWN_LUTS }
   const labels: Record<string, string> = { [NO_LUT]: 'None' }
-  for (const { id, name } of lutsIn(collection, own, standard)) {
+  for (const { id, name } of lutsIn(view, own, standard)) {
     labels[id] = name
   }
   // The step's LUT stays named while another collection is looked through.
@@ -70,7 +74,16 @@ function LutPicker({
 
   return (
     <div className="flex flex-col gap-2">
-      <LutCollectionSelect value={collection} onChange={setBrowsed} />
+      <LutCollectionSelect
+        categories={categories}
+        value={view}
+        onChange={setBrowsed}
+      />
+      <LutSubcategorySelect
+        categories={categories}
+        value={view}
+        onChange={setBrowsed}
+      />
       <OptionSelect
         label="LUT"
         value={lutId ?? NO_LUT}
@@ -78,6 +91,11 @@ function LutPicker({
         options={Object.keys(labels)}
         onChange={handleLutChange}
       />
+      {chosen !== undefined && chosen.description !== null && (
+        <p className="text-caption text-muted-foreground">
+          {chosen.description}
+        </p>
+      )}
       {error !== null && (
         <p role="alert" className="text-caption text-destructive">
           {error}
@@ -89,7 +107,7 @@ function LutPicker({
         </p>
       )}
       {status === LutsStatus.Ready &&
-        collection === OWN_LUTS &&
+        view.collection === OWN_LUTS &&
         own.length === 0 && (
           <Link
             to="/library"

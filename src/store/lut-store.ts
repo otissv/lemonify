@@ -3,9 +3,11 @@ import { create } from 'zustand'
 import {
   deleteLuts,
   listLuts,
+  listStandardCategories,
   listStandardLuts,
 } from '@/features/luts/lut-functions'
 import type { LutSummary } from '@/features/luts/lut.schema'
+import type { LutCategory } from '@/features/luts/standard-catalogue'
 import { uploadLut } from '@/features/luts/upload-lut'
 import { errorMessage } from '@/lib/error-message'
 import type { DeletedLuts } from '@/server/services/lut-service'
@@ -27,6 +29,8 @@ interface LutStateData {
   luts: ReadonlyArray<LutSummary>
   /** The standard LUTs, by category and name; they never change while the app runs. */
   standard: ReadonlyArray<LutSummary>
+  /** The categories the standard LUTs are filed under; they never change either. */
+  categories: ReadonlyArray<LutCategory>
   status: LutsStatus
   error: string | null
   /** The files being imported and how each went. */
@@ -37,6 +41,8 @@ interface LutStateActions {
   load: () => Promise<void>
   /** Reads the standard LUTs, once, for a step's picker and names. */
   loadStandard: () => Promise<void>
+  /** Reads the standard LUTs' categories, once. */
+  loadCategories: () => Promise<void>
   /** Reads the LUTs again after a change; a tab that never read them does not. */
   refresh: () => Promise<void>
   /** Imports each file in turn; a file that is refused keeps its reason and never stops the rest. */
@@ -51,13 +57,28 @@ export type LutState = LutStateData & LutStateActions
 export const INITIAL_LUT_STATE: Readonly<LutStateData> = {
   luts: [],
   standard: [],
+  categories: [],
   status: LutsStatus.Idle,
   error: null,
   imports: [],
 }
 
+/** Reads of the same thing that overlap share one request. */
+function once<T>(read: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | undefined
+  return async () => {
+    try {
+      pending ??= read()
+      return await pending
+    } finally {
+      pending = undefined
+    }
+  }
+}
+
 export const useLutStore = create<LutState>()((set, get) => {
-  let standardRead: Promise<LutSummary[]> | undefined
+  const readStandard = once(() => listStandardLuts())
+  const readCategories = once(() => listStandardCategories())
 
   async function read(): Promise<void> {
     try {
@@ -108,12 +129,17 @@ export const useLutStore = create<LutState>()((set, get) => {
     loadStandard: async () => {
       if (get().standard.length > 0) return
       try {
-        standardRead ??= listStandardLuts()
-        set({ standard: await standardRead })
+        set({ standard: await readStandard() })
       } catch (caught) {
         set({ error: errorMessage(caught, LOAD_FAILED) })
-      } finally {
-        standardRead = undefined
+      }
+    },
+    loadCategories: async () => {
+      if (get().categories.length > 0) return
+      try {
+        set({ categories: await readCategories() })
+      } catch (caught) {
+        set({ error: errorMessage(caught, LOAD_FAILED) })
       }
     },
     refresh: async () => {

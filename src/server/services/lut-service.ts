@@ -8,15 +8,16 @@ import { LutFormat } from '@/features/luts/lut-export'
 import { LutFileError, decodeLut, encodeLut } from '@/features/luts/lut'
 import type { Lut } from '@/features/luts/lut'
 import type { LutSummary } from '@/features/luts/lut.schema'
-import {
-  STANDARD_LUT_CHANGES,
-  STANDARD_LUT_CREDIT,
-} from '@/features/luts/standard-lut'
-import type { LutCategory } from '@/features/luts/standard-lut'
+import { categoriesOf } from '@/features/luts/standard-catalogue'
+import type {
+  LutCategory,
+  LutSource,
+  StandardCatalogue,
+} from '@/features/luts/standard-catalogue'
 
 import type { DocumentDao } from '../dao/document-dao.ts'
 import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
-import type { LutDao, LutRecord } from '../dao/lut-dao.ts'
+import type { LutDao, LutRecord, LutShelf } from '../dao/lut-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
@@ -48,12 +49,6 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 const NOT_TEXT = 'A LUT file is a cube text file or a Hald PNG image.'
 const BAD_PNG = 'The PNG image could not be read.'
 const KEEPS_STANDARD = 'Standard LUTs cannot be deleted.'
-/** Written into the cube file of a standard LUT, whose licence requires the credit. */
-const CREDIT_COMMENTS = [
-  `Based on a LUT by ${STANDARD_LUT_CREDIT.author} (${STANDARD_LUT_CREDIT.source})`,
-  `Licensed under ${STANDARD_LUT_CREDIT.licence} (${STANDARD_LUT_CREDIT.licenceUrl})`,
-  `Changed: ${STANDARD_LUT_CHANGES}`,
-]
 const NOTHING_TO_DELETE = 'Choose at least one LUT to delete.'
 const TOO_MANY_TO_DELETE = `Delete at most ${MAX_LUTS_PER_DELETE} LUTs at once.`
 
@@ -69,6 +64,8 @@ export type LutServiceDependencies = {
   changes: ChangePublisher
   /** The picture each LUT is previewed on. */
   previewSample: string
+  /** The standard LUTs' categories and sources. */
+  catalogue: StandardCatalogue
 }
 
 export type OpenedLut = {
@@ -94,8 +91,33 @@ export type RefusedLut = {
 export type DeletedLuts = { deleted: string[]; refused: RefusedLut[] }
 
 export function toLutSummary(lut: LutRecord): LutSummary {
-  const { id, name, category, dimension, size, bytes, createdAt } = lut
-  return { id, name, category, dimension, size, bytes, createdAt }
+  const { id, name, category, subcategory, description } = lut
+  const { dimension, size, bytes, createdAt } = lut
+  return {
+    id,
+    name,
+    category,
+    subcategory,
+    description,
+    dimension,
+    size,
+    bytes,
+    createdAt,
+  }
+}
+
+/** Written into the cube file of a standard LUT, whose licence requires the credit. */
+function creditComments(source: LutSource): string[] {
+  const comments = [
+    `Based on a LUT by ${source.author} (${source.source})`,
+    `Licensed under ${source.licence} (${source.licenceUrl})`,
+  ]
+  if (source.changes !== undefined) comments.push(`Changed: ${source.changes}`)
+  return comments
+}
+
+function choices(items: ReadonlyArray<{ id: string }>): string {
+  return [...new Set(items.map(({ id }) => id))].join(', ')
 }
 
 async function readAll(
@@ -231,6 +253,8 @@ export class LutService {
         id: ids.next(),
         ownerId: actor.userId,
         category: null,
+        subcategory: null,
+        description: null,
         contentHash: staged.contentHash,
         name: cleanFileName(name),
         dimension: lut.dimension,
@@ -256,18 +280,32 @@ export class LutService {
     return this.#deps.luts.listByOwner(actor.userId)
   }
 
-  /** The standard LUTs, the same for every User, by category and name. */
-  standard(): Promise<LutRecord[]> {
-    return this.#deps.luts.listStandard()
+  /** The standard LUTs, the same for every User, by category and name; only those of a category or subcategory when asked. */
+  async standard(shelf: Partial<LutShelf> = {}): Promise<LutRecord[]> {
+    this.#checkShelf(shelf)
+    const { category, subcategory } = shelf
+    const found: LutRecord[] = []
+    for (const lut of await this.#deps.luts.listStandard()) {
+      if (category !== undefined && lut.category !== category) continue
+      if (subcategory !== undefined && lut.subcategory !== subcategory) continue
+      found.push(lut)
+    }
+    return found
   }
 
-  /** One page of a category's standard LUTs, and the name the next starts after. */
+  /** The categories and subcategories the standard LUTs are filed under. */
+  categories(): LutCategory[] {
+    return categoriesOf(this.#deps.catalogue)
+  }
+
+  /** One page of a shelf of standard LUTs, and the name the next starts after. */
   async standardPage(
-    category: LutCategory,
+    shelf: LutShelf,
     after?: string,
   ): Promise<{ luts: LutRecord[]; next: string | null }> {
+    this.#checkShelf(shelf)
     const found = await this.#deps.luts.listStandardPage(
-      category,
+      shelf,
       after,
       STANDARD_LUT_PAGE + 1,
     )
@@ -312,7 +350,7 @@ export class LutService {
       const bytes = await haldFile(lut)
       return { fileName: `${name}.png`, mediaType: 'image/png', bytes }
     }
-    const comments = ownerId === null ? CREDIT_COMMENTS : []
+    const comments = ownerId === null ? this.#creditOf(id) : []
     const bytes = Buffer.from(writeCube(lut, name, comments), 'utf8')
     return { fileName: `${name}.cube`, mediaType: 'text/plain', bytes }
   }
@@ -368,6 +406,32 @@ export class LutService {
       removed += 1
     }
     return removed
+  }
+
+  #checkShelf({ category, subcategory }: Partial<LutShelf>): void {
+    const categories = this.categories()
+    const chosen = categories.filter(
+      ({ id }) => category === undefined || id === category,
+    )
+    if (chosen.length === 0) {
+      throw new ValidationError(
+        `"${category}" is not a category of standard LUTs: use one of ${choices(categories)}.`,
+      )
+    }
+    if (subcategory === undefined) return
+    const held = chosen.flatMap(({ subcategories }) => subcategories)
+    if (held.some(({ id }) => id === subcategory)) return
+    throw new ValidationError(
+      `"${subcategory}" is not a subcategory there: use one of ${choices(held)}.`,
+    )
+  }
+
+  /** The credit of a standard LUT's source; none for one the catalogue no longer lists. */
+  #creditOf(id: string): string[] {
+    const { luts, sources } = this.#deps.catalogue
+    const entry = luts.find((lut) => lut.id === id)
+    const source = entry === undefined ? undefined : sources[entry.source]
+    return source === undefined ? [] : creditComments(source)
   }
 
   /** The check names what uses the LUT; the database has the last word, so a late user is read again to name it. */

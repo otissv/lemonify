@@ -30,6 +30,16 @@ describe('CreditsList', () => {
     )
   })
 
+  it('says what was changed of a work that is not used as published', () => {
+    const changed = CREDITS.map((credit) => ({
+      ...credit,
+      changes: 'Renamed.',
+    }))
+    render(<CreditsList credits={changed} />)
+
+    expect(screen.getByRole('listitem')).toHaveTextContent('Changed: Renamed.')
+  })
+
   it('says so when no model needs credit', () => {
     render(<CreditsList credits={[]} />)
     expect(screen.getByText(/Nothing needs credit/)).toBeInTheDocument()

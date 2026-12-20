@@ -11,12 +11,10 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { gunzipSync } from 'node:zlib'
 
-import { encodeLut } from '../../features/luts/lut.ts'
-import { unpackStandardLut } from '../../features/luts/standard-lut.ts'
 import { DataIntegrityError } from '../errors.ts'
 import type { SourceStore, StagedUpload } from './source-store.ts'
 
-/** Project-relative folder of the shipped standard LUTs, one packed file each, named by content hash. */
+/** Project-relative folder of the shipped standard LUTs: each gzipped as it is stored, listed in its catalogue. */
 export const STANDARD_LUTS_ROOT = 'standard-luts'
 
 const DAMAGED = 'A standard LUT shipped with Lemonify is damaged.'
@@ -28,10 +26,17 @@ const DAMAGED = 'A standard LUT shipped with Lemonify is damaged.'
 export class StandardLutStore implements SourceStore {
   readonly #inner: SourceStore
   readonly #shipped: string
+  /** The shipped file of each content hash, within the shipped folder. */
+  readonly #files: ReadonlyMap<string, string>
 
-  constructor(inner: SourceStore, shipped: string) {
+  constructor(
+    inner: SourceStore,
+    shipped: string,
+    files: ReadonlyMap<string, string>,
+  ) {
     this.#inner = inner
     this.#shipped = shipped
+    this.#files = files
   }
 
   stage(
@@ -65,9 +70,9 @@ export class StandardLutStore implements SourceStore {
 
   /** Writes the stored form of a shipped LUT; does nothing when none is shipped under this hash. */
   #unpack(contentHash: string, file: string): void {
-    const packed = path.join(this.#shipped, `${contentHash}.gz`)
-    if (!existsSync(packed)) return
-    const bytes = encodeLut(unpackStandardLut(gunzipSync(readFileSync(packed))))
+    const shipped = this.#files.get(contentHash)
+    if (shipped === undefined) return
+    const bytes = gunzipSync(readFileSync(path.join(this.#shipped, shipped)))
     if (createHash('sha256').update(bytes).digest('hex') !== contentHash) {
       throw new DataIntegrityError(DAMAGED)
     }

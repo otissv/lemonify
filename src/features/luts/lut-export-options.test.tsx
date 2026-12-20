@@ -14,6 +14,8 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
 const LUT = {
   id: 'lut-1',
   category: null,
+  subcategory: null,
+  description: null,
   name: 'Poster',
   dimension: 3 as const,
   size: 33,

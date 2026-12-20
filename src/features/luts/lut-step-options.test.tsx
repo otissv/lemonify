@@ -2,16 +2,20 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { listLuts, listStandardLuts } from '@/features/luts/lut-functions'
+import {
+  listLuts,
+  listStandardCategories,
+  listStandardLuts,
+} from '@/features/luts/lut-functions'
 import { LUT_GONE, createLutStep } from '@/features/luts/lut-step'
 import type { LutStep } from '@/features/luts/lut-step'
 import { LutStepOptions } from '@/features/luts/lut-step-options'
-import { LutCategory } from '@/features/luts/standard-lut'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
   listStandardLuts: vi.fn(),
+  listStandardCategories: vi.fn(),
   deleteLuts: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
@@ -23,6 +27,8 @@ vi.mock('@tanstack/react-router', () => ({
 const FILM = {
   id: 'film',
   category: null,
+  subcategory: null,
+  description: null,
   name: 'Film',
   dimension: 3 as const,
   size: 33,
@@ -34,13 +40,27 @@ const FRY = {
   ...FILM,
   id: 'standard-fry',
   name: 'Fry',
-  category: LutCategory.ColorMoods,
+  category: 'color-moods',
+  subcategory: 'warm',
+  description: 'Warm cast.',
 }
+const ICE = { ...FRY, id: 'standard-ice', name: 'Ice', subcategory: 'cool' }
+const CATEGORIES = [
+  {
+    id: 'color-moods',
+    label: 'Colour moods',
+    subcategories: [
+      { id: 'warm', label: 'Warm' },
+      { id: 'cool', label: 'Cool' },
+    ],
+  },
+]
 
 beforeEach(() => {
   resetStores()
   vi.mocked(listLuts).mockResolvedValue([FILM])
-  vi.mocked(listStandardLuts).mockResolvedValue([FRY])
+  vi.mocked(listStandardLuts).mockResolvedValue([FRY, ICE])
+  vi.mocked(listStandardCategories).mockResolvedValue(CATEGORIES)
 })
 
 function show(step: LutStep = createLutStep()) {
@@ -81,6 +101,30 @@ describe('LutStepOptions', () => {
     await user.click(await screen.findByRole('option', { name: 'Fry' }))
 
     expect(onLutChange).toHaveBeenCalledWith('standard-fry', 'srgb')
+  })
+
+  it('narrows a category to a subcategory', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.click(
+      await screen.findByRole('combobox', { name: 'Collection' }),
+    )
+    await user.click(
+      await screen.findByRole('option', { name: 'Colour moods' }),
+    )
+    await user.click(screen.getByRole('combobox', { name: 'Subcategory' }))
+    await user.click(await screen.findByRole('option', { name: 'Cool' }))
+    await user.click(screen.getByRole('combobox', { name: 'LUT' }))
+
+    expect(await screen.findByRole('option', { name: 'Ice' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: 'Fry' })).toBeNull()
+  })
+
+  it('says what its standard LUT does to colour', async () => {
+    show(createLutStep('standard-fry'))
+
+    expect(await screen.findByText('Warm cast.')).toBeVisible()
   })
 
   it('opens on the category of the standard LUT it uses', async () => {

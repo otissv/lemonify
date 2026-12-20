@@ -105,6 +105,7 @@ describe('COMMANDS', () => {
       'source delete',
       'lut import',
       'lut list',
+      'lut categories',
       'lut usage',
       'lut delete',
       'lut export',

@@ -8,7 +8,6 @@ import { writeCube } from '@/features/luts/cube-file'
 import { lutToHald } from '@/features/luts/hald'
 import { encodeLut, identityLut } from '@/features/luts/lut'
 import { createLutStep } from '@/features/luts/lut-step'
-import { LutCategory } from '@/features/luts/standard-lut'
 import { createGroupStep } from '@/features/pipeline/pipeline'
 import { documentRecord } from '../dao/contract/library-dao.contract'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
@@ -30,6 +29,8 @@ import {
 } from '../testing/fakes'
 import { pipelineOf } from '@/test/pipelines'
 import { seedStandardLuts } from '../dao/memory/standard-luts'
+import { STANDARD_CATALOGUE } from '../tools/standard-catalogue'
+import { catalogueFixture, entryFixture } from '@/test/standard-catalogue'
 import { LutService, STANDARD_LUT_PAGE } from './lut-service'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -74,8 +75,27 @@ beforeEach(() => {
     maxUploadBytes: 100_000,
     changes,
     previewSample: SAMPLE,
+    catalogue: STANDARD_CATALOGUE,
   })
 })
+
+/** A service whose catalogue holds only the LUT the tests ship. */
+function shippingFry(): LutService {
+  return new LutService({
+    luts: new MemoryLutDao(memory),
+    documents,
+    workflows: new MemoryWorkflowDao(memory),
+    store,
+    clock,
+    ids: new SequenceIds('lut'),
+    maxUploadBytes: 100_000,
+    changes,
+    previewSample: SAMPLE,
+    catalogue: catalogueFixture({
+      luts: [entryFixture({ id: 'standard-fry', name: 'Fry' })],
+    }),
+  })
+}
 
 async function* one(bytes: Uint8Array): AsyncIterable<Uint8Array> {
   yield bytes
@@ -230,14 +250,14 @@ describe('LutService.standardPage over many', () => {
     const names: string[] = []
     let after: string | undefined
     do {
-      const page = await service.standardPage(LutCategory.Cinematic, after)
+      const page = await service.standardPage({ category: 'cinematic' }, after)
       expect(page.luts.length).toBeLessThanOrEqual(STANDARD_LUT_PAGE)
       for (const { name } of page.luts) names.push(name)
       after = page.next ?? undefined
     } while (after !== undefined)
 
     const all = (await service.standard()).filter(
-      ({ category }) => category === LutCategory.Cinematic,
+      ({ category }) => category === 'cinematic',
     )
     expect(names).toEqual(all.map(({ name }) => name))
   })
@@ -246,13 +266,19 @@ describe('LutService.standardPage over many', () => {
 describe('LutService standard LUTs', () => {
   const SHIPPED = identityLut(5)
 
+  beforeEach(() => {
+    service = shippingFry()
+  })
+
   async function ship(): Promise<string> {
     const staged = await store.stage(one(encodeLut(SHIPPED)), 100_000)
     await staged.commit()
     memory.luts.set('standard-fry', {
       id: 'standard-fry',
       ownerId: null,
-      category: LutCategory.ColorMoods,
+      category: 'cinematic',
+      subcategory: 'warm',
+      description: 'Warm colours.',
       contentHash: staged.contentHash,
       name: 'Fry',
       dimension: 3,
@@ -272,15 +298,44 @@ describe('LutService standard LUTs', () => {
 
   it('pages a category, naming where the next page starts', async () => {
     await ship()
+    const shelf = { category: 'cinematic' }
 
-    expect(await service.standardPage(LutCategory.ColorMoods)).toEqual({
+    expect(await service.standardPage(shelf)).toEqual({
       luts: await service.standard(),
       next: null,
     })
-    expect(await service.standardPage(LutCategory.ColorMoods, 'Fry')).toEqual({
+    expect(await service.standardPage(shelf, 'Fry')).toEqual({
       luts: [],
       next: null,
     })
+  })
+
+  it('lists one category or subcategory when asked', async () => {
+    await ship()
+
+    expect(
+      await service.standard({ category: 'cinematic', subcategory: 'warm' }),
+    ).toHaveLength(1)
+    expect(await service.standard({ category: 'cinematic' })).toHaveLength(1)
+  })
+
+  it.each([
+    [{ category: 'nope' }, /not a category.*cinematic/],
+    [{ category: 'cinematic', subcategory: 'cool' }, /not a subcategory.*warm/],
+    [{ subcategory: 'nope' }, /not a subcategory/],
+  ])('refuses the shelf %o, naming the ones there are', async (shelf, why) => {
+    await expect(service.standard(shelf)).rejects.toThrow(why)
+    await expect(service.standard(shelf)).rejects.toThrow(ValidationError)
+  })
+
+  it('names the categories that hold LUTs', () => {
+    expect(service.categories()).toEqual([
+      {
+        id: 'cinematic',
+        label: 'Cinematic',
+        subcategories: [{ id: 'warm', label: 'Warm' }],
+      },
+    ])
   })
 
   it('lets every User read and use one', async () => {

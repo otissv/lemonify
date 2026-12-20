@@ -118,6 +118,7 @@ import { FileRenderStore } from '../tools/render-store.ts'
 import { FileResultStore } from '../tools/result-store.ts'
 import { LUT_PREVIEW_SAMPLE } from '../tools/lut-preview.ts'
 import { FileSourceStore } from '../tools/source-store.ts'
+import { STANDARD_CATALOGUE } from '../tools/standard-catalogue.ts'
 import type { SourceStore } from '../tools/source-store.ts'
 import {
   STANDARD_LUTS_ROOT,
@@ -269,6 +270,9 @@ function buildStores(config: Config): JobCore['stores'] {
     luts: new StandardLutStore(
       new FileSourceStore(lutsDir(config)),
       path.resolve(STANDARD_LUTS_ROOT),
+      new Map(
+        STANDARD_CATALOGUE.luts.map((lut) => [lut.contentHash, lut.file]),
+      ),
     ),
     renders: new FileRenderStore(
       renderCacheDir(config),
@@ -514,6 +518,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     maxUploadBytes: config.maxUploadBytes,
     changes,
     previewSample: path.resolve(LUT_PREVIEW_SAMPLE),
+    catalogue: STANDARD_CATALOGUE,
   })
   const documents = new DocumentService({
     luts: daos.luts,

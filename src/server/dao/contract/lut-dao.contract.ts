@@ -5,11 +5,14 @@ import { createGroupStep } from '@/features/pipeline/pipeline'
 import { createWorkflow } from '@/features/workflows/workflow'
 import { pipelineOf } from '@/test/pipelines'
 
-import { LutCategory } from '@/features/luts/standard-lut'
-
 import { ConflictError } from '../../errors.ts'
 import type { DocumentDao } from '../document-dao.ts'
-import type { LutDao, UserLutRecord } from '../lut-dao.ts'
+import type {
+  LutDao,
+  LutRecord,
+  StandardLutRecord,
+  UserLutRecord,
+} from '../lut-dao.ts'
 import type { WorkflowDao } from '../workflow-dao.ts'
 import { documentRecord } from './library-dao.contract.ts'
 import { workflow } from './workflow-dao.contract.ts'
@@ -29,6 +32,8 @@ function lut(overrides: Partial<UserLutRecord> = {}): UserLutRecord {
     id: ID,
     ownerId: 'ann',
     category: null,
+    subcategory: null,
+    description: null,
     contentHash: 'a'.repeat(64),
     name: 'Warm',
     dimension: 3,
@@ -50,6 +55,19 @@ function definitionWith(lutId: string) {
     output,
     canvasSize,
   }
+}
+
+function standard(record: LutRecord): StandardLutRecord {
+  const { ownerId, category, subcategory, description } = record
+  if (
+    ownerId !== null ||
+    category === null ||
+    subcategory === null ||
+    description === null
+  ) {
+    throw new Error(`${record.id} is not a standard LUT.`)
+  }
+  return { ...record, ownerId, category, subcategory, description }
 }
 
 /** Every LutDao, with the DocumentDao and WorkflowDao that link its LUTs, must pass these. */
@@ -113,16 +131,13 @@ export function lutDaoContract(
 
     it('pages one category of the standard LUTs by name', async () => {
       const all = (await fixture.luts.listStandard()).filter(
-        ({ category }) => category === LutCategory.ColorMoods,
+        ({ category }) => category === 'color-moods',
       )
 
-      const first = await fixture.luts.listStandardPage(
-        LutCategory.ColorMoods,
-        undefined,
-        3,
-      )
+      const shelf = { category: 'color-moods' }
+      const first = await fixture.luts.listStandardPage(shelf, undefined, 3)
       const second = await fixture.luts.listStandardPage(
-        LutCategory.ColorMoods,
+        shelf,
         first[2]?.name,
         3,
       )
@@ -130,11 +145,63 @@ export function lutDaoContract(
       expect([...first, ...second]).toEqual(all.slice(0, 6))
     })
 
+    it('pages one subcategory of a category', async () => {
+      const shelf = { category: 'cinematic', subcategory: 'warm' }
+      const all = (await fixture.luts.listStandard()).filter(
+        (each) =>
+          each.category === shelf.category &&
+          each.subcategory === shelf.subcategory,
+      )
+
+      expect(all.length).toBeGreaterThan(3)
+      expect(
+        await fixture.luts.listStandardPage(shelf, all[0]?.name, 2),
+      ).toEqual(all.slice(1, 3))
+    })
+
+    it('brings the standard LUTs up to the catalogue: added, changed and removed', async () => {
+      const [first, second, ...rest] = await fixture.luts.listStandard()
+      if (first === undefined || second === undefined) {
+        throw new Error('No standard LUTs.')
+      }
+      const renamed = {
+        ...first,
+        name: 'Aardvark',
+        description: 'Changed.',
+        subcategory: 'cool',
+      }
+      const added = {
+        ...second,
+        id: 'standard-new',
+        name: 'Aaron',
+        contentHash: 'f'.repeat(64),
+      }
+
+      await fixture.luts.syncStandard([renamed, added, ...rest].map(standard))
+
+      expect(await fixture.luts.findById(first.id)).toEqual(renamed)
+      expect(await fixture.luts.findById(added.id)).toEqual(added)
+      expect(await fixture.luts.findById(second.id)).toBeNull()
+      expect(await fixture.luts.listStandard()).toHaveLength(rest.length + 2)
+      expect(await fixture.luts.findById(ID)).toEqual(lut())
+    })
+
+    it('keeps a standard LUT a document uses when the catalogue drops it', async () => {
+      const [first, ...rest] = await fixture.luts.listStandard()
+      if (first === undefined) throw new Error('No standard LUT.')
+      const pipeline = pipelineOf(createLutStep(first.id))
+      await fixture.documents.insert(documentRecord({ pipeline }), [])
+
+      await fixture.luts.syncStandard(rest.map(standard))
+
+      expect(await fixture.luts.findById(first.id)).toEqual(first)
+    })
+
     it('finds a standard LUT by its content, and never a person’s', async () => {
       const [first] = await fixture.luts.listStandard()
       if (first === undefined) throw new Error('No standard LUT.')
 
-      expect(first.category).toBe(LutCategory.Cinematic)
+      expect(first.category).toBe('cinematic')
       expect(await fixture.luts.findStandardByHash(first.contentHash)).toEqual(
         first,
       )

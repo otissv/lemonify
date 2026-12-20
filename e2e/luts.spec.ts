@@ -189,9 +189,13 @@ test('offers the standard LUTs, which cannot be deleted', async ({ page }) => {
   await page.waitForLoadState('networkidle')
   await page.getByRole('combobox', { name: 'Collection' }).click()
   await page.getByRole('option', { name: 'Cinematic' }).click()
+  await expect(
+    page.getByRole('combobox', { name: 'Subcategory' }),
+  ).toBeVisible()
   await page.getByRole('button', { name: `Select ${first.name}` }).click()
 
   await expect(details(page).getByText('Standard LUT')).toBeVisible()
+  await expect(details(page).getByText('Subcategory')).toBeVisible()
   await expect(
     details(page).getByRole('button', { name: 'Delete' }),
   ).toBeHidden()

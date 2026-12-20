@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   deleteLuts,
   listLuts,
+  listStandardCategories,
   listStandardLuts,
 } from '@/features/luts/lut-functions'
 import { uploadLut } from '@/features/luts/upload-lut'
-import { LutCategory } from '@/features/luts/standard-lut'
 import { resetStores } from '@/store/reset-stores'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 import { UploadState } from '@/store/upload-store'
@@ -14,6 +14,7 @@ import { UploadState } from '@/store/upload-store'
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
   listStandardLuts: vi.fn(),
+  listStandardCategories: vi.fn(),
   deleteLuts: vi.fn(),
 }))
 vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
@@ -21,6 +22,8 @@ vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
 const FILM = {
   id: 'film',
   category: null,
+  subcategory: null,
+  description: null,
   name: 'Film',
   dimension: 3 as const,
   size: 33,
@@ -32,7 +35,9 @@ const FRY = {
   ...FILM,
   id: 'standard-fry',
   name: 'Fry',
-  category: LutCategory.ColorMoods,
+  category: 'color-moods',
+  subcategory: 'warm',
+  description: 'Warm cast.',
 }
 
 beforeEach(() => {
@@ -107,6 +112,19 @@ describe('useLutStore', () => {
 
     expect(useLutStore.getState().standard).toEqual([FRY])
     expect(listStandardLuts).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the standard categories once', async () => {
+    const categories = [
+      { id: 'color-moods', label: 'Colour moods', subcategories: [] },
+    ]
+    vi.mocked(listStandardCategories).mockResolvedValue(categories)
+
+    await useLutStore.getState().loadCategories()
+    await useLutStore.getState().loadCategories()
+
+    expect(useLutStore.getState().categories).toEqual(categories)
+    expect(listStandardCategories).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a standard LUT out of your own when a file holding one is imported', async () => {
