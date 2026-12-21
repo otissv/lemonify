@@ -1,4 +1,4 @@
-import { useRouter } from '@tanstack/react-router'
+import { rootRouteId, useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
 import { createRealtimeClient } from '@/features/realtime/realtime-client'
@@ -6,9 +6,20 @@ import type { RealtimeClient } from '@/features/realtime/realtime-client'
 import { getRealtimeUrl } from '@/features/realtime/realtime-functions'
 import { createRealtimeSync } from '@/features/realtime/realtime-sync'
 import { RealtimeStatus } from '@/features/realtime/realtime-client'
+import { documentAfterDelete } from '@/features/app/document-after-delete'
 import { useUiStore } from '@/store/ui-store'
 
 const ITEM_PATH = /^\/(?:documents|workflows)\/([^/]+)/
+
+/** The documents the sidebar lists, in its order, as the root route last loaded them. */
+function openDocuments(
+  router: ReturnType<typeof useRouter>,
+): ReadonlyArray<{ id: string }> {
+  const root = router.state.matches.find(
+    (match) => match.routeId === rootRouteId,
+  )
+  return root?.loaderData?.documents ?? []
+}
 
 /** The document or workflow a path shows, if it shows one. */
 export function itemIdFromPath(pathname: string): string | undefined {
@@ -32,8 +43,16 @@ export function useRealtime(): void {
     const sync = createRealtimeSync({
       invalidate: () => router.invalidate(),
       openItemId: () => itemIdFromPath(router.state.location.pathname),
-      leaveItem: () => {
-        void router.navigate({ to: '/' })
+      leaveItem: (deleted) => {
+        const nextId =
+          deleted.kind === 'document'
+            ? documentAfterDelete(openDocuments(router), deleted.id)
+            : undefined
+        if (nextId === undefined) {
+          void router.navigate({ to: '/' })
+          return
+        }
+        void router.navigate({ to: '/documents/$id', params: { id: nextId } })
       },
     })
 

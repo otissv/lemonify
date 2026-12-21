@@ -57,6 +57,7 @@ import {
 import { SidebarResizeHandle } from '@/features/app/sidebar-resize-handle'
 import { SidebarToolbar } from '@/features/app/sidebar-toolbar'
 import { DocumentNameInput } from '@/features/app/document-name-input'
+import { documentAfterDelete } from '@/features/app/document-after-delete'
 import { DocumentSteps } from '@/features/documents/document-steps'
 import {
   droppedStep,
@@ -121,6 +122,7 @@ function DocumentItem({
   const navigate = useNavigate()
   const router = useRouter()
   const opener = useImageOpener()
+  const { documents } = rootRoute.useLoaderData()
   const { closeDocument } = useActionContext(Page.Document, document.id)
   const closeVisit = useUiStore((state) => state.closeVisit)
   const expanded = useUiStore(
@@ -231,13 +233,20 @@ function DocumentItem({
   async function handleDelete(): Promise<void> {
     setError(null)
     try {
+      if (active) await leaveDeleted()
       await deleteDocument({ data: { id: document.id } })
       forgetItem(document.id)
       await router.invalidate()
-      if (active) await navigate({ to: '/' })
     } catch (caught) {
       setError(errorMessage(caught, DELETE_FAILED))
     }
+  }
+
+  /** Leaves before deleting, so this tab is not on the page when the deletion's live update arrives. */
+  async function leaveDeleted(): Promise<void> {
+    const nextId = documentAfterDelete(documents, document.id)
+    if (nextId === undefined) await navigate({ to: '/' })
+    else await navigate({ to: '/documents/$id', params: { id: nextId } })
   }
 
   function handleDeleteSelect(): void {

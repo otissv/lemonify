@@ -519,6 +519,59 @@ describe('AppLayout', () => {
         screen.queryByRole('link', { name: 'one.png' }),
       ).not.toBeInTheDocument()
     })
+
+    it('opens the next document after deleting the open one', async () => {
+      vi.mocked(listDocuments)
+        .mockResolvedValueOnce([FIRST, SECOND])
+        .mockResolvedValue([SECOND])
+      let finishDelete: () => void = () => {}
+      vi.mocked(deleteDocument).mockReturnValue(
+        new Promise<undefined>((resolve) => {
+          finishDelete = () => resolve(undefined)
+        }),
+      )
+      const user = userEvent.setup()
+      const { router } = await renderApp(`/documents/${FIRST_ID}`)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for one.png' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete document' }),
+      )
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(`/documents/${SECOND_ID}`)
+      })
+      expect(deleteDocument).toHaveBeenCalledWith({ data: { id: FIRST_ID } })
+
+      finishDelete()
+
+      await waitFor(() => {
+        expect(screen.queryByRole('link', { name: 'one.png' })).toBeNull()
+      })
+      expect(router.state.location.pathname).toBe(`/documents/${SECOND_ID}`)
+    })
+
+    it('opens the document before when the deleted one was last', async () => {
+      vi.mocked(listDocuments)
+        .mockResolvedValueOnce([FIRST, SECOND])
+        .mockResolvedValue([FIRST])
+      vi.mocked(deleteDocument).mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      const { router } = await renderApp(`/documents/${SECOND_ID}`)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for two.png' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete document' }),
+      )
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(`/documents/${FIRST_ID}`)
+      })
+    })
   })
 
   describe('workflows in the sidebar', () => {

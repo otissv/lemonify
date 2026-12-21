@@ -7,6 +7,7 @@ import { useLutStore } from '@/store/lut-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
+import type { VisitedItem } from '@/features/documents/visit-trail'
 
 export const DELETED_NOTICE = 'This was deleted in another tab or window.'
 
@@ -50,7 +51,7 @@ export type RealtimeSyncOptions = {
   invalidate: () => Promise<void> | void
   openItemId: () => string | undefined
   /** Moves away from a document or workflow that no longer exists. */
-  leaveItem: () => void
+  leaveItem: (deleted: VisitedItem) => void
 }
 
 export type RealtimeSync = {
@@ -78,10 +79,11 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
     return reconcilePipeline(documentId, remote).catch(() => undefined)
   }
 
-  function forgetDeleted(id: string): void {
+  function forgetDeleted(deleted: VisitedItem): void {
+    const { id } = deleted
     forgetItem(id)
     if (options.openItemId() !== id) return
-    options.leaveItem()
+    options.leaveItem(deleted)
     useUiStore.getState().setLiveNotice(DELETED_NOTICE)
   }
 
@@ -132,12 +134,12 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
         case 'document.deleted':
           usageChanged()
           planInputCache.forgetItem(event.documentId)
-          forgetDeleted(event.documentId)
+          forgetDeleted({ id: event.documentId, kind: 'document' })
           return
         case 'workflow.deleted':
           usageChanged()
           planInputCache.forgetItem(event.workflowId)
-          forgetDeleted(event.workflowId)
+          forgetDeleted({ id: event.workflowId, kind: 'workflow' })
           return
         case 'picture.changed':
           usePipelineStore.getState().pictureChanged(event.itemId)

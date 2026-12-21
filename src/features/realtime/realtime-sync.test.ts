@@ -303,7 +303,10 @@ describe('createRealtimeSync', () => {
       expect(
         documentSession(usePipelineStore.getState(), DOCUMENT_ID),
       ).toBeUndefined()
-      expect(leaveDocument).toHaveBeenCalled()
+      expect(leaveDocument).toHaveBeenCalledWith({
+        id: DOCUMENT_ID,
+        kind: 'document',
+      })
       expect(useUiStore.getState().liveNotice).toBe(DELETED_NOTICE)
     })
 
@@ -347,7 +350,7 @@ describe('createRealtimeSync', () => {
 
       expect(usePipelineStore.getState().sessions.w1).toBeUndefined()
       expect(useLibraryStore.getState().runs.w1).toBeUndefined()
-      expect(leaveDocument).toHaveBeenCalled()
+      expect(leaveDocument).toHaveBeenCalledWith({ id: 'w1', kind: 'workflow' })
       expect(useUiStore.getState().liveNotice).toBe(DELETED_NOTICE)
     })
   })
