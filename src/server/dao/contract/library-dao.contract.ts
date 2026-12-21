@@ -439,6 +439,31 @@ export function libraryDaoContract(
       await close()
     })
 
+    it('lists the entries in a range of positions, in order, leaving out positions it does not hold', async () => {
+      const { documents, close } = await setup(create)
+      for (let i = 0; i < 3; i += 1) {
+        await documents.applyChange({
+          id: 'doc-1',
+          expectedRevision: i,
+          pipeline: pipelineWith(`s${i}`),
+          operandSourceIds: [],
+          patch: addPatch(`s${i}`),
+          maxEntries: MAX_ENTRIES,
+          now: T1,
+        })
+      }
+      const listed = await documents.listEntries('doc-1', -2, 2)
+      expect(listed.map(({ position }) => position)).toEqual([0, 1])
+      expect(listed[1]?.patch).toEqual(addPatch('s1'))
+      expect(
+        (await documents.listEntries('doc-1', 1, 9)).map(
+          ({ position }) => position,
+        ),
+      ).toEqual([1, 2])
+      expect(await documents.listEntries('doc-2', 0, 9)).toEqual([])
+      await close()
+    })
+
     it('keeps at most the newest entries and drops the oldest', async () => {
       const { documents, close } = await setup(create)
       const total = 5

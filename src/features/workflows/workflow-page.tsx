@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { ResizeHandle } from '@/components/ui/resize-handle'
-import { MenuPanel } from '@/features/app/menu-panel'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
@@ -18,6 +17,11 @@ import type { NewStepChoice } from '@/features/workflows/new-workflow-step'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { useRunPolling } from '@/features/workflows/use-run-polling'
 import { useWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
+import { useWorkflowEngineThumbnails } from '@/features/workflows/use-workflow-engine-thumbnails'
+import {
+  drawsInBrowser,
+  useRenderEngine,
+} from '@/features/render-engine/use-render-engine'
 import { useWorkflow } from '@/features/workflows/use-workflow'
 import type { CanvasSize, Workflow } from '@/features/workflows/workflow'
 import { WorkflowCanvas } from '@/features/workflows/workflow-canvas'
@@ -44,15 +48,16 @@ import {
   sourceFileName,
   useLibraryStore,
 } from '@/store/library-store'
+import { useShownName } from '@/store/pending-edits-store'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
 import { findStep } from '@/features/pipeline/pipeline'
 import { stepLabel } from '@/features/workflows/workflow-steps'
+import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
 import {
   DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
-  SidePanelTab,
-  Tool,
-  useUiStore,
-} from '@/store/ui-store'
+  MAX_WORKFLOW_SIDE_PANEL_SHARE,
+  MIN_WORKFLOW_SIDE_PANEL_SHARE,
+} from '@/features/workflows/side-panel-share'
 
 interface WorkflowPageProps {
   id: string
@@ -60,8 +65,6 @@ interface WorkflowPageProps {
 }
 
 const SAMPLE_NAME = 'photo.jpg'
-const MIN_SIDE_PANEL_SHARE = 0.2
-const MAX_SIDE_PANEL_SHARE = 0.8
 
 const FOCUS_LABELS = {
   canvas: 'Canvas',
@@ -107,7 +110,6 @@ function PageMessage({
       <p role={role} className="p-6 text-body-md text-muted-foreground">
         {children}
       </p>
-      <MenuPanel />
     </div>
   )
 }
@@ -119,7 +121,9 @@ export function WorkflowPage({
 }: WorkflowPageProps): React.JSX.Element {
   const { session, loadError } = useWorkflow(id)
   useRunPolling(id)
+  const engine = useRenderEngine()
   useWorkflowThumbnails(id, session !== undefined)
+  useWorkflowEngineThumbnails(id, drawsInBrowser(engine))
   const sources = useLibraryStore((state) => state.sources)
   const sourcesStatus = useLibraryStore((state) => state.status)
   const loadSources = useLibraryStore((state) => state.load)
@@ -149,12 +153,13 @@ export function WorkflowPage({
     if (sourcesStatus === SourcesStatus.Idle) void loadSources()
   }, [sourcesStatus, loadSources])
 
+  const name = useShownName(id, session?.confirmed.name ?? '')
   const workflow = useMemo<Workflow | undefined>(
     () =>
       session === undefined
         ? undefined
-        : { id, name: session.confirmed.name, ...shownWorkflow(session) },
-    [session, id],
+        : { id, name, ...shownWorkflow(session) },
+    [session, id, name],
   )
   const selection = useMemo<Selection>(() => {
     if (focus !== undefined) return { kind: focus }
@@ -273,7 +278,7 @@ export function WorkflowPage({
     firstSource === undefined ? SAMPLE_NAME : imageName(firstSource)
 
   return (
-    <div ref={splitRef} className="flex size-full">
+    <div ref={splitRef} className="flex size-full" data-render-engine={engine}>
       <div
         data-slot="tools-panel-bounds"
         className="relative flex min-w-0 flex-1 flex-col"
@@ -322,8 +327,8 @@ export function WorkflowPage({
             label="Resize side panel"
             value={sidePanelShare}
             defaultValue={DEFAULT_WORKFLOW_SIDE_PANEL_SHARE}
-            min={MIN_SIDE_PANEL_SHARE}
-            max={MAX_SIDE_PANEL_SHARE}
+            min={MIN_WORKFLOW_SIDE_PANEL_SHARE}
+            max={MAX_WORKFLOW_SIDE_PANEL_SHARE}
             panelSide="end"
             boundsRef={splitRef}
             onChange={setSidePanelShare}

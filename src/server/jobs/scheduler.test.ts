@@ -7,6 +7,7 @@ import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { systemClock } from '../domain/clock.ts'
 import { FixedClock } from '../testing/fakes.ts'
+import { CpuReason } from '../ai/placed-sessions.ts'
 import { StaleJobError } from './job-handler.ts'
 import type { JobHandler, JobItem, JobReport } from './job-handler.ts'
 import { JobKind, JobState } from './job-types.ts'
@@ -25,6 +26,7 @@ const DONE_PREVIEW: JobOutcome = {
     height: 6,
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   },
 }
@@ -406,6 +408,29 @@ describe('Scheduler', () => {
     await scheduler.start()
     await until(async () => (await jobs.findById('a'))?.progress === 0.4)
     release()
+  })
+
+  it('saves and logs that a Job ran on the CPU (AI tools decision 49)', async () => {
+    const jobs = new MemoryJobDao()
+    await jobs.enqueue([previewJob('a', 'doc-1')])
+    let release: () => void = () => {}
+    const hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const scheduler = build(jobs, {
+      [JobKind.Preview]: finishing(async ({ context }) => {
+        context.ranOnCpu(CpuReason.NoRoom)
+        await hold
+      }),
+    })
+    await scheduler.start()
+    await until(async () => (await jobs.findById('a'))?.ranOnCpu === true)
+    release()
+    expect(logger.lines).toContainEqual({
+      level: 'info',
+      message: 'An AI model ran on the CPU',
+      fields: { jobId: 'a', reason: CpuReason.NoRoom },
+    })
   })
 
   it('queues the Jobs that follow one in the same step that finishes it', async () => {

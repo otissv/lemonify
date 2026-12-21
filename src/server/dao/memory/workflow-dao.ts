@@ -1,4 +1,5 @@
 import { workflowSourceIds } from '@/features/workflows/workflow'
+import { definitionLutIds } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
 import { ConflictError, NotFoundError, ValidationError } from '../../errors.ts'
@@ -45,6 +46,7 @@ export class MemoryWorkflowDao implements WorkflowDao {
     const operands = this.#operands(workflow.definition)
     this.#workflows.set(workflow.id, structuredClone(workflow))
     this.#store.workflowOperands.set(workflow.id, operands)
+    this.#linkLuts(workflow)
   }
 
   async findById(id: string): Promise<WorkflowRecord | null> {
@@ -60,6 +62,23 @@ export class MemoryWorkflowDao implements WorkflowDao {
           b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
       )
       .map((workflow) => structuredClone(workflow))
+  }
+
+  #linkLuts({ id, definition }: WorkflowRecord): void {
+    this.#store.workflowLuts.set(id, new Set(definitionLutIds(definition)))
+  }
+
+  async listByLut(lutId: string): Promise<WorkflowRecord[]> {
+    const using: WorkflowRecord[] = []
+    for (const workflow of this.#workflows.values()) {
+      if (this.#store.workflowLuts.get(workflow.id)?.has(lutId)) {
+        using.push(structuredClone(workflow))
+      }
+    }
+    return using.sort(
+      (a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id),
+    )
   }
 
   async listBySource(sourceId: string): Promise<WorkflowRecord[]> {
@@ -117,6 +136,7 @@ export class MemoryWorkflowDao implements WorkflowDao {
     }
     this.#workflows.set(change.id, next)
     this.#store.workflowOperands.set(change.id, operands)
+    this.#linkLuts(next)
     return structuredClone(next)
   }
 
@@ -132,6 +152,7 @@ export class MemoryWorkflowDao implements WorkflowDao {
     }
     this.#workflows.set(move.id, next)
     this.#store.workflowOperands.set(move.id, operands)
+    this.#linkLuts(next)
     return structuredClone(next)
   }
 
@@ -145,7 +166,22 @@ export class MemoryWorkflowDao implements WorkflowDao {
     return found === undefined ? null : structuredClone(found)
   }
 
+  async listEntries(
+    workflowId: string,
+    from: number,
+    to: number,
+  ): Promise<WorkflowHistoryEntryRecord[]> {
+    const listed: WorkflowHistoryEntryRecord[] = []
+    for (const entry of this.#entries.get(workflowId) ?? []) {
+      if (entry.position >= from && entry.position < to) {
+        listed.push(structuredClone(entry))
+      }
+    }
+    return listed.sort((a, b) => a.position - b.position)
+  }
+
   async delete(id: string): Promise<void> {
+    this.#store.workflowLuts.delete(id)
     this.#workflows.delete(id)
     this.#entries.delete(id)
     this.#store.workflowOperands.delete(id)

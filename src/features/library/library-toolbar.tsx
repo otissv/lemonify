@@ -3,7 +3,6 @@ import { useRef } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ChoiceField } from '@/features/create-from/choice-field'
 import { ACCEPTED_IMAGE_TYPES } from '@/features/documents/use-open-image'
 import {
   LIBRARY_SORT_LABELS,
@@ -26,7 +25,7 @@ interface LibraryToolbarProps {
   onFiles: (files: ReadonlyArray<File>) => void
 }
 
-/** Above the images: search by file name, the order, and uploading from this computer. */
+/** Above the images: search by file name and by meaning, the order, and uploading from this computer. */
 export function LibraryToolbar({
   query,
   sort,
@@ -40,7 +39,8 @@ export function LibraryToolbar({
     onQueryChange(event.target.value)
   }
 
-  function handleSort(value: string): void {
+  function handleSort(event: React.ChangeEvent<HTMLSelectElement>): void {
+    const { value } = event.target
     if (isLibrarySort(value)) onSortChange(value)
   }
 
@@ -64,19 +64,24 @@ export function LibraryToolbar({
         <Input
           type="search"
           aria-label="Search the library"
-          placeholder="Search the library"
+          placeholder="Search by name or meaning"
           className="pl-9"
           value={query}
           onChange={handleQuery}
         />
       </div>
-      <ChoiceField
-        label="Sort by"
+      <select
+        aria-label="Sort by"
         value={sort}
-        choices={SORT_CHOICES}
-        disabled={false}
         onChange={handleSort}
-      />
+        className="h-9 rounded-md border border-input bg-transparent px-3 text-body-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {SORT_CHOICES.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
       <input
         ref={input}
         type="file"

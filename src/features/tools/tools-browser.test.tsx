@@ -88,7 +88,7 @@ describe('ToolsBrowser', () => {
       screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent),
     ).toEqual(['Layers', ...GROUPS])
     await expandAll(user)
-    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(42)
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(46)
     expect(
       screen.queryByRole('button', { name: 'Add Jpeg' }),
     ).not.toBeInTheDocument()
@@ -107,7 +107,7 @@ describe('ToolsBrowser', () => {
     ).toBeNull()
   })
 
-  it('offers layers: an empty image layer, and a document or workflow layer chosen in a picker', async () => {
+  it('offers layers: an empty pixel layer, and a document or workflow layer chosen in a picker', async () => {
     const user = userEvent.setup()
 
     await user.click(screen.getByRole('button', { name: 'Add Document layer' }))
@@ -124,7 +124,7 @@ describe('ToolsBrowser', () => {
       layer: 'workflow',
     })
 
-    await user.click(screen.getByRole('button', { name: 'Add Image layer' }))
+    await user.click(screen.getByRole('button', { name: 'Add Pixel layer' }))
     await waitFor(() => {
       expect(
         currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)?.steps,
@@ -247,7 +247,14 @@ describe('ToolsBrowser', () => {
         screen
           .queryAllByRole('button', { name: /^Add / })
           .map((b) => b.textContent),
-      ).toEqual(['Image layer', 'Document layer', 'Workflow layer'])
+      ).toEqual([
+        'Pixel layer',
+        'Document layer',
+        'Workflow layer',
+        'Mask layer',
+        'Gradient layer',
+        'Colour layer',
+      ])
     })
 
     it('shows the tools of a group and hides them again', async () => {

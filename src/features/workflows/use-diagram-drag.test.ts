@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   GROUP_HOLDS_NO_EMBEDDED,
   createEmbeddedDocumentStep,
@@ -40,7 +40,7 @@ function gapAfter(workflow: Workflow, id: string): DiagramPoint {
   return { x: node.x + node.width + NODE_GAP / 2, y: node.y + node.height / 2 }
 }
 
-const layer = createImageLayerStep()
+const layer = createPixelLayerStep()
 const blur = createSharpStep('blur')
 const rotate = createSharpStep('rotate')
 

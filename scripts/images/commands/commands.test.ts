@@ -109,11 +109,28 @@ describe('models', () => {
         '--install',
         'realcugan',
         '--install',
-        'remacri-4x',
+        '4xNomos8kSC',
       ]),
     ).toMatchObject({
-      options: { category: 'descreen', install: ['realcugan', 'remacri-4x'] },
+      options: { category: 'descreen', install: ['realcugan', '4xNomos8kSC'] },
     })
+  })
+
+  it('shows no licences, which only the Credits list names (AI tools decision 8)', () => {
+    const output = modelsCommand.format([
+      {
+        name: '4xNomos8kSC',
+        category: 'upscale',
+        source: 'opencomic',
+        description: 'Nomos 8k SC',
+        scales: [4],
+        noise: null,
+        bytes: 67_000_000,
+        state: 'missing',
+      },
+    ])
+    expect(output).toMatch(/^4xNomos8kSC .*67\.0 MB\s+missing$/m)
+    expect(output).not.toMatch(/licen|CC BY|Helaman/i)
   })
 
   it('rejects positional arguments, unknown models and conflicting installs', () => {

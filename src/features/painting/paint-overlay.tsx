@@ -1,169 +1,85 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
+import { maskTargetName } from '@/features/layer-tools/layer-target'
+import { MaskStrokeOverlay } from '@/features/masks/mask-stroke-overlay'
 import { useOverlay } from '@/features/overlay/overlay-context'
-import type { StrokeSettings } from '@/features/painting/brush-settings'
-import { layerFrame } from '@/features/painting/layer-space'
-import type { LayerFrame, Vector } from '@/features/painting/layer-space'
-import { paintStroke } from '@/features/painting/painting-actions'
-import type { StrokePoint } from '@/features/painting/stroke'
-import { MAX_STROKE_POINTS } from '@/features/painting/stroke'
+import { useLayerFrame } from '@/features/painting/use-layer-frame'
 import {
-  finishedStroke,
+  BrushCursor,
+  hideCursor,
+  showCursorAt,
+} from '@/features/painting/brush-cursor'
+import type { StrokeSettings } from '@/features/painting/brush-settings'
+import { canvasToLayer, layerToCanvas } from '@/features/painting/layer-space'
+import type { Vector } from '@/features/painting/layer-space'
+import { paintStroke } from '@/features/painting/painting-actions'
+import { growRoughLine, LiveStrokes } from '@/features/painting/rough-strokes'
+import {
   pointerPressure,
+  StrokeDraft,
   strokePoint,
 } from '@/features/painting/stroke-builder'
-import { layerSettingsOf } from '@/features/pipeline/layer'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
-import type { Size } from '@/features/pipeline/layer-geometry'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { usePreview } from '@/features/pipeline/use-preview'
-import { PERCENT } from '@/lib/numbers'
+import {
+  hideCrosshair,
+  showCrosshairAt,
+  SourceCrosshair,
+} from '@/features/painting/source-crosshair'
+import { pictureSourceId } from '@/features/documents/picture-source'
+import { useEngineStrokes } from '@/features/painting/use-engine-strokes'
+import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
+import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
 import { useUiStore } from '@/store/ui-store'
 
-/** The size, in canvas pixels, of a square of the checkerboard the eraser's stroke shows while it is drawn, as the canvas shows what is transparent. */
-const ERASER_CHECK = 8
-/** How much the smudge's stroke shows while it is drawn: a faint light line, since it puts no colour of its own down. */
-const SMUDGE_LIVE_OPACITY = 0.35
-const SMUDGE_LIVE_COLOUR = '#ffffff'
-
-/** A stroke being drawn, or drawn and waiting for the picture that has it: where it went on the canvas, and the tool's settings it went with. */
-interface LiveStroke {
+/**
+ * A stroke being drawn, or drawn and waiting for the picture that has it:
+ * where it went on the canvas, the tool's settings it went with, and the
+ * stroke as it will be saved. It grows in place at each pen move, which
+ * React is not told of (decision 41 of the browser preview to-do): React
+ * knows only which strokes there are.
+ */
+interface DrawnStroke {
   /** The id the stroke is saved with. */
   id: string
   canvasPoints: Vector[]
-  points: StrokePoint[]
+  /** The stroke as the pointer has given it, which makes the stroke to send and the one the engine draws. */
+  draft: StrokeDraft
   settings: StrokeSettings
+  /** The stroke on its layer as it will be saved, for the engine to draw. */
+  live: LiveStroke
 }
 
-function svgPath(points: ReadonlyArray<Vector>): string {
-  const [first, ...rest] = points
-  if (first === undefined) return ''
-  const moves = rest.map((point) => `L${point.x} ${point.y}`)
-  return `M${first.x} ${first.y} ${rest.length === 0 ? `L${first.x} ${first.y}` : moves.join(' ')}`
+/** A stroke as the pointer has drawn it so far. */
+type Rough = Omit<DrawnStroke, 'live'>
+
+/**
+ * What a tool that copies from a source adds to the overlay (decision 29 of
+ * the painting to-do): a press that sets the source instead of drawing, the
+ * settings each stroke starts with, and where its crosshair shows. Points
+ * are in the layer's own coordinates.
+ */
+export interface StrokeSource {
+  /** Whether this press sets the source rather than drawing. */
+  picks(event: { altKey: boolean }): boolean
+  pick(at: Vector): void
+  /** The settings of a stroke starting at `start`; undefined when it cannot start yet. */
+  startAt(start: Vector): StrokeSettings | undefined
+  /** Where the crosshair shows for the pointer at `at`, with the stroke being drawn if there is one; undefined when it is hidden. */
+  crosshairAt(
+    at: Vector,
+    drawing: StrokeSettings | undefined,
+  ): Vector | undefined
+  /** What is said when a stroke cannot start yet. */
+  notReady: string
 }
 
-interface LiveStrokesProps {
-  strokes: ReadonlyArray<LiveStroke>
-  scale: number
-}
-
-/** How a stroke being drawn looks: its colour for paint, a checkerboard, the look of what is see-through, for the eraser, and a faint light line for the smudge. */
-function liveLook(
-  settings: StrokeSettings,
-  checker: string,
-): { stroke: string; opacity: number } {
-  switch (settings.tool) {
-    case 'paint':
-      return { stroke: settings.colour, opacity: settings.opacity / PERCENT }
-    case 'eraser':
-      return { stroke: `url(#${checker})`, opacity: settings.opacity / PERCENT }
-    case 'smudge':
-      return { stroke: SMUDGE_LIVE_COLOUR, opacity: SMUDGE_LIVE_OPACITY }
-  }
-}
-
-/** The strokes drawn but not yet in the picture, as a rough line of the brush's width, each as its tool looks. */
-function LiveStrokes({ strokes, scale }: LiveStrokesProps): React.JSX.Element {
-  const checker = `eraser-${useId().replace(/[^\w-]/g, '')}`
-  return (
-    <>
-      <defs>
-        <pattern
-          id={checker}
-          width={ERASER_CHECK * 2}
-          height={ERASER_CHECK * 2}
-          patternUnits="userSpaceOnUse"
-        >
-          <rect
-            width={ERASER_CHECK * 2}
-            height={ERASER_CHECK * 2}
-            fill="#ffffff"
-          />
-          <rect width={ERASER_CHECK} height={ERASER_CHECK} fill="#d4d4d8" />
-          <rect
-            x={ERASER_CHECK}
-            y={ERASER_CHECK}
-            width={ERASER_CHECK}
-            height={ERASER_CHECK}
-            fill="#d4d4d8"
-          />
-        </pattern>
-      </defs>
-      {strokes.map((stroke) => {
-        const look = liveLook(stroke.settings, checker)
-        return (
-          <path
-            key={stroke.id}
-            d={svgPath(stroke.canvasPoints)}
-            fill="none"
-            stroke={look.stroke}
-            data-tool={stroke.settings.tool}
-            strokeOpacity={look.opacity}
-            strokeWidth={stroke.settings.size * scale}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )
-      })}
-    </>
-  )
-}
-
-interface BrushCursorProps {
-  at: Vector | undefined
-  radius: number
-}
-
-/** A ring the size of the brush where the pointer is, light and dark so it shows on any picture. */
-function BrushCursor({
-  at,
-  radius,
-}: BrushCursorProps): React.JSX.Element | null {
-  if (at === undefined) return null
-  return (
-    <g pointerEvents="none">
-      <circle
-        cx={at.x}
-        cy={at.y}
-        r={radius}
-        fill="none"
-        stroke="black"
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle
-        cx={at.x}
-        cy={at.y}
-        r={radius}
-        fill="none"
-        stroke="white"
-        strokeWidth={1}
-        vectorEffect="non-scaling-stroke"
-      />
-    </g>
-  )
-}
-
-/** The frame of the layer being painted: where its image is, or undefined when its image is not known. */
-function useLayerFrame(
-  documentId: string,
-  layer: ImageLayerStep | undefined,
-): { frame: LayerFrame; canvas: Size } | undefined {
-  const preview = usePreview(documentId)
-  if (preview === undefined || layer === undefined) return undefined
-  const canvas = preview.pipeline.canvas
-  const image =
-    layer.sourceId === undefined
-      ? undefined
-      : preview.document.sources.find(({ id }) => id === layer.sourceId)
-  if (layer.sourceId !== undefined && image === undefined) return undefined
-  return { frame: layerFrame(canvas, image, layerSettingsOf(layer)), canvas }
-}
-
-interface StrokeOverlayProps extends LayerToolOverlayProps {
+interface StrokeOverlayProps extends Omit<LayerToolOverlayProps, 'target'> {
   /** The tool's settings, with the kind of stroke it makes. */
   settings: StrokeSettings
+  /** For a tool that copies from a source: how it picks it and where it shows. */
+  source?: StrokeSource
   /** What the drawing surface is called, for assistive technology. */
   label: string
   /** How to use the surface. */
@@ -173,31 +89,43 @@ interface StrokeOverlayProps extends LayerToolOverlayProps {
 /**
  * A stroke tool on the canvas (decisions 18 and 26 of the painting to-do): a
  * stroke runs from the pen going down to it lifting and is saved then, as
- * one change on the selected image layer's painting; Escape drops it first.
+ * one change on the selected pixel layer's painting; Escape drops it first.
+ * A pen move changes no React state (decision 41 of the browser preview
+ * to-do): the stroke grows in place, goes straight to the browser picture
+ * store for the engine to draw, and the brush's ring and the rough line are
+ * moved on the page directly.
  * The picture is taken
  * to be the canvas the layer is drawn on, so a point is placed by its share
  * of the picture. It knows nothing of the tool beyond the settings it is given.
  */
-function StrokeOverlay({
+export function StrokeOverlay({
   documentId,
   step,
   settings,
+  source,
   label,
   description,
 }: StrokeOverlayProps): React.JSX.Element | null {
-  const layer = isImageLayer(step) ? step : undefined
+  const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const { size } = useOverlay()
   const preview = usePreview(documentId)
-  const [live, setLive] = useState<ReadonlyArray<LiveStroke>>([])
-  const [hover, setHover] = useState<Vector | undefined>(undefined)
-  const drawing = useRef<LiveStroke | undefined>(undefined)
-  const imageUrl = preview?.imageUrl
+  const [live, setLive] = useState<ReadonlyArray<DrawnStroke>>([])
+  const drawing = useRef<DrawnStroke | undefined>(undefined)
+  const roughLines = useRef<SVGSVGElement>(null)
+  const cursor = useRef<SVGGElement>(null)
+  const crosshair = useRef<SVGGElement>(null)
+  const [notice, setNotice] = useState('')
+  const engine = useEngineStrokes(documentId, live, setLive)
+  const pictureId =
+    preview?.picture === undefined
+      ? undefined
+      : pictureSourceId(preview.picture)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new picture has the strokes in it, so the rough ones go
   useEffect(() => {
     if (drawing.current === undefined) setLive([])
-  }, [imageUrl])
+  }, [pictureId])
 
   const cancel = useCallback((): void => {
     if (drawing.current === undefined) return
@@ -221,6 +149,7 @@ function StrokeOverlay({
   if (layer === undefined || placed === undefined) return null
   const { frame, canvas } = placed
   const stepId = layer.id
+  const { selection } = layer
 
   function shareOf(event: React.PointerEvent<HTMLElement>): Vector {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -234,41 +163,80 @@ function StrokeOverlay({
     return { x: share.x * canvas.width, y: share.y * canvas.height }
   }
 
+  function liveOf(stroke: Rough): LiveStroke {
+    return {
+      stepId,
+      on: LiveStrokeOn.Layer,
+      stroke: stroke.draft.saved(canvas, frame),
+      revision: stroke.draft.length,
+    }
+  }
+
   function addPoint(
-    stroke: LiveStroke,
+    stroke: Rough,
+    at: Vector,
     event: React.PointerEvent<HTMLElement>,
-  ): void {
-    if (stroke.points.length >= MAX_STROKE_POINTS * 2) return
-    const at = canvasPointOf(shareOf(event))
-    stroke.canvasPoints.push(at)
-    stroke.points.push(
+  ): boolean {
+    const added = stroke.draft.add(
       strokePoint(at, pointerPressure(event, stroke.settings), frame),
     )
+    if (added) stroke.canvasPoints.push(at)
+    return added
+  }
+
+  function placeCrosshair(at: Vector): void {
+    const shown = source?.crosshairAt(
+      canvasToLayer(at, frame),
+      drawing.current?.settings,
+    )
+    if (shown === undefined) hideCrosshair(crosshair.current)
+    else showCrosshairAt(crosshair.current, layerToCanvas(shown, frame))
   }
 
   function handlePointerDown(event: React.PointerEvent<HTMLElement>): void {
     if (event.button !== 0 || !event.isPrimary) return
     event.stopPropagation()
     event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
-    const stroke: LiveStroke = {
-      id: crypto.randomUUID(),
-      canvasPoints: [],
-      points: [],
-      settings,
+    const at = canvasPointOf(shareOf(event))
+    const start = canvasToLayer(at, frame)
+    if (source?.picks(event)) {
+      source.pick(start)
+      setNotice('')
+      return
     }
-    addPoint(stroke, event)
+    const strokeSettings =
+      source === undefined ? settings : source.startAt(start)
+    if (strokeSettings === undefined) {
+      setNotice(source?.notReady ?? '')
+      return
+    }
+    setNotice('')
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const id = crypto.randomUUID()
+    const rough: Rough = {
+      id,
+      canvasPoints: [],
+      draft: new StrokeDraft(id, strokeSettings, selection),
+      settings: strokeSettings,
+    }
+    addPoint(rough, at, event)
+    const stroke: DrawnStroke = { ...rough, live: liveOf(rough) }
     drawing.current = stroke
     setLive((current) => [...current, stroke])
+    placeCrosshair(at)
   }
 
   function handlePointerMove(event: React.PointerEvent<HTMLElement>): void {
-    setHover(canvasPointOf(shareOf(event)))
+    const at = canvasPointOf(shareOf(event))
+    showCursorAt(cursor.current, at)
+    placeCrosshair(at)
     const stroke = drawing.current
     if (stroke === undefined) return
     event.stopPropagation()
-    addPoint(stroke, event)
-    setLive((current) => [...current.slice(0, -1), { ...stroke }])
+    if (!addPoint(stroke, at, event)) return
+    stroke.live = liveOf(stroke)
+    growRoughLine(roughLines.current, stroke.id, at)
+    engine.changed()
   }
 
   function handlePointerUp(event: React.PointerEvent<HTMLElement>): void {
@@ -276,16 +244,11 @@ function StrokeOverlay({
     if (stroke === undefined) return
     event.stopPropagation()
     drawing.current = undefined
+    placeCrosshair(canvasPointOf(shareOf(event)))
     void paintStroke(
       documentId,
       stepId,
-      finishedStroke({
-        id: stroke.id,
-        settings: stroke.settings,
-        points: stroke.points,
-        canvas,
-        frame,
-      }),
+      stroke.draft.finished(canvas, frame),
     ).then((saved) => {
       if (!saved)
         setLive((current) => current.filter(({ id }) => id !== stroke.id))
@@ -293,7 +256,8 @@ function StrokeOverlay({
   }
 
   function handlePointerLeave(): void {
-    setHover(undefined)
+    hideCursor(cursor.current)
+    if (drawing.current === undefined) hideCrosshair(crosshair.current)
   }
 
   const scale = (frame.scale.x + frame.scale.y) / 2
@@ -312,6 +276,7 @@ function StrokeOverlay({
       onPointerLeave={handlePointerLeave}
     >
       <svg
+        ref={roughLines}
         aria-hidden="true"
         className="absolute inset-0 size-full overflow-visible"
         viewBox={`0 0 ${canvas.width} ${canvas.height}`}
@@ -319,24 +284,46 @@ function StrokeOverlay({
         width={size.width}
         height={size.height}
       >
-        <LiveStrokes strokes={live} scale={scale} />
-        <BrushCursor at={hover} radius={(settings.size / 2) * scale} />
+        {engine.draws ? null : <LiveStrokes strokes={live} scale={scale} />}
+        <BrushCursor ref={cursor} radius={(settings.size / 2) * scale} />
+        {source === undefined ? null : <SourceCrosshair ref={crosshair} />}
       </svg>
+      {source === undefined ? null : (
+        <p role="status" className="sr-only">
+          {notice}
+        </p>
+      )}
     </div>
   )
 }
 
-/** The brush on the canvas: paints in its colour. */
+/** The brush on the canvas: paints in its colour on a layer, and in the mask's foreground grey on a mask (masks decision 10). */
 export function BrushOverlay({
   documentId,
   step,
+  target,
 }: LayerToolOverlayProps): React.JSX.Element | null {
   const brush = useUiStore((state) => state.brush)
+  const foreground = useUiStore((state) => state.maskColours.foreground)
   const settings = useMemo(
     (): StrokeSettings => ({ tool: 'paint', ...brush }),
     [brush],
   )
+  const maskSettings = useMemo(
+    () => ({ tool: 'paint' as const, ...brush, colour: foreground }),
+    [brush, foreground],
+  )
 
+  if (target.kind === 'mask')
+    return (
+      <MaskStrokeOverlay
+        documentId={documentId}
+        target={target}
+        settings={maskSettings}
+        label={`Paint on ${maskTargetName(target)}`}
+        description={`Drag to paint ${maskTargetName(target)}: black hides, white shows. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn.`}
+      />
+    )
   return (
     <StrokeOverlay
       documentId={documentId}
@@ -348,17 +335,33 @@ export function BrushOverlay({
   )
 }
 
-/** The eraser on the canvas: erases with its own settings. */
+/** The eraser on the canvas: erases a layer with its own settings, and paints a mask's background grey (masks decision 10). */
 export function EraserOverlay({
   documentId,
   step,
+  target,
 }: LayerToolOverlayProps): React.JSX.Element | null {
   const eraser = useUiStore((state) => state.eraser)
+  const background = useUiStore((state) => state.maskColours.background)
   const settings = useMemo(
     (): StrokeSettings => ({ tool: 'eraser', ...eraser }),
     [eraser],
   )
+  const maskSettings = useMemo(
+    () => ({ tool: 'paint' as const, ...eraser, colour: background }),
+    [eraser, background],
+  )
 
+  if (target.kind === 'mask')
+    return (
+      <MaskStrokeOverlay
+        documentId={documentId}
+        target={target}
+        settings={maskSettings}
+        label={`Erase on ${maskTargetName(target)}`}
+        description={`Drag to paint ${maskTargetName(target)} in the background grey. At the keyboard, move with the arrow keys and hold Space to paint. Escape drops the stroke being drawn.`}
+      />
+    )
   return (
     <StrokeOverlay
       documentId={documentId}

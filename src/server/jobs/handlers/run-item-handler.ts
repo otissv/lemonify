@@ -1,3 +1,4 @@
+import type { LutDao } from '../../dao/lut-dao.ts'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -7,6 +8,8 @@ import type { Pipeline } from '@/features/pipeline/pipeline'
 import { itemPipeline } from '@/features/workflows/segments'
 
 import type { AiToolRegistry } from '../../ai/ai-tool-registry.ts'
+import { altTextOf } from '../../dao/caption-dao.ts'
+import type { CaptionDao } from '../../dao/caption-dao.ts'
 import type { DocumentDao } from '../../dao/document-dao.ts'
 import { ResultKind } from '../../dao/result-dao.ts'
 import type { SourceDao, SourceRecord } from '../../dao/source-dao.ts'
@@ -14,14 +17,20 @@ import type { WorkflowDao, WorkflowRunRecord } from '../../dao/workflow-dao.ts'
 import { actorForOwner } from '../../domain/system-actor.ts'
 import { ValidationError } from '../../errors.ts'
 import type { Logger } from '../../http/logger.ts'
-import { awaitingPlan, planPipeline } from '../../render/plan-pipeline.ts'
 import {
+  awaitingPlan,
+  planPipeline,
+} from '@/features/pipeline/plan/plan-pipeline'
+import {
+  ownedDepthFile,
+  ownedLut,
   ownedImage,
   ownedPainting,
   snapshotSources,
-  usedPicture,
 } from '../../render/used-pictures.ts'
-import type { PlanLookups } from '../../render/plan-pipeline.ts'
+import type { DepthFileStore } from '../../render/used-pictures.ts'
+import { usedPicture } from '@/features/pipeline/plan/used-picture'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import type { ResultService } from '../../services/result-service.ts'
 import type { JobService } from '../../services/job-service.ts'
 import { EngineTargetKind } from '../../tools/image-engine.ts'
@@ -48,10 +57,17 @@ import type { AiBatchEntry } from './ai-batch.ts'
 
 export type RunItemHandlerDependencies = {
   workflows: WorkflowDao
-  /** Where the paintings of the documents the run's layers use are kept. */
-  documents: Pick<DocumentDao, 'ownedStrokeChain'>
+  /** Where the paintings and Portrait focus depths of the documents the run's layers use are kept. */
+  documents: Pick<DocumentDao, 'ownedStrokeChain' | 'ownsDepth' | 'ownedDepth'>
+  /** Where those depths are written for the engine to read. */
+  renders: DepthFileStore
   sources: SourceDao
   sourceStore: SourceStore
+  /** The library LUTs the run's LUT steps look the picture up in. */
+  luts: LutDao
+  lutStore: SourceStore
+  /** Each input image's caption is its outputs' alt text (AI tools decision 90). */
+  captions: Pick<CaptionDao, 'find'>
   engine: ImageEngine
   registry: AiToolRegistry
   results: ResultService
@@ -164,6 +180,8 @@ export class RunItemHandler implements JobHandler {
       source: images,
       used: (item) => usedPicture(item, copies),
       painting: ownedPainting(job.ownerId, this.#deps.documents),
+      depth: ownedDepthFile(job.ownerId, this.#deps),
+      lut: ownedLut(job.ownerId, this.#deps),
     }
     const segments = await runSegments(pipeline, lookups, (index) =>
       segmentOutput(directory, source.id, index),
@@ -268,9 +286,10 @@ export class RunItemHandler implements JobHandler {
     item: JobItem,
     results: ResultService,
   ): Promise<string[]> {
-    const { engine, sourceStore } = this.#deps
+    const { engine, sourceStore, captions } = this.#deps
     const { job, run, source } = loaded
     const settings = run.definition.output
+    const altText = await altTextOf(captions, source.id)
     const names = outputFileNames(source.fileName, settings)
     const widths: Array<number | undefined> =
       settings.widths.length > 0 ? [...settings.widths] : [undefined]
@@ -292,6 +311,7 @@ export class RunItemHandler implements JobHandler {
             keepMetadata: settings.keepMetadata,
           },
           width,
+          altText,
         },
         output: file,
       })
@@ -343,8 +363,8 @@ export class RunItemHandler implements JobHandler {
     try {
       await runAiBatch(
         this.#deps.registry,
-        segment.step.tool,
-        segment.step.settings,
+        segment.work.tool,
+        segment.work.settings,
         batch,
       )
     } catch (error) {

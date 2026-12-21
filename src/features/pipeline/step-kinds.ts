@@ -1,14 +1,16 @@
 import {
+  COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
-  isImageLayer,
+  isPixelLayer,
   isInputLayer,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import type {
-  ImageLayerStep,
+  PixelLayerStep,
   InputLayerStep,
   LayerStep,
 } from '@/features/pipeline/layer-kinds'
@@ -19,9 +21,13 @@ import type {
   GroupMember,
   GroupStep,
   LeafStep,
+  LutStep,
+  MaskLayerStep,
   PipelineStep,
+  PortraitFocusStep,
   SharpStep,
 } from '@/features/pipeline/pipeline'
+import { unpaintedMask } from '@/features/masks/mask'
 
 /** Where a copied step goes: a document, or a workflow. */
 export const CopyTarget = {
@@ -55,38 +61,49 @@ function asIs<Step extends { id: string }>(): Record<
   return { [CopyTarget.Document]: newId, [CopyTarget.Workflow]: newId }
 }
 
-/** A copy of a layer with a new id, drawing the image the context gives it when its kind draws one. A workflow cannot be painted (decision 6 of the painting to-do), so an image layer copied into one leaves its painting behind. */
+/** A copy of a layer with a new id, drawing the image the context gives it when its kind draws one. A workflow cannot be painted (decision 6 of the painting to-do), so a pixel layer copied into one leaves its painting behind. */
 function copyLayer(step: LayerStep, context: CopyContext): LayerStep {
   const { withImage } = layerKind(step)
   if (withImage === undefined) return newId(step)
   const copied = withImage(step, context.layerImage(step))
-  if (context.target === CopyTarget.Workflow && isImageLayer(copied)) {
+  if (context.target === CopyTarget.Workflow && isPixelLayer(copied)) {
     const { painting: _left, ...unpainted } = copied
     return newId(unpainted)
   }
   return newId(copied)
 }
 
-/** The input layer as an image layer of a document, drawing the image the context gives it (decision 4 of the input layer to-do, document from a workflow). */
-function inputAsImageLayer(
+/** The input layer as a pixel layer of a document, drawing the image the context gives it (decision 4 of the input layer to-do, document from a workflow). */
+function inputAsPixelLayer(
   { kind: _kind, ...layer }: InputLayerStep,
   context: CopyContext,
-): ImageLayerStep {
+): PixelLayerStep {
   const sourceId = context.layerImage({ ...layer, kind: INPUT_LAYER_KIND })
   return {
     ...layer,
     id: crypto.randomUUID(),
-    kind: IMAGE_LAYER_KIND,
+    kind: PIXEL_LAYER_KIND,
     ...(sourceId === undefined ? {} : { sourceId }),
   }
 }
 
-/** A workflow keeps its input layer; a document has none, so there it becomes an image layer. */
+/** A workflow keeps its input layer; a document has none, so there it becomes a pixel layer. */
 const INPUT_LAYER_COPY: StepKindDefinition<LayerStep> = {
   copy: {
     [CopyTarget.Document]: (step, context) =>
-      isInputLayer(step) ? inputAsImageLayer(step, context) : newId(step),
+      isInputLayer(step) ? inputAsPixelLayer(step, context) : newId(step),
     [CopyTarget.Workflow]: newId,
+  },
+}
+
+/** A workflow cannot be painted (decision 6 of the painting to-do), so a mask layer copied into one leaves its mask's painting behind. */
+const MASK_LAYER_COPY: StepKindDefinition<MaskLayerStep> = {
+  copy: {
+    [CopyTarget.Document]: newId,
+    [CopyTarget.Workflow]: (step) => ({
+      ...newId(step),
+      mask: unpaintedMask(step.mask),
+    }),
   },
 }
 
@@ -99,17 +116,27 @@ const LAYER_COPY: StepKindDefinition<LayerStep> = {
 export const STEP_KINDS: {
   [PipelineStepKind.Sharp]: StepKindDefinition<SharpStep>
   [PipelineStepKind.Ai]: StepKindDefinition<AiStep>
-  [IMAGE_LAYER_KIND]: StepKindDefinition<LayerStep>
+  [PipelineStepKind.MaskLayer]: StepKindDefinition<MaskLayerStep>
+  [PipelineStepKind.PortraitFocus]: StepKindDefinition<PortraitFocusStep>
+  [PipelineStepKind.Lut]: StepKindDefinition<LutStep>
+  [PIXEL_LAYER_KIND]: StepKindDefinition<LayerStep>
   [INPUT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [DOCUMENT_LAYER_KIND]: StepKindDefinition<LayerStep>
   [WORKFLOW_LAYER_KIND]: StepKindDefinition<LayerStep>
+  [GRADIENT_LAYER_KIND]: StepKindDefinition<LayerStep>
+  [COLOUR_LAYER_KIND]: StepKindDefinition<LayerStep>
 } = {
   [PipelineStepKind.Sharp]: { copy: asIs() },
   [PipelineStepKind.Ai]: { copy: asIs() },
-  [IMAGE_LAYER_KIND]: LAYER_COPY,
+  [PipelineStepKind.MaskLayer]: MASK_LAYER_COPY,
+  [PipelineStepKind.PortraitFocus]: { copy: asIs() },
+  [PipelineStepKind.Lut]: { copy: asIs() },
+  [PIXEL_LAYER_KIND]: LAYER_COPY,
   [INPUT_LAYER_KIND]: INPUT_LAYER_COPY,
   [DOCUMENT_LAYER_KIND]: LAYER_COPY,
   [WORKFLOW_LAYER_KIND]: LAYER_COPY,
+  [GRADIENT_LAYER_KIND]: LAYER_COPY,
+  [COLOUR_LAYER_KIND]: LAYER_COPY,
 }
 
 function copyLeaf(step: LeafStep, context: CopyContext): LeafStep {
@@ -119,6 +146,15 @@ function copyLeaf(step: LeafStep, context: CopyContext): LeafStep {
       return STEP_KINDS[PipelineStepKind.Sharp].copy[target](step, context)
     case PipelineStepKind.Ai:
       return STEP_KINDS[PipelineStepKind.Ai].copy[target](step, context)
+    case PipelineStepKind.MaskLayer:
+      return STEP_KINDS[PipelineStepKind.MaskLayer].copy[target](step, context)
+    case PipelineStepKind.PortraitFocus:
+      return STEP_KINDS[PipelineStepKind.PortraitFocus].copy[target](
+        step,
+        context,
+      )
+    case PipelineStepKind.Lut:
+      return STEP_KINDS[PipelineStepKind.Lut].copy[target](step, context)
     default:
       return STEP_KINDS[step.kind].copy[target](step, context)
   }
@@ -130,9 +166,18 @@ function copyMember(step: GroupMember, context: CopyContext): GroupMember {
     : copyLeaf(step, context)
 }
 
+/** Whether the target takes a step of this kind: a workflow takes no Portrait focus step (AI tools decision 29), whose depth fits only its own picture. */
+function takes(step: PipelineStep, context: CopyContext): boolean {
+  return !(
+    step.kind === PipelineStepKind.PortraitFocus &&
+    context.target === CopyTarget.Workflow
+  )
+}
+
 function copyGroup(group: GroupStep, context: CopyContext): GroupStep {
   const steps: GroupMember[] = []
-  for (const member of group.steps) steps.push(copyMember(member, context))
+  for (const member of group.steps)
+    if (takes(member, context)) steps.push(copyMember(member, context))
   return { ...newId(group), steps }
 }
 
@@ -161,6 +206,7 @@ export function copyStepsInto(
   context: CopyContext,
 ): PipelineStep[] {
   const copied: PipelineStep[] = []
-  for (const step of steps) copied.push(copyStepInto(step, context))
+  for (const step of steps)
+    if (takes(step, context)) copied.push(copyStepInto(step, context))
   return copied
 }

@@ -15,7 +15,7 @@ import { ExportFormat } from '@/features/export/export-settings'
 import { listResults } from '@/features/results/result-functions'
 import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
-import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
+import type { AiCatalogue } from '@/features/ai/ai-tools'
 import type { AiToolEntry } from '@/features/workflows/ai-tool-entries'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
@@ -40,10 +40,15 @@ import {
   undoWorkflow,
 } from '@/features/workflows/workflow-functions'
 import {
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
 } from '@/features/pipeline/layer-kinds'
 import { redoEdit, undoEdit } from '@/features/pipeline/pipeline-sync'
+import {
+  canRedoIn,
+  canUndoIn,
+  editHistoryOf,
+} from '@/features/pipeline/edit-history'
 import {
   GROUP_HOLDS_NO_EMBEDDED,
   createEmbeddedDocumentStep,
@@ -71,10 +76,6 @@ import { RunState } from '@/server/dao/workflow-dao'
 import { RunItemState } from '@/server/workflows/run-items'
 import type { RunView, WorkflowView } from '@/server/services/workflow-service'
 import { resetStores } from '@/store/reset-stores'
-
-vi.mock('@/features/app/app-menu-bar', () => ({
-  AppMenuBar: () => <div role="menubar" aria-label="Application" />,
-}))
 
 vi.mock('@/features/keybindings/key-bindings', () => ({
   KeyBindings: () => null,
@@ -121,7 +122,8 @@ const PHOTO_A = {
 }
 const PHOTO_B = { ...PHOTO_A, id: 'src-b', fileName: 'b.png', bytes: 4096 }
 
-const CATALOGUE: UpscaleCatalogue = {
+const CATALOGUE: AiCatalogue = {
+  tool: AiToolId.Upscale,
   defaultModel: 'siax',
   models: [
     {
@@ -154,11 +156,16 @@ function serverDefinition(): WorkflowDefinition {
 }
 
 function serverView(): WorkflowView {
+  const history = editHistoryOf(
+    server.entries.map((patch, position) => ({ position, patch })),
+    server.cursor,
+  )
   return {
     ...server.workflow,
     revision: server.revision,
-    canUndo: server.cursor > 0,
-    canRedo: server.cursor < server.entries.length,
+    canUndo: canUndoIn(history),
+    canRedo: canRedoIn(history),
+    history,
     createdAt: NOW,
     updatedAt: NOW,
   }
@@ -1246,16 +1253,16 @@ describe('WorkflowPage', () => {
   })
 
   describe('layers and groups', () => {
-    it('adds an empty image layer after the input layer, and selects it', async () => {
+    it('adds an empty pixel layer after the input layer, and selects it', async () => {
       const user = userEvent.setup()
       await renderPage(createWorkflow('Test'))
 
       await user.click(
-        within(palette()).getByRole('button', { name: 'Add Image layer' }),
+        within(palette()).getByRole('button', { name: 'Add Pixel layer' }),
       )
 
       await waitFor(() => {
-        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, IMAGE_LAYER_KIND])
+        expect(stepKinds()).toEqual([INPUT_LAYER_KIND, PIXEL_LAYER_KIND])
       })
       expect(inspector()).toHaveTextContent('This layer has no image yet')
       expect(
@@ -1347,6 +1354,46 @@ describe('WorkflowPage', () => {
           enabled: false,
         })
       })
+    })
+
+    it('clips a step to the step below it and releases it (masks decision 14)', async () => {
+      const user = userEvent.setup()
+      await renderPage(createWorkflow('Test'))
+      await user.click(
+        within(palette()).getByRole('button', { name: 'Add Blur' }),
+      )
+
+      const clip = within(inspector()).getByRole('button', {
+        name: 'Clip Blur to the step below',
+      })
+      expect(clip).toHaveAttribute('aria-pressed', 'false')
+      await user.click(clip)
+      await waitFor(() => {
+        expect(savedWorkflow().pipeline.steps[1]).toMatchObject({
+          clipped: true,
+        })
+      })
+
+      await user.click(
+        within(inspector()).getByRole('button', {
+          name: 'Clip Blur to the step below',
+          pressed: true,
+        }),
+      )
+      await waitFor(() => {
+        expect(savedWorkflow().pipeline.steps[1]).not.toHaveProperty('clipped')
+      })
+    })
+
+    it('offers no clip for the lowest step', async () => {
+      await renderPage(createWorkflow('Test'))
+      await clickStep('Input layer')
+
+      expect(
+        within(inspector()).queryByRole('button', {
+          name: /to the step below/,
+        }),
+      ).not.toBeInTheDocument()
     })
 
     it('moves a step earlier and later', async () => {

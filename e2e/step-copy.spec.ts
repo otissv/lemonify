@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.copy
 const manifest: Manifest = JSON.parse(
@@ -19,7 +20,7 @@ test('dragging a step onto another document copies it there', async ({
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
 
   await page
     .getByRole('button', { name: `Show steps of ${SOURCE_NAME}` })
@@ -55,7 +56,7 @@ test('dragging a step onto another document copies it there', async ({
   // The copy shows at once and is saved a moment later, so read the saved document until it has it.
   await expect(async () => {
     await page.reload()
-    await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+    await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
     await page
       .getByRole('button', { name: `Show steps of ${targetName}`, exact: true })
       .click()

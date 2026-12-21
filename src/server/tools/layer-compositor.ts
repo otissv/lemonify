@@ -8,7 +8,8 @@ import {
   visibleRegion,
 } from '@/features/pipeline/layer-geometry'
 import type { Point } from '@/features/pipeline/layer-geometry'
-import type { PaintCheckpoints, PaintStroke } from './paint-renderer.ts'
+import type { PaintCheckpoints } from './paint-renderer.ts'
+import type { PlanLayer } from '@/features/pipeline/plan/plan-steps'
 import { paintedSurface } from './painted-layer.ts'
 import {
   TRANSPARENT,
@@ -25,12 +26,7 @@ import { isWholeTurn } from '@/lib/angle'
 export type { RawImage } from './raw-pixels.ts'
 
 /** A layer with its image resolved to a file, and its painting's strokes when it has one. An empty layer has no file. */
-export interface EngineLayer extends LayerSettings {
-  kind: 'layer'
-  path?: string
-  /** The painting's strokes, first to last; absent or empty when the layer is not painted. */
-  painting?: ReadonlyArray<PaintStroke>
-}
+export type EngineLayer = PlanLayer
 
 async function place(
   image: RawImage,

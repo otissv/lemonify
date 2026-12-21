@@ -1,11 +1,12 @@
 import { useEffect } from 'react'
 
 import { useColourPickStore } from '@/features/colour/colour-pick'
-import { sampleColour } from '@/features/colour/sample-colour'
+import { samplePicture } from '@/features/colour/sample-colour'
+import type { PictureSource } from '@/features/documents/picture-source'
 
 interface ColourPickSurfaceProps {
-  /** The picture shown, which a pick samples. */
-  url: string
+  /** The picture shown, which a pick samples: an image, or the browser engine's own pixels. */
+  picture: PictureSource
 }
 
 /**
@@ -15,7 +16,7 @@ interface ColourPickSurfaceProps {
  * while it is on screen that there is a picture to pick from.
  */
 export function ColourPickSurface({
-  url,
+  picture,
 }: ColourPickSurfaceProps): React.JSX.Element | null {
   const waiting = useColourPickStore((state) => state.owner !== undefined)
   const addSurface = useColourPickStore((state) => state.addSurface)
@@ -49,7 +50,7 @@ export function ColourPickSurface({
       x: (event.clientX - rect.left) / rect.width,
       y: (event.clientY - rect.top) / rect.height,
     }
-    void sampleColour(url, share).then((colour) => {
+    void samplePicture(picture, share).then((colour) => {
       if (colour !== undefined) finish(colour)
     })
   }

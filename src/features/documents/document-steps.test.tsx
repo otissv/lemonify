@@ -3,23 +3,28 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
-import { PreviewStatus } from '@/features/documents/document-render'
+import {
+  PreviewStatus,
+  ThumbnailFrom,
+} from '@/features/documents/document-render'
 import {
   changeDocument,
   getDocument,
   listDocuments,
 } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/job-functions'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import {
@@ -29,8 +34,11 @@ import {
 import { layerAsEmbeddedFn } from '@/features/workflows/create-from-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { JobState } from '@/server/jobs/job-types'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useUiStore } from '@/store/ui-store'
-import { usePipelineStore } from '@/store/pipeline-store'
+import { currentPipeline, usePipelineStore } from '@/store/pipeline-store'
 import {
   DOCUMENT_ID,
   documentView,
@@ -57,7 +65,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/workflows/create-from-functions', async (original) => ({
   ...(await original<object>()),
   layerAsEmbeddedFn: vi.fn(),
@@ -100,7 +108,7 @@ describe('DocumentSteps', () => {
     vi.mocked(listDocuments).mockResolvedValue([SUMMARY])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
   })
 
   afterEach(() => {
@@ -126,12 +134,12 @@ describe('DocumentSteps', () => {
 
     const items = within(list).getAllByRole('listitem')
     const canvas = items.at(-1) as HTMLElement
-    expect(within(canvas).getByText('Image layer')).toBeInTheDocument()
+    expect(within(canvas).getByText('Pixel layer')).toBeInTheDocument()
     expect(within(canvas).getByText('one.png')).toBeInTheDocument()
   })
 
-  it('says an empty image layer has no image yet, and does not call that a problem', async () => {
-    const list = await showSteps([createImageLayerStep()], userEvent.setup())
+  it('says an empty pixel layer has no image yet, and does not call that a problem', async () => {
+    const list = await showSteps([createPixelLayerStep()], userEvent.setup())
 
     const top = within(list).getAllByRole('listitem').at(0) as HTMLElement
     expect(within(top).getByText('No image yet')).toBeInTheDocument()
@@ -143,13 +151,13 @@ describe('DocumentSteps', () => {
 
     const canvas = within(list).getAllByRole('listitem').at(-1) as HTMLElement
     expect(
-      within(canvas).getByRole('button', { name: 'Hide Image layer' }),
+      within(canvas).getByRole('button', { name: 'Hide Pixel layer' }),
     ).toBeEnabled()
     expect(
-      within(canvas).getByRole('button', { name: 'Move Image layer up' }),
+      within(canvas).getByRole('button', { name: 'Move Pixel layer up' }),
     ).toBeEnabled()
     expect(
-      within(canvas).getByRole('button', { name: 'Delete Image layer' }),
+      within(canvas).getByRole('button', { name: 'Delete Pixel layer' }),
     ).toBeEnabled()
     expect(canvas).toHaveAttribute('draggable', 'true')
   })
@@ -191,7 +199,7 @@ describe('DocumentSteps', () => {
 
   it('shows a layer with its image, opacity and blend', async () => {
     const layer = {
-      ...createImageLayerStep('second'),
+      ...createPixelLayerStep('second'),
       opacity: 50,
       blend: 'multiply' as const,
     }
@@ -283,9 +291,71 @@ describe('DocumentSteps', () => {
 
     expect(screen.getByRole('button', { name: 'Move Flip up' })).toBeDisabled()
     expect(
-      screen.getByRole('button', { name: 'Move Image layer down' }),
+      screen.getByRole('button', { name: 'Move Pixel layer down' }),
     ).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move Blur down' })).toBeEnabled()
+  })
+
+  describe("a step's mask button", () => {
+    it('opens the mask options of a step with no mask, changing nothing (masks decision 26)', async () => {
+      const user = userEvent.setup()
+      await showSteps([BLUR], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'Edit the mask of Blur' }),
+      )
+
+      expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(BLUR.id)
+      expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(true)
+      expect(useUiStore.getState().activeTool).toBe('options')
+      const pipeline = currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)
+      expect(pipeline?.steps.find(({ id }) => id === BLUR.id)).toEqual(BLUR)
+    })
+
+    it("lists the mask's steps under the row, each removable as one change (masks decision 27)", async () => {
+      const user = userEvent.setup()
+      const masked = {
+        ...BLUR,
+        mask: {
+          ...asStepMask(REVEAL_ALL),
+          steps: [{ op: 'invert' as const }],
+          pinned: true,
+        },
+      }
+      await showSteps([masked], user)
+
+      const list = screen.getByRole('list', { name: 'Mask steps of Blur' })
+      await user.click(
+        within(list).getByRole('button', { name: 'Remove Invert' }),
+      )
+
+      const pipeline = currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)
+      expect(pipeline?.steps.find(({ id }) => id === BLUR.id)?.mask).toEqual({
+        ...masked.mask,
+        steps: [],
+      })
+    })
+
+    it("edits a step's mask and stops, from the same button (painting decision 26)", async () => {
+      const user = userEvent.setup()
+      const masked = { ...BLUR, mask: asStepMask(REVEAL_ALL) }
+      await showSteps([masked, createMaskLayerStep(REVEAL_ALL)], user)
+
+      const edit = screen.getByRole('button', { name: 'Edit the mask of Blur' })
+      expect(edit).toHaveAttribute('aria-pressed', 'false')
+      expect(
+        screen.queryByRole('button', { name: /to Mask layer$|of Mask layer$/ }),
+      ).toBeNull()
+      await user.click(edit)
+      expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(masked.id)
+      expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(true)
+      expect(edit).toHaveAttribute('aria-pressed', 'true')
+
+      await user.click(edit)
+      expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(masked.id)
+      expect(useUiStore.getState().maskPicked[DOCUMENT_ID]).toBe(false)
+      expect(edit).toHaveAttribute('aria-pressed', 'false')
+    })
   })
 
   it('selects a step and shows its options', async () => {
@@ -314,6 +384,44 @@ describe('DocumentSteps', () => {
         `/api/documents/${DOCUMENT_ID}/renders/thumbnail/abc`,
       )
     })
+  })
+
+  it('shows the small picture the engine drew while an engine draws the canvas, and the server’s for a step with no browser version (decisions 12 and 36)', async () => {
+    vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.WebGpu)
+    const median = createSharpStep('median', { size: 3 })
+    const user = userEvent.setup()
+    const list = await showSteps([BLUR, median], user)
+
+    usePipelineStore.getState().setThumbnails(DOCUMENT_ID, [
+      { stepId: BLUR.id, key: 'old-blur' },
+      { stepId: median.id, key: 'median' },
+    ])
+    useBrowserPictureStore.getState().setEngineThumbnails(DOCUMENT_ID, {
+      ask: { stepIds: [median.id], beforeStepIds: [], tileStepIds: [] },
+      thumbnails: [
+        {
+          stepId: BLUR.id,
+          from: ThumbnailFrom.Engine,
+          picture: {
+            key: 'k',
+            url: 'blob:blur',
+            size: { width: 10, height: 10 },
+          },
+        },
+        { stepId: median.id, from: ThumbnailFrom.Server },
+      ],
+    })
+
+    await waitFor(() => {
+      const sources = [
+        ...list.querySelectorAll('[data-slot="step-thumbnail"]'),
+      ].map((image) => image.getAttribute('src'))
+      expect(sources).toEqual([
+        `/api/documents/${DOCUMENT_ID}/renders/thumbnail/median`,
+        'blob:blur',
+      ])
+    })
+    vi.mocked(renderEngine.status).mockRestore()
   })
 
   describe('a step a tool draws on the picture for', () => {
@@ -514,7 +622,7 @@ describe('DocumentSteps', () => {
       const user = userEvent.setup()
       await showSteps([BLUR, FLIP], user)
 
-      await user.click(screen.getByRole('button', { name: 'Image layer' }))
+      await user.click(screen.getByRole('button', { name: 'Pixel layer' }))
       await user.keyboard('{Control>}')
       await user.click(screen.getByRole('button', { name: 'Flip' }))
       await user.keyboard('{/Control}')
@@ -556,7 +664,9 @@ describe('DocumentSteps', () => {
         screen.getByRole('button', { name: 'Embedded document layer Look' }),
       )
 
-      expect(await screen.findByLabelText(/opacity/i)).toBeVisible()
+      expect(
+        await screen.findByRole('slider', { name: 'Opacity' }),
+      ).toBeVisible()
     })
 
     it('can be taken apart from its options', async () => {
@@ -667,7 +777,7 @@ describe('DocumentSteps', () => {
 
     it('is the only kind of row with a menu', async () => {
       const user = userEvent.setup()
-      const list = await showSteps([createImageLayerStep(), BLUR], user)
+      const list = await showSteps([], user)
 
       expect(
         within(list).queryByRole('button', { name: /^More actions for/ }),
@@ -684,6 +794,7 @@ describe('DocumentSteps', () => {
         key: 'k',
         pendingStepIds: ['inner-ai'],
         waitingLayerIds: [layer.id],
+        outOfDateDepthIds: [],
         problems: [],
       })
 
@@ -703,6 +814,7 @@ describe('DocumentSteps', () => {
         key: 'k',
         pendingStepIds: [UPSCALE.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
 
@@ -752,6 +864,97 @@ describe('DocumentSteps', () => {
       .find((element) => element.getAttribute('data-slot') === 'step-name')
     expect(label).toHaveClass('truncate')
     expect(label).toHaveAttribute('title', name)
+  })
+
+  describe('clipping masks (masks decision 14)', () => {
+    it('clips a step to the step below from its ⋯ menu, as one change', async () => {
+      const user = userEvent.setup()
+      await showSteps([createPixelLayerStep(), BLUR], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Blur' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Create Clipping Mask' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'set-clipped', stepId: BLUR.id, clipped: true },
+          },
+        })
+      })
+    })
+
+    it('shows a clipped step indented over its base, and releases it', async () => {
+      const user = userEvent.setup()
+      const list = await showSteps(
+        [createPixelLayerStep(), { ...BLUR, clipped: true }],
+        user,
+      )
+
+      const marker = within(list).getByRole('img', {
+        name: 'Blur is clipped to the step below',
+      })
+      expect(marker.closest('li')).toHaveClass('ml-4')
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Blur' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Release Clipping Mask' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'set-clipped', stepId: BLUR.id, clipped: false },
+          },
+        })
+      })
+    })
+
+    it('offers no clipping mask for the lowest step of a list', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP, BLUR], 'Look')
+      await showSteps([group], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Flip' }),
+      )
+
+      expect(await screen.findByRole('menu')).toBeVisible()
+      expect(
+        screen.queryByRole('menuitem', { name: 'Create Clipping Mask' }),
+      ).not.toBeInTheDocument()
+    })
+
+    it('clips a group to the step below it', async () => {
+      const user = userEvent.setup()
+      const group = createGroupStep([FLIP], 'Look')
+      await showSteps([BLUR, group], user)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Look' }),
+      )
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Create Clipping Mask' }),
+      )
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: {
+            id: DOCUMENT_ID,
+            revision: 0,
+            change: { type: 'set-clipped', stepId: group.id, clipped: true },
+          },
+        })
+      })
+    })
   })
 
   describe('Move to…', () => {

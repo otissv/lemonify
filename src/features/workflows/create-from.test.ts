@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -33,9 +33,9 @@ import type { WorkflowDefinition } from '@/features/workflows/workflow'
 const CANVAS = { ...canvasOfSize(640, 480), background: '#112233' }
 
 function documentPipeline() {
-  const base = createImageLayerStep('src-photo')
-  const logo = createImageLayerStep('src-logo')
-  const deep = createImageLayerStep('src-deep')
+  const base = createPixelLayerStep('src-photo')
+  const logo = createPixelLayerStep('src-logo')
+  const deep = createPixelLayerStep('src-deep')
   const blur = createSharpStep('blur', { sigma: 2 })
   const badge = createEmbeddedDocumentStep(
     [createGroupStep([deep, blur], 'Soft')],
@@ -54,13 +54,13 @@ function documentPipeline() {
 function images(definition: WorkflowDefinition): Array<string | undefined> {
   const found: Array<string | undefined> = []
   for (const step of leafSteps(definition.pipeline)) {
-    if (step.kind === IMAGE_LAYER_KIND) found.push(step.sourceId)
+    if (step.kind === PIXEL_LAYER_KIND) found.push(step.sourceId)
   }
   return found
 }
 
 describe('a workflow from a document', () => {
-  it('makes the image layer chosen the input layer, under a new id with its placement kept, and its image the first input', () => {
+  it('makes the pixel layer chosen the input layer, under a new id with its placement kept, and its image the first input', () => {
     const { pipeline, base } = documentPipeline()
 
     const definition = workflowFromPipeline(pipeline, {
@@ -111,7 +111,7 @@ describe('a workflow from a document', () => {
     const { pipeline, base } = documentPipeline()
     const again = createPipeline(CANVAS, [
       ...pipeline.steps,
-      createImageLayerStep(base.sourceId),
+      createPixelLayerStep(base.sourceId),
     ])
 
     const definition = workflowFromPipeline(again, {
@@ -123,7 +123,7 @@ describe('a workflow from a document', () => {
     expect(definition.inputs).toEqual(['src-photo', 'src-logo', 'src-deep'])
   })
 
-  it('puts a new empty input layer first when asked, keeping every image layer as a fixed picture', () => {
+  it('puts a new empty input layer first when asked, keeping every pixel layer as a fixed picture', () => {
     const { pipeline } = documentPipeline()
 
     const definition = workflowFromPipeline(pipeline, {
@@ -176,11 +176,11 @@ describe('a workflow from a document', () => {
     expect(definition.inputs).toEqual(['src-deep'])
   })
 
-  it('puts a new empty input layer first when the steps have no image layer', () => {
+  it('puts a new empty input layer first when the steps have no pixel layer', () => {
     const blur = createSharpStep('blur')
     const group = createGroupStep([blur])
     const pipeline = createPipeline(CANVAS, [
-      createImageLayerStep('src-a'),
+      createPixelLayerStep('src-a'),
       group,
     ])
 
@@ -196,9 +196,9 @@ describe('a workflow from a document', () => {
     expect(definition.pipeline.steps[1]).toMatchObject({ op: 'blur' })
   })
 
-  it('refuses an input layer that is not an image layer of the steps it is made from, or is switched off', () => {
+  it('refuses an input layer that is not a pixel layer of the steps it is made from, or is switched off', () => {
     const { pipeline, base, badge, blur } = documentPipeline()
-    const off = { ...createImageLayerStep('src-off'), enabled: false }
+    const off = { ...createPixelLayerStep('src-off'), enabled: false }
     const withOff = createPipeline(CANVAS, [...pipeline.steps, off])
 
     for (const [from, inputLayer, containerId] of [
@@ -214,7 +214,7 @@ describe('a workflow from a document', () => {
           ...(containerId === undefined ? {} : { containerId }),
         }),
       ).toThrow(
-        'Choose an image layer that is on, or a new input layer, to put each input image in.',
+        'Choose a pixel layer that is on, or a new input layer, to put each input image in.',
       )
     }
   })
@@ -239,10 +239,10 @@ describe('a workflow from a document', () => {
   })
 })
 
-describe('the image layers that can become the input layer', () => {
-  it('are the image layers that are on, at any depth of the steps it is made from, in order', () => {
+describe('the pixel layers that can become the input layer', () => {
+  it('are the pixel layers that are on, at any depth of the steps it is made from, in order', () => {
     const { pipeline, base, logo, deep, badge } = documentPipeline()
-    const off = { ...createImageLayerStep('src-off'), enabled: false }
+    const off = { ...createPixelLayerStep('src-off'), enabled: false }
     const withOff = createPipeline(CANVAS, [...pipeline.steps, off])
 
     expect(
@@ -275,9 +275,9 @@ describe('a document from a workflow', () => {
     expect(shownInputImage(workflowWith([input]))).toBeUndefined()
   })
 
-  it('makes the input layer an image layer holding the shown image, and copies every other step as it is', () => {
+  it('makes the input layer a pixel layer holding the shown image, and copies every other step as it is', () => {
     const inputLayer = createInputLayerStep()
-    const logo = createImageLayerStep('src-logo')
+    const logo = createPixelLayerStep('src-logo')
     const blur = createSharpStep('blur', { sigma: 4 })
     const definition = workflowWith([inputLayer, blur, logo], {
       inputs: ['src-a'],
@@ -287,14 +287,14 @@ describe('a document from a workflow', () => {
 
     expect(pipeline.canvas).toEqual(CANVAS)
     expect(pipeline.steps).toMatchObject([
-      { kind: IMAGE_LAYER_KIND, sourceId: 'src-a' },
+      { kind: PIXEL_LAYER_KIND, sourceId: 'src-a' },
       { kind: 'sharp', op: 'blur', options: { sigma: 4 } },
-      { kind: IMAGE_LAYER_KIND, sourceId: 'src-logo' },
+      { kind: PIXEL_LAYER_KIND, sourceId: 'src-logo' },
     ])
     expect(pipeline.steps[1]?.id).not.toBe(blur.id)
   })
 
-  it('leaves that image layer empty when there is no input image', () => {
+  it('leaves that pixel layer empty when there is no input image', () => {
     const definition = workflowWith([createInputLayerStep()])
 
     const pipeline = documentFromWorkflow(definition, { canvas: CANVAS })
@@ -316,7 +316,7 @@ describe('a document from a workflow', () => {
     })
 
     expect(pipeline.steps).toMatchObject([
-      { kind: IMAGE_LAYER_KIND, sourceId: 'src-a' },
+      { kind: PIXEL_LAYER_KIND, sourceId: 'src-a' },
       { kind: 'sharp', op: 'flip' },
     ])
   })
@@ -384,9 +384,9 @@ describe('the canvas of a document from a workflow', () => {
 })
 
 describe('a workflow added to a document', () => {
-  it('is an embedded document layer named after the workflow, a copy with its input layer as an image layer drawing the image chosen', () => {
+  it('is an embedded document layer named after the workflow, a copy with its input layer as a pixel layer drawing the image chosen', () => {
     const inputLayer = createInputLayerStep()
-    const logo = createImageLayerStep('src-logo')
+    const logo = createPixelLayerStep('src-logo')
     const blur = createSharpStep('blur')
     const definition = workflowWith([inputLayer, blur, logo], {
       inputs: ['src-a'],
@@ -400,15 +400,15 @@ describe('a workflow added to a document', () => {
       enabled: true,
       opacity: 100,
       steps: [
-        { kind: IMAGE_LAYER_KIND, sourceId: 'src-chosen' },
+        { kind: PIXEL_LAYER_KIND, sourceId: 'src-chosen' },
         { kind: 'sharp', op: 'blur' },
-        { kind: IMAGE_LAYER_KIND, sourceId: 'src-logo' },
+        { kind: PIXEL_LAYER_KIND, sourceId: 'src-logo' },
       ],
     })
     expect(embedded.steps[1]?.id).not.toBe(blur.id)
   })
 
-  it('leaves that image layer empty when no image is chosen', () => {
+  it('leaves that pixel layer empty when no image is chosen', () => {
     const definition = workflowWith([createInputLayerStep()], {
       inputs: ['src-a'],
     })

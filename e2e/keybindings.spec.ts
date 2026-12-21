@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { RENDERED_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.keys
 const manifest: Manifest = JSON.parse(
@@ -19,9 +20,9 @@ async function openDocument(page: Page): Promise<void> {
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(
-    page.locator('[data-slot="canvas"] img[src*="/renders/preview/"]'),
-  ).toBeVisible({ timeout: RENDER_TIMEOUT })
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: RENDER_TIMEOUT,
+  })
   await expect(page.getByRole('tab', { name: 'Tools' })).toBeVisible()
 }
 
@@ -41,7 +42,7 @@ async function showShortcuts(page: Page): Promise<void> {
 
 test.describe.configure({ mode: 'serial' })
 
-test('the default keys work: panels, the shortcuts dialog and a tool', async ({
+test("the default keys work: panels, the shortcuts dialog and the layer tools' Photoshop letters", async ({
   page,
 }) => {
   await openDocument(page)
@@ -51,20 +52,23 @@ test('the default keys work: panels, the shortcuts dialog and a tool', async ({
   await page.keyboard.press('Alt+1')
   await selected(page, 'Tools')
 
-  await page
-    .getByRole('button', { name: `Show steps of ${SOURCE_NAME}` })
-    .click()
-  const steps = page.getByRole('list', {
-    name: `Steps of ${SOURCE_NAME}`,
-    exact: true,
-  })
-  const blurs = steps.getByRole('button', { name: 'Blur', exact: true })
-  await expect(blurs).toHaveCount(1)
+  const show = page.getByRole('button', { name: /^Show steps of/ }).first()
+  if (await show.isVisible()) await show.click()
+  await page.getByRole('button', { name: 'Pixel layer', exact: true }).click()
+  const layerTools = page.getByRole('toolbar', { name: 'Layer tools' })
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('KeyB')
-  await expect(blurs).toHaveCount(2)
-  await page.keyboard.press('Control+KeyZ')
-  await expect(blurs).toHaveCount(1)
+  await expect(
+    layerTools.getByRole('button', { name: 'Brush' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('KeyU')
+  await expect(
+    layerTools.getByRole('button', { name: 'Rectangle' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Shift+KeyU')
+  await expect(
+    layerTools.getByRole('button', { name: 'Ellipse' }),
+  ).toHaveAttribute('aria-pressed', 'true')
 
   await showShortcuts(page)
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })

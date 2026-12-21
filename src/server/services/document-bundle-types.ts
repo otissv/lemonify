@@ -5,6 +5,7 @@ import type { DocumentDao } from '../dao/document-dao.ts'
 import type { Logger } from '../http/logger.ts'
 import type { DocumentPlanner } from '../render/document-planner.ts'
 import type { DocumentService } from './document-service.ts'
+import type { LutService } from './lut-service.ts'
 import type { ResultService } from './result-service.ts'
 import type { SourceService } from './source-service.ts'
 import type { UsedItems } from './used-items.ts'
@@ -18,6 +19,8 @@ export type DocumentBundleServiceDependencies = {
   usedItems: UsedItems
   sources: SourceService
   results: ResultService
+  /** The library LUTs a document's LUT steps use, which its file carries. */
+  luts: LutService
   planner: DocumentPlanner
   inspector: ImageInspector
   logger: Logger

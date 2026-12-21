@@ -7,7 +7,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import { ExportFormat } from '@/features/export/export-settings'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -27,6 +27,7 @@ import { openZip } from '../bundle/zip.ts'
 import { ResultKind } from '../dao/result-dao.ts'
 import { RunState } from '../dao/workflow-dao.ts'
 import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
+import { isCounted } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
@@ -48,7 +49,7 @@ afterEach(async () => {
   await t.close()
 })
 
-/** A workflow on `inputs` with a fixed canvas: one empty image layer for each input image, then `steps` in order. */
+/** A workflow on `inputs` with a fixed canvas: one empty pixel layer for each input image, then `steps` in order. */
 function definitionOf(
   inputs: string[],
   ...steps: PipelineStep[]
@@ -95,7 +96,7 @@ async function startRun(definition: WorkflowDefinition, name = 'Flow') {
 }
 
 describe('create, update and list', () => {
-  it('creates a workflow with a canvas, an empty image layer, no inputs and the default output', async () => {
+  it('creates a workflow with a canvas, an empty pixel layer, no inputs and the default output', async () => {
     const view = await t.app.workflows.create(t.ann, ' Resize ')
     expect(view.name).toBe('Resize')
     expect(view.revision).toBe(0)
@@ -207,7 +208,8 @@ describe('running a workflow', () => {
     await expect(t.app.workflows.run(t.ann, incomplete.id)).rejects.toThrow(
       /Needs/,
     )
-    expect(await t.app.jobs.list(t.ann)).toEqual([])
+    const queued = await t.app.jobs.list(t.ann)
+    expect(queued.filter(({ kind }) => isCounted(kind))).toEqual([])
     expect(await t.app.workflows.listRuns(t.ann)).toEqual([])
   })
 
@@ -231,6 +233,19 @@ describe('running a workflow', () => {
         ({ target }) => target.kind === EngineTargetKind.Export,
       ),
     ).toBe(true)
+  })
+
+  it("writes each input image's caption into its outputs as their alt text (AI tools decision 90)", async () => {
+    const a = await t.uploadImage(t.ann, '#111111', 'a.png')
+    await t.app.captions.write(t.ann, a.id, 'A dark square.')
+    const { run } = await startRun(
+      definitionOf([a.id], createSharpStep('flip')),
+    )
+    expect((await runFinished(run.id)).state).toBe(RunState.Done)
+    const exported = t.imageEngine.requests.find(
+      ({ target }) => target.kind === EngineTargetKind.Export,
+    )
+    expect(exported?.target).toMatchObject({ altText: 'A dark square.' })
   })
 
   it('writes one image per width, named by width', async () => {
@@ -617,11 +632,11 @@ describe('running a workflow', () => {
   })
 })
 
-describe('image layers and canvases in a workflow', () => {
+describe('pixel layers and canvases in a workflow', () => {
   it('refuses a workflow with no input layer, or two, to put each input image in', async () => {
     const source = await t.uploadImage(t.ann)
     for (const steps of [
-      [createImageLayerStep(), createSharpStep('flip')],
+      [createPixelLayerStep(), createSharpStep('flip')],
       [createInputLayerStep(), createInputLayerStep()],
     ]) {
       await expect(
@@ -638,7 +653,7 @@ describe('image layers and canvases in a workflow', () => {
     const source = await t.uploadImage(t.ann)
     const logo = await t.uploadImage(t.ann, '#0000ff', 'logo.png')
     const embedded = createEmbeddedDocumentStep([
-      createImageLayerStep(logo.id),
+      createPixelLayerStep(logo.id),
       createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS }),
       createSharpStep('flop'),
     ])
@@ -663,13 +678,13 @@ describe('image layers and canvases in a workflow', () => {
     ).toEqual(['flop'])
   })
 
-  it('refuses an image layer whose image is another User’s', async () => {
+  it('refuses a pixel layer whose image is another User’s', async () => {
     const foreign = await t.uploadImage(t.bob)
     await expect(
       t.app.workflows.create(
         t.ann,
         'Mine',
-        definitionOf([], createImageLayerStep(foreign.id)),
+        definitionOf([], createPixelLayerStep(foreign.id)),
       ),
     ).rejects.toThrow('no longer exists')
   })
@@ -727,8 +742,8 @@ describe('image layers and canvases in a workflow', () => {
     const fixed = await t.uploadImage(t.ann, '#222222', 'logo.png')
     const definition = definitionOf(
       [input.id],
-      createImageLayerStep(fixed.id),
-      createImageLayerStep(),
+      createPixelLayerStep(fixed.id),
+      createPixelLayerStep(),
     )
     const { run } = await startRun(definition)
     expect((await runFinished(run.id)).state).toBe(RunState.Done)
@@ -873,6 +888,25 @@ describe('the Edit history of a workflow', () => {
     await expect(
       t.app.workflows.redo(t.ann, created.id, 0),
     ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('sends the Edit history entries either side of the cursor, so the editor can undo and redo at once', async () => {
+    const created = await t.app.workflows.create(t.ann, 'Flow')
+    const changed = await t.app.workflows.change(t.ann, created.id, 0, CHANGE)
+    const undone = await t.app.workflows.undo(
+      t.ann,
+      created.id,
+      changed.revision,
+    )
+
+    expect(changed.history.undo).toHaveLength(1)
+    expect(changed.history.undo[0]?.forward).toEqual(CHANGE)
+    expect(undone.history).toEqual({
+      undo: [],
+      redo: changed.history.undo,
+      undoBeyond: false,
+      redoBeyond: false,
+    })
   })
 
   it('records nothing for a change that changes nothing', async () => {

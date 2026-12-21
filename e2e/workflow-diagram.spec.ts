@@ -19,6 +19,7 @@ import {
   sidePanel,
   uniqueName,
 } from './workflow-page.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.workflowDiagram
 /** Wide enough that the diagram fits these workflows at React Flow's smallest zoom, so no drag reaches the edge, where React Flow pans. */
@@ -330,7 +331,7 @@ test('the document editor moves a step out of a group with Move to… in its ⋯
   const documentId = manifest[sourceName]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   await page
     .getByRole('button', { name: `Show steps of ${sourceName}` })
     .click()

@@ -5,6 +5,7 @@ import {
   RiGalleryLine,
   RiImageAddLine,
   RiImageLine,
+  RiPaletteLine,
 } from '@remixicon/react'
 import { Link, getRouteApi } from '@tanstack/react-router'
 import type { RemixiconComponentType } from '@remixicon/react'
@@ -13,6 +14,7 @@ import { useImageOpener } from '@/features/app/image-opener'
 import { AddWorkflowDialog } from '@/features/workflows/add-workflow-dialog'
 import { relativeTime } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
+import { useShownNames } from '@/store/pending-edits-store'
 
 const rootRoute = getRouteApi('__root__')
 
@@ -73,7 +75,9 @@ function RecentDetail({ text }: { text: string }): React.JSX.Element {
  * images and workflows they worked on last.
  */
 export function HomePage(): React.JSX.Element {
-  const { documents, workflows } = rootRoute.useLoaderData()
+  const loaded = rootRoute.useLoaderData()
+  const documents = useShownNames(loaded.documents)
+  const workflows = useShownNames(loaded.workflows)
   const opener = useImageOpener()
   const now = new Date()
   const recentImages = newestFirst(documents, MAX_RECENT_IMAGES)
@@ -113,6 +117,12 @@ export function HomePage(): React.JSX.Element {
                   className="size-5 shrink-0"
                 />
                 Library
+              </Link>
+            </li>
+            <li>
+              <Link to="/luts" className={ACTION_CLASS}>
+                <RiPaletteLine aria-hidden="true" className="size-5 shrink-0" />
+                LUTs
               </Link>
             </li>
             <li>

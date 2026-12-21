@@ -1,0 +1,94 @@
+{
+  "models": [
+    {
+      "name": "florence-2-base-ft",
+      "description": "Florence-2 base",
+      "directory": "florence-2-base-ft",
+      "vision": {
+        "file": {
+          "name": "vision_encoder.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/vision_encoder.onnx",
+          "sha256": "d67258cdfdebfa21285dad9e7bd4bd99725236d0aaef9e474a1b24a6ec471351",
+          "bytes": 366549825
+        },
+        "input": {
+          "name": "pixel_values",
+          "size": 768,
+          "mean": [0.485, 0.456, 0.406],
+          "std": [0.229, 0.224, 0.225]
+        },
+        "output": {
+          "name": "image_features"
+        }
+      },
+      "embed": {
+        "file": {
+          "name": "embed_tokens.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/embed_tokens.onnx",
+          "sha256": "90cae3deb6406938c676a35b5246db02b478c9cc8cf93508361be80c05babf95",
+          "bytes": 157560044
+        },
+        "input": {
+          "name": "input_ids"
+        },
+        "output": {
+          "name": "inputs_embeds"
+        }
+      },
+      "encoder": {
+        "file": {
+          "name": "encoder_model.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/encoder_model.onnx",
+          "sha256": "cb0bccc232c64290397f5e1235eb3e1fa6ccf8c5afed9216480ee4eed80737fc",
+          "bytes": 173380723
+        },
+        "input": {
+          "embeddings": "inputs_embeds",
+          "mask": "attention_mask"
+        },
+        "output": {
+          "name": "last_hidden_state"
+        }
+      },
+      "decoder": {
+        "file": {
+          "name": "decoder_model_merged.onnx",
+          "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/onnx/decoder_model_merged.onnx",
+          "sha256": "5207affad8815294233b8679ee9ecb614906f819a1890d95a01b9ca68c392a79",
+          "bytes": 388421753
+        },
+        "heads": 12,
+        "headSize": 64
+      },
+      "tokenizer": {
+        "name": "tokenizer.json",
+        "url": "https://huggingface.co/onnx-community/Florence-2-base-ft/resolve/e88a44eaf3791a35eae0c5a47b3dbcd36e67eb6f/tokenizer.json",
+        "sha256": "d69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac",
+        "bytes": 2297961
+      },
+      "prompt": {
+        "text": "What does the image describe?",
+        "ids": [0, 2264, 473, 5, 2274, 6190, 116, 2]
+      },
+      "decoding": {
+        "start": 2,
+        "first": 0,
+        "end": 2,
+        "maxTokens": 60,
+        "noRepeatNgram": 3,
+        "unanswerable": "unanswerable"
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://huggingface.co/microsoft/Florence-2-base-ft/resolve/f6c1a25888ffc1d945ee8a1a77ac833c7303d46e/LICENSE",
+        "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+        "bytes": 1141
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Bin Xiao, Haiping Wu, Weijian Xu and others at Microsoft",
+        "source": "https://huggingface.co/microsoft/Florence-2-base-ft"
+      }
+    }
+  ]
+}

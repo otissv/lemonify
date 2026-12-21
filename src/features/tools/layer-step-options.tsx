@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
 import { useLayerNames } from '@/features/documents/item-names'
@@ -5,8 +7,10 @@ import { sourceImageUrl } from '@/features/documents/image-urls'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
 import {
+  COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   layerKind,
@@ -14,15 +18,18 @@ import {
 import { ONLY_IN_A_WORKFLOW } from '@/features/pipeline/input-layer-rules'
 import type {
   DocumentLayerStep,
-  ImageLayerStep,
+  PixelLayerStep,
   LayerNames,
   LayerStep,
   WorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
+  setLayerFill,
   setLayerSettings,
   setStepImage,
 } from '@/features/pipeline/pipeline-actions'
+import type { Fill, FillLayerStep } from '@/features/pipeline/fill-layer-kinds'
+import { FillLayerOptions } from '@/features/tools/fill-layer-options'
 import { useStepDraft } from '@/features/pipeline/use-step-draft'
 import { LayerSettingsForm } from '@/features/tools/layer-settings-form'
 import {
@@ -119,11 +126,11 @@ function LayerImage({
   )
 }
 
-function ImageLayerOptions({
+function PixelLayerOptions({
   documentId,
   step,
   sources,
-}: KindOptionsProps<ImageLayerStep>): React.JSX.Element {
+}: KindOptionsProps<PixelLayerStep>): React.JSX.Element {
   return (
     <div className="flex flex-col gap-3 p-4">
       <LayerImage
@@ -201,16 +208,37 @@ function WorkflowLayerOptions({
   )
 }
 
+function DocumentFillLayerOptions({
+  documentId,
+  step,
+}: KindOptionsProps<FillLayerStep>): React.JSX.Element {
+  const stepId = step.id
+  const handleCommit = useCallback(
+    (fill: Fill): void => {
+      setLayerFill(documentId, stepId, fill)
+    },
+    [documentId, stepId],
+  )
+  return (
+    <div className="p-4">
+      <FillLayerOptions step={step} onCommit={handleCommit} />
+    </div>
+  )
+}
+
 /** What each kind of layer shows in the options panel, above the settings every layer shares. */
 function KindOptions(props: KindOptionsProps<LayerStep>): React.JSX.Element {
   const { step } = props
   switch (step.kind) {
-    case IMAGE_LAYER_KIND:
-      return <ImageLayerOptions {...props} step={step} />
+    case PIXEL_LAYER_KIND:
+      return <PixelLayerOptions {...props} step={step} />
     case DOCUMENT_LAYER_KIND:
       return <DocumentLayerOptions {...props} step={step} />
     case WORKFLOW_LAYER_KIND:
       return <WorkflowLayerOptions {...props} step={step} />
+    case GRADIENT_LAYER_KIND:
+    case COLOUR_LAYER_KIND:
+      return <DocumentFillLayerOptions {...props} step={step} />
     case INPUT_LAYER_KIND:
       throw new TypeError(ONLY_IN_A_WORKFLOW)
   }

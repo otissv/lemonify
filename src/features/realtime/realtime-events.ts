@@ -29,6 +29,14 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('results.changed') }),
   /** An image was uploaded to the library or deleted from it: the library is out of date. */
   z.strictObject({ type: z.literal('sources.changed') }),
+  /** A LUT was added to the library or deleted from it: the LUTs are out of date. */
+  z.strictObject({ type: z.literal('luts.changed') }),
+  /** Library pictures were worked out for search by meaning: how many still wait, and what a search finds, is out of date (AI tools decision 80). */
+  z.strictObject({ type: z.literal('search.changed') }),
+  /** Library pictures' captions were written or edited: what a picture's caption says, and what a search finds, is out of date (AI tools decisions 88 to 90). */
+  z.strictObject({ type: z.literal('captions.changed') }),
+  /** Text was read in library pictures, or the person chose another script: what a picture's text says, and what a search finds, is out of date (AI tools decisions 93, 95 and 96). */
+  z.strictObject({ type: z.literal('texts.changed') }),
   /** A workflow's content or name is now at this revision. */
   z.strictObject({
     type: z.literal('workflow.updated'),
@@ -41,6 +49,8 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('workflows.changed') }),
   /** A document or workflow that this one's layers use, at any depth, changed: its picture is out of date. */
   z.strictObject({ type: z.literal('picture.changed'), itemId: id }),
+  /** One of the person's Jobs ended: done, failed or cancelled. What it made is read through the usual checked request. */
+  z.strictObject({ type: z.literal('job.finished'), jobId: id }),
   /** The person's key bindings were saved or reset. */
   z.strictObject({ type: z.literal('keybindings.changed') }),
   /** Sent now and then, so a tab can tell a quiet connection from a dead one. */

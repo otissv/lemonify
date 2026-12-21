@@ -137,6 +137,18 @@ describe('FileRenderStore', () => {
     expect(Buffer.concat(chunks).byteLength).toBe(7)
   })
 
+  it('keeps tile pyramids in files of their own kind, counted and freed with the rest', async () => {
+    const renders = new FileRenderStore(root, 25)
+    const copy = await store(renders, KEY, 10, RenderKind.PreviewCopy)
+    const tiles = await store(renders, KEY, 10, RenderKind.PreviewTiles)
+    expect(path.basename(copy)).toBe(`${KEY}.pyramid`)
+    expect(path.basename(tiles)).toBe(`${KEY}.pyramid`)
+    expect(path.dirname(copy)).not.toBe(path.dirname(tiles))
+    await store(renders, OTHER_KEY, 10)
+    expect(await renders.find(RenderKind.PreviewCopy, KEY)).toBeUndefined()
+    expect(await renders.find(RenderKind.PreviewTiles, KEY)).toBe(tiles)
+  })
+
   it('refuses a key that is not a hash', () => {
     const renders = new FileRenderStore(root, 1000)
     expect(() => renders.open(RenderKind.Preview, '../x')).toThrow(TypeError)

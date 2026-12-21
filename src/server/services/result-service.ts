@@ -1,10 +1,10 @@
 import { stat } from 'node:fs/promises'
 import type { Readable } from 'node:stream'
 
+import { ResultKind } from '../dao/result-dao.ts'
 import type {
   ResultDao,
   ResultFilter,
-  ResultKind,
   ResultRecord,
 } from '../dao/result-dao.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -14,7 +14,9 @@ import { requireOwned } from '../domain/ownership.ts'
 import { LimitError } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { ResultStore } from '../tools/result-store.ts'
+import { PreviewCopyOf } from '../jobs/job-types.ts'
 import type { DocumentCleanup } from './document-service.ts'
+import type { PreviewCopyRequests } from './preview-copy-service.ts'
 
 const MISSING = 'That result does not exist.'
 const QUOTA_MESSAGE =
@@ -28,6 +30,8 @@ export type ResultServiceDependencies = {
   maxBytesPerUser: number
   /** Tells the person's open tabs what changed. */
   changes: ChangePublisher
+  /** Has the browser's copy of each AI result made (decision 4 of the browser preview to-do). */
+  previewCopies: PreviewCopyRequests
 }
 
 export type NewResult = {
@@ -91,6 +95,12 @@ export class ResultService implements DocumentCleanup {
     await results.insert(record)
     await store.keep(input.file, key)
     this.#announce(actor.userId)
+    if (record.kind === ResultKind.AiStep) {
+      await this.#deps.previewCopies.request(actor, {
+        of: PreviewCopyOf.Result,
+        key,
+      })
+    }
     return record
   }
 

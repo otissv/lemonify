@@ -12,7 +12,10 @@ import {
   panBy,
   parsePercent,
   percentOf,
+  pictureScale,
+  pictureTransform,
   positionForZoom,
+  screenSizeZoom,
   visibleRect,
   zoomBy,
   zoomForPercent,
@@ -28,6 +31,7 @@ const WIDE: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 2000,
   pictureHeight: 1000,
+  pixelRatio: 1,
 }
 /** A 400 x 400 picture in a 1000 x 800 window: it fits at 200%. */
 const SMALL: ViewFrame = {
@@ -35,6 +39,7 @@ const SMALL: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 400,
   pictureHeight: 400,
+  pixelRatio: 1,
 }
 /** WIDE fitted to its window. */
 const WIDE_FIT: Viewport = { zoom: 0.5, x: 0.5, y: 0.5 }
@@ -241,5 +246,55 @@ describe('the percentage field', () => {
   it('shows whole percentages of at least 1', () => {
     expect(formatPercent(49.6)).toBe('50%')
     expect(formatPercent(0.2)).toBe('1%')
+  })
+})
+describe('the zoom counts physical screen pixels (decisions 28 and 29)', () => {
+  /** WIDE on a screen with two device pixels to each CSS pixel. */
+  const RETINA: ViewFrame = { ...WIDE, pixelRatio: 2 }
+
+  it('is 100% when one picture pixel is one device pixel, which is half a CSS pixel on this screen', () => {
+    expect(pictureScale({ zoom: 1, x: 0.5, y: 0.5 }, RETINA)).toBe(0.5)
+    expect(pictureScale({ zoom: 1, x: 0.5, y: 0.5 }, WIDE)).toBe(1)
+  })
+
+  it('fits the picture by its CSS size, so a sharper screen fits it at a higher percentage', () => {
+    expect(fitZoom(RETINA)).toBe(1)
+    expect(fitViewport(RETINA)).toEqual({ zoom: 1, x: 0.5, y: 0.5 })
+    expect(visibleRect({ zoom: 1, x: 0.5, y: 0.5 }, RETINA)).toEqual({
+      x: 0,
+      y: expect.closeTo(-0.3, 12),
+      width: 1,
+      height: 1.6,
+    })
+  })
+
+  it('shows one picture pixel per CSS pixel at screen size', () => {
+    expect(screenSizeZoom(RETINA)).toBe(2)
+    expect(percentOf(screenSizeZoom(RETINA))).toBe(200)
+    expect(screenSizeZoom(WIDE)).toBe(1)
+  })
+
+  it('moves the picture by CSS pixels, whatever the screen', () => {
+    const at = { zoom: 2, x: 0.5, y: 0.5 }
+    expect(panBy(at, RETINA, 100, 0).x).toBeCloseTo(0.45, 12)
+  })
+})
+
+describe('where the picture is drawn in the window (decision 28 of the browser preview to-do)', () => {
+  it('scales the picture about its middle and moves it so the view’s centre is in the window’s', () => {
+    expect(pictureTransform({ zoom: 0.5, x: 0.5, y: 0.5 }, WIDE)).toBe(
+      'translate(0px, 0px) scale(0.5)',
+    )
+    expect(pictureTransform({ zoom: 2, x: 0.25, y: 0.5 }, WIDE)).toBe(
+      'translate(1000px, 0px) scale(2)',
+    )
+  })
+
+  it('puts the picture’s corner on a device pixel, so at 100% each picture pixel is exactly one', () => {
+    const odd: ViewFrame = { ...WIDE, pictureWidth: 2001, pixelRatio: 2 }
+
+    expect(pictureTransform({ zoom: 1, x: 0.5, y: 0.5 }, odd)).toBe(
+      'translate(0.25px, 0px) scale(0.5)',
+    )
   })
 })

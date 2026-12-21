@@ -1,5 +1,6 @@
-import { isImageLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer, isInputLayer } from '@/features/pipeline/layer-kinds'
 import {
+  PipelineStepKind,
   PipelineSchema,
   effectiveSteps,
   findStep,
@@ -20,6 +21,17 @@ export const NO_PAINTING_IN_WORKFLOWS =
   'A workflow cannot be painted: paint in a document, and use it as a document layer.'
 
 type Steps = { steps: ReadonlyArray<PipelineStep> }
+
+/** Why a workflow's pipeline may not hold a Portrait focus step (AI tools decision 29). */
+export const NO_PORTRAIT_FOCUS_IN_WORKFLOWS =
+  'Portrait focus is not offered in workflows: its depth fits only the picture it was worked out from.'
+
+/** Whether any step, at any depth, is a Portrait focus step. */
+export function holdsPortraitFocus(pipeline: Steps): boolean {
+  return leafSteps(pipeline).some(
+    (step) => step.kind === PipelineStepKind.PortraitFocus,
+  )
+}
 
 /** How many input layers the steps hold, at any depth of groups and embedded document layers. */
 export function inputLayerCount(pipeline: Steps): number {
@@ -58,11 +70,13 @@ function inputLayersOn(pipeline: Steps): boolean {
   return true
 }
 
-/** Whether any image layer in the steps, at any depth, is painted. */
+/** Whether any pixel layer or mask in the steps, at any depth, is painted. */
 export function holdsPainting(pipeline: Steps): boolean {
-  return leafSteps(pipeline).some(
-    (step) => isImageLayer(step) && step.painting !== undefined,
-  )
+  return pipeline.steps.some((step): boolean => {
+    if (step.mask?.painting !== undefined) return true
+    if (isPixelLayer(step) && step.painting !== undefined) return true
+    return isContainerStep(step) && holdsPainting(step)
+  })
 }
 
 /** A workflow's pipeline: one that holds exactly one input layer, at any depth, which is on, and no painting. */
@@ -73,6 +87,9 @@ export const WorkflowPipelineSchema = PipelineSchema.refine(
   .refine(inputLayersOn, { message: NOT_SWITCHED_OFF })
   .refine((pipeline) => !holdsPainting(pipeline), {
     message: NO_PAINTING_IN_WORKFLOWS,
+  })
+  .refine((pipeline) => !holdsPortraitFocus(pipeline), {
+    message: NO_PORTRAIT_FOCUS_IN_WORKFLOWS,
   })
 
 /** Why removing or switching off `stepId` would leave the workflow without its input layer, or undefined when it would not. */

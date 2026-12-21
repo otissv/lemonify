@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DocumentView } from '@/features/documents/document'
+import type { HistoryPatch } from '@/features/pipeline/document-change'
+import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
+import type { EditHistory } from '@/features/pipeline/edit-history'
 import {
   canRedoNow,
   canUndoNow,
@@ -18,7 +21,30 @@ import { pipelineOf } from '@/test/pipelines'
 import { workflowDefinition } from '@/test/workflow-fixtures'
 import type { WorkflowView } from '@/server/services/workflow-service'
 
-function view(steps: ReturnType<typeof createSharpStep>[]): DocumentView {
+type Step = ReturnType<typeof createSharpStep>
+
+function history(
+  undo: HistoryPatch[],
+  redo: HistoryPatch[] = [],
+  beyond: Partial<
+    Pick<EditHistory<HistoryPatch>, 'undoBeyond' | 'redoBeyond'>
+  > = {},
+): EditHistory<HistoryPatch> {
+  return { undo, redo, undoBeyond: false, redoBeyond: false, ...beyond }
+}
+
+/** The entry adding `step` at `index`, as the server records it. */
+function added(step: Step, index: number): HistoryPatch {
+  return {
+    forward: { type: 'add-step', step, index },
+    inverse: { type: 'remove-step', stepId: step.id },
+  }
+}
+
+function view(
+  steps: Step[],
+  edits: EditHistory<HistoryPatch> = history([], [createdRedo]),
+): DocumentView {
   return {
     id: 'd1',
     name: 'One',
@@ -33,19 +59,31 @@ function view(steps: ReturnType<typeof createSharpStep>[]): DocumentView {
     sources: [],
     pipeline: pipelineOf(...steps),
     revision: 3,
-    canUndo: false,
-    canRedo: true,
+    canUndo: edits.undo.length > 0,
+    canRedo: edits.redo.length > 0,
+    history: edits,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   }
 }
 
+const createdRedo = added(createSharpStep('sharpen'), 0)
+
 function session(
-  steps: ReturnType<typeof createSharpStep>[],
+  steps: Step[],
   pending: DocumentSession['pending'],
+  edits?: EditHistory<HistoryPatch>,
 ): DocumentSession {
-  return { kind: 'document', confirmed: view(steps), pending, syncing: false }
+  return {
+    kind: 'document',
+    confirmed: view(steps, edits),
+    pending,
+    syncing: false,
+  }
 }
+
+const UNDO = { kind: 'undo' } as const
+const REDO = { kind: 'redo' } as const
 
 describe('shownPipeline', () => {
   it('is the confirmed pipeline when nothing is waiting', () => {
@@ -80,14 +118,82 @@ describe('shownPipeline', () => {
     expect(shown.steps.map(({ id }) => id)).toEqual([flip.id])
   })
 
-  it('stops at an undo, whose result only the server knows', () => {
+  it('undoes and redoes at once from the Edit history sent with the document', () => {
+    const blur = createSharpStep('blur')
+    const flip = createSharpStep('flip')
+    const edits = history([added(flip, 1)])
+
+    const undone = shownPipeline(
+      session([blur, flip], [{ id: 1, op: UNDO }], edits),
+    )
+    const redone = shownPipeline(
+      session(
+        [blur, flip],
+        [
+          { id: 1, op: UNDO },
+          { id: 2, op: REDO },
+        ],
+        edits,
+      ),
+    )
+
+    expect(undone.steps).toEqual([blur])
+    expect(redone.steps).toEqual([blur, flip])
+  })
+
+  it('undoes a change that is still waiting, and the one before it', () => {
     const blur = createSharpStep('blur')
     const flip = createSharpStep('flip')
     const shown = shownPipeline(
       session(
         [blur],
         [
-          { id: 1, op: { kind: 'undo' } },
+          {
+            id: 1,
+            op: {
+              kind: 'change',
+              change: { type: 'add-step', step: flip, index: 1 },
+            },
+          },
+          { id: 2, op: UNDO },
+          { id: 3, op: UNDO },
+        ],
+        history([added(blur, 0)]),
+      ),
+    )
+    expect(shown.steps).toEqual([])
+  })
+
+  it('records nothing for a change that changes nothing, as the server does', () => {
+    const blur = createSharpStep('blur')
+    const flip = createSharpStep('flip')
+    const shown = shownPipeline(
+      session(
+        [blur, flip],
+        [
+          {
+            id: 1,
+            op: {
+              kind: 'change',
+              change: { type: 'move-step', stepId: flip.id, to: 1 },
+            },
+          },
+          { id: 2, op: UNDO },
+        ],
+        history([added(flip, 1)]),
+      ),
+    )
+    expect(shown.steps).toEqual([blur])
+  })
+
+  it('stops at an undo beyond the entries it was sent, whose result only the server knows', () => {
+    const blur = createSharpStep('blur')
+    const flip = createSharpStep('flip')
+    const shown = shownPipeline(
+      session(
+        [blur],
+        [
+          { id: 1, op: UNDO },
           {
             id: 2,
             op: {
@@ -96,6 +202,7 @@ describe('shownPipeline', () => {
             },
           },
         ],
+        history([], [], { undoBeyond: true }),
       ),
     )
     expect(shown.steps).toEqual([blur])
@@ -107,6 +214,38 @@ describe('canUndoNow and canRedoNow', () => {
     const idle = session([], [])
     expect(canUndoNow(idle)).toBe(false)
     expect(canRedoNow(idle)).toBe(true)
+  })
+
+  it('follow the undo and redo that are waiting', () => {
+    const flip = createSharpStep('flip')
+    const undone = session(
+      [flip],
+      [{ id: 1, op: UNDO }],
+      history([added(flip, 0)]),
+    )
+    const redone = session(
+      [flip],
+      [
+        { id: 1, op: UNDO },
+        { id: 2, op: REDO },
+      ],
+      history([added(flip, 0)]),
+    )
+
+    expect(canUndoNow(undone)).toBe(false)
+    expect(canRedoNow(undone)).toBe(true)
+    expect(canUndoNow(redone)).toBe(true)
+    expect(canRedoNow(redone)).toBe(false)
+  })
+
+  it('leave an undo or redo beyond the entries sent to the server', () => {
+    const beyond = session(
+      [],
+      [{ id: 1, op: UNDO }],
+      history([], [], { undoBeyond: true }),
+    )
+    expect(canUndoNow(beyond)).toBe(true)
+    expect(canRedoNow(beyond)).toBe(true)
   })
 
   it('can undo a change that is waiting, and cannot redo after it', () => {
@@ -135,14 +274,12 @@ describe('replayPending', () => {
   const blur = createSharpStep('blur')
   const flip = createSharpStep('flip')
   const base = (
-    steps: ReturnType<typeof createSharpStep>[],
-    canUndo = false,
-    canRedo = false,
+    steps: Step[],
+    edits: EditHistory<HistoryPatch> = history([]),
   ) => ({
     kind: 'document' as const,
     pipeline: pipelineOf(...steps),
-    canUndo,
-    canRedo,
+    history: edits,
   })
   const add = (id: number, step: typeof blur, index: number) => ({
     id,
@@ -195,46 +332,80 @@ describe('replayPending', () => {
   })
 
   it('keeps an undo or redo only while there is something to undo or redo', () => {
-    const undo = { id: 1, op: { kind: 'undo' } } as const
-    const redo = { id: 2, op: { kind: 'redo' } } as const
+    const undo = { id: 1, op: UNDO }
+    const redo = { id: 2, op: REDO }
 
-    expect(replayPending(base([], false, false), [undo, redo])).toEqual({
+    expect(replayPending(base([]), [undo, redo])).toEqual({
       pending: [],
       dropped: 2,
     })
-    expect(replayPending(base([], true, false), [undo])).toEqual({
+    expect(
+      replayPending(base([blur], history([added(blur, 0)])), [undo]),
+    ).toEqual({
       pending: [undo],
       dropped: 0,
     })
-    expect(replayPending(base([], false, true), [redo])).toEqual({
+    expect(
+      replayPending(base([], history([], [added(blur, 0)])), [redo]),
+    ).toEqual({
       pending: [redo],
       dropped: 0,
     })
   })
 
   it('knows an edit makes undo possible and redo not', () => {
-    const undo = { id: 2, op: { kind: 'undo' } } as const
-    const redo = { id: 3, op: { kind: 'redo' } } as const
+    const undo = { id: 2, op: UNDO }
+    const redo = { id: 3, op: REDO }
+    const redoable = history([], [added(flip, 0)])
 
     expect(
-      replayPending(base([], false, true), [add(1, blur, 0), undo]).pending,
+      replayPending(base([], redoable), [add(1, blur, 0), undo]).pending,
     ).toEqual([add(1, blur, 0), undo])
-    expect(
-      replayPending(base([], false, true), [add(1, blur, 0), redo]),
-    ).toEqual({ pending: [add(1, blur, 0)], dropped: 1 })
+    expect(replayPending(base([], redoable), [add(1, blur, 0), redo])).toEqual({
+      pending: [add(1, blur, 0)],
+      dropped: 1,
+    })
   })
 
-  it('keeps everything after an undo or redo, which only the server can judge', () => {
-    const undo = { id: 1, op: { kind: 'undo' } } as const
+  it('checks the edits after an undo or redo against what it did', () => {
+    const undo = { id: 1, op: UNDO }
+    const gone = {
+      id: 2,
+      op: { kind: 'change', change: { type: 'remove-step', stepId: blur.id } },
+    } as const
+    const kept = add(3, flip, 0)
+
+    expect(
+      replayPending(base([blur], history([added(blur, 0)])), [
+        undo,
+        gone,
+        kept,
+      ]),
+    ).toEqual({ pending: [undo, kept], dropped: 1 })
+  })
+
+  it('drops an undo whose inverse no longer applies to the newer state', () => {
+    const undo = { id: 1, op: UNDO }
+
+    expect(replayPending(base([], history([added(blur, 0)])), [undo])).toEqual({
+      pending: [],
+      dropped: 1,
+    })
+  })
+
+  it('keeps everything after an undo beyond the entries sent, which only the server can judge', () => {
+    const undo = { id: 1, op: UNDO }
     const unknown = {
       id: 2,
       op: { kind: 'change', change: { type: 'remove-step', stepId: 'nope' } },
     } as const
 
-    expect(replayPending(base([], true), [undo, unknown])).toEqual({
-      pending: [undo, unknown],
-      dropped: 0,
-    })
+    expect(
+      replayPending(base([], history([], [], { undoBeyond: true })), [
+        undo,
+        unknown,
+      ]),
+    ).toEqual({ pending: [undo, unknown], dropped: 0 })
   })
 
   it('does nothing for nothing waiting', () => {
@@ -251,6 +422,7 @@ function workflowView(inputs: string[] = []): WorkflowView {
     revision: 2,
     canUndo: false,
     canRedo: false,
+    history: EMPTY_EDIT_HISTORY,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   }
@@ -299,6 +471,31 @@ describe('a workflow session', () => {
     expect(canRedoNow(workflowSession([setInputs(1, ['a'])]))).toBe(false)
   })
 
+  it('undoes a workflow change at once, inputs and all', () => {
+    const view = workflowView(['a'])
+    const undoable: WorkflowSession = {
+      kind: 'workflow',
+      confirmed: {
+        ...view,
+        canUndo: true,
+        history: {
+          ...EMPTY_EDIT_HISTORY,
+          undo: [
+            {
+              forward: { type: 'set-inputs', sourceIds: ['a'] },
+              inverse: { type: 'set-inputs', sourceIds: [] },
+            },
+          ],
+        },
+      },
+      pending: [{ id: 1, op: UNDO }],
+      syncing: false,
+    }
+
+    expect(shownWorkflow(undoable).inputs).toEqual([])
+    expect(canRedoNow(undoable)).toBe(true)
+  })
+
   it('replays waiting changes on a newer workflow, dropping those that no longer apply', () => {
     const view = workflowView(['a'])
     const stale = {
@@ -316,8 +513,7 @@ describe('a workflow session', () => {
             inputs: view.inputs,
             output: view.output,
           },
-          canUndo: false,
-          canRedo: false,
+          history: EMPTY_EDIT_HISTORY,
         },
         [stale, keep],
       ),

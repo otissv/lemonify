@@ -15,7 +15,9 @@ import type { StrokeRecord } from '../painting/stroke-records.ts'
 import { EngineTargetKind, SharpImageEngine } from './image-engine.ts'
 import type { EngineLayer, EngineStep } from './image-engine.ts'
 import { FilePaintCheckpoints } from './paint-checkpoints.ts'
-import { CHECKPOINT_EVERY, checkpointKey } from './paint-renderer.ts'
+import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+
+import { checkpointKey } from './paint-renderer.ts'
 import type { PaintStroke } from './paint-renderer.ts'
 import { FileRenderStore, RenderKind } from './render-store.ts'
 

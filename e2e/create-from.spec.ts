@@ -9,6 +9,7 @@ import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { menu, uniqueName } from './workflow-page.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.createFrom
 const manifest: Manifest = JSON.parse(
@@ -17,7 +18,6 @@ const manifest: Manifest = JSON.parse(
 const SOURCE_NAME = 'blur-default'
 const DATA = E2E_STORE
 const USER = ['--user', ACCOUNT.user.name]
-const PICTURE = '[data-slot="canvas"] img'
 
 const DocumentResult = z.object({
   document: z.object({
@@ -43,7 +43,7 @@ async function openSteps(
   name: string,
 ): Promise<Locator> {
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(PICTURE)).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   await page.getByRole('button', { name: `Show steps of ${name}` }).click()
   return page.getByRole('list', { name: `Steps of ${name}`, exact: true })
 }
@@ -89,7 +89,7 @@ async function workflowLayerHolder(
   return { workflowId: workflow.id, holderId: document.id }
 }
 
-test('makes a workflow from a document, its image layer becoming the input layer and its other images removed, and opens it', async ({
+test('makes a workflow from a document, its pixel layer becoming the input layer and its other images removed, and opens it', async ({
   page,
 }) => {
   await openSteps(page, sourceId(), SOURCE_NAME)
@@ -189,7 +189,7 @@ test('the command line makes a workflow from a document and a document from that
   expect(document.name).toBe(name)
   expect(document.pipeline.steps.map(({ kind }) => kind)).toEqual(
     workflow.pipeline.steps.map(({ kind }) =>
-      kind === 'input-layer' ? 'image-layer' : kind,
+      kind === 'input-layer' ? 'pixel-layer' : kind,
     ),
   )
 })

@@ -9,17 +9,23 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { ControlProps } from '@/features/workflows/fields/control-props'
+import {
+  SUBJECT_LABEL,
+  SUBJECT_POSITION,
+} from '@/features/smart-crop/subject-resize'
 
 enum SmartCrop {
   Off = 'off',
   Entropy = 'entropy',
   Attention = 'attention',
+  Subject = 'subject',
 }
 
 const SMART_CROP_LABELS: Readonly<Record<SmartCrop, string>> = {
   [SmartCrop.Off]: 'Off',
   [SmartCrop.Entropy]: 'Entropy: the most detailed part',
   [SmartCrop.Attention]: 'Attention: the most striking part',
+  [SmartCrop.Subject]: SUBJECT_LABEL,
 }
 
 /** Sharp's other names for the nine points: its position words, and the US centre. */
@@ -49,6 +55,7 @@ export function compassPointOf(value: unknown): CompassPoint | undefined {
 function smartCropOf(value: unknown): SmartCrop {
   if (value === SmartCrop.Entropy) return SmartCrop.Entropy
   if (value === SmartCrop.Attention) return SmartCrop.Attention
+  if (value === SUBJECT_POSITION) return SmartCrop.Subject
   return SmartCrop.Off
 }
 

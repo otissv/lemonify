@@ -17,14 +17,14 @@ export interface ToolStep {
   enabled: boolean
 }
 
-export interface ImageLayerStep {
-  kind: 'image-layer'
+export interface PixelLayerStep {
+  kind: 'pixel-layer'
   image: SecondImage
   settings: JsonRecord
   enabled: boolean
 }
 
-export type StepSpec = ToolStep | ImageLayerStep
+export type StepSpec = ToolStep | PixelLayerStep
 
 /** One document to build and compare: its id is the name of its snapshot. */
 export interface ToolCase {
@@ -53,12 +53,12 @@ export function tool(
   }
 }
 
-export function imageLayer(
+export function pixelLayer(
   image: SecondImage,
   settings: JsonRecord = {},
   enabled = true,
-): ImageLayerStep {
-  return { kind: 'image-layer', image, settings, enabled }
+): PixelLayerStep {
+  return { kind: 'pixel-layer', image, settings, enabled }
 }
 
 export function testCase(

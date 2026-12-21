@@ -19,12 +19,12 @@ import {
   leafSteps,
 } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { pipelineOf } from '@/test/pipelines'
 
-const A = createImageLayerStep('source-a')
+const A = createPixelLayerStep('source-a')
 const B = createSharpStep('blur', { sigma: 2 })
 const C = createSharpStep('flop')
 const D = createSharpStep('negate')

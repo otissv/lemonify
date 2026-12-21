@@ -1,17 +1,11 @@
 import type { Stroke } from '@/features/painting/stroke'
+import { dabsAlong } from '@/features/painting/dabs'
+import { svgRounded } from '@/features/painting/stroke-geometry'
+import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
 import { PERCENT } from '@/lib/numbers'
-
-import { dabsAlong } from './dabs.ts'
-import type { Box, PaintScale } from './paint-raster.ts'
-
-const DECIMALS = 100
 
 /** A stroke that lays its brush down or takes it away, drawn as an SVG. */
 export type LaidStroke = Extract<Stroke, { tool: 'paint' | 'eraser' }>
-
-function round(value: number): number {
-  return Math.round(value * DECIMALS) / DECIMALS
-}
 
 /** One stroke as an SVG the size of its box: its dabs, faded by flow, the whole stroke capped at its opacity and cut to its clip. */
 export function strokeSvg(
@@ -26,11 +20,13 @@ export function strokeSvg(
     hardness >= PERCENT
       ? ''
       : `<radialGradient id="brush"><stop offset="${hardness}%" stop-color="${colour}" stop-opacity="1"/><stop offset="100%" stop-color="${colour}" stop-opacity="0"/></radialGradient>`
-  const clip = stroke.clip.map(([x, y]) => `${round(x)},${round(y)}`).join(' ')
+  const clip = stroke.clip
+    .map(([x, y]) => `${svgRounded(x)},${svgRounded(y)}`)
+    .join(' ')
   const circles = dabsAlong(stroke.points, stroke.brush)
     .map(
       ([x, y, r]) =>
-        `<circle cx="${round(x)}" cy="${round(y)}" r="${round(r)}"/>`,
+        `<circle cx="${svgRounded(x)}" cy="${svgRounded(y)}" r="${svgRounded(r)}"/>`,
     )
     .join('')
   const width = box.right - box.left

@@ -12,9 +12,9 @@ import {
 
 const GAMMA_MIN = 1
 const GAMMA_MAX = 3
-const BLUR_SIGMA_MIN = 0.3
+export const BLUR_SIGMA_MIN = 0.3
 const BLUR_SIGMA_MAX = 1000
-const SHARPEN_SIGMA_MIN = 0.000001
+export const SHARPEN_SIGMA_MIN = 0.000001
 const SHARPEN_SIGMA_MAX = 10
 const THRESHOLD_MAX = 255
 const CLAHE_SLOPE_MAX = 100

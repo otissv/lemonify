@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createEmbeddedDocumentStep,
   createGroupStep,
@@ -38,7 +38,7 @@ function links(workflow: Workflow): string[][] {
 
 describe('workflowGraph', () => {
   it('draws the canvas, the input images, each step in order and the output in one row', () => {
-    const layer = createImageLayerStep()
+    const layer = createPixelLayerStep()
     const blur = createSharpStep('blur')
     const graph = workflowGraph(withSteps(layer, blur))
 
@@ -120,7 +120,7 @@ describe('workflowGraph', () => {
   it('nests frames for groups and embedded document layers at any depth', () => {
     const blur = createSharpStep('blur')
     const inner = createGroupStep([blur])
-    const embedded = createEmbeddedDocumentStep([createImageLayerStep(), inner])
+    const embedded = createEmbeddedDocumentStep([createPixelLayerStep(), inner])
     const nodes = byId(withSteps(embedded))
 
     expect(nodes.get(embedded.id)).toMatchObject({ kind: 'frame' })

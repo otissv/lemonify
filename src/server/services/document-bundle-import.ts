@@ -1,5 +1,9 @@
 import { createReadStream } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+
+import { decodeLut, LutFileError } from '@/features/luts/lut'
+import type { Lut } from '@/features/luts/lut'
 
 import {
   MANIFEST_ENTRY,
@@ -15,10 +19,13 @@ import { fileHash } from '../bundle/file-hash.ts'
 import { openZip } from '../bundle/zip.ts'
 import type { ZipArchive } from '../bundle/zip.ts'
 import { ResultKind } from '../dao/result-dao.ts'
-import type { PipelinePlan } from '../render/plan-pipeline.ts'
+import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
 import type { Actor } from '../domain/actor.ts'
 import { LimitError, NotFoundError, ValidationError } from '../errors.ts'
 import { withWorkDirectory } from '../tools/work-directory.ts'
+import { depthDigests, storedDepth } from '../portrait/depth-records.ts'
+import type { DepthRecord } from '../portrait/depth-records.ts'
+import type { Pipeline } from '@/features/pipeline/pipeline'
 import type {
   DocumentBundleServiceDependencies,
   ImportedBundle,
@@ -31,6 +38,7 @@ const DAMAGED = 'The document file is damaged.'
 const FOREIGN_RESULT =
   'The document holds a result that does not belong to any of its steps.'
 const WRONG_RESULT_TYPE = 'A result in the document is not the image it says.'
+const DAMAGED_DEPTH = 'A Portrait focus depth in the document file is damaged.'
 
 async function open(file: string): Promise<ZipArchive> {
   try {
@@ -43,11 +51,38 @@ async function open(file: string): Promise<ZipArchive> {
   }
 }
 
+/** Every object the file must hold: the images and results it lists, and the depths its Portrait focus steps name (AI tools decision 40). */
 function referencedObjects(manifest: Manifest): string[] {
   const hashes = new Set<string>()
   for (const source of manifest.sources) hashes.add(source.hash)
   for (const result of manifest.results) hashes.add(result.hash)
+  for (const lut of manifest.luts) hashes.add(lut.hash)
+  for (const digest of depthDigests(manifestPipelines(manifest)))
+    hashes.add(digest)
   return [...hashes]
+}
+
+function manifestPipelines(manifest: Manifest): Pipeline[] {
+  const pipelines = [manifest.pipeline]
+  for (const used of manifest.documents) pipelines.push(used.pipeline)
+  return pipelines
+}
+
+/** The depths a pipeline's Portrait focus steps name, read from the file and checked against their digest. */
+async function fileDepths(
+  archive: ZipArchive,
+  pipeline: Pipeline,
+  maxBytes: number,
+): Promise<DepthRecord[]> {
+  const depths: DepthRecord[] = []
+  for (const digest of depthDigests(pipeline)) {
+    const depth = storedDepth(
+      new Uint8Array(await archive.read(objectEntry(digest), maxBytes)),
+    )
+    if (depth.digest !== digest) throw new ValidationError(DAMAGED_DEPTH)
+    depths.push(depth)
+  }
+  return depths
 }
 
 /** Every image the manifest lists is in the file, and together they fit the limit; checked before anything is unpacked. */
@@ -104,6 +139,15 @@ export async function importBundle(
   }
 }
 
+function storedLut(bytes: Uint8Array): Lut {
+  try {
+    return decodeLut(bytes)
+  } catch (error) {
+    if (!(error instanceof LutFileError)) throw error
+    throw new ValidationError(DAMAGED, { cause: error })
+  }
+}
+
 class BundleImport {
   readonly #deps: DocumentBundleServiceDependencies
   readonly #actor: Actor
@@ -112,6 +156,7 @@ class BundleImport {
   readonly #strokes: ReadonlyArray<StrokeEntry>
   readonly #directory: string
   readonly #addedSourceIds = new Set<string>()
+  readonly #addedLutIds = new Set<string>()
   #documentId: string | undefined
   #used: UsedItemsImport | undefined
 
@@ -146,12 +191,17 @@ class BundleImport {
 
   async #build(kept: Set<string>): Promise<ImportedBundle> {
     const ids = await this.#addSources(kept)
+    const lutIds = await this.#addLuts()
+    const depthsOf = (pipeline: Pipeline) =>
+      fileDepths(this.#archive, pipeline, this.#deps.maxBundleBytes)
     const used = new UsedItemsImport(
       this.#deps,
       this.#actor,
       this.#manifest,
       ids,
       this.#strokes,
+      depthsOf,
+      lutIds,
     )
     this.#used = used
     used.requireHeld(this.#manifest.pipeline)
@@ -160,7 +210,8 @@ class BundleImport {
       this.#actor,
       this.#manifest.name,
       used.remap(this.#manifest.pipeline),
-      paintingChains(this.#strokes, this.#manifest.pipeline),
+      paintingChains(this.#strokes, this.#manifest.pipeline, ids),
+      await depthsOf(this.#manifest.pipeline),
     )
     this.#documentId = document.id
     const results = await this.#addResults(document.id)
@@ -196,6 +247,25 @@ class BundleImport {
         kept.add(source.contentHash)
       }
       ids.set(entry.id, source.id)
+    }
+    return ids
+  }
+
+  /** Puts each LUT of the file in the User's library; one already there is used as it is. */
+  async #addLuts(): Promise<Map<string, string>> {
+    const { luts } = this.#deps
+    const kept = new Set(
+      (await luts.list(this.#actor)).map(({ contentHash }) => contentHash),
+    )
+    const ids = new Map<string, string>()
+    for (const entry of this.#manifest.luts) {
+      const bytes = await readFile(await this.#unpack(entry.hash))
+      const lut = await luts.add(this.#actor, storedLut(bytes), entry.name)
+      if (lut.ownerId !== null && !kept.has(lut.contentHash)) {
+        this.#addedLutIds.add(lut.id)
+        kept.add(lut.contentHash)
+      }
+      ids.set(entry.id, lut.id)
     }
     return ids
   }
@@ -253,12 +323,15 @@ class BundleImport {
 
   /** Removes what this import added. Images the User already had are kept; a failure here is logged and never hides the error that caused the undo. */
   async #undo(): Promise<void> {
-    const { documentService, sources, logger } = this.#deps
+    const { documentService, sources, luts, logger } = this.#deps
     try {
       if (this.#documentId !== undefined) {
         await documentService.delete(this.#actor, this.#documentId)
       }
       await this.#used?.undo()
+      for (const id of this.#addedLutIds) {
+        await luts.delete(this.#actor, id)
+      }
       for (const id of this.#addedSourceIds) {
         await sources.delete(this.#actor, id)
       }

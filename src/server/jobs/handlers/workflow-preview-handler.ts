@@ -1,17 +1,17 @@
-import { shownForWorkflowNode } from '@/features/workflows/workflow-thumb-plan'
-
 import { RenderKind } from '../../tools/render-store.ts'
 import { WrongJobKindError, runEach } from '../job-handler.ts'
 import type { JobHandler, JobItem, JobReport } from '../job-handler.ts'
 import { JobKind, JobState } from '../job-types.ts'
-import { ensureRender } from './preview-handler.ts'
+import { ensureWorkflowNode } from './workflow-thumbnail-handler.ts'
 import type { WorkflowThumbnailHandlerDependencies } from './workflow-thumbnail-handler.ts'
 
 /**
  * The large picture of one workflow diagram node, at the size a document's
- * preview is shown, made from the same steps as the node's thumbnail: the last
- * input image drawn in, and AI steps left out. A node whose steps cannot make a
- * picture has none.
+ * preview is shown, or at full size as tiles when the job asks, for the
+ * browser engines to draw the nodes after it on (decision 37 of the browser
+ * preview to-do). It is made from the same steps as the node's thumbnail: the
+ * chosen input image drawn in, and AI steps left out. A node whose steps
+ * cannot make a picture has none.
  */
 export class WorkflowPreviewHandler implements JobHandler {
   readonly #deps: WorkflowThumbnailHandlerDependencies
@@ -35,19 +35,13 @@ export class WorkflowPreviewHandler implements JobHandler {
           payload.revision,
         )
         const filled = await workflowPlanner.filled(workflow, payload.sourceId)
-        const shown = shownForWorkflowNode(
-          filled.pipeline,
+        const picture = await ensureWorkflowNode(
+          this.#deps,
+          payload.tiles === true ? RenderKind.PreviewTiles : RenderKind.Preview,
+          workflow,
+          filled,
           payload.nodeId,
-          filled.inputLayerId,
         )
-        const plan =
-          shown === undefined
-            ? undefined
-            : await workflowPlanner.plan(workflow, shown)
-        const picture =
-          plan === undefined || plan.skipped.length > 0
-            ? null
-            : await ensureRender(this.#deps, RenderKind.Preview, plan)
         return {
           outcome: {
             state: JobState.Done,
@@ -55,7 +49,9 @@ export class WorkflowPreviewHandler implements JobHandler {
               kind: JobKind.WorkflowPreview,
               nodeId: payload.nodeId,
               picture:
-                picture === null ? null : { key: picture.key, ...picture.size },
+                picture === undefined
+                  ? null
+                  : { key: picture.key, ...picture.size },
             },
           },
         }

@@ -1,11 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  cancelAiRun,
   refreshPreview,
   refreshThumbnails,
   runPendingAiSteps,
 } from '@/features/documents/document-render-sync'
-import { followJob } from '@/features/jobs/follow-job'
+import { AiRunPlace, NO_WEBGPU } from '@/features/ai/ai-run-place'
+import { AiToolId } from '@/features/ai/ai-tools'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
+import { runAiStepInBrowser } from '@/features/ai/browser-ai-step-run'
+import { webGpuAvailable } from '@/features/ai/browser-onnx'
+import { followJob, waitForJob } from '@/features/jobs/follow-job'
+import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
 import {
   requestAiStep,
   requestPreview,
@@ -15,6 +24,7 @@ import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { useLibraryStore } from '@/store/library-store'
 import { usePipelineStore } from '@/store/pipeline-store'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { resetStores } from '@/store/reset-stores'
 import { StepViewPart } from '@/features/overlay/step-view'
@@ -31,8 +41,30 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/documents/pending-ai-steps', () => ({
+  nextPendingAiStep: vi.fn(),
+}))
+vi.mock('@/features/jobs/follow-job', () => ({
+  followJob: vi.fn(),
+  waitForJob: vi.fn(),
+}))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+  pendingAiStepTool: vi.fn(),
+}))
+vi.mock('@/features/ai/browser-ai-step-run', () => ({
+  runAiStepInBrowser: vi.fn(),
+}))
+vi.mock('@/features/ai/browser-onnx', () => ({ webGpuAvailable: vi.fn() }))
+
+const UPSCALE_TOOL = {
+  tool: AiToolId.Upscale,
+  settings: { model: 'm', scale: 2, iterations: 1, tta: false },
+} as const
+const DENOISE_TOOL = {
+  tool: AiToolId.Denoise,
+  settings: { model: 'scunet-real-psnr' },
+} as const
 
 function job(
   kind: JobKind,
@@ -45,6 +77,7 @@ function job(
     kind,
     state,
     progress: 1,
+    ranOnCpu: false,
     result,
     error,
     documentId: 'd1',
@@ -67,7 +100,7 @@ describe('refreshPreview', () => {
   })
 
   it('shows the picture a finished preview made, and the steps still waiting for the AI', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Preview, JobState.Done, {
         kind: JobKind.Preview,
         key: 'k1',
@@ -75,6 +108,7 @@ describe('refreshPreview', () => {
         height: 3000,
         pendingStepIds: ['s2'],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [{ stepId: 's3', message: 'Needs width.' }],
       }),
     )
@@ -86,6 +120,7 @@ describe('refreshPreview', () => {
       view: undefined,
       pendingStepIds: ['s2'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [{ stepId: 's3', message: 'Needs width.' }],
     })
   })
@@ -102,6 +137,7 @@ describe('refreshPreview', () => {
         height,
         pendingStepIds: [],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
     }
@@ -112,7 +148,7 @@ describe('refreshPreview', () => {
 
     it('asks for the picture before the selected step and remembers which it is', async () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
-      vi.mocked(followJob).mockResolvedValue(ready(500, 400))
+      vi.mocked(waitForJob).mockResolvedValue(ready(500, 400))
 
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
@@ -128,7 +164,7 @@ describe('refreshPreview', () => {
     it('asks for the picture the step leaves when its result is chosen', async () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
       useUiStore.getState().setStepView(DOCUMENT_ID, StepViewPart.Output)
-      vi.mocked(followJob).mockResolvedValue(ready(300, 200))
+      vi.mocked(waitForJob).mockResolvedValue(ready(300, 200))
 
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
@@ -142,7 +178,7 @@ describe('refreshPreview', () => {
     })
 
     it('asks for the whole document when the selected step has no such tool, or none is selected', async () => {
-      vi.mocked(followJob).mockResolvedValue(ready(500, 400))
+      vi.mocked(waitForJob).mockResolvedValue(ready(500, 400))
 
       await refreshPreview(DOCUMENT_ID, SIGNAL)
       useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
@@ -158,10 +194,10 @@ describe('refreshPreview', () => {
 
     it('keeps the picture, its size and which it is while the next one is made and if it fails', async () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, extract.id)
-      vi.mocked(followJob).mockResolvedValueOnce(ready(500, 400))
+      vi.mocked(waitForJob).mockResolvedValueOnce(ready(500, 400))
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
-      vi.mocked(followJob).mockResolvedValueOnce(
+      vi.mocked(waitForJob).mockResolvedValueOnce(
         job(JobKind.Preview, JobState.Failed, null, 'Broken.'),
       )
       await refreshPreview(DOCUMENT_ID, SIGNAL)
@@ -181,9 +217,10 @@ describe('refreshPreview', () => {
       key: 'old',
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Preview, JobState.Failed, null, 'The image is damaged.'),
     )
     await refreshPreview('d1', SIGNAL)
@@ -195,7 +232,7 @@ describe('refreshPreview', () => {
   })
 
   it('ignores a preview a newer request replaced', async () => {
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Preview, JobState.Cancelled),
     )
     await refreshPreview('d1', SIGNAL)
@@ -221,14 +258,15 @@ describe('refreshThumbnails', () => {
       { stepId: extract.id, key: 'after' },
       { stepId: extract.id, key: 'before', before: true as const },
     ]
-    vi.mocked(followJob).mockResolvedValue(
+    vi.mocked(waitForJob).mockResolvedValue(
       job(JobKind.Thumbnail, JobState.Done, {
         kind: JobKind.Thumbnail,
         thumbnails,
+        tiles: [],
       }),
     )
 
-    await refreshThumbnails(DOCUMENT_ID, SIGNAL)
+    await refreshThumbnails(DOCUMENT_ID, undefined, SIGNAL)
 
     expect(requestThumbnails).toHaveBeenCalledWith({
       data: { documentId: DOCUMENT_ID, beforeStepIds: [extract.id] },
@@ -237,12 +275,171 @@ describe('refreshThumbnails', () => {
       thumbnails,
     )
   })
+
+  it('asks only for what the engine leaves to the server, and keeps the pictures as tiles it starts on (decisions 12 and 36)', async () => {
+    const median = createSharpStep('median')
+    loadDocumentIntoEditor(documentView([median, createSharpStep('flip')]))
+    vi.mocked(requestThumbnails).mockResolvedValue(
+      job(JobKind.Thumbnail, JobState.Waiting),
+    )
+    const thumbnails = [{ stepId: median.id, key: 'after' }]
+    const tiles = [
+      { stepId: median.id, key: 'k'.repeat(64), size: { width: 4, height: 3 } },
+    ]
+    vi.mocked(waitForJob).mockResolvedValue(
+      job(JobKind.Thumbnail, JobState.Done, {
+        kind: JobKind.Thumbnail,
+        thumbnails,
+        tiles,
+      }),
+    )
+    const ask = {
+      stepIds: [median.id],
+      beforeStepIds: [],
+      tileStepIds: [median.id],
+    }
+
+    await refreshThumbnails(DOCUMENT_ID, ask, SIGNAL)
+
+    expect(requestThumbnails).toHaveBeenCalledWith({
+      data: { documentId: DOCUMENT_ID, ...ask },
+    })
+    expect(usePipelineStore.getState().thumbnails[DOCUMENT_ID]).toEqual(
+      thumbnails,
+    )
+    expect(
+      useBrowserPictureStore.getState().thumbnailTiles[DOCUMENT_ID],
+    ).toEqual(tiles)
+  })
 })
 
 describe('runPendingAiSteps', () => {
   beforeEach(() => {
     resetStores()
     vi.resetAllMocks()
+    vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.Server)
+    vi.mocked(pendingAiStepTool).mockResolvedValue(UPSCALE_TOOL)
+    vi.mocked(webGpuAvailable).mockResolvedValue(true)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  describe('with the Browser switch on (AI tools decision 38)', () => {
+    beforeEach(() => {
+      vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+      useUiStore.getState().setAiRunPlace(AiRunPlace.Browser)
+      vi.mocked(pendingAiStepTool).mockResolvedValue(DENOISE_TOOL)
+      vi.mocked(nextPendingAiStep)
+        .mockResolvedValueOnce('a')
+        .mockResolvedValueOnce(undefined)
+    })
+
+    it('works a tool that runs in the browser out there, showing its progress, and queues no Job', async () => {
+      const seen: unknown[] = []
+      vi.mocked(runAiStepInBrowser).mockImplementation(async (_tool, run) => {
+        run.onDownload(0.5)
+        seen.push(usePipelineStore.getState().aiRuns.d1)
+        run.onWork(0.25)
+        seen.push(usePipelineStore.getState().aiRuns.d1)
+      })
+      await runPendingAiSteps('d1')
+      expect(pendingAiStepTool).toHaveBeenCalledWith({
+        data: { documentId: 'd1', stepId: 'a' },
+      })
+      expect(vi.mocked(runAiStepInBrowser).mock.calls[0]?.[0]).toEqual(
+        DENOISE_TOOL,
+      )
+      expect(requestAiStep).not.toHaveBeenCalled()
+      expect(seen).toMatchObject([
+        { stepId: 'a', state: 'starting', progress: 0.5, jobId: null },
+        { stepId: 'a', state: JobState.Running, progress: 0.25 },
+      ])
+      expect(usePipelineStore.getState().aiRuns.d1).toBeUndefined()
+      expect(useLibraryStore.getState().resultsVersion).toBe(1)
+    })
+
+    it('runs a tool that runs only on the server there', async () => {
+      vi.mocked(pendingAiStepTool).mockResolvedValue(UPSCALE_TOOL)
+      vi.mocked(requestAiStep).mockResolvedValue(
+        job(JobKind.AiStep, JobState.Waiting),
+      )
+      vi.mocked(followJob).mockResolvedValue(
+        job(JobKind.AiStep, JobState.Done, {
+          kind: JobKind.AiStep,
+          resultId: 'r',
+        }),
+      )
+      await runPendingAiSteps('d1')
+      expect(runAiStepInBrowser).not.toHaveBeenCalled()
+      expect(requestAiStep).toHaveBeenCalledTimes(1)
+    })
+
+    it('says why when this browser has no WebGPU, running nothing', async () => {
+      vi.mocked(webGpuAvailable).mockResolvedValue(false)
+      await runPendingAiSteps('d1')
+      expect(runAiStepInBrowser).not.toHaveBeenCalled()
+      expect(requestAiStep).not.toHaveBeenCalled()
+      expect(usePipelineStore.getState().aiRuns.d1).toMatchObject({
+        stepId: 'a',
+        state: JobState.Failed,
+        error: NO_WEBGPU,
+      })
+    })
+
+    it('says only that the step failed when the browser run fails', async () => {
+      vi.mocked(runAiStepInBrowser).mockRejectedValue(
+        new Error('Out of GPU memory.'),
+      )
+      await runPendingAiSteps('d1')
+      expect(usePipelineStore.getState().aiRuns.d1).toMatchObject({
+        state: JobState.Failed,
+        error: 'The AI step could not be run.',
+      })
+    })
+
+    it('stops the browser run when it is cancelled, leaving no error', async () => {
+      vi.mocked(runAiStepInBrowser).mockImplementation(
+        (_tool, run) =>
+          new Promise((_resolve, reject) => {
+            run.onWork(0.1)
+            run.signal.addEventListener('abort', () =>
+              reject(run.signal.reason),
+            )
+            void cancelAiRun('d1')
+          }),
+      )
+      await runPendingAiSteps('d1')
+      expect(usePipelineStore.getState().aiRuns.d1).toBeUndefined()
+      expect(nextPendingAiStep).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('takes the next step from the browser’s plan while an engine draws the canvas, renewing no server picture', async () => {
+    vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+    vi.mocked(nextPendingAiStep)
+      .mockResolvedValueOnce('a')
+      .mockResolvedValueOnce('b')
+      .mockResolvedValueOnce(undefined)
+    vi.mocked(requestAiStep).mockImplementation(({ data }) =>
+      Promise.resolve(job(JobKind.AiStep, JobState.Waiting, null, data.stepId)),
+    )
+    vi.mocked(followJob).mockResolvedValue(
+      job(JobKind.AiStep, JobState.Done, {
+        kind: JobKind.AiStep,
+        resultId: 'r',
+      }),
+    )
+
+    await runPendingAiSteps('d1')
+
+    const ran = vi
+      .mocked(requestAiStep)
+      .mock.calls.map(([{ data }]) => data.stepId)
+    expect(ran).toEqual(['a', 'b'])
+    expect(nextPendingAiStep).toHaveBeenCalledWith('d1')
+    expect(requestPreview).not.toHaveBeenCalled()
   })
 
   it('runs each pending step in turn, renewing the picture between them', async () => {
@@ -251,6 +448,7 @@ describe('runPendingAiSteps', () => {
       key: 'k',
       pendingStepIds: ['a', 'b'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     vi.mocked(requestAiStep).mockImplementation(({ data }) =>
@@ -260,15 +458,13 @@ describe('runPendingAiSteps', () => {
       job(JobKind.Preview, JobState.Waiting),
     )
     let previews = 0
-    vi.mocked(followJob).mockImplementation((id) => {
-      if (id === `${JobKind.AiStep}-job`) {
-        return Promise.resolve(
-          job(JobKind.AiStep, JobState.Done, {
-            kind: JobKind.AiStep,
-            resultId: 'r',
-          }),
-        )
-      }
+    vi.mocked(followJob).mockResolvedValue(
+      job(JobKind.AiStep, JobState.Done, {
+        kind: JobKind.AiStep,
+        resultId: 'r',
+      }),
+    )
+    vi.mocked(waitForJob).mockImplementation(() => {
       previews += 1
       return Promise.resolve(
         job(JobKind.Preview, JobState.Done, {
@@ -278,6 +474,7 @@ describe('runPendingAiSteps', () => {
           height: 10,
           pendingStepIds: previews === 1 ? ['b'] : [],
           waitingLayerIds: [],
+          outOfDateDepthIds: [],
           problems: [],
         }),
       )
@@ -297,6 +494,7 @@ describe('runPendingAiSteps', () => {
       key: 'k',
       pendingStepIds: ['a', 'b'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     vi.mocked(requestAiStep).mockResolvedValue(

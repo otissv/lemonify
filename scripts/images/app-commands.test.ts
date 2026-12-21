@@ -112,6 +112,69 @@ describe('ai tools', () => {
       result: {
         tools: [
           { id: 'upscale', label: 'Upscale', pool: 'gpu', output: 'image' },
+          { id: 'denoise', label: 'Denoise', pool: 'gpu', output: 'image' },
+          {
+            id: 'face-restore',
+            label: 'Face restoration',
+            pool: 'gpu',
+            output: 'image',
+          },
+          { id: 'colourise', label: 'Colourise', pool: 'gpu', output: 'image' },
+          { id: 'deblur', label: 'Deblur', pool: 'gpu', output: 'image' },
+          {
+            id: 'low-light',
+            label: 'Low-light enhance',
+            pool: 'gpu',
+            output: 'image',
+          },
+          {
+            id: 'remove-background',
+            label: 'Remove background',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
+            id: 'depth-map',
+            label: 'Depth map',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
+            id: 'sky-selection',
+            label: 'Sky selection',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
+            id: 'person-selection',
+            label: 'Person selection',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
+            id: 'face-selection',
+            label: 'Face selection',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
+            id: 'saliency',
+            label: 'Smart crop',
+            pool: 'gpu',
+            output: 'step-input',
+          },
+          {
+            id: 'click-select',
+            label: 'Click to select',
+            pool: 'gpu',
+            output: 'mask',
+          },
+          {
+            id: 'object-removal',
+            label: 'Object removal',
+            pool: 'gpu',
+            output: 'layer',
+          },
         ],
       },
     })
@@ -138,6 +201,61 @@ describe('ai catalogue', () => {
     expect(catalogue.models.map(({ name }) => name)).toContain(
       catalogue.defaultModel,
     )
+  })
+
+  it("prints Colourise's DDColor model as the one a new step starts with (AI tools decision 60)", async () => {
+    expect(await runJson(['ai', 'catalogue', 'colourise'])).toEqual({
+      command: 'ai catalogue',
+      result: {
+        tool: 'colourise',
+        catalogue: {
+          tool: 'colourise',
+          defaultModel: 'ddcolor-large',
+          models: [{ name: 'ddcolor-large', description: 'DDColor large' }],
+        },
+      },
+    })
+  })
+
+  it("prints Deblur's Restormer models by the blur each takes away, motion blur as the one a new step starts with (AI tools decisions 65 and 66)", async () => {
+    expect(await runJson(['ai', 'catalogue', 'deblur'])).toEqual({
+      command: 'ai catalogue',
+      result: {
+        tool: 'deblur',
+        catalogue: {
+          tool: 'deblur',
+          defaultBlur: 'motion',
+          models: [
+            {
+              name: 'restormer-motion',
+              description: 'Restormer motion',
+              blur: 'motion',
+            },
+            {
+              name: 'restormer-defocus',
+              description: 'Restormer defocus',
+              blur: 'focus',
+            },
+          ],
+        },
+      },
+    })
+  })
+
+  it("prints Low-light enhance's HVI-CIDNet model as the one a new step starts with (AI tools decisions 71 and 72)", async () => {
+    expect(await runJson(['ai', 'catalogue', 'low-light'])).toEqual({
+      command: 'ai catalogue',
+      result: {
+        tool: 'low-light',
+        catalogue: {
+          tool: 'low-light',
+          defaultModel: 'cidnet-generalization',
+          models: [
+            { name: 'cidnet-generalization', description: 'HVI-CIDNet' },
+          ],
+        },
+      },
+    })
   })
 
   it('refuses a tool that does not exist', async () => {

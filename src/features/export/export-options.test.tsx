@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { getExportFormats } from '@/features/export/export-functions'
 import { ExportFormat } from '@/features/export/export-settings'
@@ -34,6 +35,7 @@ function job(state: JobState, resultId?: string, error?: string): JobView {
     kind: JobKind.Export,
     state,
     progress: 1,
+    ranOnCpu: false,
     result: resultId ? { kind: JobKind.Export, resultId } : null,
     error: error ?? null,
     documentId: DOCUMENT_ID,
@@ -46,6 +48,7 @@ function job(state: JobState, resultId?: string, error?: string): JobView {
 
 describe('ExportOptions', () => {
   beforeEach(() => {
+    drawWithServerPreviews()
     resetStores()
     vi.mocked(getExportFormats).mockResolvedValue([
       ExportFormat.Original,
@@ -56,6 +59,7 @@ describe('ExportOptions', () => {
       status: PreviewStatus.Ready,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
   })
@@ -125,6 +129,7 @@ describe('ExportOptions', () => {
       status: PreviewStatus.Ready,
       pendingStepIds: ['s1'],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     render(<ExportOptions documentId={DOCUMENT_ID} />)

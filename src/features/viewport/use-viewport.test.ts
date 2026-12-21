@@ -14,6 +14,7 @@ const FRAME: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 2000,
   pictureHeight: 1000,
+  pixelRatio: 1,
 }
 
 function measured(): void {
@@ -206,5 +207,19 @@ describe('useViewport', () => {
     })
     expect(useUiStore.getState().viewports[ID]).toBeUndefined()
     expect(useUiStore.getState().viewFrames[ID]).toBeUndefined()
+  })
+
+  it('shows one picture pixel per device pixel at actual pixels and one per CSS pixel at screen size', () => {
+    useUiStore.getState().setViewFrame(ID, { ...FRAME, pixelRatio: 3 })
+    const { result } = view()
+    act(() => {
+      result.current.screenSize()
+    })
+    expect(result.current.viewport.zoom).toBe(3)
+    expect(result.current.percent).toBe(300)
+    act(() => {
+      result.current.actualSize()
+    })
+    expect(result.current.percent).toBe(100)
   })
 })

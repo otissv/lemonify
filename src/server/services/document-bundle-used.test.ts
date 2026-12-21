@@ -6,10 +6,13 @@ import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AiToolId } from '@/features/ai/ai-tools'
+import { identityLut } from '@/features/luts/lut'
+import { stepLutIds } from '@/features/luts/lut-ids'
+import { createLutStep } from '@/features/luts/lut-step'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -71,7 +74,7 @@ async function runAiStep(documentId: string, stepId: string): Promise<void> {
 async function poster() {
   const logo = await t.uploadImage(t.ann, '#cc0000', 'logo.png')
   const photo = await t.uploadImage(t.ann, '#336699', 'photo.png')
-  const badge = await document('Badge', [createImageLayerStep(logo.id)])
+  const badge = await document('Badge', [createPixelLayerStep(logo.id)])
   const card = await document('Card', [createDocumentLayerStep(badge.id)])
   const { pipeline, output } = createWorkflow('x', CANVAS)
   const brand = await t.app.workflows.create(t.ann, 'Brand', {
@@ -179,7 +182,7 @@ describe('a document file with layers that use other items', () => {
     const writer = await ZipWriter.create(file('old.lemon'))
     await writer.addBuffer(
       'manifest.json',
-      Buffer.from(text.replaceAll('"input-layer"', '"image-layer"')),
+      Buffer.from(text.replaceAll('"input-layer"', '"pixel-layer"')),
     )
     for (const { name } of objects) {
       await writer.addBuffer(name, await archive.read(name, 1024 * 1024))
@@ -202,7 +205,7 @@ describe('a document file with layers that use other items', () => {
       settings: { model: 'm', scale: 4, iterations: 1, tta: false },
     })
     const badge = await document('Badge', [
-      createImageLayerStep(logo.id),
+      createPixelLayerStep(logo.id),
       upscale,
     ])
     const holder = await document('Poster', [createDocumentLayerStep(badge.id)])
@@ -267,5 +270,28 @@ describe('a document file with layers that use other items', () => {
       imported.document.id,
       imported.document.id,
     ])
+  })
+})
+
+describe('a document file with LUT steps', () => {
+  it('carries each LUT, and its import uses the one in the new owner’s library', async () => {
+    const lut = await t.app.luts.add(t.ann, identityLut(2), 'Warm')
+    const inner = await document('Inner', [createLutStep(lut.id)])
+    const holder = await document('Holder', [
+      createLutStep(lut.id),
+      createDocumentLayerStep(inner.id),
+    ])
+    const target = file('holder.lemon')
+    await t.app.bundles.exportDocument(t.ann, holder.id, target)
+
+    const imported = await t.app.bundles.importDocument(t.bob, target)
+
+    const [theirs] = await t.app.luts.list(t.bob)
+    expect(theirs).toMatchObject({
+      name: 'Warm',
+      contentHash: lut.contentHash,
+    })
+    expect(await t.app.luts.usage(t.bob, theirs?.id ?? '')).toHaveLength(2)
+    expect(stepLutIds(imported.document.pipeline.steps)).toEqual([theirs?.id])
   })
 })

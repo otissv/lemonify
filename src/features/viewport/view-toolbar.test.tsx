@@ -6,6 +6,7 @@ import {
   ActualSizeButton,
   FitButton,
   PanButtons,
+  ScreenSizeButton,
   ViewToolbar,
 } from '@/features/viewport/view-toolbar'
 import { KEY_PAN_STEP } from '@/features/viewport/pan-step'
@@ -19,6 +20,7 @@ const FRAME: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 2000,
   pictureHeight: 1000,
+  pixelRatio: 1,
 }
 
 function viewport(): Viewport | undefined {
@@ -30,6 +32,7 @@ function renderToolbar(): void {
     <ViewToolbar label="Preview view">
       <FitButton documentId={ID} />
       <ActualSizeButton documentId={ID} />
+      <ScreenSizeButton documentId={ID} />
       <PanButtons documentId={ID} />
     </ViewToolbar>,
   )
@@ -57,16 +60,32 @@ describe('ViewToolbar', () => {
     }
   })
 
-  it('shows actual size, then fits the picture again', async () => {
+  it('shows actual pixels, then fits the picture again', async () => {
     const user = userEvent.setup()
     useUiStore.getState().setViewFrame(ID, FRAME)
     renderToolbar()
 
-    await user.click(screen.getByRole('button', { name: 'Actual size' }))
+    await user.click(screen.getByRole('button', { name: 'Actual pixels' }))
     expect(viewport()?.zoom).toBe(1)
 
     await user.click(screen.getByRole('button', { name: 'Fit on screen' }))
     expect(viewport()?.zoom).toBe(0.5)
+  })
+
+  it('jumps to one picture pixel per device pixel, and to one per CSS pixel (decision 29)', async () => {
+    const user = userEvent.setup()
+    useUiStore.getState().setViewFrame(ID, { ...FRAME, pixelRatio: 2 })
+    renderToolbar()
+
+    await user.click(screen.getByRole('button', { name: 'Screen size' }))
+    expect(viewport()?.zoom).toBe(2)
+    expect(screen.getByRole('button', { name: 'Screen size' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      '2',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Actual pixels' }))
+    expect(viewport()?.zoom).toBe(1)
   })
 
   it('moves the picture as the arrow keys do', async () => {

@@ -6,10 +6,12 @@ import sharp from 'sharp'
 import { z } from 'zod'
 
 import { E2E_ORIGIN } from '../playwright.config.ts'
+import { CHROMIUM_NO_GPU_ARGS } from '../src/features/render-engine/testing/browser-launch.ts'
 import { RunsResult, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
+import { cubeFile } from './lut-files.ts'
 import { uniqueName } from './workflow-page.ts'
 
 /**
@@ -53,6 +55,7 @@ let workflowId = ''
 let workflowRender = ''
 let runId = ''
 let resultId = ''
+let lutId = ''
 let failedRunId = ''
 
 async function asUser(
@@ -79,11 +82,16 @@ async function expectFailure(
 function ownedFiles(): ReadonlyArray<string> {
   return [
     `/api/sources/${sourceId}`,
+    `/api/preview-copies/sources/${sourceId}/info`,
+    `/api/preview-copies/sources/${sourceId}/tiles/0_0_0`,
     documentRender,
     `/api/documents/${documentId}/bundle`,
     `/api/results/${resultId}`,
     `/api/workflow-runs/${runId}/archive`,
     workflowRender,
+    `/api/luts/${lutId}`,
+    `/api/luts/${lutId}/cube`,
+    `/api/luts/${lutId}/hald`,
   ]
 }
 
@@ -117,7 +125,7 @@ async function runFinished(
   return found
 }
 
-test.beforeAll(async ({ browser }) => {
+test.beforeAll(async ({ playwright }) => {
   owner = await asUser(OWNER.authFile)
   other = await asUser(OTHER.authFile)
   visitor = await asUser(undefined)
@@ -134,15 +142,27 @@ test.beforeAll(async ({ browser }) => {
   if (seeded === undefined) throw new Error('The owner has no document.')
   documentId = seeded
 
-  // The address of a render is only known to the page that asked for it.
-  const page = await browser.newPage({ storageState: OWNER.authFile })
-  await page.goto(`/documents/${documentId}`)
-  const picture = page.locator(
-    '[data-slot="canvas"] img[src*="/renders/preview/"]',
-  )
-  await picture.waitFor({ timeout: RUN_TIMEOUT })
-  documentRender = (await picture.getAttribute('src')) ?? ''
-  await page.close()
+  // The address of a render is only known to the page that asked for it. A
+  // browser with no GPU asks the server for the canvas's preview (decision 13
+  // of the browser preview to-do), where an engine would draw it itself.
+  const browser = await playwright.chromium.launch({
+    args: [...CHROMIUM_NO_GPU_ARGS],
+  })
+  try {
+    const page = await browser.newPage({
+      baseURL: E2E_ORIGIN,
+      storageState: OWNER.authFile,
+    })
+    const rendered = page.waitForResponse(
+      (response) =>
+        response.url().includes('/renders/preview/') && response.ok(),
+      { timeout: RUN_TIMEOUT },
+    )
+    await page.goto(`/documents/${documentId}`)
+    documentRender = new URL((await rendered).url()).pathname
+  } finally {
+    await browser.close()
+  }
 })
 
 test.afterAll(async () => {
@@ -208,6 +228,62 @@ test('GET /api/sources/<id> gives the image as it was uploaded, safely', async (
     'content-security-policy': "default-src 'none'; sandbox",
   })
   expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
+})
+
+test('GET /api/preview-copies/sources/<id>/info and /tiles/<tile> give the image in lossless tiles the browser draws from, kept for a long time', async () => {
+  const base = `/api/preview-copies/sources/${sourceId}`
+  const info = await owner.get(`${base}/info`)
+  expect(info.status()).toBe(200)
+  expect(info.headers()['cache-control']).toMatch(/^private,.*immutable/)
+  expect(await info.json()).toEqual({ width: 48, height: 32, tileSize: 512 })
+
+  const response = await owner.get(`${base}/tiles/0_0_0`)
+  expect(response.status()).toBe(200)
+  expect(response.headers()).toMatchObject({
+    'content-type': 'image/webp',
+    'x-content-type-options': 'nosniff',
+  })
+  expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
+  const tile = Buffer.from(await response.body())
+  const [copied, original] = await Promise.all([
+    sharp(tile).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+    sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+  ])
+  expect(copied.info).toMatchObject({ width: 48, height: 32 })
+  expect(copied.data.equals(original.data)).toBe(true)
+
+  for (const name of ['0_1_0', '1_0_0', 'not-a-tile']) {
+    expect(
+      await expectFailure(await owner.get(`${base}/tiles/${name}`), 404),
+    ).toBe('That tile does not exist.')
+  }
+})
+
+test('GET /api/preview-copies/results/<key>/info and /tiles/<tile> answer a key with no AI result as missing', async () => {
+  for (const key of ['f'.repeat(64), 'not-a-key']) {
+    for (const part of ['info', 'tiles/0_0_0']) {
+      expect(
+        await expectFailure(
+          await owner.get(`/api/preview-copies/results/${key}/${part}`),
+          404,
+        ),
+      ).toBe('That AI result does not exist.')
+    }
+  }
+  await expectFailure(
+    await visitor.get(`/api/preview-copies/results/${'f'.repeat(64)}/info`),
+    401,
+  )
+})
+
+test('GET /api/documents/<id>/pictures/<key>/info and /tiles/<tile> answer a picture that was never made as missing', async () => {
+  const base = `/api/documents/${documentId}/pictures/${'f'.repeat(64)}`
+  for (const part of ['info', 'tiles/0_0_0']) {
+    expect(await expectFailure(await owner.get(`${base}/${part}`), 404)).toBe(
+      'That picture is not available. Request it again.',
+    )
+  }
+  await expectFailure(await visitor.get(`${base}/info`), 401)
 })
 
 test('GET /api/documents/<id>/renders/<kind>/<key> gives the picture the editor shows', async () => {
@@ -276,7 +352,7 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
       '--sources',
       sourceId,
       '--steps',
-      '[{"op":"flip"}]',
+      '[{"op":"flip"},{"op":"median","options":{"size":3}}]',
       ...USER,
     ],
     WorkflowResult,
@@ -320,6 +396,7 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
 
   const page = await browser.newPage({ storageState: OWNER.authFile })
   await page.goto(`/workflows/${workflowId}`)
+  // Median has no browser version, so its node picture is the server's (decision 37).
   const picture = page.locator('img[src*="/api/workflows/"]').first()
   await picture.waitFor({ timeout: RUN_TIMEOUT })
   workflowRender = (await picture.getAttribute('src')) ?? ''
@@ -359,6 +436,34 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
   )
 })
 
+test('POST /api/luts keeps a LUT for its owner, and the LUT routes give it back', async () => {
+  const data = Buffer.from(cubeFile(4, (value) => value))
+  const headers = { 'X-File-Name': 'api.cube' }
+  await expectFailure(await visitor.post('/api/luts', { data, headers }), 401)
+  await expectFailure(
+    await owner.post('/api/luts', {
+      data: Buffer.from('not a LUT'),
+      headers,
+    }),
+    422,
+  )
+
+  const imported = await owner.post('/api/luts', { data, headers })
+  expect(imported.status()).toBe(201)
+  const [lut] = ImportSchema.parse(await imported.json()).data
+  lutId = lut?.id ?? ''
+
+  const stored = await owner.get(`/api/luts/${lutId}`)
+  expect(stored.status()).toBe(200)
+  expect(stored.headers()['content-type']).toBe('application/octet-stream')
+  const cube = await owner.get(`/api/luts/${lutId}/cube`)
+  expect(cube.headers()['content-disposition']).toContain('api.cube')
+  expect(await cube.text()).toContain('LUT_3D_SIZE 4')
+  const hald = await owner.get(`/api/luts/${lutId}/hald`)
+  expect(hald.headers()['content-type']).toBe('image/png')
+  await expectFailure(await owner.get(`/api/luts/${lutId}/3dl`), 404)
+})
+
 test('every file route refuses someone who is not signed in', async () => {
   for (const route of ownedFiles()) {
     expect(await expectFailure(await visitor.get(route), 401), route).not.toBe(
@@ -384,10 +489,14 @@ test('every file route answers another User as if the file did not exist', async
 test('the routes take only the methods they have, and say which', async () => {
   for (const [method, route, allowed] of [
     ['DELETE', `/api/sources/${sourceId}`, 'GET'],
+    ['POST', `/api/preview-copies/sources/${sourceId}/info`, 'GET'],
     ['GET', '/api/sources', 'POST'],
     ['POST', `/api/results/${resultId}`, 'GET'],
     ['PUT', '/api/documents/import', 'POST'],
     ['PATCH', `/api/workflow-runs/${runId}/archive`, 'GET'],
+    ['GET', '/api/luts', 'POST'],
+    ['DELETE', `/api/luts/${lutId}`, 'GET'],
+    ['POST', `/api/luts/${lutId}/cube`, 'GET'],
   ] as const) {
     const response = await owner.fetch(route, { method })
     expect(response.headers()['allow'], `${method} ${route}`).toBe(allowed)

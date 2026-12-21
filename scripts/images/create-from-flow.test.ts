@@ -33,7 +33,7 @@ async function source(name: string, width = 64, height = 48): Promise<string> {
 }
 
 describe('making a workflow from a document, and a document from a workflow, on the command line', () => {
-  it('makes a workflow from a document, the image layer given its input layer and that layer’s image its input', async () => {
+  it('makes a workflow from a document, the pixel layer given its input layer and that layer’s image its input', async () => {
     const photo = await source('photo.png')
     const { document } = await cli<Doc>('document', 'create', photo)
     await cli('document', 'step', 'add', document.id, '--op', 'flip')
@@ -59,7 +59,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     ])
   })
 
-  it('lists the image layers that can be the input layer when --input-layer is left out', async () => {
+  it('lists the pixel layers that can be the input layer when --input-layer is left out', async () => {
     const photo = await source('photo.png')
     const { document } = await cli<Doc>('document', 'create', photo)
     const layer = document.pipeline.steps[0]?.id ?? ''
@@ -74,7 +74,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
         'keep',
       ),
     ).rejects.toThrow(
-      `Give --input-layer with the image layer each input image goes in, or new: ${layer} (photo.png).`,
+      `Give --input-layer with the pixel layer each input image goes in, or new: ${layer} (photo.png).`,
     )
   })
 
@@ -183,7 +183,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     await expect(cli('workflow', 'create')).rejects.toThrow(/name/)
   })
 
-  it('makes a document from a workflow, with the input image in its input layer, now an image layer', async () => {
+  it('makes a document from a workflow, with the input image in its input layer, now a pixel layer', async () => {
     const photo = await source('photo.png', 30, 20)
     const { workflow } = await cli<Flow>(
       'workflow',
@@ -205,7 +205,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     expect(document.name).toBe('Shrink')
     expect(document.pipeline.canvas).toMatchObject({ width: 30, height: 20 })
     expect(document.pipeline.steps).toMatchObject([
-      { kind: 'image-layer', sourceId: photo },
+      { kind: 'pixel-layer', sourceId: photo },
       { kind: 'sharp', op: 'flip' },
     ])
   })
@@ -245,7 +245,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
     )
 
     expect(document.pipeline.steps[0]).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: photo,
     })
     expect(document.pipeline.canvas).toMatchObject({ width: 30, height: 20 })
@@ -288,7 +288,7 @@ describe('making a workflow from a document, and a document from a workflow, on 
       kind: 'embedded-document',
       name: 'Brand',
       steps: [
-        { kind: 'image-layer', sourceId: logo },
+        { kind: 'pixel-layer', sourceId: logo },
         { kind: 'sharp', op: 'flip' },
       ],
     })

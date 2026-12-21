@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   type AppError,
@@ -55,5 +55,18 @@ describe('errors', () => {
   it('does not treat other errors as app errors', () => {
     expect(isAppError(new Error('x'))).toBe(false)
     expect(isAppError('x')).toBe(false)
+    expect(
+      isAppError(Object.assign(new Error('x'), { kind: ErrorKind.Validation })),
+    ).toBe(false)
+  })
+
+  it('knows an app error raised by another copy of this module, as the dev server makes after a reload while the app it keeps lives on', async () => {
+    vi.resetModules()
+    const other = await import('./errors')
+
+    const raised = new other.ValidationError('Sample at least one colour.')
+
+    expect(other.ValidationError).not.toBe(ValidationError)
+    expect(isAppError(raised)).toBe(true)
   })
 })

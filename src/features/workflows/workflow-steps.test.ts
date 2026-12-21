@@ -4,7 +4,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import { ExportFormat } from '@/features/export/export-settings'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
@@ -33,19 +33,19 @@ describe('stepLabel', () => {
   it('is the name a step was given, or its tool’s name', () => {
     expect(stepLabel(createSharpStep('autoOrient'))).toBe('Auto orient')
     expect(stepLabel({ ...createSharpStep('blur'), name: 'Soft' })).toBe('Soft')
-    expect(stepLabel(createImageLayerStep())).toBe('Image layer')
+    expect(stepLabel(createPixelLayerStep())).toBe('Pixel layer')
     expect(stepLabel(createInputLayerStep())).toBe('Input layer')
     expect(stepLabel(createGroupStep([]))).toBe('Group')
   })
 })
 
 describe('stepSummary', () => {
-  it('says the input layer is where each input image goes, and names an image layer’s fixed image', () => {
+  it('says the input layer is where each input image goes, and names a pixel layer’s fixed image', () => {
     expect(stepSummary(createInputLayerStep(), NAME)).toBe(
       'Each input image goes here',
     )
-    expect(stepSummary(createImageLayerStep(), NAME)).toBe('No image yet')
-    expect(stepSummary(createImageLayerStep('logo'), NAME)).toBe('logo.png')
+    expect(stepSummary(createPixelLayerStep(), NAME)).toBe('No image yet')
+    expect(stepSummary(createPixelLayerStep('logo'), NAME)).toBe('logo.png')
   })
 
   it('names the document or workflow a layer draws, and a workflow layer’s image', () => {

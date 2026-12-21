@@ -1,26 +1,87 @@
+import {
+  AiRunPlace,
+  storedRunChoices,
+  storedRunPlace,
+} from '@/features/ai/ai-run-place'
+import type { ToolRunChoice, ToolRunChoices } from '@/features/ai/ai-run-place'
+import type { AiToolId } from '@/features/ai/ai-tools'
+import type { MaskAddWay } from '@/features/masks/mask-add-ways'
 import type { CreateFromRequest } from '@/features/create-from/create-from-request'
 import {
   BrushSettingsSchema,
+  BucketSettingsSchema,
+  DEFAULT_BUCKET_SETTINGS,
+  DEFAULT_GRADIENT_SETTINGS,
+  GradientSettingsSchema,
+  storedBucketSettings,
+  storedGradientSettings,
   DEFAULT_ERASER_SETTINGS,
   EraserSettingsSchema,
   DEFAULT_BRUSH_SETTINGS,
+  DEFAULT_CLONE_SETTINGS,
+  DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
+  DEFAULT_SHAPE_TOOL_SETTINGS,
+  SampledSettingsSchema,
   SmudgeSettingsSchema,
+  ShapeSettingsSchema,
   storedBrushSettings,
+  storedCloneSettings,
   storedEraserSettings,
+  storedHealSettings,
   storedSmudgeSettings,
+  storedShapeToolSettings,
 } from '@/features/painting/brush-settings'
 import type {
   BrushSettings,
+  BucketSettings,
+  GradientSettings,
   EraserSettings,
+  SampledSettings,
   SmudgeSettings,
+  ShapeSettings,
+  ShapeToolSettings,
 } from '@/features/painting/brush-settings'
+import type { ShapeKind } from '@/features/painting/shapes'
+import {
+  DEFAULT_MASK_TINT,
+  MaskTintSchema,
+  storedMaskTint,
+} from '@/features/masks/mask-tint'
+import type { MaskTint } from '@/features/masks/mask-tint'
+import {
+  DEFAULT_SELECT_SETTINGS,
+  SelectSettingsSchema,
+  storedSelectSettings,
+} from '@/features/painting/select-settings'
+import {
+  DEFAULT_MASK_COLOURS,
+  DEFAULT_MASK_PART_SETTINGS,
+  MaskColoursSchema,
+  MaskPartSettingsSchema,
+} from '@/features/masks/mask-tool-settings'
+import type {
+  MaskColours,
+  MaskPartSettings,
+} from '@/features/masks/mask-tool-settings'
+import type { SelectSettings } from '@/features/painting/select-settings'
+import type {
+  SelectAndMaskRequest,
+  SelectionAmountRequest,
+} from '@/features/painting/selection-amount'
+import type { CloneSource } from '@/features/painting/clone-source'
+import type { SampledTool } from '@/features/painting/sampled-strokes'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_SIDEBAR_WIDTH,
   clampSidebarWidth,
 } from '@/features/app/sidebar-width'
 import type { StepViewPart } from '@/features/overlay/step-view'
+import { LibrarySort, isLibrarySort } from '@/features/library/library-view'
+import {
+  DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+  clampSidePanelShare,
+} from '@/features/workflows/side-panel-share'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type { PersistStorage } from 'zustand/middleware'
@@ -56,14 +117,8 @@ export enum Tool {
   Navigator = 'navigator',
 }
 
-export enum SidebarTab {
-  Editor = 'editor',
-  Workflow = 'workflow',
-}
-
 export const MAX_RECENT_UPSCALE_MODELS = 10
 export const PREFERENCES_STORAGE_KEY = 'lemonify-preferences'
-export const DEFAULT_WORKFLOW_SIDE_PANEL_SHARE = 0.5
 
 /** What the panel beside a workflow's diagram shows. */
 export enum SidePanelTab {
@@ -83,11 +138,10 @@ interface UiStateData {
   sidebarWidth: number
   /** Whether the sidebar's edge is being dragged, so it follows the pointer without sliding. Not saved. */
   sidebarResizing: boolean
-  sidebarTab: SidebarTab
   panelPosition: PanelPosition | null
-  /** Whether the tools panel shows only its menu. */
+  /** Whether the tools panel shows only its menu. Kept in this browser. */
   panelCollapsed: boolean
-  /** The share of a workflow page's width, from 0 to 1, that the panel beside the diagram takes. Not saved. */
+  /** The share of a workflow page's width, from 0 to 1, that the panel beside the diagram takes. Kept in this browser. */
   workflowSidePanelShare: number
   /** Whether a workflow page shows the panel beside the diagram. Not saved. */
   workflowSidePanelOpen: boolean
@@ -105,10 +159,56 @@ interface UiStateData {
   eraser: EraserSettings
   /** The smudge's settings, apart from the other tools'. Kept in this browser. */
   smudge: SmudgeSettings
+  /** Each shape tool's settings, apart from the other tools'. Kept in this browser. */
+  shapes: ShapeToolSettings
+  /** The gradient tool's settings. Kept in this browser. */
+  gradient: GradientSettings
+  /** The paint bucket's settings. Kept in this browser. */
+  bucket: BucketSettings
+  /** The selection tools' settings. Kept in this browser. */
+  select: SelectSettings
+  /** The greys a mask is painted with, the brush's and the eraser's (masks decision 10). Not saved. */
+  maskColours: MaskColours
+  /** The tint over what the mask being edited hides (masks decision 25). */
+  maskTint: MaskTint
+  /** How a shape or gradient drawn on a mask joins its list, and how strongly (masks decision 18). Not saved. */
+  maskPart: MaskPartSettings
+  /** The selection being feathered, grown or shrunk, whose amount is being asked for; none when nothing is. */
+  selectionAmount: SelectionAmountRequest | undefined
+  /** The layer whose selection Select and Mask is refining; none when it is closed. */
+  selectAndMask: SelectAndMaskRequest | undefined
+  /** The layer Color Range is selecting on by colour; none when it is closed. */
+  colourRange: SelectAndMaskRequest | undefined
+  /** The tool picked from each layer tool group last, by group id, which its toolbar button shows. Not saved. */
+  toolGroupChoices: Readonly<Record<string, string>>
+  /** The layer tool group whose menu of tools is open; undefined when none is. Not saved. */
+  openToolGroup: string | undefined
+  /** The clone's settings, apart from the other tools'. Kept in this browser. */
+  clone: SampledSettings
+  /** The heal's settings, apart from the other tools'. Kept in this browser. */
+  heal: SampledSettings
+  /** Where the clone and the heal each copy from, once set. Not saved. */
+  sources: Readonly<Partial<Record<SampledTool, CloneSource>>>
+  /** The tool whose "Set source" was pressed, whose next press on the canvas sets its source rather than drawing; undefined when none. Not saved. */
+  pickingSource: SampledTool | undefined
+  /** How the library page orders the images. Kept in this browser. */
+  librarySort: LibrarySort
+  /** Whether a width and height chain keeps their proportion; one setting for every such pair. Kept in this browser. */
+  keepProportions: boolean
+  /** Whether the screen shows debugging information, such as the canvas's frame rate. Set from the page address with `debug=true` or `debug=false`, and kept in this browser. */
+  debug: boolean
   /** Documents and workflows whose steps are listed in the sidebar. */
   expandedItems: Keyed<boolean>
   /** The step whose options are shown, by document or workflow. */
   selectedSteps: Keyed<string>
+  /** Whether the selected step's mask was clicked in the sidebar, by document, so the layer tools work on the mask (painting decision 26). Not saved. */
+  maskPicked: Keyed<boolean>
+  /** The way of adding to the mask whose settings the mask's options show, by document (masks decision 20). Not saved. */
+  maskAdding: Keyed<MaskAddWay | undefined>
+  /** Whether Quick Mask is on in each document: the mask tools paint the selected pixel layer's selection (masks decision 13). Not saved. */
+  quickMask: Keyed<boolean>
+  /** Whether the canvas shows the mask being edited alone, as its greys, rather than tinted over the picture, by document (masks section 6). Not saved. */
+  maskAlone: Keyed<boolean>
   /** The steps picked together for grouping, by document or workflow; the selected step is always among them when there are any. */
   markedSteps: Keyed<ReadonlyArray<string>>
   /** The part of a workflow other than a step that its options panel shows, by workflow id. Selecting a step clears it, and focusing it clears the selected step, so one thing is selected at a time. */
@@ -134,6 +234,16 @@ interface UiStateData {
   liveNotice: string | undefined
   /** Whether the keyboard shortcuts dialog is showing. */
   shortcutsOpen: boolean
+  /** Help > Credits (AI tools decision 8). */
+  creditsOpen: boolean
+  /** Account > Text in pictures: the script the User reads text in (AI tools decision 93). */
+  textScriptOpen: boolean
+  /** Edit > AI tools: where the AI tools run (AI tools decision 7). */
+  aiToolsOpen: boolean
+  /** Where the AI tools that can run in the browser run, unless a tool says otherwise; kept in this browser. */
+  aiRunPlace: AiRunPlace
+  /** Each tool's own switch; kept in this browser. */
+  aiToolRunChoices: ToolRunChoices
   /** Whether the new document dialog is showing. */
   newDocumentOpen: boolean
   /** The new workflow or document being made from the one on screen; its dialog shows while it is set. */
@@ -144,7 +254,6 @@ interface UiStateActions {
   setSidebarOpen: (open: boolean) => void
   setSidebarWidth: (width: number) => void
   setSidebarResizing: (resizing: boolean) => void
-  setSidebarTab: (tab: SidebarTab) => void
   setPanelPosition: (position: PanelPosition) => void
   setPanelCollapsed: (collapsed: boolean) => void
   setWorkflowSidePanelShare: (share: number) => void
@@ -163,6 +272,38 @@ interface UiStateActions {
   setEraser: (changes: Partial<EraserSettings>) => void
   /** Changes some of the smudge's settings; they must be valid. */
   setSmudge: (changes: Partial<SmudgeSettings>) => void
+  /** Changes some of a shape tool's settings; they must be valid. */
+  setShape: (kind: ShapeKind, changes: Partial<ShapeSettings>) => void
+  /** Changes some of the gradient tool's settings; they must be valid. */
+  setGradient: (changes: Partial<GradientSettings>) => void
+  /** Changes some of the paint bucket's settings; they must be valid. */
+  setBucket: (changes: Partial<BucketSettings>) => void
+  /** Changes some of the selection tools' settings; they must be valid. */
+  setSelect: (changes: Partial<SelectSettings>) => void
+  setMaskColours: (changes: Partial<MaskColours>) => void
+  /** Swaps the mask's foreground and background greys, as X does in Photoshop. */
+  swapMaskColours: () => void
+  /** Puts the mask's greys back to black and white, as D does in Photoshop. */
+  resetMaskColours: () => void
+  setMaskPart: (changes: Partial<MaskPartSettings>) => void
+  setSelectionAmount: (request: SelectionAmountRequest | undefined) => void
+  setSelectAndMask: (request: SelectAndMaskRequest | undefined) => void
+  setColourRange: (request: SelectAndMaskRequest | undefined) => void
+  /** Remembers the tool picked from a layer tool group, which its button then shows. */
+  chooseInToolGroup: (groupId: string, toolId: string) => void
+  /** Opens a layer tool group's menu, or closes it when undefined. */
+  setOpenToolGroup: (groupId: string | undefined) => void
+  /** Changes some of the clone's settings; they must be valid. */
+  setClone: (changes: Partial<SampledSettings>) => void
+  /** Changes some of the heal's settings; they must be valid. */
+  setHeal: (changes: Partial<SampledSettings>) => void
+  /** Sets where a tool copies from, or forgets it when undefined, and ends picking it. */
+  setSource: (tool: SampledTool, source: CloneSource | undefined) => void
+  /** Has the tool's next press on the canvas set its source; undefined stops picking. */
+  pickSourceFor: (tool: SampledTool | undefined) => void
+  setDebug: (debug: boolean) => void
+  setLibrarySort: (sort: LibrarySort) => void
+  setKeepProportions: (keep: boolean) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
   setViewport: (documentId: string, viewport: Viewport) => void
@@ -170,6 +311,17 @@ interface UiStateActions {
   rememberUpscaleModel: (name: string) => void
   setItemExpanded: (id: string, expanded: boolean) => void
   selectStep: (id: string, stepId: string | undefined) => void
+  /** Selects a step by clicking its mask in the sidebar, so the layer tools work on the mask. */
+  pickMask: (id: string, stepId: string) => void
+  openMaskAdding: (id: string, way: MaskAddWay) => void
+  closeMaskAdding: (id: string) => void
+  /** Turns Quick Mask on or off in a document. */
+  toggleQuickMask: (id: string) => void
+  /** Shows the mask being edited alone, or tinted over the picture, in a document. */
+  setMaskAlone: (id: string, alone: boolean) => void
+  setMaskTint: (tint: MaskTint) => void
+  /** Switches between the mask alone and the mask tinted over the picture. */
+  toggleMaskAlone: (id: string) => void
   /** Replaces the steps picked together. */
   markSteps: (id: string, stepIds: ReadonlyArray<string>) => void
   /** Chooses what a workflow's options show: a step, its canvas, inputs or output, or nothing. */
@@ -182,6 +334,11 @@ interface UiStateActions {
   setRealtime: (status: RealtimeStatus) => void
   setLiveNotice: (notice: string | undefined) => void
   setShortcutsOpen: (open: boolean) => void
+  setCreditsOpen: (open: boolean) => void
+  setTextScriptOpen: (open: boolean) => void
+  setAiToolsOpen: (open: boolean) => void
+  setAiRunPlace: (place: AiRunPlace) => void
+  setToolRunChoice: (tool: AiToolId, choice: ToolRunChoice) => void
   setNewDocumentOpen: (open: boolean) => void
   setCreateFrom: (request: CreateFromRequest | undefined) => void
   visitItem: (id: string) => void
@@ -196,7 +353,6 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   sidebarOpen: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   sidebarResizing: false,
-  sidebarTab: SidebarTab.Editor,
   panelPosition: null,
   panelCollapsed: false,
   workflowSidePanelShare: DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
@@ -209,9 +365,32 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   brush: DEFAULT_BRUSH_SETTINGS,
   eraser: DEFAULT_ERASER_SETTINGS,
   smudge: DEFAULT_SMUDGE_SETTINGS,
+  shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
+  gradient: DEFAULT_GRADIENT_SETTINGS,
+  bucket: DEFAULT_BUCKET_SETTINGS,
+  select: DEFAULT_SELECT_SETTINGS,
+  maskColours: DEFAULT_MASK_COLOURS,
+  maskTint: DEFAULT_MASK_TINT,
+  maskPart: DEFAULT_MASK_PART_SETTINGS,
+  selectionAmount: undefined,
+  selectAndMask: undefined,
+  colourRange: undefined,
+  toolGroupChoices: {},
+  openToolGroup: undefined,
+  clone: DEFAULT_CLONE_SETTINGS,
+  heal: DEFAULT_HEAL_SETTINGS,
+  sources: {},
+  pickingSource: undefined,
+  debug: false,
+  librarySort: LibrarySort.Newest,
+  keepProportions: true,
   visitTrail: [],
   expandedItems: {},
   selectedSteps: {},
+  maskPicked: {},
+  maskAdding: {},
+  quickMask: {},
+  maskAlone: {},
   markedSteps: {},
   workflowFocus: {},
   chosenInputs: {},
@@ -225,6 +404,11 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   realtime: RealtimeStatus.Stopped,
   liveNotice: undefined,
   shortcutsOpen: false,
+  creditsOpen: false,
+  textScriptOpen: false,
+  aiToolsOpen: false,
+  aiRunPlace: AiRunPlace.Server,
+  aiToolRunChoices: {},
   newDocumentOpen: false,
   createFrom: undefined,
 }
@@ -248,9 +432,23 @@ type StoredPreferences = Pick<
   | 'brush'
   | 'eraser'
   | 'smudge'
+  | 'shapes'
+  | 'gradient'
+  | 'bucket'
+  | 'select'
+  | 'clone'
+  | 'heal'
+  | 'debug'
+  | 'librarySort'
+  | 'keepProportions'
+  | 'panelCollapsed'
+  | 'workflowSidePanelShare'
+  | 'aiRunPlace'
+  | 'aiToolRunChoices'
+  | 'maskTint'
 >
 
-/** The stored preferences merged into the state, with a stored sidebar width that is out of range brought back into it. */
+/** The stored preferences merged into the state, with a stored width or share that is out of range brought back into it and any other value that is not valid read as its default. */
 function mergePreferences(persisted: unknown, current: UiState): UiState {
   if (typeof persisted !== 'object' || persisted === null) return current
   const stored: Partial<StoredPreferences> = persisted
@@ -265,6 +463,30 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     brush: storedBrushSettings(stored.brush),
     eraser: storedEraserSettings(stored.eraser),
     smudge: storedSmudgeSettings(stored.smudge),
+    shapes: storedShapeToolSettings(stored.shapes),
+    gradient: storedGradientSettings(stored.gradient),
+    bucket: storedBucketSettings(stored.bucket),
+    select: storedSelectSettings(stored.select),
+    maskTint: storedMaskTint(stored.maskTint),
+    clone: storedCloneSettings(stored.clone),
+    heal: storedHealSettings(stored.heal),
+    debug: stored.debug === true,
+    librarySort:
+      typeof stored.librarySort === 'string' &&
+      isLibrarySort(stored.librarySort)
+        ? stored.librarySort
+        : INITIAL_UI_STATE.librarySort,
+    keepProportions:
+      typeof stored.keepProportions === 'boolean'
+        ? stored.keepProportions
+        : INITIAL_UI_STATE.keepProportions,
+    panelCollapsed: stored.panelCollapsed === true,
+    workflowSidePanelShare:
+      typeof stored.workflowSidePanelShare === 'number'
+        ? clampSidePanelShare(stored.workflowSidePanelShare)
+        : INITIAL_UI_STATE.workflowSidePanelShare,
+    aiRunPlace: storedRunPlace(stored.aiRunPlace),
+    aiToolRunChoices: storedRunChoices(stored.aiToolRunChoices),
   }
 }
 
@@ -307,6 +529,34 @@ const preferencesStorage: PersistStorage<StoredPreferences> = {
  * skipped on creation so the server render and the first client render match;
  * `AppLayout` rehydrates on mount.
  */
+/** The state once `stepId` is selected in document or workflow `id`, its mask picked (painting decision 26) or not. */
+function stepSelected(
+  state: Pick<
+    UiStateData,
+    | 'selectedSteps'
+    | 'markedSteps'
+    | 'workflowFocus'
+    | 'stepViews'
+    | 'maskPicked'
+    | 'maskAdding'
+  >,
+  id: string,
+  stepId: string | undefined,
+  maskPicked: boolean,
+): Partial<UiStateData> {
+  const { selectedSteps, markedSteps, workflowFocus, stepViews } = state
+  return {
+    stepViews:
+      selectedSteps[id] === stepId ? stepViews : without(stepViews, id),
+    workflowFocus:
+      stepId === undefined ? workflowFocus : without(workflowFocus, id),
+    selectedSteps: { ...selectedSteps, [id]: stepId },
+    markedSteps: { ...markedSteps, [id]: stepId === undefined ? [] : [stepId] },
+    maskPicked: { ...state.maskPicked, [id]: maskPicked },
+    maskAdding: { ...state.maskAdding, [id]: undefined },
+  }
+}
+
 export const useUiStore = create<UiState>()(
   persist(
     (set) => ({
@@ -320,17 +570,14 @@ export const useUiStore = create<UiState>()(
       setSidebarResizing: (sidebarResizing) => {
         set({ sidebarResizing })
       },
-      setSidebarTab: (sidebarTab) => {
-        set({ sidebarTab })
-      },
       setPanelPosition: (panelPosition) => {
         set({ panelPosition })
       },
       setPanelCollapsed: (panelCollapsed) => {
         set({ panelCollapsed })
       },
-      setWorkflowSidePanelShare: (workflowSidePanelShare) => {
-        set({ workflowSidePanelShare })
+      setWorkflowSidePanelShare: (share) => {
+        set({ workflowSidePanelShare: clampSidePanelShare(share) })
       },
       setWorkflowSidePanelOpen: (workflowSidePanelOpen) => {
         set({ workflowSidePanelOpen })
@@ -384,10 +631,102 @@ export const useUiStore = create<UiState>()(
           eraser: EraserSettingsSchema.parse({ ...eraser, ...changes }),
         }))
       },
+      setShape: (kind, changes) => {
+        set(({ shapes }) => ({
+          shapes: {
+            ...shapes,
+            [kind]: ShapeSettingsSchema.parse({ ...shapes[kind], ...changes }),
+          },
+        }))
+      },
+      setGradient: (changes) => {
+        set(({ gradient }) => ({
+          gradient: GradientSettingsSchema.parse({ ...gradient, ...changes }),
+        }))
+      },
+      setSelect: (changes) => {
+        set(({ select }) => ({
+          select: SelectSettingsSchema.parse({ ...select, ...changes }),
+        }))
+      },
+      setMaskColours: (changes) => {
+        set(({ maskColours }) => ({
+          maskColours: MaskColoursSchema.parse({ ...maskColours, ...changes }),
+        }))
+      },
+      swapMaskColours: () => {
+        set(({ maskColours }) => ({
+          maskColours: {
+            foreground: maskColours.background,
+            background: maskColours.foreground,
+          },
+        }))
+      },
+      resetMaskColours: () => {
+        set({ maskColours: DEFAULT_MASK_COLOURS })
+      },
+      setMaskTint: (maskTint) => {
+        set({ maskTint: MaskTintSchema.parse(maskTint) })
+      },
+      setMaskPart: (changes) => {
+        set(({ maskPart }) => ({
+          maskPart: MaskPartSettingsSchema.parse({ ...maskPart, ...changes }),
+        }))
+      },
+      setSelectionAmount: (selectionAmount) => {
+        set({ selectionAmount })
+      },
+      setSelectAndMask: (selectAndMask) => {
+        set({ selectAndMask })
+      },
+      setColourRange: (colourRange) => {
+        set({ colourRange })
+      },
+      setBucket: (changes) => {
+        set(({ bucket }) => ({
+          bucket: BucketSettingsSchema.parse({ ...bucket, ...changes }),
+        }))
+      },
+      chooseInToolGroup: (groupId, toolId) => {
+        set(({ toolGroupChoices }) => ({
+          toolGroupChoices: { ...toolGroupChoices, [groupId]: toolId },
+        }))
+      },
+      setOpenToolGroup: (openToolGroup) => {
+        set({ openToolGroup })
+      },
       setSmudge: (changes) => {
         set(({ smudge }) => ({
           smudge: SmudgeSettingsSchema.parse({ ...smudge, ...changes }),
         }))
+      },
+      setClone: (changes) => {
+        set(({ clone }) => ({
+          clone: SampledSettingsSchema.parse({ ...clone, ...changes }),
+        }))
+      },
+      setHeal: (changes) => {
+        set(({ heal }) => ({
+          heal: SampledSettingsSchema.parse({ ...heal, ...changes }),
+        }))
+      },
+      setSource: (tool, source) => {
+        set(({ sources }) => ({
+          sources: { ...sources, [tool]: source },
+          pickingSource: undefined,
+        }))
+      },
+      pickSourceFor: (pickingSource) => {
+        set({ pickingSource })
+      },
+      setDebug: (debug) => {
+        set({ debug })
+      },
+      setLibrarySort: (librarySort) => {
+        set({ librarySort })
+      },
+      setKeepProportions: (keepProportions) => {
+        set({ keepProportions })
       },
       setOverlayGuide: (overlayGuide) => {
         set({ overlayGuide })
@@ -407,18 +746,32 @@ export const useUiStore = create<UiState>()(
           stepViews: { ...stepViews, [documentId]: part },
         }))
       },
-      selectStep: (id, stepId) => {
-        set(({ selectedSteps, markedSteps, workflowFocus, stepViews }) => ({
-          stepViews:
-            selectedSteps[id] === stepId ? stepViews : without(stepViews, id),
-          workflowFocus:
-            stepId === undefined ? workflowFocus : without(workflowFocus, id),
-          selectedSteps: { ...selectedSteps, [id]: stepId },
-          markedSteps: {
-            ...markedSteps,
-            [id]: stepId === undefined ? [] : [stepId],
-          },
+      toggleQuickMask: (id) => {
+        set(({ quickMask }) => ({
+          quickMask: { ...quickMask, [id]: quickMask[id] !== true },
         }))
+      },
+      setMaskAlone: (id, alone) => {
+        set(({ maskAlone }) => ({ maskAlone: { ...maskAlone, [id]: alone } }))
+      },
+      toggleMaskAlone: (id) => {
+        set(({ maskAlone }) => ({
+          maskAlone: { ...maskAlone, [id]: maskAlone[id] !== true },
+        }))
+      },
+      pickMask: (id, stepId) => {
+        set((state) => stepSelected(state, id, stepId, true))
+      },
+      openMaskAdding: (id, way) => {
+        set(({ maskAdding }) => ({ maskAdding: { ...maskAdding, [id]: way } }))
+      },
+      closeMaskAdding: (id) => {
+        set(({ maskAdding }) => ({
+          maskAdding: { ...maskAdding, [id]: undefined },
+        }))
+      },
+      selectStep: (id, stepId) => {
+        set((state) => stepSelected(state, id, stepId, false))
       },
       markSteps: (id, stepIds) => {
         set(({ markedSteps }) => ({
@@ -466,6 +819,23 @@ export const useUiStore = create<UiState>()(
       setLiveNotice: (liveNotice) => {
         set({ liveNotice })
       },
+      setCreditsOpen: (creditsOpen) => {
+        set({ creditsOpen })
+      },
+      setTextScriptOpen: (textScriptOpen) => {
+        set({ textScriptOpen })
+      },
+      setAiToolsOpen: (aiToolsOpen) => {
+        set({ aiToolsOpen })
+      },
+      setAiRunPlace: (aiRunPlace) => {
+        set({ aiRunPlace })
+      },
+      setToolRunChoice: (tool, choice) => {
+        set((state) => ({
+          aiToolRunChoices: { ...state.aiToolRunChoices, [tool]: choice },
+        }))
+      },
       setShortcutsOpen: (shortcutsOpen) => {
         set({ shortcutsOpen })
       },
@@ -507,6 +877,20 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        shapes,
+        gradient,
+        bucket,
+        select,
+        clone,
+        heal,
+        debug,
+        librarySort,
+        keepProportions,
+        panelCollapsed,
+        workflowSidePanelShare,
+        aiRunPlace,
+        aiToolRunChoices,
+        maskTint,
       }): StoredPreferences => ({
         recentUpscaleModels,
         overlayGuide,
@@ -514,6 +898,20 @@ export const useUiStore = create<UiState>()(
         brush,
         eraser,
         smudge,
+        shapes,
+        gradient,
+        bucket,
+        select,
+        clone,
+        heal,
+        debug,
+        librarySort,
+        keepProportions,
+        panelCollapsed,
+        workflowSidePanelShare,
+        aiRunPlace,
+        aiToolRunChoices,
+        maskTint,
       }),
       merge: mergePreferences,
       skipHydration: true,

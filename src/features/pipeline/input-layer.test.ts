@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { TEST_CANVAS } from '@/test/pipelines'
 
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import {
   INPUT_LAYER_KIND,
   LAYER_KINDS,
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
   isInputLayer,
 } from '@/features/pipeline/layer-kinds'
@@ -35,7 +36,7 @@ describe('the input layer', () => {
     expect(INPUT_LAYER_KIND).toBe('input-layer')
     expect(kind.title).toBe('Input layer')
     expect(isInputLayer(createInputLayerStep())).toBe(true)
-    expect(isInputLayer(createImageLayerStep())).toBe(false)
+    expect(isInputLayer(createPixelLayerStep())).toBe(false)
   })
 
   it('starts on, with the default placement and no image of its own', () => {
@@ -79,8 +80,10 @@ describe('the input layer', () => {
   })
 
   it('draws nothing on its own: each input image is put in it when a workflow is drawn', async () => {
-    const plan = await kind.plan(createInputLayerStep(), () =>
-      Promise.resolve(undefined),
+    const plan = await kind.plan(
+      createInputLayerStep(),
+      () => Promise.resolve(undefined),
+      TEST_CANVAS,
     )
 
     expect(plan).toEqual({ state: 'empty' })
@@ -106,14 +109,14 @@ describe('where an input layer can be', () => {
         pipelineOf(createInputLayerStep(), createInputLayerStep()),
       ),
     ).toBe(2)
-    expect(inputLayerCount(pipelineOf(createImageLayerStep()))).toBe(0)
+    expect(inputLayerCount(pipelineOf(createPixelLayerStep()))).toBe(0)
   })
 
   it('is never in a document', () => {
     const nested = createGroupStep([createInputLayerStep()])
 
     expect(
-      DocumentPipelineSchema.safeParse(pipelineOf(createImageLayerStep()))
+      DocumentPipelineSchema.safeParse(pipelineOf(createPixelLayerStep()))
         .success,
     ).toBe(true)
     const refused = DocumentPipelineSchema.safeParse(pipelineOf(nested))

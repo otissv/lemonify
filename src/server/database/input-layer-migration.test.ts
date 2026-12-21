@@ -40,6 +40,16 @@ function imageLayer(id: string, sourceId?: string, enabled = true) {
   }
 }
 
+/** A definition as the later pixel layer migration leaves it, which renames the image layer kind. */
+function withPixelLayers(value: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(value).replaceAll(
+      '"kind":"image-layer"',
+      '"kind":"pixel-layer"',
+    ),
+  )
+}
+
 function blur(id: string) {
   return { id, kind: 'sharp', op: 'blur', options: {}, enabled: true }
 }
@@ -85,7 +95,9 @@ describe('a stored workflow given its input layer', () => {
         },
       ]),
     ])
-    expect(WorkflowDefinitionSchema.safeParse(converted).success).toBe(true)
+    expect(
+      WorkflowDefinitionSchema.safeParse(withPixelLayers(converted)).success,
+    ).toBe(true)
   })
 
   it('skips image layers under a group that is off', () => {
@@ -122,7 +134,9 @@ describe('a stored workflow given its input layer', () => {
       ...SETTINGS,
     })
     expect(converted.pipeline.steps[1]).toEqual(blur(C))
-    expect(WorkflowDefinitionSchema.safeParse(converted).success).toBe(true)
+    expect(
+      WorkflowDefinitionSchema.safeParse(withPixelLayers(converted)).success,
+    ).toBe(true)
   })
 
   it('leaves a workflow that already has its input layer as it is', () => {

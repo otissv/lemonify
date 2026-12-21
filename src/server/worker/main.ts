@@ -17,7 +17,7 @@ import { WorkerPool } from '@/features/ai/ai-tools'
 import { loadConfig } from '../config/config.ts'
 import { readEnvironment } from '../config/environment.ts'
 import { consoleLogger } from '../http/logger.ts'
-import { imageThreadsPerWorker, workerPriority } from './worker-environment.ts'
+import { threadsPerCpuWorker, workerPriority } from './worker-environment.ts'
 import { readSupervisorMessage } from './worker-messages.ts'
 import type { WorkerMessage } from './worker-messages.ts'
 import { createWorker } from './worker.ts'
@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   const config = loadConfig(readEnvironment())
   if (pool === WorkerPool.Cpu) {
     sharp.concurrency(
-      imageThreadsPerWorker(os.availableParallelism(), config.cpuWorkers),
+      threadsPerCpuWorker(os.availableParallelism(), config.cpuWorkers),
     )
   }
   const worker = await createWorker(config, pool)

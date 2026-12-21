@@ -55,7 +55,7 @@ async function picture(
 }
 
 function details(page: Page): Locator {
-  return page.getByRole('dialog', { name: 'Details' })
+  return page.getByRole('region', { name: 'Image properties' })
 }
 
 function grid(page: Page): Locator {
@@ -123,10 +123,7 @@ test('opens from the home page and Alt+L, and uploads images chosen and dropped'
   await page.waitForLoadState('networkidle')
   await page.keyboard.press('Alt+KeyL')
   await expect(page).toHaveURL(/\/library$/)
-  await expect(page.getByRole('tab', { name: 'Images' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  await expect(page.getByRole('main').getByRole('tab')).toHaveCount(0)
 
   const folder = testInfo.outputPath()
   await page
@@ -187,6 +184,28 @@ test('searches and sorts, and shows one image’s details', async ({ page }) => 
   ).toBeVisible()
 })
 
+test('keeps the search in the address and the sort in this browser after a reload (UI persistence decisions 1 to 3)', async ({
+  page,
+}) => {
+  await openLibrary(page)
+  await page.getByRole('searchbox', { name: 'Search the library' }).fill('re')
+  await expect(page).toHaveURL(/[?&]q=re(&|$)/)
+  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('Name')
+  await grid(page).getByRole('button', { name: 'Select red.png' }).click()
+
+  await page.reload()
+  await expect(
+    page.getByRole('searchbox', { name: 'Search the library' }),
+  ).toHaveValue('re')
+  await expect(grid(page).getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue(
+    'name',
+  )
+  await expect(
+    details(page).getByRole('heading', { name: 'red.png' }),
+  ).toHaveCount(0)
+})
+
 test('opens an image as a new document, which then uses it', async ({
   page,
 }) => {
@@ -222,7 +241,9 @@ test('adds images to a workflow and runs it on them', async ({ page }) => {
   await newWorkflow(page, FLOW)
   await openLibrary(page)
   await grid(page).getByRole('button', { name: 'Select green.png' }).click()
-  await grid(page).getByRole('checkbox', { name: 'Select blue.png' }).check()
+  await grid(page)
+    .getByRole('button', { name: 'Select blue.png' })
+    .click({ modifiers: ['ControlOrMeta'] })
   await expect(
     details(page).getByRole('heading', { name: '2 images selected' }),
   ).toBeVisible()
@@ -285,26 +306,8 @@ test('shows images added and deleted with the command line, without a reload, an
   expect(deleted.code).toBe(0)
   await expect(tile).toBeHidden()
   await expect(
-    details(page).getByText('Select an image to see its details.'),
-  ).toBeVisible()
-})
-
-test('puts the details under the images on a narrow screen, so they cover none', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 420, height: 800 })
-  await openLibrary(page)
-  await grid(page).getByRole('button', { name: 'Select red.png' }).click()
-
-  const images = await page
-    .getByRole('region', { name: 'Library images' })
-    .boundingBox()
-  const panel = await details(page).boundingBox()
-  if (images === null || panel === null) throw new Error('Not laid out.')
-  expect(panel.y).toBeGreaterThanOrEqual(images.y + images.height - 1)
-  await expect(
-    details(page).getByRole('heading', { name: 'red.png' }),
-  ).toBeVisible()
+    details(page).getByRole('heading', { name: 'fox.png' }),
+  ).toBeHidden()
 })
 
 test('deletes images nothing uses, keeps the others with the reason, on both front doors', async ({
@@ -330,7 +333,9 @@ test('deletes images nothing uses, keeps the others with the reason, on both fro
 
   await openLibrary(page)
   await grid(page).getByRole('button', { name: 'Select green.png' }).click()
-  await grid(page).getByRole('checkbox', { name: 'Select spare.png' }).check()
+  await grid(page)
+    .getByRole('button', { name: 'Select spare.png' })
+    .click({ modifiers: ['ControlOrMeta'] })
   await details(page).getByRole('button', { name: 'Delete' }).click()
   const confirm = page.getByRole('alertdialog', { name: 'Delete 2 images?' })
   await confirm.getByRole('button', { name: 'Delete' }).click()

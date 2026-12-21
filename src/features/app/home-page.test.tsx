@@ -153,6 +153,19 @@ describe('HomePage', () => {
       })
     })
 
+    it('links to the LUTs page', async () => {
+      const user = userEvent.setup()
+      const { router } = await renderApp()
+
+      const link = within(page()).getByRole('link', { name: 'LUTs' })
+      expect(link).toHaveAttribute('href', '/luts')
+      await user.click(link)
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/luts')
+      })
+    })
+
     it('opens the dialog to add a workflow', async () => {
       const user = userEvent.setup()
       await renderApp()

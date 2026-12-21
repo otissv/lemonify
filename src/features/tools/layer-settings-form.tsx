@@ -10,11 +10,8 @@ import {
   MAX_LAYER_SCALE,
   MIN_LAYER_SCALE,
 } from '@/features/pipeline/layer'
-import {
-  BlendModeSelect,
-  OpacitySlider,
-  OptionSelect,
-} from '@/features/tools/blend-controls'
+import { OptionSelect } from '@/features/tools/blend-controls'
+import { BlendSection } from '@/features/tools/blend-section'
 import type {
   LayerAnchor,
   LayerFit,
@@ -26,7 +23,8 @@ interface LayerSettingsFormProps {
   onChange: (settings: LayerSettings) => void
 }
 
-const FIT_LABELS: Readonly<Record<LayerFit, string>> = {
+/** What each way of sizing a layer's image is called. */
+export const FIT_LABELS: Readonly<Record<LayerFit, string>> = {
   inside: 'Shrink to fit',
   original: 'Original size',
   contain: 'Fit inside',
@@ -49,7 +47,7 @@ interface NumberFieldProps {
  * until the field is left, and only a complete number inside the limits is
  * passed on.
  */
-function NumberField({
+export function NumberField({
   label,
   value,
   min,
@@ -121,89 +119,83 @@ function LayerAnchorField({
   )
 }
 
-/** How a layer is drawn: its opacity and blend mode, how it is sized, and where it sits on the canvas. */
+/** How a layer is drawn: how it is sized, where it sits on the canvas, and how it blends. */
 export function LayerSettingsForm({
   settings,
   onChange,
 }: LayerSettingsFormProps): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <OpacitySlider
-        value={settings.opacity}
-        onChange={(opacity) => {
-          onChange({ ...settings, opacity })
-        }}
-      />
-
-      <BlendModeSelect
-        value={settings.blend}
-        onChange={(blend) => {
-          onChange({ ...settings, blend })
-        }}
-      />
-
-      <OptionSelect
-        label="Fit"
-        value={settings.fit}
-        labels={FIT_LABELS}
-        options={LAYER_FITS}
-        onChange={(fit) => {
-          onChange({ ...settings, fit })
-        }}
-      />
-
-      <div className="flex gap-3">
-        <NumberField
-          label="Scale (%)"
-          value={settings.scale}
-          min={MIN_LAYER_SCALE}
-          max={MAX_LAYER_SCALE}
-          whole={false}
-          onCommit={(scale) => {
-            onChange({ ...settings, scale })
+    <>
+      <div className="flex flex-col gap-4 p-4">
+        <OptionSelect
+          label="Fit"
+          value={settings.fit}
+          labels={FIT_LABELS}
+          options={LAYER_FITS}
+          onChange={(fit) => {
+            onChange({ ...settings, fit })
           }}
         />
-        <NumberField
-          label="Rotation (°)"
-          value={settings.rotation}
-          min={-MAX_LAYER_ROTATION}
-          max={MAX_LAYER_ROTATION}
-          whole={false}
-          onCommit={(rotation) => {
-            onChange({ ...settings, rotation })
+
+        <div className="flex gap-3">
+          <NumberField
+            label="Scale (%)"
+            value={settings.scale}
+            min={MIN_LAYER_SCALE}
+            max={MAX_LAYER_SCALE}
+            whole={false}
+            onCommit={(scale) => {
+              onChange({ ...settings, scale })
+            }}
+          />
+          <NumberField
+            label="Rotation (°)"
+            value={settings.rotation}
+            min={-MAX_LAYER_ROTATION}
+            max={MAX_LAYER_ROTATION}
+            whole={false}
+            onCommit={(rotation) => {
+              onChange({ ...settings, rotation })
+            }}
+          />
+        </div>
+
+        <LayerAnchorField
+          anchor={settings.anchor}
+          onChange={(anchor) => {
+            onChange({ ...settings, anchor })
           }}
         />
+
+        <div className="flex gap-3">
+          <NumberField
+            label="Across (px)"
+            value={settings.x}
+            min={-MAX_LAYER_OFFSET}
+            max={MAX_LAYER_OFFSET}
+            whole
+            onCommit={(x) => {
+              onChange({ ...settings, x })
+            }}
+          />
+          <NumberField
+            label="Down (px)"
+            value={settings.y}
+            min={-MAX_LAYER_OFFSET}
+            max={MAX_LAYER_OFFSET}
+            whole
+            onCommit={(y) => {
+              onChange({ ...settings, y })
+            }}
+          />
+        </div>
       </div>
-
-      <LayerAnchorField
-        anchor={settings.anchor}
-        onChange={(anchor) => {
-          onChange({ ...settings, anchor })
+      <BlendSection
+        blend={{ mode: settings.blend, opacity: settings.opacity }}
+        onChange={({ mode, opacity }) => {
+          onChange({ ...settings, blend: mode, opacity })
         }}
       />
-
-      <div className="flex gap-3">
-        <NumberField
-          label="Across (px)"
-          value={settings.x}
-          min={-MAX_LAYER_OFFSET}
-          max={MAX_LAYER_OFFSET}
-          whole
-          onCommit={(x) => {
-            onChange({ ...settings, x })
-          }}
-        />
-        <NumberField
-          label="Down (px)"
-          value={settings.y}
-          min={-MAX_LAYER_OFFSET}
-          max={MAX_LAYER_OFFSET}
-          whole
-          onCommit={(y) => {
-            onChange({ ...settings, y })
-          }}
-        />
-      </div>
-    </div>
+    </>
   )
 }

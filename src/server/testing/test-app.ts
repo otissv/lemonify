@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import sharp from 'sharp'
 
-import type { App } from '../composition.ts'
+import type { App, AppOverrides } from '../composition.ts'
 import { createApp } from '../composition.ts'
 import { databaseEnvironment, loadConfig } from '../config/config.ts'
 import type { Config } from '../config/config.ts'
@@ -13,7 +13,14 @@ import type { Actor } from '../domain/actor.ts'
 import type { AuthGateway } from '../auth/auth-gateway.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { createTestDatabase, insertTestUser } from './test-database.ts'
-import { FakeAiEngine, FakeImageEngine, RecordingPublisher } from './fakes.ts'
+import {
+  FakeAiEngine,
+  FakeImageEngine,
+  FakeSearchEngine,
+  FakeCaptionEngine,
+  FakeTextReadingEngine,
+  RecordingPublisher,
+} from './fakes.ts'
 
 /** An auth system that is never asked anything; tests act as an Actor directly. */
 const NO_AUTH: AuthGateway = {
@@ -30,6 +37,12 @@ export type TestApp = {
   directory: string
   imageEngine: FakeImageEngine
   aiEngine: FakeAiEngine
+  /** Stands in for SigLIP 2, for search by meaning. */
+  searchEngine: FakeSearchEngine
+  /** Stands in for Florence-2, for captions. */
+  captionEngine: FakeCaptionEngine
+  /** Stands in for PaddleOCR, for text reading. */
+  textEngine: FakeTextReadingEngine
   logger: MemoryLogger
   /** What the services told people's tabs. */
   changes: RecordingPublisher
@@ -59,6 +72,7 @@ async function png(colour: string): Promise<Buffer> {
  */
 export async function createTestApp(
   settings: Record<string, string> = {},
+  engines: Pick<AppOverrides, 'maskEngine'> = {},
 ): Promise<TestApp> {
   const directory = await mkdtemp(path.join(tmpdir(), 'lemonify-test-app-'))
   const test = await createTestDatabase()
@@ -74,14 +88,21 @@ export async function createTestApp(
   )
   const imageEngine = new FakeImageEngine()
   const aiEngine = new FakeAiEngine()
+  const searchEngine = new FakeSearchEngine()
+  const captionEngine = new FakeCaptionEngine()
+  const textEngine = new FakeTextReadingEngine()
   const logger = new MemoryLogger()
   const changes = new RecordingPublisher()
   const app = await createApp(config, {
     auth: NO_AUTH,
     imageEngine,
     aiEngine,
+    searchEngine,
+    captionEngine,
+    textEngine,
     logger,
     changes,
+    ...engines,
   })
   await insertTestUser(app.database, 'ann', 'Ann')
   await insertTestUser(app.database, 'bob', 'Bob')
@@ -92,6 +113,9 @@ export async function createTestApp(
     directory,
     imageEngine,
     aiEngine,
+    searchEngine,
+    captionEngine,
+    textEngine,
     logger,
     changes,
     ann,

@@ -1,11 +1,13 @@
 import { expect, test } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
+import { SHOWN_PICTURE, pictureIdentity } from './picture.ts'
 import {
   addInputs,
   addTool,
   choose,
   diagram,
+  floatingPanel,
   menu,
   moveToolsAside,
   newWorkflow,
@@ -73,6 +75,10 @@ test('adds, sets up, moves, hides and removes steps, and keeps them after a relo
   await page.reload()
   await expect(node(page, 'Rotate')).toBeVisible()
   await expect(node(page, 'Resize')).toHaveCount(0)
+  // The Tools panel stays folded after a reload.
+  await floatingPanel(page)
+    .getByRole('button', { name: 'Expand panel' })
+    .click()
   await selectNode(page, 'Rotate')
   await expect(
     options(page).getByRole('button', { name: 'Show Rotate' }),
@@ -119,23 +125,23 @@ test('the filmstrip chooses the input image the pictures draw', async ({
     'aria-selected',
     'true',
   )
-  const picture = sidePanel(page).locator('[data-slot="canvas"] img')
+  const picture = sidePanel(page).locator(SHOWN_PICTURE)
   const rendering = sidePanel(page).getByText('Rendering…')
   await expect(picture).toBeVisible()
   await expect(rendering).toBeHidden()
-  const maskPicture = (await picture.getAttribute('src')) ?? ''
+  const maskPicture = await pictureIdentity(picture)
 
   await strip.getByRole('option', { name: 'scene.png' }).click()
   await expect(
     strip.getByRole('option', { name: 'scene.png' }),
   ).toHaveAttribute('aria-selected', 'true')
-  await expect(picture).not.toHaveAttribute('src', maskPicture)
+  await expect.poll(() => pictureIdentity(picture)).not.toBe(maskPicture)
   await expect(rendering).toBeHidden()
 
   await strip.getByRole('option', { name: 'scene.png' }).press('ArrowRight')
   await expect(strip.getByRole('option', { name: 'mask.png' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(picture).toHaveAttribute('src', maskPicture)
+  await expect.poll(() => pictureIdentity(picture)).toBe(maskPicture)
 
   await strip.getByRole('option', { name: 'mask.png' }).hover()
   await strip.getByTitle('Remove mask.png').click()
@@ -277,7 +283,7 @@ test('zooms and moves the large picture with its toolbar', async ({ page }) => {
 
   await toolbar.getByRole('button', { name: 'Zoom in' }).click()
   await expect(zoom).not.toHaveValue(fitted)
-  await toolbar.getByRole('button', { name: 'Actual size' }).click()
+  await toolbar.getByRole('button', { name: 'Actual pixels' }).click()
   await expect(zoom).toHaveValue('100%')
   await toolbar.getByRole('button', { name: 'Fit on screen' }).click()
   await expect(zoom).toHaveValue(fitted)

@@ -1,3 +1,5 @@
+import { encodeLut } from '@/features/luts/lut'
+import { stepLutIds } from '@/features/luts/lut-ids'
 import { randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
@@ -20,10 +22,12 @@ import {
 } from '../bundle/manifest.ts'
 import type { Manifest, StrokeEntry } from '../bundle/manifest.ts'
 import { paintingHeads } from '../painting/stroke-records.ts'
+import { depthDigests } from '../portrait/depth-records.ts'
+import { DEPTH_GONE } from '@/features/portrait-focus/portrait-focus'
 import { fileHash } from '../bundle/file-hash.ts'
 import { ZipWriter } from '../bundle/zip.ts'
 import type { DocumentRecord } from '../dao/document-dao.ts'
-import type { PlannedAiStep } from '../render/plan-pipeline.ts'
+import type { PlannedAiStep } from '@/features/pipeline/plan/plan-pipeline'
 import type { Actor } from '../domain/actor.ts'
 import { requireOwned } from '../domain/ownership.ts'
 import { LimitError, ValidationError } from '../errors.ts'
@@ -50,7 +54,10 @@ const DAMAGED_IMAGE =
   'An image of this document is damaged, so the document cannot be saved as a file.'
 const UNSAFE_FILE_NAME_CHARACTERS = /[\\/:*?"<>|]/g
 
-type StoredObject = { file: string; bytes: number }
+/** What a file holds under `objects/<hash>`: an image or result read from its file, or a Portrait focus depth read from its document's store. */
+type StoredObject =
+  | { file: string; bytes: number }
+  | { data: Uint8Array; bytes: number }
 
 /**
  * Document files: a document as one file that another machine can open. Both
@@ -114,12 +121,15 @@ export class DocumentBundleService {
       results: [],
       documents: [],
       workflows: [],
+      luts: [],
     }
     const objects = new Map<string, StoredObject>()
     const imageIds = await this.#collectUsed(actor, document, manifest)
     await this.#collectSources(actor, imageIds, manifest, objects)
     await this.#collectResults(actor, document, manifest, objects)
     const strokes = await this.#collectStrokes(document, manifest)
+    await this.#collectDepths(actor, document, manifest, objects)
+    await this.#collectLuts(actor, manifest, objects)
     this.#checkSize(objects)
     await mkdir(path.dirname(target), { recursive: true })
     const partial = `${target}.${randomUUID()}.partial`
@@ -135,8 +145,10 @@ export class DocumentBundleService {
           Buffer.from(JSON.stringify(strokes)),
         )
       }
-      for (const [hash, { file }] of objects) {
-        await writer.addFile(objectEntry(hash), file)
+      for (const [hash, stored] of objects) {
+        if ('file' in stored)
+          await writer.addFile(objectEntry(hash), stored.file)
+        else await writer.addBuffer(objectEntry(hash), Buffer.from(stored.data))
       }
       await writer.close()
       const { size } = await stat(partial)
@@ -253,6 +265,42 @@ export class DocumentBundleService {
       }
     }
     return [...entries.values()]
+  }
+
+  /** The depths the Portrait focus steps of the document and of the documents it uses name, each once, stored by their digest like any image (AI tools decision 40). */
+  async #collectDepths(
+    actor: Actor,
+    document: DocumentRecord,
+    manifest: Manifest,
+    objects: Map<string, StoredObject>,
+  ): Promise<void> {
+    const pipelines = [document.pipeline]
+    for (const used of manifest.documents) pipelines.push(used.pipeline)
+    for (const digest of depthDigests(pipelines)) {
+      if (objects.has(digest)) continue
+      const png = await this.#deps.documents.ownedDepth(actor.userId, digest)
+      if (png === null) throw new ValidationError(DEPTH_GONE)
+      objects.set(digest, { data: png, bytes: png.byteLength })
+    }
+  }
+
+  /** The LUTs the steps of the document and of what it uses look colours up in, each once. */
+  async #collectLuts(
+    actor: Actor,
+    manifest: Manifest,
+    objects: Map<string, StoredObject>,
+  ): Promise<void> {
+    const { luts } = this.#deps
+    const steps = [...manifest.pipeline.steps]
+    for (const used of manifest.documents) steps.push(...used.pipeline.steps)
+    for (const used of manifest.workflows)
+      steps.push(...used.definition.pipeline.steps)
+    for (const id of stepLutIds(steps)) {
+      const { contentHash, name } = await luts.get(actor, id)
+      const data = encodeLut(await luts.load(actor, id))
+      objects.set(contentHash, { data, bytes: data.byteLength })
+      manifest.luts.push({ id, hash: contentHash, name })
+    }
   }
 
   #checkSize(objects: ReadonlyMap<string, StoredObject>): void {

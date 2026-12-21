@@ -7,9 +7,10 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { NotFoundError, ValidationError } from '../errors'
@@ -48,6 +49,7 @@ beforeEach(async () => {
   sourceDao = new MemorySourceDao(store)
   documentDao = new MemoryDocumentDao(store)
   service = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: documentDao,
     sources: sourceDao,
     clock: new FixedClock(),
@@ -59,6 +61,7 @@ beforeEach(async () => {
       workflows: new MemoryWorkflowDao(store),
     }),
     strokeByteLimit: Number.MAX_SAFE_INTEGER,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
   await addSource('src-1')
   await addSource('src-2')
@@ -108,7 +111,7 @@ describe('groups through the document service', () => {
 
   it('links the images of layers inside a group, and refuses one the User does not own', async () => {
     const created = await service.create(ANN, 'src-1')
-    const own = createGroupStep([createImageLayerStep('src-2')])
+    const own = createGroupStep([createPixelLayerStep('src-2')])
     const changed = await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: own,
@@ -116,7 +119,7 @@ describe('groups through the document service', () => {
     })
     expect(await isLinked('src-2')).toBe(true)
 
-    const stolen = createGroupStep([createImageLayerStep('src-bea')])
+    const stolen = createGroupStep([createPixelLayerStep('src-bea')])
     await expect(
       service.change(ANN, created.id, changed.revision, {
         type: 'add-step',
@@ -127,7 +130,7 @@ describe('groups through the document service', () => {
   })
 
   it('refuses another image set into a layer inside a group that is not the User’s', async () => {
-    const layer = createImageLayerStep('src-2')
+    const layer = createPixelLayerStep('src-2')
     const created = await service.create(ANN, 'src-1')
     const first = await service.change(ANN, created.id, 0, {
       type: 'add-step',

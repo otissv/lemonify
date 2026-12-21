@@ -1,13 +1,13 @@
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   getDocument,
   listDocuments,
 } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { JobKind } from '@/server/jobs/job-types'
-import { useUiStore } from '@/store/ui-store'
+import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 import {
   requestPreview,
   requestThumbnails,
@@ -36,7 +36,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 beforeEach(() => {
   resetStores()
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.mocked(getDocument).mockResolvedValue(view)
   vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
   vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-  vi.mocked(followJob).mockResolvedValue(previewJob())
+  vi.mocked(waitForJob).mockResolvedValue(previewJob())
 })
 
 afterEach(() => {
@@ -64,7 +64,7 @@ afterEach(() => {
 
 /** The preview job's picture is this big in its own pixels. */
 function renderedAt(width: number, height: number): void {
-  vi.mocked(followJob).mockResolvedValue({
+  vi.mocked(waitForJob).mockResolvedValue({
     ...previewJob(),
     result: {
       kind: JobKind.Preview,
@@ -73,6 +73,7 @@ function renderedAt(width: number, height: number): void {
       height,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     },
   })
@@ -93,10 +94,10 @@ describe('DocumentView', () => {
   })
 
   it('says it is rendering until the first picture is ready', async () => {
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
     await renderApp(`/documents/${DOCUMENT_ID}`)
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Rendering…')
+    expect(await screen.findByRole('status')).toHaveTextContent('Updating…')
   })
 
   it('shows the picture on a checkerboard, so transparency can be seen', async () => {
@@ -144,5 +145,47 @@ describe('DocumentView', () => {
     const source = documentView().source
     const canvas = document.querySelector<HTMLElement>('[data-slot="canvas"]')
     expect(canvas?.style.width).toBe(`${source?.width}px`)
+  })
+
+  describe('debugging', () => {
+    function frameRateBadge(): Element | null {
+      return document.querySelector('[data-slot="frame-rate-badge"]')
+    }
+
+    it('shows the frame rate over the canvas once the address says debug=true, and keeps it on in this browser', async () => {
+      await renderApp(`/documents/${DOCUMENT_ID}?debug=true`)
+      await screen.findByRole('img', { name: 'one.png' })
+
+      await waitFor(() => {
+        expect(frameRateBadge()).toHaveTextContent(/\d+ fps/)
+      })
+      expect(useUiStore.getState().debug).toBe(true)
+      expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).toContain(
+        '"debug":true',
+      )
+    })
+
+    it('hides it again once the address says debug=false', async () => {
+      const { router } = await renderApp(`/documents/${DOCUMENT_ID}?debug=true`)
+      await waitFor(() => {
+        expect(frameRateBadge()).not.toBeNull()
+      })
+
+      await act(async () => {
+        await router.navigate({ href: `/documents/${DOCUMENT_ID}?debug=false` })
+      })
+
+      await waitFor(() => {
+        expect(frameRateBadge()).toBeNull()
+      })
+      expect(useUiStore.getState().debug).toBe(false)
+    })
+
+    it('does not show it while debugging is off', async () => {
+      await renderApp(`/documents/${DOCUMENT_ID}`)
+      await screen.findByRole('img', { name: 'one.png' })
+
+      expect(frameRateBadge()).toBeNull()
+    })
   })
 })

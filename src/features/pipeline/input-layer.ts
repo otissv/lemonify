@@ -1,3 +1,4 @@
+import { StepMaskSchema } from '@/features/masks/mask'
 import { z } from 'zod'
 
 import {
@@ -6,6 +7,7 @@ import {
 } from '@/features/pipeline/layer'
 import type { LayerKindDefinition } from '@/features/pipeline/layer-kind-types'
 import {
+  stepClippedSchema,
   stepEnabledSchema,
   stepNameSchema,
 } from '@/features/pipeline/step-common'
@@ -24,6 +26,8 @@ export const inputLayerStepSchema = z.strictObject({
   /** Always on in a workflow (`WorkflowPipelineSchema`); typed as any step's switch so the shared step tools apply to it. */
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
 })
 
@@ -42,10 +46,11 @@ export function createInputLayerStep(): InputLayerStep {
 
 /**
  * The input layer draws nothing by itself: a workflow's pictures and runs put
- * an input image in it first (`fillInputLayer`), which makes it an image layer.
+ * an input image in it first (`fillInputLayer`), which makes it a pixel layer.
  */
 export const inputLayerKind: LayerKindDefinition<InputLayerStep> = {
   title: 'Input layer',
+  tools: [],
   sourceIds: () => [],
   withSourceIds: (step) => step,
   uses: () => undefined,

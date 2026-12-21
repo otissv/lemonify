@@ -1,6 +1,7 @@
 import { createWorkflow } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import type { WorkflowView } from '@/server/services/workflow-service'
+import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
 
 /** A new workflow's pipeline, inputs and output, for the views tests make up. */
 export function workflowDefinition(): WorkflowDefinition {
@@ -17,6 +18,7 @@ export function workflowView(id = 'w1', name = 'Fixture'): WorkflowView {
     revision: 0,
     canUndo: false,
     canRedo: false,
+    history: EMPTY_EDIT_HISTORY,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   }

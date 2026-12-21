@@ -5,6 +5,10 @@ import { saveKeybindings } from '@/features/keybindings/keybinding-functions'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
 import type { KeybindingsView } from '@/features/keybindings/keybindings-view'
 import { errorMessage } from '@/lib/error-message'
+import {
+  useShownKeybindings,
+  usePendingEditsStore,
+} from '@/store/pending-edits-store'
 
 const rootRoute = getRouteApi('__root__')
 const SAVE_FAILED = 'The key bindings could not be saved.'
@@ -20,9 +24,19 @@ export interface KeybindingEditor {
   reportProblem: (message: string) => void
 }
 
-/** The User's key bindings as the server holds them, and the one way to change them: save the whole file, then read the page's data again. */
+/**
+ * The User's key bindings, and the one way to change them: save the whole
+ * file, then read the page's data again. What is being saved shows and is in
+ * force at once; a refused save puts back what the server holds (decision 10
+ * of the browser preview to-do).
+ */
 export function useKeybindingEditor(): KeybindingEditor {
   const { keybindings } = rootRoute.useLoaderData()
+  const shown = useShownKeybindings(keybindings)
+  const startKeybindings = usePendingEditsStore(
+    (state) => state.startKeybindings,
+  )
+  const endKeybindings = usePendingEditsStore((state) => state.endKeybindings)
   const router = useRouter()
   const [error, setError] = useState<string | undefined>(undefined)
   const [saving, setSaving] = useState(false)
@@ -31,6 +45,7 @@ export function useKeybindingEditor(): KeybindingEditor {
     async (file: KeybindingsFile): Promise<boolean> => {
       setSaving(true)
       setError(undefined)
+      startKeybindings(file)
       try {
         await saveKeybindings({ data: file })
         await router.invalidate()
@@ -39,10 +54,11 @@ export function useKeybindingEditor(): KeybindingEditor {
         setError(errorMessage(caught, SAVE_FAILED))
         return false
       } finally {
+        endKeybindings(file)
         setSaving(false)
       }
     },
-    [router],
+    [router, startKeybindings, endKeybindings],
   )
 
   const clearError = useCallback((): void => {
@@ -50,7 +66,7 @@ export function useKeybindingEditor(): KeybindingEditor {
   }, [])
 
   return {
-    view: keybindings,
+    view: shown,
     error,
     saving,
     save,

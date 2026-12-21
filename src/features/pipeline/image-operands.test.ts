@@ -6,15 +6,15 @@ import {
   stepOperandSourceIds,
 } from '@/features/pipeline/image-operands'
 import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { pipelineOf } from '@/test/pipelines'
 
 describe('stepOperandSourceIds', () => {
   it('reads the image of a layer, and nothing from a layer that has none', () => {
-    expect(stepOperandSourceIds(createImageLayerStep('src-1'))).toEqual([
+    expect(stepOperandSourceIds(createPixelLayerStep('src-1'))).toEqual([
       'src-1',
     ])
-    expect(stepOperandSourceIds(createImageLayerStep())).toEqual([])
+    expect(stepOperandSourceIds(createPixelLayerStep())).toEqual([])
   })
 
   it('reads the operand of a boolean step', () => {
@@ -36,7 +36,7 @@ describe('stepOperandSourceIds', () => {
     ).toEqual(['src-1', 'src-2'])
   })
 
-  it('reads the image layers of a composite step and ignores generated layers', () => {
+  it('reads the pixel layers of a composite step and ignores generated layers', () => {
     expect(
       stepOperandSourceIds(
         createSharpStep('composite', {
@@ -76,7 +76,7 @@ describe('remapPipelineSources', () => {
   ])
 
   it('points Open image steps at the new ids', () => {
-    const open = createImageLayerStep('a')
+    const open = createPixelLayerStep('a')
 
     const remapped = remapPipelineSources(pipelineOf(open), MAP)
 
@@ -111,19 +111,19 @@ describe('remapPipelineSources', () => {
 
   it('says which image is missing from the map', () => {
     expect(() =>
-      remapPipelineSources(pipelineOf(createImageLayerStep('zzz')), MAP),
+      remapPipelineSources(pipelineOf(createPixelLayerStep('zzz')), MAP),
     ).toThrow(/zzz/)
   })
 })
 
 describe('operands of steps in groups', () => {
-  const inside = createImageLayerStep('src-1')
+  const inside = createPixelLayerStep('src-1')
   const other = createSharpStep('boolean', {
     operand: 'src-2',
     operator: 'and',
   })
   const pipeline = pipelineOf(
-    createImageLayerStep('src-0'),
+    createPixelLayerStep('src-0'),
     createGroupStep([inside, other]),
   )
 

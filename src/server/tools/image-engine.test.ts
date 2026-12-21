@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import sharp from 'sharp'
+import type { Sharp } from 'sharp'
 import type { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -11,13 +12,13 @@ import { canvasOfSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { blendableOps } from '@/features/pipeline/step-blend'
+import { THUMBNAIL_MAX_SIZE } from '@/features/pipeline/step-thumbnails'
 import type { StepBlend } from '@/features/pipeline/step-blend'
 
 import {
   EngineTargetKind,
   PREVIEW_MAX_SIZE,
   SharpImageEngine,
-  THUMBNAIL_MAX_SIZE,
 } from './image-engine.ts'
 import type { EngineBase } from './image-engine.ts'
 import { RenderError } from './render-error.ts'
@@ -309,6 +310,43 @@ describe('SharpImageEngine', () => {
     expect([...data.subarray(0, 3)]).toEqual([0x33, 0x88, 0xff])
   })
 
+  it("writes the picture's caption into the export as its alt text, whether metadata is kept or not (AI tools decision 90)", async () => {
+    for (const keepMetadata of [false, true]) {
+      const output = path.join(directory, `alt-${keepMetadata}.webp`)
+      await engine.render({
+        input: file(input),
+        steps: [],
+        target: {
+          kind: EngineTargetKind.Export,
+          settings: { format: ExportFormat.Webp, options: {}, keepMetadata },
+          altText: 'A red square.',
+        },
+        output,
+      })
+      expect((await sharp(output).metadata()).xmpAsString).toContain(
+        'A red square.',
+      )
+    }
+  })
+
+  it('writes no alt text into an export of a picture with no caption', async () => {
+    const output = path.join(directory, 'no-alt.png')
+    await engine.render({
+      input: file(input),
+      steps: [],
+      target: {
+        kind: EngineTargetKind.Export,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
+      },
+      output,
+    })
+    expect((await sharp(output).metadata()).xmpAsString).toBeUndefined()
+  })
+
   it('exports in the chosen format at the chosen width', async () => {
     const output = path.join(directory, 'out.jpg')
     const info = await engine.render({
@@ -544,6 +582,95 @@ describe('SharpImageEngine', () => {
       output: input,
     })
     expect((await sharp(input).metadata()).format).toBe('png')
+  })
+
+  describe('Sharp steps, each on its own in the order listed (decision 30 of the browser preview to-do)', () => {
+    const SIDE = 48
+
+    async function patterned(): Promise<string> {
+      const data = Buffer.alloc(SIDE * SIDE * 3)
+      for (let y = 0; y < SIDE; y += 1) {
+        for (let x = 0; x < SIDE; x += 1) {
+          const at = (y * SIDE + x) * 3
+          data[at] = (x * 5) % 256
+          data[at + 1] = (x ^ y) & 8 ? 230 : 20
+          data[at + 2] = (y * 5) % 256
+        }
+      }
+      const name = path.join(directory, 'patterned.png')
+      await sharp(data, { raw: { width: SIDE, height: SIDE, channels: 3 } })
+        .png()
+        .toFile(name)
+      return name
+    }
+
+    /** Each change made by Sharp on its own, the picture read back between them. */
+    async function oneByOne(
+      from: string,
+      changes: ReadonlyArray<(image: Sharp) => Sharp>,
+    ): Promise<Buffer> {
+      let bytes = await sharp(from).png().toBuffer()
+      for (const change of changes) {
+        bytes = await change(sharp(bytes)).png().toBuffer()
+      }
+      return sharp(bytes).ensureAlpha().raw().toBuffer()
+    }
+
+    async function rendered(
+      from: string,
+      steps: ReturnType<typeof createSharpStep>[],
+    ): Promise<Buffer> {
+      const output = path.join(directory, 'one-by-one.png')
+      await engine.render({
+        input: file(from),
+        steps,
+        target: { kind: EngineTargetKind.Intermediate },
+        output,
+      })
+      return sharp(output).ensureAlpha().raw().toBuffer()
+    }
+
+    it('negates and then tints when negate is listed first, though one Sharp pipeline tints first', async () => {
+      const from = await patterned()
+      const actual = await rendered(from, [
+        createSharpStep('negate', {}),
+        createSharpStep('tint', { colour: '#ff0000' }),
+      ])
+      expect(actual).toEqual(
+        await oneByOne(from, [
+          (image) => image.negate(),
+          (image) => image.tint('#ff0000'),
+        ]),
+      )
+    })
+
+    it('blurs twice when blur is listed twice, though one Sharp pipeline keeps only one', async () => {
+      const from = await patterned()
+      const actual = await rendered(from, [
+        createSharpStep('blur', { sigma: 2 }),
+        createSharpStep('blur', { sigma: 2 }),
+      ])
+      expect(actual).toEqual(
+        await oneByOne(from, [
+          (image) => image.blur(2),
+          (image) => image.blur(2),
+        ]),
+      )
+    })
+
+    it('blurs and then resizes when blur is listed first, though one Sharp pipeline resizes first', async () => {
+      const from = await patterned()
+      const actual = await rendered(from, [
+        createSharpStep('blur', { sigma: 3 }),
+        createSharpStep('resize', { width: 24, height: 24, fit: 'fill' }),
+      ])
+      expect(actual).toEqual(
+        await oneByOne(from, [
+          (image) => image.blur(3),
+          (image) => image.resize(24, 24, { fit: 'fill' }),
+        ]),
+      )
+    })
   })
 
   describe('blend on a step', () => {

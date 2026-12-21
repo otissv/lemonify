@@ -1,10 +1,17 @@
 import { useRef } from 'react'
 
+import { PictureImage } from '@/features/documents/picture-image'
+import { wholePicture } from '@/features/documents/picture-source'
 import { useShownPicture } from '@/features/documents/use-shown-picture'
 import { useViewport } from '@/features/viewport/use-viewport'
 import { visibleRect } from '@/features/viewport/viewport'
 import type { Point } from '@/features/viewport/viewport'
 import { ZoomControl } from '@/features/viewport/zoom-control'
+import {
+  ActualSizeButton,
+  FitButton,
+  ScreenSizeButton,
+} from '@/features/viewport/view-toolbar'
 import { PERCENT } from '@/lib/numbers'
 
 interface NavigatorPanelProps {
@@ -16,7 +23,8 @@ const FULL = 1
 /**
  * Photoshop's Navigator: the whole picture small, with a frame over the part
  * the canvas shows. Dragging the frame moves the canvas, clicking elsewhere
- * moves the frame there, and the zoom control below zooms. It reads and
+ * moves the frame there, and the zoom control below zooms, with the sizes to
+ * jump to: the whole picture, "Actual pixels" and "Screen size". It reads and
  * changes the same view as the canvas, so each follows the other.
  */
 export function NavigatorPanel({
@@ -102,10 +110,9 @@ export function NavigatorPanel({
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
         >
-          <img
-            src={picture.url}
-            alt={picture.name}
-            draggable={false}
+          <PictureImage
+            picture={wholePicture(picture.picture)}
+            name={picture.name}
             className="pointer-events-none size-full object-contain select-none"
           />
           {shown ? (
@@ -124,6 +131,11 @@ export function NavigatorPanel({
         </div>
       </div>
       <ZoomControl documentId={documentId} />
+      <div className="flex items-center justify-center gap-1">
+        <FitButton documentId={documentId} />
+        <ActualSizeButton documentId={documentId} />
+        <ScreenSizeButton documentId={documentId} />
+      </div>
     </div>
   )
 }

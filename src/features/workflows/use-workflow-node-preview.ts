@@ -12,7 +12,7 @@ export const WORKFLOW_NODE_PREVIEW_DELAY_MS = 120
 export enum NodePreviewStatus {
   Rendering = 'rendering',
   Ready = 'ready',
-  /** The node's steps cannot make a picture, such as when an image layer has no image. */
+  /** The node's steps cannot make a picture, such as when a pixel layer has no image. */
   None = 'none',
   Failed = 'failed',
 }

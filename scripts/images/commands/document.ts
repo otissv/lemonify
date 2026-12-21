@@ -12,6 +12,8 @@ import {
   documentFromWorkflowCommand,
 } from './create-from.ts'
 import { withWorkers } from '../job-workers.ts'
+import { DETAIL_FIELDS } from '../preview-detail.ts'
+import type { PreviewDetail } from '../preview-detail.ts'
 import { writePreview } from '../preview-document.ts'
 import { parseRegion } from '../region.ts'
 import {
@@ -40,7 +42,7 @@ transparent, the default). A blank document needs --name.
 
 With --from-workflow it makes the document from a workflow: the <sourceId>
 given, or else the workflow's input image (the last one added), goes in its
-first image layer, and every other step is copied. The canvas is the workflow's set size, or the input image's size when
+first pixel layer, and every other step is copied. The canvas is the workflow's set size, or the input image's size when
 the workflow takes each input image's size. A workflow like that with no input
 image needs --width and --height.
 
@@ -118,7 +120,7 @@ export const documentShowCommand = defineAppCommand({
   name: 'document show',
   summary: 'Print a document with its pipeline',
   synopsis: '<id>',
-  help: 'Prints the document: its source, its pipeline of steps, its revision and whether it can undo or redo.',
+  help: 'Prints the document: its source, its pipeline of steps, its revision, whether it can undo or redo, and its Edit history entries either side of the cursor (history: undo and redo, nearest first, at most 20 each, with undoBeyond and redoBeyond saying whether there are more).',
   shape: { id },
   positionals: ['id'],
   async run({ app, actor, options }) {
@@ -209,11 +211,28 @@ ${PREVIEW_HELP}`,
     }),
 })
 
+/** The detail asked of `document preview`, or undefined when none is. */
+function detailFrom(options: {
+  crop?: PreviewDetail['crop']
+  scale?: number | undefined
+  grid?: number | undefined
+}): PreviewDetail | undefined {
+  const { crop, scale, grid } = options
+  if (crop === undefined && scale === undefined && grid === undefined) {
+    return undefined
+  }
+  return {
+    ...(crop === undefined ? {} : { crop }),
+    ...(scale === undefined ? {} : { scale }),
+    ...(grid === undefined ? {} : { grid }),
+  }
+}
+
 export const documentPreviewCommand = defineAppCommand({
   name: 'document preview',
   summary: 'Write the picture the canvas shows to a file',
   synopsis:
-    '<id> --out <path> [--original] [--before-step <id>] [--region <x,y,w,h>] [--width <px>]',
+    '<id> --out <path> [--original] [--before-step <id>] [--region <x,y,w,h> | --crop <x,y,w,h>] [--width <px> | --scale <n>] [--grid <n>]',
   help: `Writes the picture the editor's canvas would show for the document, so it can
 be looked at without the website. It is made by the same preview the editor
 asks for. The file type follows the extension of --out (.webp, .png, .jpg); a
@@ -232,7 +251,16 @@ Options:
   --region <x,y,w,h>   Only this part of the picture: x, y, width and height as
                        fractions from 0 to 1, e.g. 0.25,0.25,0.5,0.5 for the
                        middle quarter. Taken before --width shrinks it
-  --width <px>         Shrink the picture to this width (never enlarged)`,
+  --width <px>         Shrink the picture to this width (never enlarged)
+  --crop <x,y,w,h>     Only this part of the picture, in its own pixels (the
+                       canvas's for the whole document): the same coordinates
+                       strokes and document sample use
+  --scale <n>          Preview pixels for each of the picture's own pixels, e.g.
+                       4 to look closely; each pixel is kept sharp when made
+                       bigger, and the picture is at most 8192 on a side
+  --grid <n>           Draw a labelled line every n of the picture's own pixels,
+                       on the file only, to read off where things are; the lines
+                       must end up at least 12 pixels apart`,
   shape: {
     id,
     out: z.string().min(1),
@@ -240,6 +268,7 @@ Options:
     beforeStep: z.string().min(1).optional(),
     region: z.string().min(1).transform(parseRegion).optional(),
     width: z.coerce.number().int().positive().optional(),
+    ...DETAIL_FIELDS,
   },
   positionals: ['id'],
   flags: {
@@ -248,6 +277,9 @@ Options:
     'before-step': { type: 'string' },
     region: { type: 'string' },
     width: { type: 'string' },
+    crop: { type: 'string' },
+    scale: { type: 'string' },
+    grid: { type: 'string' },
   },
   run: ({ app, actor, options }) =>
     withWorkers(app, async () => ({
@@ -256,6 +288,7 @@ Options:
         beforeStepId: options.beforeStep,
         region: options.region,
         width: options.width,
+        detail: detailFrom(options),
       }),
     })),
 })

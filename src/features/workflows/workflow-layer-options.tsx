@@ -1,3 +1,5 @@
+import { useCallback } from 'react'
+
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -11,15 +13,17 @@ import type {
 } from '@/features/pipeline/pipeline'
 import { useLayerNames } from '@/features/documents/item-names'
 import {
+  COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
-  IMAGE_LAYER_KIND,
+  GRADIENT_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
   WORKFLOW_LAYER_KIND,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
 import type {
   DocumentLayerStep,
-  ImageLayerStep,
+  PixelLayerStep,
   InputLayerStep,
   LayerStep,
   WorkflowLayerStep,
@@ -32,6 +36,8 @@ import {
   UsedItemSummary,
 } from '@/features/tools/used-item'
 import { ImagePicker } from '@/features/workflows/fields/image-picker'
+import type { Fill, FillLayerStep } from '@/features/pipeline/fill-layer-kinds'
+import { FillLayerOptions } from '@/features/tools/fill-layer-options'
 
 type ChangeHandler = (change: DocumentChange) => void
 
@@ -122,11 +128,11 @@ type KindProps<Step extends LayerStep> = Omit<LayerOptionsProps, 'step'> & {
   step: Step
 }
 
-function ImageLayerKindOptions({
+function PixelLayerKindOptions({
   step,
   imageName,
   onChange,
-}: KindProps<ImageLayerStep>): React.JSX.Element {
+}: KindProps<PixelLayerStep>): React.JSX.Element {
   return (
     <LayerImageChoice
       stepId={step.id}
@@ -207,22 +213,39 @@ function WorkflowLayerKindOptions({
   )
 }
 
+function FillLayerKindOptions({
+  step,
+  onChange,
+}: KindProps<FillLayerStep>): React.JSX.Element {
+  const stepId = step.id
+  const handleCommit = useCallback(
+    (fill: Fill): void => {
+      onChange({ type: 'set-fill', stepId, fill })
+    },
+    [onChange, stepId],
+  )
+  return <FillLayerOptions step={step} onCommit={handleCommit} />
+}
+
 /** What each kind of layer adds in a workflow. */
 function KindOptions(props: LayerOptionsProps): React.JSX.Element {
   const { step } = props
   switch (step.kind) {
-    case IMAGE_LAYER_KIND:
-      return <ImageLayerKindOptions {...props} step={step} />
+    case PIXEL_LAYER_KIND:
+      return <PixelLayerKindOptions {...props} step={step} />
     case INPUT_LAYER_KIND:
       return <InputLayerKindOptions {...props} step={step} />
     case DOCUMENT_LAYER_KIND:
       return <DocumentLayerKindOptions {...props} step={step} />
     case WORKFLOW_LAYER_KIND:
       return <WorkflowLayerKindOptions {...props} step={step} />
+    case GRADIENT_LAYER_KIND:
+    case COLOUR_LAYER_KIND:
+      return <FillLayerKindOptions {...props} step={step} />
   }
 }
 
-/** A layer in a workflow: what its kind adds (the input layer is where each input image goes; an image layer draws a fixed image such as a logo; a document or workflow layer draws that item), then where it is placed. */
+/** A layer in a workflow: what its kind adds (the input layer is where each input image goes; a pixel layer draws a fixed image such as a logo; a document or workflow layer draws that item), then where it is placed. */
 export function WorkflowLayerOptions(
   props: LayerOptionsProps,
 ): React.JSX.Element {

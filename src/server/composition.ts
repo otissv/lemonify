@@ -1,9 +1,11 @@
+import path from 'node:path'
+
 import type { Knex } from 'knex'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
 
 import type { AiToolRegistry } from './ai/ai-tool-registry.ts'
-import type { AiEngine } from './ai/ai-engine.ts'
+import type { AiEngine, AiStepEngine } from './ai/ai-engine.ts'
 import type { AuthGateway } from './auth/auth-gateway.ts'
 import { resolveAuthSecret } from './auth/auth-secret.ts'
 import { BetterAuthGateway } from './auth/better-auth-gateway.ts'
@@ -26,12 +28,32 @@ import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
 import { CreateFromService } from './services/create-from-service.ts'
-import { DocumentService } from './services/document-service.ts'
+import type { DocumentService } from './services/document-service.ts'
+import { MaskService } from './services/mask-service.ts'
+import { ColourRangeService } from './services/colour-range-service.ts'
+import { TransparencyMaskService } from './services/transparency-mask-service.ts'
+import { OnnxMaskService } from './services/onnx-mask-service.ts'
+import { ClickSelectService } from './services/click-select-service.ts'
+import { ObjectRemovalService } from './services/object-removal-service.ts'
+import type { BrowserAiSteps } from './services/browser-ai-steps.ts'
+import { OnnxModelService } from './services/onnx-model-service.ts'
+import { PortraitFocusService } from './services/portrait-focus-service.ts'
+import { ONNX_MODELS_ROOT } from '@/lib/ai/onnx-models'
+import { PaintBucketService } from './services/paint-bucket-service.ts'
 import type { JobService } from './services/job-service.ts'
 import { DocumentBundleService } from './services/document-bundle-service.ts'
 import { RenderService } from './services/render-service.ts'
+import type { PreviewCopyService } from './services/preview-copy-service.ts'
 import type { ResultService } from './services/result-service.ts'
-import { SourceService } from './services/source-service.ts'
+import type { SearchService } from './services/search-service.ts'
+import type { CaptionService } from './services/caption-service.ts'
+import type { CaptionEngine } from './ai/caption-engine.ts'
+import type { TextReadingEngine } from './ai/text-reading-engine.ts'
+import type { TextReadingService } from './services/text-reading-service.ts'
+import type { SearchEngine } from './ai/search-engine.ts'
+import type { SourceService } from './services/source-service.ts'
+import type { LutService } from './services/lut-service.ts'
+import type { LutExportService } from './services/lut-export-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { UserService } from './services/user-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
@@ -68,8 +90,38 @@ export type App = {
   emailEnabled: boolean
   users: UserService
   sources: SourceService
+  /** The LUTs in each person's library, which LUT steps look the picture up in. */
+  luts: LutService
+  /** Exports a document's colour steps as a LUT. */
+  lutExports: LutExportService
   documents: DocumentService
+  /** Finds the area a paint bucket fills, from a pixel layer's own pixels. */
+  paintBucket: PaintBucketService
+  masks: MaskService
+  /** Color Range: selections and mask parts by colour, from a pixel layer's own pixels (masks decision 13). */
+  colourRange: ColourRangeService
+  transparencyMasks: TransparencyMaskService
+  /** Remove background: an AI matte of a pixel layer added to a step's mask (AI tools decisions 1 and 5). */
+  onnxMasks: OnnxMaskService
+  /** Click to select: what clicks on a pixel layer select, added to a step's mask (AI tools decisions 12 to 15). */
+  clickSelect: ClickSelectService
+  /** Object removal: fills an area painted on a pixel layer, added as a new pixel layer above it (AI tools decisions 16 to 20). */
+  objectRemoval: ObjectRemovalService
+  /** Portrait focus: a blur by depth, worked out once with the Depth map model and kept in the step (AI tools decisions 25 to 30). */
+  portraitFocus: PortraitFocusService
+  /** AI steps worked out in the browser, such as Denoise and Face restoration: the picture before the step, and its result kept as the step's Result (AI tools decision 38). */
+  browserAiSteps: BrowserAiSteps
+  /** The model files the browser runs, from the server's checked copies (AI tools decision 11). */
+  onnxModels: OnnxModelService
   results: ResultService
+  /** The copies of uploaded images and AI results that the browser engines render from. */
+  previewCopies: PreviewCopyService
+  /** Search by meaning: finds library pictures by text and by a picture (AI tools decisions 77 to 84). */
+  search: SearchService
+  /** Captions of library pictures, written by Florence-2 base on the CPU workers and edited by their owners (AI tools decisions 85 to 90). */
+  captions: CaptionService
+  /** The text read in library pictures by PaddleOCR on the CPU workers, in each person's script (AI tools decisions 92 to 98). */
+  texts: TextReadingService
   renders: RenderService
   bundles: DocumentBundleService
   jobs: JobService
@@ -112,7 +164,29 @@ export type AppOverrides = {
   role?: AppRole
   auth?: AuthGateway
   imageEngine?: ImageEngine
-  aiEngine?: AiEngine
+  aiEngine?: AiStepEngine
+  /** Stands in for ONNX Runtime, for Remove background and the other mask tools, and for Smart crop's U²-Net. */
+  maskEngine?: AiEngine
+  /** Stands in for SAM 2 on ONNX Runtime, for Click to select. */
+  segmentEngine?: AiEngine
+  /** Stands in for LaMa on ONNX Runtime, for Object removal. */
+  inpaintEngine?: AiEngine
+  /** Stands in for SCUNet on ONNX Runtime, for Denoise. */
+  denoiseEngine?: AiStepEngine
+  /** Stands in for RestoreFormer++ and YuNet on ONNX Runtime, for Face restoration. */
+  faceRestoreEngine?: AiStepEngine
+  /** Stands in for DDColor on ONNX Runtime, for Colourise. */
+  colouriseEngine?: AiStepEngine
+  /** Stands in for Restormer on ONNX Runtime, for Deblur. */
+  deblurEngine?: AiStepEngine
+  /** Stands in for HVI-CIDNet on ONNX Runtime, for Low-light enhance. */
+  lowLightEngine?: AiStepEngine
+  /** Stands in for SigLIP 2 on ONNX Runtime, for search by meaning. */
+  searchEngine?: SearchEngine
+  /** Stands in for Florence-2 base on ONNX Runtime, for captions. */
+  captionEngine?: CaptionEngine
+  /** Stands in for PaddleOCR on ONNX Runtime, for text reading. */
+  textEngine?: TextReadingEngine
   clock?: Clock
   ids?: IdGenerator
   logger?: Logger
@@ -192,6 +266,17 @@ export async function createApp(
     changes,
     imageEngine: overrides.imageEngine,
     aiEngine: overrides.aiEngine,
+    maskEngine: overrides.maskEngine,
+    segmentEngine: overrides.segmentEngine,
+    inpaintEngine: overrides.inpaintEngine,
+    denoiseEngine: overrides.denoiseEngine,
+    faceRestoreEngine: overrides.faceRestoreEngine,
+    colouriseEngine: overrides.colouriseEngine,
+    deblurEngine: overrides.deblurEngine,
+    lowLightEngine: overrides.lowLightEngine,
+    searchEngine: overrides.searchEngine,
+    captionEngine: overrides.captionEngine,
+    textEngine: overrides.textEngine,
     slots: isWebServer
       ? NO_SLOTS
       : {
@@ -204,28 +289,58 @@ export async function createApp(
       channel?.queued(pools)
     },
   })
-  const { daos, stores, results, usedItems, jobs, workflows, aiTools } = core
-  const inspector = new SharpImageInspector()
-  const sources = new SourceService({
-    sources: daos.sources,
-    documents: daos.documents,
-    workflows: daos.workflows,
-    store: stores.sources,
-    inspector,
-    clock,
-    ids,
-    maxUploadBytes: config.maxUploadBytes,
-    changes,
-  })
-  const documents = new DocumentService({
-    documents: daos.documents,
-    sources: daos.sources,
-    clock,
-    ids,
-    cleanup: results,
-    changes,
+  const {
+    daos,
+    stores,
+    results,
+    previewCopies,
     usedItems,
-    strokeByteLimit: config.maxStrokeBytesPerUser,
+    jobs,
+    workflows,
+    aiTools,
+    sources,
+    luts,
+    lutExports,
+    documents,
+  } = core
+  const inspector = new SharpImageInspector()
+  const paintBucket = new PaintBucketService({
+    documents: daos.documents,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+  })
+  const masks = new MaskService({
+    documents: daos.documents,
+    sources: daos.sources,
+    sourceStore: stores.sources,
+  })
+  const colourRange = new ColourRangeService({ placer: core.maskParts })
+  const transparencyMasks = new TransparencyMaskService({
+    placer: core.maskParts,
+  })
+  const onnxMasks = new OnnxMaskService({
+    mattes: core.mattes,
+    registry: aiTools,
+    jobs,
+  })
+  const clickSelect = new ClickSelectService({
+    mattes: core.mattes,
+    registry: aiTools,
+    jobs,
+  })
+  const objectRemoval = new ObjectRemovalService({
+    fills: core.fills,
+    registry: aiTools,
+    jobs,
+  })
+  const portraitFocus = new PortraitFocusService({
+    depths: core.portraitDepths,
+    documents,
+    registry: aiTools,
+    jobs,
+  })
+  const onnxModels = new OnnxModelService({
+    modelsRoot: path.resolve(ONNX_MODELS_ROOT),
   })
   const bundles = new DocumentBundleService({
     documents: daos.documents,
@@ -234,6 +349,7 @@ export async function createApp(
     usedItems,
     sources,
     results,
+    luts,
     planner: core.planner,
     inspector,
     logger,
@@ -277,9 +393,13 @@ export async function createApp(
 
   async function runMaintenance(): Promise<void> {
     await sources.sweepOrphans(ORPHAN_GRACE_MS)
+    await luts.sweepOrphans(ORPHAN_GRACE_MS)
     await results.sweepOrphans(ORPHAN_GRACE_MS)
     await jobs.sweepFinished(config.jobRetentionDays)
     await removeOlderThan(workDir(config), WORK_FOLDER_MAX_AGE_MS)
+    await core.search.queueWaiting()
+    await core.captions.queueWaiting()
+    await core.texts.queueWaiting()
   }
 
   let maintenanceTimer: ReturnType<typeof setInterval> | undefined
@@ -292,8 +412,24 @@ export async function createApp(
     emailEnabled: email !== null,
     users,
     sources,
+    luts,
+    lutExports,
     documents,
+    paintBucket,
+    masks,
+    colourRange,
+    transparencyMasks,
+    onnxMasks,
+    clickSelect,
+    objectRemoval,
+    portraitFocus,
+    browserAiSteps: core.browserAiSteps,
+    onnxModels,
     results,
+    previewCopies,
+    search: core.search,
+    captions: core.captions,
+    texts: core.texts,
     renders,
     bundles,
     jobs,
@@ -323,6 +459,10 @@ export async function createApp(
         if (maintenanceTimer !== undefined) clearInterval(maintenanceTimer)
         await workers?.stop()
         await running.stop({ abort: true })
+        await aiTools.close()
+        await core.searchEngine.close()
+        await core.captionEngine.close()
+        await core.textEngine.close()
         await channel?.close()
         await auth.close()
         await database.destroy()

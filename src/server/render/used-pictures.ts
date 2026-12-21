@@ -1,45 +1,21 @@
-import { planSteps } from '@/features/pipeline/pipeline'
-import type { Pipeline } from '@/features/pipeline/pipeline'
-import type { UsedItem } from '@/features/pipeline/layer-kinds'
-import { workflowLayerPipeline } from '@/features/workflows/segments'
+import { writeFile } from 'node:fs/promises'
+
+import type { UsedSources } from '@/features/pipeline/plan/used-picture'
 import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
-import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
 import type { DocumentDao } from '../dao/document-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
 import type { PaintStroke } from '../tools/paint-renderer.ts'
 import type { SourceStore } from '../tools/source-store.ts'
-import type { PlanSource, UsedPicture } from './plan-pipeline.ts'
-
-/** Where the items a layer uses are read from: the User's own as they are now, or a run's copy of them. */
-export interface UsedSources {
-  document(documentId: string): Promise<Pipeline | undefined>
-  workflow(workflowId: string): Promise<WorkflowDefinition | undefined>
-  image(sourceId: string): Promise<PlanSource | undefined>
-}
-
-/** The picture a document layer or workflow layer draws, or undefined when what it uses is gone. */
-export async function usedPicture(
-  item: UsedItem,
-  sources: UsedSources,
-): Promise<UsedPicture | undefined> {
-  if (item.kind === 'document') {
-    const pipeline = await sources.document(item.documentId)
-    if (pipeline === undefined) return undefined
-    return { canvas: pipeline.canvas, steps: planSteps(pipeline) }
-  }
-  const definition = await sources.workflow(item.workflowId)
-  if (definition === undefined) return undefined
-  let image: { id: string; width: number; height: number } | undefined
-  if (item.sourceId !== undefined) {
-    const source = await sources.image(item.sourceId)
-    if (source === undefined) return undefined
-    image = { id: item.sourceId, width: source.width, height: source.height }
-  }
-  const pipeline = workflowLayerPipeline(definition, image)
-  return { canvas: pipeline.canvas, steps: planSteps(pipeline) }
-}
+import { RenderKind } from '../tools/render-store.ts'
+import type { RenderStore } from '../tools/render-store.ts'
+import type {
+  PlanLutFile,
+  PlanSource,
+} from '@/features/pipeline/plan/plan-pipeline'
+import { canUseLut } from '../dao/lut-dao.ts'
+import type { LutDao } from '../dao/lut-dao.ts'
 
 /** Where the User's own items and images are read from as they are now. */
 export type OwnedItems = {
@@ -47,6 +23,10 @@ export type OwnedItems = {
   workflows: WorkflowDao
   sources: SourceDao
   sourceStore: SourceStore
+  luts: LutDao
+  lutStore: SourceStore
+  /** Where Portrait focus depths are written for the engine to read. */
+  renders: DepthFileStore
 }
 
 /** A stored image of the owner as planning needs it, or undefined when it is gone or someone else's. */
@@ -66,6 +46,21 @@ export function ownedImage(
   }
 }
 
+/** One of the owner's library LUTs, or a standard one, as planning needs it, or undefined when it is gone or someone else's. */
+export function ownedLut(
+  ownerId: string,
+  items: Pick<OwnedItems, 'luts' | 'lutStore'>,
+): (lutId: string) => Promise<PlanLutFile | undefined> {
+  return async (lutId) => {
+    const lut = await items.luts.findById(lutId)
+    if (!canUseLut(lut, ownerId)) return undefined
+    return {
+      contentHash: lut.contentHash,
+      path: items.lutStore.pathOf(lut.contentHash),
+    }
+  }
+}
+
 /** The strokes of one of the owner's paintings, first to last, found by its newest stroke in whichever of their documents keeps it; undefined when none does. */
 export function ownedPainting(
   ownerId: string,
@@ -77,6 +72,43 @@ export function ownedPainting(
     const strokes: PaintStroke[] = []
     for (const { stroke, digest } of chain) strokes.push({ stroke, digest })
     return strokes
+  }
+}
+
+/** Where depths are written for the engine to read. */
+export type DepthFileStore = Pick<
+  RenderStore,
+  'find' | 'reserve' | 'commit' | 'discard'
+>
+
+/**
+ * Where the engine reads one of the owner's Portrait focus depths (AI tools
+ * decision 40): the depth is kept in its document's store and written to a
+ * file named by its digest the first time a render needs it. Undefined when
+ * none of the owner's documents keeps it.
+ */
+export function ownedDepthFile(
+  ownerId: string,
+  items: {
+    documents: Pick<DocumentDao, 'ownsDepth' | 'ownedDepth'>
+    renders: DepthFileStore
+  },
+): (digest: string) => Promise<string | undefined> {
+  return async (digest) => {
+    const { documents, renders } = items
+    if (!(await documents.ownsDepth(ownerId, digest))) return undefined
+    const kept = await renders.find(RenderKind.PortraitDepth, digest)
+    if (kept !== undefined) return kept
+    const png = await documents.ownedDepth(ownerId, digest)
+    if (png === null) return undefined
+    const target = await renders.reserve(RenderKind.PortraitDepth, digest)
+    try {
+      await writeFile(target.partial, png)
+      return await renders.commit(target)
+    } catch (error) {
+      await renders.discard(target)
+      throw error
+    }
   }
 }
 

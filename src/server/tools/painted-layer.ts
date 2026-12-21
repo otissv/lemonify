@@ -67,7 +67,7 @@ async function turned(
 }
 
 /**
- * A painted image layer drawn as one surface: its image with the strokes
+ * A painted pixel layer drawn as one surface: its image with the strokes
  * acting on it in order, paint laid over it and the eraser taking image and
  * paint away alike (decisions 11 and 13 of the painting to-do), at the
  * layer's scale, turned, and placed so that the image lands where an
@@ -103,4 +103,28 @@ export async function paintedSurface(
       top: Math.round(frame.placedCentre.y - result.point.y),
     },
   }
+}
+
+/**
+ * A pixel layer's own pixels at full size, in the layer's coordinates: its
+ * image at the size its fit gives it at scale 100, with its strokes acting on
+ * it, unturned and unplaced, as the paint bucket reads it (decision 40 of the
+ * painting to-do). Undefined when the layer has no image and its painting
+ * draws nothing.
+ */
+export async function layerPixels(
+  canvas: Size,
+  image: RawImage | undefined,
+  painting: ReadonlyArray<PaintStroke>,
+  layer: LayerSettings,
+): Promise<PaintRaster | undefined> {
+  const frame = layerFrame(canvas, image, layer)
+  const box = {
+    left: Math.round(frame.centre.x - frame.natural.width / 2),
+    top: Math.round(frame.centre.y - frame.natural.height / 2),
+    width: frame.natural.width,
+    height: frame.natural.height,
+  }
+  const base = image === undefined ? undefined : await imageBase(image, box)
+  return renderPainting(painting, { x: 1, y: 1 }, { base })
 }

@@ -188,6 +188,31 @@ describe('the colour control, made of parts', () => {
     expect(changed).toHaveBeenLastCalledWith(undefined)
   })
 
+  it('submits no form its eyedropper and clear buttons sit in', async () => {
+    const user = userEvent.setup()
+    const submitted = vi.fn((event: React.FormEvent) => {
+      event.preventDefault()
+    })
+    act(() => {
+      useColourPickStore.getState().addSurface()
+    })
+    render(
+      <form onSubmit={submitted}>
+        <Harness start={GREEN} clearable>
+          <ColourEyedropper />
+          <ColourClear label="Background" />
+        </Harness>
+      </form>,
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: 'Pick a colour from the picture' }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Clear Background' }))
+
+    expect(submitted).not.toHaveBeenCalled()
+  })
+
   it('cannot use the eyedropper while no picture is on screen, and says why', () => {
     render(
       <Harness start={GREEN}>

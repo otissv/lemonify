@@ -7,6 +7,7 @@ import {
   JobPayloadSchema,
   JobResultSchema,
   JobState,
+  UNCOUNTED_JOB_KINDS,
 } from '../../jobs/job-types.ts'
 import type { JobKind, JobOutcome, JobRecord } from '../../jobs/job-types.ts'
 import type {
@@ -27,6 +28,7 @@ type JobRow = {
   workflow_run_id: string | null
   state: string
   progress: number
+  ran_on_cpu: boolean
   payload: string
   result: string | null
   error: string | null
@@ -72,6 +74,7 @@ function toRecord(row: JobRow): JobRecord {
     workflowRunId: row.workflow_run_id,
     state: row.state as JobState,
     progress: row.progress,
+    ranOnCpu: row.ran_on_cpu,
     payload: payload.data,
     result,
     error: row.error,
@@ -95,6 +98,7 @@ function toRow(job: JobRecord): JobRow {
     workflow_run_id: job.workflowRunId,
     state: job.state,
     progress: job.progress,
+    ran_on_cpu: job.ranOnCpu,
     payload: JSON.stringify(job.payload),
     result: job.result === null ? null : JSON.stringify(job.result),
     error: job.error,
@@ -164,6 +168,8 @@ export class PostgresJobDao implements JobDao {
 
   async listActive(filter: ActiveJobFilter): Promise<JobRecord[]> {
     const query = this.#database('jobs').whereIn('state', ACTIVE)
+    if (filter.ownerId !== undefined)
+      query.andWhere({ owner_id: filter.ownerId })
     if (filter.documentId !== undefined)
       query.andWhere({ document_id: filter.documentId })
     if (filter.workflowRunId !== undefined) {
@@ -206,6 +212,7 @@ export class PostgresJobDao implements JobDao {
   async countWaitingForOwner(ownerId: string): Promise<number> {
     const row = await this.#database('jobs')
       .where({ owner_id: ownerId, state: JobState.Waiting })
+      .whereNotIn('kind', [...UNCOUNTED_JOB_KINDS])
       .count({ count: '*' })
       .first()
     return Number(row?.count ?? 0)
@@ -226,6 +233,12 @@ export class PostgresJobDao implements JobDao {
     await this.#database('jobs')
       .where({ id, state: JobState.Running })
       .update({ progress })
+  }
+
+  async markRanOnCpu(id: string): Promise<void> {
+    await this.#database('jobs')
+      .where({ id, state: JobState.Running })
+      .update({ ran_on_cpu: true })
   }
 
   async requestCancel(id: string, now: string): Promise<CancelResult> {

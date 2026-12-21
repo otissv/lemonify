@@ -148,9 +148,9 @@ describe('UpscaylCliEngine', () => {
   })
 
   it('offers the model catalogue and its default for upscale', async () => {
-    const { defaultModel, models } = await engine(SUCCESS).catalogue(
-      AiToolId.Upscale,
-    )
+    const catalogue = await engine(SUCCESS).catalogue(AiToolId.Upscale)
+    if (catalogue.tool !== AiToolId.Upscale) throw new Error('Not Upscale.')
+    const { defaultModel, models } = catalogue
     expect(models.length).toBeGreaterThan(0)
     expect(models[0]).toHaveProperty('scales')
     expect(models.map(({ name }) => name)).toContain(defaultModel)

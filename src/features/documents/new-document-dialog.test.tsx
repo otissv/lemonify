@@ -7,7 +7,7 @@ import {
   getDocument,
   listDocuments,
 } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPreview,
   requestThumbnails,
@@ -36,7 +36,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 beforeEach(() => {
   resetStores()
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.mocked(getDocument).mockResolvedValue(documentView())
   vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
   vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-  vi.mocked(followJob).mockResolvedValue(previewJob())
+  vi.mocked(waitForJob).mockResolvedValue(previewJob())
 })
 
 afterEach(() => {

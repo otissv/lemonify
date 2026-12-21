@@ -15,6 +15,30 @@ interface BoxEditorProps {
   box: Box
   /** Called once with the new box when a drag ends or an arrow key is pressed. */
   onCommit: (box: Box) => void
+  /** How the box's frame looks: `BoxShade` dims the picture outside it, `BoxOutline` only draws its edge. */
+  children: React.ReactNode
+}
+
+/** The box's edge, with the picture outside it dimmed, as a crop shows what it keeps. */
+export function BoxShade(): React.JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="overlay-box-shade"
+      className="pointer-events-none absolute inset-0 shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)] outline-solid outline-white mix-blend-normal [outline-width:calc(1.5px*var(--inverse-zoom,1))]"
+    />
+  )
+}
+
+/** The box's edge alone, leaving the picture around it as it is. */
+export function BoxOutline(): React.JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      data-slot="overlay-box-outline"
+      className="pointer-events-none absolute inset-0 outline-dashed outline-white mix-blend-difference [outline-width:calc(1.5px*var(--inverse-zoom,1))]"
+    />
+  )
 }
 
 interface HandleSpec {
@@ -84,8 +108,8 @@ function percent(value: number, whole: number): string {
 
 /**
  * A box on the picture that can be moved and resized by its handles, for any
- * tool whose settings are a region. It draws the box over the picture, dims
- * what is outside it, and keeps the handles one size on screen at every zoom.
+ * tool whose settings are a region. It draws the box over the picture, framed
+ * as its children say, and keeps the handles one size on screen at every zoom.
  * While a drag goes on it shows the box as it would be; one change is saved
  * when it ends. Tools supply the box and what saving means.
  */
@@ -93,6 +117,7 @@ export function BoxEditor({
   label,
   box,
   onCommit,
+  children,
 }: BoxEditorProps): React.JSX.Element {
   const { size, scale } = useOverlay()
   const [draft, setDraft] = useState<Box | undefined>(undefined)
@@ -133,10 +158,7 @@ export function BoxEditor({
         height: percent(shown.height, size.height),
       }}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)] outline-solid outline-white mix-blend-normal [outline-width:calc(1.5px*var(--inverse-zoom,1))]"
-      />
+      {children}
       {guideLines !== '' && (
         <svg
           aria-hidden="true"

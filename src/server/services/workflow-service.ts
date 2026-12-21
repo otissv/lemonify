@@ -1,4 +1,7 @@
+import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
+import type { LutDao } from '../dao/lut-dao.ts'
 import { rm } from 'node:fs/promises'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import {
   InvalidChangeError,
@@ -15,13 +18,24 @@ import {
   WorkflowNameSchema,
   createWorkflow,
   workflowSourceIds,
+  definitionLutIds,
 } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import {
   applyWorkflowChange,
   planWorkflowChange,
 } from '@/features/workflows/workflow-change'
-import type { WorkflowChange } from '@/features/workflows/workflow-change'
+import type {
+  WorkflowChange,
+  WorkflowHistoryPatch,
+} from '@/features/workflows/workflow-change'
+import {
+  canRedoIn,
+  canUndoIn,
+  editHistoryOf,
+  historyRange,
+} from '@/features/pipeline/edit-history'
+import type { EditHistory } from '@/features/pipeline/edit-history'
 
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { JobDao } from '../dao/job-dao.ts'
@@ -79,6 +93,8 @@ export type WorkflowView = WorkflowDefinition & {
   revision: number
   canUndo: boolean
   canRedo: boolean
+  /** The Edit history entries either side of the cursor, so the editor can show an undo or redo at once. */
+  history: EditHistory<WorkflowHistoryPatch>
   createdAt: string
   updatedAt: string
 }
@@ -124,6 +140,7 @@ export type RunOutput = {
 export type WorkflowServiceDependencies = {
   workflows: WorkflowDao
   sources: SourceDao
+  luts: LutDao
   jobs: JobService
   jobDao: JobDao
   registry: AiToolRegistry
@@ -151,7 +168,7 @@ function cleanName(raw: string): string {
   const parsed = WorkflowNameSchema.safeParse(raw)
   if (!parsed.success) {
     throw new ValidationError(
-      parsed.error.issues[0]?.message ?? 'Enter a name.',
+      writtenIssueMessage(parsed.error, 'Enter a name.'),
     )
   }
   return parsed.data
@@ -522,16 +539,17 @@ export class WorkflowService {
   }
 
   async #workflowView(record: WorkflowRecord): Promise<WorkflowView> {
-    const { workflows } = this.#deps
-    const undo = await workflows.findEntry(record.id, record.historyCursor - 1)
-    const redo = await workflows.findEntry(record.id, record.historyCursor)
+    const { from, to } = historyRange(record.historyCursor)
+    const entries = await this.#deps.workflows.listEntries(record.id, from, to)
+    const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
       ...record.definition,
       revision: record.revision,
-      canUndo: undo !== null,
-      canRedo: redo !== null,
+      canUndo: canUndoIn(history),
+      canRedo: canRedoIn(history),
+      history,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     }
@@ -604,7 +622,7 @@ export class WorkflowService {
     const parsed = WorkflowDefinitionSchema.safeParse(definition)
     if (!parsed.success) {
       throw new ValidationError(
-        parsed.error.issues[0]?.message ?? 'The workflow is not valid.',
+        writtenIssueMessage(parsed.error, 'The workflow is not valid.'),
       )
     }
     return parsed.data
@@ -631,12 +649,18 @@ export class WorkflowService {
         throw new ValidationError(MISSING_WORKFLOW_IMAGE_MESSAGE)
       }
     }
+    for (const id of definitionLutIds(definition)) {
+      if (!canUseLut(await this.#deps.luts.findById(id), actor.userId)) {
+        throw new ValidationError(MISSING_LUT_MESSAGE)
+      }
+    }
   }
 
   /** Refuses a Sharp step that is on and not set up, saying which one. */
   #requireSetUp(definition: WorkflowDefinition): void {
     for (const step of leafSteps(definition.pipeline)) {
-      if (step.kind !== 'sharp' || !step.enabled) continue
+      if ((step.kind !== 'sharp' && step.kind !== 'lut') || !step.enabled)
+        continue
       const problem = stepProblem(step)
       if (problem !== undefined) {
         throw new ValidationError(`${pipelineStepLabel(step)}: ${problem}`)

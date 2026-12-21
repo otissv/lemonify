@@ -1,0 +1,274 @@
+{
+  "models": [
+    {
+      "kind": "matte",
+      "name": "birefnet-lite",
+      "tool": "remove-background",
+      "description": "BiRefNet lite",
+      "runsOn": ["server"],
+      "directory": "birefnet-lite",
+      "gpuBytes": 4966055936,
+      "file": {
+        "name": "model_fp16.onnx",
+        "url": "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model_fp16.onnx",
+        "sha256": "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402",
+        "bytes": 114538221
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/ZhengPeng7/BiRefNet/7982911c8eaf343995f73bf7d73f48a9a0e4fef6/LICENSE",
+        "sha256": "92a7089e0915fc32bc40067560b398f1e6a7a5958abd7d04eda393629a5acefb",
+        "bytes": 1066
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Peng Zheng, Dehong Gao, Deng-Ping Fan, Li Liu, Jorma Laaksonen, Wanli Ouyang and Nicu Sebe",
+        "source": "https://github.com/ZhengPeng7/BiRefNet"
+      },
+      "input": {
+        "name": "input_image",
+        "size": {
+          "fit": "stretch",
+          "width": 1024,
+          "height": 1024
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "output_image",
+        "activation": "sigmoid"
+      }
+    },
+    {
+      "kind": "matte",
+      "name": "isnet-general-use",
+      "tool": "remove-background",
+      "description": "ISNet general-use",
+      "runsOn": ["browser"],
+      "directory": "isnet-general-use",
+      "gpuBytes": 1476395008,
+      "file": {
+        "name": "isnet-general-use.onnx",
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx",
+        "sha256": "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a",
+        "bytes": 178648008
+      },
+      "licenceFile": {
+        "name": "LICENSE.md",
+        "url": "https://raw.githubusercontent.com/xuebinqin/DIS/b6764e20381f6f42a70f83fa3324181529ed1403/LICENSE.md",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Xuebin Qin, Hang Dai, Xiaobin Hu, Deng-Ping Fan, Ling Shao and Luc Van Gool",
+        "source": "https://github.com/xuebinqin/DIS"
+      },
+      "input": {
+        "name": "input_image",
+        "size": {
+          "fit": "stretch",
+          "width": 1024,
+          "height": 1024
+        },
+        "mean": [0.5, 0.5, 0.5],
+        "std": [1, 1, 1]
+      },
+      "output": {
+        "name": "output_image",
+        "activation": "none"
+      }
+    },
+    {
+      "kind": "matte",
+      "name": "depth-anything-v2-small",
+      "tool": "depth-map",
+      "description": "Depth Anything V2 Small",
+      "runsOn": ["server", "browser"],
+      "directory": "depth-anything-v2-small",
+      "gpuBytes": 268435456,
+      "file": {
+        "name": "model_fp16.onnx",
+        "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_fp16.onnx",
+        "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04",
+        "bytes": 49642442
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/DepthAnything/Depth-Anything-V2/00bd582c62e7ba8feb559f57b4a3c051bb6690b5/LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Lihe Yang, Bingyi Kang, Zilong Huang, Zhen Zhao, Xiaogang Xu, Jiashi Feng and Hengshuang Zhao",
+        "source": "https://github.com/DepthAnything/Depth-Anything-V2"
+      },
+      "input": {
+        "name": "pixel_values",
+        "size": {
+          "fit": "long-side",
+          "longSide": 518,
+          "multiple": 14
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "predicted_depth",
+        "activation": "normalise"
+      }
+    },
+    {
+      "kind": "matte",
+      "name": "sky-segmentation",
+      "tool": "sky-selection",
+      "description": "Sky-Segmentation",
+      "runsOn": ["server", "browser"],
+      "directory": "sky-segmentation",
+      "gpuBytes": 805306368,
+      "file": {
+        "name": "skyseg.onnx",
+        "url": "https://huggingface.co/JianyuanWang/skyseg/resolve/3ba8c6df1d9ba9ff26f637c7ba9568ac11a9aa7f/skyseg.onnx",
+        "sha256": "ab9c34c64c3d821220a2886a4a06da4642ffa14d5b30e8d5339056a089aa1d39",
+        "bytes": 175997079
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/xiongzhu666/Sky-Segmentation-and-Post-processing/1f7811b32b64ddc957269defff84bc87a3f0b74f/LICENSE",
+        "sha256": "d5bf18adf43d9688ed2908a916fe707882acc844cb51a393c91213d87bbf43ca",
+        "bytes": 1068
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "xiongzhu666",
+        "source": "https://github.com/xiongzhu666/Sky-Segmentation-and-Post-processing"
+      },
+      "input": {
+        "name": "input.1",
+        "size": {
+          "fit": "stretch",
+          "width": 320,
+          "height": 320
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "1959",
+        "activation": "none"
+      }
+    },
+    {
+      "kind": "matte",
+      "name": "birefnet-portrait",
+      "tool": "person-selection",
+      "description": "BiRefNet portrait",
+      "runsOn": ["server"],
+      "directory": "birefnet-portrait",
+      "gpuBytes": 10737418240,
+      "file": {
+        "name": "model_fp16.onnx",
+        "url": "https://huggingface.co/onnx-community/BiRefNet-portrait-ONNX/resolve/dd7167f6a8b54ff7efc29a4c988938d79866464f/onnx/model_fp16.onnx",
+        "sha256": "4c05930c0b6f1418d02eb1de81c46fe37638ba54f5a93adeb5c674521db10110",
+        "bytes": 489666272
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/ZhengPeng7/BiRefNet/7982911c8eaf343995f73bf7d73f48a9a0e4fef6/LICENSE",
+        "sha256": "92a7089e0915fc32bc40067560b398f1e6a7a5958abd7d04eda393629a5acefb",
+        "bytes": 1066
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Peng Zheng, Dehong Gao, Deng-Ping Fan, Li Liu, Jorma Laaksonen, Wanli Ouyang and Nicu Sebe",
+        "source": "https://github.com/ZhengPeng7/BiRefNet"
+      },
+      "input": {
+        "name": "input_image",
+        "size": {
+          "fit": "stretch",
+          "width": 1024,
+          "height": 1024
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "output_image",
+        "activation": "sigmoid"
+      }
+    },
+    {
+      "kind": "faces",
+      "name": "yunet",
+      "tool": "face-selection",
+      "description": "YuNet",
+      "runsOn": ["server", "browser"],
+      "directory": "yunet",
+      "gpuBytes": 134217728,
+      "file": {
+        "name": "face_detection_yunet_2023mar.onnx",
+        "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+        "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "bytes": 232589
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/LICENSE",
+        "sha256": "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958",
+        "bytes": 1085
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Shiqi Yu",
+        "source": "https://huggingface.co/opencv/face_detection_yunet"
+      },
+      "input": {
+        "name": "input",
+        "size": 640
+      }
+    },
+    {
+      "kind": "matte",
+      "name": "u2net",
+      "tool": "saliency",
+      "description": "U²-Net",
+      "runsOn": ["server", "browser"],
+      "directory": "u2net",
+      "gpuBytes": 805306368,
+      "file": {
+        "name": "u2net.onnx",
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx",
+        "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491",
+        "bytes": 175997641
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/xuebinqin/U-2-Net/89d9a2e60d4e114de742feb17ea62445f1c9f4e5/LICENSE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "bytes": 11357
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane and Martin Jagersand",
+        "source": "https://github.com/xuebinqin/U-2-Net"
+      },
+      "input": {
+        "name": "input.1",
+        "size": {
+          "fit": "stretch",
+          "width": 320,
+          "height": 320
+        },
+        "mean": [0.485, 0.456, 0.406],
+        "std": [0.229, 0.224, 0.225]
+      },
+      "output": {
+        "name": "1959",
+        "activation": "normalise"
+      }
+    }
+  ]
+}

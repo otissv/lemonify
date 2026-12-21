@@ -9,7 +9,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Slider } from '@/components/ui/slider'
+import {
+  NumberSlider,
+  NumberSliderHeader,
+  NumberSliderInput,
+  NumberSliderTrack,
+} from '@/components/ui/number-slider'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import type { SliderRange } from '@/features/workflows/sharp-op-fields'
@@ -54,12 +59,8 @@ function BoundedNumberSlider({
   range,
 }: BoundedNumberSliderProps): React.JSX.Element {
   const { min, max, step } = range
-  const set = typeof value === 'number'
-  const position = set ? value : min
 
-  function handleValueChange(values: Array<number>): void {
-    const next = values.at(0)
-    if (next === undefined) return
+  function handleValueChange(next: number): void {
     onChange(
       field.name,
       field.kind === OpFieldKind.Integer ? Math.round(next) : next,
@@ -67,30 +68,24 @@ function BoundedNumberSlider({
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <span className="text-body-md text-muted-foreground">
-          {set ? formatBoundedNumber(position, step) : 'Default'}
-        </span>
-      </div>
-      <Slider
-        thumbLabel={field.label}
+    <NumberSlider
+      label={field.label}
+      value={typeof value === 'number' ? value : undefined}
+      min={min}
+      max={max}
+      step={step}
+      onValueChange={handleValueChange}
+    >
+      <NumberSliderHeader className="justify-end">
+        <NumberSliderInput placeholder="Default" />
+      </NumberSliderHeader>
+      <NumberSliderTrack
         aria-required={field.required}
         aria-invalid={problem ? true : undefined}
         aria-describedby={describedBy}
-        min={min}
-        max={max}
-        step={step}
-        value={[position]}
-        onValueChange={handleValueChange}
       />
-    </div>
+    </NumberSlider>
   )
-}
-
-function formatBoundedNumber(value: number, step: number): string {
-  const decimals = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3
-  return String(Number(value.toFixed(decimals)))
 }
 
 function NumberInput({

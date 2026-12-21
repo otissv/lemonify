@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import { BoxEditor } from '@/features/overlay/box-editor'
+import { BoxEditor, BoxShade } from '@/features/overlay/box-editor'
 import type { Box } from '@/features/overlay/box-geometry'
 import {
   extractBox,
@@ -32,5 +32,9 @@ export function ExtractOverlay({
     setSharpOptions(documentId, step.id, withExtractBox(step.options, next))
   }
 
-  return <BoxEditor label="Extract region" box={box} onCommit={handleCommit} />
+  return (
+    <BoxEditor label="Extract region" box={box} onCommit={handleCommit}>
+      <BoxShade />
+    </BoxEditor>
+  )
 }

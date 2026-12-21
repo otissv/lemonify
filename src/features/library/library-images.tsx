@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
 
-import { Checkbox } from '@/components/ui/checkbox'
 import type { SourceSummary } from '@/features/documents/document'
 import {
   LibraryCaption,
   LibraryGrid,
   LibraryPicture,
   LibraryTile,
+  LIBRARY_TILE_COLUMNS,
 } from '@/features/library/library-parts'
 import { SelectMode } from '@/features/library/library-selection'
 
@@ -34,19 +34,11 @@ function isSelectAll(event: React.KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a'
 }
 
-interface LibraryImageProps {
-  source: SourceSummary
-  selected: boolean
-  onSelect: (id: string, mode: SelectMode) => void
-}
-
-function LibraryImage({
-  source,
-  selected,
-  onSelect,
-}: LibraryImageProps): React.JSX.Element {
-  const { id } = source
-  const label = `Select ${source.fileName}`
+/** What the checkbox and the button of one tile do to the selection, by pointer and keyboard. */
+export function useSelectHandlers(
+  id: string,
+  onSelect: (id: string, mode: SelectMode) => void,
+) {
   const handleCheckedChange = useCallback(() => {
     onSelect(id, SelectMode.Toggle)
   }, [id, onSelect])
@@ -71,15 +63,50 @@ function LibraryImage({
     },
     [],
   )
+  return { handleCheckedChange, handleActivate, handleKeyDown, handleKeyUp }
+}
+
+/** Ctrl+A or Cmd+A in a grid selects everything shown, and Escape nothing. */
+export function useGridKeys(
+  hasSelection: boolean,
+  onSelectAll: () => void,
+  onClearSelection: () => void,
+) {
+  return useCallback(
+    (event: React.KeyboardEvent<HTMLUListElement>) => {
+      if (isSelectAll(event)) {
+        event.preventDefault()
+        onSelectAll()
+        return
+      }
+      if (event.key !== 'Escape' || !hasSelection) return
+      event.preventDefault()
+      onClearSelection()
+    },
+    [hasSelection, onSelectAll, onClearSelection],
+  )
+}
+
+interface LibraryImageProps {
+  source: SourceSummary
+  selected: boolean
+  onSelect: (id: string, mode: SelectMode) => void
+}
+
+function LibraryImage({
+  source,
+  selected,
+  onSelect,
+}: LibraryImageProps): React.JSX.Element {
+  const { id } = source
+  const label = `Select ${source.fileName}`
+  const { handleActivate, handleKeyDown, handleKeyUp } = useSelectHandlers(
+    id,
+    onSelect,
+  )
 
   return (
     <LibraryTile>
-      <Checkbox
-        aria-label={label}
-        checked={selected}
-        className="absolute top-2 left-2 bg-background/90"
-        onCheckedChange={handleCheckedChange}
-      />
       <LibraryPicture
         source={source}
         label={label}
@@ -104,8 +131,8 @@ interface LibraryImagesProps {
 }
 
 /**
- * The library page's grid: each image with a checkbox to add it to the
- * selection, and a picture that selects it. With the keyboard, Enter or Space
+ * The library page's grid: each image is a picture that selects it; with
+ * Ctrl or Cmd it is added to the selection, and with Shift a run is selected. With the keyboard, Enter or Space
  * selects the focused image, with Shift a run and with Ctrl or Cmd one more;
  * Ctrl+A or Cmd+A selects every image shown and Escape none.
  */
@@ -116,24 +143,16 @@ export function LibraryImages({
   onSelectAll,
   onClearSelection,
 }: LibraryImagesProps): React.JSX.Element {
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLUListElement>) => {
-      if (isSelectAll(event)) {
-        event.preventDefault()
-        onSelectAll()
-        return
-      }
-      if (event.key !== 'Escape' || selectedIds.size === 0) return
-      event.preventDefault()
-      onClearSelection()
-    },
-    [onSelectAll, onClearSelection, selectedIds],
+  const handleKeyDown = useGridKeys(
+    selectedIds.size > 0,
+    onSelectAll,
+    onClearSelection,
   )
 
   return (
     <LibraryGrid
       label="Images"
-      className="grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]"
+      className={LIBRARY_TILE_COLUMNS}
       onKeyDown={handleKeyDown}
     >
       {sources.map((source) => (

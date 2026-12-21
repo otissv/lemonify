@@ -9,6 +9,7 @@ import { JobKind } from '../../../src/server/jobs/job-types.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { withWorkers } from '../job-workers.ts'
 import { saveResult } from '../save-result.ts'
+import { waitForJob } from '../wait-for-job.ts'
 
 const OPTION_VALUES = z.record(
   z.string(),
@@ -60,7 +61,7 @@ Options:
         settings,
         options.width,
       )
-      const done = await app.jobs.waitFor(actor, queued.id)
+      const done = await waitForJob(app, actor, queued.id)
       if (done.result?.kind !== JobKind.Export) {
         throw new Error('The export finished without a result.')
       }

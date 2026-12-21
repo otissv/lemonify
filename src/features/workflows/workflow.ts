@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { stepLutIds } from '@/features/luts/lut-ids'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
@@ -99,7 +101,7 @@ export function workflowNameProblem(
   existing: ReadonlyArray<{ name: string }>,
 ): string | null {
   const parsed = WorkflowNameSchema.safeParse(name)
-  if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Invalid name.'
+  if (!parsed.success) return writtenIssueMessage(parsed.error, 'Invalid name.')
   const wanted = normalise(parsed.data)
   const taken = existing.some((workflow) => normalise(workflow.name) === wanted)
   return taken ? DUPLICATE_NAME : null
@@ -118,6 +120,13 @@ export function createWorkflow(
     inputs: [],
     output: defaultOutputSettings(),
   })
+}
+
+/** Every library LUT the workflow's pipeline uses. */
+export function definitionLutIds(
+  definition: Pick<WorkflowDefinition, 'pipeline'>,
+): string[] {
+  return stepLutIds(definition.pipeline.steps)
 }
 
 /** Every Source the workflow uses: its input images, then the images its pipeline draws at any depth, each once. */

@@ -199,13 +199,13 @@ operation, {"tool":"upscale","settings":{...}} for an AI tool. The canvas takes
 the size of each input image, as a document opened on it would, unless you give
 it a size (--width, --height) or --canvas-size fixed, which keeps 1920x1080. With --pipeline you give the whole pipeline
 ({canvas, steps}) yourself, with exactly one input layer ({"kind":"input-layer"})
-and image layers and groups as in a document.
+and pixel layers and groups as in a document.
 
 With --from-document it makes the workflow from a document instead: a copy of
 its steps on its canvas, at a set size, with the default Output settings. The
-first image layer that is on becomes the input layer, where each source is
+first pixel layer that is on becomes the input layer, where each source is
 drawn, and its image the first source; the images --images removes become
-sources too. Steps with no image layer get an empty input layer first.
+sources too. Steps with no pixel layer get an empty input layer first.
 
 Options:
 ${CANVAS_HELP}
@@ -259,7 +259,7 @@ export const workflowShowCommand = defineAppCommand({
   name: 'workflow show',
   summary: 'Print a workflow',
   synopsis: '<id>',
-  help: 'Prints the workflow: its canvas and steps, its source images and its Output settings.',
+  help: 'Prints the workflow: its canvas and steps, its source images, its Output settings, whether it can undo or redo, and its Edit history entries either side of the cursor (history: undo and redo, nearest first, at most 20 each, with undoBeyond and redoBeyond saying whether there are more).',
   shape: { id },
   positionals: ['id'],
   async run({ app, actor, options }) {

@@ -61,6 +61,28 @@ async function opaque(svg: string): Promise<Buffer> {
     .toBuffer()
 }
 
+/** Saturated colours at every alpha from none to whole across, where unpremultiplying is least forgiving. */
+const FADE_SVG = `
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="96">
+  <defs>
+    <linearGradient id="white" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff0000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ff0000" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#00ffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#00ffff" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="32" fill="url(#white)"/>
+  <rect y="32" width="256" height="32" fill="url(#red)"/>
+  <rect y="64" width="256" height="32" fill="url(#cyan)"/>
+</svg>`
+
 /** The pictures the documents are made from, drawn the same way every time so the snapshots stay the same. */
 export async function makeImages(): Promise<
   Record<SecondImage | 'cutout', Buffer>
@@ -70,5 +92,15 @@ export async function makeImages(): Promise<
     cutout: await sharp(Buffer.from(CUTOUT_SVG)).png().toBuffer(),
     overlay: await sharp(Buffer.from(OVERLAY_SVG)).png().toBuffer(),
     mask: await opaque(MASK_SVG),
+  }
+}
+
+/** The documents' pictures and the ones only the parity checks draw. */
+export async function makeParityImages(): Promise<
+  Record<SecondImage | 'cutout' | 'fade', Buffer>
+> {
+  return {
+    ...(await makeImages()),
+    fade: await sharp(Buffer.from(FADE_SVG)).png().toBuffer(),
   }
 }

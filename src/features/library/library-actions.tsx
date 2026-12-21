@@ -1,9 +1,20 @@
-import { getRouteApi, Link } from '@tanstack/react-router'
+import {
+  RiDeleteBinLine,
+  RiFileAddLine,
+  RiFlowChart,
+  RiImageCircleLine,
+  RiPlayLine,
+} from '@remixicon/react'
+import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
-import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
+import {
+  LibraryActionBar,
+  LibraryActionButton,
+} from '@/features/library/library-action-button'
 import { DeleteImagesDialog } from '@/features/library/delete-images-dialog'
+import { similarSearchOf } from '@/features/library/library-search'
 import type { LibraryNotice } from '@/features/library/use-library-actions'
 import { useLibraryActions } from '@/features/library/use-library-actions'
 import type { SourceUsage } from '@/features/library/use-source-usage'
@@ -84,16 +95,24 @@ interface LibraryActionsProps {
   /** What uses the image, when one is selected. */
   usage: SourceUsage | undefined
   onChanged: () => void
+  /** What the panel shows above what the last action said, such as the images' facts. */
+  children: React.ReactNode
+  /** Actions that belong to what is shown, put first in the bar. */
+  barActions?: React.ReactNode
 }
 
-/** What can be done with the selected images, and what the last of it did. */
+/** The selected images' panel: what it shows, then what the last action said, and at the bottom a bar of what can be done with them. */
 export function LibraryActions({
   selected,
   usage,
   onChanged,
+  children,
+  barActions,
 }: LibraryActionsProps): React.JSX.Element {
   const { workflows } = rootRoute.useLoaderData()
   const actions = useLibraryActions(selected, onChanged)
+  const navigate = useNavigate()
+  const [only] = selected
   const [asking, setAsking] = useState<Asking | undefined>(undefined)
   const reasonId = useId()
   const blocked = inUse(usage)
@@ -125,50 +144,65 @@ export function LibraryActions({
     void actions.openAsDocuments()
   }
 
+  function handleMoreLikeThis(): void {
+    if (only === undefined) return
+    void navigate({ to: '/library', search: similarSearchOf(only.id) })
+  }
+
   function handleDelete(): void {
     setAsking(undefined)
     void actions.deleteSelected()
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col items-stretch gap-2">
-        <Button size="sm" onClick={handleOpen}>
-          {selected.length === 1
-            ? 'Open as new document'
-            : 'Open as new documents'}
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        {children}
+        {blocked && (
+          <span id={reasonId} hidden>
+            {IN_USE}
+          </span>
+        )}
+        {actions.notice && <Notice notice={actions.notice} />}
+        <Problems lines={actions.problems} />
+      </div>
+      <LibraryActionBar label="Image actions">
+        {barActions}
+        <LibraryActionButton
+          label={
+            selected.length === 1
+              ? 'Open as new document'
+              : 'Open as new documents'
+          }
+          icon={RiFileAddLine}
+          onClick={handleOpen}
+        />
+        <LibraryActionButton
+          label="Add to workflow…"
+          icon={RiFlowChart}
           onClick={() => setAsking(Asking.Add)}
-        >
-          Add to workflow…
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
+        />
+        <LibraryActionButton
+          label="Run workflow on these…"
+          icon={RiPlayLine}
           onClick={() => setAsking(Asking.Run)}
-        >
-          Run workflow on these…
-        </Button>
-        <Button
-          variant="destructive"
-          size="sm"
+        />
+        {selected.length === 1 && (
+          <LibraryActionButton
+            label="More like this"
+            icon={RiImageCircleLine}
+            onClick={handleMoreLikeThis}
+          />
+        )}
+        <LibraryActionButton
+          label="Delete"
+          icon={RiDeleteBinLine}
+          destructive
           disabled={blocked}
           aria-describedby={blocked ? reasonId : undefined}
           onClick={() => setAsking(Asking.Delete)}
-        >
-          Delete
-        </Button>
-        {blocked && (
-          <p id={reasonId} className="text-caption text-muted-foreground">
-            {IN_USE}
-          </p>
-        )}
-      </div>
-      {actions.notice && <Notice notice={actions.notice} />}
-      <Problems lines={actions.problems} />
+        />
+      </LibraryActionBar>
       {asking === Asking.Add && (
         <WorkflowChoiceDialog
           title="Add to workflow"

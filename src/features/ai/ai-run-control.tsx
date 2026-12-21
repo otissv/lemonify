@@ -52,7 +52,7 @@ export function AiRunControl({
               style={{ width: `${percent}%` }}
             />
           </div>
-          <span className="w-10 text-right text-caption text-muted-foreground">
+          <span className="text-right text-caption text-muted-foreground">
             {percent}%
           </span>
           <Button variant="secondary" size="xs" onClick={handleCancel}>

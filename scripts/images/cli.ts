@@ -162,6 +162,30 @@ type ParsedArgs<TConfig extends ArgsConfig> = ReturnType<
   typeof parseArgs<TConfig>
 >
 
+const NEGATIVE_NUMBER = /^-\d/
+
+/** Joins a string option and a negative number after it (`--shift-edge -20`) into `--shift-edge=-20`, which `parseArgs` otherwise refuses as ambiguous. */
+function joinNegativeValues(
+  options: ArgsOptions,
+  argv: readonly string[],
+): string[] {
+  const joined: string[] = []
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index] ?? ''
+    const next = argv[index + 1]
+    const name = arg.startsWith('--') ? arg.slice(2) : undefined
+    const takesValue =
+      name !== undefined && options.options?.[name]?.type === 'string'
+    if (takesValue && next !== undefined && NEGATIVE_NUMBER.test(next)) {
+      joined.push(`${arg}=${next}`)
+      index++
+      continue
+    }
+    joined.push(arg)
+  }
+  return joined
+}
+
 /** `node:util` `parseArgs`, turning its argument errors into a `CliUsageError` carrying `usage`. */
 export function parseCliArgs<TOptions extends ArgsOptions>(
   options: TOptions,
@@ -169,7 +193,10 @@ export function parseCliArgs<TOptions extends ArgsOptions>(
   usage: string,
 ): ParsedArgs<TOptions & { args: string[] }> {
   try {
-    return parseArgs({ ...options, args: [...argv] })
+    return parseArgs({
+      ...options,
+      args: joinNegativeValues(options, argv),
+    })
   } catch (error) {
     if (error instanceof TypeError)
       throw new CliUsageError(error.message, usage)

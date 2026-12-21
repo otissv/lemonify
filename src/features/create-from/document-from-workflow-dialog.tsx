@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { NameField } from '@/features/create-from/name-field'
@@ -41,7 +42,7 @@ function needsSize(
   return shown === undefined || shown === null
 }
 
-/** Makes a new document from a workflow, with the workflow's input image in its first image layer. */
+/** Makes a new document from a workflow, with the workflow's input image in its first pixel layer. */
 export function DocumentFromWorkflowDialog({
   workflowId,
   stepId,
@@ -72,7 +73,7 @@ export function DocumentFromWorkflowDialog({
     }
     const checked = pictureSizeSchema.safeParse(size)
     if (asksSize && !checked.success) {
-      setProblem(checked.error.issues[0]?.message ?? 'Enter a size.')
+      setProblem(writtenIssueMessage(checked.error, 'Enter a size.'))
       return
     }
     submit(async (): Promise<Created> => {
@@ -92,7 +93,7 @@ export function DocumentFromWorkflowDialog({
   return (
     <CreateFromShell
       title={`New document from ${form.noun}`}
-      description="A copy of its steps, with its input image in the first image layer, to edit on its own."
+      description="A copy of its steps, with its input image in the first pixel layer, to edit on its own."
       problem={form.problem}
       busy={form.busy}
       onOpenChange={form.handleOpenChange}

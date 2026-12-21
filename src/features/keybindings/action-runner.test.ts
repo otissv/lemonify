@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
+
 import type { ImageOpener } from '@/features/app/image-opener'
 import {
   applyEdit,
@@ -17,14 +19,20 @@ import {
 import {
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
+import { REVEAL_ALL } from '@/features/masks/mask'
+import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
 import {
   AI_CATALOGUES,
   DOCUMENT_ID,
+  baseLayer,
   documentView,
   loadDocumentIntoEditor,
+  addedStepEntry,
+  withHistory,
 } from '@/test/document-fixtures'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
@@ -63,10 +71,13 @@ function context(overrides: Partial<ActionContext> = {}): ActionContext {
     opener: opener(),
     closeDocument: vi.fn(),
     showLibrary: vi.fn(),
+    showLuts: vi.fn(),
+    showLastVisit: vi.fn(),
     ...overrides,
   }
 }
 
+const MASK_LAYER = createMaskLayerStep(REVEAL_ALL)
 const blur = createSharpStep('blur')
 const flip = createSharpStep('flip')
 const rotate = createSharpStep('rotate')
@@ -145,8 +156,7 @@ describe('edit actions', () => {
     expect(runAction('edit.redo', context())).toBe(false)
     loadDocumentIntoEditor({
       ...documentView([blur]),
-      canUndo: true,
-      canRedo: true,
+      ...withHistory([addedStepEntry(blur, 1)], [addedStepEntry(blur, 1)]),
     })
     expect(runAction('edit.undo', context())).toBe(true)
     expect(runAction('edit.redo', context())).toBe(true)
@@ -164,17 +174,55 @@ describe('edit actions', () => {
     expect(useUiStore.getState().showOriginal[DOCUMENT_ID]).toBe(false)
   })
 
-  it('add an empty image layer for the document', () => {
+  it('add an empty pixel layer for the document', () => {
     loadDocumentIntoEditor(documentView())
-    expect(runAction('edit.addImageLayer', context())).toBe(true)
+    expect(runAction('edit.addPixelLayer', context())).toBe(true)
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-step',
-      step: expect.objectContaining({ kind: 'image-layer' }),
+      step: expect.objectContaining({ kind: 'pixel-layer' }),
       index: 1,
     })
     expect(
       runAction(
-        'edit.addImageLayer',
+        'edit.addPixelLayer',
+        context({ page: Page.Home, documentId: undefined }),
+      ),
+    ).toBe(false)
+  })
+
+  it('add a mask layer for the document, only on its page', () => {
+    loadDocumentIntoEditor(documentView())
+    expect(runAction('edit.addMaskLayer', context())).toBe(true)
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'add-step',
+      step: expect.objectContaining({ kind: 'mask-layer' }),
+      index: 1,
+    })
+    expect(
+      runAction(
+        'edit.addMaskLayer',
+        context({ page: Page.Home, documentId: undefined }),
+      ),
+    ).toBe(false)
+  })
+
+  it('add a gradient layer and a colour layer for the document (fill layers to-do)', () => {
+    loadDocumentIntoEditor(documentView())
+    expect(runAction('edit.addGradientLayer', context())).toBe(true)
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'add-step',
+      step: expect.objectContaining({ kind: 'gradient-layer' }),
+      index: 1,
+    })
+    expect(runAction('edit.addColourLayer', context())).toBe(true)
+    expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
+      type: 'add-step',
+      step: expect.objectContaining({ kind: 'colour-layer' }),
+      index: 1,
+    })
+    expect(
+      runAction(
+        'edit.addGradientLayer',
         context({ page: Page.Home, documentId: undefined }),
       ),
     ).toBe(false)
@@ -221,7 +269,16 @@ describe('actions on a workflow, which is a pipeline with an Edit history', () =
   const WORKFLOW_ID = 'w1'
 
   function openWorkflow(canUndo = false, canRedo = false): WorkflowView {
-    const view = { ...workflowView(WORKFLOW_ID), canUndo, canRedo }
+    const view = {
+      ...workflowView(WORKFLOW_ID),
+      canUndo,
+      canRedo,
+      history: {
+        ...EMPTY_EDIT_HISTORY,
+        undoBeyond: canUndo,
+        redoBeyond: canRedo,
+      },
+    }
     usePipelineStore.getState().confirmWorkflow(view, true)
     return view
   }
@@ -388,11 +445,59 @@ describe('showing the library', () => {
       Page.Document,
       Page.Workflow,
       Page.Library,
+      Page.Luts,
     ]) {
       const on = context({ page, documentId: undefined })
       expect(canRunAction('view.library', on), page).toBe(true)
       expect(runAction('view.library', on), page).toBe(true)
       expect(on.showLibrary).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('goes to the LUTs page from every page, the LUTs page too', () => {
+    for (const page of [
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ]) {
+      const on = context({ page, documentId: undefined })
+      expect(canRunAction('view.luts', on), page).toBe(true)
+      expect(runAction('view.luts', on), page).toBe(true)
+      expect(on.showLuts).toHaveBeenCalledTimes(1)
+      expect(on.showLibrary).not.toHaveBeenCalled()
+    }
+  })
+
+  it('shows the editor or the workflow from every page', () => {
+    for (const page of [
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ]) {
+      const on = context({ page, documentId: undefined })
+      expect(canRunAction('view.editor', on), page).toBe(true)
+      expect(runAction('view.editor', on), page).toBe(true)
+      expect(on.showLastVisit).toHaveBeenLastCalledWith('document')
+      expect(runAction('view.workflow', on), page).toBe(true)
+      expect(on.showLastVisit).toHaveBeenLastCalledWith('workflow')
+    }
+  })
+
+  it('offers on the LUTs page only what needs no document or workflow', () => {
+    const luts = context({ page: Page.Luts, documentId: undefined })
+    for (const id of [
+      'file.newDocument',
+      'file.openLibrary',
+      'help.shortcuts',
+    ]) {
+      expect(canRunAction(id, luts), id).toBe(true)
+    }
+    for (const id of ['edit.undo', 'file.close', 'step.delete']) {
+      expect(canRunAction(id, luts), id).toBe(false)
     }
   })
 
@@ -572,6 +677,19 @@ describe('tool actions', () => {
     )
   })
 
+  it('add a LUT step, which needs no AI catalogue (LUT decision 5)', () => {
+    expect(runAction('tool.lut.lut', context({ catalogues: undefined }))).toBe(
+      true,
+    )
+    expect(applyEdit).toHaveBeenCalledWith(
+      DOCUMENT_ID,
+      expect.objectContaining({
+        type: 'add-step',
+        step: expect.objectContaining({ kind: 'lut' }),
+      }),
+    )
+  })
+
   it('add an AI tool, but only when its catalogue is known', () => {
     expect(
       runAction('tool.ai.upscale', context({ catalogues: undefined })),
@@ -589,6 +707,7 @@ describe('view actions', () => {
       viewHeight: 300,
       pictureWidth: 1000,
       pictureHeight: 1000,
+      pixelRatio: 1,
     })
     expect(runAction('view.zoomIn', context())).toBe(true)
     // 1000 x 1000 in a 400 x 300 window opens fitted, at 30%.
@@ -604,6 +723,7 @@ describe('view actions', () => {
       viewHeight: 300,
       pictureWidth: 1000,
       pictureHeight: 1000,
+      pixelRatio: 1,
     })
     for (let step = 0; step < 4; step += 1) runAction('view.zoomIn', context())
     const start = useUiStore.getState().viewports[DOCUMENT_ID]
@@ -774,5 +894,101 @@ describe('adding a workflow to the document', () => {
       documentId: DOCUMENT_ID,
       afterStepId: blur.id,
     })
+  })
+})
+
+describe('layer tool actions (agent painting decisions 10 and 11)', () => {
+  beforeEach(() => {
+    resetStores()
+    loadDocumentIntoEditor(documentView([MASK_LAYER]))
+    useUiStore.getState().selectStep(DOCUMENT_ID, baseLayer('any').id)
+  })
+
+  it("pick only a tool that works on what is selected (painting decision 39), a mask's own on a mask", () => {
+    useUiStore.getState().selectStep(DOCUMENT_ID, undefined)
+    expect(canRunAction('layer.brush', context())).toBe(false)
+
+    useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    expect(canRunAction('layer.smudge', context())).toBe(false)
+    const picked: Array<string | undefined> = []
+    for (let press = 0; press < 3; press += 1) {
+      runAction('layer.shapes.next', context())
+      picked.push(useUiStore.getState().layerTool)
+    }
+    expect(picked).toEqual(['ellipse', 'polyline', 'rectangle'])
+  })
+
+  it("swap the mask's greys with X and set them back with D, on a mask only (masks decision 10)", () => {
+    expect(canRunAction(MASK_ACTIONS.swapColours, context())).toBe(false)
+
+    useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    runAction(MASK_ACTIONS.swapColours, context())
+    expect(useUiStore.getState().maskColours).toEqual({
+      foreground: '#ffffff',
+      background: '#000000',
+    })
+    runAction(MASK_ACTIONS.resetColours, context())
+    expect(useUiStore.getState().maskColours).toEqual({
+      foreground: '#000000',
+      background: '#ffffff',
+    })
+  })
+
+  it('show the mask alone and back with Alt+\\, on a mask only, saving nothing (masks section 6)', () => {
+    expect(canRunAction(MASK_ACTIONS.showAlone, context())).toBe(false)
+
+    useUiStore.getState().selectStep(DOCUMENT_ID, MASK_LAYER.id)
+    expect(canRunAction(MASK_ACTIONS.showAlone, context())).toBe(true)
+    runAction(MASK_ACTIONS.showAlone, context())
+    expect(useUiStore.getState().maskAlone[DOCUMENT_ID]).toBe(true)
+    runAction(MASK_ACTIONS.showAlone, context())
+    expect(useUiStore.getState().maskAlone[DOCUMENT_ID]).toBe(false)
+  })
+
+  it('pick a layer tool, keeping it picked when pressed again', () => {
+    expect(runAction('layer.brush', context())).toBe(true)
+    expect(useUiStore.getState().layerTool).toBe('brush')
+    expect(useUiStore.getState().activeTool).toBe(Tool.ToolOptions)
+
+    runAction('layer.brush', context())
+    expect(useUiStore.getState().layerTool).toBe('brush')
+  })
+
+  it('pick the tool a group shows, its first until another is picked from it', () => {
+    runAction('layer.shapes', context())
+    expect(useUiStore.getState().layerTool).toBe('rectangle')
+
+    useUiStore.getState().chooseInToolGroup('shapes', 'polyline')
+    runAction('layer.shapes', context())
+    expect(useUiStore.getState().layerTool).toBe('polyline')
+  })
+
+  it("move a group's button to its next tool and pick it, back to the first after the last", () => {
+    const picked: Array<string | undefined> = []
+    for (let press = 0; press < 6; press += 1) {
+      runAction('layer.shapes.next', context())
+      picked.push(useUiStore.getState().layerTool)
+    }
+
+    expect(picked).toEqual([
+      'ellipse',
+      'line',
+      'polyline',
+      'curve',
+      'rectangle',
+      'ellipse',
+    ])
+    expect(useUiStore.getState().toolGroupChoices).toEqual({
+      shapes: 'ellipse',
+    })
+  })
+
+  it('do nothing off a document page', () => {
+    expect(canRunAction('layer.brush', context({ page: Page.Workflow }))).toBe(
+      false,
+    )
+    expect(
+      canRunAction('layer.shapes', context({ documentId: undefined })),
+    ).toBe(false)
   })
 })

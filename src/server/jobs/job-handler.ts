@@ -1,3 +1,4 @@
+import type { CpuReason } from '../ai/placed-sessions.ts'
 import type { Logger } from '../http/logger.ts'
 import { isStop, outcomeOfError } from './job-failure.ts'
 import type { JobOutcome, JobRecord } from './job-types.ts'
@@ -8,6 +9,8 @@ export interface JobContext {
   signal: AbortSignal
   /** Reports how much is done, from 0 to 1. Saved at a limited rate. */
   setProgress(fraction: number): void
+  /** Says the Job's AI model ran on the CPU, and why (AI tools decision 49). Saved at once. */
+  ranOnCpu(reason: CpuReason): void
 }
 
 export interface JobItem {

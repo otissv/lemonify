@@ -34,7 +34,7 @@ export const createWorkflowFromDocumentFn = createServerFn({ method: 'POST' })
     return app.createFrom.workflowFromDocument(actor, documentId, options)
   })
 
-/** The image layers of a document (or of its group, embedded document layer, or the document a document layer uses) that can become a new workflow's input layer. */
+/** The pixel layers of a document (or of its group, embedded document layer, or the document a document layer uses) that can become a new workflow's input layer. */
 export const inputLayerCandidatesFn = createServerFn({ method: 'GET' })
   .middleware(PROTECTED_CHAIN)
   .validator(z.object({ documentId: id, stepId: id.optional() }))

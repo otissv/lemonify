@@ -1,28 +1,27 @@
 import { StaleJobError } from '../jobs/job-handler.ts'
 import type { WorkflowRecord } from '../dao/workflow-dao.ts'
-import { planPipeline } from './plan-pipeline.ts'
+import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import {
+  ownedDepthFile,
+  ownedLut,
   ownedPainting,
   ownedUsedSources,
-  usedPicture,
 } from './used-pictures.ts'
+import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { OwnedItems } from './used-pictures.ts'
-import type { PipelinePlan } from './plan-pipeline.ts'
-import type { PlanLookups } from './plan-pipeline.ts'
-import type { Pipeline, PlanStep } from '@/features/pipeline/pipeline'
+import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanStep } from '@/features/pipeline/pipeline'
 import type { Canvas } from '@/features/pipeline/canvas'
-import { inputLayerOf, itemPipeline } from '@/features/workflows/segments'
+import {
+  filledWorkflow,
+  shownInputIdOf,
+} from '@/features/workflows/workflow-thumb-plan'
+import type { FilledWorkflow } from '@/features/workflows/workflow-thumb-plan'
 
 export type WorkflowPlanOptions = {
   steps: ReadonlyArray<PlanStep>
   canvas: Canvas
-}
-
-/** A workflow's pipeline as its pictures show it: with its last input image drawn in, when it has one. */
-export type FilledWorkflow = {
-  pipeline: Pipeline
-  /** The id of the input layer, which keeps its id once an image is drawn in it. */
-  inputLayerId: string
 }
 
 export type WorkflowPlannerDependencies = OwnedItems
@@ -68,18 +67,14 @@ export class WorkflowPlanner {
     sourceId?: string,
   ): Promise<FilledWorkflow> {
     const { definition } = workflow
-    const shownSourceId = sourceId ?? definition.inputs.at(-1)
-    const image =
-      shownSourceId === undefined
-        ? undefined
-        : await this.sourceSize(workflow.ownerId, shownSourceId)
-    return {
-      pipeline:
-        shownSourceId === undefined || image === undefined
-          ? definition.pipeline
-          : itemPipeline(definition, { id: shownSourceId, ...image }),
-      inputLayerId: inputLayerOf(definition.pipeline).id,
-    }
+    const shownSourceId = shownInputIdOf(definition, sourceId)
+    if (shownSourceId === undefined)
+      return filledWorkflow(definition, undefined)
+    const image = await this.sourceSize(workflow.ownerId, shownSourceId)
+    return filledWorkflow(
+      definition,
+      image === undefined ? undefined : { id: shownSourceId, ...image },
+    )
   }
 
   async sourceSize(
@@ -98,6 +93,8 @@ export class WorkflowPlanner {
       source: used.image,
       used: (item) => usedPicture(item, used),
       painting: ownedPainting(ownerId, this.#deps.documents),
+      depth: ownedDepthFile(ownerId, this.#deps),
+      lut: ownedLut(ownerId, this.#deps),
     }
   }
 }

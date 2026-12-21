@@ -1,0 +1,36 @@
+{
+  "models": [
+    {
+      "name": "cidnet-generalization",
+      "tool": "low-light",
+      "description": "HVI-CIDNet",
+      "runsOn": ["server", "browser"],
+      "directory": "cidnet-generalization",
+      "gpuBytes": 1610612736,
+      "file": {
+        "name": "cidnet_generalization_fp32.onnx",
+        "url": "https://github.com/otissv/lemonify/releases/download/models-cidnet-1/cidnet_generalization_fp32.onnx",
+        "sha256": "18dc8f9d15420bd4cdfc2ad9c42c67f8bce63ad86a929118030b607f2e65bb25",
+        "bytes": 7979066
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://github.com/otissv/lemonify/releases/download/models-cidnet-1/LICENSE",
+        "sha256": "e0cf0687956ae87aeca8582874bb9a3539c64401dbcdc50c9c527327ef185be3",
+        "bytes": 1068
+      },
+      "licence": {
+        "name": "MIT",
+        "author": "Qingsen Yan, Yixu Feng, Cheng Zhang, Guansong Pang, Kangbiao Shi, Peng Wu, Wei Dong, Jinqiu Sun and Yanning Zhang",
+        "source": "https://github.com/Fediory/HVI-CIDNet"
+      },
+      "input": {
+        "name": "input",
+        "tile": 512
+      },
+      "output": {
+        "name": "output"
+      }
+    }
+  ]
+}

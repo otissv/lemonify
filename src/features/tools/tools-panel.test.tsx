@@ -17,13 +17,12 @@ import {
   AI_CATALOGUES,
   AI_TOOLS_OFFERED,
   DOCUMENT_ID,
+  baseLayer,
+  documentView,
+  loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { resetStores } from '@/store/reset-stores'
-
-vi.mock('@/features/app/app-menu-bar', () => ({
-  AppMenuBar: () => <div role="menubar" aria-label="Application" />,
-}))
 
 const SIZES: Readonly<
   Record<string, { width: number; height: number } | undefined>
@@ -193,17 +192,16 @@ describe('ToolsPanel', () => {
   })
 
   describe('top row', () => {
-    it('has no title, only the menu and the handle to move the panel', () => {
+    it('has no title and no menu, only the handle to move the panel', () => {
       renderPanel()
 
       expect(
         within(panel()).queryByRole('heading', { level: 2 }),
       ).not.toBeInTheDocument()
-      const menu = within(panel()).getByRole('menubar', { name: 'Application' })
+      expect(within(panel()).queryByRole('menubar')).toBeNull()
       const handle = within(panel()).getByRole('button', {
         name: 'Move panel',
       })
-      expect(menu.parentElement).toBe(handle.parentElement)
       expect(handle.parentElement).toHaveClass('border-b')
     })
   })
@@ -253,7 +251,9 @@ describe('ToolsPanel', () => {
       expect(screen.getByRole('tab', { name: 'Tool options' })).toBeDisabled()
     })
 
-    it('shows the picked tool, named, with its options', () => {
+    it('shows the picked tool, named, with its options, while it works on what is selected', () => {
+      loadDocumentIntoEditor(documentView())
+      useUiStore.getState().selectStep(DOCUMENT_ID, baseLayer('any').id)
       useUiStore.getState().pickLayerTool('brush')
       renderPanel()
 
@@ -305,7 +305,7 @@ describe('ToolsPanel', () => {
 
       expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
       expect(
-        within(panel()).getByRole('menubar', { name: 'Application' }),
+        within(panel()).getByRole('button', { name: 'Move panel' }),
       ).toBeInTheDocument()
       expect(useUiStore.getState().panelCollapsed).toBe(true)
 

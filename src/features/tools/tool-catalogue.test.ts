@@ -18,6 +18,39 @@ function names(
   return groups.flatMap(({ tools }) => tools.map(({ label }) => label))
 }
 
+describe('Portrait focus in the AI menu (AI tools decision 25)', () => {
+  const DEPTH_MAP = {
+    id: AiToolId.DepthMap,
+    label: 'Depth map',
+    pool: WorkerPool.Gpu,
+    output: AiOutput.Mask,
+  }
+
+  it('is offered beside Upscale where the server has the Depth map model', () => {
+    const [ai] = toolGroups([
+      {
+        id: AiToolId.Upscale,
+        label: 'Upscale',
+        pool: WorkerPool.Gpu,
+        output: AiOutput.Image,
+      },
+      DEPTH_MAP,
+    ])
+    expect(ai?.tools).toEqual([
+      { kind: 'ai', value: AiToolId.Upscale, label: 'Upscale' },
+      {
+        kind: 'portrait-focus',
+        value: 'portrait-focus',
+        label: 'Portrait focus',
+      },
+    ])
+  })
+
+  it('is not offered without it', () => {
+    expect(names(TOOL_GROUPS)).not.toContain('Portrait focus')
+  })
+})
+
 describe('tool catalogue', () => {
   it('groups the tools as AI, Geometry, Filters and Colour, with no image tool: images are opened, inserted and replaced from the File menu', () => {
     expect(TOOL_GROUPS.map(({ label }) => label)).toEqual([
@@ -28,10 +61,10 @@ describe('tool catalogue', () => {
     ])
   })
 
-  it('has every editing tool, 10 geometry, 18 filter and 10 colour, plus Upscale', () => {
+  it('has every editing tool, 10 geometry, 18 filter and 10 colour, plus Upscale and LUT', () => {
     const counts = TOOL_GROUPS.map(({ tools }) => tools.length)
 
-    expect(counts).toEqual([1, 10, 18, 10])
+    expect(counts).toEqual([1, 10, 18, 11])
   })
 
   it('has Scale in Geometry, next to Resize, and Opacity in Colour', () => {

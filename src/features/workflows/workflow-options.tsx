@@ -1,3 +1,10 @@
+import type { LutInput } from '@/features/luts/lut-lookup'
+import { LutStepOptions } from '@/features/luts/lut-step-options'
+import type { StepBlend } from '@/features/pipeline/step-blend'
+import { asStepMask } from '@/features/masks/mask'
+import type { Mask } from '@/features/masks/mask'
+import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
+import { MaskOptions, MaskStepList } from '@/features/masks/mask-options'
 import {
   RiArrowDownLine,
   RiArrowUpLine,
@@ -9,8 +16,21 @@ import {
 import { Button } from '@/components/ui/button'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { AiToolId } from '@/features/ai/ai-tools'
-import type { AiContent } from '@/features/ai/ai-tools'
+import type {
+  AiContent,
+  DenoiseSettings,
+  ColouriseSettings,
+  DeblurSettings,
+  FaceRestoreSettings,
+  LowLightSettings,
+} from '@/features/ai/ai-tools'
+import { DenoiseSettingsForm } from '@/features/denoise/denoise-settings-form'
+import { ColouriseSettingsForm } from '@/features/colourise/colourise-settings-form'
+import { DeblurSettingsForm } from '@/features/deblur/deblur-settings-form'
+import { FaceRestoreSettingsForm } from '@/features/face-restore/face-restore-settings-form'
+import { LowLightSettingsForm } from '@/features/low-light/low-light-settings-form'
 import { CanvasForm } from '@/features/documents/canvas-form'
+import { ClipToggle } from '@/features/pipeline/clip-toggle'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { moveToChange, movePlaces } from '@/features/pipeline/move-places'
 import type { MovePlace } from '@/features/pipeline/move-places'
@@ -40,9 +60,11 @@ import { OutputPanel } from '@/features/workflows/output-panel'
 import type { OutputSettings } from '@/features/workflows/output-settings'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
 import { pipelineStepLabel } from '@/features/pipeline/step-problems'
+import { NO_PORTRAIT_FOCUS_IN_WORKFLOWS } from '@/features/pipeline/input-layer-rules'
 import { MoveToMenu } from '@/features/tools/move-to'
 import { StepNameField } from '@/features/tools/step-name-field'
 import { StepResetButton } from '@/features/tools/step-reset-button'
+import { WorkflowStepMask } from '@/features/workflows/workflow-step-mask'
 import { CanvasSizeSelect } from '@/features/workflows/canvas-size-select'
 import { CanvasSize } from '@/features/workflows/workflow'
 import type { Workflow } from '@/features/workflows/workflow'
@@ -88,7 +110,7 @@ function AiSettingsForm({
   if (catalogue === undefined) {
     return (
       <p role="alert" className="p-4 text-body-md text-destructive">
-        This tool is not available on the server.
+        This tool is not available.
       </p>
     )
   }
@@ -96,16 +118,82 @@ function AiSettingsForm({
     onChange({ tool: AiToolId.Upscale, settings })
   }
 
-  switch (step.tool) {
-    case AiToolId.Upscale:
-      return (
-        <UpscaleSettingsForm
-          catalogue={catalogue}
-          settings={step.settings}
-          onChange={handleUpscaleChange}
-        />
-      )
+  function handleDenoiseChange(settings: DenoiseSettings): void {
+    onChange({ tool: AiToolId.Denoise, settings })
   }
+
+  function handleFaceRestoreChange(settings: FaceRestoreSettings): void {
+    onChange({ tool: AiToolId.FaceRestore, settings })
+  }
+
+  function handleColouriseChange(settings: ColouriseSettings): void {
+    onChange({ tool: AiToolId.Colourise, settings })
+  }
+
+  function handleDeblurChange(settings: DeblurSettings): void {
+    onChange({ tool: AiToolId.Deblur, settings })
+  }
+
+  function handleLowLightChange(settings: LowLightSettings): void {
+    onChange({ tool: AiToolId.LowLight, settings })
+  }
+
+  if (step.tool === AiToolId.Upscale && catalogue.tool === AiToolId.Upscale)
+    return (
+      <UpscaleSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleUpscaleChange}
+      />
+    )
+  if (step.tool === AiToolId.Denoise && catalogue.tool === AiToolId.Denoise)
+    return (
+      <DenoiseSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleDenoiseChange}
+      />
+    )
+  if (
+    step.tool === AiToolId.FaceRestore &&
+    catalogue.tool === AiToolId.FaceRestore
+  )
+    return (
+      <FaceRestoreSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleFaceRestoreChange}
+      />
+    )
+  if (step.tool === AiToolId.Colourise && catalogue.tool === AiToolId.Colourise)
+    return (
+      <ColouriseSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleColouriseChange}
+      />
+    )
+  if (step.tool === AiToolId.Deblur && catalogue.tool === AiToolId.Deblur)
+    return (
+      <DeblurSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleDeblurChange}
+      />
+    )
+  if (step.tool === AiToolId.LowLight && catalogue.tool === AiToolId.LowLight)
+    return (
+      <LowLightSettingsForm
+        catalogue={catalogue}
+        settings={step.settings}
+        onChange={handleLowLightChange}
+      />
+    )
+  return (
+    <p role="alert" className="p-4 text-body-md text-destructive">
+      This tool is not available.
+    </p>
+  )
 }
 
 interface StepOptionsProps {
@@ -129,6 +217,18 @@ function StepOptions({
 
   function handleSettings(content: AiContent<AiStep>): void {
     onChange({ ...content, type: 'set-settings', stepId: step.id })
+  }
+
+  function handleMask(mask: Mask): void {
+    onChange({ type: 'set-mask', stepId: step.id, mask: asStepMask(mask) })
+  }
+
+  function handleLut(lutId: string | null, input: LutInput): void {
+    onChange({ type: 'set-lut', stepId: step.id, lutId, input })
+  }
+
+  function handleBlend(blend: StepBlend): void {
+    onChange({ type: 'set-blend', stepId: step.id, blend })
   }
 
   if (isLayerStep(step)) {
@@ -160,6 +260,33 @@ function StepOptions({
           aiTools={aiTools}
           onChange={handleSettings}
         />
+      )
+    case PipelineStepKind.MaskLayer:
+      return (
+        <div className="px-4 pt-4 pb-4">
+          <MaskOptions mask={step.mask} onChange={handleMask}>
+            <LibraryMaskAdder />
+            <MaskStepList
+              mask={step.mask}
+              onChange={handleMask}
+              label={`Mask steps of ${pipelineStepLabel(step)}`}
+            />
+          </MaskOptions>
+        </div>
+      )
+    case PipelineStepKind.Lut:
+      return (
+        <LutStepOptions
+          step={step}
+          onLutChange={handleLut}
+          onBlendChange={handleBlend}
+        />
+      )
+    case PipelineStepKind.PortraitFocus:
+      return (
+        <p className="px-4 pt-4 pb-4 text-caption text-muted-foreground">
+          {NO_PORTRAIT_FOCUS_IN_WORKFLOWS}
+        </p>
       )
   }
 }
@@ -289,6 +416,11 @@ function Content(props: WorkflowOptionsProps): React.JSX.Element {
             imageName={imageName}
             onChange={onChange}
           />
+          <WorkflowStepMask
+            key={`mask-${step.id}`}
+            step={step}
+            onChange={onChange}
+          />
           <StepResetButton
             pipeline={workflow.pipeline}
             step={step}
@@ -341,9 +473,15 @@ function StepActions({
   onRemove,
 }: StepActionsProps): React.JSX.Element {
   const label = stepLabel(step)
+  const clippable =
+    step.clipped === true || (findStep(pipeline, step.id)?.index ?? 0) > 0
 
   function handleToggle(): void {
     onChange({ type: 'set-enabled', stepId: step.id, enabled: !step.enabled })
+  }
+
+  function handleClip(clipped: boolean): void {
+    onChange({ type: 'set-clipped', stepId: step.id, clipped })
   }
 
   function handleEarlier(): void {
@@ -378,6 +516,13 @@ function StepActions({
             <RiEyeOffLine aria-hidden="true" />
           )}
         </Button>
+      )}
+      {clippable && (
+        <ClipToggle
+          label={label}
+          clipped={step.clipped === true}
+          onChange={handleClip}
+        />
       )}
       <Button
         variant="ghost"

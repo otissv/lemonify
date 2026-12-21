@@ -8,6 +8,7 @@ import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { diagram, node, uniqueName } from './workflow-page.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.nesting
 const manifest: Manifest = JSON.parse(
@@ -24,7 +25,7 @@ test('nests a group inside an embedded document layer from the sidebar, and show
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
   await page
     .getByRole('button', { name: `Show steps of ${SOURCE_NAME}` })
     .click()
@@ -52,7 +53,7 @@ test('nests a group inside an embedded document layer from the sidebar, and show
   await expect(
     inner.getByRole('button', { name: 'Blur', exact: true }),
   ).toBeVisible()
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
 })
 
 test('shows a workflow’s embedded document layer and the group in it as frames around their steps', async ({

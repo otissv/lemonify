@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,7 +13,7 @@ import {
 import type { DocumentSummary } from '@/features/documents/document'
 import { downloadDocument } from '@/features/documents/download-document'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPreview,
   requestThumbnails,
@@ -25,11 +25,7 @@ import {
   listWorkflows,
   renameWorkflow,
 } from '@/features/workflows/workflow-functions'
-import {
-  PREFERENCES_STORAGE_KEY,
-  SidebarTab,
-  useUiStore,
-} from '@/store/ui-store'
+import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 import { documentView, previewJob } from '@/test/document-fixtures'
 import { workflowView } from '@/test/workflow-fixtures'
 import { renderApp } from '@/test/render-app'
@@ -58,7 +54,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestWorkflowThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/documents/download-document', () => ({
   downloadDocument: vi.fn(),
 }))
@@ -128,7 +124,7 @@ describe('AppLayout', () => {
     vi.mocked(requestWorkflowThumbnails).mockResolvedValue({
       id: 'wt',
     } as never)
-    vi.mocked(followJob).mockResolvedValue(previewJob())
+    vi.mocked(waitForJob).mockResolvedValue(previewJob())
     vi.mocked(getDocument).mockImplementation(({ data }) =>
       Promise.resolve(
         documentView([], data.id, data.id === FIRST_ID ? 'one.png' : 'two.png'),
@@ -151,6 +147,35 @@ describe('AppLayout', () => {
     await waitFor(() => {
       expect(useUiStore.getState().recentUpscaleModels).toEqual(['waifu'])
     })
+  })
+
+  it('puts the sidebar at the width kept in this browser without animating it there, and animates it again after', async () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ state: { sidebarWidth: 364 }, version: 0 }),
+    )
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frames.push(frame)
+      return frames.length
+    })
+    const wrapper = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')
+
+    await renderApp()
+    await waitFor(() => {
+      expect(wrapper()?.style.getPropertyValue('--sidebar-width')).toBe('364px')
+    })
+    expect(wrapper()).toHaveAttribute('data-settling')
+
+    act(() => {
+      for (const frame of frames.splice(0)) frame(0)
+    })
+    expect(wrapper()).toHaveAttribute('data-settling')
+    act(() => {
+      for (const frame of frames.splice(0)) frame(0)
+    })
+    expect(wrapper()).not.toHaveAttribute('data-settling')
   })
 
   it('follows a preference changed in another tab of this browser', async () => {
@@ -226,7 +251,7 @@ describe('AppLayout', () => {
     }
 
     it('drags the edge to a new width, which this browser remembers', async () => {
-      await renderApp()
+      await renderApp('/library')
       expect(handle()).toHaveAttribute('aria-orientation', 'vertical')
       expect(handle()).toHaveAttribute('aria-valuenow', '256')
       expect(wrapperWidth()).toBe('256px')
@@ -250,7 +275,7 @@ describe('AppLayout', () => {
     })
 
     it('turns off the sliding animation only while dragging', async () => {
-      await renderApp()
+      await renderApp('/library')
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]')
 
       fireEvent.pointerDown(handle(), {
@@ -266,7 +291,7 @@ describe('AppLayout', () => {
     })
 
     it('still hides the sidebar when the edge is clicked without dragging', async () => {
-      await renderApp()
+      await renderApp('/library')
 
       fireEvent.pointerDown(handle(), {
         clientX: 1000,
@@ -282,7 +307,7 @@ describe('AppLayout', () => {
 
     it('resizes from the keyboard', async () => {
       const user = userEvent.setup()
-      await renderApp()
+      await renderApp('/library')
 
       handle().focus()
       await user.keyboard('{ArrowLeft}')
@@ -294,7 +319,7 @@ describe('AppLayout', () => {
   describe('sidebar edge button', () => {
     it('collapses and brings back the sidebar from a tab on its edge', async () => {
       const user = userEvent.setup()
-      await renderApp()
+      await renderApp('/library')
       expect(useUiStore.getState().sidebarOpen).toBe(true)
 
       const hide = screen.getByRole('button', { name: 'Hide sidebar' })
@@ -314,14 +339,14 @@ describe('AppLayout', () => {
 
   describe('sidebar', () => {
     it('is expanded on the right', async () => {
-      await renderApp()
+      await renderApp('/library')
 
       expect(sidebar()).toHaveAttribute('data-state', 'expanded')
       expect(sidebar()).toHaveAttribute('data-side', 'right')
     })
 
     it('shows no branding', async () => {
-      await renderApp()
+      await renderApp('/library')
 
       expect(sidebar()).not.toHaveTextContent('Lemonify')
       expect(
@@ -329,20 +354,44 @@ describe('AppLayout', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('has Editor and Workflow tabs, starting on Editor', async () => {
+    it('has no tabs, and is not shown on the home page', async () => {
       await renderApp()
-      const tabs = within(sidebar()).getAllByRole('tab')
 
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Editor', 'Workflow'])
-      expect(
-        within(sidebar()).getByRole('tab', { name: 'Editor' }),
-      ).toHaveAttribute('aria-selected', 'true')
+      expect(document.querySelector('[data-slot="sidebar"]')).toBeNull()
+      expect(screen.queryByRole('tab', { name: 'Editor' })).toBeNull()
     })
 
-    it('lists the documents on the Editor tab, with no open buttons', async () => {
+    it('is empty on the library page', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      await renderApp()
-      const editor = within(sidebar()).getByRole('tabpanel', { name: 'Editor' })
+      await renderApp('/library')
+
+      expect(within(sidebar()).queryByRole('link')).toBeNull()
+      expect(within(sidebar()).queryByRole('searchbox')).toBeNull()
+      expect(within(sidebar()).queryByRole('tab')).toBeNull()
+    })
+
+    it('shows only the workflows on a workflow’s page', async () => {
+      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listWorkflows).mockResolvedValue([workflowView('w1', 'Sizes')])
+      await renderApp('/workflows/w1')
+
+      expect(
+        await within(sidebar()).findByRole('link', { name: 'Sizes' }),
+      ).toBeVisible()
+      expect(
+        within(sidebar()).queryByRole('link', { name: 'one.png' }),
+      ).toBeNull()
+      expect(within(sidebar()).queryByRole('tab')).toBeNull()
+    })
+
+    it('lists the documents on a document’s page, with no open buttons and no tabs', async () => {
+      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      await renderApp(`/documents/${FIRST_ID}`)
+      expect(within(sidebar()).queryByRole('tab')).toBeNull()
+      const editor = sidebar().querySelector<HTMLElement>(
+        '[data-slot="sidebar-content"]',
+      )
+      if (editor === null) throw new Error('No sidebar content.')
 
       expect(
         within(editor).queryByRole('button', { name: 'Open image' }),
@@ -355,49 +404,9 @@ describe('AppLayout', () => {
       ).toBeInTheDocument()
     })
 
-    it('switches to the Workflow tab and remembers it in the store', async () => {
-      const user = userEvent.setup()
-      await renderApp()
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
-
-      const workflow = within(sidebar()).getByRole('tabpanel', {
-        name: 'Workflow',
-      })
-      expect(within(workflow).getByRole('status')).toHaveTextContent(
-        'No workflows yet.',
-      )
-      expect(
-        screen.queryByRole('button', { name: 'Open image' }),
-      ).not.toBeInTheDocument()
-      expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
-    })
-
-    it('opens the editor when you choose Editor and the workflow when you choose Workflow', async () => {
-      const workflow = workflowView('wf-1', 'Sizes')
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      vi.mocked(listWorkflows).mockResolvedValue([workflow])
-      const user = userEvent.setup()
-      const { router } = await renderApp(`/documents/${FIRST_ID}`)
-      useUiStore.getState().visitItem(FIRST_ID)
-      useUiStore.getState().visitItem(workflow.id)
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
-
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe(`/workflows/${workflow.id}`)
-      })
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Editor' }))
-
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe(`/documents/${FIRST_ID}`)
-      })
-    })
-
     it('lists one link per document, at the address of its page', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
-      await renderApp()
+      await renderApp(`/documents/${FIRST_ID}`)
 
       expect(documentLink('one.png')).toHaveAttribute(
         'href',
@@ -411,7 +420,7 @@ describe('AppLayout', () => {
 
     it('shows document names in the normal text colour, not link blue', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
-      await renderApp()
+      await renderApp(`/documents/${FIRST_ID}`)
 
       for (const name of ['one.png', 'two.png']) {
         expect(documentLink(name)).toHaveClass(
@@ -433,10 +442,7 @@ describe('AppLayout', () => {
       vi.mocked(listWorkflows).mockResolvedValue([
         workflowView('w1', 'Saved earlier'),
       ])
-      const user = userEvent.setup()
-      await renderApp()
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
+      await renderApp('/workflows/w1')
 
       expect(
         within(sidebar()).getByRole('link', { name: 'Saved earlier' }),
@@ -446,7 +452,7 @@ describe('AppLayout', () => {
     it('searches the documents by name or file name', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
       const user = userEvent.setup()
-      await renderApp()
+      await renderApp(`/documents/${FIRST_ID}`)
       const search = within(sidebar()).getByRole('searchbox', {
         name: 'Search images',
       })
@@ -475,8 +481,7 @@ describe('AppLayout', () => {
         workflowView('w2', 'Print'),
       ])
       const user = userEvent.setup()
-      await renderApp()
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
+      await renderApp('/workflows/w1')
 
       await user.type(
         within(sidebar()).getByRole('searchbox', { name: 'Search workflows' }),
@@ -514,16 +519,72 @@ describe('AppLayout', () => {
         screen.queryByRole('link', { name: 'one.png' }),
       ).not.toBeInTheDocument()
     })
+
+    it('opens the next document after deleting the open one', async () => {
+      vi.mocked(listDocuments)
+        .mockResolvedValueOnce([FIRST, SECOND])
+        .mockResolvedValue([SECOND])
+      let finishDelete: () => void = () => {}
+      vi.mocked(deleteDocument).mockReturnValue(
+        new Promise<undefined>((resolve) => {
+          finishDelete = () => resolve(undefined)
+        }),
+      )
+      const user = userEvent.setup()
+      const { router } = await renderApp(`/documents/${FIRST_ID}`)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for one.png' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete document' }),
+      )
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(`/documents/${SECOND_ID}`)
+      })
+      expect(deleteDocument).toHaveBeenCalledWith({ data: { id: FIRST_ID } })
+
+      finishDelete()
+
+      await waitFor(() => {
+        expect(screen.queryByRole('link', { name: 'one.png' })).toBeNull()
+      })
+      expect(router.state.location.pathname).toBe(`/documents/${SECOND_ID}`)
+    })
+
+    it('opens the document before when the deleted one was last', async () => {
+      vi.mocked(listDocuments)
+        .mockResolvedValueOnce([FIRST, SECOND])
+        .mockResolvedValue([FIRST])
+      vi.mocked(deleteDocument).mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      const { router } = await renderApp(`/documents/${SECOND_ID}`)
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for two.png' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete document' }),
+      )
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(`/documents/${FIRST_ID}`)
+      })
+    })
   })
 
   describe('workflows in the sidebar', () => {
-    async function showWorkflows(path = '/') {
+    async function showWorkflows(
+      path = '/workflows/w1',
+      others: ReadonlyArray<ReturnType<typeof workflowView>> = [],
+    ) {
       vi.mocked(listWorkflows).mockResolvedValue([
         workflowView('w1', 'Web sizes'),
+        ...others,
       ])
       const user = userEvent.setup()
       const rendered = await renderApp(path)
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
       return { user, ...rendered }
     }
 
@@ -541,6 +602,39 @@ describe('AppLayout', () => {
       expect(renameWorkflow).toHaveBeenCalledWith({
         data: { id: 'w1', name: 'Resize' },
       })
+    })
+
+    it('shows the new name at once, before the server has answered', async () => {
+      vi.mocked(renameWorkflow).mockReturnValue(new Promise(() => {}))
+      const { user } = await showWorkflows()
+
+      await user.dblClick(
+        within(sidebar()).getByText('Web sizes', { selector: 'span' }),
+      )
+      await user.keyboard('Resize{Enter}')
+
+      expect(
+        await within(sidebar()).findByText('Resize', { selector: 'span' }),
+      ).toBeVisible()
+    })
+
+    it('refuses a name another workflow has without asking the server', async () => {
+      const { user } = await showWorkflows('/workflows/w1', [
+        workflowView('w2', 'Thumbnails'),
+      ])
+
+      await user.dblClick(
+        within(sidebar()).getByText('Web sizes', { selector: 'span' }),
+      )
+      await user.keyboard('thumbnails{Enter}')
+
+      expect(await within(sidebar()).findByRole('alert')).toHaveTextContent(
+        'A workflow with this name already exists.',
+      )
+      expect(renameWorkflow).not.toHaveBeenCalled()
+      expect(
+        within(sidebar()).getByText('Web sizes', { selector: 'span' }),
+      ).toBeVisible()
     })
 
     it('shows why a rename failed', async () => {
@@ -611,6 +705,19 @@ describe('AppLayout', () => {
       })
     })
 
+    it('shows the new name at once, before the server has answered', async () => {
+      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(renameDocument).mockReturnValue(new Promise(() => {}))
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+
+      await user.dblClick(screen.getByText('one.png', { selector: 'span' }))
+      await user.keyboard('  Summer {Enter}')
+
+      expect(await screen.findByRole('link', { name: 'Summer' })).toBeVisible()
+      expect(screen.queryByRole('link', { name: 'one.png' })).toBeNull()
+    })
+
     it('starts editing on F2, so the keyboard can rename too', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST])
       const user = userEvent.setup()
@@ -652,17 +759,20 @@ describe('AppLayout', () => {
     })
   })
 
-  it('has no header: the page fills the area and the menu is in the panel', async () => {
+  it('has the menu bar across the top of every page, and in no floating panel', async () => {
     await renderApp()
 
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
-    expect(screen.getByRole('main').className).not.toMatch(/\bp-\d/)
+    const banner = await screen.findByRole('banner')
     expect(
-      within(await screen.findByRole('dialog', { name: 'Menu' })).getByRole(
-        'menubar',
-        { name: 'Application' },
-      ),
+      within(banner).getByRole('menubar', { name: 'Application' }),
     ).toBeVisible()
+    expect(screen.getAllByRole('menubar')).toHaveLength(1)
+    expect(
+      banner.compareDocumentPosition(screen.getByRole('main')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByRole('main').className).not.toMatch(/\bp-\d/)
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
   })
 
   describe('reordering documents', () => {
@@ -1094,15 +1204,16 @@ describe('AppLayout', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('is not shown on the home page, which has only the menu panel', async () => {
+    it('is not shown on the home page, which floats no panel', async () => {
       await renderApp()
 
       expect(
+        await screen.findByRole('menubar', { name: 'Application' }),
+      ).toBeVisible()
+      expect(
         screen.queryByRole('dialog', { name: 'Tools' }),
       ).not.toBeInTheDocument()
-      expect(
-        await screen.findByRole('dialog', { name: 'Menu' }),
-      ).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
     })
 
     it('leaves the menu available while a document has not loaded', async () => {
@@ -1110,7 +1221,11 @@ describe('AppLayout', () => {
       await renderApp(`/documents/${FIRST_ID}`)
       await screen.findByRole('alert')
 
-      expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('banner')).getByRole('menubar', {
+          name: 'Application',
+        }),
+      ).toBeVisible()
     })
   })
 })

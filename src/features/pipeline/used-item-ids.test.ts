@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -16,7 +16,7 @@ describe('naming what layers use by other ids', () => {
   it('renames the documents and workflows layers use at any depth, and leaves images alone', () => {
     const document = createDocumentLayerStep('d1')
     const workflow = createWorkflowLayerStep('w1', 's1')
-    const image = createImageLayerStep('s1')
+    const image = createPixelLayerStep('s1')
     const pipeline = pipelineOf(
       image,
       createGroupStep([document]),

@@ -26,6 +26,7 @@ const BYTES_PER_MEGABYTE = 1_000_000
 const NAME_COLUMN = 52
 const CATEGORY_COLUMN = 18
 const SCALES_COLUMN = 10
+const SIZE_COLUMN = 9
 
 const USAGE = `Usage: ${PROGRAM} models [options]
 
@@ -37,7 +38,7 @@ ${MODELS_ROOT}. Each file is pinned by SHA-256.
 Options:
   --category <name>    Only list one category
   --install <name>     Download and verify a model; repeat for several
-  --install-all        Download and verify every model (about 1.4 GB)
+  --install-all        Download and verify every model (about 1.1 GB)
   -h, --help           Show this help`
 
 const ARGS = {
@@ -126,12 +127,12 @@ async function run(options: ModelsOptions): Promise<ModelEntry[]> {
 
 function format(entries: ModelEntry[]): string {
   const lines = [
-    `${'model'.padEnd(NAME_COLUMN)}${'category'.padEnd(CATEGORY_COLUMN)}${'scales'.padEnd(SCALES_COLUMN)}size     state`,
+    `${'model'.padEnd(NAME_COLUMN)}${'category'.padEnd(CATEGORY_COLUMN)}${'scales'.padEnd(SCALES_COLUMN)}${'size'.padEnd(SIZE_COLUMN)}state`,
   ]
   for (const entry of entries) {
     const megabytes = `${(entry.bytes / BYTES_PER_MEGABYTE).toFixed(1)} MB`
     lines.push(
-      `${entry.name.padEnd(NAME_COLUMN)}${entry.category.padEnd(CATEGORY_COLUMN)}${entry.scales.join('/').padEnd(SCALES_COLUMN)}${megabytes.padEnd(9)}${entry.state}`,
+      `${entry.name.padEnd(NAME_COLUMN)}${entry.category.padEnd(CATEGORY_COLUMN)}${entry.scales.join('/').padEnd(SCALES_COLUMN)}${megabytes.padEnd(SIZE_COLUMN)}${entry.state}`,
     )
   }
   return lines.join('\n')

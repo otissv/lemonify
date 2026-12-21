@@ -11,26 +11,32 @@ export type SourceUsage =
   | { state: 'ready'; users: ReadonlyArray<ItemUser> }
   | { state: 'failed'; error: string }
 
+type ReadUsage = (request: {
+  data: { id: string }
+}) => Promise<ReadonlyArray<ItemUser>>
+
 /**
- * The documents and workflows that use the image, read again whenever
+ * The documents and workflows that use an item, read again whenever
  * `version` changes (after something on the page may have changed it). None
  * is read without an image.
  */
-export function useSourceUsage(
-  sourceId: string | undefined,
+export function useUsage(
+  read: ReadUsage,
+  failed: string,
+  id: string | undefined,
   version: number,
 ): SourceUsage | undefined {
   const [usage, setUsage] = useState<SourceUsage | undefined>(undefined)
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for the usage again
   useEffect(() => {
-    if (sourceId === undefined) {
+    if (id === undefined) {
       setUsage(undefined)
       return
     }
     let current = true
     setUsage({ state: 'loading' })
-    getSourceUsage({ data: { id: sourceId } }).then(
+    read({ data: { id } }).then(
       (users) => {
         if (current) setUsage({ state: 'ready', users })
       },
@@ -38,14 +44,24 @@ export function useSourceUsage(
         if (current)
           setUsage({
             state: 'failed',
-            error: errorMessage(caught, USAGE_FAILED),
+            error: errorMessage(caught, failed),
           })
       },
     )
     return () => {
       current = false
     }
-  }, [sourceId, version])
+  }, [id, version, read, failed])
 
   return usage
+}
+
+const readSourceUsage: ReadUsage = (request) => getSourceUsage(request)
+
+/** What uses one library image; none is read without an image. */
+export function useSourceUsage(
+  sourceId: string | undefined,
+  version: number,
+): SourceUsage | undefined {
+  return useUsage(readSourceUsage, USAGE_FAILED, sourceId, version)
 }

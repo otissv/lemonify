@@ -1,9 +1,16 @@
 import {
+  CLIP_SPAN,
+  MASKED_SPAN,
   PipelineStepKind,
   planSteps,
   stepAncestors,
 } from '@/features/pipeline/pipeline'
-import type { PlanStep, Pipeline } from '@/features/pipeline/pipeline'
+import type {
+  ClipSpan,
+  MaskedSpan,
+  PlanStep,
+  Pipeline,
+} from '@/features/pipeline/pipeline'
 
 /**
  * The steps of the picture a step is drawn in, as the planner sees them: the
@@ -27,6 +34,25 @@ function pictureSteps(
   return planSteps(picture)
 }
 
+/** The steps up to the step with `stepId`; inside a masked span, the span's own steps up to it, before its mask, after the steps ahead of the span; inside a clip span, its base and clipped steps the same way, before the clip. */
+function stepsUpTo(
+  steps: ReadonlyArray<PlanStep>,
+  stepId: string,
+  inclusive: boolean,
+): PlanStep[] | undefined {
+  for (const [index, step] of steps.entries()) {
+    if (step.id === stepId) return steps.slice(0, index + (inclusive ? 1 : 0))
+    if (step.kind !== MASKED_SPAN && step.kind !== CLIP_SPAN) continue
+    const inner = stepsUpTo(spanSteps(step), stepId, inclusive)
+    if (inner !== undefined) return [...steps.slice(0, index), ...inner]
+  }
+  return undefined
+}
+
+function spanSteps(step: MaskedSpan | ClipSpan): ReadonlyArray<PlanStep> {
+  return step.kind === MASKED_SPAN ? step.steps : [...step.base, ...step.steps]
+}
+
 function stepsAround(
   pipeline: Pick<Pipeline, 'steps'>,
   stepId: string,
@@ -34,9 +60,7 @@ function stepsAround(
 ): ReadonlyArray<PlanStep> | undefined {
   const steps = pictureSteps(pipeline, stepId)
   if (steps === undefined) return undefined
-  const index = steps.findIndex((step) => step.id === stepId)
-  if (index < 0) return undefined
-  return steps.slice(0, index + (inclusive ? 1 : 0))
+  return stepsUpTo(steps, stepId, inclusive)
 }
 
 /**

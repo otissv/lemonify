@@ -40,7 +40,8 @@ These terms are used the same way in code and docs; the full list is in [docs/gl
 | Node.js 22.18 or newer     | Everything      | Developed on Node 24.                                                               |
 | pnpm 10                    | Everything      | Install scripts of dependencies are blocked by default.                             |
 | A GPU with a Vulkan driver | AI upscale only | Every other feature runs on the CPU. See [doc/cli.md](doc/cli.md) for driver setup. |
-| Postgres 18                | Everything      | `compose.yaml` runs one in Docker; see Getting started.                             |
+| `vulkan-tools` (`vulkaninfo`) | ONNX AI tools on the GPU | Reads the GPU's free memory; a model that does not fit runs on the CPU (AI tools decision 49). |
+| Postgres 18 with pgvector  | Everything      | `compose.yaml` runs one in Docker; see Getting started. pgvector keeps search by meaning's numbers ([search by meaning](docs/search-by-meaning.md)). |
 
 ## Getting started
 
@@ -55,7 +56,7 @@ POSTGRES_DATABASE=lemonify
 POSTGRES_SCHEMA=public
 ```
 
-`compose.yaml` starts a Postgres 18 server with those settings, listening on `POSTGRES_HOST` and `POSTGRES_PORT` only. The app creates its tables when it starts.
+`compose.yaml` starts a Postgres 18 server with the pgvector extension and those settings, listening on `POSTGRES_HOST` and `POSTGRES_PORT` only. The app creates its tables, and the `vector` extension, when it starts; on a Postgres server of your own, install pgvector first.
 
 ```bash
 docker compose up -d
@@ -106,7 +107,7 @@ A command that waits for its jobs (`export`, `workflow run --follow`) leaves the
 
 ## Configuration
 
-Settings are environment variables, read from `.env` too. The `POSTGRES_` settings above are required; `LEMONIFY_DATABASE_POOL_SIZE` (default 10) sets how many connections each process keeps open. The `LEMONIFY_*` settings are all optional: `LEMONIFY_DATA_DIR` (default `.data`), `LEMONIFY_CPU_WORKERS` (how many CPU worker processes the web server starts, each running one job at a time; default one per core beyond the 4 kept for the web server, at least 1 and at most 4), `LEMONIFY_GPU_WORKERS` (how many GPU worker processes it starts while there is AI work; default 1, one per GPU), `LEMONIFY_MAX_UPLOAD_BYTES`, `LEMONIFY_MAX_BUNDLE_BYTES`, `LEMONIFY_MAX_RESULT_BYTES_PER_USER`, `LEMONIFY_MAX_STROKE_BYTES_PER_USER` (what one account's painted strokes may take in all its documents, default 1 GB), `PORT` (the website's port, default 4000; the next two follow it unless set), `LEMONIFY_BASE_URL`, `LEMONIFY_REALTIME_PORT`, `LEMONIFY_REALTIME_HOST`, `LEMONIFY_REALTIME_URL` (see [live updates](docs/live-updates.md)), `LEMONIFY_RESEND_API_KEY`, `LEMONIFY_EMAIL_FROM` (see [authentication](docs/authentication.md)) and others, defined in `src/server/config/config.ts`. Users sign up on the website; the CLI never creates one except the single local user on a machine that has none.
+Settings are environment variables, read from `.env` too. The `POSTGRES_` settings above are required; `LEMONIFY_DATABASE_POOL_SIZE` (default 10) sets how many connections each process keeps open. The `LEMONIFY_*` settings are all optional: `LEMONIFY_DATA_DIR` (default `.data`), `LEMONIFY_CPU_WORKERS` (how many CPU worker processes the web server starts, each running one job at a time; default one per core beyond the 4 kept for the web server, at least 1 and at most 4), `LEMONIFY_GPU_WORKERS` (how many GPU worker processes it starts while there is AI work; default 1, one per GPU), `LEMONIFY_ONNX_DEVICE` (where Denoise, Face restoration, Colourise, Deblur, Low-light enhance, Remove background, Click to select, Object removal, Depth map, Portrait focus, Sky selection, Person selection, Face selection, Smart crop and the ONNX tools after them run: `webgpu`, the default, or `cpu` for a machine with no GPU; search by meaning, [captions](docs/captions.md) and [text reading](docs/text-reading.md) always run on the CPU), `LEMONIFY_MAX_UPLOAD_BYTES`, `LEMONIFY_MAX_BUNDLE_BYTES`, `LEMONIFY_MAX_RESULT_BYTES_PER_USER`, `LEMONIFY_MAX_STROKE_BYTES_PER_USER` (what one account's painted strokes may take in all its documents, default 1 GB), `LEMONIFY_MAX_DEPTH_BYTES_PER_USER` (what one account's Portrait focus depths may take in all its documents, default 1 GB), `PORT` (the website's port, default 4000; the next two follow it unless set), `LEMONIFY_BASE_URL`, `LEMONIFY_REALTIME_PORT`, `LEMONIFY_REALTIME_HOST`, `LEMONIFY_REALTIME_URL` (see [live updates](docs/live-updates.md)), `LEMONIFY_RESEND_API_KEY`, `LEMONIFY_EMAIL_FROM` (see [authentication](docs/authentication.md)) and others, defined in `src/server/config/config.ts`. Users sign up on the website; the CLI never creates one except the single local user on a machine that has none.
 
 ## Scripts
 

@@ -78,7 +78,7 @@ function request(
 }
 
 describe('the new workflow from a document dialog', () => {
-  it('suggests the document’s name made unique, asks which image layer each input image goes in and what to do with the other images, and opens the new workflow', async () => {
+  it('suggests the document’s name made unique, asks which pixel layer each input image goes in and what to do with the other images, and opens the new workflow', async () => {
     vi.mocked(createWorkflowFromDocumentFn).mockResolvedValue(
       workflowView('w9', 'Poster 2'),
     )
@@ -125,7 +125,7 @@ describe('the new workflow from a document dialog', () => {
     expect(useUiStore.getState().createFrom).toBeUndefined()
   })
 
-  it('starts from a group, named after it, with a new input layer when the group has no image layer', async () => {
+  it('starts from a group, named after it, with a new input layer when the group has no pixel layer', async () => {
     vi.mocked(createWorkflowFromDocumentFn).mockResolvedValue(
       workflowView('w9', 'Soft'),
     )

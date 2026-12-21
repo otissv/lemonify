@@ -1,4 +1,6 @@
 import { UsedSnapshotSchema } from '@/features/workflows/used-snapshot'
+import { definitionLutIds } from '@/features/workflows/workflow'
+import { linkLuts } from './lut-links.ts'
 import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
 import type { Knex } from 'knex'
 
@@ -214,6 +216,12 @@ export class PostgresWorkflowDao implements WorkflowDao {
         updated_at: workflow.updatedAt,
       })
       await linkOperands(trx, workflow.id, workflow.definition)
+      await linkLuts(
+        trx,
+        'workflow',
+        workflow.id,
+        definitionLutIds(workflow.definition),
+      )
     })
   }
 
@@ -238,6 +246,19 @@ export class PostgresWorkflowDao implements WorkflowDao {
         'id',
         this.#database('workflow_operands')
           .where({ source_id: sourceId })
+          .select('workflow_id'),
+      )
+      .orderBy('updated_at', 'desc')
+      .orderBy('id', 'asc')
+    return rows.map(toWorkflow)
+  }
+
+  async listByLut(lutId: string): Promise<WorkflowRecord[]> {
+    const rows: WorkflowRow[] = await this.#database('workflows')
+      .whereIn(
+        'id',
+        this.#database('workflow_luts')
+          .where({ lut_id: lutId })
           .select('workflow_id'),
       )
       .orderBy('updated_at', 'desc')
@@ -282,6 +303,12 @@ export class PostgresWorkflowDao implements WorkflowDao {
           updated_at: change.now,
         })
       await linkOperands(trx, change.id, change.definition)
+      await linkLuts(
+        trx,
+        'workflow',
+        change.id,
+        definitionLutIds(change.definition),
+      )
       return reload(trx, change.id)
     })
   }
@@ -298,6 +325,12 @@ export class PostgresWorkflowDao implements WorkflowDao {
           updated_at: move.now,
         })
       await linkOperands(trx, move.id, move.definition)
+      await linkLuts(
+        trx,
+        'workflow',
+        move.id,
+        definitionLutIds(move.definition),
+      )
       return reload(trx, move.id)
     })
   }
@@ -310,6 +343,19 @@ export class PostgresWorkflowDao implements WorkflowDao {
       .where({ workflow_id: workflowId, position })
       .first()
     return row === undefined ? null : toEntry(row)
+  }
+
+  async listEntries(
+    workflowId: string,
+    from: number,
+    to: number,
+  ): Promise<WorkflowHistoryEntryRecord[]> {
+    const rows: EntryRow[] = await this.#database('workflow_history')
+      .where({ workflow_id: workflowId })
+      .andWhere('position', '>=', from)
+      .andWhere('position', '<', to)
+      .orderBy('position', 'asc')
+    return rows.map(toEntry)
   }
 
   async delete(id: string): Promise<void> {

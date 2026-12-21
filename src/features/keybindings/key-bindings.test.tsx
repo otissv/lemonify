@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -16,10 +16,16 @@ import {
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  baseLayer,
+  addedStepEntry,
+  documentView,
+  withHistory,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
@@ -45,7 +51,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
 function press(
@@ -70,7 +76,7 @@ describe('key bindings', () => {
     vi.mocked(listSources).mockResolvedValue([])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
   })
 
   afterEach(() => {
@@ -78,10 +84,11 @@ describe('key bindings', () => {
   })
 
   it('undo with the default key, taking the key from the browser', async () => {
+    const blur = createSharpStep('blur')
     vi.mocked(getDocument).mockResolvedValue({
-      ...documentView([createSharpStep('blur')]),
+      ...documentView([blur]),
       revision: 3,
-      canUndo: true,
+      ...withHistory([addedStepEntry(blur, 1)]),
     })
     vi.mocked(undoDocument).mockResolvedValue({
       ...documentView(),
@@ -108,9 +115,10 @@ describe('key bindings', () => {
   })
 
   it('does nothing while typing in a field', async () => {
+    const blur = createSharpStep('blur')
     vi.mocked(getDocument).mockResolvedValue({
-      ...documentView(),
-      canUndo: true,
+      ...documentView([blur]),
+      ...withHistory([addedStepEntry(blur, 1)]),
     })
     await openDocument()
     const search = await screen.findByRole('searchbox', {
@@ -121,6 +129,20 @@ describe('key bindings', () => {
 
     expect(notPrevented).toBe(true)
     expect(undoDocument).not.toHaveBeenCalled()
+  })
+
+  it('picks a layer tool with its Photoshop letter (agent painting decision 11)', async () => {
+    vi.mocked(getDocument).mockResolvedValue(documentView())
+    await openDocument()
+    act(() => {
+      useUiStore.getState().selectStep(DOCUMENT_ID, baseLayer('any').id)
+    })
+
+    press('KeyB')
+
+    await waitFor(() => {
+      expect(useUiStore.getState().layerTool).toBe('brush')
+    })
   })
 
   it('shows a panel with its key', async () => {
@@ -134,11 +156,17 @@ describe('key bindings', () => {
     })
   })
 
-  it('adds the tool whose key is pressed after the selected step', async () => {
+  it('adds the tool whose key the User bound, after the selected step', async () => {
+    vi.mocked(getKeybindings).mockResolvedValue(
+      keybindingsView(
+        { version: 1, bindings: { 'tool.sharp.blur': ['alt+shift+b'] } },
+        '2026-01-01T00:00:00.000Z',
+      ),
+    )
     vi.mocked(getDocument).mockResolvedValue(documentView())
     await openDocument()
 
-    press('KeyB')
+    press('KeyB', { altKey: true, shiftKey: true })
 
     await waitFor(() => {
       const steps =
@@ -154,10 +182,11 @@ describe('key bindings', () => {
         '2026-01-01T00:00:00.000Z',
       ),
     )
+    const blur = createSharpStep('blur')
     vi.mocked(getDocument).mockResolvedValue({
-      ...documentView(),
+      ...documentView([blur]),
       revision: 1,
-      canUndo: true,
+      ...withHistory([addedStepEntry(blur, 1)]),
     })
     vi.mocked(undoDocument).mockResolvedValue({
       ...documentView(),

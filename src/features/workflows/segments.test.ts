@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
-  IMAGE_LAYER_KIND,
-  createImageLayerStep,
+  PIXEL_LAYER_KIND,
+  createPixelLayerStep,
   createInputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -51,9 +51,9 @@ describe('inputLayerOf', () => {
     const input = createInputLayerStep()
     const steps = [
       createSharpStep('blur'),
-      createImageLayerStep('fixed'),
+      createPixelLayerStep('fixed'),
       input,
-      createImageLayerStep(),
+      createPixelLayerStep(),
     ]
 
     expect(inputLayerOf(pipelineOf(...steps))).toEqual(input)
@@ -65,7 +65,7 @@ describe('inputLayerOf', () => {
       createGroupStep([createGroupStep([input])]),
     ])
 
-    expect(inputLayerOf(pipelineOf(createImageLayerStep(), embedded))).toEqual(
+    expect(inputLayerOf(pipelineOf(createPixelLayerStep(), embedded))).toEqual(
       input,
     )
   })
@@ -73,23 +73,23 @@ describe('inputLayerOf', () => {
   it('refuses a pipeline with no input layer, which no workflow is', () => {
     expect(() =>
       inputLayerOf(
-        pipelineOf(createImageLayerStep('a'), createSharpStep('blur')),
+        pipelineOf(createPixelLayerStep('a'), createSharpStep('blur')),
       ),
     ).toThrow('This pipeline has no input layer.')
   })
 })
 
 describe('fillInputLayer', () => {
-  it('turns the input layer into an image layer drawing the image, with its id, name and placement, and leaves the other layers as they are', () => {
+  it('turns the input layer into a pixel layer drawing the image, with its id, name and placement, and leaves the other layers as they are', () => {
     const input = { ...createInputLayerStep(), name: 'Photo', opacity: 40 }
-    const logo = createImageLayerStep('logo')
+    const logo = createPixelLayerStep('logo')
 
     const filled = fillInputLayer(pipelineOf(input, logo), 'src-9')
 
     const { kind: _kind, ...kept } = input
     expect(filled.steps[0]).toEqual({
       ...kept,
-      kind: IMAGE_LAYER_KIND,
+      kind: PIXEL_LAYER_KIND,
       sourceId: 'src-9',
     })
     expect(filled.steps[1]).toEqual(logo)
@@ -102,7 +102,7 @@ describe('fillInputLayer', () => {
     const filled = fillInputLayer(pipelineOf(embedded), 'src-9')
 
     expect(filled.steps[0]).toMatchObject({
-      steps: [{ id: input.id, kind: IMAGE_LAYER_KIND, sourceId: 'src-9' }],
+      steps: [{ id: input.id, kind: PIXEL_LAYER_KIND, sourceId: 'src-9' }],
     })
   })
 
@@ -181,7 +181,7 @@ describe('the pipeline a workflow layer draws', () => {
 
     expect(pipeline.canvas).toMatchObject({ width: 30, height: 20 })
     expect(pipeline.steps[0]).toMatchObject({
-      kind: IMAGE_LAYER_KIND,
+      kind: PIXEL_LAYER_KIND,
       sourceId: 'src-layer',
     })
   })

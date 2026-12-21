@@ -1,7 +1,7 @@
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { IMAGE_LAYER_KIND, isInputLayer } from '@/features/pipeline/layer-kinds'
+import { PIXEL_LAYER_KIND, isInputLayer } from '@/features/pipeline/layer-kinds'
 import type {
-  ImageLayerStep,
+  PixelLayerStep,
   InputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import { leafSteps, replaceStep } from '@/features/pipeline/pipeline'
@@ -17,7 +17,7 @@ const NO_INPUT_LAYER = 'This pipeline has no input layer.'
 
 /**
  * Where an input image goes: the workflow's input layer, at any depth of
- * groups and embedded document layers. Every image layer is a fixed picture
+ * groups and embedded document layers. Every pixel layer is a fixed picture
  * that draws the same image in every item. Throws for a pipeline with no
  * input layer, which no workflow has (`WorkflowPipelineSchema`).
  */
@@ -28,15 +28,15 @@ export function inputLayerOf(pipeline: Pipeline): InputLayerStep {
   throw new RangeError(NO_INPUT_LAYER)
 }
 
-/** The input layer as an image layer drawing `sourceId`, with its id, name and placement. */
+/** The input layer as a pixel layer drawing `sourceId`, with its id, name and placement. */
 function filledLayer(
   { kind: _kind, ...layer }: InputLayerStep,
   sourceId: string,
-): ImageLayerStep {
-  return { ...layer, kind: IMAGE_LAYER_KIND, sourceId }
+): PixelLayerStep {
+  return { ...layer, kind: PIXEL_LAYER_KIND, sourceId }
 }
 
-/** The pipeline with `sourceId` drawn in its input layer, which becomes an image layer. */
+/** The pipeline with `sourceId` drawn in its input layer, which becomes a pixel layer. */
 export function fillInputLayer(pipeline: Pipeline, sourceId: string): Pipeline {
   return replaceStep(pipeline, filledLayer(inputLayerOf(pipeline), sourceId))
 }

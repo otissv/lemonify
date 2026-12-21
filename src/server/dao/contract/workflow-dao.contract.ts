@@ -2,7 +2,7 @@ import { EMPTY_SNAPSHOT } from '@/features/workflows/used-snapshot'
 import { describe, expect, it } from 'vitest'
 
 import type { WorkflowHistoryPatch } from '@/features/workflows/workflow-change'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
@@ -119,7 +119,7 @@ function drawing(sourceId: string): WorkflowDefinition {
     ...definition,
     pipeline: {
       ...definition.pipeline,
-      steps: [...definition.pipeline.steps, createImageLayerStep(sourceId)],
+      steps: [...definition.pipeline.steps, createPixelLayerStep(sourceId)],
     },
   }
 }
@@ -203,6 +203,24 @@ export function workflowDaoContract(
       expect(await dao.findEntry('wf-1', 0)).not.toBeNull()
       expect(await dao.findEntry('wf-1', 1)).not.toBeNull()
       expect(await dao.findEntry('wf-1', 2)).toBeNull()
+      await close()
+    })
+
+    it('lists the entries in a range of positions, in order', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow())
+      for (let revision = 0; revision < 3; revision += 1) {
+        await dao.applyChange(recorded({ expectedRevision: revision }))
+      }
+      const listed = await dao.listEntries('wf-1', -1, 2)
+      expect(listed.map(({ position }) => position)).toEqual([0, 1])
+      expect(listed[0]).toEqual({
+        workflowId: 'wf-1',
+        position: 0,
+        patch: PATCH,
+        createdAt: T1,
+      })
+      expect(await dao.listEntries('wf-1', 3, 9)).toEqual([])
       await close()
     })
 

@@ -1,3 +1,4 @@
+import { maskSummary } from '@/features/masks/mask-summary'
 import {
   RiArrowDownLine,
   RiArrowUpLine,
@@ -10,8 +11,9 @@ import { Button } from '@/components/ui/button'
 import { aiStepSummary } from '@/features/ai/ai-defaults'
 import type { AiRun } from '@/features/documents/document-render'
 import { cancelAiRun } from '@/features/documents/document-render-sync'
-import { DEFAULT_STEP_BLEND } from '@/features/pipeline/step-blend'
-import type { StepBlend } from '@/features/pipeline/step-blend'
+import { blendSummary } from '@/features/pipeline/step-blend'
+import { lutSummary } from '@/features/luts/lut-summary'
+import { useLutName } from '@/features/luts/use-lut-name'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
@@ -27,6 +29,8 @@ import {
   StepThumbnail,
 } from '@/features/documents/step-pictures'
 import { cn } from '@/lib/utils'
+import { portraitFocusSummary } from '@/features/portrait-focus/portrait-focus'
+import { usePortraitFocusStatus } from '@/features/portrait-focus/use-portrait-focus-status'
 import { JobState } from '@/server/jobs/job-types'
 import { PERCENT } from '@/lib/numbers'
 
@@ -64,12 +68,18 @@ export interface StepRowProps {
   pictures?: StepPictureChoice
   /** The server has no result for this AI step yet, or, for a document or workflow layer, for an AI step in what it uses. */
   outOfDate: boolean
+  /** For a Portrait focus step: the picture before it changed since its depth was worked out (AI tools decision 30). */
+  depthOutOfDate?: boolean
   /** For a layer: the names of the image, document or workflow it uses. */
   names: LayerNames
   /** Why the server left this step out of the picture, if it did. */
   skipped: string | undefined
   /** The row's ⋯ menu, for a step that has more to do than the row's buttons. */
   menu?: React.ReactNode
+  /** The button that adds the step's own mask or edits it, for a step that can have one. */
+  mask?: React.ReactNode
+  /** The steps of the step's mask, listed under its picture. */
+  maskSteps?: React.ReactNode
   run: AiRun | undefined
   onSelect: (stepId: string, modifiers: SelectModifiers) => void
   onToggle: (stepId: string, isOn: boolean) => void
@@ -90,26 +100,23 @@ function runStatus(run: AiRun): StepStatus {
   }
   if (run.state === JobState.Running) {
     const percent = Math.round(run.progress * PERCENT)
-    return { text: `Running ${percent}%`, problem: false, running: true }
+    return {
+      text: `Running ${percent}%`,
+      problem: false,
+      running: true,
+    }
   }
   return { text: 'Waiting to run', problem: false, running: true }
 }
 
 /** "multiply 50%": how a step's result is blended, naming only what differs from normal and 100%. */
-function blendSummary(blend: StepBlend): string {
-  const parts: string[] = []
-  if (blend.mode !== DEFAULT_STEP_BLEND.mode) parts.push(blend.mode)
-  if (blend.opacity !== DEFAULT_STEP_BLEND.opacity)
-    parts.push(`${blend.opacity}%`)
-  return parts.join(' ')
-}
-
 function statusOf(
   step: LeafStep,
   names: LayerNames,
   outOfDate: boolean,
   skipped: string | undefined,
   run: AiRun | undefined,
+  lutName: string | undefined,
 ): StepStatus {
   const problem = stepProblem(step) ?? skipped
   if (problem !== undefined)
@@ -130,6 +137,17 @@ function statusOf(
     const parts = step.blend ? [options, blendSummary(step.blend)] : [options]
     return { text: parts.join(' · '), problem: false, running: false }
   }
+  if (step.kind === PipelineStepKind.MaskLayer) {
+    return { text: maskSummary(step.mask), problem: false, running: false }
+  }
+  if (step.kind === PipelineStepKind.PortraitFocus) {
+    const text = portraitFocusSummary(step.settings)
+    return { text, problem: false, running: false }
+  }
+  if (step.kind === PipelineStepKind.Lut) {
+    const text = lutSummary(step, lutName)
+    return { text, problem: false, running: false }
+  }
   if (run?.stepId === step.id) return runStatus(run)
   if (outOfDate) return { text: 'Not run yet', problem: false, running: false }
   return { text: aiStepSummary(step), problem: false, running: false }
@@ -149,8 +167,11 @@ export function StepRow({
   pictures,
   names,
   outOfDate,
+  depthOutOfDate = false,
   skipped,
   menu,
+  mask,
+  maskSteps,
   run,
   onSelect,
   onToggle,
@@ -158,7 +179,12 @@ export function StepRow({
   onMove,
 }: StepRowProps): React.JSX.Element {
   const label = pipelineStepTitle(step)
-  const status = statusOf(step, names, outOfDate, skipped, run)
+  const lutName = useLutName(step)
+  const depth = usePortraitFocusStatus(step, depthOutOfDate, skipped)
+  const status =
+    depth === undefined
+      ? statusOf(step, names, outOfDate, skipped, run, lutName)
+      : { ...depth, running: false }
 
   function handleSelect(event: React.MouseEvent<HTMLButtonElement>): void {
     onSelect(step.id, {
@@ -230,33 +256,36 @@ export function StepRow({
         </StepPictures>
       )}
       {pictures === undefined && (
-        <button
-          type="button"
-          aria-current={selected ? 'true' : undefined}
-          aria-label={label}
-          className="flex items-center gap-2 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={handleSelect}
-        >
-          {pictures === undefined && <StepThumbnail url={thumbnail} />}
-          <span className="flex min-w-0 flex-col">
-            <span
-              data-slot="step-name"
-              title={label}
-              className="truncate text-body-md"
-            >
-              {label}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-current={selected ? 'true' : undefined}
+            aria-label={label}
+            className="flex items-center gap-2 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            onClick={handleSelect}
+          >
+            {pictures === undefined && <StepThumbnail url={thumbnail} />}
+            <span className="flex min-w-0 flex-col">
+              <span
+                data-slot="step-name"
+                title={label}
+                className="truncate text-body-md"
+              >
+                {label}
+              </span>
+              <span
+                className={cn(
+                  'truncate text-caption',
+                  status.problem ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
+                {status.text}
+              </span>
             </span>
-            <span
-              className={cn(
-                'truncate text-caption',
-                status.problem ? 'text-destructive' : 'text-muted-foreground',
-              )}
-            >
-              {status.text}
-            </span>
-          </span>
-        </button>
+          </button>
+        </div>
       )}
+      {maskSteps}
       <div className="flex items-center justify-end gap-1">
         {status.running && (
           <Button
@@ -268,6 +297,7 @@ export function StepRow({
             Cancel
           </Button>
         )}
+        {mask}
         {menu}
         <Button
           variant="ghost"

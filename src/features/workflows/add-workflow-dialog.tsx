@@ -1,6 +1,7 @@
 import { RiAddLine } from '@remixicon/react'
 import { useRouter } from '@tanstack/react-router'
 import { useId, useState } from 'react'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -70,7 +71,7 @@ export function AddWorkflowDialog({
     event.preventDefault()
     const parsed = WorkflowNameSchema.safeParse(name)
     if (!parsed.success) {
-      setProblem(parsed.error.issues[0]?.message ?? 'Enter a name.')
+      setProblem(writtenIssueMessage(parsed.error, 'Enter a name.'))
       return
     }
     setBusy(true)

@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { DocumentView } from '@/features/documents/document'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { MAX_HISTORY_ENTRIES } from '@/features/pipeline/document-change'
+import { HISTORY_WINDOW } from '@/features/pipeline/edit-history'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
+import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { ConflictError, NotFoundError, ValidationError } from '../errors'
@@ -80,6 +82,7 @@ beforeEach(async () => {
   }
   publisher = new RecordingPublisher()
   service = new DocumentService({
+    luts: new MemoryLutDao(store),
     documents: new MemoryDocumentDao(store),
     sources: sourceDao,
     clock,
@@ -91,6 +94,7 @@ beforeEach(async () => {
       workflows: new MemoryWorkflowDao(store),
     }),
     strokeByteLimit: Number.MAX_SAFE_INTEGER,
+    depthByteLimit: Number.MAX_SAFE_INTEGER,
   })
   await addSource('src-1')
 })
@@ -100,7 +104,7 @@ describe('create, list and get', () => {
     const view = await service.create(ANN, 'src-1')
     expect(view.pipeline.steps).toEqual([
       expect.objectContaining({
-        kind: 'image-layer',
+        kind: 'pixel-layer',
         sourceId: 'src-1',
         enabled: true,
       }),
@@ -377,6 +381,54 @@ describe('undo and redo', () => {
     expect(redoneAgain.canRedo).toBe(false)
   })
 
+  it('sends the Edit history entries either side of the cursor, so the editor can undo and redo at once', async () => {
+    const created = await service.create(ANN, 'src-1')
+    expect(created.history).toEqual({
+      undo: [],
+      redo: [],
+      undoBeyond: false,
+      redoBeyond: false,
+    })
+    await service.change(ANN, created.id, 0, addBlur(STEP_A))
+    await service.change(ANN, created.id, 1, addBlur(STEP_B, 2))
+
+    const undone = await service.undo(ANN, created.id, 2)
+
+    expect(undone.history).toEqual({
+      undo: [
+        {
+          forward: addBlur(STEP_A),
+          inverse: { type: 'remove-step', stepId: STEP_A },
+        },
+      ],
+      redo: [
+        {
+          forward: addBlur(STEP_B, 2),
+          inverse: { type: 'remove-step', stepId: STEP_B },
+        },
+      ],
+      undoBeyond: false,
+      redoBeyond: false,
+    })
+  })
+
+  it('sends no more than the window of entries, saying there are more', async () => {
+    const created = await service.create(ANN, 'src-1')
+    let view = created
+    for (let index = 0; index <= HISTORY_WINDOW; index += 1) {
+      view = await service.change(
+        ANN,
+        created.id,
+        view.revision,
+        addBlur(`00000000-0000-4000-8000-${String(index).padStart(12, '0')}`),
+      )
+    }
+
+    expect(view.history.undo).toHaveLength(HISTORY_WINDOW)
+    expect(view.history.undoBeyond).toBe(true)
+    expect(view.canUndo).toBe(true)
+  })
+
   it('says so when there is nothing to undo or redo', async () => {
     const created = await service.create(ANN, 'src-1')
     await expect(service.undo(ANN, created.id, 0)).rejects.toThrow(
@@ -471,7 +523,7 @@ describe('layers', () => {
     const created = await service.create(ANN, 'src-1')
     const layered = await service.change(ANN, created.id, 0, {
       type: 'add-step',
-      step: createImageLayerStep('src-2'),
+      step: createPixelLayerStep('src-2'),
       index: 1,
     })
 
@@ -483,7 +535,7 @@ describe('layers', () => {
   it('links the image of a layer, and unlinks it when the layer goes', async () => {
     await addSource('src-2')
     const created = await service.create(ANN, 'src-1')
-    const layer = createImageLayerStep('src-2')
+    const layer = createPixelLayerStep('src-2')
     await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: layer,
@@ -505,7 +557,7 @@ describe('layers', () => {
     await expect(
       service.change(ANN, created.id, 0, {
         type: 'add-step',
-        step: createImageLayerStep('src-b'),
+        step: createPixelLayerStep('src-b'),
         index: 1,
       }),
     ).rejects.toThrow(NotFoundError)
@@ -540,7 +592,7 @@ describe('layers', () => {
     if (first === undefined) throw new Error('no step')
     const layered = await service.change(ANN, created.id, 0, {
       type: 'add-step',
-      step: createImageLayerStep('src-2'),
+      step: createPixelLayerStep('src-2'),
       index: 1,
     })
 
@@ -561,9 +613,9 @@ describe('layers', () => {
     expect(await isLinked('src-1')).toBe(false)
   })
 
-  it('holds an empty image layer, which is not the document image and uses no image', async () => {
+  it('holds an empty pixel layer, which is not the document image and uses no image', async () => {
     const created = await service.create(ANN, 'src-1')
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
 
     const added = await service.change(ANN, created.id, 0, {
       type: 'add-step',
@@ -582,7 +634,7 @@ describe('layers', () => {
       { width: 4, height: 3, background: 'transparent' },
       'Blank',
     )
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: empty,
@@ -613,7 +665,7 @@ describe('layers', () => {
       { width: 4, height: 3, background: 'transparent' },
       'Blank',
     )
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     await service.change(ANN, created.id, 0, {
       type: 'add-step',
       step: empty,
@@ -674,7 +726,7 @@ describe('telling the person’s tabs', () => {
     await service.createFromPipeline(
       ANN,
       'Made',
-      pipelineOf(createImageLayerStep('src-1')),
+      pipelineOf(createPixelLayerStep('src-1')),
     )
 
     expect(publisher.eventsFor('ann')).toEqual([{ type: 'documents.changed' }])

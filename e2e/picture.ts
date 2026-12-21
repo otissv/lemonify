@@ -1,0 +1,106 @@
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+/** The picture the document canvas shows: a frame the browser engine drew, or an image where the server previews draw it. */
+export const SHOWN_PICTURE = '[data-slot="canvas"] [data-slot="picture"]'
+
+/** The rendered picture, not the original: the engine's frame, or the server's preview where no engine runs (decision 13 of the browser preview to-do). */
+export const RENDERED_PICTURE = `${SHOWN_PICTURE}:is([data-picture-key], img[src*="/renders/preview/"])`
+
+/** Says the server is still making its part of the picture (decision 5). */
+const RENDERING_BADGE = '[data-slot="rendering-badge"]'
+
+export interface PicturePixels {
+  width: number
+  height: number
+  /** RGBA rows, top row first, alpha not premultiplied. */
+  data: number[]
+}
+
+/** Waits until the canvas shows its rendered picture, up to date. */
+export async function expectRendered(
+  page: Page,
+  timeout: number,
+): Promise<Locator> {
+  const picture = page.locator(RENDERED_PICTURE)
+  await expect(picture).toBeVisible({ timeout })
+  await expect(page.locator(RENDERING_BADGE)).toHaveCount(0, { timeout })
+  return picture
+}
+
+/** What names the picture shown: the engine frame's render key, or the image's address. */
+export async function pictureIdentity(picture: Locator): Promise<string> {
+  return picture.evaluate((element) =>
+    element instanceof HTMLImageElement
+      ? element.src
+      : (element.getAttribute('data-picture-key') ?? ''),
+  )
+}
+
+/**
+ * The picture's own pixels, as drawn on screen before the page scales it: an
+ * image's decoded pixels, or the engine frame's sharpest level, put together
+ * from its tiles (decision 27 of the browser preview to-do). A frame whose
+ * sharpest level is not drawn in full has no such picture, and fails.
+ */
+export async function picturePixels(picture: Locator): Promise<PicturePixels> {
+  return picture.evaluate(async (element) => {
+    const surface = document.createElement('canvas')
+    if (element instanceof HTMLImageElement) {
+      await element.decode()
+      surface.width = element.naturalWidth
+      surface.height = element.naturalHeight
+      surface.getContext('2d')?.drawImage(element, 0, 0)
+    } else if (element.hasAttribute('data-picture-key')) {
+      const tiles = [
+        ...element.querySelectorAll<HTMLCanvasElement>(
+          'canvas[data-slot="picture-tile"]',
+        ),
+      ].map((tile) => {
+        const share = (value: string): number => Number.parseFloat(value) / 100
+        const width = Math.round(tile.width / share(tile.style.width))
+        const height = Math.round(tile.height / share(tile.style.height))
+        const left = Math.round(share(tile.style.left) * width)
+        const top = Math.round(share(tile.style.top) * height)
+        return { tile, width, height, left, top }
+      })
+      const width = Math.max(...tiles.map((tile) => tile.width))
+      const sharpest = tiles.filter((tile) => tile.width === width)
+      const height = sharpest[0]?.height ?? 0
+      let covered = 0
+      for (const { tile } of sharpest) covered += tile.width * tile.height
+      if (covered !== width * height) {
+        throw new Error('The frame’s sharpest level is not drawn in full.')
+      }
+      surface.width = width
+      surface.height = height
+      const drawing = surface.getContext('2d')
+      for (const { tile, left, top } of sharpest) {
+        drawing?.drawImage(tile, left, top)
+      }
+    } else {
+      throw new Error('The picture is neither an image nor an engine frame.')
+    }
+    const context = surface.getContext('2d')
+    if (context === null) throw new Error('No 2D context.')
+    const { data } = context.getImageData(0, 0, surface.width, surface.height)
+    return { width: surface.width, height: surface.height, data: [...data] }
+  })
+}
+
+/** The size of the picture's own pixels as drawn: the image's natural size, or that of the engine frame's sharpest level. */
+export async function pictureSize(picture: Locator): Promise<[number, number]> {
+  const { width, height } = await picturePixels(picture)
+  return [width, height]
+}
+
+/** The RGBA of the picture at a share of its width and height. */
+export async function pixelAt(
+  picture: Locator,
+  x: number,
+  y: number,
+): Promise<number[]> {
+  const { width, height, data } = await picturePixels(picture)
+  const at = (Math.floor(y * height) * width + Math.floor(x * width)) * 4
+  return data.slice(at, at + 4)
+}

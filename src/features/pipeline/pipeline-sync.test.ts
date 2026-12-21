@@ -6,6 +6,9 @@ import {
   undoDocument,
 } from '@/features/documents/document-functions'
 import type { DocumentView } from '@/features/documents/document'
+import type { HistoryPatch } from '@/features/pipeline/document-change'
+import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
+import type { EditHistory } from '@/features/pipeline/edit-history'
 import {
   applyEdit,
   isNewer,
@@ -27,10 +30,16 @@ vi.mock('@/features/documents/document-functions', () => ({
 import { pipelineOf } from '@/test/pipelines'
 import { resetStores } from '@/store/reset-stores'
 
+/** An Edit history with entries the test does not look at. */
+const UNDOABLE: EditHistory<HistoryPatch> = {
+  ...EMPTY_EDIT_HISTORY,
+  undoBeyond: true,
+}
+
 function view(
   revision: number,
   steps: DocumentView['pipeline']['steps'],
-  canUndo = false,
+  history: EditHistory<HistoryPatch> = EMPTY_EDIT_HISTORY,
 ): DocumentView {
   return {
     id: 'd1',
@@ -46,8 +55,9 @@ function view(
     sources: [],
     pipeline: pipelineOf(...steps),
     revision,
-    canUndo,
-    canRedo: false,
+    canUndo: history.undo.length > 0 || history.undoBeyond,
+    canRedo: history.redo.length > 0 || history.redoBeyond,
+    history,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   }
@@ -77,7 +87,7 @@ describe('document sync', () => {
 
   it('shows an edit at once and sends it on the revision the server last confirmed', async () => {
     const blur = createSharpStep('blur')
-    vi.mocked(changeDocument).mockResolvedValue(view(1, [blur], true))
+    vi.mocked(changeDocument).mockResolvedValue(view(1, [blur], UNDOABLE))
     const done = applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
     expect(currentPipeline(usePipelineStore.getState(), 'd1')?.steps).toEqual([
       blur,
@@ -110,7 +120,7 @@ describe('document sync', () => {
     })
     await Promise.resolve()
     expect(settled).toBe(false)
-    reply(view(1, [blur], true))
+    reply(view(1, [blur], UNDOABLE))
     await waiting
 
     expect(session().pending).toEqual([])
@@ -124,8 +134,8 @@ describe('document sync', () => {
     const blur = createSharpStep('blur')
     const flip = createSharpStep('flip')
     vi.mocked(changeDocument)
-      .mockResolvedValueOnce(view(1, [blur], true))
-      .mockResolvedValueOnce(view(2, [blur, flip], true))
+      .mockResolvedValueOnce(view(1, [blur], UNDOABLE))
+      .mockResolvedValueOnce(view(2, [blur, flip], UNDOABLE))
     const first = applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
     const second = applyEdit('d1', { type: 'add-step', step: flip, index: 1 })
     await Promise.all([first, second])
@@ -155,13 +165,74 @@ describe('document sync', () => {
   it('undoes through the server, and only when there is something to undo', async () => {
     await undoEdit('d1')
     expect(undoDocument).not.toHaveBeenCalled()
-    usePipelineStore.getState().confirmDocument(view(1, [], true), true)
+    usePipelineStore.getState().confirmDocument(view(1, [], UNDOABLE), true)
     vi.mocked(undoDocument).mockResolvedValue(view(2, []))
     await undoEdit('d1')
     expect(undoDocument).toHaveBeenCalledWith({
       data: { id: 'd1', revision: 1 },
     })
     expect(session().confirmed.revision).toBe(2)
+  })
+
+  it('shows an undo at once from the Edit history, and the server confirms it', async () => {
+    const blur = createSharpStep('blur')
+    const entry: HistoryPatch = {
+      forward: { type: 'add-step', step: blur, index: 0 },
+      inverse: { type: 'remove-step', stepId: blur.id },
+    }
+    usePipelineStore
+      .getState()
+      .confirmDocument(
+        view(1, [blur], { ...EMPTY_EDIT_HISTORY, undo: [entry] }),
+        true,
+      )
+    let reply: (value: DocumentView) => void = () => {}
+    vi.mocked(undoDocument).mockReturnValue(
+      new Promise<DocumentView>((resolve) => {
+        reply = resolve
+      }),
+    )
+
+    const done = undoEdit('d1')
+
+    expect(currentPipeline(usePipelineStore.getState(), 'd1')?.steps).toEqual(
+      [],
+    )
+    reply(view(2, [], { ...EMPTY_EDIT_HISTORY, redo: [entry] }))
+    await done
+    expect(session().confirmed.revision).toBe(2)
+    expect(session().pending).toEqual([])
+    expect(currentPipeline(usePipelineStore.getState(), 'd1')?.steps).toEqual(
+      [],
+    )
+  })
+
+  it('puts right an undo the server refuses, as it does an edit (decision 10 of the browser preview to-do)', async () => {
+    const blur = createSharpStep('blur')
+    const held = view(1, [blur], {
+      ...EMPTY_EDIT_HISTORY,
+      undo: [
+        {
+          forward: { type: 'add-step', step: blur, index: 0 },
+          inverse: { type: 'remove-step', stepId: blur.id },
+        },
+      ],
+    })
+    usePipelineStore.getState().confirmDocument(held, true)
+    vi.mocked(undoDocument).mockRejectedValue(
+      new Error('This document is used by the one it would use.'),
+    )
+    vi.mocked(getDocument).mockResolvedValue(held)
+
+    await undoEdit('d1')
+
+    expect(session().error).toBe(
+      'This document is used by the one it would use.',
+    )
+    expect(session().pending).toEqual([])
+    expect(currentPipeline(usePipelineStore.getState(), 'd1')?.steps).toEqual([
+      blur,
+    ])
   })
 
   describe('when another tab changed the document first', () => {
@@ -172,8 +243,8 @@ describe('document sync', () => {
         .mockRejectedValueOnce(
           new Error('This image was changed somewhere else.'),
         )
-        .mockResolvedValueOnce(view(2, [flip, blur], true))
-      vi.mocked(getDocument).mockResolvedValue(view(1, [flip], true))
+        .mockResolvedValueOnce(view(2, [flip, blur], UNDOABLE))
+      vi.mocked(getDocument).mockResolvedValue(view(1, [flip], UNDOABLE))
 
       await applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
 
@@ -192,13 +263,15 @@ describe('document sync', () => {
     it('drops an edit that no longer applies, says so, and sends the rest', async () => {
       const flip = createSharpStep('flip')
       const blur = createSharpStep('blur')
-      usePipelineStore.getState().confirmDocument(view(1, [flip], true), true)
+      usePipelineStore
+        .getState()
+        .confirmDocument(view(1, [flip], UNDOABLE), true)
       vi.mocked(changeDocument)
         .mockRejectedValueOnce(
           new Error('This image was changed somewhere else.'),
         )
-        .mockResolvedValueOnce(view(3, [flip, blur], true))
-      vi.mocked(getDocument).mockResolvedValue(view(2, [], true))
+        .mockResolvedValueOnce(view(3, [flip, blur], UNDOABLE))
+      vi.mocked(getDocument).mockResolvedValue(view(2, [], UNDOABLE))
 
       const first = applyEdit('d1', { type: 'remove-step', stepId: flip.id })
       const second = applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
@@ -217,11 +290,13 @@ describe('document sync', () => {
 
     it('tells the person when edits could not be kept', async () => {
       const flip = createSharpStep('flip')
-      usePipelineStore.getState().confirmDocument(view(1, [flip], true), true)
+      usePipelineStore
+        .getState()
+        .confirmDocument(view(1, [flip], UNDOABLE), true)
       vi.mocked(changeDocument).mockRejectedValueOnce(
         new Error('This image was changed somewhere else.'),
       )
-      vi.mocked(getDocument).mockResolvedValue(view(2, [], true))
+      vi.mocked(getDocument).mockResolvedValue(view(2, [], UNDOABLE))
 
       await applyEdit('d1', { type: 'remove-step', stepId: flip.id })
 
@@ -235,7 +310,7 @@ describe('document sync', () => {
     it('gives up when the server refuses again on the newest state, keeping its reason', async () => {
       const blur = createSharpStep('blur')
       vi.mocked(changeDocument).mockRejectedValue(new Error('Not allowed.'))
-      vi.mocked(getDocument).mockResolvedValue(view(1, [], true))
+      vi.mocked(getDocument).mockResolvedValue(view(1, [], UNDOABLE))
 
       await applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
 
@@ -264,7 +339,7 @@ describe('document sync', () => {
 
     it('reads and shows a document another tab changed', async () => {
       const blur = createSharpStep('blur')
-      vi.mocked(getDocument).mockResolvedValue(view(1, [blur], true))
+      vi.mocked(getDocument).mockResolvedValue(view(1, [blur], UNDOABLE))
 
       await reconcilePipeline('d1', REMOTE)
 
@@ -275,7 +350,7 @@ describe('document sync', () => {
     })
 
     it('reads a document that was only renamed', async () => {
-      usePipelineStore.getState().confirmDocument(view(1, [], true), true)
+      usePipelineStore.getState().confirmDocument(view(1, [], UNDOABLE), true)
       vi.mocked(getDocument).mockResolvedValue({
         ...viewAt(1, [], '2026-02-01T00:00:00.000Z'),
         name: 'Renamed',
@@ -290,7 +365,7 @@ describe('document sync', () => {
     })
 
     it('does not read a document the editor already has', async () => {
-      usePipelineStore.getState().confirmDocument(view(1, [], true), true)
+      usePipelineStore.getState().confirmDocument(view(1, [], UNDOABLE), true)
       vi.mocked(getDocument).mockClear()
 
       await reconcilePipeline('d1', REMOTE)
@@ -308,8 +383,8 @@ describe('document sync', () => {
     })
 
     it('does not take a state older than the one it has', async () => {
-      usePipelineStore.getState().confirmDocument(view(5, [], true), true)
-      vi.mocked(getDocument).mockResolvedValue(view(3, [], true))
+      usePipelineStore.getState().confirmDocument(view(5, [], UNDOABLE), true)
+      vi.mocked(getDocument).mockResolvedValue(view(3, [], UNDOABLE))
 
       await reconcilePipeline('d1', { ...REMOTE, revision: 9 })
 
@@ -334,7 +409,7 @@ describe('document sync', () => {
       await Promise.resolve()
       expect(getDocument).not.toHaveBeenCalled()
 
-      finish(view(1, [blur], true))
+      finish(view(1, [blur], UNDOABLE))
       await reconciled
 
       expect(getDocument).not.toHaveBeenCalled()
@@ -344,8 +419,8 @@ describe('document sync', () => {
     it('reads the document after its own edit when the other tab was ahead', async () => {
       const blur = createSharpStep('blur')
       const flip = createSharpStep('flip')
-      vi.mocked(changeDocument).mockResolvedValue(view(1, [blur], true))
-      vi.mocked(getDocument).mockResolvedValue(view(2, [blur, flip], true))
+      vi.mocked(changeDocument).mockResolvedValue(view(1, [blur], UNDOABLE))
+      vi.mocked(getDocument).mockResolvedValue(view(2, [blur, flip], UNDOABLE))
 
       await applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
       await reconcilePipeline('d1', {

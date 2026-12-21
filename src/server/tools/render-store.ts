@@ -24,18 +24,35 @@ export enum RenderKind {
   WorkflowNode = 'workflow-node',
   /** A painting as drawn after so many strokes, which the next render starts from (decision 16 of the painting to-do). Never served. */
   PaintCheckpoint = 'paint-checkpoint',
+  /** An uploaded image or an AI result as the browser engines read it: upright and sRGB, at full size and every smaller level, as a tile pyramid (decisions 4 and 27 of the browser preview to-do). Served tile by tile by its own route. */
+  PreviewCopy = 'preview-copy',
+  /** A Pipeline's picture at full size as a tile pyramid, which the browser engines draw the steps after it on (decisions 5 and 27). Served tile by tile. */
+  PreviewTiles = 'preview-tiles',
+  /** An AI mask tool's matte, shown on the canvas while the person clicks (AI tools decision 13). Greys, the size of the pixel layer's own pixels, kept losslessly. */
+  MaskPreview = 'mask-preview',
+  /** A Portrait focus depth as the server's engine reads it, written from the document's own store (AI tools decision 40). A grey PNG; never served. */
+  PortraitDepth = 'portrait-depth',
 }
 
-/** The kinds of render a page may fetch; paint checkpoints are only for drawing. */
+/** The kinds kept as tile pyramids rather than encoded pictures. */
+const PYRAMID_KINDS: ReadonlySet<RenderKind> = new Set([
+  RenderKind.PreviewCopy,
+  RenderKind.PreviewTiles,
+])
+
+/** The kinds of render a page may fetch by kind and key; paint checkpoints are only for drawing, and preview copies have a route of their own that checks the image is the User's. */
 export const SHOWN_RENDER_KINDS = [
   RenderKind.Preview,
   RenderKind.Thumbnail,
   RenderKind.WorkflowNode,
+  RenderKind.MaskPreview,
 ] as const
 
 export const RENDER_MEDIA_TYPE = 'image/webp'
 
 const EXTENSION = '.webp'
+const PYRAMID_EXTENSION = '.pyramid'
+const PNG_EXTENSION = '.png'
 const PARTIAL_SUFFIX = '.partial'
 const SIZE_SUFFIX = '.size.json'
 const KEY_PATTERN = /^[0-9a-f]{64}$/
@@ -76,8 +93,18 @@ export interface RenderStore {
   open(kind: RenderKind, key: string): Readable
 }
 
+/** Whether a key names a render: a SHA-256 hash in lowercase hexadecimal. */
+export function isRenderKey(key: string): boolean {
+  return KEY_PATTERN.test(key)
+}
+
+function extensionOf(kind: RenderKind): string {
+  if (kind === RenderKind.PortraitDepth) return PNG_EXTENSION
+  return PYRAMID_KINDS.has(kind) ? PYRAMID_EXTENSION : EXTENSION
+}
+
 function sizeFile(render: string): string {
-  return `${render.slice(0, -EXTENSION.length)}${SIZE_SUFFIX}`
+  return `${render.slice(0, -path.extname(render).length)}${SIZE_SUFFIX}`
 }
 
 function isMissing(error: unknown): boolean {
@@ -105,10 +132,10 @@ export class FileRenderStore implements RenderStore {
   }
 
   #fileFor(kind: RenderKind, key: string): string {
-    if (!KEY_PATTERN.test(key)) {
+    if (!isRenderKey(key)) {
       throw new TypeError('A render key is 64 lowercase hexadecimal digits.')
     }
-    return path.join(this.#directory, kind, `${key}${EXTENSION}`)
+    return path.join(this.#directory, kind, `${key}${extensionOf(kind)}`)
   }
 
   async find(kind: RenderKind, key: string): Promise<string | undefined> {
@@ -188,7 +215,7 @@ export class FileRenderStore implements RenderStore {
         throw error
       }
       for (const name of names) {
-        if (!name.endsWith(EXTENSION)) continue
+        if (!name.endsWith(extensionOf(kind))) continue
         const file = path.join(folder, name)
         const stats = await stat(file)
         entries.push({ file, size: stats.size, used: stats.mtimeMs })

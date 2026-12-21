@@ -12,6 +12,27 @@ import { DEFAULT_KEYBINDINGS } from '@/features/keybindings/defaults'
 import { toolGroups } from '@/features/tools/tool-catalogue'
 
 describe('the actions', () => {
+  it('pick each layer tool, and the tool a group shows or its next one, on documents (agent painting decisions 10 and 11)', () => {
+    for (const [id, label] of [
+      ['layer.brush', 'Brush'],
+      ['layer.eraser', 'Eraser'],
+      ['layer.smudge', 'Smudge'],
+      ['layer.clone', 'Clone'],
+      ['layer.heal', 'Heal'],
+      ['layer.shapes', 'Shape tools'],
+      ['layer.shapes.next', 'Next of the Shape tools'],
+      ['layer.fills', 'Gradient and paint bucket'],
+      ['layer.fills.next', 'Next of the Gradient and paint bucket'],
+    ]) {
+      expect(actionById(id ?? ''), id).toMatchObject({
+        label,
+        group: 'Layer tools',
+        contexts: [Page.Document],
+      })
+    }
+    expect(actionById('layer.shapes.menu')).toBeUndefined()
+  })
+
   it('each have an id of their own, a label and a group', () => {
     const ids = new Set<string>()
     for (const action of ACTIONS) {
@@ -47,7 +68,13 @@ describe('the actions', () => {
     for (const action of ACTIONS) {
       expect(action.contexts.length, action.id).toBeGreaterThan(0)
     }
-    const everywhere = [Page.Home, Page.Document, Page.Workflow, Page.Library]
+    const everywhere = [
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ]
     const editing = [Page.Document, Page.Workflow]
     expect(actionById('help.shortcuts')?.contexts).toEqual(everywhere)
     expect(actionById('file.newDocument')?.contexts).toEqual(everywhere)
@@ -74,8 +101,38 @@ describe('the actions', () => {
       Page.Document,
       Page.Workflow,
       Page.Library,
+      Page.Luts,
     ])
     expect(DEFAULT_KEYBINDINGS.bindings['view.library']).toEqual(['alt+l'])
+  })
+
+  it('include showing the editor and the workflow, everywhere', () => {
+    expect(actionById('view.editor')?.label).toBe('Show the editor')
+    expect(actionById('view.workflow')?.label).toBe('Show the workflow')
+    for (const id of ['view.editor', 'view.workflow']) {
+      expect(actionById(id)?.group, id).toBe('View')
+      expect(actionById(id)?.contexts, id).toEqual([
+        Page.Home,
+        Page.Document,
+        Page.Workflow,
+        Page.Library,
+        Page.Luts,
+      ])
+    }
+  })
+
+  it('include showing the LUTs page, everywhere, on Alt+Shift+L', () => {
+    const luts = actionById('view.luts')
+    expect(luts?.label).toBe('Show the LUTs')
+    expect(luts?.group).toBe('View')
+    expect(luts?.contexts).toEqual([
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ])
+    expect(DEFAULT_KEYBINDINGS.bindings['view.luts']).toEqual(['alt+shift+l'])
   })
 
   it('include setting the canvas size, on documents and workflows', () => {

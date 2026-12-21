@@ -1,90 +1,26 @@
 import type { SmudgeStroke } from '@/features/painting/stroke'
 import { BYTE_MAX, PERCENT } from '@/lib/numbers'
 
-import { dabsAlong, MAX_DABS_PER_STROKE } from './dabs.ts'
-import type { PaintRaster, PaintScale } from './paint-raster.ts'
+import {
+  FEWEST_SMUDGE_DABS,
+  workedDabs,
+  brushRadii,
+} from '@/features/painting/worked-dabs'
+import type { PaintScale } from '@/features/painting/stroke-geometry'
+
+import {
+  ALPHA,
+  BLUE,
+  byte,
+  falloff,
+  GREEN,
+  inside,
+  isConvex,
+  RED,
+} from './dab-pixels.ts'
+import type { Corner } from './dab-pixels.ts'
+import type { PaintRaster } from './paint-raster.ts'
 import { CHANNELS } from './raw-pixels.ts'
-
-/**
- * The most pixel visits one smudge may make, counting every pixel of every
- * dab at the size it is drawn: a larger brush or a longer stroke spaces its
- * dabs further apart instead, so a stroke cannot hold a worker for long.
- */
-export const MAX_SMUDGE_WORK = 40_000_000
-/** A smudge needs a dab to pick colour up and at least one to lay it down. */
-const FEWEST_DABS = 2
-const RED = 0
-const GREEN = 1
-const BLUE = 2
-const ALPHA = 3
-
-type Corner = readonly [number, number]
-
-/** Whether a polygon turns the same way at every corner, so a box with every corner inside it is wholly inside it. */
-function isConvex(polygon: ReadonlyArray<Corner>): boolean {
-  let sign = 0
-  for (let index = 0; index < polygon.length; index += 1) {
-    const [ax, ay] = polygon[index] ?? [0, 0]
-    const [bx, by] = polygon[(index + 1) % polygon.length] ?? [0, 0]
-    const [cx, cy] = polygon[(index + 2) % polygon.length] ?? [0, 0]
-    const turn = Math.sign((bx - ax) * (cy - by) - (by - ay) * (cx - bx))
-    if (turn === 0) continue
-    if (sign === 0) sign = turn
-    else if (turn !== sign) return false
-  }
-  return sign !== 0
-}
-
-/** Whether a point is inside a polygon, by counting the edges a ray from it crosses. */
-function inside(x: number, y: number, polygon: ReadonlyArray<Corner>): boolean {
-  let crossings = false
-  for (
-    let index = 0, last = polygon.length - 1;
-    index < polygon.length;
-    last = index, index += 1
-  ) {
-    const [ax, ay] = polygon[index] ?? [0, 0]
-    const [bx, by] = polygon[last] ?? [0, 0]
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) {
-      crossings = !crossings
-    }
-  }
-  return crossings
-}
-
-function fullRadii(stroke: SmudgeStroke, scale: PaintScale): Corner {
-  const radius = stroke.brush.size / 2
-  return [radius * scale.x, radius * scale.y]
-}
-
-/** The most dabs the smudge may use at `scale`, so it stays within `MAX_SMUDGE_WORK`. */
-function dabBudget(stroke: SmudgeStroke, scale: PaintScale): number {
-  const [rx, ry] = fullRadii(stroke, scale)
-  const area = Math.max(1, Math.PI * rx * ry)
-  return Math.min(
-    MAX_DABS_PER_STROKE,
-    Math.max(FEWEST_DABS, Math.floor(MAX_SMUDGE_WORK / area)),
-  )
-}
-
-function smudgeDabs(stroke: SmudgeStroke, scale: PaintScale) {
-  return dabsAlong(stroke.points, stroke.brush, dabBudget(stroke, scale))
-}
-
-/** How many dabs the smudge is drawn with at `scale`. */
-export function smudgeDabCount(
-  stroke: SmudgeStroke,
-  scale: PaintScale,
-): number {
-  return smudgeDabs(stroke, scale).length
-}
-
-/** How much a dab acts at a squared distance from its middle, as a share of its radius: fully inside the hard part, fading to nothing at the edge. */
-function falloff(squared: number, hard: number): number {
-  if (squared >= 1) return 0
-  if (squared <= hard * hard) return 1
-  return (1 - Math.sqrt(squared)) / (1 - hard)
-}
 
 /** The pixels around a point, as far as `reach` reaches, in a buffer of premultiplied colour: what a smudge picks up at its first dab. Transparent off the raster. */
 function pickUp(
@@ -114,10 +50,6 @@ function pickUp(
   return carried
 }
 
-function byte(value: number): number {
-  return value <= 0 ? 0 : value >= BYTE_MAX ? BYTE_MAX : Math.round(value)
-}
-
 /**
  * Smudges the raster in place (section 3 of the painting to-do): the first dab
  * picks up the colour under the brush, and every dab after it lays the
@@ -133,10 +65,10 @@ export function smudge(
   stroke: SmudgeStroke,
   scale: PaintScale,
 ): void {
-  const dabs = smudgeDabs(stroke, scale)
-  if (dabs.length < FEWEST_DABS) return
+  const dabs = workedDabs(stroke, scale)
+  if (dabs.length < FEWEST_SMUDGE_DABS) return
   const { data, width, height } = raster.image
-  const [fullX, fullY] = fullRadii(stroke, scale)
+  const [fullX, fullY] = brushRadii(stroke, scale)
   const reachX = Math.ceil(fullX)
   const reachY = Math.ceil(fullY)
   const span = 2 * reachX + 1

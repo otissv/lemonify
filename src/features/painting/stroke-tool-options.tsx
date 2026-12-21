@@ -1,15 +1,26 @@
-import { useId } from 'react'
+import { useCallback, useId } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Slider } from '@/components/ui/slider'
+import {
+  NumberSlider,
+  NumberSliderHeader,
+  NumberSliderInput,
+  NumberSliderLabel,
+  NumberSliderTrack,
+} from '@/components/ui/number-slider'
 import { Switch } from '@/components/ui/switch'
 import type { LayerToolOptionsProps } from '@/features/layer-tools/layer-tool'
 import { useSelectedStep } from '@/features/layer-tools/use-selected-step'
 import type { StrokeToolSettings } from '@/features/painting/brush-settings'
 import { clearPainting } from '@/features/painting/painting-actions'
-import { MAX_BRUSH_SPACING, MIN_BRUSH_SIZE } from '@/features/painting/stroke'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
+import {
+  MAX_BRUSH_SIZE,
+  MAX_BRUSH_SPACING,
+  MIN_BRUSH_SIZE,
+} from '@/features/painting/stroke'
+import type { Brush } from '@/features/painting/stroke'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { PERCENT } from '@/lib/numbers'
 
 /** The largest size the slider offers; a tool itself goes larger from the command line. */
@@ -29,49 +40,43 @@ interface ToolSliderProps<Setting extends string> {
   unit: string
   min: number
   max: number
+  /** How high a typed value may go when it is above what the slider reaches. */
+  typedMax?: number
   value: number
   onChange: ChangeNumber<Setting>
 }
 
-/** One number setting of a stroke tool, as a labelled slider with its value. */
+/** One number setting of a stroke tool, as a labelled slider with a box for its value. */
 export function ToolSlider<Setting extends string>({
   setting,
   label,
   unit,
   min,
   max,
+  typedMax,
   value,
   onChange,
 }: ToolSliderProps<Setting>): React.JSX.Element {
-  const id = useId()
-
-  function handleValueChange(values: Array<number>): void {
-    const next = values.at(0)
-    if (next === undefined) return
+  function handleValueChange(next: number): void {
     const changes: Partial<Record<Setting, number>> = {}
     changes[setting] = next
     onChange(changes)
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <Label id={id}>{label}</Label>
-        <span className="text-body-md text-muted-foreground">
-          {value}
-          {unit}
-        </span>
-      </div>
-      <Slider
-        thumbLabel={label}
-        aria-describedby={id}
-        min={min}
-        max={Math.max(max, value)}
-        step={1}
-        value={[value]}
-        onValueChange={handleValueChange}
-      />
-    </div>
+    <NumberSlider
+      label={label}
+      value={value}
+      min={min}
+      max={max}
+      onValueChange={handleValueChange}
+    >
+      <NumberSliderHeader>
+        <NumberSliderLabel />
+        <NumberSliderInput unit={unit} max={typedMax} />
+      </NumberSliderHeader>
+      <NumberSliderTrack />
+    </NumberSlider>
   )
 }
 
@@ -89,9 +94,10 @@ export function SizeSlider({
     <ToolSlider
       setting="size"
       label="Size"
-      unit=" px"
+      unit="px"
       min={MIN_BRUSH_SIZE}
       max={SLIDER_MAX_SIZE}
+      typedMax={MAX_BRUSH_SIZE}
       value={value}
       onChange={onChange}
     />
@@ -139,35 +145,70 @@ interface PressureSwitchProps {
   onChange: (changes: Pick<StrokeToolSettings, 'pressure'>) => void
 }
 
+interface ToolSwitchProps {
+  label: string
+  checked: boolean
+  disabled?: boolean
+  /** The keys that do the same, as `aria-keyshortcuts` names them. */
+  keyShortcuts?: string
+  onCheckedChange: (checked: boolean) => void
+}
+
+/** A tool setting that is on or off, with its label. */
+export function ToolSwitch({
+  label,
+  checked,
+  disabled = false,
+  keyShortcuts,
+  onCheckedChange,
+}: ToolSwitchProps): React.JSX.Element {
+  const id = useId()
+
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        aria-keyshortcuts={keyShortcuts}
+        onCheckedChange={onCheckedChange}
+      />
+    </div>
+  )
+}
+
 /** Whether a pen pressing lightly draws a narrower line. */
 export function PressureSwitch({
   checked,
   onChange,
 }: PressureSwitchProps): React.JSX.Element {
-  const id = useId()
-
-  function handleCheckedChange(next: boolean): void {
-    onChange({ pressure: next })
-  }
+  const handleCheckedChange = useCallback(
+    (next: boolean): void => {
+      onChange({ pressure: next })
+    },
+    [onChange],
+  )
 
   return (
-    <div className="flex items-center justify-between gap-2">
-      <Label htmlFor={id}>Pen pressure changes the size</Label>
-      <Switch id={id} checked={checked} onCheckedChange={handleCheckedChange} />
-    </div>
+    <ToolSwitch
+      label="Pen pressure changes the size"
+      checked={checked}
+      onCheckedChange={handleCheckedChange}
+    />
   )
 }
 
-interface StrokeShapeSettingsProps {
-  settings: StrokeToolSettings
-  onChange: ChangeSettings
+interface BrushSlidersProps {
+  settings: Brush
+  onChange: (changes: Partial<Brush>) => void
 }
 
-/** A stroke tool's shape: size, hardness, opacity, flow, spacing and pen pressure. */
-export function StrokeShapeSettings({
+/** A brush's shape: size, hardness, opacity, flow and spacing. */
+export function BrushSliders({
   settings,
   onChange,
-}: StrokeShapeSettingsProps): React.JSX.Element {
+}: BrushSlidersProps): React.JSX.Element {
   return (
     <>
       <SizeSlider value={settings.size} onChange={onChange} />
@@ -191,6 +232,23 @@ export function StrokeShapeSettings({
         onChange={onChange}
       />
       <SpacingSlider value={settings.spacing} onChange={onChange} />
+    </>
+  )
+}
+
+interface StrokeShapeSettingsProps {
+  settings: StrokeToolSettings
+  onChange: ChangeSettings
+}
+
+/** A stroke tool's shape: its brush and pen pressure. */
+export function StrokeShapeSettings({
+  settings,
+  onChange,
+}: StrokeShapeSettingsProps): React.JSX.Element {
+  return (
+    <>
+      <BrushSliders settings={settings} onChange={onChange} />
       <PressureSwitch checked={settings.pressure} onChange={onChange} />
     </>
   )
@@ -211,7 +269,7 @@ export function ClearPainting({
 }: LayerToolOptionsProps): React.JSX.Element {
   const step = useSelectedStep(documentId)
   const painted =
-    step !== undefined && isImageLayer(step) && step.painting !== undefined
+    step !== undefined && isPixelLayer(step) && step.painting !== undefined
 
   function handleClick(): void {
     if (step !== undefined) clearPainting(documentId, step.id)

@@ -9,7 +9,7 @@ import {
   redoDocument,
   undoDocument,
 } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
   requestPreview,
@@ -17,7 +17,12 @@ import {
 } from '@/features/render/render-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  addedStepEntry,
+  withHistory,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
@@ -38,7 +43,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur')
@@ -50,7 +55,7 @@ describe('DocumentNotices', () => {
     vi.mocked(listDocuments).mockResolvedValue([])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
   })
 
   afterEach(() => {
@@ -61,17 +66,17 @@ describe('DocumentNotices', () => {
     vi.mocked(getDocument).mockResolvedValue({
       ...documentView([BLUR]),
       revision: 1,
-      canUndo: true,
+      ...withHistory([addedStepEntry(BLUR, 1)]),
     })
     vi.mocked(undoDocument).mockResolvedValue({
       ...documentView(),
       revision: 2,
-      canRedo: true,
+      ...withHistory([], [addedStepEntry(BLUR, 1)]),
     })
     vi.mocked(redoDocument).mockResolvedValue({
       ...documentView([BLUR]),
       revision: 3,
-      canUndo: true,
+      ...withHistory([addedStepEntry(BLUR, 1)]),
     })
     const user = userEvent.setup()
     await renderApp(`/documents/${DOCUMENT_ID}`)

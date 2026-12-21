@@ -1,15 +1,28 @@
+import { aiStandIn } from '@/features/ai/ai-stand-ins'
+import type { AiStandInRule } from '@/features/ai/ai-stand-ins'
+import {
+  emptyPlanInputs,
+  recordingLookups,
+} from '@/features/pipeline/plan/plan-inputs'
+import type {
+  PlanInputQuery,
+  PlanInputs,
+  PlanReaders,
+} from '@/features/pipeline/plan/plan-inputs'
 import type { DocumentRecord } from '../dao/document-dao.ts'
 import { StaleJobError } from '../jobs/job-handler.ts'
 import type { ResultService } from '../services/result-service.ts'
-import { planPipeline } from './plan-pipeline.ts'
+import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import {
+  ownedDepthFile,
+  ownedLut,
   ownedPainting,
   ownedUsedSources,
-  usedPicture,
 } from './used-pictures.ts'
+import { usedPicture } from '@/features/pipeline/plan/used-picture'
 import type { OwnedItems } from './used-pictures.ts'
-import type { PipelinePlan } from './plan-pipeline.ts'
-import type { PlanLookups } from './plan-pipeline.ts'
+import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
+import type { PlanLookups } from '@/features/pipeline/plan/plan-pipeline'
 import { layerKind } from '@/features/pipeline/layer-kinds'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
 import { planSteps } from '@/features/pipeline/pipeline'
@@ -25,6 +38,8 @@ export type PlanOptions = {
   assumeAiResults?: boolean
   /** The canvas to plan on; the Document's own when not given. */
   canvas?: Canvas
+  /** What stands in for an AI step with no result, so the steps after it are drawn; without it they wait. */
+  standIn?: AiStandInRule
 }
 
 export type DocumentPlannerDependencies = OwnedItems & {
@@ -76,11 +91,13 @@ export class DocumentPlanner {
       steps = planSteps(document.pipeline),
       assumeAiResults = false,
       canvas = document.pipeline.canvas,
+      standIn,
     } = options
     return planPipeline(
       canvas,
       steps,
       this.#lookups(document.ownerId, assumeAiResults),
+      standIn === undefined ? {} : { standIn },
     )
   }
 
@@ -110,15 +127,75 @@ export class DocumentPlanner {
     return canvasOfSize(source.width, source.height)
   }
 
+  /**
+   * Everything planning `document` reads, as the User's browser is given it
+   * (section 3 of the browser preview to-do): the whole pipeline is planned
+   * with stand-ins, so every step, layer and AI result it reaches is read.
+   */
+  async inputs(document: DocumentRecord): Promise<PlanInputs> {
+    const inputs = emptyPlanInputs()
+    const lookups = recordingLookups(this.#readers(document.ownerId), inputs)
+    await planPipeline(
+      document.pipeline.canvas,
+      planSteps(document.pipeline),
+      lookups,
+      {
+        standIn: aiStandIn,
+      },
+    )
+    return inputs
+  }
+
+  /** The owner's answer to one thing planning reads, as the browser asks for it. */
+  async input(ownerId: string, query: PlanInputQuery): Promise<PlanInputs> {
+    const inputs = emptyPlanInputs()
+    const lookups = recordingLookups(this.#readers(ownerId), inputs)
+    switch (query.kind) {
+      case 'image':
+        await lookups.source(query.id)
+        break
+      case 'document':
+        await lookups.used({ kind: 'document', documentId: query.id })
+        break
+      case 'workflow':
+        await lookups.used({ kind: 'workflow', workflowId: query.id })
+        break
+      case 'painting':
+        await lookups.painting(query.head)
+        break
+      case 'ai-result':
+        await lookups.aiResultPath(query.key)
+        break
+      case 'depth':
+        await lookups.depth(query.digest)
+        break
+      case 'lut':
+        await lookups.lut(query.id)
+        break
+    }
+    return inputs
+  }
+
+  #readers(ownerId: string): PlanReaders {
+    return {
+      used: ownedUsedSources(ownerId, this.#deps),
+      painting: ownedPainting(ownerId, this.#deps.documents),
+      aiResultPath: (key) => this.#deps.results.findPath(ownerId, key),
+      depth: ownedDepthFile(ownerId, this.#deps),
+      lut: ownedLut(ownerId, this.#deps),
+    }
+  }
+
   #lookups(ownerId: string, assumeAiResults: boolean): PlanLookups {
-    const { results } = this.#deps
-    const used = ownedUsedSources(ownerId, this.#deps)
+    const readers = this.#readers(ownerId)
     return {
       aiResultPath: async (key) =>
-        assumeAiResults ? ASSUMED : results.findPath(ownerId, key),
-      source: used.image,
-      used: (item) => usedPicture(item, used),
-      painting: ownedPainting(ownerId, this.#deps.documents),
+        assumeAiResults ? ASSUMED : readers.aiResultPath(key),
+      source: readers.used.image,
+      used: (item) => usedPicture(item, readers.used),
+      painting: readers.painting,
+      depth: readers.depth,
+      lut: readers.lut,
     }
   }
 }

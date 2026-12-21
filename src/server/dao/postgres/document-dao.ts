@@ -1,4 +1,6 @@
 import type { Knex } from 'knex'
+import { stepLutIds } from '@/features/luts/lut-ids'
+import { linkLuts } from './lut-links.ts'
 import { z } from 'zod'
 
 import { HistoryPatchSchema } from '@/features/pipeline/document-change'
@@ -11,12 +13,20 @@ import {
 import { STALE_DOCUMENT_MESSAGE, StrokeQuotaError } from '../document-dao.ts'
 import { StrokeSchema } from '@/features/painting/stroke'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
+import {
+  documentDepth,
+  ownerDepth,
+  ownerDepthBytes,
+  ownerHasDepth,
+  storeDepths,
+} from './portrait-depths.ts'
 import { placeAt } from '@/lib/place-at'
 import type {
   DocumentDao,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
+  NewDepths,
   NewStrokes,
   RecordedChange,
 } from '../document-dao.ts'
@@ -259,6 +269,7 @@ export class PostgresDocumentDao implements DocumentDao {
     document: DocumentRecord,
     sourceIds: string[],
     painted?: NewStrokes,
+    depths?: NewDepths,
   ): Promise<void> {
     await this.#database.transaction(async (trx) => {
       await trx('documents').insert({
@@ -273,8 +284,17 @@ export class PostgresDocumentDao implements DocumentDao {
         position: await firstPosition(trx, document.ownerId),
       })
       await linkOperands(trx, document.id, sourceIds)
+      await linkLuts(
+        trx,
+        'document',
+        document.id,
+        stepLutIds(document.pipeline.steps),
+      )
       if (painted !== undefined) {
         await storeStrokes(trx, document.id, document.ownerId, painted)
+      }
+      if (depths !== undefined) {
+        await storeDepths(trx, document.id, document.ownerId, depths)
       }
     })
   }
@@ -343,6 +363,12 @@ export class PostgresDocumentDao implements DocumentDao {
         .andWhere('position', '<', cursor - change.maxEntries)
         .delete()
       await linkOperands(trx, change.id, change.operandSourceIds)
+      await linkLuts(
+        trx,
+        'document',
+        change.id,
+        stepLutIds(change.pipeline.steps),
+      )
       await trx('documents')
         .where({ id: change.id })
         .update({
@@ -357,6 +383,12 @@ export class PostgresDocumentDao implements DocumentDao {
         row.owner_id,
         change.painted ?? { strokes: [], byteLimit: Number.POSITIVE_INFINITY },
       )
+      await storeDepths(
+        trx,
+        change.id,
+        row.owner_id,
+        change.depths ?? { depths: [], byteLimit: Number.POSITIVE_INFINITY },
+      )
       return reload(trx, change.id)
     })
   }
@@ -365,6 +397,7 @@ export class PostgresDocumentDao implements DocumentDao {
     return this.#database.transaction(async (trx) => {
       const row = await lockedRow(trx, move.id, move.expectedRevision)
       await linkOperands(trx, move.id, move.operandSourceIds)
+      await linkLuts(trx, 'document', move.id, stepLutIds(move.pipeline.steps))
       await trx('documents')
         .where({ id: move.id })
         .update({
@@ -387,12 +420,38 @@ export class PostgresDocumentDao implements DocumentDao {
     return row === undefined ? null : toEntry(row)
   }
 
+  async listEntries(
+    documentId: string,
+    from: number,
+    to: number,
+  ): Promise<HistoryEntryRecord[]> {
+    const rows: EntryRow[] = await this.#database('history_entries')
+      .where({ document_id: documentId })
+      .andWhere('position', '>=', from)
+      .andWhere('position', '<', to)
+      .orderBy('position', 'asc')
+    return rows.map(toEntry)
+  }
+
   async listBySource(sourceId: string): Promise<DocumentRecord[]> {
     const rows: DocumentRow[] = await this.#database('documents')
       .whereIn(
         'id',
         this.#database('document_operands')
           .where({ source_id: sourceId })
+          .select('document_id'),
+      )
+      .orderBy('updated_at', 'desc')
+      .orderBy('id', 'asc')
+    return rows.map(toRecord)
+  }
+
+  async listByLut(lutId: string): Promise<DocumentRecord[]> {
+    const rows: DocumentRow[] = await this.#database('documents')
+      .whereIn(
+        'id',
+        this.#database('document_luts')
+          .where({ lut_id: lutId })
           .select('document_id'),
       )
       .orderBy('updated_at', 'desc')
@@ -434,5 +493,21 @@ export class PostgresDocumentDao implements DocumentDao {
 
   strokeBytes(ownerId: string): Promise<number> {
     return ownerStrokeBytes(this.#database, ownerId)
+  }
+
+  findDepth(documentId: string, digest: string): Promise<Uint8Array | null> {
+    return documentDepth(this.#database, documentId, digest)
+  }
+
+  ownedDepth(ownerId: string, digest: string): Promise<Uint8Array | null> {
+    return ownerDepth(this.#database, ownerId, digest)
+  }
+
+  ownsDepth(ownerId: string, digest: string): Promise<boolean> {
+    return ownerHasDepth(this.#database, ownerId, digest)
+  }
+
+  depthBytes(ownerId: string): Promise<number> {
+    return ownerDepthBytes(this.#database, ownerId)
   }
 }

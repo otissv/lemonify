@@ -12,6 +12,7 @@ import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { uniqueName } from './workflow-page.ts'
+import { SHOWN_PICTURE } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.live
 const manifest: Manifest = JSON.parse(
@@ -29,7 +30,7 @@ function documentId(name: string): string {
 
 async function open(page: Page, id: string): Promise<void> {
   await page.goto(`/documents/${id}`)
-  await expect(page.locator('[data-slot="canvas"] img')).toBeVisible()
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
 }
 
 function sessionCookies(): string {

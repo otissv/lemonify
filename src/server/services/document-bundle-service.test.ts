@@ -16,7 +16,8 @@ import {
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPortraitFocusStep } from '@/features/portrait-focus/portrait-focus'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 
 import { LimitError, NotFoundError, ValidationError } from '../errors.ts'
@@ -82,7 +83,7 @@ async function makeDocument() {
   const base = await t.uploadImage(t.ann, '#336699', 'base.png')
   const mask = await t.uploadImage(t.ann, '#cc0000', 'mask.png')
   const created = await t.app.documents.create(t.ann, base.id, 'Collage')
-  const layer = createImageLayerStep(mask.id)
+  const layer = createPixelLayerStep(mask.id)
   const boolean = createSharpStep('boolean', {
     operand: mask.id,
     operator: 'and',
@@ -163,7 +164,7 @@ describe('DocumentBundleService', () => {
     const plain = createGroupStep([createSharpStep('flip')], 'Tidy')
     const sub = {
       ...createEmbeddedDocumentStep(
-        [createImageLayerStep(logo.id), upscale],
+        [createPixelLayerStep(logo.id), upscale],
         'Logo',
       ),
       opacity: 60,
@@ -198,7 +199,7 @@ describe('DocumentBundleService', () => {
     expect(
       logoGroup?.kind === 'embedded-document' && logoGroup.steps[0],
     ).toMatchObject({
-      kind: 'image-layer',
+      kind: 'pixel-layer',
       sourceId: theirLogo?.id,
     })
     await expect(
@@ -272,7 +273,7 @@ describe('DocumentBundleService', () => {
             steps: [
               {
                 id: '00000000-0000-4000-8000-000000000001',
-                kind: 'image-layer',
+                kind: 'pixel-layer',
                 sourceId: 's1',
                 enabled: true,
               },
@@ -314,7 +315,7 @@ describe('DocumentBundleService', () => {
             steps: [
               {
                 id: '00000000-0000-4000-8000-000000000001',
-                kind: 'image-layer',
+                kind: 'pixel-layer',
                 sourceId: 'missing',
                 enabled: true,
               },
@@ -706,7 +707,7 @@ describe('DocumentBundleService', () => {
             format: 'lemonify-document',
             version: 2,
             name: 'Heavy',
-            pipeline: pipelineOf(createImageLayerStep('s1')),
+            pipeline: pipelineOf(createPixelLayerStep('s1')),
             sources: [{ id: 's1', hash, fileName: 'a.png' }],
             results: [],
             documents: [],
@@ -867,6 +868,78 @@ describe('DocumentBundleService', () => {
         new ValidationError(
           'The document file is missing a stroke of one of its paintings.',
         ),
+      )
+    })
+  })
+
+  describe('Portrait focus depths (AI tools decision 40)', () => {
+    async function focusedDocument() {
+      const base = await t.uploadImage(t.ann, '#336699', 'base.png')
+      const created = await t.app.documents.create(t.ann, base.id, 'Focus')
+      const focus = createPortraitFocusStep()
+      await t.app.documents.change(t.ann, created.id, 0, {
+        type: 'add-step',
+        step: focus,
+        index: 1,
+      })
+      const depth = await sharp({
+        create: { width: 32, height: 24, channels: 3, background: '#777' },
+      })
+        .png()
+        .toBuffer()
+      const saved = await t.app.portraitFocus.saveDepth(
+        t.ann,
+        { documentId: created.id, stepId: focus.id, from: 'a'.repeat(64) },
+        depth,
+      )
+      const step = saved.pipeline.steps.find(({ id }) => id === focus.id)
+      if (step?.kind !== 'portrait-focus' || step.depth === undefined)
+        throw new Error('No depth.')
+      return { created, focus, digest: step.depth.digest }
+    }
+
+    it('carries the depth beside the images, so the document opens with it for another User', async () => {
+      const { created, focus, digest } = await focusedDocument()
+      const bundle = file('focus.lemon')
+      await t.app.bundles.exportDocument(t.ann, created.id, bundle)
+
+      const archive = await openZip(bundle)
+      expect(archive.entries.map(({ name }) => name)).toContain(
+        `objects/${digest}`,
+      )
+      await archive.close()
+
+      const { document } = await t.app.bundles.importDocument(t.bob, bundle)
+      const step = document.pipeline.steps.find(({ id }) => id === focus.id)
+      expect(step).toMatchObject({ depth: { digest } })
+      const kept: string[] = await t.app
+        .database('portrait_depths')
+        .where({ document_id: document.id, owner_id: 'bob' })
+        .pluck('digest')
+      expect(kept).toEqual([digest])
+    })
+
+    it('refuses a file missing the depth a step names', async () => {
+      const { created, digest } = await focusedDocument()
+      const bundle = file('focus.lemon')
+      await t.app.bundles.exportDocument(t.ann, created.id, bundle)
+      const archive = await openZip(bundle)
+      const entries = await Promise.all(
+        archive.entries
+          .filter(({ name }) => name !== `objects/${digest}`)
+          .map(async ({ name }) => ({
+            name,
+            bytes: await archive.read(name, OBJECT_LIMIT),
+          })),
+      )
+      await archive.close()
+      const broken = file('broken.lemon')
+      const writer = await ZipWriter.create(broken)
+      for (const { name, bytes } of entries) await writer.addBuffer(name, bytes)
+      await writer.close()
+
+      await expect(t.app.bundles.importDocument(t.bob, broken)).rejects.toThrow(
+        new ValidationError(`The document is missing "objects/${digest}".`),
       )
     })
   })

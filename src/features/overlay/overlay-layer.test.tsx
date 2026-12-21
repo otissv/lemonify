@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { Suspense } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { PreviewStatus } from '@/features/documents/document-render'
 import type { DocumentPreview } from '@/features/documents/document-render'
@@ -36,6 +37,7 @@ const FRAME = {
   viewHeight: 800,
   pictureWidth: 4000,
   pictureHeight: 2000,
+  pixelRatio: 1,
 }
 
 function ready(overrides: Partial<DocumentPreview> = {}): void {
@@ -46,6 +48,7 @@ function ready(overrides: Partial<DocumentPreview> = {}): void {
     view: { stepId: EXTRACT.id, part: StepViewPart.Tool },
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
     ...overrides,
   })
@@ -61,6 +64,7 @@ async function mount(): Promise<void> {
 }
 
 beforeEach(() => {
+  drawWithServerPreviews()
   resetStores()
   loadDocumentIntoEditor(documentView([BLUR, EXTRACT, UPSCALE]))
   useUiStore.getState().selectStep(DOCUMENT_ID, EXTRACT.id)
@@ -154,6 +158,7 @@ describe('OverlayLayer', () => {
       status: PreviewStatus.Rendering,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     })
     await mount()

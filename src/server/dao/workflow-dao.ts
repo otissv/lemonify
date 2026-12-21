@@ -80,6 +80,8 @@ export interface WorkflowDao {
   listByOwner(ownerId: string): Promise<WorkflowRecord[]>
   /** The Workflows whose definition uses the Source now, of any User, most recently changed first. */
   listBySource(sourceId: string): Promise<WorkflowRecord[]>
+  /** The Workflows whose pipeline uses this LUT, most recently changed first. */
+  listByLut(lutId: string): Promise<WorkflowRecord[]>
   rename(id: string, name: string, now: string): Promise<WorkflowRecord>
   /**
    * Writes the new definition, drops the undone entries, records the patch at
@@ -94,6 +96,12 @@ export interface WorkflowDao {
     workflowId: string,
     position: number,
   ): Promise<WorkflowHistoryEntryRecord | null>
+  /** The entries from position `from` up to but not including `to`, in order; positions it does not hold are left out. */
+  listEntries(
+    workflowId: string,
+    from: number,
+    to: number,
+  ): Promise<WorkflowHistoryEntryRecord[]>
   /** Removes the Workflow and its Edit history; its runs stay. */
   delete(id: string): Promise<void>
   insertRun(run: WorkflowRunRecord): Promise<void>

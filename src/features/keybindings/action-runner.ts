@@ -13,7 +13,10 @@ import {
 } from '@/features/pipeline/pipeline'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import {
-  addEmptyImageLayer,
+  addEmptyPixelLayer,
+  addColourLayer,
+  addGradientLayer,
+  addMaskLayer,
   deleteStep,
   groupSteps,
   reorderStep,
@@ -36,7 +39,31 @@ import { addTool } from '@/features/tools/add-tool'
 import { PAN_STEPS, panDistance } from '@/features/viewport/pan-step'
 import { viewportActionsFor } from '@/features/viewport/use-viewport'
 import { CANVAS_SELECTION } from '@/features/workflows/workflow-selection'
+import { LAYER_TOOLS } from '@/features/layer-tools/document-layer-tools'
+import {
+  SELECT_ACTIONS,
+  canRunSelectAction,
+  isSelectAction,
+  runSelectAction,
+} from '@/features/painting/selection-actions'
+import {
+  layerTargetOf,
+  layerToolsFor,
+  targetToolIds,
+} from '@/features/layer-tools/layer-target'
+import {
+  layerToolById,
+  layerToolGroupById,
+  nextToolOf,
+  shownToolOf,
+} from '@/features/layer-tools/layer-tool'
+import type { LayerToolEntry } from '@/features/layer-tools/layer-tool'
+import type { LayerTarget } from '@/features/layer-tools/layer-target'
+import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
+import { layerToolActionOf } from '@/features/layer-tools/layer-tool-groups'
+import type { LayerToolAction } from '@/features/layer-tools/layer-tool-groups'
 import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
+import type { VisitedKind } from '@/features/documents/visit-trail'
 import {
   currentPipeline,
   documentSession,
@@ -57,6 +84,10 @@ export interface ActionContext {
   closeDocument: (documentId: string) => void
   /** Goes to the library page. */
   showLibrary: () => void
+  /** Goes to the LUTs page. */
+  showLuts: () => void
+  /** Goes to the document or workflow last visited, or the newest. */
+  showLastVisit: (kind: VisitedKind) => void
 }
 
 const PANELS: Readonly<Record<string, Tool>> = {
@@ -146,7 +177,10 @@ function stepKeyEnabled(id: string, now: Snapshot): boolean {
     case 'step.convertToEmbedded':
       return place !== undefined && usesAnotherItem(place.step)
     case 'step.delete':
-      return place !== undefined && canRemoveStep(place.step)
+      return (
+        canRunSelectAction(SELECT_ACTIONS.delete, now.documentId) ||
+        (place !== undefined && canRemoveStep(place.step))
+      )
     case 'step.toggle':
       return (
         place !== undefined && (canSwitchOff(place.step) || !place.step.enabled)
@@ -213,17 +247,35 @@ export function canRunAction(id: string, context: ActionContext): boolean {
     case 'file.openLibrary':
     case 'view.sidebar':
     case 'view.library':
+    case 'view.luts':
+    case 'view.editor':
+    case 'view.workflow':
     case 'view.stepPreview':
     case 'view.runPanel':
     case 'help.shortcuts':
+    case 'help.credits':
+    case 'edit.aiTools':
       return true
   }
   if (documentId === undefined) return false
+  const layerToolAction = layerToolActionOf(id)
+  if (layerToolAction !== undefined)
+    return canRunLayerToolAction(layerToolAction, documentId)
+  if (
+    id === MASK_ACTIONS.swapColours ||
+    id === MASK_ACTIONS.resetColours ||
+    id === MASK_ACTIONS.showAlone
+  )
+    return currentLayerTarget(documentId)?.kind === 'mask'
   const now = snapshot(documentId)
   if (definition.tool !== undefined) {
     if (!now.hasSession) return false
-    return definition.tool.kind === 'sharp' || context.catalogues !== undefined
+    const { kind } = definition.tool
+    return (
+      kind === 'sharp' || kind === 'lut' || context.catalogues !== undefined
+    )
   }
+  if (isSelectAction(id)) return canRunSelectAction(id, documentId)
   if (id.startsWith('step.')) return stepKeyEnabled(id, now)
   if (id in PAN_STEPS || id.startsWith('view.')) {
     return useUiStore.getState().viewFrames[documentId] !== undefined
@@ -251,6 +303,9 @@ function runViewAction(id: string, documentId: string): void {
       return
     case 'view.actualSize':
       view.actualSize()
+      return
+    case 'view.screenSize':
+      view.screenSize()
       return
   }
 }
@@ -281,7 +336,9 @@ function runStepAction(id: string, now: Snapshot): void {
       if (place !== undefined) void convertLayer(documentId, place.step.id)
       return
     case 'step.delete':
-      if (place !== undefined) deleteStep(documentId, place.step.id)
+      if (canRunSelectAction(SELECT_ACTIONS.delete, documentId))
+        runSelectAction(SELECT_ACTIONS.delete, documentId)
+      else if (place !== undefined) deleteStep(documentId, place.step.id)
       return
     case 'step.toggle':
       if (place !== undefined) {
@@ -379,8 +436,17 @@ function runDocumentAction(
     case 'edit.redo':
       void redoEdit(documentId)
       return
-    case 'edit.addImageLayer':
-      addEmptyImageLayer(documentId)
+    case 'edit.addPixelLayer':
+      addEmptyPixelLayer(documentId)
+      return
+    case 'edit.addMaskLayer':
+      addMaskLayer(documentId)
+      return
+    case 'edit.addGradientLayer':
+      addGradientLayer(documentId)
+      return
+    case 'edit.addColourLayer':
+      addColourLayer(documentId)
       return
     case 'edit.insertImage':
       context.opener.insertImage(documentId)
@@ -428,6 +494,65 @@ function runDocumentAction(
   if (panel !== undefined) store.setActiveTool(panel)
 }
 
+/** What the layer tools work on in the document now: the selected step or its mask (painting decision 26). */
+function currentLayerTarget(documentId: string): LayerTarget | undefined {
+  const now = snapshot(documentId)
+  const step =
+    now.pipeline === undefined || now.selectedId === undefined
+      ? undefined
+      : findStep(now.pipeline, now.selectedId)?.step
+  const { maskPicked, quickMask } = useUiStore.getState()
+  return layerTargetOf(
+    step,
+    maskPicked[documentId] ?? false,
+    quickMask[documentId] ?? false,
+  )
+}
+
+/** The layer tools that work on what is selected in the document now, a layer or its mask (painting decision 39). */
+function currentLayerTools(documentId: string): LayerToolEntry[] {
+  return layerToolsFor(
+    LAYER_TOOLS,
+    targetToolIds(currentLayerTarget(documentId)),
+  )
+}
+
+/** Whether a layer tool key does anything now: only for a tool that works on what is selected. */
+function canRunLayerToolAction(
+  layerToolAction: LayerToolAction,
+  documentId: string,
+): boolean {
+  const tools = currentLayerTools(documentId)
+  if (layerToolAction.kind === 'tool')
+    return layerToolById(tools, layerToolAction.toolId) !== undefined
+  return layerToolGroupById(tools, layerToolAction.groupId) !== undefined
+}
+
+/** Picks a layer tool, keeping it picked when it already is, as a tool key does in any image editor; a group's next key moves its button on first. */
+function runLayerToolAction(
+  layerToolAction: LayerToolAction,
+  documentId: string,
+): void {
+  const store = useUiStore.getState()
+  if (layerToolAction.kind === 'tool') {
+    store.pickLayerTool(layerToolAction.toolId)
+    return
+  }
+  const group = layerToolGroupById(
+    currentLayerTools(documentId),
+    layerToolAction.groupId,
+  )
+  if (group === undefined) return
+  const chosen = store.toolGroupChoices[group.id]
+  if (layerToolAction.kind === 'group') {
+    store.pickLayerTool(shownToolOf(group, chosen).id)
+    return
+  }
+  const next = nextToolOf(group, chosen)
+  store.chooseInToolGroup(group.id, next.id)
+  store.pickLayerTool(next.id)
+}
+
 /** Does the action if it can be done now. Returns whether it was, so the key press is only taken from the browser when it did something. */
 export function runAction(id: string, context: ActionContext): boolean {
   if (!canRunAction(id, context)) return false
@@ -452,6 +577,15 @@ export function runAction(id: string, context: ActionContext): boolean {
     case 'view.library':
       context.showLibrary()
       return true
+    case 'view.luts':
+      context.showLuts()
+      return true
+    case 'view.editor':
+      context.showLastVisit('document')
+      return true
+    case 'view.workflow':
+      context.showLastVisit('workflow')
+      return true
     case 'view.stepPreview':
       store.toggleWorkflowSidePanel(SidePanelTab.Preview)
       return true
@@ -461,12 +595,39 @@ export function runAction(id: string, context: ActionContext): boolean {
     case 'help.shortcuts':
       store.setShortcutsOpen(!store.shortcutsOpen)
       return true
+    case 'help.credits':
+      store.setCreditsOpen(true)
+      return true
+    case 'edit.aiTools':
+      store.setAiToolsOpen(true)
+      return true
   }
   const { documentId, catalogues } = context
   if (documentId === undefined || definition === undefined) return false
   if (definition.tool !== undefined) {
     const problem = addTool(documentId, definition.tool, catalogues ?? [])
     if (problem !== undefined) store.setLiveNotice(problem)
+    return true
+  }
+  const layerToolAction = layerToolActionOf(id)
+  if (layerToolAction !== undefined) {
+    runLayerToolAction(layerToolAction, documentId)
+    return true
+  }
+  if (id === MASK_ACTIONS.swapColours) {
+    store.swapMaskColours()
+    return true
+  }
+  if (id === MASK_ACTIONS.resetColours) {
+    store.resetMaskColours()
+    return true
+  }
+  if (id === MASK_ACTIONS.showAlone) {
+    store.toggleMaskAlone(documentId)
+    return true
+  }
+  if (isSelectAction(id)) {
+    runSelectAction(id, documentId)
     return true
   }
   const now = snapshot(documentId)

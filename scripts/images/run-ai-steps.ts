@@ -1,6 +1,7 @@
 import { JobKind } from '../../src/server/jobs/job-types.ts'
 import type { App } from '../../src/server/composition.ts'
 import type { Actor } from '../../src/server/domain/actor.ts'
+import { waitForJob } from './wait-for-job.ts'
 
 export type AiStepsRun = {
   /** The steps that were run, in order. */
@@ -13,7 +14,7 @@ async function pendingSteps(
   documentId: string,
 ): Promise<string[]> {
   const queued = await app.renders.requestPreview(actor, documentId)
-  const done = await app.jobs.waitFor(actor, queued.id)
+  const done = await waitForJob(app, actor, queued.id)
   if (done.result?.kind !== JobKind.Preview) {
     throw new Error('The preview finished without a result.')
   }
@@ -27,7 +28,7 @@ async function runStep(
   stepId: string,
 ): Promise<void> {
   const queued = await app.renders.requestAiStep(actor, documentId, stepId)
-  await app.jobs.waitFor(actor, queued.id)
+  await waitForJob(app, actor, queued.id)
 }
 
 /**

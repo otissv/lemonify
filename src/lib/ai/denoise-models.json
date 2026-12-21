@@ -1,0 +1,36 @@
+{
+  "models": [
+    {
+      "name": "scunet-real-psnr",
+      "tool": "denoise",
+      "description": "SCUNet",
+      "runsOn": ["server", "browser"],
+      "directory": "scunet-real-psnr",
+      "gpuBytes": 2684354560,
+      "file": {
+        "name": "scunet_color_real_psnr_512.onnx",
+        "url": "https://huggingface.co/artiva-ai/modelos/resolve/2f5528556abb9a543bc2af8f7405b0466bdca82b/scunet_color_real_psnr_512.onnx",
+        "sha256": "2ead3aa0d3c85458cb76480cc96c72b210fcaac24daf369ed65571efc0587141",
+        "bytes": 74440831
+      },
+      "licenceFile": {
+        "name": "LICENSE",
+        "url": "https://raw.githubusercontent.com/cszn/SCUNet/52e440a80a655b01e0b41e9dd9bfe599bc11625e/LICENSE",
+        "sha256": "db7c4e3148d7ff287423d0d62716c6519c71cbcabeb0369cf24c4e14a33865cb",
+        "bytes": 11409
+      },
+      "licence": {
+        "name": "Apache-2.0",
+        "author": "Kai Zhang, Yawei Li, Jingyun Liang, Jiezhang Cao, Yulun Zhang, Hao Tang, Deng-Ping Fan, Radu Timofte and Luc Van Gool",
+        "source": "https://github.com/cszn/SCUNet"
+      },
+      "input": {
+        "name": "input",
+        "tile": 512
+      },
+      "output": {
+        "name": "output"
+      }
+    }
+  ]
+}

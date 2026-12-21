@@ -1,6 +1,18 @@
+import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import {
+  SelectionEditError,
+  editedSelection,
+} from '@/features/painting/selection'
+import type {
+  Selection,
+  SelectionEdit,
+  SelectionShapeMode,
+} from '@/features/painting/selection'
+import { loadedMaskShape } from '@/features/painting/select-functions'
+import { strokeUnderSelection } from '@/features/painting/selection-strokes'
 import type { Stroke } from '@/features/painting/stroke'
-import { isImageLayer } from '@/features/pipeline/layer-kinds'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { isPixelLayer } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { findStep } from '@/features/pipeline/pipeline'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import {
@@ -9,14 +21,14 @@ import {
   usePipelineStore,
 } from '@/store/pipeline-store'
 
-function imageLayerOf(
+function pixelLayerOf(
   documentId: string,
   stepId: string,
-): ImageLayerStep | undefined {
+): PixelLayerStep | undefined {
   const pipeline = currentPipeline(usePipelineStore.getState(), documentId)
   const step =
     pipeline === undefined ? undefined : findStep(pipeline, stepId)?.step
-  return step !== undefined && isImageLayer(step) ? step : undefined
+  return step !== undefined && isPixelLayer(step) ? step : undefined
 }
 
 /** How many strokes the server has confirmed on the layer, and its newest. */
@@ -30,30 +42,99 @@ function confirmedPainting(
       ? undefined
       : findStep(session.confirmed.pipeline, stepId)?.step
   const painting =
-    step !== undefined && isImageLayer(step) ? step.painting : undefined
+    step !== undefined && isPixelLayer(step) ? step.painting : undefined
   return { head: painting?.head, count: painting?.count ?? 0 }
 }
 
 /**
- * Saves a finished stroke on an image layer's painting, as one undoable
+ * Saves a finished stroke on a pixel layer's painting, as one undoable
  * change, and answers whether the server kept it: false when the step is gone
- * or is not an image layer, or the server refused the change and it was taken
- * back.
+ * or is not a pixel layer, or the server refused the change and it was taken
+ * back. The stroke goes on screen at once, and is added to the painting the
+ * browser plans from, which a plan of the new painting waits for (section 3
+ * of the browser preview to-do).
  */
 export async function paintStroke(
   documentId: string,
   stepId: string,
-  stroke: Stroke,
+  drawn: Stroke,
 ): Promise<boolean> {
-  if (imageLayerOf(documentId, stepId) === undefined) return false
+  const layer = pixelLayerOf(documentId, stepId)
+  if (layer === undefined) return false
+  const stroke = strokeUnderSelection(drawn, layer)
   const before = confirmedPainting(documentId, stepId)
+  void planInputCache.addStroke(layer.painting?.head, stroke)
   await applyEdit(documentId, { type: 'add-stroke', stepId, stroke })
   const after = confirmedPainting(documentId, stepId)
   return after.head === stroke.id || after.count > before.count
 }
 
-/** Takes an image layer's painting away, giving back its image as it was, as one undoable change; nothing if it has no painting. */
+/** Gives a pixel layer a mask from its selection, showing or with `hide` hiding what is selected, and selects nothing, as one undoable change (masks decision 11); nothing when nothing is selected or the layer has a mask. */
+export function maskFromSelection(
+  documentId: string,
+  stepId: string,
+  hide: boolean,
+): void {
+  const layer = pixelLayerOf(documentId, stepId)
+  if (layer?.selection === undefined || layer.mask !== undefined) return
+  void applyEdit(documentId, { type: 'mask-from-selection', stepId, hide })
+}
+
+const NOT_LOADED = 'The mask could not be loaded as a selection. Try again.'
+
+/** Loads step `stepId`'s mask as the selection of pixel layer `layerId` (masks decision 16), as a new selection or joined to the one there is at `strength`, as one undoable change. The core makes the shape from the document as it is saved. Answers why it could not be made, or '' once it is sent. */
+export async function loadMaskAsSelection(
+  documentId: string,
+  stepId: string,
+  layerId: string,
+  mode: SelectionShapeMode,
+  strength: number,
+): Promise<string> {
+  try {
+    const shape = await loadedMaskShape({
+      data: { documentId, stepId, layerId },
+    })
+    return editSelection(documentId, layerId, {
+      shape: { mode, shape, strength },
+    })
+  } catch (error) {
+    return error instanceof Error && error.message !== ''
+      ? error.message
+      : NOT_LOADED
+  }
+}
+
+/** Takes a pixel layer's painting away, giving back its image as it was, as one undoable change; nothing if it has no painting. */
 export function clearPainting(documentId: string, stepId: string): void {
-  if (imageLayerOf(documentId, stepId)?.painting === undefined) return
+  if (pixelLayerOf(documentId, stepId)?.painting === undefined) return
   void applyEdit(documentId, { type: 'clear-painting', stepId })
+}
+
+/** Sets what is selected on a pixel layer as one undoable change (painting decision 36), or with null selects nothing; nothing when it would change nothing. */
+export function setSelection(
+  documentId: string,
+  stepId: string,
+  selection: Selection | null,
+): void {
+  const layer = pixelLayerOf(documentId, stepId)
+  if (layer === undefined) return
+  if (selection === null && layer.selection === undefined) return
+  void applyEdit(documentId, { type: 'set-selection', stepId, selection })
+}
+
+/** Edits a pixel layer's selection as the core makes the edit (`editedSelection`), as one undoable change. Answers why it cannot be made, or '' once it is sent. */
+export function editSelection(
+  documentId: string,
+  stepId: string,
+  edit: SelectionEdit,
+): string {
+  const layer = pixelLayerOf(documentId, stepId)
+  if (layer === undefined) return ''
+  try {
+    setSelection(documentId, stepId, editedSelection(layer.selection, edit))
+    return ''
+  } catch (error) {
+    if (error instanceof SelectionEditError) return error.message
+    throw error
+  }
 }

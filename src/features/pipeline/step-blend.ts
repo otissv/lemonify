@@ -50,3 +50,12 @@ export function isDefaultBlend(blend: StepBlend): boolean {
     blend.opacity === DEFAULT_STEP_BLEND.opacity
   )
 }
+
+/** A blend as a row says it: its mode and opacity, each only when it is not the default. */
+export function blendSummary(blend: StepBlend): string {
+  const parts: string[] = []
+  if (blend.mode !== DEFAULT_STEP_BLEND.mode) parts.push(blend.mode)
+  if (blend.opacity !== DEFAULT_STEP_BLEND.opacity)
+    parts.push(`${blend.opacity}%`)
+  return parts.join(' ')
+}

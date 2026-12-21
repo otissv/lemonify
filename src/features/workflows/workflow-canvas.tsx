@@ -1,3 +1,5 @@
+import { useLutNames } from '@/features/luts/use-lut-name'
+import type { LutNames } from '@/features/luts/use-lut-name'
 import '@xyflow/react/dist/style.css'
 
 import {
@@ -12,9 +14,7 @@ import type { Edge, NodeChange } from '@xyflow/react'
 import { useCallback, useMemo, useRef } from 'react'
 
 import { useLayerNames } from '@/features/documents/item-names'
-import { workflowThumbnailImageUrl } from '@/features/documents/image-urls'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
-import { usePipelineStore } from '@/store/pipeline-store'
 
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { canRemoveStep } from '@/features/pipeline/input-layer-rules'
@@ -53,6 +53,9 @@ import {
   stepSummary,
 } from '@/features/workflows/workflow-steps'
 import { useDiagramDrag } from '@/features/workflows/use-diagram-drag'
+import { useNodeSizes } from '@/features/workflows/use-node-sizes'
+import type { ShownThumbnail } from '@/features/pipeline/use-step-thumbnails'
+import { useShownWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
 
 interface WorkflowCanvasProps {
   workflow: Workflow
@@ -90,6 +93,7 @@ function describe(
   workflow: Workflow,
   node: GraphNode,
   names: LayerNames,
+  lutName: LutNames,
 ): { label: string; summary: string; enabled: boolean } {
   switch (node.kind) {
     case 'canvas': {
@@ -122,7 +126,7 @@ function describe(
       if (step === undefined) return { label: '', summary: '', enabled: false }
       return {
         label: stepLabel(step),
-        summary: stepSummary(step, names),
+        summary: stepSummary(step, names, lutName),
         enabled: step.enabled,
       }
     }
@@ -130,14 +134,10 @@ function describe(
 }
 
 function thumbnailOf(
-  workflowId: string,
   nodeId: string,
-  thumbnails: ReadonlyArray<{ stepId: string; key: string | null }> | undefined,
+  thumbnails: ReadonlyArray<ShownThumbnail>,
 ): string | undefined {
-  const key = thumbnails?.find(({ stepId }) => stepId === nodeId)?.key
-  return key === null || key === undefined
-    ? undefined
-    : workflowThumbnailImageUrl(workflowId, key)
+  return thumbnails.find(({ stepId }) => stepId === nodeId)?.url
 }
 
 type DiagramNode = StepFlowNode | FrameFlowNode
@@ -147,7 +147,8 @@ function toFlowNodes(
   nodes: ReadonlyArray<GraphNode>,
   selection: Selection,
   names: LayerNames,
-  thumbnails: ReadonlyArray<{ stepId: string; key: string | null }> | undefined,
+  lutName: LutNames,
+  thumbnails: ReadonlyArray<ShownThumbnail>,
   onRemoveStep: (stepId: string) => void,
   draggedPosition: (id: string) => DiagramPoint | undefined,
 ): DiagramNode[] {
@@ -164,7 +165,7 @@ function toFlowNodes(
     // The selection is the page's, given to the node as data: a node React
     // Flow thinks is selected would take the arrow keys to move itself.
     const isChosen = selectionIsNode(selection, node, chosen)
-    const described = describe(workflow, node, names)
+    const described = describe(workflow, node, names, lutName)
     if (node.kind === 'frame') {
       const container = findStep(workflow.pipeline, node.id)?.step
       return {
@@ -191,7 +192,7 @@ function toFlowNodes(
       data: {
         ...described,
         chosen: isChosen,
-        thumbnail: thumbnailOf(workflow.id, node.id, thumbnails),
+        thumbnail: thumbnailOf(node.id, thumbnails),
         position:
           node.kind === 'canvas'
             ? 'start'
@@ -257,12 +258,13 @@ function WorkflowDiagram({
   onMoveStep,
   imageName,
 }: WorkflowCanvasProps): React.JSX.Element {
-  const thumbnails = usePipelineStore((state) => state.thumbnails[workflow.id])
+  const thumbnails = useShownWorkflowThumbnails(workflow.id)
   const items = useLayerNames(undefined)
   const names = useMemo<LayerNames>(
     () => ({ ...items, image: imageName }),
     [items, imageName],
   )
+  const lutName = useLutNames(workflow)
   const frameRef = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
   const graph = useMemo(() => workflowGraph(workflow), [workflow])
@@ -282,13 +284,15 @@ function WorkflowDiagram({
   )
   const drag = useDiagramDrag({ workflow, graph, toDiagram, onMoveStep })
 
-  const nodes = useMemo(
+  const { withSizes, recordSizes } = useNodeSizes()
+  const built = useMemo(
     () =>
       toFlowNodes(
         workflow,
         graph.nodes,
         selection,
         names,
+        lutName,
         thumbnails,
         onRemoveStep,
         drag.positionOf,
@@ -298,11 +302,13 @@ function WorkflowDiagram({
       graph.nodes,
       selection,
       names,
+      lutName,
       thumbnails,
       onRemoveStep,
       drag.positionOf,
     ],
   )
+  const nodes = useMemo(() => withSizes(built), [withSizes, built])
   const edges = useMemo(() => toFlowEdges(graph.edges), [graph])
 
   const handleNodeClick = useCallback(
@@ -338,9 +344,10 @@ function WorkflowDiagram({
   )
   const handleChanges = useCallback(
     (changes: NodeChange<DiagramNode>[]): void => {
+      recordSizes(changes)
       handleNodesChange(changes)
     },
-    [handleNodesChange],
+    [recordSizes, handleNodesChange],
   )
 
   return (

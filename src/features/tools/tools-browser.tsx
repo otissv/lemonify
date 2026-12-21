@@ -8,7 +8,12 @@ import type { AiToolSummary } from '@/features/ai/ai-tools'
 import { toolActionId } from '@/features/keybindings/actions'
 import { useActionHint } from '@/features/keybindings/use-action-hint'
 import { askForUsedLayer } from '@/features/create-from/add-used-layer'
-import { addEmptyImageLayer } from '@/features/pipeline/pipeline-actions'
+import {
+  addEmptyPixelLayer,
+  addColourLayer,
+  addGradientLayer,
+  addMaskLayer,
+} from '@/features/pipeline/pipeline-actions'
 import { addTool } from '@/features/tools/add-tool'
 import { LayerTool, LayerTools } from '@/features/tools/layer-tools'
 import { searchTools, toolGroups } from '@/features/tools/tool-catalogue'
@@ -186,12 +191,12 @@ interface DocumentLayerToolsProps {
   documentId: string
 }
 
-/** The layers a document adds from Tools: an empty image layer, or a layer that draws another document or a workflow, chosen in a picker. */
+/** The layers a document adds from Tools: an empty pixel layer, a layer that draws another document or a workflow, chosen in a picker, or a mask layer. */
 function DocumentLayerTools({
   documentId,
 }: DocumentLayerToolsProps): React.JSX.Element {
-  const handleImageLayer = useCallback((): void => {
-    addEmptyImageLayer(documentId)
+  const handlePixelLayer = useCallback((): void => {
+    addEmptyPixelLayer(documentId)
   }, [documentId])
   const handleDocumentLayer = useCallback((): void => {
     askForUsedLayer(documentId, 'document')
@@ -199,13 +204,22 @@ function DocumentLayerTools({
   const handleWorkflowLayer = useCallback((): void => {
     askForUsedLayer(documentId, 'workflow')
   }, [documentId])
+  const handleMaskLayer = useCallback((): void => {
+    addMaskLayer(documentId)
+  }, [documentId])
+  const handleGradientLayer = useCallback((): void => {
+    addGradientLayer(documentId)
+  }, [documentId])
+  const handleColourLayer = useCallback((): void => {
+    addColourLayer(documentId)
+  }, [documentId])
 
   return (
     <LayerTools>
       <LayerTool
-        label="Image layer"
-        actionId="edit.addImageLayer"
-        onAdd={handleImageLayer}
+        label="Pixel layer"
+        actionId="edit.addPixelLayer"
+        onAdd={handlePixelLayer}
       />
       <LayerTool
         label="Document layer"
@@ -216,6 +230,21 @@ function DocumentLayerTools({
         label="Workflow layer"
         actionId="edit.addWorkflowLayer"
         onAdd={handleWorkflowLayer}
+      />
+      <LayerTool
+        label="Mask layer"
+        actionId="edit.addMaskLayer"
+        onAdd={handleMaskLayer}
+      />
+      <LayerTool
+        label="Gradient layer"
+        actionId="edit.addGradientLayer"
+        onAdd={handleGradientLayer}
+      />
+      <LayerTool
+        label="Colour layer"
+        actionId="edit.addColourLayer"
+        onAdd={handleColourLayer}
       />
     </LayerTools>
   )

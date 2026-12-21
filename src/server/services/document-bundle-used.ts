@@ -1,3 +1,4 @@
+import { remapLutIds } from '@/features/luts/lut-ids'
 import { remapPipelineSources } from '@/features/pipeline/image-operands'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { remapUsedItems } from '@/features/pipeline/used-item-ids'
@@ -7,6 +8,7 @@ import { uniqueName } from '@/lib/unique-name'
 import { paintingChains } from '../bundle/manifest.ts'
 import type { Manifest, StrokeEntry } from '../bundle/manifest.ts'
 import type { Actor } from '../domain/actor.ts'
+import type { DepthRecord } from '../portrait/depth-records.ts'
 import { ValidationError } from '../errors.ts'
 import type { DocumentBundleServiceDependencies } from './document-bundle-types.ts'
 import { usedRefs } from './used-items.ts'
@@ -15,6 +17,7 @@ import type { ItemRef } from './used-items.ts'
 const UNKNOWN_ITEM =
   'The document uses a document or workflow that is not in the file.'
 const UNKNOWN_IMAGE = 'The document uses an image that is not in the file.'
+const UNKNOWN_LUT = 'The document uses a LUT that is not in the file.'
 const CIRCULAR = 'A document or workflow in the file leads back to itself.'
 
 type Entry =
@@ -38,7 +41,9 @@ export class UsedItemsImport {
   readonly #actor: Actor
   readonly #entries = new Map<string, Entry>()
   readonly #sourceIds: ReadonlyMap<string, string>
+  readonly #lutIds: ReadonlyMap<string, string>
   readonly #strokes: ReadonlyArray<StrokeEntry>
+  readonly #depthsOf: (pipeline: Pipeline) => Promise<DepthRecord[]>
   /** The id each item has in the file, to the id of the item made from it. */
   readonly ids = new Map<string, string>()
   readonly #made: ItemRef[] = []
@@ -50,11 +55,17 @@ export class UsedItemsImport {
     sourceIds: ReadonlyMap<string, string>,
     /** The strokes the file holds, for the paintings of the documents it makes. */
     strokes: ReadonlyArray<StrokeEntry>,
+    /** The Portrait focus depths the file holds for a pipeline's steps. */
+    depthsOf: (pipeline: Pipeline) => Promise<DepthRecord[]>,
+    /** The id each LUT has in the file, to the id it has in the actor's library. */
+    lutIds: ReadonlyMap<string, string>,
   ) {
+    this.#lutIds = lutIds
     this.#deps = deps
     this.#actor = actor
     this.#sourceIds = sourceIds
     this.#strokes = strokes
+    this.#depthsOf = depthsOf
     for (const item of manifest.documents) {
       this.#entries.set(item.id, { kind: 'document', item })
     }
@@ -67,7 +78,7 @@ export class UsedItemsImport {
     for (const id of this.#entries.keys()) await this.#make(id, [])
   }
 
-  /** `pipeline` with the actor's images and the items made for it. */
+  /** `pipeline` with the actor's images and LUTs and the items made for it. */
   remap(pipeline: Pipeline): Pipeline {
     let withImages: Pipeline
     try {
@@ -78,8 +89,17 @@ export class UsedItemsImport {
       }
       throw error
     }
+    let withLuts: Pipeline
     try {
-      return remapUsedItems(withImages, this.ids)
+      withLuts = remapLutIds(withImages, this.#lutIds)
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new ValidationError(UNKNOWN_LUT, { cause: error })
+      }
+      throw error
+    }
+    try {
+      return remapUsedItems(withLuts, this.ids)
     } catch (error) {
       if (error instanceof RangeError) {
         throw new ValidationError(UNKNOWN_ITEM, { cause: error })
@@ -121,7 +141,8 @@ export class UsedItemsImport {
         this.#actor,
         name,
         this.remap(pipeline),
-        paintingChains(this.#strokes, pipeline),
+        paintingChains(this.#strokes, pipeline, this.#sourceIds),
+        await this.#depthsOf(pipeline),
       )
       this.#made.push({ kind: 'document', id: document.id })
       return document.id

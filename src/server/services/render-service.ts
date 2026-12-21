@@ -1,8 +1,7 @@
 import type { Readable } from 'node:stream'
 
-import { PipelineStepKind, isContainerStep } from '@/features/pipeline/pipeline'
-import type { Pipeline } from '@/features/pipeline/pipeline'
 import { stepsBefore, stepsThrough } from '@/features/pipeline/step-input'
+import { thumbnailStepIds } from '@/features/pipeline/step-thumbnails'
 import { ExportSettingsSchema } from '@/features/export/export-settings'
 import type {
   ExportFormat,
@@ -24,29 +23,30 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
 import { requireCompletePlan } from '../jobs/handlers/export-handler.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import type { JobPayload, JobRecord } from '../jobs/job-types.ts'
+import type {
+  PlanInputQuery,
+  PlanInputs,
+} from '@/features/pipeline/plan/plan-inputs'
 import type { DocumentPlanner } from '../render/document-planner.ts'
 import { exportFormatOptions } from '../tools/image-engine.ts'
-import { RENDER_MEDIA_TYPE, type RenderKind } from '../tools/render-store.ts'
+import {
+  RENDER_MEDIA_TYPE,
+  RenderKind,
+  isRenderKey,
+} from '../tools/render-store.ts'
 import type { RenderStore } from '../tools/render-store.ts'
+import { StoredPyramids } from '../tools/stored-pyramids.ts'
+import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import { RenderError } from '../tools/render-error.ts'
 import type { JobService, JobView } from './job-service.ts'
 import { toView } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
 import { WorkerPool } from '@/features/ai/ai-tools'
+import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 
 const MISSING_DOCUMENT = 'That image does not exist.'
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RENDER = 'That picture is not available. Request it again.'
-/** Every step that does work, and each embedded document layer, which has a picture of its own to show, at any depth. */
-function thumbnailStepIds(steps: Pipeline['steps']): string[] {
-  return steps.flatMap((step) => {
-    if (!isContainerStep(step)) return [step.id]
-    const inner = thumbnailStepIds(step.steps)
-    return step.kind === PipelineStepKind.EmbeddedDocument
-      ? [step.id, ...inner]
-      : inner
-  })
-}
 
 const ONE_STEP_VIEW =
   'Ask for the picture before a step or through it, not both.'
@@ -67,6 +67,20 @@ export type PreviewOptions = {
 export type ThumbnailOptions = {
   stepIds?: ReadonlyArray<string>
   beforeStepIds?: ReadonlyArray<string>
+  /** Steps whose picture through them to keep as tiles, for the browser engines to draw the small pictures after them on (decision 36 of the browser preview to-do). */
+  tileStepIds?: ReadonlyArray<string>
+}
+
+function sameIds(
+  asked: ReadonlyArray<string> | undefined,
+  queued: ReadonlyArray<string> | undefined,
+): boolean {
+  const left = asked ?? []
+  const right = queued ?? []
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  )
 }
 
 export type RenderServiceDependencies = {
@@ -98,11 +112,28 @@ export type ClearedResults = {
 /** Which input image a workflow's pictures show, and which nodes get thumbnails; each left out means the last image added, or every node. */
 export type WorkflowPictureOptions = {
   nodeIds?: ReadonlyArray<string>
+  /** Nodes whose full-size picture is kept as tiles for the browser engines (decision 37 of the browser preview to-do). */
+  tileNodeIds?: ReadonlyArray<string>
+  sourceId?: string
+}
+
+/** The full-size workflow picture the browser engines draw on: through which node, with which input image. */
+export type WorkflowTilesOptions = {
+  throughStepId: string
   sourceId?: string
 }
 
 const NOT_AN_INPUT_IMAGE =
   "That image is not one of the workflow's input images."
+
+/** Every node of the workflow's diagram that has a picture: its steps, and the canvas, inputs and output. */
+function workflowNodeIdsOf(workflow: WorkflowRecord): string[] {
+  return workflowPreviewNodeIds({
+    id: workflow.id,
+    name: workflow.name,
+    ...workflow.definition,
+  })
+}
 
 /** Refuses an image that is not one of the workflow's input images. */
 function requireInputImage(
@@ -117,9 +148,11 @@ function requireInputImage(
 
 export class RenderService {
   readonly #deps: RenderServiceDependencies
+  readonly #pyramids: StoredPyramids
 
   constructor(deps: RenderServiceDependencies) {
     this.#deps = deps
+    this.#pyramids = new StoredPyramids(deps.renders)
   }
 
   /**
@@ -128,10 +161,33 @@ export class RenderService {
    * for the same Document (latest wins); asking twice for the same revision and
    * step returns the Job already queued.
    */
-  async requestPreview(
+  requestPreview(
     actor: Actor,
     documentId: string,
     options: PreviewOptions = {},
+  ): Promise<JobView> {
+    return this.#preview(actor, documentId, options, false)
+  }
+
+  /**
+   * Queues the same picture as `requestPreview`, at full size and kept as
+   * tiles, which the browser engines draw the later steps on (decisions 5 and
+   * 27 of the browser preview to-do). Latest wins among these only, so it
+   * never cancels a preview shown on the page, nor is cancelled by one.
+   */
+  requestPictureTiles(
+    actor: Actor,
+    documentId: string,
+    options: PreviewOptions = {},
+  ): Promise<JobView> {
+    return this.#preview(actor, documentId, options, true)
+  }
+
+  async #preview(
+    actor: Actor,
+    documentId: string,
+    options: PreviewOptions,
+    tiles: boolean,
   ): Promise<JobView> {
     const document = await this.#owned(actor, documentId)
     const { beforeStepId, throughStepId } = options
@@ -146,6 +202,8 @@ export class RenderService {
     ) {
       throw new ValidationError(NO_SUCH_STEP)
     }
+    const isTiles = (payload: JobPayload): boolean =>
+      payload.kind === JobKind.Preview && (payload.tiles === true) === tiles
     return this.#latestOnly(
       actor,
       document,
@@ -159,6 +217,7 @@ export class RenderService {
             revision: document.revision,
             ...(beforeStepId === undefined ? {} : { beforeStepId }),
             ...(throughStepId === undefined ? {} : { throughStepId }),
+            ...(tiles ? { tiles: true as const } : {}),
           },
           pool: WorkerPool.Cpu,
           groupKey: documentId,
@@ -169,13 +228,20 @@ export class RenderService {
         payload.kind === JobKind.Preview &&
         payload.beforeStepId === beforeStepId &&
         payload.throughStepId === throughStepId,
+      isTiles,
     )
   }
 
   /**
    * Queues small pictures: one after each of `stepIds` (all of the steps when
    * none are given) and one before each of `beforeStepIds`, which is what the
-   * step acts on.
+   * step acts on, and keeps the picture through each of `tileStepIds` as
+   * tiles (decision 36 of the browser preview to-do). A request for a newer
+   * revision cancels the Jobs of older ones; asking again for the same
+   * pictures at the same revision returns the Job already queued. A Job for
+   * other pictures of the same revision is left to finish: another tab, or a
+   * tab drawing with another engine, waits for it, and cancelling it would
+   * leave that tab with none.
    */
   async requestThumbnails(
     actor: Actor,
@@ -185,29 +251,60 @@ export class RenderService {
     const document = await this.#owned(actor, documentId)
     const ids = options.stepIds ?? thumbnailStepIds(document.pipeline.steps)
     const beforeIds = options.beforeStepIds ?? []
+    const tileIds = options.tileStepIds ?? []
     for (const id of beforeIds) {
       if (stepsBefore(document.pipeline, id) === undefined) {
         throw new ValidationError(NO_SUCH_STEP)
       }
     }
-    return this.#latestOnly(actor, document, JobKind.Thumbnail, async () => [
-      {
-        kind: JobKind.Thumbnail,
-        payload: {
+    for (const id of tileIds) {
+      if (stepsThrough(document.pipeline, id) === undefined) {
+        throw new ValidationError(NO_SUCH_STEP)
+      }
+    }
+    const asksTheSame = (payload: JobPayload): boolean =>
+      payload.kind === JobKind.Thumbnail &&
+      sameIds(ids, payload.stepIds) &&
+      sameIds(beforeIds, payload.beforeStepIds) &&
+      sameIds(tileIds, payload.tileStepIds)
+    return this.#latestOnly(
+      actor,
+      document,
+      JobKind.Thumbnail,
+      async () => [
+        {
           kind: JobKind.Thumbnail,
+          payload: {
+            kind: JobKind.Thumbnail,
+            documentId,
+            revision: document.revision,
+            stepIds: [...ids],
+            ...(beforeIds.length === 0
+              ? {}
+              : { beforeStepIds: [...beforeIds] }),
+            ...(tileIds.length === 0 ? {} : { tileStepIds: [...tileIds] }),
+          },
+          pool: WorkerPool.Cpu,
+          groupKey: documentId,
           documentId,
-          revision: document.revision,
-          stepIds: [...ids],
-          ...(beforeIds.length === 0 ? {} : { beforeStepIds: [...beforeIds] }),
         },
-        pool: WorkerPool.Cpu,
-        groupKey: documentId,
-        documentId,
-      },
-    ])
+      ],
+      asksTheSame,
+      (payload) =>
+        payload.kind === JobKind.Thumbnail &&
+        (payload.revision !== document.revision || asksTheSame(payload)),
+    )
   }
 
-  /** Queues small pictures under each node of a workflow diagram, with `sourceId` (one of its input images) drawn in its input layer, or the last added. */
+  /**
+   * Queues small pictures under each node of a workflow diagram, with
+   * `sourceId` (one of its input images) drawn in its input layer, or the
+   * last added, and keeps the picture through each of `tileNodeIds` as tiles
+   * (decision 37 of the browser preview to-do). A request for a newer
+   * revision cancels the Jobs of older ones; asking again for the same
+   * pictures returns the Job already queued, and a Job for other pictures of
+   * the same revision is left to finish, as with a document's.
+   */
   async requestWorkflowThumbnails(
     actor: Actor,
     workflowId: string,
@@ -216,13 +313,17 @@ export class RenderService {
     const { nodeIds, sourceId } = options
     const workflow = await this.#ownedWorkflow(actor, workflowId)
     requireInputImage(workflow, sourceId)
-    const ids =
-      nodeIds ??
-      workflowPreviewNodeIds({
-        id: workflow.id,
-        name: workflow.name,
-        ...workflow.definition,
-      })
+    const known = workflowNodeIdsOf(workflow)
+    const ids = nodeIds ?? known
+    const tileIds = options.tileNodeIds ?? []
+    for (const id of tileIds) {
+      if (!known.includes(id)) throw new ValidationError(NO_SUCH_NODE)
+    }
+    const asksTheSame = (payload: JobPayload): boolean =>
+      payload.kind === JobKind.WorkflowThumbnail &&
+      payload.sourceId === sourceId &&
+      sameIds(ids, payload.nodeIds) &&
+      sameIds(tileIds, payload.tileNodeIds)
     return this.#latestOnlyWorkflow(
       actor,
       workflow,
@@ -235,15 +336,17 @@ export class RenderService {
             workflowId,
             revision: workflow.revision,
             nodeIds: [...ids],
+            ...(tileIds.length === 0 ? {} : { tileNodeIds: [...tileIds] }),
             ...(sourceId === undefined ? {} : { sourceId }),
           },
           pool: WorkerPool.Cpu,
           groupKey: workflowId,
         },
       ],
+      asksTheSame,
       (payload) =>
         payload.kind === JobKind.WorkflowThumbnail &&
-        payload.sourceId === sourceId,
+        (payload.revision !== workflow.revision || asksTheSame(payload)),
     )
   }
 
@@ -254,20 +357,48 @@ export class RenderService {
    * image or revision replaces older ones (latest wins); asking again for the
    * same returns the Job already queued.
    */
-  async requestWorkflowPreview(
+  requestWorkflowPreview(
     actor: Actor,
     workflowId: string,
     nodeId: string,
     sourceId?: string,
   ): Promise<JobView> {
+    return this.#workflowPreview(actor, workflowId, nodeId, sourceId, false)
+  }
+
+  /**
+   * Queues the same picture as `requestWorkflowPreview` through
+   * `throughStepId`, at full size and kept as tiles, which the browser
+   * engines draw the nodes after it on (decision 37 of the browser preview
+   * to-do). Latest wins among these only, so it never cancels the picture
+   * shown beside the diagram, nor is cancelled by it.
+   */
+  requestWorkflowPictureTiles(
+    actor: Actor,
+    workflowId: string,
+    options: WorkflowTilesOptions,
+  ): Promise<JobView> {
+    return this.#workflowPreview(
+      actor,
+      workflowId,
+      options.throughStepId,
+      options.sourceId,
+      true,
+    )
+  }
+
+  async #workflowPreview(
+    actor: Actor,
+    workflowId: string,
+    nodeId: string,
+    sourceId: string | undefined,
+    tiles: boolean,
+  ): Promise<JobView> {
     const workflow = await this.#ownedWorkflow(actor, workflowId)
     requireInputImage(workflow, sourceId)
-    const nodeIds = workflowPreviewNodeIds({
-      id: workflow.id,
-      name: workflow.name,
-      ...workflow.definition,
-    })
-    if (!nodeIds.includes(nodeId)) throw new ValidationError(NO_SUCH_NODE)
+    if (!workflowNodeIdsOf(workflow).includes(nodeId)) {
+      throw new ValidationError(NO_SUCH_NODE)
+    }
     return this.#latestOnlyWorkflow(
       actor,
       workflow,
@@ -281,6 +412,7 @@ export class RenderService {
             revision: workflow.revision,
             nodeId,
             ...(sourceId === undefined ? {} : { sourceId }),
+            ...(tiles ? { tiles: true as const } : {}),
           },
           pool: WorkerPool.Cpu,
           groupKey: workflowId,
@@ -290,6 +422,9 @@ export class RenderService {
         payload.kind === JobKind.WorkflowPreview &&
         payload.nodeId === nodeId &&
         payload.sourceId === sourceId,
+      (payload) =>
+        payload.kind === JobKind.WorkflowPreview &&
+        (payload.tiles === true) === tiles,
     )
   }
 
@@ -312,8 +447,8 @@ export class RenderService {
       return this.requestAiStep(actor, waiting.documentId, stepId)
     }
     if (plan.pending[0] !== waiting) throw new ValidationError(EARLIER_FIRST)
-    const { step } = waiting
-    const entry = this.#deps.registry.get(step.tool)
+    const { work } = waiting
+    const entry = this.#deps.registry.get(work.tool)
     const active = await this.#activeJob(
       document,
       JobKind.AiStep,
@@ -330,8 +465,8 @@ export class RenderService {
           documentId,
           revision: document.revision,
           stepId,
-          tool: step.tool,
-          batchKey: entry.batchKey(step.settings),
+          tool: work.tool,
+          batchKey: entry.batchKey(work.settings),
         },
         pool: entry.summary.pool,
         groupKey: documentId,
@@ -382,6 +517,21 @@ export class RenderService {
     return writableExportFormats()
   }
 
+  /**
+   * Everything planning the User's document reads, so the browser plans it as
+   * the server does (section 3 of the browser preview to-do): the images,
+   * used documents and workflows, paintings and AI results it reaches, each
+   * checked to be the User's.
+   */
+  async planInputs(actor: Actor, documentId: string): Promise<PlanInputs> {
+    return this.#deps.planner.inputs(await this.#owned(actor, documentId))
+  }
+
+  /** One thing planning reads that the browser has not seen yet, answered for the User: null when it is gone or not theirs. */
+  planInput(actor: Actor, query: PlanInputQuery): Promise<PlanInputs> {
+    return this.#deps.planner.input(actor.userId, query)
+  }
+
   /** A stored preview or thumbnail, for serving. */
   async fetch(
     actor: Actor,
@@ -391,6 +541,76 @@ export class RenderService {
   ): Promise<OpenedRender> {
     await this.#owned(actor, documentId)
     return this.#openRender(kind, key)
+  }
+
+  /** The size of a full-size picture of the Document kept as tiles, and the side of its tiles. */
+  async pictureInfo(
+    actor: Actor,
+    documentId: string,
+    key: string,
+  ): Promise<PyramidInfo> {
+    await this.#owned(actor, documentId)
+    const info = await this.#pyramids.info(
+      RenderKind.PreviewTiles,
+      this.#renderKey(key),
+    )
+    if (info === undefined) throw new NotFoundError(MISSING_RENDER)
+    return info
+  }
+
+  /** One tile of a full-size picture of the Document. */
+  async pictureTile(
+    actor: Actor,
+    documentId: string,
+    key: string,
+    tile: TileAddress,
+  ): Promise<EncodedTile> {
+    await this.#owned(actor, documentId)
+    const encoded = await this.#pyramids.tile(
+      RenderKind.PreviewTiles,
+      this.#renderKey(key),
+      tile,
+    )
+    if (encoded === undefined) throw new NotFoundError(MISSING_RENDER)
+    return encoded
+  }
+
+  /** The size of a full-size picture of the workflow kept as tiles, and the side of its tiles. */
+  async workflowPictureInfo(
+    actor: Actor,
+    workflowId: string,
+    key: string,
+  ): Promise<PyramidInfo> {
+    await this.#ownedWorkflow(actor, workflowId)
+    const info = await this.#pyramids.info(
+      RenderKind.PreviewTiles,
+      this.#renderKey(key),
+    )
+    if (info === undefined) throw new NotFoundError(MISSING_RENDER)
+    return info
+  }
+
+  /** One tile of a full-size picture of the workflow. */
+  async workflowPictureTile(
+    actor: Actor,
+    workflowId: string,
+    key: string,
+    tile: TileAddress,
+  ): Promise<EncodedTile> {
+    await this.#ownedWorkflow(actor, workflowId)
+    const encoded = await this.#pyramids.tile(
+      RenderKind.PreviewTiles,
+      this.#renderKey(key),
+      tile,
+    )
+    if (encoded === undefined) throw new NotFoundError(MISSING_RENDER)
+    return encoded
+  }
+
+  /** A render key as the cache names renders, or missing. */
+  #renderKey(key: string): string {
+    if (!isRenderKey(key)) throw new NotFoundError(MISSING_RENDER)
+    return key
   }
 
   /** A stored workflow diagram thumbnail or node preview. */
@@ -434,6 +654,7 @@ export class RenderService {
     kind: JobKind,
     build: () => Promise<Parameters<JobService['enqueue']>[1]>,
     asked: (payload: JobPayload) => boolean = () => true,
+    among: (payload: JobPayload) => boolean = () => true,
   ): Promise<JobView> {
     const { jobDao, clock, jobs } = this.#deps
     const active = (await jobDao.listActive({ kinds: [kind] })).filter(
@@ -444,6 +665,7 @@ export class RenderService {
     )
     let current: JobRecord | undefined
     for (const job of active) {
+      if (!among(job.payload)) continue
       const revision = 'revision' in job.payload ? job.payload.revision : NO_MAX
       if (revision === workflow.revision && asked(job.payload)) {
         current ??= job
@@ -521,13 +743,14 @@ export class RenderService {
     )
   }
 
-  /** Cancels this kind of Job for older revisions of the Document, then queues a new one unless one is already queued for this revision. */
+  /** Among the active Jobs of this kind that `among` accepts, cancels those for older revisions of the Document or for another picture, then queues a new one unless one is already queued for this revision. */
   async #latestOnly(
     actor: Actor,
     document: DocumentRecord,
     kind: JobKind,
     build: () => Promise<Parameters<JobService['enqueue']>[1]>,
     asked: (payload: JobPayload) => boolean = () => true,
+    among: (payload: JobPayload) => boolean = () => true,
   ): Promise<JobView> {
     const { jobDao, clock, jobs } = this.#deps
     const active = await jobDao.listActive({
@@ -536,6 +759,7 @@ export class RenderService {
     })
     let current: JobRecord | undefined
     for (const job of active) {
+      if (!among(job.payload)) continue
       const revision = 'revision' in job.payload ? job.payload.revision : NO_MAX
       if (revision === document.revision && asked(job.payload)) {
         current ??= job

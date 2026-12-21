@@ -7,11 +7,27 @@ import { DocumentChangeSchema } from '../../../src/features/pipeline/document-ch
 import { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
 import { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import { DocumentService } from '../../../src/server/services/document-service.ts'
+import { MaskService } from '../../../src/server/services/mask-service.ts'
+import { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
+import { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
+import { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
+import { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
+import { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
+import { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
+import { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
+import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
+import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import { JobService } from '../../../src/server/services/job-service.ts'
 import { RenderService } from '../../../src/server/services/render-service.ts'
 import { ResultService } from '../../../src/server/services/result-service.ts'
 import { SourceService } from '../../../src/server/services/source-service.ts'
+import { LutService } from '../../../src/server/services/lut-service.ts'
+import { LutExportService } from '../../../src/server/services/lut-export-service.ts'
+import { SearchService } from '../../../src/server/services/search-service.ts'
+import { CaptionService } from '../../../src/server/services/caption-service.ts'
+import { TextReadingService } from '../../../src/server/services/text-reading-service.ts'
 import { UserService } from '../../../src/server/services/user-service.ts'
 import { WorkflowService } from '../../../src/server/services/workflow-service.ts'
 import { COMMANDS } from './index.ts'
@@ -21,11 +37,27 @@ import {
   CREATE_FROM_COMMANDS,
   DOCUMENT_CHANGE_COMMANDS,
   DOCUMENT_COMMANDS,
+  PAINT_BUCKET_COMMANDS,
+  MASK_COMMANDS,
+  COLOUR_RANGE_COMMANDS,
+  TRANSPARENCY_MASK_COMMANDS,
+  ONNX_MASK_COMMANDS,
+  CLICK_SELECT_COMMANDS,
+  OBJECT_REMOVAL_COMMANDS,
+  PORTRAIT_FOCUS_COMMANDS,
+  BROWSER_AI_STEP_COMMANDS,
+  ONNX_MODEL_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
+  PREVIEW_COPY_COMMANDS,
   RENDER_COMMANDS,
   RESULT_COMMANDS,
+  SEARCH_COMMANDS,
+  CAPTION_COMMANDS,
+  TEXT_COMMANDS,
   SOURCE_COMMANDS,
+  LUT_COMMANDS,
+  LUT_EXPORT_COMMANDS,
   USER_COMMANDS,
   WORKFLOW_CHANGE_COMMANDS,
   WORKFLOW_COMMANDS,
@@ -56,13 +88,33 @@ const SERVICES: ReadonlyArray<
   [string, { prototype: object }, Readonly<Record<string, Coverage>>]
 > = [
   ['DocumentService', DocumentService, DOCUMENT_COMMANDS],
+  ['PaintBucketService', PaintBucketService, PAINT_BUCKET_COMMANDS],
+  ['MaskService', MaskService, MASK_COMMANDS],
+  ['ColourRangeService', ColourRangeService, COLOUR_RANGE_COMMANDS],
+  [
+    'TransparencyMaskService',
+    TransparencyMaskService,
+    TRANSPARENCY_MASK_COMMANDS,
+  ],
+  ['OnnxMaskService', OnnxMaskService, ONNX_MASK_COMMANDS],
+  ['ClickSelectService', ClickSelectService, CLICK_SELECT_COMMANDS],
+  ['ObjectRemovalService', ObjectRemovalService, OBJECT_REMOVAL_COMMANDS],
+  ['PortraitFocusService', PortraitFocusService, PORTRAIT_FOCUS_COMMANDS],
+  ['BrowserAiSteps', BrowserAiSteps, BROWSER_AI_STEP_COMMANDS],
+  ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
+  ['LutService', LutService, LUT_COMMANDS],
+  ['LutExportService', LutExportService, LUT_EXPORT_COMMANDS],
+  ['SearchService', SearchService, SEARCH_COMMANDS],
+  ['CaptionService', CaptionService, CAPTION_COMMANDS],
+  ['TextReadingService', TextReadingService, TEXT_COMMANDS],
   ['ResultService', ResultService, RESULT_COMMANDS],
   ['JobService', JobService, JOB_COMMANDS],
   ['WorkflowService', WorkflowService, WORKFLOW_COMMANDS],
   ['CreateFromService', CreateFromService, CREATE_FROM_COMMANDS],
   ['KeybindingService', KeybindingService, KEYBINDING_COMMANDS],
   ['RenderService', RenderService, RENDER_COMMANDS],
+  ['PreviewCopyService', PreviewCopyService, PREVIEW_COPY_COMMANDS],
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],
   ['UserService', UserService, USER_COMMANDS],
   ['AiToolRegistry', AiToolRegistry, AI_TOOL_COMMANDS],

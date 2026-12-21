@@ -3,55 +3,55 @@ import {
   LAYER_BLENDS,
   LAYER_FITS,
 } from '../../src/features/pipeline/layer.ts'
-import { imageLayer, testCase, tool } from '../case-types.ts'
+import { pixelLayer, testCase, tool } from '../case-types.ts'
 import type { ToolCase } from '../case-types.ts'
 
 export const LAYER_CASES: ToolCase[] = [
-  testCase('image-layer-defaults', [imageLayer('overlay')]),
-  testCase('image-layer-opacity-30', [imageLayer('overlay', { opacity: 30 })]),
+  testCase('pixel-layer-defaults', [pixelLayer('overlay')]),
+  testCase('pixel-layer-opacity-30', [pixelLayer('overlay', { opacity: 30 })]),
   ...LAYER_BLENDS.map((blend) =>
-    testCase(`image-layer-blend-${blend}`, [
-      imageLayer('overlay', { blend, opacity: 85 }),
+    testCase(`pixel-layer-blend-${blend}`, [
+      pixelLayer('overlay', { blend, opacity: 85 }),
     ]),
   ),
   ...LAYER_FITS.map((fit) =>
-    testCase(`image-layer-fit-${fit}`, [imageLayer('overlay', { fit })]),
+    testCase(`pixel-layer-fit-${fit}`, [pixelLayer('overlay', { fit })]),
   ),
   ...LAYER_ANCHORS.map((anchor) =>
-    testCase(`image-layer-anchor-${anchor}`, [
-      imageLayer('overlay', { fit: 'original', scale: 40, anchor }),
+    testCase(`pixel-layer-anchor-${anchor}`, [
+      pixelLayer('overlay', { fit: 'original', scale: 40, anchor }),
     ]),
   ),
-  testCase('image-layer-scale-50', [
-    imageLayer('overlay', { fit: 'original', scale: 50 }),
+  testCase('pixel-layer-scale-50', [
+    pixelLayer('overlay', { fit: 'original', scale: 50 }),
   ]),
-  testCase('image-layer-scale-200', [
-    imageLayer('overlay', { fit: 'original', scale: 200 }),
+  testCase('pixel-layer-scale-200', [
+    pixelLayer('overlay', { fit: 'original', scale: 200 }),
   ]),
-  testCase('image-layer-rotation-30', [
-    imageLayer('overlay', { rotation: 30 }),
+  testCase('pixel-layer-rotation-30', [
+    pixelLayer('overlay', { rotation: 30 }),
   ]),
-  testCase('image-layer-rotation-minus-90', [
-    imageLayer('overlay', { rotation: -90 }),
+  testCase('pixel-layer-rotation-minus-90', [
+    pixelLayer('overlay', { rotation: -90 }),
   ]),
-  testCase('image-layer-offset', [
-    imageLayer('overlay', { fit: 'original', scale: 60, x: 40, y: -30 }),
+  testCase('pixel-layer-offset', [
+    pixelLayer('overlay', { fit: 'original', scale: 60, x: 40, y: -30 }),
   ]),
-  testCase('image-layer-cut-off-at-the-canvas', [
-    imageLayer('overlay', { fit: 'original', scale: 150, x: 120, y: 90 }),
+  testCase('pixel-layer-cut-off-at-the-canvas', [
+    pixelLayer('overlay', { fit: 'original', scale: 150, x: 120, y: 90 }),
   ]),
-  testCase('image-layers-stacked', [
-    imageLayer('overlay', { fit: 'original', scale: 50, anchor: 'northwest' }),
-    imageLayer('mask', { blend: 'multiply', opacity: 60 }),
+  testCase('pixel-layers-stacked', [
+    pixelLayer('overlay', { fit: 'original', scale: 50, anchor: 'northwest' }),
+    pixelLayer('mask', { blend: 'multiply', opacity: 60 }),
   ]),
-  testCase('image-layer-hidden', [imageLayer('overlay', {}, false)]),
-  testCase('image-layer-then-blur-blurs-both', [
-    imageLayer('overlay', { fit: 'original', scale: 60 }),
+  testCase('pixel-layer-hidden', [pixelLayer('overlay', {}, false)]),
+  testCase('pixel-layer-then-blur-blurs-both', [
+    pixelLayer('overlay', { fit: 'original', scale: 60 }),
     tool('blur', { sigma: 4 }),
   ]),
-  testCase('blur-then-image-layer-leaves-the-image-layer-sharp', [
+  testCase('blur-then-pixel-layer-leaves-the-pixel-layer-sharp', [
     tool('blur', { sigma: 4 }),
-    imageLayer('overlay', { fit: 'original', scale: 60 }),
+    pixelLayer('overlay', { fit: 'original', scale: 60 }),
   ]),
   testCase('tool-switched-off', [tool('negate', {}, { enabled: false })]),
   testCase('tools-in-order-resize-then-rotate', [
@@ -64,7 +64,7 @@ export const LAYER_CASES: ToolCase[] = [
   ]),
   testCase('everything-together', [
     tool('scale', { percent: 80 }),
-    imageLayer('overlay', { blend: 'screen', opacity: 70, rotation: 15 }),
+    pixelLayer('overlay', { blend: 'screen', opacity: 70, rotation: 15 }),
     tool(
       'modulate',
       { saturation: 1.6 },

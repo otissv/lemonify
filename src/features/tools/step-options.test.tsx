@@ -1,27 +1,32 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { StepViewPart } from '@/features/overlay/step-view'
 import { catalogueFor } from '@/features/ai/ai-defaults'
-import { AiToolId } from '@/features/ai/ai-tools'
+import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 import { defaultUpscaleSettings } from '@/features/upscale/upscale-settings'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { changeDocument } from '@/features/documents/document-functions'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
   createGroupStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
+import { MaskAddWay } from '@/features/masks/mask-add-ways'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { requestAiStep } from '@/features/render/render-functions'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
 import { StepOptions } from '@/features/tools/step-options'
+import { JobState } from '@/server/jobs/job-types'
 import {
   AI_CATALOGUES,
   DOCUMENT_ID,
@@ -45,11 +50,14 @@ vi.mock('@/features/render/render-functions', () => ({
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
 }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+  pendingAiStepTool: vi.fn(),
+}))
 
 const SETTINGS = { model: 'siax', scale: 4, iterations: 1, tta: false }
 
@@ -71,11 +79,151 @@ function showOptionsOf(step?: PipelineStep): void {
 
 describe('StepOptions', () => {
   beforeEach(() => {
+    drawWithServerPreviews()
     resetStores()
   })
 
   afterEach(() => {
     vi.resetAllMocks()
+  })
+
+  describe("a step's own mask", () => {
+    beforeEach(() => {
+      vi.mocked(listSources).mockResolvedValue([])
+    })
+
+    function showMasked(picked: boolean): PipelineStep {
+      const step = { ...createSharpStep('blur'), mask: asStepMask(REVEAL_ALL) }
+      showOptionsOf(step)
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        if (picked) useUiStore.getState().pickMask(DOCUMENT_ID, added.id)
+        else useUiStore.getState().selectStep(DOCUMENT_ID, added.id)
+      })
+      return added
+    }
+
+    it("leaves the mask's options out of the step's options", async () => {
+      showMasked(false)
+
+      expect(await screen.findByLabelText('Name')).toBeVisible()
+      expect(screen.queryByRole('switch', { name: 'Mask on' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Delete mask' })).toBeNull()
+    })
+
+    it("shows only the mask's options while the mask is edited", async () => {
+      showMasked(true)
+
+      expect(
+        await screen.findByRole('switch', { name: 'Mask on' }),
+      ).toBeVisible()
+      expect(
+        screen.getByRole('heading', { name: 'Mask of Blur' }),
+      ).toBeVisible()
+      expect(screen.queryByLabelText('Name')).toBeNull()
+    })
+
+    it('shows only the way of adding picked in the sidebar, and every way in Add to mask (masks decision 20)', async () => {
+      const user = userEvent.setup()
+      const step = {
+        ...createPixelLayerStep('src-photo'),
+        mask: asStepMask(REVEAL_ALL),
+      }
+      showOptionsOf(step)
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        useUiStore.getState().pickMask(DOCUMENT_ID, added.id)
+        useUiStore
+          .getState()
+          .openMaskAdding(DOCUMENT_ID, MaskAddWay.ColourRange)
+      })
+
+      const form = await screen.findByRole('group', { name: 'Color Range' })
+      expect(
+        within(form).getByRole('button', { name: 'Add by colour' }),
+      ).toBeVisible()
+      expect(
+        screen.queryByRole('button', { name: 'Remove background' }),
+      ).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Refine edge' })).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: 'Add to mask' }))
+      const names = screen
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+      expect(names).toEqual([
+        'Remove background',
+        'Depth map',
+        'Sky selection',
+        'Person selection',
+        'Face selection',
+        'Click to select',
+        'Color Range',
+        'Image',
+        'Select and Mask',
+      ])
+      await user.click(
+        screen.getByRole('menuitem', { name: 'Remove background' }),
+      )
+      expect(screen.queryByRole('group', { name: 'Color Range' })).toBeNull()
+      expect(
+        within(
+          screen.getByRole('group', { name: 'Remove background' }),
+        ).getByRole('button', { name: 'Remove background' }),
+      ).toBeVisible()
+    })
+
+    it('puts Load as selection, Copy or move and Delete at the bottom as icons, with no Apply mask (masks decisions 22 and 23)', async () => {
+      const step = {
+        ...createPixelLayerStep('src-photo'),
+        mask: asStepMask(REVEAL_ALL),
+      }
+      showOptionsOf(step)
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        useUiStore.getState().pickMask(DOCUMENT_ID, added.id)
+      })
+
+      const bar = await screen.findByRole('toolbar', { name: 'Mask actions' })
+      expect(
+        within(bar).queryByRole('button', { name: 'Apply mask' }),
+      ).toBeNull()
+      for (const name of [
+        'Load as selection',
+        'Delete mask',
+        'More mask actions',
+      ])
+        expect(within(bar).getByRole('button', { name })).toHaveTextContent('')
+    })
+
+    it('forgets the way of adding when another step is selected', () => {
+      act(() => {
+        useUiStore.getState().openMaskAdding(DOCUMENT_ID, MaskAddWay.Image)
+        useUiStore.getState().selectStep(DOCUMENT_ID, 'other')
+      })
+      expect(useUiStore.getState().maskAdding[DOCUMENT_ID]).toBeUndefined()
+    })
+
+    it('offers no way of adding a mask, which the sidebar row does', async () => {
+      showOptionsOf(createSharpStep('blur'))
+      const added = firstStep()
+      if (added === undefined) throw new Error('The step was not added.')
+      act(() => {
+        useUiStore.getState().selectStep(DOCUMENT_ID, added.id)
+      })
+
+      expect(await screen.findByLabelText('Name')).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Add mask' })).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Add hiding mask' }),
+      ).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Remove background' }),
+      ).toBeNull()
+    })
   })
 
   it('asks for a step to be selected when none is', () => {
@@ -104,10 +252,10 @@ describe('StepOptions', () => {
       vi.mocked(listSources).mockResolvedValue([])
     })
 
-    it('shows its image under the heading Image layer', () => {
+    it('shows its image under the heading Pixel layer', () => {
       showOpenImage()
 
-      expect(screen.getByRole('heading', { name: 'Image layer' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Pixel layer' })).toBeVisible()
       expect(screen.getByText('one.png')).toBeVisible()
     })
 
@@ -207,6 +355,39 @@ describe('StepOptions', () => {
       expect(
         screen.getByRole('menuitem', { name: 'Choose from library…' }),
       ).toBeVisible()
+    })
+  })
+
+  describe('while an AI step runs (decision 6 of the browser preview to-do)', () => {
+    it('lets a step above it be changed', async () => {
+      const ai = upscaleStep()
+      const blur = createSharpStep('blur')
+      const view = documentView([ai, blur])
+      echoChanges(vi.mocked(changeDocument), view)
+      loadDocumentIntoEditor(view)
+      usePipelineStore.getState().setAiRun(DOCUMENT_ID, {
+        jobId: 'job-1',
+        stepId: ai.id,
+        state: JobState.Running,
+        progress: 0.4,
+      })
+      useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
+      const user = userEvent.setup()
+      render(
+        <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+      )
+
+      const name = screen.getByRole('textbox', { name: 'Name' })
+      expect(name).toBeEnabled()
+      await user.type(name, 'Soften{Enter}')
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            change: { type: 'rename-step', stepId: blur.id, name: 'Soften' },
+          }),
+        })
+      })
     })
   })
 
@@ -321,7 +502,7 @@ describe('StepOptions', () => {
     it('resets its placement and keeps its image', async () => {
       const user = userEvent.setup()
       showOptionsOf({
-        ...createImageLayerStep('src-one'),
+        ...createPixelLayerStep('src-one'),
         opacity: 30,
         anchor: 'southeast',
       })
@@ -338,7 +519,7 @@ describe('StepOptions', () => {
     })
 
     it('shows its image and its settings under its name', () => {
-      const layer = createImageLayerStep('src-mask')
+      const layer = createPixelLayerStep('src-mask')
       const view = documentView([layer])
       loadDocumentIntoEditor({
         ...view,
@@ -352,14 +533,14 @@ describe('StepOptions', () => {
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
-      expect(screen.getByRole('heading', { name: 'Image layer' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Pixel layer' })).toBeVisible()
       expect(screen.getByText('mask.png')).toBeVisible()
       expect(screen.getByRole('slider', { name: 'Opacity' })).toBeVisible()
       expect(screen.getByRole('combobox', { name: 'Blend mode' })).toBeVisible()
     })
 
     it('says an empty layer has no image, and fills it from the menu without removing anything', async () => {
-      const empty = createImageLayerStep()
+      const empty = createPixelLayerStep()
       const other = {
         ...documentView().source,
         id: 'src-other',
@@ -407,7 +588,7 @@ describe('StepOptions', () => {
     })
 
     it('takes the image away from a layer and keeps its settings', async () => {
-      const layer = { ...createImageLayerStep('src-mask'), opacity: 40 }
+      const layer = { ...createPixelLayerStep('src-mask'), opacity: 40 }
       const view = documentView([layer])
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
@@ -429,7 +610,7 @@ describe('StepOptions', () => {
     })
 
     it('saves a changed setting on the layer as one change', async () => {
-      const layer = createImageLayerStep('src-mask')
+      const layer = createPixelLayerStep('src-mask')
       const view = documentView([layer])
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
@@ -649,6 +830,7 @@ describe('StepOptions', () => {
         key: 'k',
         pendingStepIds: [ai.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
       showStep([ai, extract], extract)
@@ -663,6 +845,187 @@ describe('StepOptions', () => {
       showStep([blur], blur)
 
       expect(screen.queryByText(/drag the box/i)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a face restoration step (AI tools decisions 41 and 45)', () => {
+    function faceStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.FaceRestore,
+        settings: { model: 'restoreformer-pp', strength },
+      })
+    }
+
+    it('shows its model and Strength', () => {
+      showOptionsOf(faceStep(60))
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+        'RestoreFormer++',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('60')
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(faceStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '40{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'restoreformer-pp', strength: 40 },
+        })
+      })
+    })
+
+    it('resets to full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(faceStep(30))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'restoreformer-pp', strength: 100 },
+        })
+      })
+    })
+  })
+
+  describe('a Colourise step (AI tools decisions 60 and 64)', () => {
+    function colouriseStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.Colourise,
+        settings: { model: 'ddcolor-large', strength },
+      })
+    }
+
+    it('shows its model, its Strength and how to run it', () => {
+      showOptionsOf(colouriseStep(70))
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+        'DDColor large',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('70')
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(colouriseStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '35{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'ddcolor-large', strength: 35 },
+        })
+      })
+    })
+
+    it('resets to full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(colouriseStep(20))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'ddcolor-large', strength: 100 },
+        })
+      })
+    })
+  })
+
+  describe('a Deblur step (AI tools decisions 66 and 70)', () => {
+    function deblurStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.Deblur,
+        settings: { blur: DeblurBlur.Focus, strength },
+      })
+    }
+
+    it('shows its blur, its Strength and how to run it', () => {
+      showOptionsOf(deblurStep(70))
+      expect(screen.getByRole('combobox', { name: 'Blur' })).toHaveTextContent(
+        'Focus',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('70')
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(deblurStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '35{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { blur: DeblurBlur.Focus, strength: 35 },
+        })
+      })
+    })
+
+    it('resets to motion blur at full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(deblurStep(20))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { blur: DeblurBlur.Motion, strength: 100 },
+        })
+      })
+    })
+  })
+
+  describe('a Low-light enhance step (AI tools decisions 72, 75 and 76)', () => {
+    function lowLightStep(strength: number): PipelineStep {
+      return createAiStep({
+        tool: AiToolId.LowLight,
+        settings: { model: 'cidnet-generalization', strength },
+      })
+    }
+
+    it('shows its model, its Strength and no Brightness', () => {
+      showOptionsOf(lowLightStep(70))
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(
+        'HVI-CIDNet',
+      )
+      expect(
+        screen.getByRole('textbox', { name: 'Strength value' }),
+      ).toHaveValue('70')
+      expect(screen.queryByRole('slider', { name: 'Brightness' })).toBeNull()
+    })
+
+    it('saves a typed Strength on the step', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(lowLightStep(100))
+      const strength = screen.getByRole('textbox', { name: 'Strength value' })
+      await user.clear(strength)
+      await user.type(strength, '35{Enter}')
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'cidnet-generalization', strength: 35 },
+        })
+      })
+    })
+
+    it('resets to its model at full Strength, as a new step starts', async () => {
+      const user = userEvent.setup()
+      showOptionsOf(lowLightStep(20))
+      await user.click(
+        screen.getByRole('button', { name: 'Reset to defaults' }),
+      )
+      await waitFor(() => {
+        expect(firstStep()).toMatchObject({
+          settings: { model: 'cidnet-generalization', strength: 100 },
+        })
+      })
     })
   })
 
@@ -684,7 +1047,7 @@ describe('StepOptions', () => {
     it('resets its settings to the ones its catalogue starts from', async () => {
       const user = userEvent.setup()
       const catalogue = catalogueFor(AI_CATALOGUES, AiToolId.Upscale)
-      if (catalogue === undefined) throw new Error('no catalogue')
+      if (catalogue?.tool !== AiToolId.Upscale) throw new Error('no catalogue')
       showOptionsOf(
         createAiStep({
           tool: AiToolId.Upscale,
@@ -766,11 +1129,15 @@ describe('StepOptions', () => {
 
     it('offers Run while the step has no result, and runs the pending steps', async () => {
       const step = upscaleStep()
+      vi.mocked(pendingAiStepTool).mockResolvedValue({
+        tool: AiToolId.Upscale,
+        settings: { model: 'm', scale: 2, iterations: 1, tta: false },
+      })
       vi.mocked(requestAiStep).mockResolvedValue({
         id: 'job-1',
         kind: 'ai-step',
       } as never)
-      vi.mocked(followJob).mockResolvedValue(undefined)
+      vi.mocked(waitForJob).mockResolvedValue(undefined)
       const user = userEvent.setup()
       showOptionsOf(step)
       usePipelineStore.getState().setPreview(DOCUMENT_ID, {
@@ -778,6 +1145,7 @@ describe('StepOptions', () => {
         key: 'k',
         pendingStepIds: [step.id],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
 
@@ -795,10 +1163,76 @@ describe('StepOptions', () => {
         key: 'k',
         pendingStepIds: [],
         waitingLayerIds: [],
+        outOfDateDepthIds: [],
         problems: [],
       })
 
       expect(await screen.findByText('This step has run.')).toBeVisible()
+      expect(
+        screen.queryByRole('button', { name: 'Run' }),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('a Subject (AI) resize (AI tools decisions 56 and 59)', () => {
+    function subjectResize() {
+      return createSharpStep('resize', {
+        width: 100,
+        height: 100,
+        position: 'subject',
+      })
+    }
+
+    it("offers Run while U²-Net's matte of the picture before it is not worked out, and runs it", async () => {
+      const step = subjectResize()
+      vi.mocked(pendingAiStepTool).mockResolvedValue({
+        tool: AiToolId.Saliency,
+        settings: { model: 'u2net' },
+      })
+      vi.mocked(requestAiStep).mockResolvedValue({
+        id: 'job-1',
+        kind: 'ai-step',
+      } as never)
+      vi.mocked(waitForJob).mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      showOptionsOf(step)
+      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        key: 'k',
+        pendingStepIds: [step.id],
+        waitingLayerIds: [],
+        outOfDateDepthIds: [],
+        problems: [],
+      })
+
+      await user.click(await screen.findByRole('button', { name: 'Run' }))
+
+      expect(requestAiStep).toHaveBeenCalledWith({
+        data: { documentId: DOCUMENT_ID, stepId: step.id },
+      })
+    })
+
+    it('has no Run for a resize to a point or by Attention, which need no model', async () => {
+      showOptionsOf(
+        createSharpStep('resize', {
+          width: 100,
+          height: 100,
+          position: 'attention',
+        }),
+      )
+      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
+        status: PreviewStatus.Ready,
+        key: 'k',
+        pendingStepIds: [],
+        waitingLayerIds: [],
+        outOfDateDepthIds: [],
+        problems: [],
+      })
+
+      expect(
+        await screen.findByRole('combobox', { name: 'Smart crop' }),
+      ).toBeVisible()
+      expect(screen.queryByText('This step has run.')).not.toBeInTheDocument()
       expect(
         screen.queryByRole('button', { name: 'Run' }),
       ).not.toBeInTheDocument()

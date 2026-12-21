@@ -2,6 +2,7 @@ import type { ImageCommand } from '../cli.ts'
 import { formatsCommand } from './formats.ts'
 import { infoCommand } from './info.ts'
 import { modelsCommand } from './models.ts'
+import { creditsCommand } from './credits.ts'
 import { schemaCommand } from './schema.ts'
 import { sharpCommand } from './sharp.ts'
 import { upscaleCommand } from './upscale.ts'
@@ -38,6 +39,25 @@ import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
+import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
+import {
+  documentStepDepthMapCommand,
+  documentStepSkySelectionCommand,
+  documentStepPersonSelectionCommand,
+  documentStepFaceSelectionCommand,
+  documentStepRemoveBackgroundCommand,
+} from './document-step-onnx-mask.ts'
+import { documentStepClickSelectCommand } from './document-step-click-select.ts'
+import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
+import {
+  documentStepPortraitFocusAddCommand,
+  documentStepPortraitFocusDepthCommand,
+  documentStepPortraitFocusSetCommand,
+} from './document-step-portrait-focus.ts'
+import { documentSelectCommand } from './document-select.ts'
+import { documentSampleCommand } from './document-sample.ts'
+import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import { jobCancelCommand, jobListCommand, jobShowCommand } from './job.ts'
@@ -52,8 +72,21 @@ import {
   sourceAddCommand,
   sourceDeleteCommand,
   sourceListCommand,
+  sourceSearchCommand,
+  sourceSimilarCommand,
+  sourceCaptionCommand,
+  sourceTextCommand,
+  sourceTextScriptCommand,
   sourceUsageCommand,
 } from './source.ts'
+import {
+  lutDeleteCommand,
+  lutExportCommand,
+  lutImportCommand,
+  lutListCommand,
+  lutCategoriesCommand,
+  lutUsageCommand,
+} from './lut.ts'
 import {
   keysExportCommand,
   keysImportCommand,
@@ -87,6 +120,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   infoCommand,
   upscaleCommand,
   modelsCommand,
+  creditsCommand,
   formatsCommand,
   schemaCommand,
   userListCommand,
@@ -98,8 +132,19 @@ export const COMMANDS: readonly ImageCommand[] = [
   keysImportCommand,
   sourceAddCommand,
   sourceListCommand,
+  sourceSearchCommand,
+  sourceSimilarCommand,
+  sourceCaptionCommand,
+  sourceTextCommand,
+  sourceTextScriptCommand,
   sourceUsageCommand,
   sourceDeleteCommand,
+  lutImportCommand,
+  lutListCommand,
+  lutCategoriesCommand,
+  lutUsageCommand,
+  lutDeleteCommand,
+  lutExportCommand,
   documentCreateCommand,
   documentListCommand,
   documentShowCommand,
@@ -125,7 +170,22 @@ export const COMMANDS: readonly ImageCommand[] = [
   documentStepUngroupCommand,
   documentStepRunCommand,
   documentStepPaintCommand,
+  documentStepPaintMaskCommand,
+  documentStepMaskColourRangeCommand,
+  documentStepRemoveBackgroundCommand,
+  documentStepDepthMapCommand,
+  documentStepSkySelectionCommand,
+  documentStepPersonSelectionCommand,
+  documentStepFaceSelectionCommand,
+  documentStepClickSelectCommand,
+  documentStepRemoveObjectCommand,
+  documentStepPortraitFocusAddCommand,
+  documentStepPortraitFocusSetCommand,
+  documentStepPortraitFocusDepthCommand,
   documentStepClearPaintingCommand,
+  documentSelectCommand,
+  documentStepCoordinatesCommand,
+  documentSampleCommand,
   aiToolsCommand,
   aiCatalogueCommand,
   exportCommand,

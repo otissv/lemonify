@@ -26,7 +26,9 @@ describe('LayerSettingsForm', () => {
       y: -3,
     })
 
-    expect(screen.getByText('40%')).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Opacity value' })).toHaveValue(
+      '40',
+    )
     expect(
       screen.getByRole('combobox', { name: 'Blend mode' }),
     ).toHaveTextContent('Colour dodge')
@@ -46,6 +48,23 @@ describe('LayerSettingsForm', () => {
     expect(screen.getByRole('spinbutton', { name: 'Down (px)' })).toHaveValue(
       -3,
     )
+  })
+
+  it('has the same Blend section as the other steps, after its placement', () => {
+    show()
+
+    const section = screen.getByRole('region', { name: 'Blend' })
+    expect(section).toContainElement(
+      screen.getByRole('combobox', { name: 'Blend mode' }),
+    )
+    expect(section).toContainElement(
+      screen.getByRole('slider', { name: 'Opacity' }),
+    )
+    expect(
+      screen
+        .getByRole('spinbutton', { name: 'Down (px)' })
+        .compareDocumentPosition(section),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('changes the blend mode and the fit', async () => {

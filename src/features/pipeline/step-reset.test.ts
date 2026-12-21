@@ -9,16 +9,22 @@ import {
 } from '@/features/pipeline/document-change'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createAiStep,
   createEmbeddedDocumentStep,
   createGroupStep,
+  createMaskLayerStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
+import { REVEAL_ALL } from '@/features/masks/mask'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
 import { resetChangeFor, resetStep } from '@/features/pipeline/step-reset'
 import { pipelineOf } from '@/test/pipelines'
+import {
+  DEFAULT_PORTRAIT_FOCUS_SETTINGS,
+  createPortraitFocusStep,
+} from '@/features/portrait-focus/portrait-focus'
 
 const SETTINGS = { model: 'siax', scale: 2, iterations: 2, tta: true }
 const STARTING_AI = {
@@ -38,6 +44,22 @@ function reset(pipeline: Pipeline, change: DocumentChange): PipelineStep {
 }
 
 describe('reset-step', () => {
+  it('puts a Portrait focus step back to the settings a new one starts with, keeping its depth', () => {
+    const focus = {
+      ...createPortraitFocusStep({
+        focus: 0.2,
+        strength: 90,
+        depthOfField: 0.5,
+      }),
+      depth: { digest: 'd'.repeat(64), from: 'a'.repeat(64) },
+    }
+    const step = reset(pipelineOf(focus), resetChangeFor(focus))
+    expect(step).toEqual({
+      ...focus,
+      settings: DEFAULT_PORTRAIT_FOCUS_SETTINGS,
+    })
+  })
+
   it('puts a Sharp step back to the options a new one starts with, and takes its blend away', () => {
     const tint = {
       ...createSharpStep('tint', { colour: '#00ff00' }),
@@ -58,7 +80,7 @@ describe('reset-step', () => {
   })
 
   it("gives a step that needs another image the document's own image", () => {
-    const layer = createImageLayerStep('src-photo')
+    const layer = createPixelLayerStep('src-photo')
     const boolean = createSharpStep('boolean', { operator: 'or' })
     const pipeline = pipelineOf(layer, boolean)
 
@@ -71,7 +93,7 @@ describe('reset-step', () => {
 
   it('puts a layer back to the default placement and keeps its image', () => {
     const layer = {
-      ...createImageLayerStep('src-logo'),
+      ...createPixelLayerStep('src-logo'),
       opacity: 30,
       scale: 250,
       anchor: 'southeast' as const,
@@ -94,6 +116,17 @@ describe('reset-step', () => {
     const step = reset(pipeline, resetChangeFor(embedded))
 
     expect(step).toEqual({ ...embedded, ...DEFAULT_LAYER_SETTINGS })
+  })
+
+  it('puts a mask layer back to showing everything, as a new one starts, and one undo gives its mask back', () => {
+    const mask = createMaskLayerStep({
+      density: 40,
+      steps: [{ op: 'invert' }, { op: 'feather', radius: 2 }],
+    })
+
+    const step = reset(pipelineOf(mask), resetChangeFor(mask))
+
+    expect(step).toEqual({ ...mask, mask: REVEAL_ALL })
   })
 
   it('leaves a group as it is, since it has nothing to reset', () => {

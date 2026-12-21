@@ -1,15 +1,29 @@
 import type { Mock } from 'vitest'
 
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
-import { AiOutput, AiToolId, WorkerPool } from '@/features/ai/ai-tools'
+import {
+  AiOutput,
+  AiToolId,
+  DeblurBlur,
+  WorkerPool,
+} from '@/features/ai/ai-tools'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
 import type { DocumentView, SourceSummary } from '@/features/documents/document'
-import { applyChange } from '@/features/pipeline/document-change'
-import type { DocumentChange } from '@/features/pipeline/document-change'
+import { planChange } from '@/features/pipeline/document-change'
+import type {
+  DocumentChange,
+  HistoryPatch,
+} from '@/features/pipeline/document-change'
+import {
+  EMPTY_EDIT_HISTORY,
+  canRedoIn,
+  canUndoIn,
+  recordedIn,
+} from '@/features/pipeline/edit-history'
 import { pipelineOf } from '@/test/pipelines'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
-import type { ImageLayerStep } from '@/features/pipeline/layer-kinds'
+import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/server/services/job-service'
 import { usePipelineStore } from '@/store/pipeline-store'
@@ -29,6 +43,7 @@ export const AI_CATALOGUES: AiCatalogues = [
   {
     tool: AiToolId.Upscale,
     catalogue: {
+      tool: AiToolId.Upscale,
       defaultModel: 'siax',
       models: [
         {
@@ -48,12 +63,55 @@ export const AI_CATALOGUES: AiCatalogues = [
       ],
     },
   },
+  {
+    tool: AiToolId.FaceRestore,
+    catalogue: {
+      tool: AiToolId.FaceRestore,
+      defaultModel: 'restoreformer-pp',
+      models: [{ name: 'restoreformer-pp', description: 'RestoreFormer++' }],
+    },
+  },
+  {
+    tool: AiToolId.Colourise,
+    catalogue: {
+      tool: AiToolId.Colourise,
+      defaultModel: 'ddcolor-large',
+      models: [{ name: 'ddcolor-large', description: 'DDColor large' }],
+    },
+  },
+  {
+    tool: AiToolId.Deblur,
+    catalogue: {
+      tool: AiToolId.Deblur,
+      defaultBlur: DeblurBlur.Motion,
+      models: [
+        {
+          name: 'restormer-motion',
+          description: 'Restormer motion',
+          blur: DeblurBlur.Motion,
+        },
+        {
+          name: 'restormer-defocus',
+          description: 'Restormer defocus',
+          blur: DeblurBlur.Focus,
+        },
+      ],
+    },
+  },
+  {
+    tool: AiToolId.LowLight,
+    catalogue: {
+      tool: AiToolId.LowLight,
+      defaultModel: 'cidnet-generalization',
+      models: [{ name: 'cidnet-generalization', description: 'HVI-CIDNet' }],
+    },
+  },
 ]
 
 /** The layer every document starts with, which sets its canvas, with an id that stays the same between calls. */
-export function baseLayer(sourceId: string): ImageLayerStep {
+export function baseLayer(sourceId: string): PixelLayerStep {
   return {
-    ...createImageLayerStep(sourceId),
+    ...createPixelLayerStep(sourceId),
     id: '00000000-0000-4000-8000-0000000000aa',
   }
 }
@@ -80,8 +138,33 @@ export function documentView(
     revision: 0,
     canUndo: false,
     canRedo: false,
+    history: EMPTY_EDIT_HISTORY,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+}
+
+/** The Edit history entry the server records for adding `step` at `index` of the top of the pipeline. */
+export function addedStepEntry(
+  step: PipelineStep,
+  index: number,
+): HistoryPatch {
+  return {
+    forward: { type: 'add-step', step, index },
+    inverse: { type: 'remove-step', stepId: step.id },
+  }
+}
+
+/** A document's Edit history around its cursor and what it says it can do, nearest entries first. */
+export function withHistory(
+  undo: ReadonlyArray<HistoryPatch> = [],
+  redo: ReadonlyArray<HistoryPatch> = [],
+): Pick<DocumentView, 'canUndo' | 'canRedo' | 'history'> {
+  const history = { ...EMPTY_EDIT_HISTORY, undo, redo }
+  return {
+    canUndo: canUndoIn(history),
+    canRedo: canRedoIn(history),
+    history,
   }
 }
 
@@ -92,17 +175,23 @@ export function loadDocumentIntoEditor(view: DocumentView): void {
 
 /**
  * Makes `changeDocument` behave like the server: it applies the change to the
- * document it holds and answers with the new revision.
+ * document it holds, records it in the Edit history unless it changes nothing,
+ * and answers with the new revision.
  */
 export function echoChanges(changeDocument: Mock, start: DocumentView): void {
   let current = start
   changeDocument.mockImplementation(
     ({ data }: { data: { change: DocumentChange } }) => {
+      const planned = planChange(current.pipeline, data.change)
+      if (planned === null) return Promise.resolve(current)
+      const history = recordedIn(current.history, planned.patch)
       current = {
         ...current,
-        pipeline: applyChange(current.pipeline, data.change),
+        pipeline: planned.pipeline,
         revision: current.revision + 1,
-        canUndo: true,
+        canUndo: canUndoIn(history),
+        canRedo: false,
+        history,
       }
       return Promise.resolve(current)
     },
@@ -116,6 +205,7 @@ export function previewJob(key = 'preview-key'): JobView {
     kind: JobKind.Preview,
     state: JobState.Done,
     progress: 1,
+    ranOnCpu: false,
     result: {
       kind: JobKind.Preview,
       key,
@@ -123,6 +213,7 @@ export function previewJob(key = 'preview-key'): JobView {
       height: 10,
       pendingStepIds: [],
       waitingLayerIds: [],
+      outOfDateDepthIds: [],
       problems: [],
     },
     error: null,

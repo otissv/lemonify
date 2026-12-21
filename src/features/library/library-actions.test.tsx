@@ -22,6 +22,13 @@ import {
 import { RunState } from '@/server/dao/workflow-dao'
 import type { RunView } from '@/server/services/workflow-service'
 import { resetStores } from '@/store/reset-stores'
+import { filterByQuery } from '@/features/app/sidebar-search'
+import {
+  searchLibrary,
+  searchWaiting,
+  similarImages,
+} from '@/features/sources/search-functions'
+import { MatchedBy } from '@/features/sources/search-match'
 import { documentView } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { workflowView } from '@/test/workflow-fixtures'
@@ -38,6 +45,29 @@ vi.mock('@/features/sources/source-functions', () => ({
   deleteSources: vi.fn(),
   getSourceUsage: vi.fn(),
 }))
+vi.mock('@/features/sources/caption-functions', () => ({
+  imageCaption: vi.fn(async ({ data }: { data: { id: string } }) => ({
+    sourceId: data.id,
+    state: 'waiting',
+    text: null,
+    writtenBy: null,
+  })),
+  writeImageCaption: vi.fn(),
+}))
+vi.mock('@/features/sources/text-functions', () => ({
+  imageText: vi.fn(async ({ data }: { data: { id: string } }) => ({
+    sourceId: data.id,
+    state: 'waiting',
+    text: null,
+  })),
+  textScript: vi.fn(),
+  setTextScript: vi.fn(),
+}))
+vi.mock('@/features/sources/search-functions', () => ({
+  searchLibrary: vi.fn(),
+  similarImages: vi.fn(),
+  searchWaiting: vi.fn(),
+}))
 vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
@@ -51,7 +81,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({
-  followJob: vi.fn().mockReturnValue(new Promise(() => undefined)),
+  waitForJob: vi.fn().mockReturnValue(new Promise(() => undefined)),
 }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
@@ -77,7 +107,7 @@ const THUMBNAILS = {
 const WATERMARK = { ...workflowView('flow-2', 'Watermark'), inputs: ['cat'] }
 
 function details(): HTMLElement {
-  return screen.getByRole('dialog', { name: 'Details' })
+  return screen.getByRole('region', { name: 'Image properties' })
 }
 
 async function openWith(
@@ -91,7 +121,9 @@ async function openWith(
     await screen.findByRole('button', { name: `Select ${first}` }),
   )
   for (const name of rest) {
-    await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+    await user.keyboard('{Control>}')
+    await user.click(screen.getByRole('button', { name: `Select ${name}` }))
+    await user.keyboard('{/Control}')
   }
   return user
 }
@@ -123,8 +155,26 @@ function run(id: string): RunView {
   } as unknown as RunView
 }
 
+/** The server's search as far as file names go, over the library the server lists, with no meaning matches. */
+function nameSearch() {
+  return async ({ data }: { data: { q: string } }) => ({
+    matches: filterByQuery(await listSources(), data.q, ({ fileName }) => [
+      fileName,
+    ]).map((found) => ({ source: found, by: MatchedBy.Name, score: null })),
+    waiting: 0,
+    notice: null,
+  })
+}
+
 beforeEach(() => {
   resetStores()
+  vi.mocked(searchWaiting).mockResolvedValue(0)
+  vi.mocked(searchLibrary).mockImplementation(nameSearch())
+  vi.mocked(similarImages).mockResolvedValue({
+    matches: [],
+    waiting: 0,
+    notice: null,
+  })
   vi.mocked(listDocuments).mockResolvedValue([])
   vi.mocked(listWorkflows).mockResolvedValue([THUMBNAILS, WATERMARK])
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])

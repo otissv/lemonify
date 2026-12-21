@@ -1,8 +1,14 @@
+import { stepLutIds } from '@/features/luts/lut-ids'
+import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
+import type { LutDao } from '../dao/lut-dao.ts'
 import type {
   DocumentSummary,
   DocumentView,
 } from '@/features/documents/document'
-import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
+import {
+  DocumentNameSchema,
+  MAX_DOCUMENT_NAME_LENGTH,
+} from '@/features/documents/document'
 import type { SourceSummary } from '@/features/documents/document'
 import {
   InvalidChangeError,
@@ -15,8 +21,14 @@ import { canvasOfSize, canvasSchema } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 import {
-  createImageLayerStep,
-  isImageLayer,
+  canRedoIn,
+  canUndoIn,
+  editHistoryOf,
+  historyRange,
+} from '@/features/pipeline/edit-history'
+import {
+  createPixelLayerStep,
+  isPixelLayer,
   isLayerStep,
   layerKind,
 } from '@/features/pipeline/layer-kinds'
@@ -32,6 +44,7 @@ import { PAINTING_GONE } from '@/features/painting/painting'
 import type { Stroke } from '@/features/painting/stroke'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import {
+  DepthQuotaError,
   STALE_DOCUMENT_MESSAGE,
   StrokeQuotaError,
 } from '../dao/document-dao.ts'
@@ -42,15 +55,23 @@ import type {
 } from '../dao/document-dao.ts'
 import { paintingHeads, storedStroke } from '../painting/stroke-records.ts'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
+import type { DepthRecord } from '../portrait/depth-records.ts'
+import { keptDepths } from './kept-depths.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import { ConflictError, LimitError, ValidationError } from '../errors.ts'
+import {
+  ConflictError,
+  LimitError,
+  NotFoundError,
+  ValidationError,
+} from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { toSourceSummary } from './source-service.ts'
 import type { UsedItems } from './used-items.ts'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const MISSING_IMAGE = 'That image does not exist.'
 const MISSING_OPERAND = 'An image used by this step does not exist.'
@@ -65,6 +86,7 @@ export interface DocumentCleanup {
 
 export type DocumentServiceDependencies = {
   documents: DocumentDao
+  luts: LutDao
   sources: SourceDao
   clock: Clock
   ids: IdGenerator
@@ -75,17 +97,18 @@ export type DocumentServiceDependencies = {
   usedItems: UsedItems
   /** The most bytes of painting strokes one User may keep, in all their documents. */
   strokeByteLimit: number
+  /** The most bytes of Portrait focus depths one User may keep, in all their documents (AI tools decision 40). */
+  depthByteLimit: number
 }
 
 function cleanName(raw: string): string {
-  const name = raw.trim()
-  if (name === '') throw new ValidationError('Enter a name.')
-  if (name.length > MAX_DOCUMENT_NAME_LENGTH) {
+  const parsed = DocumentNameSchema.safeParse(raw)
+  if (!parsed.success) {
     throw new ValidationError(
-      `Use ${MAX_DOCUMENT_NAME_LENGTH} characters or fewer.`,
+      writtenIssueMessage(parsed.error, 'Enter a name.'),
     )
   }
-  return name
+  return parsed.data
 }
 
 function nameFromFile(fileName: string): string {
@@ -125,7 +148,7 @@ export class DocumentService {
       name:
         name === undefined ? nameFromFile(source.fileName) : cleanName(name),
       pipeline: createPipeline(canvasOfSize(source.width, source.height), [
-        createImageLayerStep(source.id),
+        createPixelLayerStep(source.id),
       ]),
       revision: 0,
       historyCursor: 0,
@@ -146,7 +169,7 @@ export class DocumentService {
     const checked = canvasSchema.safeParse(canvas)
     if (!checked.success) {
       throw new ValidationError(
-        checked.error.issues[0]?.message ?? 'That canvas is not valid.',
+        writtenIssueMessage(checked.error, 'That canvas is not valid.'),
       )
     }
     const { documents, clock, ids } = this.#deps
@@ -176,11 +199,13 @@ export class DocumentService {
     pipeline: Pipeline,
     /** The paintings that come with it, such as from a document file: each layer's strokes, first to newest. A painting not given here is copied from the actor's own documents. */
     paintings: ReadonlyArray<ReadonlyArray<Stroke>> = [],
+    /** The Portrait focus depths that come with it, such as from a document file. A depth not given here is copied from the actor's own documents. */
+    depths: ReadonlyArray<DepthRecord> = [],
   ): Promise<DocumentView> {
     const checked = DocumentPipelineSchema.safeParse(pipeline)
     if (!checked.success) {
       throw new ValidationError(
-        checked.error.issues[0]?.message ?? 'That pipeline is not valid.',
+        writtenIssueMessage(checked.error, 'That pipeline is not valid.'),
       )
     }
     const operandSourceIds = await this.#ownedOperands(actor, checked.data)
@@ -203,8 +228,9 @@ export class DocumentService {
       checked.data,
       givenStrokes(paintings),
     )
+    const kept = await this.#keptDepths(actor, id, checked.data, depths)
     await this.#saving(() =>
-      this.#deps.documents.insert(record, operandSourceIds, strokes),
+      this.#deps.documents.insert(record, operandSourceIds, strokes, kept),
     )
     this.#announceList(actor)
     return this.#view(record)
@@ -264,12 +290,13 @@ export class DocumentService {
     this.#announceList(actor)
   }
 
-  /** Applies one edit as one History entry; `revision` is the one the caller last saw. */
+  /** Applies one edit as one History entry; `revision` is the one the caller last saw. `depths` are the Portrait focus depths the change names that are new, such as one just worked out. */
   async change(
     actor: Actor,
     id: string,
     revision: number,
     change: DocumentChange,
+    depths: ReadonlyArray<DepthRecord> = [],
   ): Promise<DocumentView> {
     const record = await this.#current(actor, id, revision)
     const planned = this.#plan(record.pipeline, change)
@@ -282,6 +309,7 @@ export class DocumentService {
       planned.pipeline,
       await this.#newStroke(record, change),
     )
+    const kept = await this.#keptDepths(actor, id, planned.pipeline, depths)
     const changed = await this.#saving(() =>
       this.#deps.documents.applyChange({
         id,
@@ -292,6 +320,7 @@ export class DocumentService {
         maxEntries: MAX_HISTORY_ENTRIES,
         now: isoNow(this.#deps.clock),
         painted,
+        depths: kept,
       }),
     )
     this.#announceEdit(actor, record, changed)
@@ -421,12 +450,19 @@ export class DocumentService {
     change: DocumentChange,
   ): Promise<StrokeRecord[]> {
     const stroke = addedStroke(change)
-    if (stroke === undefined || change.type !== 'add-stroke') return []
+    if (
+      stroke === undefined ||
+      (change.type !== 'add-stroke' && change.type !== 'add-mask-stroke')
+    )
+      return []
     const { documents } = this.#deps
     if ((await documents.findStroke(record.id, stroke.id)) !== null) {
       throw new ValidationError(STROKE_ALREADY_PAINTED)
     }
-    const head = paintingOfStep(record.pipeline, change.stepId)
+    const head =
+      change.type === 'add-mask-stroke'
+        ? maskPaintingOfStep(record.pipeline, change.stepId)
+        : paintingOfStep(record.pipeline, change.stepId)
     if (head === undefined) return [storedStroke(stroke, null)]
     const parent = await documents.findStroke(record.id, head)
     if (parent === null) throw new ValidationError(PAINTING_GONE)
@@ -462,11 +498,33 @@ export class DocumentService {
     return { strokes, byteLimit: strokeByteLimit }
   }
 
-  /** Runs a save, reporting strokes past the owner's limit in plain words. */
+  #keptDepths(
+    actor: Actor,
+    documentId: string,
+    pipeline: Pipeline,
+    given: ReadonlyArray<DepthRecord>,
+  ) {
+    const { documents, depthByteLimit } = this.#deps
+    return keptDepths(
+      documents,
+      actor,
+      documentId,
+      pipeline,
+      given,
+      depthByteLimit,
+    )
+  }
+
+  /** Runs a save, reporting strokes or depths past the owner's limit in plain words. */
   async #saving<T>(save: () => Promise<T>): Promise<T> {
     try {
       return await save()
     } catch (error) {
+      if (error instanceof DepthQuotaError)
+        throw new LimitError(
+          `Portrait focus depths can take at most ${error.limit.toLocaleString('en')} bytes in all your documents. Delete documents you no longer use.`,
+          { cause: error },
+        )
       if (!(error instanceof StrokeQuotaError)) throw error
       throw new LimitError(
         `Paintings can take at most ${error.limit.toLocaleString('en')} bytes in all your documents. Clear the painting of layers you no longer need, or delete documents you no longer use.`,
@@ -486,6 +544,11 @@ export class DocumentService {
 
   /** Every Source a Pipeline uses (as a layer or as a second image) must be the actor's own. */
   async #ownedOperands(actor: Actor, pipeline: Pipeline): Promise<string[]> {
+    for (const id of stepLutIds(pipeline.steps)) {
+      if (!canUseLut(await this.#deps.luts.findById(id), actor.userId)) {
+        throw new NotFoundError(MISSING_LUT_MESSAGE)
+      }
+    }
     const ids = pipelineOperandSourceIds(pipeline)
     for (const id of ids) {
       requireOwned(
@@ -517,8 +580,9 @@ export class DocumentService {
     const { documents } = this.#deps
     const sources = await this.#openedSources(record.pipeline)
     const source = originalSource(record.pipeline, sources)
-    const undo = await documents.findEntry(record.id, record.historyCursor - 1)
-    const redo = await documents.findEntry(record.id, record.historyCursor)
+    const { from, to } = historyRange(record.historyCursor)
+    const entries = await documents.listEntries(record.id, from, to)
+    const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
@@ -526,23 +590,32 @@ export class DocumentService {
       sources,
       pipeline: record.pipeline,
       revision: record.revision,
-      canUndo: undo !== null,
-      canRedo: redo !== null,
+      canUndo: canUndoIn(history),
+      canRedo: canRedoIn(history),
+      history,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     }
   }
 }
 
-/** The newest stroke of the painting of image layer `stepId`, or undefined when it has none. */
+/** The newest stroke of the painting of pixel layer `stepId`, or undefined when it has none. */
 function paintingOfStep(
   pipeline: Pipeline,
   stepId: string,
 ): string | undefined {
   const step = findStep(pipeline, stepId)?.step
-  return step !== undefined && isImageLayer(step)
+  return step !== undefined && isPixelLayer(step)
     ? step.painting?.head
     : undefined
+}
+
+/** The newest stroke of a step's mask's painting, or undefined when it is unpainted. */
+function maskPaintingOfStep(
+  pipeline: Pipeline,
+  stepId: string,
+): string | undefined {
+  return findStep(pipeline, stepId)?.step.mask?.painting?.head
 }
 
 /** Each given painting's strokes as stored, in order, each after the one before it. */
@@ -561,7 +634,7 @@ function givenStrokes(
   return records
 }
 
-/** The image of the first image layer that is on, when that image is still there: the document's original. */
+/** The image of the first pixel layer that is on, when that image is still there: the document's original. */
 function originalSource(
   pipeline: Pipeline,
   sources: ReadonlyArray<SourceSummary>,

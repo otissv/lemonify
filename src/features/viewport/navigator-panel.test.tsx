@@ -1,17 +1,22 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { NavigatorPanel } from '@/features/viewport/navigator-panel'
 import type { ViewFrame } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { PreviewStatus } from '@/features/documents/document-render'
+import { testFrame } from '@/features/documents/testing/engine-frames'
 import {
   DOCUMENT_ID,
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { resetStores } from '@/store/reset-stores'
+import { useBrowserPictureStore } from '@/store/browser-picture-store'
+import { EngineStatus } from '@/features/render-engine/engine-kind'
+import { renderEngine } from '@/features/render-engine/use-render-engine'
 
 /** An 800 x 800 picture in a 1000 x 800 window: it fits at 100%. */
 const FRAME: ViewFrame = {
@@ -19,6 +24,7 @@ const FRAME: ViewFrame = {
   viewHeight: 800,
   pictureWidth: 800,
   pictureHeight: 800,
+  pixelRatio: 1,
 }
 
 /** The preview is drawn 200 x 200 at the top left of the page. */
@@ -67,6 +73,7 @@ function show(): void {
     key: 'preview-key',
     pendingStepIds: [],
     waitingLayerIds: [],
+    outOfDateDepthIds: [],
     problems: [],
   })
   useUiStore.getState().setViewFrame(DOCUMENT_ID, FRAME)
@@ -74,6 +81,7 @@ function show(): void {
 }
 
 beforeEach(() => {
+  drawWithServerPreviews()
   resetStores()
   mockPreviewBox()
 })
@@ -89,6 +97,58 @@ describe('NavigatorPanel', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'There is no picture to navigate.',
     )
+  })
+
+  it('shows the frame the browser engine drew while an engine draws the canvas (section 4 of the browser preview to-do)', () => {
+    vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    loadDocumentIntoEditor(documentView())
+    useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
+      status: PreviewStatus.Ready,
+      frame: testFrame('fill:40x30:transparent', { width: 40, height: 30 }),
+    })
+
+    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+
+    const picture = within(preview()).getByRole('img', { name: 'one.png' })
+    expect(picture.querySelector('canvas')).not.toBeNull()
+    expect(picture).toHaveAttribute(
+      'data-picture-key',
+      'fill:40x30:transparent',
+    )
+  })
+
+  it('shows only the whole picture small, not the sharper tiles the canvas shows (decision 27)', () => {
+    vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    loadDocumentIntoEditor(documentView())
+    const whole = testFrame('k', { width: 40, height: 30 })
+    useBrowserPictureStore.getState().setEnginePreview(DOCUMENT_ID, {
+      status: PreviewStatus.Ready,
+      frame: {
+        ...whole,
+        detail: {
+          level: 0,
+          drawn: { width: 40, height: 30 },
+          tiles: [
+            {
+              tile: { level: 0, column: 0, row: 0 },
+              area: { left: 0, top: 0, width: 40, height: 30 },
+              key: 'sharp',
+            },
+          ],
+        },
+        bitmaps: new Map([...whole.bitmaps, ['sharp', whole.bitmap]]),
+      },
+    })
+
+    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+
+    const picture = within(preview()).getByRole('img', { name: 'one.png' })
+    expect(picture.querySelectorAll('[data-slot="picture-tile"]')).toHaveLength(
+      1,
+    )
+    expect(picture).toHaveAttribute('data-picture-key', 'k')
   })
 
   it('shows the picture small, with the zoom control below', () => {

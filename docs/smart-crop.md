@@ -1,0 +1,39 @@
+# Smart crop
+
+Smart crop is the AI tool after Face selection (AI tools decisions 55 to 59 in the [AI tools to-do](ai-tools-todo.md)). It is not a tool of its own in the Tools panel but a fourth choice, **Subject (AI): the main subject**, beside Off, Entropy and Attention under Smart crop in the Position options of a resize step, on the website and in workflows alike (decision 56). A resize set to it crops to the main subject of the picture before it: U²-Net, an Apache 2.0 model by Xuebin Qin and others, finds what draws the eye, and Sharp's own Attention then chooses the crop inside the box around that subject (decision 57). The command line reaches the same thing through the resize's `position` option, `"position":"subject"`, and runs the model with `document step run` ([CLI guide](../doc/cli.md)).
+
+## How it is used
+
+Add a resize step, give it a width and a height, keep the fit at Cover, and choose Subject (AI) under Smart crop. The step then waits, as an AI step waits, until U²-Net's matte of the picture before it is worked out: its options show Run with progress and Cancel, the step's row says it waits, the canvas meanwhile shows a plain cover crop of the same size so the steps after it are drawn in the right place, and the document cannot be exported. Run works the matte out on the server or in the browser, as Edit > AI tools says for Smart crop (decision 58). Once the matte is kept, the resize crops by it every time it is drawn, and changing its width, height or fit uses the same matte again without another run (decision 59); only a change to what comes before the step, which changes the picture the matte describes, makes the step wait for a new one. A resize set to Subject (AI) without both a width and a height, or with a fit other than Cover, is left out of the picture with the reason on its row, such as "Subject (AI) crops, so its fit must be Cover."
+
+## Where the crop lands
+
+The crop has the size a plain cover resize gives: the whole of one side of the picture and the shape asked for. Smart crop only chooses where it lands (decision 57). From U²-Net's matte it takes the box around every pixel brighter than half-grey, then widens that box to the crop's length along each side where the subject fits inside it, centred on the subject and kept inside the picture; along a side where the subject is longer than the crop, the region is the subject's whole length. Sharp's Attention then crops the region to the shape asked for. The effect is that a subject that fits is always kept whole, and one that does not fit, such as a tiger standing side-on in a tall crop, is cut where Attention finds it most striking rather than across its middle. When U²-Net finds no subject at all, the region is the whole picture and Attention chooses alone, exactly as the Attention choice does. This was chosen over centring on the subject's box, keeping the most of the subject, and centring on its centre of mass after trials on four photos at 9:16, 1:1 and 16:9: it kept every face in the portrait crops, where the others cut heads or eyes in wide crops.
+
+## How it is built
+
+The step stays an ordinary Sharp resize step; `position: "subject"` is the only thing that marks it, and `src/features/smart-crop/subject-resize.ts` holds the rules: what counts as a Subject (AI) resize, why one cannot crop, and the AI work it waits on, U²-Net from the ONNX catalogue for the Saliency tool. Sharp's own option schema does not know the position, so `sharpOptionProblems` checks such a step's other options without it and adds the Subject (AI) rules, and the plain `sharp` command, which runs no models, never accepts it.
+
+The architectural decision (decision 59) is that the step waits on AI work the way an AI step does, but keeps only U²-Net's matte, not the cropped picture. The planner treats it as a step that waits on AI: while it walks the pipeline it keys the matte by everything before the step and the model's name (`subjectMatteKey` in `src/features/pipeline/plan/plan-subject.ts`), not by the resize's own options, and asks the same lookup an AI step's result comes from. Without the matte the step is pending, with its AI work (`PendingAiStep.work`, Saliency's tool and model); with it, the planner hands the engine a `subject-resize` step with the resize's options and the matte's file. Everything that runs pending AI work reads that work rather than an AI step's own tool and settings, so the GPU worker's AI step jobs, the website's Run and its browser path, `document step run`, and workflow runs, where each input picture gets a matte segment of its own, all run the matte without knowing it is not an AI step. The matte is kept as a Result like any AI step's, so it is listed with the document's AI results, carried in its document files and counted in the person's result quota. The step is keyed apart from a plain resize of the same size, so renders of the two never mix.
+
+On the server, `subject-resize` in `src/server/tools/subject-resize.ts` stretches the matte over the picture, works out the region with the pure `subjectRegion` in `src/lib/images/subject-crop.ts`, cuts it out, and runs Sharp's cover resize with Attention on it. The browser's engines have no version of the step, since they cannot match Attention, so the canvas starts from the server's picture through it, as for Attention itself.
+
+## In the browser
+
+Edit > AI tools has a switch for Smart crop beside the global one (decision 58 under decision 7). On Browser, the website asks the server for the picture before the step and the key the matte is kept under, runs U²-Net with onnxruntime-web on WebGPU from the same pinned file the server uses, and sends the matte back as a picture, which the core checks and keeps as the job would. A browser without WebGPU says so and runs nothing. Previews, exports and the command line never run the model in the browser.
+
+## The model
+
+U²-Net (`u2net.onnx`, 176 MB, SHA-256 `8d10d2f3…`) is pinned from rembg's release v0.0.0 with the Apache 2.0 licence file of the authors' repository at commit `89d9a2e`, and is downloaded into `.tools/onnx-models/u2net` the first time it runs, checked against its fingerprints and kept beside its licence. It takes the picture stretched to 320 × 320 with ImageNet's normalisation and gives one plane, normalised to 0 to 1, which is stretched back over the picture. Measured on 2026-12-13 on the CPU it took 0.25 to 0.64 s a picture, against 0.79 to 1.26 s for ISNet and 8.9 to 10.9 s for BiRefNet lite, with mattes close to ISNet's (decision 55). It is not used for Remove background: it fades dark clothing and people behind the front.
+
+## Security and privacy
+
+A Subject (AI) resize is planned and run only for the person's own documents and workflows, through the same checks as an AI step: the step must be the first one waiting, and only the matte of the picture before it is kept. A matte sent from the browser is decoded before anything is saved, must be a PNG of exactly the size of the picture before the step, and is refused if that picture changed while it was worked out. Nothing about the picture leaves the machine that runs the model.
+
+## Errors
+
+A failed run is shown in the step's options with its plain reason, as for an AI step, and the step keeps waiting; what failed in the model goes to the server log or the browser's console. A model that does not fit in the graphics card's free memory runs on the CPU and says so (decision 49).
+
+## Limits
+
+U²-Net sees the picture at 320 × 320, so the box is only as exact as a matte that small stretched back over the picture, which is ample for placing a crop but not for cutting a subject out. It finds what stands out, which is usually but not always what a person would call the subject: in a crowd it picks the people in front. A tall crop of a wide subject cannot keep all of it, and Attention then decides which part, which for an animal standing side-on is not always its head.

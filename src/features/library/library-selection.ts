@@ -73,3 +73,19 @@ export function keepExisting(
       : undefined
   return { ids, anchor }
 }
+
+/** The selection, or the first image shown when nothing is selected, for a page that always has one selected. */
+export function atLeastOne(
+  selection: LibrarySelection,
+  shown: ReadonlyArray<string>,
+): LibrarySelection {
+  const [first] = shown
+  if (selection.ids.length > 0 || first === undefined) return selection
+  return { ids: [first], anchor: first }
+}
+
+/** The selection narrowed to the image last chosen, for Escape on a page that always has one selected. */
+export function onlyAnchor(selection: LibrarySelection): LibrarySelection {
+  const { anchor } = selection
+  return anchor === undefined ? NO_SELECTION : { ids: [anchor], anchor }
+}

@@ -11,8 +11,17 @@ import {
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
-import { SidebarTab, useUiStore } from '@/store/ui-store'
+import { filterByQuery } from '@/features/app/sidebar-search'
+import {
+  searchLibrary,
+  searchWaiting,
+  similarImages,
+} from '@/features/sources/search-functions'
+import { MatchedBy } from '@/features/sources/search-match'
+import type { LibrarySearchResults } from '@/features/sources/search-match'
+import { useUiStore } from '@/store/ui-store'
 import { renderApp } from '@/test/render-app'
+import { LibrarySort } from '@/features/library/library-view'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/document-functions', () => ({
@@ -24,6 +33,29 @@ vi.mock('@/features/sources/source-functions', () => ({
   deleteSource: vi.fn(),
   deleteSources: vi.fn(),
   getSourceUsage: vi.fn(),
+}))
+vi.mock('@/features/sources/caption-functions', () => ({
+  imageCaption: vi.fn(async ({ data }: { data: { id: string } }) => ({
+    sourceId: data.id,
+    state: 'waiting',
+    text: null,
+    writtenBy: null,
+  })),
+  writeImageCaption: vi.fn(),
+}))
+vi.mock('@/features/sources/text-functions', () => ({
+  imageText: vi.fn(async ({ data }: { data: { id: string } }) => ({
+    sourceId: data.id,
+    state: 'waiting',
+    text: null,
+  })),
+  textScript: vi.fn(),
+  setTextScript: vi.fn(),
+}))
+vi.mock('@/features/sources/search-functions', () => ({
+  searchLibrary: vi.fn(),
+  similarImages: vi.fn(),
+  searchWaiting: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
@@ -59,8 +91,18 @@ function shownNames(): string[] {
   return names
 }
 
+/** Adds an image to the selection or takes it out, as Ctrl-click does. */
+async function toggle(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+): Promise<void> {
+  await user.keyboard('{Control>}')
+  await user.click(screen.getByRole('button', { name }))
+  await user.keyboard('{/Control}')
+}
+
 function details(): HTMLElement {
-  return screen.getByRole('dialog', { name: 'Details' })
+  return screen.getByRole('region', { name: 'Image properties' })
 }
 
 async function openLibrary(): Promise<ReturnType<typeof userEvent.setup>> {
@@ -70,8 +112,26 @@ async function openLibrary(): Promise<ReturnType<typeof userEvent.setup>> {
   return user
 }
 
+/** The server's search as far as file names go, over the library the server lists, with no meaning matches. */
+function nameSearch() {
+  return async ({ data }: { data: { q: string } }) => ({
+    matches: filterByQuery(await listSources(), data.q, ({ fileName }) => [
+      fileName,
+    ]).map((found) => ({ source: found, by: MatchedBy.Name, score: null })),
+    waiting: 0,
+    notice: null,
+  })
+}
+
 beforeEach(() => {
   resetStores()
+  vi.mocked(searchWaiting).mockResolvedValue(0)
+  vi.mocked(searchLibrary).mockImplementation(nameSearch())
+  vi.mocked(similarImages).mockResolvedValue({
+    matches: [],
+    waiting: 0,
+    notice: null,
+  })
   vi.mocked(listDocuments).mockResolvedValue([])
   vi.mocked(listWorkflows).mockResolvedValue([])
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
@@ -83,28 +143,50 @@ afterEach(() => {
 })
 
 describe('the library page', () => {
-  it('shows the images newest first in its Images tab, with the menu and details in their own panel', async () => {
-    useUiStore.setState({ sidebarTab: SidebarTab.Workflow })
+  it('shows the images newest first, with the first one selected and its properties in the sidebar', async () => {
     await openLibrary()
 
     expect(
       screen.getByRole('heading', { name: 'Library', level: 1 }),
-    ).toBeVisible()
-    expect(screen.getByRole('tab', { name: 'Images' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
+    ).toHaveClass('sr-only')
+    expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'LUTs' })).toBeNull()
     expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
+    expect(details().closest('[data-slot="sidebar-inner"]')).not.toBeNull()
     expect(
-      within(details()).getByRole('menubar', { name: 'Application' }),
+      await within(details()).findByRole('heading', { name: 'cat.png' }),
     ).toBeVisible()
     expect(
-      within(details()).getByText('Select an image to see its details.'),
-    ).toBeVisible()
+      screen.getByRole('button', { name: 'Select cat.png' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Details' })).toBeNull()
     expect(
-      screen.queryByRole('dialog', { name: 'Menu' }),
-    ).not.toBeInTheDocument()
-    expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
+      within(details()).queryByRole('button', { name: 'Clear selection' }),
+    ).toBeNull()
+  })
+
+  it('puts the actions in a bar at the bottom of the sidebar, as icons named by their titles', async () => {
+    await openLibrary()
+
+    const bar = await within(details()).findByRole('toolbar', {
+      name: 'Image actions',
+    })
+    const names: string[] = []
+    for (const button of within(bar).getAllByRole('button')) {
+      expect(button).toHaveTextContent('')
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label'))
+      names.push(button.getAttribute('aria-label') ?? '')
+    }
+    expect(names).toEqual([
+      'Write a caption',
+      'Open as new document',
+      'Add to workflow…',
+      'Run workflow on these…',
+      'More like this',
+      'Delete',
+    ])
+    expect(bar.parentElement?.lastElementChild).toBe(bar)
   })
 
   it('says when the library is empty', async () => {
@@ -132,6 +214,7 @@ describe('the library page', () => {
     )
 
     const sort = screen.getByRole('combobox', { name: 'Sort by' })
+    expect(screen.queryByText('Sort by')).toBeNull()
     await user.selectOptions(sort, 'Largest first')
     expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
     await user.selectOptions(sort, 'Name')
@@ -140,15 +223,268 @@ describe('the library page', () => {
     expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
   })
 
+  it('keeps the search in the page address, so it is there again after a reload (UI persistence decision 2)', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library')
+    await screen.findByRole('button', { name: 'Select cat.png' })
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'png',
+    )
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: 'png' })
+    })
+    await user.clear(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+    )
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({})
+    })
+  })
+
+  it('keeps every letter typed quickly, before the address has caught up', async () => {
+    const { router } = await renderApp('/library')
+    const box = await screen.findByRole('searchbox', {
+      name: 'Search the library',
+    })
+
+    for (const text of ['o', 'ow', 'owl']) {
+      fireEvent.change(box, { target: { value: text } })
+    }
+
+    expect(box).toHaveValue('owl')
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ q: 'owl' })
+    })
+    expect(box).toHaveValue('owl')
+    expect(shownNames()).toEqual(['owl.png'])
+  })
+
+  it('follows the address when it changes, as on back and forward', async () => {
+    const { router } = await renderApp('/library?q=owl')
+    await screen.findByRole('button', { name: 'Select owl.png' })
+
+    await act(async () => {
+      await router.navigate({ to: '/library', search: { q: 'dog' } })
+    })
+
+    expect(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+    ).toHaveValue('dog')
+    expect(shownNames()).toEqual(['dog.jpg'])
+  })
+
+  it('shows the search given in the page address', async () => {
+    await renderApp('/library?q=owl')
+    await screen.findByRole('button', { name: 'Select owl.png' })
+
+    expect(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+    ).toHaveValue('owl')
+    expect(shownNames()).toEqual(['owl.png'])
+  })
+
+  it('ignores a search in the address that is not text', async () => {
+    await renderApp('/library?q=%7B%22a%22%3A1%7D')
+    await screen.findByRole('button', { name: 'Select cat.png' })
+
+    expect(shownNames()).toHaveLength(3)
+  })
+
+  it('does not keep the selection in the address (UI persistence decision 3)', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Select cat.png' }),
+    )
+
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it('remembers the sort chosen (UI persistence decision 1)', async () => {
+    useUiStore.getState().setLibrarySort(LibrarySort.Largest)
+    const user = await openLibrary()
+    expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Sort by' }),
+      'Name',
+    )
+    expect(useUiStore.getState().librarySort).toBe(LibrarySort.Name)
+  })
+
   it('says when no image matches the search', async () => {
     const user = await openLibrary()
     await user.type(
       screen.getByRole('searchbox', { name: 'Search the library' }),
       'zebra',
     )
-    expect(screen.getByText('No images match “zebra”.')).toHaveAttribute(
+    expect(await screen.findByText('No images match “zebra”.')).toHaveAttribute(
       'role',
       'status',
+    )
+  })
+})
+
+describe('search by meaning (AI tools decisions 80 to 83)', () => {
+  it('says it is searching, not that nothing matches, until the server answers', async () => {
+    let answer: (results: LibrarySearchResults) => void = () => undefined
+    vi.mocked(searchLibrary).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    const user = await openLibrary()
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'zebra',
+    )
+    expect(await screen.findByText('Searching…')).toHaveAttribute(
+      'role',
+      'status',
+    )
+    expect(screen.queryByText('No images match “zebra”.')).toBeNull()
+
+    act(() => {
+      answer({ matches: [], waiting: 0, notice: null })
+    })
+    expect(await screen.findByText('No images match “zebra”.')).toBeVisible()
+    expect(screen.queryByText('Searching…')).toBeNull()
+  })
+
+  it('shows the name matches first, then the images the server found by meaning', async () => {
+    vi.mocked(searchLibrary).mockResolvedValue({
+      matches: [
+        { source: OWL, by: MatchedBy.Name, score: null },
+        { source: DOG, by: MatchedBy.Meaning, score: 0.2 },
+        { source: CAT, by: MatchedBy.Meaning, score: 0.18 },
+      ],
+      waiting: 0,
+      notice: null,
+    })
+    const user = await openLibrary()
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'owl',
+    )
+
+    await waitFor(() => {
+      expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
+    })
+    expect(vi.mocked(searchLibrary)).toHaveBeenLastCalledWith({
+      data: { q: 'owl' },
+    })
+  })
+
+  it('says how many images are still being prepared, and why meaning matches are missing', async () => {
+    vi.mocked(searchWaiting).mockResolvedValue(2)
+    vi.mocked(searchLibrary).mockResolvedValue({
+      matches: [],
+      waiting: 1,
+      notice: 'Search by meaning is not ready yet. Try again in a moment.',
+    })
+    const user = await openLibrary()
+    expect(
+      await screen.findByText(
+        '2 images are still being prepared for search by meaning.',
+      ),
+    ).toHaveAttribute('role', 'status')
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search the library' }),
+      'zebra',
+    )
+    expect(
+      await screen.findByText(
+        '1 image is still being prepared for search by meaning.',
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        'Search by meaning is not ready yet. Try again in a moment.',
+      ),
+    ).toBeVisible()
+  })
+
+  it('reads the waiting count again when pictures were worked out', async () => {
+    vi.mocked(searchWaiting).mockResolvedValueOnce(3).mockResolvedValue(0)
+    await openLibrary()
+    await screen.findByText(
+      '3 images are still being prepared for search by meaning.',
+    )
+
+    act(() => {
+      useLibraryStore.getState().noteSearchChanged()
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/still being prepared for search by meaning/),
+      ).toBeNull()
+    })
+  })
+
+  it('shows the images most like the one selected, kept in the address, and goes back to every image', async () => {
+    vi.mocked(similarImages).mockResolvedValue({
+      matches: [
+        { source: OWL, by: MatchedBy.Meaning, score: 0.9 },
+        { source: DOG, by: MatchedBy.Meaning, score: 0.4 },
+      ],
+      waiting: 0,
+      notice: null,
+    })
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Select cat.png' }),
+    )
+
+    await user.click(
+      within(details()).getByRole('button', { name: 'More like this' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Images like cat.png' }),
+    ).toBeVisible()
+    await waitFor(() => {
+      expect(shownNames()).toEqual(['owl.png', 'dog.jpg'])
+    })
+    expect(router.state.location.search).toEqual({ similar: 'cat' })
+    expect(vi.mocked(similarImages)).toHaveBeenCalledWith({
+      data: { id: 'cat' },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Show all images' }))
+    await waitFor(() => {
+      expect(shownNames()).toHaveLength(3)
+    })
+    expect(router.state.location.search).toEqual({})
+  })
+
+  it('offers More like this for one image only', async () => {
+    const user = await openLibrary()
+    await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
+    expect(
+      within(details()).getByRole('button', { name: 'More like this' }),
+    ).toBeVisible()
+
+    await toggle(user, 'Select dog.jpg')
+    expect(
+      within(details()).queryByRole('button', { name: 'More like this' }),
+    ).toBeNull()
+  })
+
+  it('says why the images like one could not be shown', async () => {
+    vi.mocked(similarImages).mockRejectedValue(
+      new Error(
+        'This image is still being prepared for search. Try again in a moment.',
+      ),
+    )
+    await renderApp('/library?similar=cat')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This image is still being prepared for search. Try again in a moment.',
     )
   })
 })
@@ -171,7 +507,7 @@ describe('selecting images', () => {
     expect(panel).toHaveTextContent('3 MB')
   })
 
-  it('adds and takes out images with Ctrl or Cmd, selects a run with Shift, and with each image’s checkbox', async () => {
+  it('adds and takes out images with Ctrl or Cmd, and selects a run with Shift', async () => {
     const user = await openLibrary()
 
     await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
@@ -191,20 +527,20 @@ describe('selecting images', () => {
       within(details()).getByRole('heading', { name: '2 images selected' }),
     ).toBeVisible()
     expect(
-      screen.getByRole('checkbox', { name: 'Select dog.jpg' }),
-    ).toBeChecked()
+      screen.getByRole('button', { name: 'Select dog.jpg' }),
+    ).toHaveAttribute('aria-pressed', 'true')
     expect(
-      screen.getByRole('checkbox', { name: 'Select owl.png' }),
-    ).toBeChecked()
+      screen.getByRole('button', { name: 'Select owl.png' }),
+    ).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('checkbox', { name: 'Select cat.png' }))
+    await toggle(user, 'Select cat.png')
     expect(
       within(details()).getByRole('heading', { name: '3 images selected' }),
     ).toBeVisible()
-    await user.click(screen.getByRole('checkbox', { name: 'Select dog.jpg' }))
+    await toggle(user, 'Select dog.jpg')
     expect(
-      screen.getByRole('checkbox', { name: 'Select dog.jpg' }),
-    ).not.toBeChecked()
+      screen.getByRole('button', { name: 'Select dog.jpg' }),
+    ).toHaveAttribute('aria-pressed', 'false')
     expect(
       within(details()).getByRole('heading', { name: '2 images selected' }),
     ).toBeVisible()
@@ -213,7 +549,7 @@ describe('selecting images', () => {
   it('keeps selected only the images a search still shows', async () => {
     const user = await openLibrary()
     await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Select dog.jpg' }))
+    await toggle(user, 'Select dog.jpg')
 
     await user.type(
       screen.getByRole('searchbox', { name: 'Search the library' }),
@@ -227,11 +563,11 @@ describe('selecting images', () => {
       screen.getByRole('searchbox', { name: 'Search the library' }),
     )
     expect(
-      screen.getByRole('checkbox', { name: 'Select dog.jpg' }),
-    ).not.toBeChecked()
+      screen.getByRole('button', { name: 'Select dog.jpg' }),
+    ).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('selects with the keyboard: Ctrl+A for every image shown, Shift for a run, Ctrl to add one, Escape for none', async () => {
+  it('selects with the keyboard: Ctrl+A for every image shown, Shift for a run, Ctrl to add one, Escape for the last one chosen', async () => {
     const user = await openLibrary()
     await user.type(
       screen.getByRole('searchbox', { name: 'Search the library' }),
@@ -246,7 +582,7 @@ describe('selecting images', () => {
 
     await user.keyboard('{Escape}')
     expect(
-      within(details()).getByText('Select an image to see its details.'),
+      within(details()).getByRole('heading', { name: 'cat.png' }),
     ).toBeVisible()
 
     await user.clear(
@@ -265,21 +601,8 @@ describe('selecting images', () => {
       within(details()).getByRole('heading', { name: '2 images selected' }),
     ).toBeVisible()
     expect(
-      screen.getByRole('checkbox', { name: 'Select owl.png' }),
-    ).not.toBeChecked()
-  })
-
-  it('clears the selection with Clear selection', async () => {
-    const user = await openLibrary()
-    await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
-
-    await user.click(
-      within(details()).getByRole('button', { name: 'Clear selection' }),
-    )
-
-    expect(
-      within(details()).getByText('Select an image to see its details.'),
-    ).toBeVisible()
+      screen.getByRole('button', { name: 'Select owl.png' }),
+    ).toHaveAttribute('aria-pressed', 'false')
   })
 })
 
@@ -309,6 +632,11 @@ describe('what uses an image', () => {
     expect(remove).toHaveAccessibleDescription(
       'Remove it from the documents and workflows that use it before deleting it.',
     )
+    expect(
+      within(details()).getByText(
+        'Remove it from the documents and workflows that use it before deleting it.',
+      ),
+    ).not.toBeVisible()
   })
 
   it('says when nothing uses it', async () => {
@@ -345,7 +673,7 @@ describe('changes made elsewhere', () => {
 
     expect(shownNames()).toEqual(['fox.png', 'cat.png', 'owl.png'])
     expect(
-      within(details()).getByText('Select an image to see its details.'),
+      within(details()).getByRole('heading', { name: 'fox.png' }),
     ).toBeVisible()
   })
 

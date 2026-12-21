@@ -45,6 +45,12 @@ interface LibraryStateData {
   error: string | null
   /** Raised whenever what uses an image may have changed, here or elsewhere, so what shows an image's users asks again. */
   usageVersion: number
+  /** Raised whenever what a library search finds may have changed: images were added, deleted or worked out for search by meaning (AI tools decision 80). */
+  searchVersion: number
+  /** Raised whenever images' captions may have changed: written by the model or edited here or elsewhere (AI tools decisions 88 and 89). */
+  captionVersion: number
+  /** Raised whenever the text read in images may have changed: read by the model, or read again in another script (AI tools decisions 93 and 95). */
+  textVersion: number
   /** The AI results and exports kept for each document that has asked, by document id. */
   results: Keyed<ReadonlyArray<ResultView>>
   usage: ResultUsage | undefined
@@ -62,6 +68,12 @@ interface LibraryStateActions {
   refreshSources: () => Promise<void>
   /** Says that what uses the images may have changed (a document or workflow changed). */
   noteUsageChanged: () => void
+  /** Says that what a search finds, and how many images wait to be worked out for it, may have changed. */
+  noteSearchChanged: () => void
+  /** Says that images' captions may have changed, and so what a search finds. */
+  noteCaptionsChanged: () => void
+  /** Says that the text read in images may have changed, and so what a search finds. */
+  noteTextsChanged: () => void
   /** Uploads the image (see `uploadSource`), telling `onProgress` how much has gone; the same image uploaded twice is the same Source, so it is added to the list only once. */
   upload: (
     file: File,
@@ -97,6 +109,9 @@ export const INITIAL_LIBRARY_STATE: Readonly<LibraryStateData> = {
   status: SourcesStatus.Idle,
   error: null,
   usageVersion: 0,
+  searchVersion: 0,
+  captionVersion: 0,
+  textVersion: 0,
   results: {},
   usage: undefined,
   resultsVersion: 0,
@@ -155,9 +170,21 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
         set({ error: errorMessage(caught, LOAD_FAILED) })
       }
       get().noteUsageChanged()
+      get().noteSearchChanged()
     },
     noteUsageChanged: () => {
       set(({ usageVersion }) => ({ usageVersion: usageVersion + 1 }))
+    },
+    noteSearchChanged: () => {
+      set(({ searchVersion }) => ({ searchVersion: searchVersion + 1 }))
+    },
+    noteCaptionsChanged: () => {
+      set(({ captionVersion }) => ({ captionVersion: captionVersion + 1 }))
+      get().noteSearchChanged()
+    },
+    noteTextsChanged: () => {
+      set(({ textVersion }) => ({ textVersion: textVersion + 1 }))
+      get().noteSearchChanged()
     },
     upload: async (file, onProgress) => {
       const source = await uploadSource(file, onProgress)

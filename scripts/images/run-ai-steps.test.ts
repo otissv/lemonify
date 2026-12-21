@@ -14,14 +14,18 @@ import {
 } from '../../src/server/errors.ts'
 import { createTestApp } from '../../src/server/testing/test-app.ts'
 import type { TestApp } from '../../src/server/testing/test-app.ts'
+import { FakeAiEngine } from '../../src/server/testing/fakes.ts'
+import { SUBJECT_POSITION } from '../../src/features/smart-crop/subject-resize.ts'
 import { runAiSteps } from './run-ai-steps.ts'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
 
 let t: TestApp
+let maskEngine: FakeAiEngine
 
 beforeEach(async () => {
-  t = await createTestApp()
+  maskEngine = new FakeAiEngine()
+  t = await createTestApp({}, { maskEngine })
   await t.app.scheduler.start()
 })
 
@@ -59,6 +63,24 @@ describe('runAiSteps', () => {
 
     expect(done.ran).toEqual([first.id, second.id])
     expect(t.aiEngine.batches).toHaveLength(2)
+  })
+
+  it("works out a Subject (AI) resize's matte with Smart crop's U²-Net, as the website's Run does (AI tools decision 59)", async () => {
+    const document = await newDocument()
+    const resize = createSharpStep('resize', {
+      width: 10,
+      height: 10,
+      position: SUBJECT_POSITION,
+    })
+    await addStep(document.id, resize)
+
+    const done = await runAiSteps(t.app, t.ann, document.id)
+
+    expect(done.ran).toEqual([resize.id])
+    expect(
+      maskEngine.batches.map(({ tool, settings }) => ({ tool, settings })),
+    ).toEqual([{ tool: AiToolId.Saliency, settings: { model: 'u2net' } }])
+    expect((await runAiSteps(t.app, t.ann, document.id)).ran).toEqual([])
   })
 
   it('runs nothing when no step is waiting', async () => {

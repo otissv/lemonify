@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createGroupStep } from '@/features/pipeline/pipeline'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import { workflowDefinition } from '@/test/workflow-fixtures'
@@ -19,6 +19,8 @@ import {
   FakeImageInspector,
   FixedClock,
   MemorySourceStore,
+  RecordingPreviewCopies,
+  RecordingNewPictures,
   RecordingPublisher,
   SequenceIds,
   bytesOf,
@@ -30,6 +32,7 @@ import {
   cleanFileName,
 } from './source-service'
 import { pipelineOf } from '@/test/pipelines'
+import { PreviewCopyOf } from '../jobs/job-types'
 
 const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
@@ -41,12 +44,16 @@ let inspector: FakeImageInspector
 let clock: FixedClock
 let workflows: MemoryWorkflowDao
 let changes: RecordingPublisher
+let previewCopies: RecordingPreviewCopies
+let newPictures: RecordingNewPictures
 let service: SourceService
 
 beforeEach(() => {
   memory = new MemoryStore()
   workflows = new MemoryWorkflowDao(memory)
   changes = new RecordingPublisher()
+  previewCopies = new RecordingPreviewCopies()
+  newPictures = new RecordingNewPictures()
   store = new MemorySourceStore()
   inspector = new FakeImageInspector()
   clock = new FixedClock()
@@ -60,6 +67,8 @@ beforeEach(() => {
     ids: new SequenceIds('src'),
     maxUploadBytes: 100,
     changes,
+    previewCopies,
+    newPictures: [newPictures],
   })
 })
 
@@ -221,14 +230,14 @@ function withInputs(sourceIds: string[]) {
   })
 }
 
-function withGroupedImageLayer(sourceId: string) {
+function withGroupedPixelLayer(sourceId: string) {
   return (definition: WorkflowDefinition): WorkflowDefinition => ({
     ...definition,
     pipeline: {
       ...definition.pipeline,
       steps: [
         ...definition.pipeline.steps,
-        createGroupStep([createImageLayerStep(sourceId)]),
+        createGroupStep([createPixelLayerStep(sourceId)]),
       ],
     },
   })
@@ -239,7 +248,7 @@ describe('SourceService.usage', () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
     useInDocument('doc', 'Poster', [source.id])
     await addWorkflow('w-input', 'Thumbnails', withInputs([source.id]))
-    await addWorkflow('w-layer', 'Watermark', withGroupedImageLayer(source.id))
+    await addWorkflow('w-layer', 'Watermark', withGroupedPixelLayer(source.id))
     await addWorkflow('w-other', 'Other', withInputs([]))
 
     expect(await service.usage(ANN, source.id)).toEqual([
@@ -299,7 +308,7 @@ describe('SourceService.delete while a workflow uses it', () => {
 
   it('refuses while a workflow’s pipeline draws it, at any depth', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    await addWorkflow('w', 'Watermark', withGroupedImageLayer(source.id))
+    await addWorkflow('w', 'Watermark', withGroupedPixelLayer(source.id))
 
     await expect(service.delete(ANN, source.id)).rejects.toThrow(ConflictError)
   })
@@ -385,6 +394,8 @@ describe('SourceService.deleteMany', () => {
       ids: new SequenceIds('src'),
       maxUploadBytes: 100,
       changes,
+      previewCopies,
+      newPictures: [newPictures],
     })
 
     await expect(broken.deleteMany(ANN, [source.id])).rejects.toThrow(
@@ -403,6 +414,33 @@ describe('SourceService telling the open tabs', () => {
     await service.upload(ANN, bytesOf('hello'), 'b.png')
     expect(changes.eventsFor('ann')).toEqual([CHANGED])
     expect(changes.eventsFor('bea')).toEqual([])
+  })
+
+  it('asks for the preview copy of each image uploaded, also when the same image comes again', async () => {
+    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
+    await service.upload(ANN, bytesOf('hello'), 'b.png')
+    const copy = {
+      userId: 'ann',
+      image: { of: PreviewCopyOf.Source, sourceId: source.id },
+    }
+    expect(previewCopies.requests).toEqual([copy, copy])
+  })
+
+  it('has a new image worked out in the background, for search by meaning and its caption, and not the same image again (AI tools decisions 80 and 88)', async () => {
+    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
+    await service.upload(ANN, bytesOf('hello'), 'b.png')
+    expect(newPictures.requests).toEqual([
+      { userId: 'ann', sourceId: source.id },
+    ])
+  })
+
+  it('asks for no preview copy when an upload is refused', async () => {
+    inspector.refused.add(sha256('hello'))
+    await expect(
+      service.upload(ANN, bytesOf('hello'), 'a.png'),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(previewCopies.requests).toEqual([])
+    expect(newPictures.requests).toEqual([])
   })
 
   it('says nothing when an upload is refused', async () => {
@@ -474,6 +512,8 @@ describe('SourceService.delete racing a workflow change', () => {
       ids: new SequenceIds('src'),
       maxUploadBytes: 100,
       changes,
+      previewCopies,
+      newPictures: [newPictures],
     })
 
     await expect(racing.delete(ANN, source.id)).rejects.toThrow(

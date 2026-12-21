@@ -1,4 +1,5 @@
-import type { Stroke } from '@/features/painting/stroke'
+import { uniteBoxes } from '@/features/painting/stroke-geometry'
+import type { Box } from '@/features/painting/stroke-geometry'
 
 import { CHANNELS } from './raw-pixels.ts'
 import type { RawImage } from './raw-pixels.ts'
@@ -10,54 +11,6 @@ export interface PaintRaster {
   top: number
 }
 
-/** The layer's own size to the size it is drawn at. */
-export interface PaintScale {
-  x: number
-  y: number
-}
-
-export interface Box {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
-
-function unite(a: Box | undefined, b: Box): Box {
-  if (a === undefined) return b
-  return {
-    left: Math.min(a.left, b.left),
-    top: Math.min(a.top, b.top),
-    right: Math.max(a.right, b.right),
-    bottom: Math.max(a.bottom, b.bottom),
-  }
-}
-
-/** The pixels a stroke can touch at `scale`: its path widened by the brush, kept inside its clip, on whole pixels. Undefined when that is nothing. */
-export function strokeBox(stroke: Stroke, scale: PaintScale): Box | undefined {
-  const radius = stroke.brush.size / 2
-  let path: Box | undefined
-  for (const [x, y] of stroke.points) {
-    path = unite(path, {
-      left: x - radius,
-      top: y - radius,
-      right: x + radius,
-      bottom: y + radius,
-    })
-  }
-  let clip: Box | undefined
-  for (const [x, y] of stroke.clip) {
-    clip = unite(clip, { left: x, top: y, right: x, bottom: y })
-  }
-  if (path === undefined || clip === undefined) return undefined
-  const left = Math.floor(Math.max(path.left, clip.left) * scale.x)
-  const top = Math.floor(Math.max(path.top, clip.top) * scale.y)
-  const right = Math.ceil(Math.min(path.right, clip.right) * scale.x)
-  const bottom = Math.ceil(Math.min(path.bottom, clip.bottom) * scale.y)
-  if (right <= left || bottom <= top) return undefined
-  return { left, top, right, bottom }
-}
-
 function blank(width: number, height: number): RawImage {
   return { data: Buffer.alloc(width * height * CHANNELS), width, height }
 }
@@ -67,7 +20,7 @@ export function grown(raster: PaintRaster | undefined, box: Box): PaintRaster {
   const covered =
     raster === undefined
       ? box
-      : unite(box, {
+      : uniteBoxes(box, {
           left: raster.left,
           top: raster.top,
           right: raster.left + raster.image.width,

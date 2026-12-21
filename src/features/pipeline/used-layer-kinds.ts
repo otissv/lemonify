@@ -1,3 +1,4 @@
+import { StepMaskSchema } from '@/features/masks/mask'
 import { z } from 'zod'
 
 import { layerSettingsSchema } from '@/features/pipeline/layer'
@@ -5,6 +6,7 @@ import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { mappedId } from '@/features/pipeline/layer-kind-types'
 import type { LayerKindDefinition } from '@/features/pipeline/layer-kind-types'
 import {
+  stepClippedSchema,
   stepEnabledSchema,
   stepNameSchema,
 } from '@/features/pipeline/step-common'
@@ -20,6 +22,8 @@ export const documentLayerStepSchema = z.strictObject({
   documentId: z.string().min(1),
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
 })
 
@@ -31,6 +35,8 @@ export const workflowLayerStepSchema = z.strictObject({
   sourceId: z.string().min(1).optional(),
   enabled: stepEnabledSchema,
   name: stepNameSchema,
+  mask: StepMaskSchema.optional(),
+  clipped: stepClippedSchema,
   ...layerSettingsSchema.shape,
 })
 
@@ -68,6 +74,7 @@ export function createWorkflowLayerStep(
 
 export const documentLayerKind: LayerKindDefinition<DocumentLayerStep> = {
   title: 'Document layer',
+  tools: [],
   sourceIds: () => [],
   withSourceIds: (step) => step,
   uses: (step) => ({ kind: 'document', documentId: step.documentId }),
@@ -90,6 +97,7 @@ export const documentLayerKind: LayerKindDefinition<DocumentLayerStep> = {
 
 export const workflowLayerKind: LayerKindDefinition<WorkflowLayerStep> = {
   title: 'Workflow layer',
+  tools: [],
   sourceIds: (step) => (step.sourceId === undefined ? [] : [step.sourceId]),
   withSourceIds: (step, ids) =>
     step.sourceId === undefined

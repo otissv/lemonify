@@ -14,6 +14,7 @@ import { RunResult, SourceResult, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE, storeDatabase } from './database.ts'
 import { RUN_DIR, SCRATCH_ACCOUNTS } from './global-setup.ts'
 import { uniqueName } from './workflow-page.ts'
+import { RENDERED_PICTURE } from './picture.ts'
 
 /**
  * The web server keeps answering while it waits for the database and while
@@ -101,7 +102,8 @@ test.afterAll(async () => {
 test('answers a request while another of its requests waits for a locked document', async ({
   page,
 }, testInfo) => {
-  // A new document has no preview yet, so opening it queues one.
+  // A new document with a step only the server draws (median) has no picture
+  // through it yet, so opening it queues one, whose job waits for the row.
   const { document } = await cliResult(
     E2E_STORE,
     [
@@ -114,6 +116,21 @@ test('answers a request while another of its requests waits for a locked documen
     ],
     DocumentResult,
   )
+  await cliResult(
+    E2E_STORE,
+    [
+      'document',
+      'step',
+      'add',
+      document.id,
+      '--op',
+      'median',
+      '--options',
+      '{"size":3}',
+      ...USER,
+    ],
+    DocumentResult,
+  )
   await timedSourceRequest(page.request)
   const { rows } = await database.query('select pg_backend_pid() as pid')
   const holder = BackendSchema.parse(rows[0]).pid
@@ -122,7 +139,7 @@ test('answers a request while another of its requests waits for a locked documen
     await database.query('select id from documents where id = $1 for update', [
       document.id,
     ])
-    // Opening the document queues its preview, which waits for the row.
+    // Opening the document queues the server's picture through the median, which waits for the row.
     await page.goto(`/documents/${document.id}`)
     await expect
       .poll(
@@ -140,9 +157,9 @@ test('answers a request while another of its requests waits for a locked documen
   } finally {
     await database.query('commit')
   }
-  await expect(
-    page.locator('[data-slot="canvas"] img[src*="/renders/preview/"]'),
-  ).toBeVisible({ timeout: WAIT_TIMEOUT })
+  await expect(page.locator(RENDERED_PICTURE)).toBeVisible({
+    timeout: WAIT_TIMEOUT,
+  })
 })
 
 async function largeImages(folder: string): Promise<string[]> {

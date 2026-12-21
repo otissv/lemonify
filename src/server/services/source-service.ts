@@ -17,6 +17,10 @@ import {
   ValidationError,
   isAppError,
 } from '../errors.ts'
+import { PreviewCopyOf } from '../jobs/job-types.ts'
+import type { PreviewCopyRequests } from './preview-copy-service.ts'
+import type { NewPictureRequests } from './new-picture-requests.ts'
+import { namedUsers } from './used-items.ts'
 import type { ItemUser } from './used-items.ts'
 import type { ImageInspector } from '../tools/image-inspector.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
@@ -40,6 +44,10 @@ export type SourceServiceDependencies = {
   maxUploadBytes: number
   /** Tells the User's open tabs that their library changed. */
   changes: ChangePublisher
+  /** Has the browser's copy of each uploaded image made (decision 4 of the browser preview to-do). */
+  previewCopies: PreviewCopyRequests
+  /** Has each new image worked out in the background: for search by meaning and its caption (AI tools decisions 80 and 88). */
+  newPictures: ReadonlyArray<NewPictureRequests>
 }
 
 export type OpenedSource = {
@@ -84,14 +92,6 @@ export function cleanFileName(raw: string): string {
   return trimmed === '' || trimmed === '.' || trimmed === '..'
     ? DEFAULT_FILE_NAME
     : trimmed
-}
-
-/** "the document "A", the workflow "B" and the workflow "C"" */
-function namedUsers(users: ReadonlyArray<ItemUser>): string {
-  const names: string[] = []
-  for (const { kind, name } of users) names.push(`the ${kind} "${name}"`)
-  const last = names.pop()
-  return names.length === 0 ? (last ?? '') : `${names.join(', ')} and ${last}`
 }
 
 function inUseMessage(users: ReadonlyArray<ItemUser>): string {
@@ -143,7 +143,15 @@ export class SourceService {
         createdAt: isoNow(clock),
       })
       await this.#keepFile(staged, source, created)
-      if (created) this.#changed(actor)
+      if (created) {
+        this.#changed(actor)
+        for (const requests of this.#deps.newPictures)
+          await requests.request(actor, source.id)
+      }
+      await this.#deps.previewCopies.request(actor, {
+        of: PreviewCopyOf.Source,
+        sourceId: source.id,
+      })
       return source
     } catch (error) {
       await staged.discard()

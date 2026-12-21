@@ -10,6 +10,7 @@
       "!**/.claude",
       "!**/.mcp.json",
       "!doc/cli-sharp-reference.md",
+      "!doc/model-credits.md",
       "!**/lemonify"
     ]
   },

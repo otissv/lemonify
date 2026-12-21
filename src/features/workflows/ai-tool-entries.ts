@@ -1,3 +1,4 @@
+import { isAiStepTool } from '@/features/ai/ai-tools'
 import type { AiToolId } from '@/features/ai/ai-tools'
 import { getAiCatalogue, listAiTools } from '@/features/ai/ai-functions'
 import type { AiCatalogue, AiToolSummary } from '@/features/ai/ai-tools'
@@ -8,9 +9,9 @@ export interface AiToolEntry {
   catalogue: AiCatalogue
 }
 
-/** The tools the server can run, each with its catalogue. */
+/** The tools the server can run as AI steps, each with its catalogue; a mask tool has none and is offered in the mask options instead. */
 export async function loadAiToolEntries(): Promise<Array<AiToolEntry>> {
-  const tools = await listAiTools()
+  const tools = (await listAiTools()).filter((tool) => isAiStepTool(tool.id))
   return Promise.all(
     tools.map(async (tool) => ({
       tool,

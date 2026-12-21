@@ -1,9 +1,13 @@
+import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
 import { forgetItem } from '@/store/forget-item'
 import { useLibraryStore } from '@/store/library-store'
+import { useLutStore } from '@/store/lut-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
+import type { VisitedItem } from '@/features/documents/visit-trail'
 
 export const DELETED_NOTICE = 'This was deleted in another tab or window.'
 
@@ -47,7 +51,7 @@ export type RealtimeSyncOptions = {
   invalidate: () => Promise<void> | void
   openItemId: () => string | undefined
   /** Moves away from a document or workflow that no longer exists. */
-  leaveItem: () => void
+  leaveItem: (deleted: VisitedItem) => void
 }
 
 export type RealtimeSync = {
@@ -75,10 +79,11 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
     return reconcilePipeline(documentId, remote).catch(() => undefined)
   }
 
-  function forgetDeleted(id: string): void {
+  function forgetDeleted(deleted: VisitedItem): void {
+    const { id } = deleted
     forgetItem(id)
     if (options.openItemId() !== id) return
-    options.leaveItem()
+    options.leaveItem(deleted)
     useUiStore.getState().setLiveNotice(DELETED_NOTICE)
   }
 
@@ -94,10 +99,25 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           void lists.request()
           return
         case 'sources.changed':
+          planInputCache.forgetImages()
           void library.request()
+          return
+        case 'luts.changed':
+          planInputCache.forgetLuts()
+          void useLutStore.getState().refresh()
+          return
+        case 'search.changed':
+          useLibraryStore.getState().noteSearchChanged()
+          return
+        case 'captions.changed':
+          useLibraryStore.getState().noteCaptionsChanged()
+          return
+        case 'texts.changed':
+          useLibraryStore.getState().noteTextsChanged()
           return
         case 'document.updated':
           usageChanged()
+          planInputCache.forgetItem(event.documentId)
           void reconcile(event.documentId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -105,6 +125,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'workflow.updated':
           usageChanged()
+          planInputCache.forgetItem(event.workflowId)
           void reconcile(event.workflowId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -112,27 +133,36 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'document.deleted':
           usageChanged()
-          forgetDeleted(event.documentId)
+          planInputCache.forgetItem(event.documentId)
+          forgetDeleted({ id: event.documentId, kind: 'document' })
           return
         case 'workflow.deleted':
           usageChanged()
-          forgetDeleted(event.workflowId)
+          planInputCache.forgetItem(event.workflowId)
+          forgetDeleted({ id: event.workflowId, kind: 'workflow' })
           return
         case 'picture.changed':
           usePipelineStore.getState().pictureChanged(event.itemId)
           return
         case 'results.changed':
+          planInputCache.forgetAiResults()
           void useLibraryStore.getState().refreshResults()
+          return
+        case 'job.finished':
+          jobEnded(event.jobId)
           return
         case 'heartbeat':
           return
       }
     },
     async catchUp() {
+      planInputCache.forgetChangeable()
+      jobsMayHaveEnded()
       await Promise.all([
         lists.request(),
         library.request(),
         useLibraryStore.getState().refreshResults(),
+        useLutStore.getState().refresh(),
         ...Object.keys(usePipelineStore.getState().sessions).map((id) =>
           reconcile(id),
         ),

@@ -3,7 +3,7 @@ node_modules
 dist
 dist-ssr
 *.local
-.env
+.env*
 .nitro
 .tanstack
 .wrangler
@@ -21,4 +21,6 @@ e2e/.data
 e2e/.run
 test-results
 playwright-report
-.playwright-mcp
+# Vitest browser mode: failure screenshots and attachments
+.vitest/
+.playwright-mcp/

@@ -4,7 +4,7 @@ import { AiToolId } from '@/features/ai/ai-tools'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
   createDocumentLayerStep,
-  createImageLayerStep,
+  createPixelLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -66,7 +66,7 @@ describe('a run of a workflow whose layers use other items', () => {
     const badge = await t.app.documents.createFromPipeline(
       t.ann,
       'Badge',
-      createPipeline(BADGE_CANVAS, [createImageLayerStep(logo.id), upscale()]),
+      createPipeline(BADGE_CANVAS, [createPixelLayerStep(logo.id), upscale()]),
     )
     const flow = await workflow(
       'Print',

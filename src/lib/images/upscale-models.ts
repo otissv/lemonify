@@ -1,6 +1,8 @@
 import path from 'node:path'
 import { z } from 'zod'
 
+import { modelLicenceSchema, pinnedFileSchema } from '../models/pinned.ts'
+
 // Imported, not read from beside this file at run time, so the production build carries it.
 import manifestJson from './upscale-models.json' with { type: 'json' }
 
@@ -34,14 +36,6 @@ export const MODELS_ROOT = '.tools/upscayl-models'
 
 export const DEFAULT_UPSCALE_MODEL = '4x_NMKD-Siax_200k'
 
-export const pinnedFileSchema = z.strictObject({
-  name: z.string().min(1),
-  url: z.url(),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  bytes: z.number().int().positive(),
-})
-export type PinnedFile = z.infer<typeof pinnedFileSchema>
-
 export const pinnedModelSchema = z.strictObject({
   name: z.string().min(1),
   source: z.enum(MODEL_SOURCES),
@@ -53,6 +47,7 @@ export const pinnedModelSchema = z.strictObject({
   /** Denoise levels the model offers, or null when it has none. */
   noise: z.array(z.number().int()).nullable(),
   files: z.array(pinnedFileSchema).min(2),
+  licence: modelLicenceSchema,
 })
 export type PinnedModel = z.infer<typeof pinnedModelSchema>
 

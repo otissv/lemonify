@@ -15,7 +15,7 @@ import {
 import { downloadDocument } from '@/features/documents/download-document'
 import { uploadDocumentFile } from '@/features/documents/upload-document-file'
 import { uploadSource } from '@/features/documents/upload-source'
-import { followJob } from '@/features/jobs/follow-job'
+import { waitForJob } from '@/features/jobs/follow-job'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
   requestPreview,
@@ -27,6 +27,7 @@ import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   getWorkflow,
+  changeWorkflow,
   listWorkflowRuns,
   listWorkflows,
 } from '@/features/workflows/workflow-functions'
@@ -38,6 +39,8 @@ import {
   echoChanges,
   baseLayer,
   previewJob,
+  addedStepEntry,
+  withHistory,
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
@@ -71,6 +74,7 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   listWorkflowRuns: vi.fn(),
+  changeWorkflow: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -79,7 +83,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestWorkflowThumbnails: vi.fn(),
   requestWorkflowPreview: vi.fn(),
 }))
-vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur')
@@ -88,7 +92,8 @@ const BLUR = createSharpStep('blur')
 function itemLabel(item: HTMLElement): string {
   const shortcut = item.querySelector('[data-slot="menubar-shortcut"]')
   const text = item.textContent ?? ''
-  return shortcut === null ? text : text.replace(shortcut.textContent ?? '', '')
+  const keys = shortcut?.textContent ?? ''
+  return keys !== '' && text.endsWith(keys) ? text.slice(0, -keys.length) : text
 }
 
 /** What each item of an open menu says, ticked items included. */
@@ -116,7 +121,7 @@ describe('AppMenuBar', () => {
     vi.mocked(listDocuments).mockResolvedValue([])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
-    vi.mocked(followJob).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
   })
 
   afterEach(() => {
@@ -124,37 +129,18 @@ describe('AppMenuBar', () => {
   })
 
   describe('with no document open', () => {
-    it('floats in a Menu panel, with no header on the page', async () => {
+    it('sits in the bar at the top of the page', async () => {
       await renderApp()
 
-      const panel = await screen.findByRole('dialog', { name: 'Menu' })
+      const banner = await screen.findByRole('banner')
       expect(
-        within(panel).getByRole('menubar', { name: 'Application' }),
+        within(banner).getByRole('menubar', { name: 'Application' }),
       ).toBeVisible()
-      expect(screen.queryByRole('banner')).not.toBeInTheDocument()
       expect(
-        within(panel)
+        within(banner)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
       ).toEqual(['File', 'View', 'Help', 'Account'])
-    })
-
-    it('draws no line under the menu, since nothing is below it, and adds no padding', async () => {
-      await renderApp()
-
-      const panel = await screen.findByRole('dialog', { name: 'Menu' })
-      const menu = within(panel).getByRole('menubar', { name: 'Application' })
-      const lined: Array<Element> = []
-      for (
-        let element: Element | null = menu;
-        element !== null && element !== panel;
-        element = element.parentElement
-      ) {
-        if (element.classList.contains('border-b')) lined.push(element)
-      }
-
-      expect(lined).toHaveLength(0)
-      expect(menu.parentElement).not.toHaveClass('px-2', 'py-1')
     })
 
     it('opens the New document dialog from File, with its key shown', async () => {
@@ -277,6 +263,40 @@ describe('AppMenuBar', () => {
       expect(useUiStore.getState().sidebarOpen).toBe(true)
     })
 
+    it('opens the last document or workflow from Editor and Workflow in the View menu', async () => {
+      vi.mocked(listSources).mockResolvedValue([])
+      const user = userEvent.setup()
+      const { router } = await renderApp('/luts')
+
+      let view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'Workflow' }))
+      await waitFor(() =>
+        expect(router.state.location.pathname).toMatch(/^\/(workflows\/.+)?$/),
+      )
+
+      view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'Editor' }))
+      await waitFor(() =>
+        expect(router.state.location.pathname).toMatch(/^\/(documents\/.+)?$/),
+      )
+    })
+
+    it('shows the LUTs page from the View menu', async () => {
+      vi.mocked(listSources).mockResolvedValue([])
+      const user = userEvent.setup()
+      const { router } = await renderApp()
+
+      const view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'LUTs' }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/luts')
+      })
+      expect(
+        await screen.findByRole('toolbar', { name: 'LUT actions' }),
+      ).toBeVisible()
+    })
+
     it('shows the library page from the View menu', async () => {
       vi.mocked(listSources).mockResolvedValue([])
       const user = userEvent.setup()
@@ -344,6 +364,23 @@ describe('AppMenuBar', () => {
       }
     })
 
+    it('offers Select and Mask, Color Range and Quick Mask in the Select menu', async () => {
+      vi.mocked(getDocument).mockResolvedValue(documentView())
+      const user = userEvent.setup()
+      await renderApp(`/documents/${DOCUMENT_ID}`)
+      await screen.findByRole('dialog', { name: 'Tools' })
+
+      const select = await openMenu(user, 'Select')
+
+      expect(itemLabels(select)).toEqual(
+        expect.arrayContaining([
+          'Select and Mask…',
+          'Color Range…',
+          'Quick Mask',
+        ]),
+      )
+    })
+
     it('greys out Replace image when the document has no layer', async () => {
       const view = { ...documentView(), pipeline: pipelineOf() }
       vi.mocked(getDocument).mockResolvedValue(view)
@@ -386,7 +423,7 @@ describe('AppMenuBar', () => {
             change: {
               type: 'add-step',
               step: expect.objectContaining({
-                kind: 'image-layer',
+                kind: 'pixel-layer',
                 sourceId: 'src-other',
               }),
               index: 2,
@@ -401,7 +438,7 @@ describe('AppMenuBar', () => {
       })
     })
 
-    it('adds an empty image layer from Edit, on top of the selected step, and selects it', async () => {
+    it('adds an empty pixel layer from Edit, on top of the selected step, and selects it', async () => {
       const view = documentView([BLUR])
       vi.mocked(getDocument).mockResolvedValue(view)
       echoChanges(vi.mocked(changeDocument), view)
@@ -412,7 +449,7 @@ describe('AppMenuBar', () => {
 
       const edit = await openMenu(user, 'Edit')
       await user.click(
-        within(edit).getByRole('menuitem', { name: 'Add image layer' }),
+        within(edit).getByRole('menuitem', { name: 'Add pixel layer' }),
       )
 
       await waitFor(() => {
@@ -420,7 +457,7 @@ describe('AppMenuBar', () => {
           data: expect.objectContaining({
             change: {
               type: 'add-step',
-              step: expect.objectContaining({ kind: 'image-layer' }),
+              step: expect.objectContaining({ kind: 'pixel-layer' }),
               index: 2,
             },
           }),
@@ -432,6 +469,30 @@ describe('AppMenuBar', () => {
       expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(
         added.step.id,
       )
+    })
+
+    it('adds a LUT step from Edit, after the selected step (LUT decision 5)', async () => {
+      const view = documentView([BLUR])
+      vi.mocked(getDocument).mockResolvedValue(view)
+      echoChanges(vi.mocked(changeDocument), view)
+      const user = userEvent.setup()
+      await renderApp(`/documents/${DOCUMENT_ID}`)
+      await screen.findByRole('dialog', { name: 'Tools' })
+      useUiStore.getState().selectStep(DOCUMENT_ID, BLUR.id)
+
+      const edit = await openMenu(user, 'Edit')
+      await user.click(within(edit).getByRole('menuitem', { name: 'Add LUT' }))
+
+      await waitFor(() => {
+        expect(changeDocument).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            change: expect.objectContaining({
+              type: 'add-step',
+              step: expect.objectContaining({ kind: 'lut', input: 'srgb' }),
+            }),
+          }),
+        })
+      })
     })
 
     it('replaces the document’s image with one from the library, adding no step', async () => {
@@ -495,19 +556,21 @@ describe('AppMenuBar', () => {
       })
     })
 
-    it('lives inside the Tools panel', async () => {
+    it('sits in the bar at the top of the page, not in the Tools panel', async () => {
       vi.mocked(getDocument).mockResolvedValue(documentView())
       await renderApp(`/documents/${DOCUMENT_ID}`)
 
       const panel = await screen.findByRole('dialog', { name: 'Tools' })
 
+      expect(within(panel).queryByRole('menubar')).toBeNull()
       expect(
-        within(panel).getByRole('menubar', { name: 'Application' }),
+        within(screen.getByRole('banner')).getByRole('menubar', {
+          name: 'Application',
+        }),
       ).toBeVisible()
       expect(
         screen.queryByRole('dialog', { name: 'Menu' }),
       ).not.toBeInTheDocument()
-      expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     })
 
     it('closes the document from File, going home and keeping it in Recent', async () => {
@@ -605,14 +668,20 @@ describe('AppMenuBar', () => {
       expect(itemLabels(edit)).toEqual([
         'Undo',
         'Redo',
-        'Add image layer',
+        'Delete selected pixels',
+        'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',
+        'Add mask layer',
+        'Add gradient layer',
+        'Add colour layer',
         'Insert image',
         'Insert workflow…',
         'Replace image',
         'Canvas size…',
         'Show original',
+        'Add LUT',
+        'AI tools…',
       ])
       await user.click(
         within(edit).getByRole('menuitem', { name: /Canvas size/ }),
@@ -644,17 +713,17 @@ describe('AppMenuBar', () => {
       vi.mocked(getDocument).mockResolvedValue({
         ...documentView([BLUR]),
         revision: 3,
-        canUndo: true,
+        ...withHistory([addedStepEntry(BLUR, 1)]),
       })
       vi.mocked(undoDocument).mockResolvedValue({
         ...documentView(),
         revision: 4,
-        canRedo: true,
+        ...withHistory([], [addedStepEntry(BLUR, 1)]),
       })
       vi.mocked(redoDocument).mockResolvedValue({
         ...documentView([BLUR]),
         revision: 5,
-        canUndo: true,
+        ...withHistory([addedStepEntry(BLUR, 1)]),
       })
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
@@ -690,7 +759,7 @@ describe('AppMenuBar', () => {
         }
       }
       vi.stubGlobal('Image', LoadingImage)
-      vi.mocked(followJob).mockResolvedValue(previewJob())
+      vi.mocked(waitForJob).mockResolvedValue(previewJob())
       vi.mocked(getDocument).mockResolvedValue(documentView([BLUR]))
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
@@ -871,22 +940,36 @@ describe('AppMenuBar', () => {
       expect(itemLabels(edit)).toEqual([
         'Undo',
         'Redo',
-        'Add image layer',
+        'Add pixel layer',
         'Add document layer…',
         'Add workflow layer…',
+        'Add mask layer',
+        'Add gradient layer',
+        'Add colour layer',
         'Canvas size…',
+        'Add LUT',
+        'AI tools…',
       ])
       await user.keyboard('{Escape}')
 
       const view = await openMenu(user, 'View')
       expect(itemLabels(view)).toEqual([
-        'Tools',
         'Options',
-        'Sidebar',
+        'Tools',
+        'Editor',
         'Library',
-        'Step preview',
+        'LUTs',
+        'Workflow',
         'Run panel',
+        'Sidebar',
+        'Step preview',
       ])
+      for (const item of within(view).getAllByRole('menuitem')) {
+        expect(item, item.textContent ?? '').toHaveAttribute(
+          'data-inset',
+          'true',
+        )
+      }
       await user.keyboard('{Escape}')
 
       const file = await openMenu(user, 'File')
@@ -896,6 +979,27 @@ describe('AppMenuBar', () => {
       expect(
         within(file).getByRole('menuitem', { name: /Close document/ }),
       ).toBeVisible()
+    })
+
+    it('adds a LUT step to a workflow from the Edit menu (LUT decision 5)', async () => {
+      const user = userEvent.setup()
+      await renderApp(`/workflows/${WORKFLOW_ID}`)
+      await screen.findByRole('region', { name: 'Side panel' })
+
+      const edit = await openMenu(user, 'Edit')
+      await user.click(within(edit).getByRole('menuitem', { name: 'Add LUT' }))
+
+      await waitFor(() => {
+        expect(changeWorkflow).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            id: WORKFLOW_ID,
+            change: expect.objectContaining({
+              type: 'add-step',
+              step: expect.objectContaining({ kind: 'lut' }),
+            }),
+          }),
+        })
+      })
     })
 
     it('shows the canvas size of a workflow from the Edit menu', async () => {

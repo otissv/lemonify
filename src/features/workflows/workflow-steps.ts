@@ -1,4 +1,7 @@
-import { AiToolId } from '@/features/ai/ai-tools'
+import { lutSummary } from '@/features/luts/lut-summary'
+import { AiToolId, DEBLUR_BLUR_LABELS } from '@/features/ai/ai-tools'
+import { maskSummary } from '@/features/masks/mask-summary'
+import { portraitFocusSummary } from '@/features/portrait-focus/portrait-focus'
 import { EXPORT_FORMAT_LABELS } from '@/features/export/export-settings'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
@@ -24,6 +27,14 @@ function aiSummary(step: AiStep): string {
   switch (step.tool) {
     case AiToolId.Upscale:
       return `${step.settings.model} · ${step.settings.scale}×`
+    case AiToolId.Denoise:
+      return step.settings.model
+    case AiToolId.FaceRestore:
+    case AiToolId.Colourise:
+    case AiToolId.LowLight:
+      return `${step.settings.model} · ${step.settings.strength}%`
+    case AiToolId.Deblur:
+      return `${DEBLUR_BLUR_LABELS[step.settings.blur]} blur · ${step.settings.strength}%`
   }
 }
 
@@ -32,7 +43,11 @@ function aiSummary(step: AiStep): string {
  * the names of what a layer uses (its image, document or workflow), which only
  * the page knows.
  */
-export function stepSummary(step: PipelineStep, names: LayerNames): string {
+export function stepSummary(
+  step: PipelineStep,
+  names: LayerNames,
+  lutName: (lutId: string) => string | undefined = () => undefined,
+): string {
   if (isLayerStep(step)) return layerKind(step).display(step, names).text
   switch (step.kind) {
     case PipelineStepKind.Group:
@@ -41,6 +56,14 @@ export function stepSummary(step: PipelineStep, names: LayerNames): string {
       return `${plural(step.steps.length, 'step', 'steps')} · embedded document`
     case PipelineStepKind.Ai:
       return aiSummary(step)
+    case PipelineStepKind.MaskLayer:
+      return maskSummary(step.mask)
+    case PipelineStepKind.PortraitFocus:
+      return portraitFocusSummary(step.settings)
+    case PipelineStepKind.Lut: {
+      const { lutId } = step
+      return lutSummary(step, lutId === undefined ? undefined : lutName(lutId))
+    }
     case PipelineStepKind.Sharp: {
       const missing = missingSharpOptions(step.op, step.options).length
       if (missing > 0) return `Needs ${plural(missing, 'option', 'options')}`

@@ -3,6 +3,9 @@
  * and size, and writes `src/lib/images/upscale-models.json`, which
  * `pnpm images upscale` and `pnpm images models` verify downloads against.
  *
+ * It also writes `doc/model-credits.md`, the models that need credit. Each model needs a checked licence
+ * in `model-licences.ts`; models listed there as excluded are skipped.
+ *
  * Run after upgrading `opencomic-ai-bin` or moving the Upscayl pin:
  *   node --disable-warning=ExperimentalWarning scripts/images/pin-models.ts
  */
@@ -15,11 +18,17 @@ import type {
   ModelManifest,
   PinnedModel,
 } from '../../src/lib/images/upscale-models.ts'
+import { modelCreditsMarkdown } from '../../src/lib/images/model-credit.ts'
 import {
   MODEL_CATEGORIES,
   OPENCOMIC_MODELS_URL,
   UPSCAYL_MODELS_URL,
 } from '../../src/lib/images/upscale-models.ts'
+import {
+  EXCLUDED_MODELS,
+  MODEL_CREDITS_DOC,
+  licenceFor,
+} from './model-licences.ts'
 
 const MANIFEST = path.resolve('src/lib/images/upscale-models.json')
 const CONCURRENT_DOWNLOADS = 4
@@ -46,6 +55,7 @@ function opencomicModels(): PendingModel[] {
   const models: PendingModel[] = []
   for (const category of MODEL_CATEGORIES) {
     for (const [key, model] of Object.entries(OpenComicAI.models[category])) {
+      if (EXCLUDED_MODELS.has(key)) continue
       const folder = model.folder.replace(/^\.\//, '')
       const directory = `${category}/${folder}`
       const files: PendingFile[] = []
@@ -61,6 +71,7 @@ function opencomicModels(): PendingModel[] {
         scales: model.scales,
         noise: model.noise ?? null,
         files,
+        licence: licenceFor(key),
       })
     }
   }
@@ -83,6 +94,7 @@ function upscaylModels(): PendingModel[] {
       scales: UPSCAYL_SCALES,
       noise: null,
       files,
+      licence: licenceFor(name),
     })
   }
   return models
@@ -124,4 +136,5 @@ const manifest: ModelManifest = {
   models: await pinAll([...opencomicModels(), ...upscaylModels()]),
 }
 await writeFile(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`)
+await writeFile(MODEL_CREDITS_DOC, modelCreditsMarkdown())
 console.error(`Pinned ${manifest.models.length} models into ${MANIFEST}`)

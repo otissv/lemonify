@@ -8,7 +8,7 @@ import {
   createPipeline,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { AiStep, PipelineStep } from '@/features/pipeline/pipeline'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import {
@@ -359,7 +359,7 @@ describe('previews', () => {
     expect(t.imageEngine.requests).toHaveLength(0)
   })
 
-  it('shows the Pipeline only up to an AI step that has not run', async () => {
+  it('draws the steps after an AI step that has not run on its stand-in, and says it waits (decisions 6 and 7)', async () => {
     const document = await newDocument()
     await addStep(document.id, createSharpStep('flip'))
     const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
@@ -370,11 +370,11 @@ describe('previews', () => {
     )
     if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
     expect(done.result.pendingStepIds).toEqual([ai.id])
+    const steps = t.imageEngine.requests[0]?.steps ?? []
     expect(
-      t.imageEngine.requests[0]?.steps.map((step) =>
-        step.kind === 'sharp' ? step.op : step.kind,
-      ),
-    ).toEqual(['layer', 'flip'])
+      steps.map((step) => (step.kind === 'sharp' ? step.op : step.kind)),
+    ).toEqual(['layer', 'flip', 'scale', 'flop'])
+    expect(steps[2]).toEqual({ kind: 'scale', factor: SETTINGS.scale })
   })
 
   it('reports a step that is not set up and still renders the rest', async () => {
@@ -408,7 +408,61 @@ describe('previews', () => {
   })
 })
 
+describe('what the browser plans from (section 3 of the browser preview to-do)', () => {
+  it('gives the owner every image, document and AI result their document’s plan reads', async () => {
+    const source = await t.uploadImage(t.ann)
+    const document = await t.app.documents.create(t.ann, source.id)
+    const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
+    await addStep(document.id, ai)
+
+    const inputs = await t.app.renders.planInputs(t.ann, document.id)
+
+    expect(inputs.images).toEqual({
+      [source.id]: {
+        contentHash: source.contentHash,
+        width: source.width,
+        height: source.height,
+      },
+    })
+    expect(Object.values(inputs.aiResults)).toEqual([false])
+    await expect(
+      t.app.renders.planInputs(t.bob, document.id),
+    ).rejects.toBeInstanceOf(NotFoundError)
+  })
+
+  it('answers one thing at a time for the User, and another User’s image as gone', async () => {
+    const source = await t.uploadImage(t.ann)
+
+    expect(
+      await t.app.renders.planInput(t.ann, { kind: 'image', id: source.id }),
+    ).toMatchObject({
+      images: { [source.id]: { contentHash: source.contentHash } },
+    })
+    expect(
+      await t.app.renders.planInput(t.bob, { kind: 'image', id: source.id }),
+    ).toMatchObject({ images: { [source.id]: null } })
+  })
+})
+
 describe('thumbnails', () => {
+  it('makes the pictures of the steps after an AI step that has not run, on its stand-in (decision 6)', async () => {
+    const document = await newDocument()
+    const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
+    const flip = createSharpStep('flip')
+    await addStep(document.id, ai)
+    await addStep(document.id, flip)
+    const done = await run(
+      await t.app.renders.requestThumbnails(t.ann, document.id),
+    )
+    if (done.result?.kind !== JobKind.Thumbnail) throw new Error('wrong result')
+    const after = done.result.thumbnails.find(
+      ({ stepId }) => stepId === flip.id,
+    )
+    expect(after?.key).toMatch(/^[0-9a-f]{64}$/)
+    const drawn = t.imageEngine.requests.at(-1)?.steps ?? []
+    expect(drawn.map((step) => step.kind)).toEqual(['layer', 'scale', 'sharp'])
+  })
+
   it('makes a picture after each step, and none for a switched-off step', async () => {
     const document = await newDocument()
     const first = createSharpStep('flip')
@@ -525,6 +579,102 @@ describe('thumbnails before a step', () => {
         beforeStepIds: ['missing'],
       }),
     ).rejects.toBeInstanceOf(ValidationError)
+  })
+})
+
+describe('server-only pictures as tiles (decision 36 of the browser preview to-do)', () => {
+  it('keeps the picture through each asked-for step at full size as tiles, under the key the browser plans it by', async () => {
+    const document = await newDocument()
+    const first = createSharpStep('flip')
+    const second = createSharpStep('flop')
+    await addStep(document.id, first)
+    await addStep(document.id, second)
+
+    const done = await run(
+      await t.app.renders.requestThumbnails(t.ann, document.id, {
+        stepIds: [],
+        tileStepIds: [first.id],
+      }),
+    )
+    const tiles = await run(
+      await t.app.renders.requestPictureTiles(t.ann, document.id, {
+        throughStepId: first.id,
+      }),
+    )
+
+    if (done.result?.kind !== JobKind.Thumbnail) throw new Error('wrong result')
+    if (tiles.result?.kind !== JobKind.Preview) throw new Error('wrong result')
+    expect(done.result.thumbnails).toEqual([])
+    expect(done.result.tiles).toEqual([
+      { stepId: first.id, key: tiles.result.key, size: FAKE_PICTURE_SIZE },
+    ])
+  })
+
+  it('refuses a step the document does not have', async () => {
+    const document = await newDocument()
+    await addStep(document.id, createSharpStep('flip'))
+
+    await expect(
+      t.app.renders.requestThumbnails(t.ann, document.id, {
+        tileStepIds: ['missing'],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('leaves out a picture that cannot be made, and the Job still finishes', async () => {
+    const document = await newDocument()
+    const flip = createSharpStep('flip')
+    await addStep(document.id, flip)
+    t.imageEngine.failWith = new Error('boom')
+
+    const done = await run(
+      await t.app.renders.requestThumbnails(t.ann, document.id, {
+        stepIds: [],
+        tileStepIds: [flip.id],
+      }),
+    )
+
+    expect(done.state).toBe(JobState.Done)
+    if (done.result?.kind !== JobKind.Thumbnail) throw new Error('wrong result')
+    expect(done.result.tiles).toEqual([])
+  })
+
+  it('queues a new Job for other pictures of the same revision, leaving the first to finish for the tab that asked for it', async () => {
+    const document = await newDocument()
+    const flip = createSharpStep('flip')
+    await addStep(document.id, flip)
+
+    const all = await t.app.renders.requestThumbnails(t.ann, document.id)
+    const again = await t.app.renders.requestThumbnails(t.ann, document.id)
+    const fewer = await t.app.renders.requestThumbnails(t.ann, document.id, {
+      stepIds: [],
+      tileStepIds: [flip.id],
+    })
+    const allAgain = await t.app.renders.requestThumbnails(t.ann, document.id)
+
+    expect(again.id).toBe(all.id)
+    expect(fewer.id).not.toBe(all.id)
+    expect(allAgain.id).toBe(all.id)
+    expect((await t.app.jobs.get(t.ann, all.id)).state).not.toBe(
+      JobState.Cancelled,
+    )
+    expect((await t.app.jobs.get(t.ann, fewer.id)).state).not.toBe(
+      JobState.Cancelled,
+    )
+  })
+
+  it('cancels the small pictures of an older revision when the document changed', async () => {
+    const document = await newDocument()
+    await addStep(document.id, createSharpStep('flip'))
+    const before = await t.app.renders.requestThumbnails(t.ann, document.id)
+
+    await addStep(document.id, createSharpStep('flop'))
+    const after = await t.app.renders.requestThumbnails(t.ann, document.id)
+
+    expect(after.id).not.toBe(before.id)
+    expect((await t.app.jobs.get(t.ann, before.id)).state).toBe(
+      JobState.Cancelled,
+    )
   })
 })
 
@@ -738,6 +888,22 @@ describe('exports', () => {
     expect(opened.fileName).toBe('cat.webp')
   })
 
+  it("writes the original picture's caption into the export as its alt text (AI tools decision 90)", async () => {
+    const document = await newDocument()
+    const view = await t.app.documents.get(t.ann, document.id)
+    const sourceId = view.source?.id
+    if (sourceId === undefined) throw new Error('The document has no picture.')
+    await t.app.captions.write(t.ann, sourceId, 'A grey cat on a mat.')
+    const done = await run(
+      await t.app.renders.requestExport(t.ann, document.id, JPEG),
+    )
+    expect(done.state).toBe(JobState.Done)
+    const exported = t.imageEngine.requests.find(
+      ({ target }) => target.kind === EngineTargetKind.Export,
+    )
+    expect(exported?.target).toMatchObject({ altText: 'A grey cat on a mat.' })
+  })
+
   it('refuses before queueing when the options are not valid for the format', async () => {
     const document = await newDocument()
     await expect(
@@ -789,7 +955,7 @@ describe('the document’s image and layers', () => {
     const document = await newDocument()
     const top = await t.uploadImage(t.ann, '#00ff00', 'top.png')
     const layer = {
-      ...createImageLayerStep(top.id),
+      ...createPixelLayerStep(top.id),
       opacity: 40,
       blend: 'multiply' as const,
     }
@@ -815,7 +981,7 @@ describe('the document’s image and layers', () => {
 
   it('leaves an empty layer out of the picture, and gives it no small picture', async () => {
     const document = await newDocument()
-    const empty = createImageLayerStep()
+    const empty = createPixelLayerStep()
     await addStep(document.id, empty)
 
     const preview = await run(
@@ -844,7 +1010,7 @@ describe('the document’s image and layers', () => {
   it('thumbnails a layer as its own image', async () => {
     const document = await newDocument()
     const top = await t.uploadImage(t.ann, '#00ff00', 'top.png')
-    const layer = createImageLayerStep(top.id)
+    const layer = createPixelLayerStep(top.id)
     await addStep(document.id, layer)
 
     const job = await t.app.renders.requestThumbnails(t.ann, document.id)
@@ -873,6 +1039,13 @@ describe('ownership', () => {
     await addStep(document.id, ai)
     const requests = [
       t.app.renders.requestPreview(t.bob, document.id),
+      t.app.renders.requestPictureTiles(t.bob, document.id),
+      t.app.renders.pictureInfo(t.bob, document.id, 'a'.repeat(64)),
+      t.app.renders.pictureTile(t.bob, document.id, 'a'.repeat(64), {
+        level: 0,
+        column: 0,
+        row: 0,
+      }),
       t.app.renders.requestThumbnails(t.bob, document.id),
       t.app.renders.requestAiStep(t.bob, document.id, ai.id),
       t.app.renders.requestExport(t.bob, document.id, {
@@ -901,6 +1074,93 @@ describe('ownership', () => {
     await expect(t.app.jobs.get(t.bob, job.id)).rejects.toBeInstanceOf(
       NotFoundError,
     )
+  })
+})
+
+describe('the full-size picture the browser engines draw on (decisions 5 and 27)', () => {
+  it('is made as tiles through the step asked for, with the size of the picture itself', async () => {
+    const document = await newDocument()
+    const blurred = await addStep(
+      document.id,
+      createSharpStep('blur', { sigma: 2 }),
+    )
+    const [blur] = blurred.pipeline.steps.slice(-1)
+    if (blur === undefined) throw new Error('No step.')
+
+    const job = await t.app.renders.requestPictureTiles(t.ann, document.id, {
+      throughStepId: blur.id,
+    })
+    expect(job.kind).toBe(JobKind.Preview)
+    const done = await run(job)
+
+    if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
+    expect(done.result).toMatchObject(FAKE_PICTURE_SIZE)
+    expect(t.imageEngine.requests[0]?.target.kind).toBe(EngineTargetKind.Tiles)
+    expect(
+      await t.app.renders.pictureInfo(t.ann, document.id, done.result.key),
+    ).toEqual({ ...FAKE_PICTURE_SIZE, tileSize: 512 })
+    const tile = await t.app.renders.pictureTile(
+      t.ann,
+      document.id,
+      done.result.key,
+      { level: 0, column: 0, row: 0 },
+    )
+    expect(tile.mediaType).toBe('image/webp')
+  })
+
+  it('neither replaces the preview shown on the page nor is replaced by it', async () => {
+    const document = await newDocument()
+    const preview = await t.app.renders.requestPreview(t.ann, document.id)
+    const tiles = await t.app.renders.requestPictureTiles(t.ann, document.id)
+    expect(tiles.id).not.toBe(preview.id)
+    expect(
+      (await t.app.renders.requestPictureTiles(t.ann, document.id)).id,
+    ).toBe(tiles.id)
+    expect((await t.app.renders.requestPreview(t.ann, document.id)).id).toBe(
+      preview.id,
+    )
+
+    expect((await run(preview)).state).toBe(JobState.Done)
+    expect((await finished(tiles)).state).toBe(JobState.Done)
+  })
+
+  it('refuses a step it does not have, and both ways of choosing one at once', async () => {
+    const document = await newDocument()
+    await expect(
+      t.app.renders.requestPictureTiles(t.ann, document.id, {
+        throughStepId: 'missing',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+    await expect(
+      t.app.renders.requestPictureTiles(t.ann, document.id, {
+        beforeStepId: 'a',
+        throughStepId: 'b',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('does not find a picture that was never made, a key that is not a hash, or a tile it does not have', async () => {
+    const document = await newDocument()
+    const first = { level: 0, column: 0, row: 0 }
+    for (const key of ['b'.repeat(64), '../etc/passwd']) {
+      await expect(
+        t.app.renders.pictureInfo(t.ann, document.id, key),
+      ).rejects.toBeInstanceOf(NotFoundError)
+      await expect(
+        t.app.renders.pictureTile(t.ann, document.id, key, first),
+      ).rejects.toBeInstanceOf(NotFoundError)
+    }
+    const done = await run(
+      await t.app.renders.requestPictureTiles(t.ann, document.id),
+    )
+    if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
+    await expect(
+      t.app.renders.pictureTile(t.ann, document.id, done.result.key, {
+        level: 0,
+        column: 1,
+        row: 0,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError)
   })
 })
 
@@ -1105,6 +1365,193 @@ describe('workflow previews', () => {
     await expect(
       t.app.renders.requestWorkflowPreview(t.bob, workflow.id, sharpen.id),
     ).rejects.toBeInstanceOf(NotFoundError)
+  })
+})
+
+describe('the full-size workflow pictures the browser engines draw on (decision 37)', () => {
+  async function tiledWorkflow() {
+    const source = await t.uploadImage(t.ann)
+    const { pipeline, output } = createWorkflow('Tiled')
+    const layer = pipeline.steps[0]
+    if (layer === undefined) throw new Error('missing layer')
+    const median = createSharpStep('median', { size: 3 })
+    const flip = createSharpStep('flip')
+    const workflow = await t.app.workflows.create(t.ann, 'Tiled', {
+      pipeline: createPipeline(canvasOfSize(40, 30), [layer, median, flip]),
+      canvasSize: CanvasSize.Fixed,
+      inputs: [source.id],
+      output,
+    })
+    return { workflow, median, flip, source }
+  }
+
+  it('is made as tiles through the step asked for, with the input image drawn in', async () => {
+    const { workflow, median, source } = await tiledWorkflow()
+
+    const job = await t.app.renders.requestWorkflowPictureTiles(
+      t.ann,
+      workflow.id,
+      { throughStepId: median.id, sourceId: source.id },
+    )
+    expect(job.kind).toBe(JobKind.WorkflowPreview)
+    const done = await run(job)
+
+    if (done.result?.kind !== JobKind.WorkflowPreview) {
+      throw new Error('wrong result')
+    }
+    const picture = done.result.picture
+    if (picture === null) throw new Error('no picture')
+    expect(picture).toMatchObject(FAKE_PICTURE_SIZE)
+    const request = t.imageEngine.requests.at(-1)
+    expect(request?.target.kind).toBe(EngineTargetKind.Tiles)
+    expect(
+      request?.steps.map((step) =>
+        step.kind === 'sharp' ? step.op : step.kind,
+      ),
+    ).toEqual(['layer', 'median'])
+    expect(request?.steps[0]).toMatchObject({
+      path: await t.app.sources.pathOf(t.ann, source.id),
+    })
+    expect(
+      await t.app.renders.workflowPictureInfo(t.ann, workflow.id, picture.key),
+    ).toEqual({ ...FAKE_PICTURE_SIZE, tileSize: 512 })
+    const tile = await t.app.renders.workflowPictureTile(
+      t.ann,
+      workflow.id,
+      picture.key,
+      { level: 0, column: 0, row: 0 },
+    )
+    expect(tile.mediaType).toBe('image/webp')
+  })
+
+  it('neither replaces the node picture shown beside the diagram nor is replaced by it', async () => {
+    const { workflow, median, flip } = await tiledWorkflow()
+    const preview = await t.app.renders.requestWorkflowPreview(
+      t.ann,
+      workflow.id,
+      flip.id,
+    )
+    const tiles = await t.app.renders.requestWorkflowPictureTiles(
+      t.ann,
+      workflow.id,
+      { throughStepId: median.id },
+    )
+
+    expect(
+      (
+        await t.app.renders.requestWorkflowPictureTiles(t.ann, workflow.id, {
+          throughStepId: median.id,
+        })
+      ).id,
+    ).toBe(tiles.id)
+    expect(
+      (await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, flip.id))
+        .id,
+    ).toBe(preview.id)
+    expect((await run(preview)).state).toBe(JobState.Done)
+    expect((await finished(tiles)).state).toBe(JobState.Done)
+  })
+
+  it('refuses a step the workflow does not have', async () => {
+    const { workflow } = await tiledWorkflow()
+    await expect(
+      t.app.renders.requestWorkflowPictureTiles(t.ann, workflow.id, {
+        throughStepId: 'missing',
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it('keeps the picture through each step asked for as tiles with the small pictures, drawing only the nodes asked for', async () => {
+    const { workflow, median } = await tiledWorkflow()
+
+    const done = await run(
+      await t.app.renders.requestWorkflowThumbnails(t.ann, workflow.id, {
+        nodeIds: [median.id],
+        tileNodeIds: [median.id],
+      }),
+    )
+
+    if (done.result?.kind !== JobKind.WorkflowThumbnail) {
+      throw new Error('wrong result')
+    }
+    expect(done.result.thumbnails.map(({ stepId }) => stepId)).toEqual([
+      median.id,
+    ])
+    expect(done.result.tiles).toEqual([
+      {
+        stepId: median.id,
+        key: expect.stringMatching(/^[0-9a-f]{64}$/),
+        size: FAKE_PICTURE_SIZE,
+      },
+    ])
+    const [tiles] = done.result.tiles
+    expect(
+      await t.app.renders.workflowPictureInfo(
+        t.ann,
+        workflow.id,
+        tiles?.key ?? '',
+      ),
+    ).toEqual({ ...FAKE_PICTURE_SIZE, tileSize: 512 })
+  })
+
+  it('leaves another ask of the same revision to finish, and gives the same ask the job already queued', async () => {
+    const { workflow, median } = await tiledWorkflow()
+    const all = await t.app.renders.requestWorkflowThumbnails(
+      t.ann,
+      workflow.id,
+    )
+    const fewer = await t.app.renders.requestWorkflowThumbnails(
+      t.ann,
+      workflow.id,
+      { nodeIds: [median.id], tileNodeIds: [median.id] },
+    )
+    const allAgain = await t.app.renders.requestWorkflowThumbnails(
+      t.ann,
+      workflow.id,
+    )
+
+    expect(fewer.id).not.toBe(all.id)
+    expect(allAgain.id).toBe(all.id)
+    expect((await t.app.jobs.get(t.ann, all.id)).state).not.toBe(
+      JobState.Cancelled,
+    )
+  })
+
+  it('refuses a node to keep as tiles that the workflow does not have', async () => {
+    const { workflow } = await tiledWorkflow()
+    await expect(
+      t.app.renders.requestWorkflowThumbnails(t.ann, workflow.id, {
+        tileNodeIds: ['missing'],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError)
+  })
+
+  it("does not find a picture never made or a key that is not a hash, and treats another User's workflow as missing", async () => {
+    const { workflow, median } = await tiledWorkflow()
+    const first = { level: 0, column: 0, row: 0 }
+    for (const key of ['b'.repeat(64), '../etc/passwd']) {
+      await expect(
+        t.app.renders.workflowPictureInfo(t.ann, workflow.id, key),
+      ).rejects.toBeInstanceOf(NotFoundError)
+      await expect(
+        t.app.renders.workflowPictureTile(t.ann, workflow.id, key, first),
+      ).rejects.toBeInstanceOf(NotFoundError)
+    }
+    const requests = [
+      t.app.renders.requestWorkflowPictureTiles(t.bob, workflow.id, {
+        throughStepId: median.id,
+      }),
+      t.app.renders.workflowPictureInfo(t.bob, workflow.id, 'a'.repeat(64)),
+      t.app.renders.workflowPictureTile(
+        t.bob,
+        workflow.id,
+        'a'.repeat(64),
+        first,
+      ),
+    ]
+    for (const request of requests) {
+      await expect(request).rejects.toBeInstanceOf(NotFoundError)
+    }
   })
 })
 

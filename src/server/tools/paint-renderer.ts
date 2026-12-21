@@ -3,25 +3,42 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import type { Blend, OverlayOptions } from 'sharp'
 
-import type { SmudgeStroke, Stroke } from '@/features/painting/stroke'
+import { areaOverlay } from '@/features/painting/area-paint'
+import { isAreaStroke } from '@/features/painting/stroke'
+import type {
+  AreaStroke,
+  SmudgeStroke,
+  Stroke,
+} from '@/features/painting/stroke'
+import { shiftedBox, sourceOffset } from '@/features/painting/sampled-strokes'
+import type { SampledStroke } from '@/features/painting/sampled-strokes'
+import type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
-import { grown, strokeBox } from './paint-raster.ts'
-import type { Box, PaintRaster, PaintScale } from './paint-raster.ts'
+import { CHECKPOINT_EVERY } from '@/features/painting/stroke-groups'
+import { selectionCoverage } from '@/features/painting/selection-coverage'
+import { loadedMaskInputs } from './loaded-mask-inputs.ts'
+import type { Selection } from '@/features/painting/selection'
+import { intersectBoxes, strokeBox } from '@/features/painting/stroke-geometry'
+import type { Box, PaintScale } from '@/features/painting/stroke-geometry'
+
+import { clone } from './clone.ts'
+import { heal } from './heal.ts'
+import { grown } from './paint-raster.ts'
+import type { PaintRaster } from './paint-raster.ts'
+import {
+  premultipliedArea,
+  rasterBox,
+  writePremultiplied,
+} from './premultiplied-area.ts'
 import { CHANNELS } from './raw-pixels.ts'
+import { BYTE_MAX } from '@/lib/numbers'
 import { smudge } from './smudge.ts'
 import { strokeSvg } from './stroke-svg.ts'
 import type { LaidStroke } from './stroke-svg.ts'
 
-export type { PaintRaster, PaintScale } from './paint-raster.ts'
+export type { PaintRaster } from './paint-raster.ts'
 
-/** Strokes are drawn in groups of this many; the painting after each group is kept as a checkpoint (decision 16 of the painting to-do). */
-export const CHECKPOINT_EVERY = 16
-
-/** A stroke with the digest of everything painted up to it, which names a checkpoint by content. */
-export interface PaintStroke {
-  stroke: Stroke
-  digest: string
-}
+export type { PaintStroke } from '@/features/pipeline/plan/plan-steps'
 
 /** Where checkpoints are kept: only a cache, so a missing or unreadable one is drawn again. */
 export interface PaintCheckpoints {
@@ -44,19 +61,46 @@ function overlaps(a: Box, raster: PaintRaster): boolean {
   )
 }
 
-/** Lays a run of paint and eraser strokes onto the raster in one pass, each as its own layer: paint over what is there, the eraser taking it away. Paint grows the raster to reach where it goes. */
+/** A stroke laid in a run: paint, the eraser, or an area stroke. */
+type RunStroke = LaidStroke | AreaStroke
+
+/** One stroke of a run as the overlay libvips composites. */
+function runOverlay(
+  stroke: RunStroke,
+  box: Box,
+  scale: PaintScale,
+  target: PaintRaster,
+): OverlayOptions {
+  const place = { left: box.left - target.left, top: box.top - target.top }
+  if (isAreaStroke(stroke)) {
+    return {
+      input: Buffer.from(areaOverlay(stroke, scale, box).buffer),
+      raw: {
+        width: box.right - box.left,
+        height: box.bottom - box.top,
+        channels: CHANNELS,
+      },
+      ...place,
+      blend: stroke.tool === 'clear' ? 'dest-out' : 'over',
+    }
+  }
+  const blend: Blend = stroke.tool === 'eraser' ? 'dest-out' : 'over'
+  return { input: Buffer.from(strokeSvg(stroke, box, scale)), ...place, blend }
+}
+
+/** Lays a run of paint, eraser and area strokes onto the raster in one pass, each as its own layer: paint and area strokes over what is there, the eraser taking it away. Paint and area strokes grow the raster to reach where they go. */
 async function layDown(
   { raster, owned }: Drawn,
-  run: ReadonlyArray<LaidStroke>,
+  run: ReadonlyArray<RunStroke>,
   scale: PaintScale,
 ): Promise<Drawn> {
   let next = raster
   let ownsNext = owned
-  const placed: Array<{ stroke: LaidStroke; box: Box }> = []
+  const placed: Array<{ stroke: RunStroke; box: Box }> = []
   for (const stroke of run) {
     const box = strokeBox(stroke, scale)
     if (box === undefined) continue
-    if (stroke.tool === 'paint') {
+    if (stroke.tool !== 'eraser' && stroke.tool !== 'clear') {
       const larger = grown(next, box)
       if (larger !== next) ownsNext = true
       next = larger
@@ -72,15 +116,9 @@ async function layDown(
     const right = Math.min(box.right, target.left + target.image.width)
     const bottom = Math.min(box.bottom, target.top + target.image.height)
     if (right <= left || bottom <= top) continue
-    const blend: Blend = stroke.tool === 'eraser' ? 'dest-out' : 'over'
-    overlays.push({
-      input: Buffer.from(
-        strokeSvg(stroke, { left, top, right, bottom }, scale),
-      ),
-      left: left - target.left,
-      top: top - target.top,
-      blend,
-    })
+    overlays.push(
+      runOverlay(stroke, { left, top, right, bottom }, scale, target),
+    )
   }
   if (overlays.length === 0) return { raster: target, owned: ownsNext }
   const { width, height } = target.image
@@ -109,18 +147,113 @@ function smudgeOnto(
   const box = strokeBox(stroke, scale)
   if (raster === undefined || box === undefined || !overlaps(box, raster))
     return { raster, owned }
-  let target = grown(raster, box)
-  if (target === raster && !owned) {
-    target = {
-      ...raster,
-      image: { ...raster.image, data: Buffer.from(raster.image.data) },
-    }
-  }
+  const larger = grown(raster, box)
+  const target = ownRaster(larger, owned || larger !== raster)
   smudge(target, stroke, scale)
   return { raster: target, owned: true }
 }
 
-/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a smudge on the pixels as they are when it comes. */
+/** The raster as a drawing may change it in place: copied first when it is not this drawing's own. */
+function ownRaster(raster: PaintRaster, owned: boolean): PaintRaster {
+  if (owned) return raster
+  return {
+    ...raster,
+    image: { ...raster.image, data: Buffer.from(raster.image.data) },
+  }
+}
+
+/** Clones or heals the raster. It grows to the stroke's box when its source is on the raster, since then it has pixels to copy there; otherwise it copies only transparency onto what the raster already covers. Nothing to copy where nothing is painted. */
+async function sampleOnto(
+  { raster, owned }: Drawn,
+  stroke: SampledStroke,
+  scale: PaintScale,
+): Promise<Drawn> {
+  const box = strokeBox(stroke, scale)
+  if (raster === undefined || box === undefined) return { raster, owned }
+  const source = shiftedBox(box, sourceOffset(stroke, scale))
+  const copies = overlaps(source, raster)
+  if (!copies && !overlaps(box, raster)) return { raster, owned }
+  const larger = copies ? grown(raster, box) : raster
+  const target = ownRaster(larger, owned || larger !== raster)
+  if (stroke.tool === 'clone') await clone(target, stroke, scale)
+  else await heal(target, stroke, scale)
+  return { raster: target, owned: true }
+}
+
+/** Draws one stroke onto the raster on its own: paint, the eraser or an area stroke laid down, a smudge, clone or heal on the pixels as they are. */
+async function drawAlone(
+  drawn: Drawn,
+  stroke: Stroke,
+  scale: PaintScale,
+): Promise<Drawn> {
+  if (
+    stroke.tool === 'paint' ||
+    stroke.tool === 'eraser' ||
+    isAreaStroke(stroke)
+  )
+    return layDown(drawn, [stroke], scale)
+  if (stroke.tool === 'smudge') return smudgeOnto(drawn, stroke, scale)
+  return sampleOnto(drawn, stroke, scale)
+}
+
+/** Draws a stroke made under a selection (painting decision 41): drawn on its own onto a copy, then blended with the pixels before it by how much the selection covers each one, in premultiplied colour as the engines mix it. */
+async function drawSelected(
+  before: Drawn,
+  paint: PaintStroke,
+  selection: Selection,
+  scale: PaintScale,
+): Promise<Drawn> {
+  const { stroke } = paint
+  const inputsOf = await loadedMaskInputs(
+    selection.steps,
+    scale,
+    (sourceId) => paint.maskImages?.[sourceId],
+  )
+  const after = await drawAlone({ ...before, owned: false }, stroke, scale)
+  const box = strokeBox(stroke, scale)
+  if (
+    after.raster === undefined ||
+    after.raster === before.raster ||
+    box === undefined
+  )
+    return after.raster === before.raster ? before : after
+  const area = intersectBoxes(box, rasterBox(after.raster))
+  if (area === undefined) return after
+  const mask = selectionCoverage(selection, stroke.clip, scale, area, inputsOf)
+  mixBySelection(before.raster, after.raster, area, mask)
+  return after
+}
+
+/** Puts back the pixels before a stroke where the selection does not cover them, mixing in between where it covers them in part. */
+function mixBySelection(
+  before: PaintRaster | undefined,
+  after: PaintRaster,
+  area: Box,
+  mask: Uint8Array,
+): void {
+  const width = area.right - area.left
+  const old = before === undefined ? undefined : premultipliedArea(before, area)
+  const next = premultipliedArea(after, area)
+  const { data, width: rasterWidth } = after.image
+  for (let y = area.top; y < area.bottom; y += 1) {
+    for (let x = area.left; x < area.right; x += 1) {
+      const at = (y - area.top) * width + x - area.left
+      const share = (mask[at] ?? 0) / BYTE_MAX
+      if (share === 1) continue
+      const from = at * CHANNELS
+      const mixed: [number, number, number, number] = [0, 0, 0, 0]
+      for (let channel = 0; channel < CHANNELS; channel += 1) {
+        const was = old?.data[from + channel] ?? 0
+        const now = next.data[from + channel] ?? 0
+        mixed[channel] = was + (now - was) * share
+      }
+      const to = ((y - after.top) * rasterWidth + x - after.left) * CHANNELS
+      writePremultiplied(data, to, mixed)
+    }
+  }
+}
+
+/** Draws a group of strokes onto the raster in the order they were made: runs of paint and eraser strokes in one pass each, a fill, gradient or bucket fill in a pass of its own as the engines draw it, a smudge, clone or heal on the pixels as they are when it comes. */
 async function drawGroup(
   raster: PaintRaster | undefined,
   group: ReadonlyArray<PaintStroke>,
@@ -128,14 +261,21 @@ async function drawGroup(
 ): Promise<PaintRaster | undefined> {
   let drawn: Drawn = { raster, owned: false }
   let run: LaidStroke[] = []
-  for (const { stroke } of group) {
-    if (stroke.tool !== 'smudge') {
+  for (const paint of group) {
+    const { stroke } = paint
+    if (
+      stroke.selection === undefined &&
+      (stroke.tool === 'paint' || stroke.tool === 'eraser')
+    ) {
       run.push(stroke)
       continue
     }
     if (run.length > 0) drawn = await layDown(drawn, run, scale)
     run = []
-    drawn = smudgeOnto(drawn, stroke, scale)
+    drawn =
+      stroke.selection === undefined
+        ? await drawAlone(drawn, stroke, scale)
+        : await drawSelected(drawn, paint, stroke.selection, scale)
   }
   if (run.length > 0) drawn = await layDown(drawn, run, scale)
   return drawn.raster

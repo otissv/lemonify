@@ -1,4 +1,7 @@
 import { AI_TOOLS } from '@/features/ai/ai-tools'
+import { MASK_LAYER_LABEL } from '@/features/masks/mask-summary'
+import { LUT_STEP_LABEL, NO_LUT_CHOSEN } from '@/features/luts/lut-step'
+import { PORTRAIT_FOCUS_LABEL } from '@/features/portrait-focus/portrait-focus'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import type { LeafStep, PipelineStep } from '@/features/pipeline/pipeline'
@@ -19,6 +22,8 @@ export const EMBEDDED_DOCUMENT_LABEL = 'Embedded document layer'
  */
 export function stepProblem(step: LeafStep): string | undefined {
   if (isLayerStep(step)) return layerKind(step).problem(step)
+  if (step.kind === PipelineStepKind.Lut)
+    return step.lutId === undefined ? NO_LUT_CHOSEN : undefined
   if (step.kind !== PipelineStepKind.Sharp) return undefined
   const missing = missingSharpOptions(step.op, step.options)
   if (missing.length > 0) return `Needs ${missing.join(', ')}.`
@@ -42,6 +47,12 @@ export function pipelineStepLabel(step: PipelineStep): string {
       return opLabel(step.op)
     case PipelineStepKind.Ai:
       return AI_TOOLS[step.tool].label
+    case PipelineStepKind.MaskLayer:
+      return MASK_LAYER_LABEL
+    case PipelineStepKind.PortraitFocus:
+      return PORTRAIT_FOCUS_LABEL
+    case PipelineStepKind.Lut:
+      return LUT_STEP_LABEL
   }
 }
 

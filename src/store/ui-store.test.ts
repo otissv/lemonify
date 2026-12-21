@@ -1,3 +1,6 @@
+import { AiRunPlace } from '@/features/ai/ai-run-place'
+import { DEFAULT_MASK_TINT } from '@/features/masks/mask-tint'
+import { DEFAULT_SELECT_SETTINGS } from '@/features/painting/select-settings'
 import {
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
@@ -14,7 +17,6 @@ import { resetStores } from '@/store/reset-stores'
 import {
   MAX_RECENT_UPSCALE_MODELS,
   PREFERENCES_STORAGE_KEY,
-  SidebarTab,
   Tool,
   useUiStore,
   workflowSelectionOf,
@@ -24,9 +26,22 @@ import { StepViewPart } from '@/features/overlay/step-view'
 import { OverlayGuide } from '@/features/overlay/grid-guides'
 import {
   DEFAULT_BRUSH_SETTINGS,
+  DEFAULT_BUCKET_SETTINGS,
+  DEFAULT_GRADIENT_SETTINGS,
   DEFAULT_ERASER_SETTINGS,
+  DEFAULT_CLONE_SETTINGS,
+  DEFAULT_HEAL_SETTINGS,
   DEFAULT_SMUDGE_SETTINGS,
+  DEFAULT_SHAPE_SETTINGS,
+  DEFAULT_SHAPE_TOOL_SETTINGS,
 } from '@/features/painting/brush-settings'
+import { chosenSource } from '@/features/painting/clone-source'
+import { LibrarySort } from '@/features/library/library-view'
+import {
+  DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+  MAX_WORKFLOW_SIDE_PANEL_SHARE,
+  MIN_WORKFLOW_SIDE_PANEL_SHARE,
+} from '@/features/workflows/side-panel-share'
 
 const StoredPreferencesSchema = z.object({
   state: z.record(z.string(), z.unknown()),
@@ -97,14 +112,6 @@ describe('useUiStore', () => {
     expect(useUiStore.getState().visitTrail).toEqual([FIRST])
   })
 
-  it('starts the sidebar on the Editor tab and switches tabs', () => {
-    expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Editor)
-
-    useUiStore.getState().setSidebarTab(SidebarTab.Workflow)
-
-    expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
-  })
-
   describe('recent upscale models', () => {
     it('puts the latest model first without repeating models', () => {
       const { rememberUpscaleModel } = useUiStore.getState()
@@ -145,7 +152,197 @@ describe('useUiStore', () => {
         brush: DEFAULT_BRUSH_SETTINGS,
         eraser: DEFAULT_ERASER_SETTINGS,
         smudge: DEFAULT_SMUDGE_SETTINGS,
+        shapes: DEFAULT_SHAPE_TOOL_SETTINGS,
+        gradient: DEFAULT_GRADIENT_SETTINGS,
+        bucket: DEFAULT_BUCKET_SETTINGS,
+        select: DEFAULT_SELECT_SETTINGS,
+        maskTint: DEFAULT_MASK_TINT,
+        clone: DEFAULT_CLONE_SETTINGS,
+        heal: DEFAULT_HEAL_SETTINGS,
+        debug: false,
+        librarySort: LibrarySort.Newest,
+        keepProportions: true,
+        panelCollapsed: false,
+        workflowSidePanelShare: DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+        aiRunPlace: AiRunPlace.Server,
+        aiToolRunChoices: {},
       })
+    })
+  })
+
+  describe('the screen preferences kept in this browser (UI persistence decisions 1, 5, 6 and 7)', () => {
+    it('are kept when changed and read back on the next visit', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setLibrarySort(LibrarySort.Largest)
+      useUiStore.getState().setKeepProportions(false)
+      useUiStore.getState().setPanelCollapsed(true)
+      useUiStore.getState().setWorkflowSidePanelShare(0.3)
+
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        librarySort: LibrarySort.Largest,
+        keepProportions: false,
+        panelCollapsed: true,
+        workflowSidePanelShare: 0.3,
+      })
+
+      const kept = localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? ''
+      resetStores()
+      localStorage.setItem(PREFERENCES_STORAGE_KEY, kept)
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState()).toMatchObject({
+        librarySort: LibrarySort.Largest,
+        keepProportions: false,
+        panelCollapsed: true,
+        workflowSidePanelShare: 0.3,
+      })
+    })
+
+    it('read back a stored value that is not valid as its default, and a share out of range as the nearest it can be', async () => {
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: {
+            librarySort: 'shuffled',
+            keepProportions: 'yes',
+            panelCollapsed: 1,
+            workflowSidePanelShare: 5,
+          },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+
+      expect(useUiStore.getState()).toMatchObject({
+        librarySort: LibrarySort.Newest,
+        keepProportions: true,
+        panelCollapsed: false,
+        workflowSidePanelShare: MAX_WORKFLOW_SIDE_PANEL_SHARE,
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: { workflowSidePanelShare: 'wide' },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().workflowSidePanelShare).toBe(
+        DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+      )
+    })
+
+    it('keeps the side panel share within its range when it is set', () => {
+      useUiStore.getState().setWorkflowSidePanelShare(0.01)
+      expect(useUiStore.getState().workflowSidePanelShare).toBe(
+        MIN_WORKFLOW_SIDE_PANEL_SHARE,
+      )
+      useUiStore.getState().setWorkflowSidePanelShare(Number.NaN)
+      expect(useUiStore.getState().workflowSidePanelShare).toBe(
+        DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
+      )
+    })
+  })
+
+  describe('the gradient and paint bucket settings (painting decisions 34 and 35)', () => {
+    it('are changed only to valid settings and kept in this browser', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setGradient({ type: 'radial', opacity: 40 })
+      useUiStore.getState().setBucket({ tolerance: 0, contiguous: false })
+
+      expect(() =>
+        useUiStore.getState().setBucket({ tolerance: 300 }),
+      ).toThrow()
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        gradient: { ...DEFAULT_GRADIENT_SETTINGS, type: 'radial', opacity: 40 },
+        bucket: { ...DEFAULT_BUCKET_SETTINGS, tolerance: 0, contiguous: false },
+      })
+    })
+
+    it('read back a stored setting that is not valid as its default', async () => {
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: {
+            gradient: { type: 'conic', opacity: 50 },
+            bucket: { tolerance: -1, colour: '#00ff00' },
+          },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+
+      expect(useUiStore.getState().gradient).toEqual({
+        ...DEFAULT_GRADIENT_SETTINGS,
+        opacity: 50,
+      })
+      expect(useUiStore.getState().bucket).toEqual({
+        ...DEFAULT_BUCKET_SETTINGS,
+        colour: '#00ff00',
+      })
+    })
+  })
+
+  describe('the selection tools settings (painting decision 38)', () => {
+    it('are changed only to valid settings, kept in this browser, and read back field by field', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setSelect({ mode: 'subtract', tolerance: 5 })
+
+      expect(() =>
+        useUiStore.getState().setSelect({ tolerance: 256 }),
+      ).toThrow()
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        select: { ...DEFAULT_SELECT_SETTINGS, mode: 'subtract', tolerance: 5 },
+      })
+
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({
+          state: { select: { mode: 'xor', tolerance: 9 } },
+          version: 0,
+        }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().select).toEqual({
+        ...DEFAULT_SELECT_SETTINGS,
+        tolerance: 9,
+      })
+    })
+  })
+
+  describe('debugging', () => {
+    it('is off at first, and kept in this browser once turned on or off', async () => {
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().debug).toBe(false)
+
+      useUiStore.getState().setDebug(true)
+      expect(useUiStore.getState().debug).toBe(true)
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({ debug: true })
+
+      useUiStore.getState().setDebug(false)
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().debug).toBe(false)
+    })
+
+    it('is read back off when what is stored is not true or false', async () => {
+      localStorage.setItem(
+        PREFERENCES_STORAGE_KEY,
+        JSON.stringify({ state: { debug: 'yes' }, version: 0 }),
+      )
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().debug).toBe(false)
     })
   })
 
@@ -175,6 +372,59 @@ describe('useUiStore', () => {
     it('refuses a setting that is not valid', () => {
       expect(() => useUiStore.getState().setBrush({ size: 0 })).toThrow()
       expect(useUiStore.getState().brush).toEqual(DEFAULT_BRUSH_SETTINGS)
+    })
+  })
+
+  describe('the shape tools (agent painting decisions 8 and 9)', () => {
+    it('each keep their own settings, kept in this browser', async () => {
+      await useUiStore.persist.rehydrate()
+
+      useUiStore.getState().setShape('rectangle', { fill: true })
+      useUiStore.getState().setShape('ellipse', { colour: '#00ff00' })
+
+      const { shapes } = useUiStore.getState()
+      expect(shapes.rectangle).toEqual({
+        ...DEFAULT_SHAPE_SETTINGS,
+        fill: true,
+      })
+      expect(shapes.ellipse).toEqual({
+        ...DEFAULT_SHAPE_SETTINGS,
+        colour: '#00ff00',
+      })
+      expect(shapes.line).toEqual(DEFAULT_SHAPE_SETTINGS)
+      const stored = JSON.parse(
+        localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null',
+      )
+      expect(stored.state.shapes.rectangle.fill).toBe(true)
+    })
+
+    it('refuses settings that are not valid', () => {
+      expect(() =>
+        useUiStore.getState().setShape('line', { size: -1 }),
+      ).toThrow()
+      expect(useUiStore.getState().shapes.line).toEqual(DEFAULT_SHAPE_SETTINGS)
+    })
+
+    it('remembers the tool picked from a group, which is not saved', async () => {
+      await useUiStore.persist.rehydrate()
+      expect(useUiStore.getState().toolGroupChoices).toEqual({})
+
+      useUiStore.getState().chooseInToolGroup('shapes', 'ellipse')
+
+      expect(useUiStore.getState().toolGroupChoices).toEqual({
+        shapes: 'ellipse',
+      })
+      expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).not.toContain(
+        'toolGroupChoices',
+      )
+    })
+
+    it("opens one group's menu at a time, and closes it", () => {
+      useUiStore.getState().setOpenToolGroup('shapes')
+      expect(useUiStore.getState().openToolGroup).toBe('shapes')
+
+      useUiStore.getState().setOpenToolGroup(undefined)
+      expect(useUiStore.getState().openToolGroup).toBeUndefined()
     })
   })
 
@@ -209,6 +459,49 @@ describe('useUiStore', () => {
     it('refuses a setting that is not valid', () => {
       expect(() => useUiStore.getState().setSmudge({ strength: 0 })).toThrow()
       expect(useUiStore.getState().smudge).toEqual(DEFAULT_SMUDGE_SETTINGS)
+    })
+  })
+
+  describe('the clone and the heal', () => {
+    it("each have settings of their own, kept in this browser apart from the other tools' (decision 33)", async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().setClone({ aligned: false, size: 40 })
+      useUiStore.getState().setHeal({ sampling: 'live' })
+
+      expect(useUiStore.getState().clone).toEqual({
+        ...DEFAULT_CLONE_SETTINGS,
+        aligned: false,
+        size: 40,
+      })
+      expect(useUiStore.getState().heal).toEqual({
+        ...DEFAULT_HEAL_SETTINGS,
+        sampling: 'live',
+      })
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).toMatchObject({
+        clone: { aligned: false, size: 40 },
+        heal: { sampling: 'live' },
+      })
+      expect(() => useUiStore.getState().setHeal({ opacity: 0 })).toThrow()
+    })
+
+    it('each keep their own source, which is not saved, and set it once picked with "Set source"', async () => {
+      await useUiStore.persist.rehydrate()
+      useUiStore.getState().pickSourceFor('clone')
+      expect(useUiStore.getState().pickingSource).toBe('clone')
+
+      const source = chosenSource(FIRST, { x: 3, y: 4 })
+      useUiStore.getState().setSource('clone', source)
+
+      expect(useUiStore.getState().pickingSource).toBeUndefined()
+      expect(useUiStore.getState().sources).toEqual({ clone: source })
+      const stored = StoredPreferencesSchema.parse(
+        JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
+      )
+      expect(stored.state).not.toHaveProperty('sources')
+      expect(stored.state).not.toHaveProperty('pickingSource')
     })
   })
 
@@ -416,5 +709,16 @@ describe('useUiStore', () => {
     expect(state.workflowFocus[FIRST]).toBeUndefined()
     expect(state.chosenInputs[FIRST]).toBeUndefined()
     expect(state.selectedSteps[SECOND]).toBe('y')
+  })
+})
+
+describe('clicking a mask in the sidebar (painting decision 26)', () => {
+  it('selects its step and makes its mask what the layer tools work on, until the step itself is clicked', () => {
+    useUiStore.getState().pickMask('doc', 'step-1')
+
+    expect(useUiStore.getState().selectedSteps.doc).toBe('step-1')
+    expect(useUiStore.getState().maskPicked.doc).toBe(true)
+    useUiStore.getState().selectStep('doc', 'step-1')
+    expect(useUiStore.getState().maskPicked.doc).toBe(false)
   })
 })

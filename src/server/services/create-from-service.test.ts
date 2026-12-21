@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
-import { createImageLayerStep } from '@/features/pipeline/layer-kinds'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import {
   createEmbeddedDocumentStep,
   createPipeline,
@@ -34,8 +34,8 @@ async function documentWithImages(name = 'Poster') {
     t.ann,
     name,
     createPipeline(CANVAS, [
-      createImageLayerStep(photo.id),
-      createImageLayerStep(logo.id),
+      createPixelLayerStep(photo.id),
+      createPixelLayerStep(logo.id),
       badge,
     ]),
   )
@@ -126,7 +126,7 @@ describe('a new workflow from a document', () => {
     expect(photo.id).toBeDefined()
   })
 
-  it('refuses an input layer that is not one of its image layers that are on', async () => {
+  it('refuses an input layer that is not one of its pixel layers that are on', async () => {
     const { document, badge } = await documentWithImages()
 
     await expect(
@@ -135,12 +135,12 @@ describe('a new workflow from a document', () => {
         images: ImageChoice.Keep,
       }),
     ).rejects.toThrow(
-      'Choose an image layer that is on, or a new input layer, to put each input image in.',
+      'Choose a pixel layer that is on, or a new input layer, to put each input image in.',
     )
   })
 })
 
-describe('the image layers that can become a new workflow’s input layer', () => {
+describe('the pixel layers that can become a new workflow’s input layer', () => {
   it('are listed in order with the name they are shown by: their own, or their image’s', async () => {
     const { document, photoLayer } = await documentWithImages()
     const steps = (await t.app.documents.get(t.ann, document.id)).pipeline.steps
@@ -202,7 +202,7 @@ describe('a new document from a workflow', () => {
     expect(document.name).toBe('Resize all')
     expect(document.pipeline.canvas).toEqual(CANVAS)
     expect(document.pipeline.steps).toMatchObject([
-      { kind: 'image-layer', sourceId: last.id },
+      { kind: 'pixel-layer', sourceId: last.id },
       { kind: 'sharp', op: 'flip' },
     ])
   })
@@ -277,7 +277,7 @@ describe('a workflow added to a document', () => {
       kind: 'embedded-document',
       name: 'Brand',
       steps: [
-        { kind: 'image-layer', sourceId: image.id },
+        { kind: 'pixel-layer', sourceId: image.id },
         { kind: 'sharp', op: 'flip' },
       ],
     })
@@ -289,7 +289,7 @@ describe('a workflow added to a document', () => {
     expect(undone.pipeline.steps).toHaveLength(document.pipeline.steps.length)
   })
 
-  it('goes after the step given, and leaves the image layer the input layer became empty with no image', async () => {
+  it('goes after the step given, and leaves the pixel layer the input layer became empty with no image', async () => {
     const { document } = await documentWithImages()
     const workflow = await workflowNamed('Brand')
     const first = document.pipeline.steps[0]?.id
@@ -352,7 +352,7 @@ describe('a workflow as the embedded document layer it becomes', () => {
     expect(step).toMatchObject({
       kind: 'embedded-document',
       name: 'Brand',
-      steps: [{ kind: 'image-layer', sourceId: image.id }],
+      steps: [{ kind: 'pixel-layer', sourceId: image.id }],
     })
     await expect(
       t.app.createFrom.workflowAsEmbedded(t.ann, workflow.id, foreign.id),

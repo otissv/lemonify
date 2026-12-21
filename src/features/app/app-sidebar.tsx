@@ -1,4 +1,8 @@
 import {
+  SidebarPanelOutlet,
+  useSidebarPanelShown,
+} from '@/features/app/sidebar-panel'
+import {
   RiArrowDownSLine,
   RiArrowLeftSLine,
   RiArrowRightSLine,
@@ -22,8 +26,13 @@ import {
   deleteWorkflow,
   renameWorkflow,
 } from '@/features/workflows/workflow-functions'
+import { workflowNameProblem } from '@/features/workflows/workflow'
 import type { WorkflowView } from '@/server/services/workflow-service'
 import { forgetItem } from '@/store/forget-item'
+import {
+  usePendingEditsStore,
+  useShownNames,
+} from '@/store/pending-edits-store'
 import { AddWorkflowDialog } from '@/features/workflows/add-workflow-dialog'
 import { WorkflowSidebarPreview } from '@/features/workflows/workflow-sidebar-preview'
 import { Button } from '@/components/ui/button'
@@ -38,7 +47,6 @@ import { useImageOpener } from '@/features/app/image-opener'
 import { Page } from '@/features/keybindings/actions'
 import { useActionContext } from '@/features/keybindings/use-action-context'
 import { Input } from '@/components/ui/input'
-import { sidebarTabTarget } from '@/features/app/sidebar-tab-nav'
 import { filterByQuery } from '@/features/app/sidebar-search'
 import type { DocumentSummary } from '@/features/documents/document'
 import {
@@ -49,6 +57,7 @@ import {
 import { SidebarResizeHandle } from '@/features/app/sidebar-resize-handle'
 import { SidebarToolbar } from '@/features/app/sidebar-toolbar'
 import { DocumentNameInput } from '@/features/app/document-name-input'
+import { documentAfterDelete } from '@/features/app/document-after-delete'
 import { DocumentSteps } from '@/features/documents/document-steps'
 import {
   droppedStep,
@@ -68,8 +77,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { SidebarTab, useUiStore } from '@/store/ui-store'
+import { useUiStore } from '@/store/ui-store'
 import {
   documentSession,
   usePipelineStore,
@@ -80,15 +88,6 @@ const rootRoute = getRouteApi('__root__')
 const DELETE_FAILED = 'The image could not be deleted.'
 const RENAME_FAILED = 'The image could not be renamed.'
 const MOVE_FAILED = 'The image could not be moved.'
-
-const TAB_LABELS: Readonly<Record<SidebarTab, string>> = {
-  [SidebarTab.Editor]: 'Editor',
-  [SidebarTab.Workflow]: 'Workflow',
-}
-
-function isSidebarTab(value: string): value is SidebarTab {
-  return Object.values<string>(SidebarTab).includes(value)
-}
 
 /** Hover is darker than the row's active background, which now sits behind these buttons. */
 const DRAG_TYPE = 'application/x-lemonify-document'
@@ -123,6 +122,7 @@ function DocumentItem({
   const navigate = useNavigate()
   const router = useRouter()
   const opener = useImageOpener()
+  const { documents } = rootRoute.useLoaderData()
   const { closeDocument } = useActionContext(Page.Document, document.id)
   const closeVisit = useUiStore((state) => state.closeVisit)
   const expanded = useUiStore(
@@ -130,6 +130,8 @@ function DocumentItem({
   )
   const setExpanded = useUiStore((state) => state.setItemExpanded)
   const confirmDocument = usePipelineStore((state) => state.confirmDocument)
+  const startRename = usePendingEditsStore((state) => state.startRename)
+  const endRename = usePendingEditsStore((state) => state.endRename)
   const [error, setError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [stepOver, setStepOver] = useState(false)
@@ -211,8 +213,11 @@ function DocumentItem({
     setRenaming(false)
   }
 
+  /** Shows the new name at once and saves it; a refused name goes back to the saved one (decision 10 of the browser preview to-do). */
   async function handleRename(name: string): Promise<void> {
     setRenaming(false)
+    setError(null)
+    startRename(document.id, name)
     try {
       await renameDocument({ data: { id: document.id, name } })
       const session = documentSession(usePipelineStore.getState(), document.id)
@@ -220,19 +225,28 @@ function DocumentItem({
       await router.invalidate()
     } catch (caught) {
       setError(errorMessage(caught, RENAME_FAILED))
+    } finally {
+      endRename(document.id, name)
     }
   }
 
   async function handleDelete(): Promise<void> {
     setError(null)
     try {
+      if (active) await leaveDeleted()
       await deleteDocument({ data: { id: document.id } })
       forgetItem(document.id)
       await router.invalidate()
-      if (active) await navigate({ to: '/' })
     } catch (caught) {
       setError(errorMessage(caught, DELETE_FAILED))
     }
+  }
+
+  /** Leaves before deleting, so this tab is not on the page when the deletion's live update arrives. */
+  async function leaveDeleted(): Promise<void> {
+    const nextId = documentAfterDelete(documents, document.id)
+    if (nextId === undefined) await navigate({ to: '/' })
+    else await navigate({ to: '/documents/$id', params: { id: nextId } })
   }
 
   function handleDeleteSelect(): void {
@@ -366,6 +380,7 @@ function inOrder(
 
 function DocumentList({ query }: { query: string }): React.JSX.Element | null {
   const { documents: saved } = rootRoute.useLoaderData()
+  const named = useShownNames(saved)
   const { id: activeId } = useParams({ strict: false })
   const router = useRouter()
   const [order, setOrder] = useState<ReadonlyArray<string> | undefined>(
@@ -379,7 +394,7 @@ function DocumentList({ query }: { query: string }): React.JSX.Element | null {
     setOrder(undefined)
   }, [saved])
 
-  const documents = inOrder(saved, order)
+  const documents = inOrder(named, order)
   if (documents.length === 0) return null
   const shown = filterByQuery(documents, query, (document) => [
     document.name,
@@ -471,7 +486,7 @@ function SidebarSearch({
   )
 }
 
-function EditorTab(): React.JSX.Element {
+function DocumentsContent(): React.JSX.Element {
   const { documents } = rootRoute.useLoaderData()
   const [query, setQuery] = useState('')
 
@@ -504,6 +519,9 @@ function WorkflowItem({
   const navigate = useNavigate()
   const router = useRouter()
   const confirmWorkflow = usePipelineStore((state) => state.confirmWorkflow)
+  const workflows = useShownNames(rootRoute.useLoaderData().workflows)
+  const startRename = usePendingEditsStore((state) => state.startRename)
+  const endRename = usePendingEditsStore((state) => state.endRename)
   const expanded = useUiStore(
     (state) => state.expandedItems[workflow.id] ?? false,
   )
@@ -530,8 +548,21 @@ function WorkflowItem({
     setRenaming(false)
   }
 
+  /**
+   * Shows the new name at once and saves it; a refused name goes back to the
+   * saved one (decision 10 of the browser preview to-do). A name the browser
+   * can tell is not allowed (another workflow has it) is refused here.
+   */
   async function handleRename(name: string): Promise<void> {
     setRenaming(false)
+    const others = workflows.filter(({ id }) => id !== workflow.id)
+    const problem = workflowNameProblem(name, others)
+    if (problem !== null) {
+      setError(problem)
+      return
+    }
+    setError(null)
+    startRename(workflow.id, name)
     try {
       const renamed = await renameWorkflow({ data: { id: workflow.id, name } })
       if (workflowSession(usePipelineStore.getState(), workflow.id)) {
@@ -540,6 +571,8 @@ function WorkflowItem({
       await router.invalidate()
     } catch (caught) {
       setError(errorMessage(caught, WORKFLOW_RENAME_FAILED))
+    } finally {
+      endRename(workflow.id, name)
     }
   }
 
@@ -620,7 +653,7 @@ function WorkflowItem({
 }
 
 function WorkflowList({ query }: { query: string }): React.JSX.Element {
-  const { workflows } = rootRoute.useLoaderData()
+  const workflows = useShownNames(rootRoute.useLoaderData().workflows)
   const { id: activeId } = useParams({ strict: false })
 
   if (workflows.length === 0) {
@@ -654,7 +687,7 @@ function WorkflowList({ query }: { query: string }): React.JSX.Element {
   )
 }
 
-function WorkflowTab(): React.JSX.Element {
+function WorkflowsContent(): React.JSX.Element {
   const { workflows } = rootRoute.useLoaderData()
   const [query, setQuery] = useState('')
 
@@ -703,66 +736,32 @@ function SidebarEdgeToggle(): React.JSX.Element {
   )
 }
 
+/** The pages whose sidebar lists the documents or the workflows. */
+const DOCUMENTS_PATH = '/documents/'
+const WORKFLOWS_PATH = '/workflows/'
+
+/**
+ * The sidebar on the right, holding what belongs to the page shown: the
+ * documents on a document's page, the workflows on a workflow's page, and on
+ * any other page the panel that page puts there, or nothing.
+ */
 export function AppSidebar(): React.JSX.Element {
-  const { documents, workflows } = rootRoute.useLoaderData()
-  const navigate = useNavigate()
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  const tab = useUiStore((state) => state.sidebarTab)
-  const visitTrail = useUiStore((state) => state.visitTrail)
-  const setTab = useUiStore((state) => state.setSidebarTab)
-
-  useEffect(() => {
-    const fromRoute = pathname.startsWith('/workflows/')
-      ? SidebarTab.Workflow
-      : pathname.startsWith('/documents/')
-        ? SidebarTab.Editor
-        : undefined
-    if (fromRoute !== undefined && fromRoute !== tab) setTab(fromRoute)
-  }, [pathname, tab, setTab])
-
-  function handleTabChange(value: string): void {
-    if (!isSidebarTab(value) || value === tab) return
-    setTab(value)
-    const target = sidebarTabTarget(value, visitTrail, documents, workflows)
-    if (target.kind === 'home') {
-      void navigate({ to: '/' })
-      return
-    }
-    if (target.kind === 'document') {
-      void navigate({ to: '/documents/$id', params: { id: target.id } })
-      return
-    }
-    void navigate({ to: '/workflows/$id', params: { id: target.id } })
-  }
+  const pagePanel = useSidebarPanelShown()
+  const documents = pathname.startsWith(DOCUMENTS_PATH)
+  const workflows = pathname.startsWith(WORKFLOWS_PATH)
 
   return (
     <Sidebar side="right" collapsible="offcanvas">
-      <Tabs
-        value={tab}
-        onValueChange={handleTabChange}
-        className="min-h-0 flex-1 gap-0"
-      >
-        <div className="flex h-16 shrink-0 items-center px-4">
-          <TabsList className="w-full">
-            {Object.values(SidebarTab).map((value) => (
-              <TabsTrigger key={value} value={value}>
-                {TAB_LABELS[value]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-        <SidebarContent>
-          <TabsContent value={SidebarTab.Editor}>
-            <EditorTab />
-          </TabsContent>
-          <TabsContent value={SidebarTab.Workflow}>
-            <WorkflowTab />
-          </TabsContent>
+      <SidebarPanelOutlet />
+      {!pagePanel && (documents || workflows) && (
+        <SidebarContent className="pt-2">
+          {documents ? <DocumentsContent /> : <WorkflowsContent />}
         </SidebarContent>
-      </Tabs>
-      {tab === SidebarTab.Editor && <SidebarToolbar />}
+      )}
+      {!pagePanel && documents && <SidebarToolbar />}
       {pathname.startsWith(LAYER_TOOLBAR_PATH) ? null : <SidebarEdgeToggle />}
       <SidebarResizeHandle />
     </Sidebar>

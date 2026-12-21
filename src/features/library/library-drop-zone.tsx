@@ -7,6 +7,8 @@ const FILES_TYPE = 'Files'
 interface LibraryDropZoneProps {
   /** What the region holds, for assistive technology. */
   label: string
+  /** What it says while files are over it. */
+  hint: string
   onFiles: (files: ReadonlyArray<File>) => void
   className?: string
   children: React.ReactNode
@@ -15,6 +17,7 @@ interface LibraryDropZoneProps {
 /** A region that takes files dragged from the computer onto it, with a hint while they are over it. The upload button does the same from the keyboard. */
 export function LibraryDropZone({
   label,
+  hint,
   onFiles,
   className,
   children,
@@ -55,7 +58,7 @@ export function LibraryDropZone({
           aria-hidden="true"
           className="pointer-events-none absolute inset-2 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/80 text-title-md"
         >
-          Drop images to upload them
+          {hint}
         </div>
       )}
     </section>

@@ -4,11 +4,28 @@ import type { DocumentChange } from '../../../src/features/pipeline/document-cha
 import type { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
+import type { LutExportService } from '../../../src/server/services/lut-export-service.ts'
+import type { LutService } from '../../../src/server/services/lut-service.ts'
+import type { MaskService } from '../../../src/server/services/mask-service.ts'
+import type { ColourRangeService } from '../../../src/server/services/colour-range-service.ts'
+import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
+import type { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
+import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
+import type { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
+import type { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
+import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
+import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
+import type { PreviewDetail } from '../preview-detail.ts'
+import type { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import type { JobService } from '../../../src/server/services/job-service.ts'
 import type { RenderService } from '../../../src/server/services/render-service.ts'
 import type { ResultService } from '../../../src/server/services/result-service.ts'
 import type { SourceService } from '../../../src/server/services/source-service.ts'
+import type { SearchService } from '../../../src/server/services/search-service.ts'
+import type { CaptionService } from '../../../src/server/services/caption-service.ts'
+import type { TextReadingService } from '../../../src/server/services/text-reading-service.ts'
 import type { UserService } from '../../../src/server/services/user-service.ts'
 import type { WorkflowService } from '../../../src/server/services/workflow-service.ts'
 import type { ImageCommand } from '../cli.ts'
@@ -38,12 +55,39 @@ import {
   documentStepSetCommand,
 } from './document-step.ts'
 import { documentCanvasCommand } from './document-canvas.ts'
+import {
+  lutDeleteCommand,
+  lutExportCommand,
+  lutImportCommand,
+  lutCategoriesCommand,
+  lutListCommand,
+  lutUsageCommand,
+} from './lut.ts'
 import { documentStepConvertCommand } from './document-step-convert.ts'
 import { documentStepResetCommand } from './document-step-reset.ts'
 import {
   documentStepClearPaintingCommand,
   documentStepPaintCommand,
 } from './document-step-paint.ts'
+import { documentStepPaintMaskCommand } from './document-step-paint-mask.ts'
+import { documentStepMaskColourRangeCommand } from './document-step-mask-colour-range.ts'
+import {
+  documentStepDepthMapCommand,
+  documentStepSkySelectionCommand,
+  documentStepPersonSelectionCommand,
+  documentStepFaceSelectionCommand,
+  documentStepRemoveBackgroundCommand,
+} from './document-step-onnx-mask.ts'
+import { documentStepClickSelectCommand } from './document-step-click-select.ts'
+import { documentStepRemoveObjectCommand } from './document-step-remove-object.ts'
+import {
+  documentStepPortraitFocusAddCommand,
+  documentStepPortraitFocusDepthCommand,
+  documentStepPortraitFocusSetCommand,
+} from './document-step-portrait-focus.ts'
+import { documentSelectCommand } from './document-select.ts'
+import { documentSampleCommand } from './document-sample.ts'
+import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import {
@@ -66,6 +110,11 @@ import {
   sourceAddCommand,
   sourceDeleteCommand,
   sourceListCommand,
+  sourceSearchCommand,
+  sourceSimilarCommand,
+  sourceCaptionCommand,
+  sourceTextCommand,
+  sourceTextScriptCommand,
   sourceUsageCommand,
 } from './source.ts'
 import { userListCommand } from './user.ts'
@@ -105,6 +154,20 @@ export type Coverage =
   /** Used by other code, not something a person does. */
   | { internal: string }
 
+/**
+ * What a preview can be asked to show of a detail (agent painting decision
+ * 6). The preview is the command line's way of looking at the canvas, so each
+ * option is about looking, which the website does on the canvas itself.
+ */
+export const PREVIEW_DETAIL_COVERAGE = {
+  crop: { screenOnly: 'the website looks at part of the canvas by panning it' },
+  scale: { screenOnly: 'the website looks closely by zooming the canvas' },
+  grid: {
+    screenOnly:
+      'coordinates on the canvas are the readout of agent painting decision 7',
+  },
+} as const satisfies Record<keyof PreviewDetail, Coverage>
+
 /** The command that makes each kind of edit to a document's pipeline. */
 export const DOCUMENT_CHANGE_COMMANDS = {
   'add-step': [documentStepAddCommand],
@@ -117,6 +180,7 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'set-enabled': [documentStepEnableCommand, documentStepDisableCommand],
   'set-blend': [documentStepSetCommand],
   'set-layer': [documentStepSetCommand],
+  'set-fill': [documentStepSetCommand],
   'set-options': [documentStepSetCommand],
   'set-settings': [documentStepSetCommand],
   'set-image': [documentStepSetCommand],
@@ -126,8 +190,23 @@ export const DOCUMENT_CHANGE_COMMANDS = {
   'convert-step': [documentStepConvertCommand],
   'restore-layer': [documentUndoCommand],
   'add-stroke': [documentStepPaintCommand],
+  'add-mask-stroke': [documentStepPaintMaskCommand],
   'clear-painting': [documentStepClearPaintingCommand],
   'set-painting': [documentUndoCommand, documentRedoCommand],
+  'set-selection': [documentSelectCommand],
+  'set-mask': [documentStepSetCommand],
+  'mask-from-selection': [documentStepSetCommand],
+  'set-masks': [documentStepSetCommand],
+  'set-clipped': [documentStepSetCommand],
+  'set-lut': [documentStepSetCommand],
+  'set-portrait-focus': [
+    documentStepPortraitFocusSetCommand,
+    documentStepSetCommand,
+  ],
+  'set-portrait-depth': [
+    documentStepPortraitFocusAddCommand,
+    documentStepPortraitFocusDepthCommand,
+  ],
 } as const satisfies Record<DocumentChange['type'], ReadonlyArray<ImageCommand>>
 
 /** The command that makes each kind of edit to a workflow's pipeline, inputs and Output settings. The ones a document has go through `workflow update`, which writes the whole workflow as one change. */
@@ -149,7 +228,7 @@ export const DOCUMENT_COMMANDS = {
   createBlank: [documentCreateCommand],
   createFromPipeline: [documentImportCommand],
   list: [documentListCommand],
-  get: [documentShowCommand],
+  get: [documentShowCommand, documentStepCoordinatesCommand],
   rename: [documentRenameCommand],
   move: [documentMoveCommand],
   delete: [documentDeleteCommand],
@@ -157,6 +236,125 @@ export const DOCUMENT_COMMANDS = {
   undo: [documentUndoCommand],
   redo: [documentRedoCommand],
 } as const satisfies Record<keyof DocumentService, Coverage>
+
+export const MASK_COMMANDS = {
+  loadedMaskShape: [documentSelectCommand],
+  transferredMask: [documentStepSetCommand],
+  selectionOutline: {
+    screenOnly:
+      'draws the edge of a selection on the canvas when it loads a mask only the server can read',
+  },
+  maskView: {
+    screenOnly:
+      'tints a mask over the canvas, or shows it alone, while it is edited; nothing is saved',
+  },
+} as const satisfies Record<keyof MaskService, Coverage>
+
+export const COLOUR_RANGE_COMMANDS = {
+  selectionShape: [documentSelectCommand],
+  maskPart: [documentStepMaskColourRangeCommand],
+} as const satisfies Record<keyof ColourRangeService, Coverage>
+
+export const TRANSPARENCY_MASK_COMMANDS = {
+  mask: [documentStepSetCommand],
+} as const satisfies Record<keyof TransparencyMaskService, Coverage>
+
+export const ONNX_MASK_COMMANDS = {
+  queue: [
+    documentStepRemoveBackgroundCommand,
+    documentStepDepthMapCommand,
+    documentStepSkySelectionCommand,
+    documentStepPersonSelectionCommand,
+    documentStepFaceSelectionCommand,
+  ],
+  layerPicture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch works a matte, depth or sky out there (AI tools decisions 7, 22 and 32); the CLI always works it out on the server (decision 4)",
+  },
+  addMatte: {
+    internal:
+      "adds a matte or depth the browser worked out (AI tools decisions 7 and 22); the CLI's commands add the server's the same way",
+  },
+} as const satisfies Record<keyof OnnxMaskService, Coverage>
+
+export const CLICK_SELECT_COMMANDS = {
+  queue: [documentStepClickSelectCommand],
+  queuePreview: {
+    screenOnly:
+      "shows on the canvas what the clicks select so far while the person clicks (AI tools decision 13); nothing is saved, and the CLI's command adds the selection in one go",
+  },
+  layerPicture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch selects there (AI tools decision 7); the CLI always selects on the server (decision 4)",
+  },
+  addMatte: {
+    internal:
+      "adds what the browser selected (AI tools decision 7); the CLI's command adds the server's selection the same way",
+  },
+} as const satisfies Record<keyof ClickSelectService, Coverage>
+
+export const OBJECT_REMOVAL_COMMANDS = {
+  queue: [documentStepRemoveObjectCommand],
+  layerPicture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch fills there (AI tools decision 17); the CLI always fills on the server (decision 4)",
+  },
+  addFill: {
+    internal:
+      "adds what the browser filled (AI tools decision 17); the CLI's command adds the server's fill the same way",
+  },
+} as const satisfies Record<keyof ObjectRemovalService, Coverage>
+
+export const PORTRAIT_FOCUS_COMMANDS = {
+  add: [documentStepPortraitFocusAddCommand],
+  queueDepth: [
+    documentStepPortraitFocusAddCommand,
+    documentStepPortraitFocusDepthCommand,
+  ],
+  pictureBefore: {
+    internal:
+      "gives the browser the picture before the step when the website's Browser switch works the depth out there (AI tools decision 28); the CLI always works it out on the server (decision 4)",
+  },
+  saveDepth: {
+    internal:
+      "saves a depth the browser worked out (AI tools decision 28); the CLI's commands save the server's the same way",
+  },
+  focusAt: [
+    documentStepPortraitFocusAddCommand,
+    documentStepPortraitFocusSetCommand,
+  ],
+  depthPicture: {
+    internal:
+      "serves a depth kept with a document to the browser's plan, as the server's engine reads it from the same store (AI tools decision 40); the CLI's renders read it there directly",
+  },
+} as const satisfies Record<keyof PortraitFocusService, Coverage>
+
+export const BROWSER_AI_STEP_COMMANDS = {
+  step: {
+    internal:
+      "tells the website whether its Browser switch works an AI step out there (AI tools decision 38); the CLI's 'document step run' always runs it on the server (decision 4)",
+  },
+  picture: {
+    internal:
+      "gives the browser the picture before an AI step when the website's Browser switch works it out there (AI tools decision 38); the CLI's 'document step run' always runs it on the server (decision 4)",
+  },
+  save: {
+    internal:
+      "keeps a result the browser worked out (AI tools decision 38); the CLI's 'document step run' keeps the server's the same way",
+  },
+} as const satisfies Record<keyof BrowserAiSteps, Coverage>
+
+export const ONNX_MODEL_COMMANDS = {
+  browserFile: {
+    internal:
+      "serves the model files the browser runs from the server's checked copies (AI tools decisions 11 and 12); the CLI always runs the server's models (decision 4)",
+  },
+} as const satisfies Record<keyof OnnxModelService, Coverage>
+
+export const PAINT_BUCKET_COMMANDS = {
+  stroke: [documentStepPaintCommand],
+  selectArea: [documentSelectCommand],
+} as const satisfies Record<keyof PaintBucketService, Coverage>
 
 export const SOURCE_COMMANDS = {
   upload: [sourceAddCommand],
@@ -169,6 +367,61 @@ export const SOURCE_COMMANDS = {
   open: { screenOnly: 'serves the picture to the page' },
   sweepOrphans: BACKGROUND,
 } as const satisfies Record<keyof SourceService, Coverage>
+
+export const LUT_COMMANDS = {
+  import: [lutImportCommand],
+  add: [lutImportCommand, lutExportCommand],
+  list: [lutListCommand],
+  standard: [lutListCommand],
+  categories: [lutCategoriesCommand],
+  standardPage: {
+    screenOnly:
+      'pages the standard LUTs as the Library page scrolls; `lut list` lists them all',
+  },
+  usage: [lutUsageCommand],
+  delete: [lutDeleteCommand],
+  deleteMany: [lutDeleteCommand],
+  file: [lutExportCommand],
+  get: { internal: 'other methods look a LUT up by id' },
+  load: { internal: 'reads a stored LUT to write it as a file' },
+  open: {
+    screenOnly: 'serves the LUT the browser engines draw with',
+  },
+  sweepOrphans: BACKGROUND,
+} as const satisfies Record<keyof LutService, Coverage>
+
+export const LUT_EXPORT_COMMANDS = {
+  export: [lutExportCommand],
+} as const satisfies Record<keyof LutExportService, Coverage>
+
+export const SEARCH_COMMANDS = {
+  search: [sourceSearchCommand],
+  similar: [sourceSimilarCommand],
+  waiting: [sourceSearchCommand, sourceSimilarCommand],
+  request: {
+    internal: 'queued by the library when a new image is uploaded',
+  },
+  queueWaiting: BACKGROUND,
+} as const satisfies Record<keyof SearchService, Coverage>
+
+export const CAPTION_COMMANDS = {
+  caption: [sourceCaptionCommand],
+  write: [sourceCaptionCommand],
+  request: {
+    internal: 'queued by the library when a new image is uploaded',
+  },
+  queueWaiting: BACKGROUND,
+} as const satisfies Record<keyof CaptionService, Coverage>
+
+export const TEXT_COMMANDS = {
+  text: [sourceTextCommand],
+  script: [sourceTextScriptCommand],
+  setScript: [sourceTextScriptCommand],
+  request: {
+    internal: 'queued by the library when a new image is uploaded',
+  },
+  queueWaiting: BACKGROUND,
+} as const satisfies Record<keyof TextReadingService, Coverage>
 
 export const RESULT_COMMANDS = {
   list: [resultListCommand],
@@ -234,7 +487,7 @@ export const RENDER_COMMANDS = {
   exportFormats: [exportFormatsCommand],
   requestAiStep: [documentStepRunCommand],
   clearUnusedResults: [resultClearUnusedCommand],
-  requestPreview: [documentPreviewCommand],
+  requestPreview: [documentPreviewCommand, documentSampleCommand],
   requestThumbnails: { screenOnly: 'the small pictures in the step list' },
   requestWorkflowPreview: [workflowPreviewCommand],
   requestWorkflowThumbnails: {
@@ -242,7 +495,49 @@ export const RENDER_COMMANDS = {
   },
   fetchWorkflow: { screenOnly: 'serving workflow diagram pictures' },
   fetch: { screenOnly: 'serves a rendered picture to the page' },
+  requestPictureTiles: {
+    screenOnly: 'the full-size picture the browser engines draw on',
+  },
+  pictureInfo: {
+    screenOnly: 'the full-size picture the browser engines draw on',
+  },
+  pictureTile: {
+    screenOnly: 'the full-size picture the browser engines draw on',
+  },
+  requestWorkflowPictureTiles: {
+    screenOnly: 'the full-size workflow picture the browser engines draw on',
+  },
+  workflowPictureInfo: {
+    screenOnly: 'the full-size workflow picture the browser engines draw on',
+  },
+  workflowPictureTile: {
+    screenOnly: 'the full-size workflow picture the browser engines draw on',
+  },
+  planInputs: {
+    screenOnly: 'what the browser engines plan the canvas from',
+  },
+  planInput: {
+    screenOnly: 'what the browser engines plan the canvas from',
+  },
 } as const satisfies Record<keyof RenderService, Coverage>
+
+export const PREVIEW_COPY_COMMANDS = {
+  request: {
+    internal: 'queued by the services when an image or AI result is stored',
+  },
+  sourceInfo: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+  sourceTile: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+  resultInfo: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+  resultTile: {
+    screenOnly: 'serves the picture the browser engines render from',
+  },
+} as const satisfies Record<keyof PreviewCopyService, Coverage>
 
 export const BUNDLE_COMMANDS = {
   exportDocument: [documentExportCommand],
@@ -269,4 +564,5 @@ export const AI_TOOL_COMMANDS = {
   list: [aiToolsCommand],
   catalogue: [aiCatalogueCommand],
   get: { internal: 'the services look a tool up to run or batch it' },
+  close: { internal: 'the app frees the loaded models when it shuts down' },
 } as const satisfies Record<keyof AiToolRegistry, Coverage>

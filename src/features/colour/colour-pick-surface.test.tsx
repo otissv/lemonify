@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useColourPickStore } from './colour-pick'
 import { ColourPickSurface } from './colour-pick-surface'
-import { sampleColour } from './sample-colour'
+import { samplePicture } from './sample-colour'
+import { PictureSourceKind } from '@/features/documents/picture-source'
 
 vi.mock('./sample-colour', () => ({
-  sampleColour: vi.fn().mockResolvedValue({ r: 51, g: 102, b: 153, alpha: 1 }),
+  samplePicture: vi.fn().mockResolvedValue({ r: 51, g: 102, b: 153, alpha: 1 }),
 }))
 
-const URL = '/picture.webp'
+const PICTURE = { kind: PictureSourceKind.Url, url: '/picture.webp' } as const
 
 function surface(): HTMLElement {
   const found = screen.getByRole('application', {
@@ -24,7 +25,7 @@ function surface(): HTMLElement {
 describe('ColourPickSurface', () => {
   beforeEach(() => {
     useColourPickStore.getState().reset()
-    vi.mocked(sampleColour).mockClear()
+    vi.mocked(samplePicture).mockClear()
   })
 
   afterEach(() => {
@@ -32,7 +33,7 @@ describe('ColourPickSurface', () => {
   })
 
   it('says a picture is on screen while it is shown, and takes no clicks until a colour is asked for', () => {
-    const { unmount } = render(<ColourPickSurface url={URL} />)
+    const { unmount } = render(<ColourPickSurface picture={PICTURE} />)
 
     expect(useColourPickStore.getState().surfaces).toBe(1)
     expect(
@@ -47,7 +48,7 @@ describe('ColourPickSurface', () => {
 
   it('takes the colour shown where the picture is clicked, and hands it to the eyedropper', async () => {
     const picked = vi.fn()
-    render(<ColourPickSurface url={URL} />)
+    render(<ColourPickSurface picture={PICTURE} />)
     act(() => {
       useColourPickStore.getState().start('a', picked)
     })
@@ -61,15 +62,15 @@ describe('ColourPickSurface', () => {
       })
     })
 
-    expect(sampleColour).toHaveBeenCalledWith(URL, { x: 0.5, y: 0.2 })
+    expect(samplePicture).toHaveBeenCalledWith(PICTURE, { x: 0.5, y: 0.2 })
     expect(picked).toHaveBeenCalledWith({ r: 51, g: 102, b: 153, alpha: 1 })
     expect(useColourPickStore.getState().owner).toBeUndefined()
   })
 
   it('keeps waiting where the picture is see-through, and Escape drops the pick', async () => {
-    vi.mocked(sampleColour).mockResolvedValueOnce(undefined)
+    vi.mocked(samplePicture).mockResolvedValueOnce(undefined)
     const picked = vi.fn()
-    render(<ColourPickSurface url={URL} />)
+    render(<ColourPickSurface picture={PICTURE} />)
     act(() => {
       useColourPickStore.getState().start('a', picked)
     })

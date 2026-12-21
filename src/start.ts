@@ -1,6 +1,7 @@
 import { errorsMiddleware } from '@/server/http/middleware'
 import {
   createCsrfMiddleware,
+  createMiddleware,
   createServerOnlyFn,
   createStart,
 } from '@tanstack/react-start'
@@ -29,7 +30,45 @@ const csrf = createCsrfMiddleware({
   allowRequestsWithoutOriginCheck: true,
 })
 
+const securityHeaderSettings = createServerOnlyFn(
+  async (): Promise<{ realtimeUrl: string; secure: boolean }> => {
+    const { getRuntime } = await import('@/server/http/runtime')
+    const { app } = await getRuntime()
+    return {
+      realtimeUrl: app.config.realtime.url,
+      secure: new URL(app.config.baseUrl).protocol === 'https:',
+    }
+  },
+)
+
+/**
+ * Gives every response the hardening headers, pages, API routes and server
+ * functions alike. The nonce goes into the request context so the router can
+ * put it on the scripts it renders, which is what the CSP allows to run.
+ */
+const securityHeaders = createMiddleware({ type: 'request' }).server(
+  async ({ next }) => {
+    const {
+      applySecurityHeaders,
+      createNonce,
+      securityHeaders: headersFor,
+    } = await import('@/server/http/security-headers')
+    const nonce = createNonce()
+    const result = await next({ context: { nonce } })
+    const settings = await securityHeaderSettings()
+    const headers = headersFor({
+      nonce,
+      ...settings,
+      development: import.meta.env.DEV,
+    })
+    return {
+      ...result,
+      response: applySecurityHeaders(result.response, headers),
+    }
+  },
+)
+
 export const startInstance = createStart(() => ({
-  requestMiddleware: [csrf],
+  requestMiddleware: [securityHeaders, csrf],
   functionMiddleware: [errorsMiddleware],
 }))

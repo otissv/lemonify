@@ -6,7 +6,7 @@ import { loadConfig } from '../config/config'
 import {
   LOWEST_PRIORITY,
   WORKER_THREADPOOL_SIZE,
-  imageThreadsPerWorker,
+  threadsPerCpuWorker,
   workerEnvironment,
   workerPriority,
 } from './worker-environment'
@@ -76,15 +76,15 @@ describe('the priority a worker runs at', () => {
   })
 })
 
-describe('the image threads of a CPU worker', () => {
+describe('the threads of a CPU worker', () => {
   it('share the cores the web server does not keep between the CPU workers', () => {
-    expect(imageThreadsPerWorker(24, 4)).toBe(5)
-    expect(imageThreadsPerWorker(16, 4)).toBe(3)
-    expect(imageThreadsPerWorker(12, 2)).toBe(4)
+    expect(threadsPerCpuWorker(24, 4)).toBe(5)
+    expect(threadsPerCpuWorker(16, 4)).toBe(3)
+    expect(threadsPerCpuWorker(12, 2)).toBe(4)
   })
 
   it('are at least one, however many workers there are', () => {
-    expect(imageThreadsPerWorker(2, 4)).toBe(1)
-    expect(imageThreadsPerWorker(1, 1)).toBe(1)
+    expect(threadsPerCpuWorker(2, 4)).toBe(1)
+    expect(threadsPerCpuWorker(1, 1)).toBe(1)
   })
 })

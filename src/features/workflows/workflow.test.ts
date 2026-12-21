@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
   INPUT_LAYER_KIND,
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import {
@@ -111,7 +111,7 @@ describe('WorkflowSchema', () => {
         pipeline: { ...created.pipeline, steps },
       })
 
-    const none = withSteps([createImageLayerStep()])
+    const none = withSteps([createPixelLayerStep()])
     expect(none.success).toBe(false)
     expect(none.error?.issues[0]?.message).toBe(
       'A workflow has exactly one input layer.',
@@ -122,7 +122,7 @@ describe('WorkflowSchema', () => {
     expect(
       withSteps([
         createEmbeddedDocumentStep([createGroupStep([createInputLayerStep()])]),
-        createImageLayerStep('logo'),
+        createPixelLayerStep('logo'),
       ]).success,
     ).toBe(true)
   })
@@ -144,7 +144,7 @@ describe('WorkflowSchema', () => {
     ).toBe(false)
   })
 
-  it('refuses an unknown Sharp op, and composite, which image layers replace', () => {
+  it('refuses an unknown Sharp op, and composite, which pixel layers replace', () => {
     for (const op of ['explode', 'composite']) {
       const created = createWorkflow('Test')
       const broken = {
@@ -254,9 +254,9 @@ describe('workflowSourceIds', () => {
         ...base.pipeline,
         steps: [
           ...base.pipeline.steps,
-          createImageLayerStep('shared'),
-          createGroupStep([createImageLayerStep('grouped')]),
-          createEmbeddedDocumentStep([createImageLayerStep('embedded')]),
+          createPixelLayerStep('shared'),
+          createGroupStep([createPixelLayerStep('grouped')]),
+          createEmbeddedDocumentStep([createPixelLayerStep('embedded')]),
         ],
       },
     }

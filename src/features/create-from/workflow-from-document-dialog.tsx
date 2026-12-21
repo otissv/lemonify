@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { ImageChoiceField } from '@/features/create-from/image-choice-field'
@@ -32,12 +33,12 @@ interface WorkflowFromDocumentDialogProps {
   stepId?: string
 }
 
-/** The first image layer, or a new input layer when there is none. */
+/** The first pixel layer, or a new input layer when there is none. */
 function firstChoice(candidates: Candidates | undefined): InputLayerChoice {
   return candidates?.[0]?.id ?? NEW_INPUT_LAYER
 }
 
-/** Makes a new workflow from a document, or from one of its groups or embedded document layers, asking which image layer each input image goes in and what to do with the other images. */
+/** Makes a new workflow from a document, or from one of its groups or embedded document layers, asking which pixel layer each input image goes in and what to do with the other images. */
 export function WorkflowFromDocumentDialog({
   documentId,
   stepId,
@@ -67,7 +68,7 @@ export function WorkflowFromDocumentDialog({
   const handleSubmit = useCallback((): void => {
     const parsed = WorkflowNameSchema.safeParse(name)
     if (!parsed.success) {
-      setProblem(parsed.error.issues[0]?.message ?? 'Enter a name.')
+      setProblem(writtenIssueMessage(parsed.error, 'Enter a name.'))
       return
     }
     submit(async (): Promise<Created> => {

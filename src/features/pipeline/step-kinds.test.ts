@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { createAiStep } from '@/features/pipeline/pipeline'
 import {
-  IMAGE_LAYER_KIND,
+  PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
-  createImageLayerStep,
+  createPixelLayerStep,
   createInputLayerStep,
   layerImage,
 } from '@/features/pipeline/layer-kinds'
@@ -37,7 +37,7 @@ function ids(steps: ReadonlyArray<PipelineStep>): string[] {
 }
 
 describe('step kinds', () => {
-  it('copies an input layer into a document as an image layer drawing the image the context gives, with its name and placement', () => {
+  it('copies an input layer into a document as a pixel layer drawing the image the context gives, with its name and placement', () => {
     const input = { ...createInputLayerStep(), name: 'Photo', opacity: 60 }
 
     const [copied] = copyStepsInto([input], {
@@ -46,7 +46,7 @@ describe('step kinds', () => {
     })
 
     expect(copied).toMatchObject({
-      kind: IMAGE_LAYER_KIND,
+      kind: PIXEL_LAYER_KIND,
       name: 'Photo',
       opacity: 60,
       sourceId: 'src-shown',
@@ -54,13 +54,13 @@ describe('step kinds', () => {
     expect(copied?.id).not.toBe(input.id)
   })
 
-  it('copies an input layer into a document as an empty image layer when the context gives no image', () => {
+  it('copies an input layer into a document as an empty pixel layer when the context gives no image', () => {
     const [copied] = copyStepsInto([createInputLayerStep()], {
       target: CopyTarget.Document,
       layerImage: () => undefined,
     })
 
-    expect(copied).toMatchObject({ kind: IMAGE_LAYER_KIND })
+    expect(copied).toMatchObject({ kind: PIXEL_LAYER_KIND })
     expect(copied).not.toHaveProperty('sourceId')
   })
 
@@ -77,7 +77,7 @@ describe('step kinds', () => {
     for (const kind of [
       'sharp',
       'ai',
-      'image-layer',
+      'pixel-layer',
       'input-layer',
       'document-layer',
       'workflow-layer',
@@ -90,7 +90,7 @@ describe('step kinds', () => {
   it('copies every kind under new ids, keeping options, settings and switches', () => {
     const blur = { ...createSharpStep('blur', { sigma: 3 }), enabled: false }
     const ai = createAiStep(UPSCALE)
-    const layer = { ...createImageLayerStep('src-1'), opacity: 40 }
+    const layer = { ...createPixelLayerStep('src-1'), opacity: 40 }
     const source = [blur, ai, layer]
 
     const copied = copyStepsInto(source, keepImages(CopyTarget.Workflow))
@@ -124,8 +124,8 @@ describe('step kinds', () => {
   })
 
   it('asks the context which image each layer keeps, at any depth', () => {
-    const top = createImageLayerStep('src-top')
-    const deep = createImageLayerStep('src-deep')
+    const top = createPixelLayerStep('src-top')
+    const deep = createPixelLayerStep('src-deep')
     const context: CopyContext = {
       target: CopyTarget.Workflow,
       layerImage: (layer) =>
@@ -142,9 +142,9 @@ describe('step kinds', () => {
     expect(layers[1]).not.toHaveProperty('sourceId')
   })
 
-  it("keeps an image layer's painting in a document copy and leaves it behind in a workflow copy (decision 6 of the painting to-do)", () => {
+  it("keeps a pixel layer's painting in a document copy and leaves it behind in a workflow copy (decision 6 of the painting to-do)", () => {
     const painting = { head: '11111111-1111-4111-8111-111111111111', count: 3 }
-    const layer = { ...createImageLayerStep('src'), painting }
+    const layer = { ...createPixelLayerStep('src'), painting }
 
     const [inDocument] = copyStepsInto([layer], keepImages(CopyTarget.Document))
     const [inWorkflow] = copyStepsInto([layer], keepImages(CopyTarget.Workflow))
