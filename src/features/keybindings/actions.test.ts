@@ -68,7 +68,13 @@ describe('the actions', () => {
     for (const action of ACTIONS) {
       expect(action.contexts.length, action.id).toBeGreaterThan(0)
     }
-    const everywhere = [Page.Home, Page.Document, Page.Workflow, Page.Library]
+    const everywhere = [
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ]
     const editing = [Page.Document, Page.Workflow]
     expect(actionById('help.shortcuts')?.contexts).toEqual(everywhere)
     expect(actionById('file.newDocument')?.contexts).toEqual(everywhere)
@@ -95,8 +101,23 @@ describe('the actions', () => {
       Page.Document,
       Page.Workflow,
       Page.Library,
+      Page.Luts,
     ])
     expect(DEFAULT_KEYBINDINGS.bindings['view.library']).toEqual(['alt+l'])
+  })
+
+  it('include showing the LUTs page, everywhere, on Alt+Shift+L', () => {
+    const luts = actionById('view.luts')
+    expect(luts?.label).toBe('Show the LUTs')
+    expect(luts?.group).toBe('View')
+    expect(luts?.contexts).toEqual([
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ])
+    expect(DEFAULT_KEYBINDINGS.bindings['view.luts']).toEqual(['alt+shift+l'])
   })
 
   it('include setting the canvas size, on documents and workflows', () => {

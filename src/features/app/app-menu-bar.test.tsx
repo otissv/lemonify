@@ -282,6 +282,22 @@ describe('AppMenuBar', () => {
       expect(useUiStore.getState().sidebarOpen).toBe(true)
     })
 
+    it('shows the LUTs page from the View menu', async () => {
+      vi.mocked(listSources).mockResolvedValue([])
+      const user = userEvent.setup()
+      const { router } = await renderApp()
+
+      const view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'LUTs' }))
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/luts')
+      })
+      expect(
+        await screen.findByRole('heading', { name: 'LUTs', level: 1 }),
+      ).toBeVisible()
+    })
+
     it('shows the library page from the View menu', async () => {
       vi.mocked(listSources).mockResolvedValue([])
       const user = userEvent.setup()
@@ -941,6 +957,7 @@ describe('AppMenuBar', () => {
         'Options',
         'Sidebar',
         'Library',
+        'LUTs',
         'Step preview',
         'Run panel',
       ])

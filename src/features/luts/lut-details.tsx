@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Fact, UsedBy } from '@/features/library/library-facts'
-import { lutShape } from '@/features/library/lut-grid'
+import { lutShape } from '@/features/luts/lut-grid'
 import { useUsage } from '@/features/library/use-source-usage'
 import { getLutUsage } from '@/features/luts/lut-functions'
 import type { LutSummary } from '@/features/luts/lut.schema'

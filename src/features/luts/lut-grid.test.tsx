@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { LIBRARY_TILE_COLUMNS } from '@/features/library/library-parts'
-import { LutGrid } from '@/features/library/lut-grid'
+import { LutGrid } from '@/features/luts/lut-grid'
 
 describe('LutGrid', () => {
   it('lays LUTs out in tiles the size of the image tiles', () => {

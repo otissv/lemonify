@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
 import { LibraryDetails } from '@/features/library/library-details'
-import { LibraryFrame, LibraryTab } from '@/features/library/library-frame'
-import { LutLibrary } from '@/features/library/lut-library'
+import { Page } from '@/features/keybindings/actions'
+import { LibraryFrame } from '@/features/library/library-frame'
 import { LibraryImages } from '@/features/library/library-images'
 import { LibraryPanel } from '@/features/library/library-panel'
 import { LibraryStatus } from '@/features/library/library-parts'
@@ -89,7 +89,7 @@ function imagesShown(
  * shown can be selected, so a search lets go of the ones it hides, and an
  * image deleted elsewhere goes from the selection with the list.
  */
-function ImageLibrary(): React.JSX.Element {
+export function LibraryPage(): React.JSX.Element {
   const { sources, error, empty } = useLibrarySources()
   const uploads = useUploadStore((state) => state.items)
   const addUploads = useUploadStore((state) => state.add)
@@ -143,12 +143,13 @@ function ImageLibrary(): React.JSX.Element {
 
   return (
     <LibraryFrame
-      tab={LibraryTab.Images}
+      title="Library"
+      page={Page.Library}
       dropLabel="Library images"
       dropHint="Drop images to upload them"
       onFiles={addUploads}
       panel={
-        <LibraryPanel>
+        <LibraryPanel page={Page.Library}>
           <LibraryDetails
             selected={selected}
             choice={choice}
@@ -209,10 +210,4 @@ function ImageLibrary(): React.JSX.Element {
       />
     </LibraryFrame>
   )
-}
-
-/** The library page: the tab its address names. */
-export function LibraryPage(): React.JSX.Element {
-  const tab = libraryRoute.useSearch({ select: (search) => search.tab })
-  return tab === 'luts' ? <LutLibrary /> : <ImageLibrary />
 }

@@ -26,6 +26,8 @@ export enum Page {
   Workflow = 'workflow',
   /** The library page, which looks after the uploaded images. */
   Library = 'library',
+  /** The LUTs page, which looks after the User's LUTs and shows the standard ones. */
+  Luts = 'luts',
 }
 
 /** Something a key can do. The id is what bindings are saved under, so it never changes once shipped. */
@@ -56,6 +58,7 @@ const EVERYWHERE: ReadonlyArray<Page> = [
   Page.Document,
   Page.Workflow,
   Page.Library,
+  Page.Luts,
 ]
 const EDITING: ReadonlyArray<Page> = [Page.Document, Page.Workflow]
 const DOCUMENT_ONLY: ReadonlyArray<Page> = [Page.Document]
@@ -153,6 +156,7 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('view.panDownFar', 'Move the picture far down', VIEW, EDITING, true),
   action('view.sidebar', 'Show or hide the sidebar', VIEW, EVERYWHERE),
   action('view.library', 'Show the library', VIEW, EVERYWHERE),
+  action('view.luts', 'Show the LUTs', VIEW, EVERYWHERE),
   action(
     'view.stepPreview',
     'Show or hide the step preview',

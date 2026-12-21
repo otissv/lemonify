@@ -83,6 +83,8 @@ export interface ActionContext {
   closeDocument: (documentId: string) => void
   /** Goes to the library page. */
   showLibrary: () => void
+  /** Goes to the LUTs page. */
+  showLuts: () => void
 }
 
 const PANELS: Readonly<Record<string, Tool>> = {
@@ -242,6 +244,7 @@ export function canRunAction(id: string, context: ActionContext): boolean {
     case 'file.openLibrary':
     case 'view.sidebar':
     case 'view.library':
+    case 'view.luts':
     case 'view.stepPreview':
     case 'view.runPanel':
     case 'help.shortcuts':
@@ -568,6 +571,9 @@ export function runAction(id: string, context: ActionContext): boolean {
       return true
     case 'view.library':
       context.showLibrary()
+      return true
+    case 'view.luts':
+      context.showLuts()
       return true
     case 'view.stepPreview':
       store.toggleWorkflowSidePanel(SidePanelTab.Preview)

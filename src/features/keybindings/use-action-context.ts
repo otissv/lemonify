@@ -47,6 +47,9 @@ export function useActionContext(
       showLibrary: () => {
         void navigate({ to: '/library' })
       },
+      showLuts: () => {
+        void navigate({ to: '/luts' })
+      },
     }),
     [
       page,

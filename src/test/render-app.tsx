@@ -15,6 +15,7 @@ import { DocumentPage } from '@/features/documents/document-page'
 import { HomePage } from '@/features/app/home-page'
 import { LibraryPage } from '@/features/library/library-page'
 import { LibrarySearchSchema } from '@/features/library/library-search'
+import { LutsPage } from '@/features/luts/luts-page'
 import { AI_CATALOGUES, AI_TOOLS_OFFERED } from '@/test/document-fixtures'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
 import type { Actor } from '@/server/domain/actor'
@@ -52,6 +53,12 @@ const libraryRoute = createRoute({
   component: LibraryPage,
 })
 
+const lutsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/luts',
+  component: LutsPage,
+})
+
 const documentRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/documents/$id',
@@ -86,6 +93,7 @@ export async function renderApp(
     routeTree: rootRoute.addChildren([
       indexRoute,
       libraryRoute,
+      lutsRoute,
       documentRoute,
       workflowRoute,
       signInRoute,

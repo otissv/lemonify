@@ -64,7 +64,7 @@ function usePreferencesSettled(): boolean {
 }
 
 /** Pages that bring their own floating panel. */
-const PANEL_PATHS = ['/documents/', '/workflows/', '/library']
+const PANEL_PATHS = ['/documents/', '/workflows/', '/library', '/luts']
 
 /**
  * The shell has no header: everything the header held lives in the menu of the

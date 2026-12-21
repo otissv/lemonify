@@ -5,6 +5,7 @@ import {
   RiGalleryLine,
   RiImageAddLine,
   RiImageLine,
+  RiPaletteLine,
 } from '@remixicon/react'
 import { Link, getRouteApi } from '@tanstack/react-router'
 import type { RemixiconComponentType } from '@remixicon/react'
@@ -116,6 +117,12 @@ export function HomePage(): React.JSX.Element {
                   className="size-5 shrink-0"
                 />
                 Library
+              </Link>
+            </li>
+            <li>
+              <Link to="/luts" className={ACTION_CLASS}>
+                <RiPaletteLine aria-hidden="true" className="size-5 shrink-0" />
+                LUTs
               </Link>
             </li>
             <li>

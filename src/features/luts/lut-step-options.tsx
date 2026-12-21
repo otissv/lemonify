@@ -108,12 +108,8 @@ function LutPicker({
       {status === LutsStatus.Ready &&
         view.collection === OWN_LUTS &&
         own.length === 0 && (
-          <Link
-            to="/library"
-            search={{ tab: 'luts' }}
-            className="text-caption underline"
-          >
-            Import one in the library
+          <Link to="/luts" className="text-caption underline">
+            Import one on the LUTs page
           </Link>
         )}
     </div>

@@ -71,6 +71,7 @@ function context(overrides: Partial<ActionContext> = {}): ActionContext {
     opener: opener(),
     closeDocument: vi.fn(),
     showLibrary: vi.fn(),
+    showLuts: vi.fn(),
     ...overrides,
   }
 }
@@ -443,11 +444,42 @@ describe('showing the library', () => {
       Page.Document,
       Page.Workflow,
       Page.Library,
+      Page.Luts,
     ]) {
       const on = context({ page, documentId: undefined })
       expect(canRunAction('view.library', on), page).toBe(true)
       expect(runAction('view.library', on), page).toBe(true)
       expect(on.showLibrary).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('goes to the LUTs page from every page, the LUTs page too', () => {
+    for (const page of [
+      Page.Home,
+      Page.Document,
+      Page.Workflow,
+      Page.Library,
+      Page.Luts,
+    ]) {
+      const on = context({ page, documentId: undefined })
+      expect(canRunAction('view.luts', on), page).toBe(true)
+      expect(runAction('view.luts', on), page).toBe(true)
+      expect(on.showLuts).toHaveBeenCalledTimes(1)
+      expect(on.showLibrary).not.toHaveBeenCalled()
+    }
+  })
+
+  it('offers on the LUTs page only what needs no document or workflow', () => {
+    const luts = context({ page: Page.Luts, documentId: undefined })
+    for (const id of [
+      'file.newDocument',
+      'file.openLibrary',
+      'help.shortcuts',
+    ]) {
+      expect(canRunAction(id, luts), id).toBe(true)
+    }
+    for (const id of ['edit.undo', 'file.close', 'step.delete']) {
+      expect(canRunAction(id, luts), id).toBe(false)
     }
   })
 

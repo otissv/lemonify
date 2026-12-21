@@ -2,11 +2,12 @@ import { RiUploadLine } from '@remixicon/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { LibraryFrame, LibraryTab } from '@/features/library/library-frame'
+import { Page } from '@/features/keybindings/actions'
+import { LibraryFrame } from '@/features/library/library-frame'
 import { LibraryPanel } from '@/features/library/library-panel'
 import { LibraryScrollEnd } from '@/features/library/library-scroll-end'
 import { useLibrarySources } from '@/features/library/use-library-sources'
-import { useStandardLutPages } from '@/features/library/use-standard-lut-pages'
+import { useStandardLutPages } from '@/features/luts/use-standard-lut-pages'
 import {
   NO_SELECTION,
   keepExisting,
@@ -15,8 +16,8 @@ import {
 } from '@/features/library/library-selection'
 import type { SelectMode } from '@/features/library/library-selection'
 import { LibraryUploads } from '@/features/library/library-uploads'
-import { LutDetails } from '@/features/library/lut-details'
-import { LutGrid } from '@/features/library/lut-grid'
+import { LutDetails } from '@/features/luts/lut-details'
+import { LutGrid } from '@/features/luts/lut-grid'
 import {
   LutCollectionSelect,
   LutSubcategorySelect,
@@ -110,8 +111,8 @@ function useLutSelection(luts: ReadonlyArray<LutSummary>) {
   return { ids: selection.ids, select, all, clear }
 }
 
-/** The library page's LUTs tab (LUT decision 6): the User's LUTs, to import, look over and delete, and the standard LUTs to look over. */
-export function LutLibrary(): React.JSX.Element {
+/** The LUTs page (LUT decisions 6 and 10): the User's LUTs, to import, look over and delete, and the standard LUTs to look over. */
+export function LutsPage(): React.JSX.Element {
   const { luts: own, status, error, imports } = useLutStore()
   const [view, setView] = useState<LutView>(OWN_VIEW)
   const { collection } = view
@@ -149,12 +150,13 @@ export function LutLibrary(): React.JSX.Element {
 
   return (
     <LibraryFrame
-      tab={LibraryTab.Luts}
-      dropLabel="Library LUTs"
+      title="LUTs"
+      page={Page.Luts}
+      dropLabel="LUTs"
       dropHint="Drop cube LUTs or Hald PNGs to import them"
       onFiles={handleFiles}
       panel={
-        <LibraryPanel>
+        <LibraryPanel page={Page.Luts}>
           <LutDetails
             selected={selectedLuts(luts, selection.ids)}
             onClearSelection={selection.clear}

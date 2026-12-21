@@ -37,6 +37,7 @@
     "view.panDownFar": ["shift+arrowdown"],
     "view.sidebar": ["alt+0"],
     "view.library": ["alt+l"],
+    "view.luts": ["alt+shift+l"],
     "view.stepPreview": ["alt+p"],
     "view.runPanel": ["alt+r"],
     "panel.tools": ["alt+1"],

@@ -19,8 +19,8 @@ vi.mock('@/features/luts/lut-functions', () => ({
   deleteLuts: vi.fn(),
 }))
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <a href="/library">{children}</a>
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
   ),
 }))
 
@@ -168,12 +168,14 @@ describe('LutStepOptions', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(LUT_GONE)
   })
 
-  it('points to the Library page when there is no LUT to pick', async () => {
+  it('points to the LUTs page when there is no LUT to pick', async () => {
     vi.mocked(listLuts).mockResolvedValue([])
     show()
 
-    expect(
-      await screen.findByRole('link', { name: 'Import one in the library' }),
-    ).toBeVisible()
+    const link = await screen.findByRole('link', {
+      name: 'Import one on the LUTs page',
+    })
+    expect(link).toBeVisible()
+    expect(link).toHaveAttribute('href', '/luts')
   })
 })

@@ -74,8 +74,8 @@ const HELP_SECTIONS: Sections = [
 ]
 
 interface AppMenuBarProps {
-  /** The kind of page, when it is neither a document's nor a workflow's: the library page says so. */
-  page?: Page.Home | Page.Library
+  /** The kind of page, when it is neither a document's nor a workflow's: the library and LUTs pages say so. */
+  page?: Page.Home | Page.Library | Page.Luts
   /** The document the edit and panel items act on; none on pages without one. */
   documentId?: string
   /** The workflow whose page this is; its menu offers what applies to a workflow. */
@@ -150,6 +150,7 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
     [
       { actionId: 'view.sidebar', label: 'Sidebar', checked: sidebarOpen },
       { actionId: 'view.library', label: 'Library' },
+      { actionId: 'view.luts', label: 'LUTs' },
       {
         actionId: 'view.stepPreview',
         label: 'Step preview',

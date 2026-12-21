@@ -123,10 +123,7 @@ test('opens from the home page and Alt+L, and uploads images chosen and dropped'
   await page.waitForLoadState('networkidle')
   await page.keyboard.press('Alt+KeyL')
   await expect(page).toHaveURL(/\/library$/)
-  await expect(page.getByRole('tab', { name: 'Images' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  await expect(page.getByRole('main').getByRole('tab')).toHaveCount(0)
 
   const folder = testInfo.outputPath()
   await page

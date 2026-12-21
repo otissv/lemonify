@@ -1,72 +1,46 @@
-import { getRouteApi } from '@tanstack/react-router'
-import { useCallback } from 'react'
-
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Page } from '@/features/keybindings/actions'
+import type { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { LibraryDropZone } from '@/features/library/library-drop-zone'
 
-const libraryRoute = getRouteApi('/library')
-
-/** The kinds of item the library holds, one tab each. */
-export const LibraryTab = {
-  Images: 'images',
-  Luts: 'luts',
-} as const
-export type LibraryTab = (typeof LibraryTab)[keyof typeof LibraryTab]
-
 interface LibraryFrameProps {
-  tab: LibraryTab
+  /** The page's heading. */
+  title: string
+  /** The kind of page, which decides the actions its keys do. */
+  page: Page.Library | Page.Luts
   /** What the drop zone holds, for assistive technology. */
   dropLabel: string
   /** What the drop zone says while files are over it. */
   dropHint: string
   onFiles: (files: ReadonlyArray<File>) => void
-  /** The tab's floating panel. */
+  /** The page's floating panel. */
   panel: React.ReactNode
   children: React.ReactNode
 }
 
-/** The library page around one of its tabs: the heading, the tabs, the files dropped on it and the tab's floating panel. The tab is kept in the page address. */
+/** A page of the User's items, as the library and LUTs pages are: the heading, the files dropped on it and its floating panel. */
 export function LibraryFrame({
-  tab,
+  title,
+  page,
   dropLabel,
   dropHint,
   onFiles,
   panel,
   children,
 }: LibraryFrameProps): React.JSX.Element {
-  const navigate = libraryRoute.useNavigate()
-  const handleTabChange = useCallback(
-    (next: string) => {
-      const search = next === LibraryTab.Luts ? { tab: LibraryTab.Luts } : {}
-      void navigate({ search, replace: false })
-    },
-    [navigate],
-  )
-
   return (
     <div className="@container relative flex size-full flex-col">
-      <KeyBindings page={Page.Library} />
+      <KeyBindings page={page} />
       <LibraryDropZone
         label={dropLabel}
         hint={dropHint}
         onFiles={onFiles}
         className="min-h-0 w-full flex-1 overflow-y-auto"
       >
-        <div className="flex flex-col gap-6 px-6 py-8 @min-[32rem]:pr-88">
+        <div className="flex flex-col gap-4 px-6 py-8 @min-[32rem]:pr-88">
           <h1 className="text-display-md font-light text-muted-foreground">
-            Library
+            {title}
           </h1>
-          <Tabs value={tab} onValueChange={handleTabChange} className="gap-4">
-            <TabsList>
-              <TabsTrigger value={LibraryTab.Images}>Images</TabsTrigger>
-              <TabsTrigger value={LibraryTab.Luts}>LUTs</TabsTrigger>
-            </TabsList>
-            <TabsContent value={tab} className="flex flex-col gap-4">
-              {children}
-            </TabsContent>
-          </Tabs>
+          {children}
         </div>
       </LibraryDropZone>
       {panel}

@@ -133,17 +133,15 @@ afterEach(() => {
 })
 
 describe('the library page', () => {
-  it('shows the images newest first in its Images tab, with the menu and details in their own panel', async () => {
+  it('shows the images newest first, with the menu and details in their own panel', async () => {
     useUiStore.setState({ sidebarTab: SidebarTab.Workflow })
     await openLibrary()
 
     expect(
       screen.getByRole('heading', { name: 'Library', level: 1 }),
     ).toBeVisible()
-    expect(screen.getByRole('tab', { name: 'Images' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
+    expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'LUTs' })).toBeNull()
     expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
     expect(
       within(details()).getByRole('menubar', { name: 'Application' }),

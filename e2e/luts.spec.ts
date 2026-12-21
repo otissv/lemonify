@@ -69,6 +69,24 @@ async function colourAt(page: Page): Promise<number[]> {
   return pixelAt(picture, 0.5, 0.5)
 }
 
+test('has its own page, reached from the home page and Alt+Shift+L', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('link', { name: 'LUTs' }).click()
+  await expect(page).toHaveURL(/\/luts$/)
+  await expect(
+    page.getByRole('heading', { name: 'LUTs', level: 1 }),
+  ).toBeVisible()
+
+  await page.goto('/')
+  await page.waitForLoadState('networkidle')
+  await page.keyboard.press('Alt+Shift+KeyL')
+  await expect(page).toHaveURL(/\/luts$/)
+  await expect(page.getByRole('main').getByRole('tab')).toHaveCount(0)
+})
+
 test('imports a LUT, which the command line then lists', async ({
   page,
 }, testInfo) => {
@@ -77,7 +95,7 @@ test('imports a LUT, which the command line then lists', async ({
     file,
     cubeFile(2, (value) => 1 - value),
   )
-  await page.goto('/library?tab=luts')
+  await page.goto('/luts')
   await page.waitForLoadState('networkidle')
 
   await page.getByLabel('Import LUTs… file').setInputFiles(file)
@@ -130,7 +148,7 @@ test('keeps a LUT a document uses, on both front doors', async ({ page }) => {
     { id, kind: 'conflict' },
   ])
 
-  await page.goto('/library?tab=luts')
+  await page.goto('/luts')
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Select invert' }).click()
   await expect(
@@ -185,7 +203,7 @@ test('offers the standard LUTs, which cannot be deleted', async ({ page }) => {
   const refused = await images(E2E_STORE, ['lut', 'delete', first.id, ...USER])
   expect(refused.code).toBe(4)
 
-  await page.goto('/library?tab=luts')
+  await page.goto('/luts')
   await page.waitForLoadState('networkidle')
   await page.getByRole('combobox', { name: 'Collection' }).click()
   await page.getByRole('option', { name: 'Cinematic' }).click()
@@ -214,7 +232,7 @@ test('deletes a LUT nothing uses, and an open tab lets go of it', async ({
     ['lut', 'import', file, ...USER],
     z.object({ lut: z.object({ id: z.string() }) }),
   )
-  await page.goto('/library?tab=luts')
+  await page.goto('/luts')
   await page.waitForLoadState('networkidle')
   const tile = page.getByRole('button', { name: 'Select spare' })
   await tile.click()

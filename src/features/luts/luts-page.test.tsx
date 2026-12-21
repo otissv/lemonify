@@ -188,7 +188,7 @@ beforeEach(() => {
 
 async function openLuts(): Promise<ReturnType<typeof userEvent.setup>> {
   const user = userEvent.setup()
-  await renderApp('/library?tab=luts')
+  await renderApp('/luts')
   await screen.findByRole('list', { name: 'LUTs' })
   return user
 }
@@ -197,7 +197,7 @@ function details(): HTMLElement {
   return screen.getByRole('dialog', { name: 'Details' })
 }
 
-describe('the LUTs tab of the library page (LUT decision 6)', () => {
+describe('the LUTs page (LUT decision 6)', () => {
   it('lists the LUTs, and no images, with their kind and grid', async () => {
     await openLuts()
 
@@ -279,13 +279,17 @@ describe('the LUTs tab of the library page (LUT decision 6)', () => {
     ).toBeVisible()
   })
 
-  it('is reached from the Images tab', async () => {
-    const user = userEvent.setup()
-    await renderApp('/library')
+  it('is a page of its own at /luts, apart from the library', async () => {
+    await openLuts()
 
-    await user.click(await screen.findByRole('tab', { name: 'LUTs' }))
-
-    expect(await screen.findByRole('list', { name: 'LUTs' })).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'LUTs', level: 1 }),
+    ).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Library' })).toBeNull()
+    expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
+    expect(
+      within(details()).getByRole('menubar', { name: 'Application' }),
+    ).toBeVisible()
   })
 
   it('imports chosen files and says why one was refused', async () => {
@@ -343,7 +347,7 @@ describe('the LUTs tab of the library page (LUT decision 6)', () => {
 
   it('says when there are none', async () => {
     vi.mocked(listLuts).mockResolvedValue([])
-    await renderApp('/library?tab=luts')
+    await renderApp('/luts')
 
     expect(await screen.findByText('You have no LUTs yet.')).toBeVisible()
   })
@@ -357,7 +361,7 @@ async function choose(
   await user.click(await screen.findByRole('option', { name: collection }))
 }
 
-describe('the standard LUTs on the LUTs tab', () => {
+describe('the standard LUTs on the LUTs page', () => {
   it('are shown by category, leaving the credit to Help > Credits', async () => {
     const user = await openLuts()
 
