@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   NO_SELECTION,
   atLeastOne,
+  onlyAnchor,
   SelectMode,
   keepExisting,
   selectAll,
@@ -99,5 +100,18 @@ describe('atLeastOne', () => {
 
   it('selects nothing when nothing is shown', () => {
     expect(atLeastOne(NO_SELECTION, [])).toBe(NO_SELECTION)
+  })
+})
+
+describe('onlyAnchor', () => {
+  it('keeps only the image last chosen', () => {
+    expect(onlyAnchor({ ids: ['a', 'b'], anchor: 'b' })).toEqual({
+      ids: ['b'],
+      anchor: 'b',
+    })
+  })
+
+  it('keeps nothing when nothing was chosen', () => {
+    expect(onlyAnchor({ ids: ['a'], anchor: undefined })).toBe(NO_SELECTION)
   })
 })

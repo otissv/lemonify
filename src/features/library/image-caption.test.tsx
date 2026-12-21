@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,7 +8,11 @@ import {
   imageCaption,
   writeImageCaption,
 } from '@/features/sources/caption-functions'
-import { ImageCaption } from '@/features/library/image-caption'
+import {
+  CaptionEditAction,
+  ImageCaption,
+} from '@/features/library/image-caption'
+import { useImageCaption } from '@/features/library/use-image-caption'
 import { resetStores } from '@/store/reset-stores'
 import { useLibraryStore } from '@/store/library-store'
 import { act } from 'react'
@@ -37,14 +41,26 @@ beforeEach(() => {
   write.mockReset()
 })
 
+/** The caption in the details and its button in the actions bar, as the library page puts them. */
+function Caption({ sourceId }: { sourceId: string }): React.JSX.Element {
+  const version = useLibraryStore((state) => state.captionVersion)
+  const { caption, save } = useImageCaption(sourceId, version)
+  return (
+    <>
+      <ImageCaption caption={caption} />
+      <CaptionEditAction caption={caption} save={save} />
+    </>
+  )
+}
+
 describe('ImageCaption (AI tools decisions 88 to 90)', () => {
   it("shows the model's caption and says the model wrote it", async () => {
     read.mockResolvedValue(view())
-    render(<ImageCaption sourceId="src-1" />)
+    render(<Caption sourceId="src-1" />)
     expect(
       await screen.findByText('A large bridge over a body of water.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Written by the caption model')).toBeInTheDocument()
+    expect(screen.getByText('Written by AI')).toBeInTheDocument()
     expect(read).toHaveBeenCalledWith({ data: { id: 'src-1' } })
   })
 
@@ -52,11 +68,11 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
     read.mockResolvedValue(
       view({ state: CaptionState.Waiting, text: null, writtenBy: null }),
     )
-    const { unmount } = render(<ImageCaption sourceId="src-1" />)
+    const { unmount } = render(<Caption sourceId="src-1" />)
     expect(await screen.findByText('Writing a caption…')).toBeInTheDocument()
     unmount()
     read.mockResolvedValue(view({ state: CaptionState.None, text: null }))
-    render(<ImageCaption sourceId="src-1" />)
+    render(<Caption sourceId="src-1" />)
     expect(
       await screen.findByText('No caption could be written for this image.'),
     ).toBeInTheDocument()
@@ -74,11 +90,13 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
       }),
     )
     const user = userEvent.setup()
-    render(<ImageCaption sourceId="src-1" />)
-    await user.click(
-      await screen.findByRole('button', { name: 'Edit caption' }),
-    )
-    const field = screen.getByRole('textbox', { name: 'Caption' })
+    render(<Caption sourceId="src-1" />)
+    const edit = await screen.findByRole('button', { name: 'Edit caption' })
+    expect(edit).toHaveAttribute('title', 'Edit caption')
+    expect(edit).toHaveTextContent('')
+    await user.click(edit)
+    const dialog = screen.getByRole('dialog', { name: 'Edit caption' })
+    const field = within(dialog).getByRole('textbox', { name: 'Caption' })
     expect(field).toHaveValue('A large bridge over a body of water.')
     expect(field).toHaveFocus()
     await user.clear(field)
@@ -87,6 +105,7 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
     expect(write).toHaveBeenCalledWith({
       data: { id: 'src-1', text: 'The Golden Gate in fog.' },
     })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(
       await screen.findByText('The Golden Gate in fog.'),
     ).toBeInTheDocument()
@@ -100,7 +119,7 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
       new Error('Write a caption of 1 to 500 characters.'),
     )
     const user = userEvent.setup()
-    render(<ImageCaption sourceId="src-1" />)
+    render(<Caption sourceId="src-1" />)
     await user.click(
       await screen.findByRole('button', { name: 'Edit caption' }),
     )
@@ -112,6 +131,7 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
     )
     expect(screen.getByRole('textbox', { name: 'Caption' })).toHaveValue('x')
     await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     expect(
       screen.getByText('A large bridge over a body of water.'),
@@ -123,7 +143,7 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
     read.mockResolvedValue(
       view({ state: CaptionState.Waiting, text: null, writtenBy: null }),
     )
-    render(<ImageCaption sourceId="src-1" />)
+    render(<Caption sourceId="src-1" />)
     await screen.findByText('Writing a caption…')
     read.mockResolvedValue(view())
     act(() => {
@@ -138,7 +158,7 @@ describe('ImageCaption (AI tools decisions 88 to 90)', () => {
 
   it('says when the caption could not be read', async () => {
     read.mockRejectedValue(new Error('The server is down.'))
-    render(<ImageCaption sourceId="src-1" />)
+    render(<Caption sourceId="src-1" />)
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The server is down.',
     )

@@ -25,11 +25,7 @@ import {
   listWorkflows,
   renameWorkflow,
 } from '@/features/workflows/workflow-functions'
-import {
-  PREFERENCES_STORAGE_KEY,
-  SidebarTab,
-  useUiStore,
-} from '@/store/ui-store'
+import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 import { documentView, previewJob } from '@/test/document-fixtures'
 import { workflowView } from '@/test/workflow-fixtures'
 import { renderApp } from '@/test/render-app'
@@ -255,7 +251,7 @@ describe('AppLayout', () => {
     }
 
     it('drags the edge to a new width, which this browser remembers', async () => {
-      await renderApp()
+      await renderApp('/library')
       expect(handle()).toHaveAttribute('aria-orientation', 'vertical')
       expect(handle()).toHaveAttribute('aria-valuenow', '256')
       expect(wrapperWidth()).toBe('256px')
@@ -279,7 +275,7 @@ describe('AppLayout', () => {
     })
 
     it('turns off the sliding animation only while dragging', async () => {
-      await renderApp()
+      await renderApp('/library')
       const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]')
 
       fireEvent.pointerDown(handle(), {
@@ -295,7 +291,7 @@ describe('AppLayout', () => {
     })
 
     it('still hides the sidebar when the edge is clicked without dragging', async () => {
-      await renderApp()
+      await renderApp('/library')
 
       fireEvent.pointerDown(handle(), {
         clientX: 1000,
@@ -311,7 +307,7 @@ describe('AppLayout', () => {
 
     it('resizes from the keyboard', async () => {
       const user = userEvent.setup()
-      await renderApp()
+      await renderApp('/library')
 
       handle().focus()
       await user.keyboard('{ArrowLeft}')
@@ -323,7 +319,7 @@ describe('AppLayout', () => {
   describe('sidebar edge button', () => {
     it('collapses and brings back the sidebar from a tab on its edge', async () => {
       const user = userEvent.setup()
-      await renderApp()
+      await renderApp('/library')
       expect(useUiStore.getState().sidebarOpen).toBe(true)
 
       const hide = screen.getByRole('button', { name: 'Hide sidebar' })
@@ -343,14 +339,14 @@ describe('AppLayout', () => {
 
   describe('sidebar', () => {
     it('is expanded on the right', async () => {
-      await renderApp()
+      await renderApp('/library')
 
       expect(sidebar()).toHaveAttribute('data-state', 'expanded')
       expect(sidebar()).toHaveAttribute('data-side', 'right')
     })
 
     it('shows no branding', async () => {
-      await renderApp()
+      await renderApp('/library')
 
       expect(sidebar()).not.toHaveTextContent('Lemonify')
       expect(
@@ -358,20 +354,44 @@ describe('AppLayout', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('has Editor and Workflow tabs, starting on Editor', async () => {
+    it('has no tabs, and is not shown on the home page', async () => {
       await renderApp()
-      const tabs = within(sidebar()).getAllByRole('tab')
 
-      expect(tabs.map((tab) => tab.textContent)).toEqual(['Editor', 'Workflow'])
-      expect(
-        within(sidebar()).getByRole('tab', { name: 'Editor' }),
-      ).toHaveAttribute('aria-selected', 'true')
+      expect(document.querySelector('[data-slot="sidebar"]')).toBeNull()
+      expect(screen.queryByRole('tab', { name: 'Editor' })).toBeNull()
     })
 
-    it('lists the documents on the Editor tab, with no open buttons', async () => {
+    it('is empty on the library page', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      await renderApp()
-      const editor = within(sidebar()).getByRole('tabpanel', { name: 'Editor' })
+      await renderApp('/library')
+
+      expect(within(sidebar()).queryByRole('link')).toBeNull()
+      expect(within(sidebar()).queryByRole('searchbox')).toBeNull()
+      expect(within(sidebar()).queryByRole('tab')).toBeNull()
+    })
+
+    it('shows only the workflows on a workflow’s page', async () => {
+      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listWorkflows).mockResolvedValue([workflowView('w1', 'Sizes')])
+      await renderApp('/workflows/w1')
+
+      expect(
+        await within(sidebar()).findByRole('link', { name: 'Sizes' }),
+      ).toBeVisible()
+      expect(
+        within(sidebar()).queryByRole('link', { name: 'one.png' }),
+      ).toBeNull()
+      expect(within(sidebar()).queryByRole('tab')).toBeNull()
+    })
+
+    it('lists the documents on a document’s page, with no open buttons and no tabs', async () => {
+      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      await renderApp(`/documents/${FIRST_ID}`)
+      expect(within(sidebar()).queryByRole('tab')).toBeNull()
+      const editor = sidebar().querySelector<HTMLElement>(
+        '[data-slot="sidebar-content"]',
+      )
+      if (editor === null) throw new Error('No sidebar content.')
 
       expect(
         within(editor).queryByRole('button', { name: 'Open image' }),
@@ -384,49 +404,9 @@ describe('AppLayout', () => {
       ).toBeInTheDocument()
     })
 
-    it('switches to the Workflow tab and remembers it in the store', async () => {
-      const user = userEvent.setup()
-      await renderApp()
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
-
-      const workflow = within(sidebar()).getByRole('tabpanel', {
-        name: 'Workflow',
-      })
-      expect(within(workflow).getByRole('status')).toHaveTextContent(
-        'No workflows yet.',
-      )
-      expect(
-        screen.queryByRole('button', { name: 'Open image' }),
-      ).not.toBeInTheDocument()
-      expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
-    })
-
-    it('opens the editor when you choose Editor and the workflow when you choose Workflow', async () => {
-      const workflow = workflowView('wf-1', 'Sizes')
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      vi.mocked(listWorkflows).mockResolvedValue([workflow])
-      const user = userEvent.setup()
-      const { router } = await renderApp(`/documents/${FIRST_ID}`)
-      useUiStore.getState().visitItem(FIRST_ID)
-      useUiStore.getState().visitItem(workflow.id)
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
-
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe(`/workflows/${workflow.id}`)
-      })
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Editor' }))
-
-      await waitFor(() => {
-        expect(router.state.location.pathname).toBe(`/documents/${FIRST_ID}`)
-      })
-    })
-
     it('lists one link per document, at the address of its page', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
-      await renderApp()
+      await renderApp(`/documents/${FIRST_ID}`)
 
       expect(documentLink('one.png')).toHaveAttribute(
         'href',
@@ -440,7 +420,7 @@ describe('AppLayout', () => {
 
     it('shows document names in the normal text colour, not link blue', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
-      await renderApp()
+      await renderApp(`/documents/${FIRST_ID}`)
 
       for (const name of ['one.png', 'two.png']) {
         expect(documentLink(name)).toHaveClass(
@@ -462,10 +442,7 @@ describe('AppLayout', () => {
       vi.mocked(listWorkflows).mockResolvedValue([
         workflowView('w1', 'Saved earlier'),
       ])
-      const user = userEvent.setup()
-      await renderApp()
-
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
+      await renderApp('/workflows/w1')
 
       expect(
         within(sidebar()).getByRole('link', { name: 'Saved earlier' }),
@@ -475,7 +452,7 @@ describe('AppLayout', () => {
     it('searches the documents by name or file name', async () => {
       vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
       const user = userEvent.setup()
-      await renderApp()
+      await renderApp(`/documents/${FIRST_ID}`)
       const search = within(sidebar()).getByRole('searchbox', {
         name: 'Search images',
       })
@@ -504,8 +481,7 @@ describe('AppLayout', () => {
         workflowView('w2', 'Print'),
       ])
       const user = userEvent.setup()
-      await renderApp()
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
+      await renderApp('/workflows/w1')
 
       await user.type(
         within(sidebar()).getByRole('searchbox', { name: 'Search workflows' }),
@@ -547,7 +523,7 @@ describe('AppLayout', () => {
 
   describe('workflows in the sidebar', () => {
     async function showWorkflows(
-      path = '/',
+      path = '/workflows/w1',
       others: ReadonlyArray<ReturnType<typeof workflowView>> = [],
     ) {
       vi.mocked(listWorkflows).mockResolvedValue([
@@ -556,7 +532,6 @@ describe('AppLayout', () => {
       ])
       const user = userEvent.setup()
       const rendered = await renderApp(path)
-      await user.click(within(sidebar()).getByRole('tab', { name: 'Workflow' }))
       return { user, ...rendered }
     }
 
@@ -591,7 +566,7 @@ describe('AppLayout', () => {
     })
 
     it('refuses a name another workflow has without asking the server', async () => {
-      const { user } = await showWorkflows('/', [
+      const { user } = await showWorkflows('/workflows/w1', [
         workflowView('w2', 'Thumbnails'),
       ])
 

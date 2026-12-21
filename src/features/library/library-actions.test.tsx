@@ -107,7 +107,7 @@ const THUMBNAILS = {
 const WATERMARK = { ...workflowView('flow-2', 'Watermark'), inputs: ['cat'] }
 
 function details(): HTMLElement {
-  return screen.getByRole('dialog', { name: 'Details' })
+  return screen.getByRole('region', { name: 'Image properties' })
 }
 
 async function openWith(
@@ -121,7 +121,9 @@ async function openWith(
     await screen.findByRole('button', { name: `Select ${first}` }),
   )
   for (const name of rest) {
-    await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+    await user.keyboard('{Control>}')
+    await user.click(screen.getByRole('button', { name: `Select ${name}` }))
+    await user.keyboard('{/Control}')
   }
   return user
 }

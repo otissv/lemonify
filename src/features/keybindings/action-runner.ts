@@ -62,7 +62,8 @@ import type { LayerTarget } from '@/features/layer-tools/layer-target'
 import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
 import { layerToolActionOf } from '@/features/layer-tools/layer-tool-groups'
 import type { LayerToolAction } from '@/features/layer-tools/layer-tool-groups'
-import { SidePanelTab, SidebarTab, Tool, useUiStore } from '@/store/ui-store'
+import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
+import type { VisitedKind } from '@/features/documents/visit-trail'
 import {
   currentPipeline,
   documentSession,
@@ -85,8 +86,8 @@ export interface ActionContext {
   showLibrary: () => void
   /** Goes to the LUTs page. */
   showLuts: () => void
-  /** Shows a tab of the sidebar and the document or workflow it was last on, as choosing the tab does. */
-  showSidebarTab: (tab: SidebarTab) => void
+  /** Goes to the document or workflow last visited, or the newest. */
+  showLastVisit: (kind: VisitedKind) => void
 }
 
 const PANELS: Readonly<Record<string, Tool>> = {
@@ -580,10 +581,10 @@ export function runAction(id: string, context: ActionContext): boolean {
       context.showLuts()
       return true
     case 'view.editor':
-      context.showSidebarTab(SidebarTab.Editor)
+      context.showLastVisit('document')
       return true
     case 'view.workflow':
-      context.showSidebarTab(SidebarTab.Workflow)
+      context.showLastVisit('workflow')
       return true
     case 'view.stepPreview':
       store.toggleWorkflowSidePanel(SidePanelTab.Preview)

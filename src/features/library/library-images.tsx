@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 
-import { Checkbox } from '@/components/ui/checkbox'
 import type { SourceSummary } from '@/features/documents/document'
 import {
   LibraryCaption,
@@ -101,17 +100,13 @@ function LibraryImage({
 }: LibraryImageProps): React.JSX.Element {
   const { id } = source
   const label = `Select ${source.fileName}`
-  const { handleCheckedChange, handleActivate, handleKeyDown, handleKeyUp } =
-    useSelectHandlers(id, onSelect)
+  const { handleActivate, handleKeyDown, handleKeyUp } = useSelectHandlers(
+    id,
+    onSelect,
+  )
 
   return (
     <LibraryTile>
-      <Checkbox
-        aria-label={label}
-        checked={selected}
-        className="absolute top-2 left-2 bg-background/90"
-        onCheckedChange={handleCheckedChange}
-      />
       <LibraryPicture
         source={source}
         label={label}
@@ -136,8 +131,8 @@ interface LibraryImagesProps {
 }
 
 /**
- * The library page's grid: each image with a checkbox to add it to the
- * selection, and a picture that selects it. With the keyboard, Enter or Space
+ * The library page's grid: each image is a picture that selects it; with
+ * Ctrl or Cmd it is added to the selection, and with Shift a run is selected. With the keyboard, Enter or Space
  * selects the focused image, with Shift a run and with Ctrl or Cmd one more;
  * Ctrl+A or Cmd+A selects every image shown and Escape none.
  */

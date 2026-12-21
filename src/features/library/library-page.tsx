@@ -6,7 +6,7 @@ import { LibraryDetails } from '@/features/library/library-details'
 import { Page } from '@/features/keybindings/actions'
 import { LibraryFrame } from '@/features/library/library-frame'
 import { LibraryImages } from '@/features/library/library-images'
-import { LibraryPanel } from '@/features/library/library-panel'
+import { SidebarPanel } from '@/features/app/sidebar-panel'
 import { LibraryStatus } from '@/features/library/library-parts'
 import {
   SearchNotices,
@@ -14,7 +14,9 @@ import {
 } from '@/features/library/library-search-parts'
 import {
   NO_SELECTION,
+  atLeastOne,
   keepExisting,
+  onlyAnchor,
   selectAll,
   selectImage,
 } from '@/features/library/library-selection'
@@ -122,12 +124,16 @@ export function LibraryPage(): React.JSX.Element {
   const selectedIds = useMemo(() => new Set(selection.ids), [selection.ids])
 
   useEffect(() => {
-    setSelection((current) => keepExisting(current, shownIds))
+    setSelection((current) =>
+      atLeastOne(keepExisting(current, shownIds), shownIds),
+    )
   }, [shownIds])
 
   const handleSelect = useCallback(
     (id: string, mode: SelectMode) => {
-      setSelection((current) => selectImage(current, shownIds, id, mode))
+      setSelection((current) =>
+        atLeastOne(selectImage(current, shownIds, id, mode), shownIds),
+      )
       setChoice((current) => current + 1)
     },
     [shownIds],
@@ -136,10 +142,10 @@ export function LibraryPage(): React.JSX.Element {
     setSelection((current) => selectAll(current, shownIds))
     setChoice((current) => current + 1)
   }, [shownIds])
-  const handleClearSelection = useCallback(() => {
-    setSelection(NO_SELECTION)
+  const handleKeepAnchor = useCallback(() => {
+    setSelection((current) => atLeastOne(onlyAnchor(current), shownIds))
     setChoice((current) => current + 1)
-  }, [])
+  }, [shownIds])
 
   return (
     <LibraryFrame
@@ -149,13 +155,9 @@ export function LibraryPage(): React.JSX.Element {
       dropHint="Drop images to upload them"
       onFiles={addUploads}
       panel={
-        <LibraryPanel>
-          <LibraryDetails
-            selected={selected}
-            choice={choice}
-            onClearSelection={handleClearSelection}
-          />
-        </LibraryPanel>
+        <SidebarPanel label="Image properties">
+          <LibraryDetails selected={selected} choice={choice} />
+        </SidebarPanel>
       }
     >
       <LibraryToolbar
@@ -206,7 +208,7 @@ export function LibraryPage(): React.JSX.Element {
         selectedIds={selectedIds}
         onSelect={handleSelect}
         onSelectAll={handleSelectAll}
-        onClearSelection={handleClearSelection}
+        onClearSelection={handleKeepAnchor}
       />
     </LibraryFrame>
   )

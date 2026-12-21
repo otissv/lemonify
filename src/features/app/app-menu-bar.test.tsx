@@ -31,7 +31,7 @@ import {
   listWorkflowRuns,
   listWorkflows,
 } from '@/features/workflows/workflow-functions'
-import { SidebarTab, Tool, useUiStore } from '@/store/ui-store'
+import { Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import {
   DOCUMENT_ID,
@@ -263,18 +263,22 @@ describe('AppMenuBar', () => {
       expect(useUiStore.getState().sidebarOpen).toBe(true)
     })
 
-    it('shows the editor and the workflow from the View menu, as the sidebar tabs do', async () => {
+    it('opens the last document or workflow from Editor and Workflow in the View menu', async () => {
       vi.mocked(listSources).mockResolvedValue([])
       const user = userEvent.setup()
-      await renderApp('/luts')
+      const { router } = await renderApp('/luts')
 
       let view = await openMenu(user, 'View')
       await user.click(within(view).getByRole('menuitem', { name: 'Workflow' }))
-      expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
+      await waitFor(() =>
+        expect(router.state.location.pathname).toMatch(/^\/(workflows\/.+)?$/),
+      )
 
       view = await openMenu(user, 'View')
       await user.click(within(view).getByRole('menuitem', { name: 'Editor' }))
-      expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Editor)
+      await waitFor(() =>
+        expect(router.state.location.pathname).toMatch(/^\/(documents\/.+)?$/),
+      )
     })
 
     it('shows the LUTs page from the View menu', async () => {

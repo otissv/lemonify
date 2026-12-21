@@ -1,23 +1,21 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useCallback } from 'react'
 
-import { sidebarTabTarget } from '@/features/app/sidebar-tab-nav'
-import type { SidebarTab } from '@/store/ui-store'
+import { lastVisitTarget } from '@/features/app/visit-target'
+import type { VisitedKind } from '@/features/documents/visit-trail'
 import { useUiStore } from '@/store/ui-store'
 
 const rootRoute = getRouteApi('__root__')
 
-/** Shows a tab of the sidebar and goes to the document or workflow it was last on, or home when there is none. */
-export function useShowSidebarTab(): (tab: SidebarTab) => void {
+/** Goes to the document or workflow last visited, or the newest, or home when there is none. */
+export function useShowLastVisit(): (kind: VisitedKind) => void {
   const navigate = useNavigate()
   const { documents, workflows } = rootRoute.useLoaderData()
-  const setTab = useUiStore((state) => state.setSidebarTab)
 
   return useCallback(
-    (tab: SidebarTab) => {
-      setTab(tab)
+    (kind: VisitedKind) => {
       const { visitTrail } = useUiStore.getState()
-      const target = sidebarTabTarget(tab, visitTrail, documents, workflows)
+      const target = lastVisitTarget(kind, visitTrail, documents, workflows)
       if (target.kind === 'home') {
         void navigate({ to: '/' })
         return
@@ -28,6 +26,6 @@ export function useShowSidebarTab(): (tab: SidebarTab) => void {
       }
       void navigate({ to: '/workflows/$id', params: { id: target.id } })
     },
-    [setTab, documents, workflows, navigate],
+    [documents, workflows, navigate],
   )
 }

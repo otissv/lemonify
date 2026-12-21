@@ -19,7 +19,7 @@ import {
 } from '@/features/sources/search-functions'
 import { MatchedBy } from '@/features/sources/search-match'
 import type { LibrarySearchResults } from '@/features/sources/search-match'
-import { SidebarTab, useUiStore } from '@/store/ui-store'
+import { useUiStore } from '@/store/ui-store'
 import { renderApp } from '@/test/render-app'
 import { LibrarySort } from '@/features/library/library-view'
 
@@ -91,8 +91,18 @@ function shownNames(): string[] {
   return names
 }
 
+/** Adds an image to the selection or takes it out, as Ctrl-click does. */
+async function toggle(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+): Promise<void> {
+  await user.keyboard('{Control>}')
+  await user.click(screen.getByRole('button', { name }))
+  await user.keyboard('{/Control}')
+}
+
 function details(): HTMLElement {
-  return screen.getByRole('dialog', { name: 'Details' })
+  return screen.getByRole('region', { name: 'Image properties' })
 }
 
 async function openLibrary(): Promise<ReturnType<typeof userEvent.setup>> {
@@ -133,8 +143,7 @@ afterEach(() => {
 })
 
 describe('the library page', () => {
-  it('shows the images newest first, with the menu and details in their own panel', async () => {
-    useUiStore.setState({ sidebarTab: SidebarTab.Workflow })
+  it('shows the images newest first, with the first one selected and its properties in the sidebar', async () => {
     await openLibrary()
 
     expect(
@@ -143,14 +152,41 @@ describe('the library page', () => {
     expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
     expect(screen.queryByRole('list', { name: 'LUTs' })).toBeNull()
     expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
-    expect(within(details()).queryByRole('menubar')).toBeNull()
+    expect(details().closest('[data-slot="sidebar-inner"]')).not.toBeNull()
     expect(
-      within(details()).getByText('Select an image to see its details.'),
+      await within(details()).findByRole('heading', { name: 'cat.png' }),
     ).toBeVisible()
     expect(
-      screen.queryByRole('dialog', { name: 'Menu' }),
-    ).not.toBeInTheDocument()
-    expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
+      screen.getByRole('button', { name: 'Select cat.png' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Details' })).toBeNull()
+    expect(
+      within(details()).queryByRole('button', { name: 'Clear selection' }),
+    ).toBeNull()
+  })
+
+  it('puts the actions in a bar at the bottom of the sidebar, as icons named by their titles', async () => {
+    await openLibrary()
+
+    const bar = await within(details()).findByRole('toolbar', {
+      name: 'Image actions',
+    })
+    const names: string[] = []
+    for (const button of within(bar).getAllByRole('button')) {
+      expect(button).toHaveTextContent('')
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label'))
+      names.push(button.getAttribute('aria-label') ?? '')
+    }
+    expect(names).toEqual([
+      'Write a caption',
+      'Open as new document',
+      'Add to workflow…',
+      'Run workflow on these…',
+      'More like this',
+      'Delete',
+    ])
+    expect(bar.parentElement?.lastElementChild).toBe(bar)
   })
 
   it('says when the library is empty', async () => {
@@ -432,7 +468,7 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
       within(details()).getByRole('button', { name: 'More like this' }),
     ).toBeVisible()
 
-    await user.click(screen.getByRole('checkbox', { name: 'Select dog.jpg' }))
+    await toggle(user, 'Select dog.jpg')
     expect(
       within(details()).queryByRole('button', { name: 'More like this' }),
     ).toBeNull()
@@ -470,7 +506,7 @@ describe('selecting images', () => {
     expect(panel).toHaveTextContent('3 MB')
   })
 
-  it('adds and takes out images with Ctrl or Cmd, selects a run with Shift, and with each image’s checkbox', async () => {
+  it('adds and takes out images with Ctrl or Cmd, and selects a run with Shift', async () => {
     const user = await openLibrary()
 
     await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
@@ -490,20 +526,20 @@ describe('selecting images', () => {
       within(details()).getByRole('heading', { name: '2 images selected' }),
     ).toBeVisible()
     expect(
-      screen.getByRole('checkbox', { name: 'Select dog.jpg' }),
-    ).toBeChecked()
+      screen.getByRole('button', { name: 'Select dog.jpg' }),
+    ).toHaveAttribute('aria-pressed', 'true')
     expect(
-      screen.getByRole('checkbox', { name: 'Select owl.png' }),
-    ).toBeChecked()
+      screen.getByRole('button', { name: 'Select owl.png' }),
+    ).toHaveAttribute('aria-pressed', 'true')
 
-    await user.click(screen.getByRole('checkbox', { name: 'Select cat.png' }))
+    await toggle(user, 'Select cat.png')
     expect(
       within(details()).getByRole('heading', { name: '3 images selected' }),
     ).toBeVisible()
-    await user.click(screen.getByRole('checkbox', { name: 'Select dog.jpg' }))
+    await toggle(user, 'Select dog.jpg')
     expect(
-      screen.getByRole('checkbox', { name: 'Select dog.jpg' }),
-    ).not.toBeChecked()
+      screen.getByRole('button', { name: 'Select dog.jpg' }),
+    ).toHaveAttribute('aria-pressed', 'false')
     expect(
       within(details()).getByRole('heading', { name: '2 images selected' }),
     ).toBeVisible()
@@ -512,7 +548,7 @@ describe('selecting images', () => {
   it('keeps selected only the images a search still shows', async () => {
     const user = await openLibrary()
     await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Select dog.jpg' }))
+    await toggle(user, 'Select dog.jpg')
 
     await user.type(
       screen.getByRole('searchbox', { name: 'Search the library' }),
@@ -526,11 +562,11 @@ describe('selecting images', () => {
       screen.getByRole('searchbox', { name: 'Search the library' }),
     )
     expect(
-      screen.getByRole('checkbox', { name: 'Select dog.jpg' }),
-    ).not.toBeChecked()
+      screen.getByRole('button', { name: 'Select dog.jpg' }),
+    ).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('selects with the keyboard: Ctrl+A for every image shown, Shift for a run, Ctrl to add one, Escape for none', async () => {
+  it('selects with the keyboard: Ctrl+A for every image shown, Shift for a run, Ctrl to add one, Escape for the last one chosen', async () => {
     const user = await openLibrary()
     await user.type(
       screen.getByRole('searchbox', { name: 'Search the library' }),
@@ -545,7 +581,7 @@ describe('selecting images', () => {
 
     await user.keyboard('{Escape}')
     expect(
-      within(details()).getByText('Select an image to see its details.'),
+      within(details()).getByRole('heading', { name: 'cat.png' }),
     ).toBeVisible()
 
     await user.clear(
@@ -564,21 +600,8 @@ describe('selecting images', () => {
       within(details()).getByRole('heading', { name: '2 images selected' }),
     ).toBeVisible()
     expect(
-      screen.getByRole('checkbox', { name: 'Select owl.png' }),
-    ).not.toBeChecked()
-  })
-
-  it('clears the selection with Clear selection', async () => {
-    const user = await openLibrary()
-    await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
-
-    await user.click(
-      within(details()).getByRole('button', { name: 'Clear selection' }),
-    )
-
-    expect(
-      within(details()).getByText('Select an image to see its details.'),
-    ).toBeVisible()
+      screen.getByRole('button', { name: 'Select owl.png' }),
+    ).toHaveAttribute('aria-pressed', 'false')
   })
 })
 
@@ -608,6 +631,11 @@ describe('what uses an image', () => {
     expect(remove).toHaveAccessibleDescription(
       'Remove it from the documents and workflows that use it before deleting it.',
     )
+    expect(
+      within(details()).getByText(
+        'Remove it from the documents and workflows that use it before deleting it.',
+      ),
+    ).not.toBeVisible()
   })
 
   it('says when nothing uses it', async () => {
@@ -644,7 +672,7 @@ describe('changes made elsewhere', () => {
 
     expect(shownNames()).toEqual(['fox.png', 'cat.png', 'owl.png'])
     expect(
-      within(details()).getByText('Select an image to see its details.'),
+      within(details()).getByRole('heading', { name: 'fox.png' }),
     ).toBeVisible()
   })
 

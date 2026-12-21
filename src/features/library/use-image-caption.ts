@@ -9,6 +9,7 @@ import { errorMessage } from '@/lib/error-message'
 
 const LOAD_FAILED = 'The caption could not be read.'
 const SAVE_FAILED = 'The caption could not be saved.'
+const NO_IMAGE = 'Choose one image to write its caption.'
 
 export type ImageCaptionState =
   | { state: 'loading' }
@@ -23,10 +24,11 @@ export type ImageCaption = {
 
 /**
  * An image's caption (AI tools decisions 88 and 89), read again whenever
- * `version` changes: when the model or another tab wrote one.
+ * `version` changes: when the model or another tab wrote one. With no image
+ * it reads nothing and stays loading.
  */
 export function useImageCaption(
-  sourceId: string,
+  sourceId: string | undefined,
   version: number,
 ): ImageCaption {
   const [caption, setCaption] = useState<ImageCaptionState>({
@@ -35,6 +37,8 @@ export function useImageCaption(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for the caption again
   useEffect(() => {
+    setCaption({ state: 'loading' })
+    if (sourceId === undefined) return
     let current = true
     imageCaption({ data: { id: sourceId } }).then(
       (view) => {
@@ -55,6 +59,7 @@ export function useImageCaption(
 
   const save = useCallback(
     async (text: string): Promise<string | null> => {
+      if (sourceId === undefined) return NO_IMAGE
       try {
         const view = await writeImageCaption({ data: { id: sourceId, text } })
         setCaption({ state: 'ready', caption: view })

@@ -24,7 +24,7 @@ import {
 } from '@/features/pipeline/pipeline'
 import { REVEAL_ALL } from '@/features/masks/mask'
 import { MASK_ACTIONS } from '@/features/masks/mask-action-ids'
-import { SidePanelTab, SidebarTab, Tool, useUiStore } from '@/store/ui-store'
+import { SidePanelTab, Tool, useUiStore } from '@/store/ui-store'
 import {
   AI_CATALOGUES,
   DOCUMENT_ID,
@@ -72,7 +72,7 @@ function context(overrides: Partial<ActionContext> = {}): ActionContext {
     closeDocument: vi.fn(),
     showLibrary: vi.fn(),
     showLuts: vi.fn(),
-    showSidebarTab: vi.fn(),
+    showLastVisit: vi.fn(),
     ...overrides,
   }
 }
@@ -481,9 +481,9 @@ describe('showing the library', () => {
       const on = context({ page, documentId: undefined })
       expect(canRunAction('view.editor', on), page).toBe(true)
       expect(runAction('view.editor', on), page).toBe(true)
-      expect(on.showSidebarTab).toHaveBeenLastCalledWith(SidebarTab.Editor)
+      expect(on.showLastVisit).toHaveBeenLastCalledWith('document')
       expect(runAction('view.workflow', on), page).toBe(true)
-      expect(on.showSidebarTab).toHaveBeenLastCalledWith(SidebarTab.Workflow)
+      expect(on.showLastVisit).toHaveBeenLastCalledWith('workflow')
     }
   })
 

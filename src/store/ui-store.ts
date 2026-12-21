@@ -117,11 +117,6 @@ export enum Tool {
   Navigator = 'navigator',
 }
 
-export enum SidebarTab {
-  Editor = 'editor',
-  Workflow = 'workflow',
-}
-
 export const MAX_RECENT_UPSCALE_MODELS = 10
 export const PREFERENCES_STORAGE_KEY = 'lemonify-preferences'
 
@@ -143,7 +138,6 @@ interface UiStateData {
   sidebarWidth: number
   /** Whether the sidebar's edge is being dragged, so it follows the pointer without sliding. Not saved. */
   sidebarResizing: boolean
-  sidebarTab: SidebarTab
   panelPosition: PanelPosition | null
   /** Whether the tools panel shows only its menu. Kept in this browser. */
   panelCollapsed: boolean
@@ -260,7 +254,6 @@ interface UiStateActions {
   setSidebarOpen: (open: boolean) => void
   setSidebarWidth: (width: number) => void
   setSidebarResizing: (resizing: boolean) => void
-  setSidebarTab: (tab: SidebarTab) => void
   setPanelPosition: (position: PanelPosition) => void
   setPanelCollapsed: (collapsed: boolean) => void
   setWorkflowSidePanelShare: (share: number) => void
@@ -360,7 +353,6 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   sidebarOpen: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   sidebarResizing: false,
-  sidebarTab: SidebarTab.Editor,
   panelPosition: null,
   panelCollapsed: false,
   workflowSidePanelShare: DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
@@ -577,9 +569,6 @@ export const useUiStore = create<UiState>()(
       },
       setSidebarResizing: (sidebarResizing) => {
         set({ sidebarResizing })
-      },
-      setSidebarTab: (sidebarTab) => {
-        set({ sidebarTab })
       },
       setPanelPosition: (panelPosition) => {
         set({ panelPosition })

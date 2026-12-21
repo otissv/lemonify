@@ -78,7 +78,7 @@ export function SidebarPanel({
       <h2 className="flex h-16 shrink-0 items-center px-4 text-title-sm">
         {label}
       </h2>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </section>,
     target,
   )

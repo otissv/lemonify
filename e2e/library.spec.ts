@@ -55,7 +55,7 @@ async function picture(
 }
 
 function details(page: Page): Locator {
-  return page.getByRole('dialog', { name: 'Details' })
+  return page.getByRole('region', { name: 'Image properties' })
 }
 
 function grid(page: Page): Locator {
@@ -241,7 +241,9 @@ test('adds images to a workflow and runs it on them', async ({ page }) => {
   await newWorkflow(page, FLOW)
   await openLibrary(page)
   await grid(page).getByRole('button', { name: 'Select green.png' }).click()
-  await grid(page).getByRole('checkbox', { name: 'Select blue.png' }).check()
+  await grid(page)
+    .getByRole('button', { name: 'Select blue.png' })
+    .click({ modifiers: ['ControlOrMeta'] })
   await expect(
     details(page).getByRole('heading', { name: '2 images selected' }),
   ).toBeVisible()
@@ -304,26 +306,8 @@ test('shows images added and deleted with the command line, without a reload, an
   expect(deleted.code).toBe(0)
   await expect(tile).toBeHidden()
   await expect(
-    details(page).getByText('Select an image to see its details.'),
-  ).toBeVisible()
-})
-
-test('puts the details under the images on a narrow screen, so they cover none', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 420, height: 800 })
-  await openLibrary(page)
-  await grid(page).getByRole('button', { name: 'Select red.png' }).click()
-
-  const images = await page
-    .getByRole('region', { name: 'Library images' })
-    .boundingBox()
-  const panel = await details(page).boundingBox()
-  if (images === null || panel === null) throw new Error('Not laid out.')
-  expect(panel.y).toBeGreaterThanOrEqual(images.y + images.height - 1)
-  await expect(
-    details(page).getByRole('heading', { name: 'red.png' }),
-  ).toBeVisible()
+    details(page).getByRole('heading', { name: 'fox.png' }),
+  ).toBeHidden()
 })
 
 test('deletes images nothing uses, keeps the others with the reason, on both front doors', async ({
@@ -349,7 +333,9 @@ test('deletes images nothing uses, keeps the others with the reason, on both fro
 
   await openLibrary(page)
   await grid(page).getByRole('button', { name: 'Select green.png' }).click()
-  await grid(page).getByRole('checkbox', { name: 'Select spare.png' }).check()
+  await grid(page)
+    .getByRole('button', { name: 'Select spare.png' })
+    .click({ modifiers: ['ControlOrMeta'] })
   await details(page).getByRole('button', { name: 'Delete' }).click()
   const confirm = page.getByRole('alertdialog', { name: 'Delete 2 images?' })
   await confirm.getByRole('button', { name: 'Delete' }).click()

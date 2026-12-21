@@ -1,4 +1,3 @@
-import { useShowSidebarTab } from '@/features/app/use-show-sidebar-tab'
 import {
   SidebarPanelOutlet,
   useSidebarPanelShown,
@@ -77,8 +76,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { SidebarTab, useUiStore } from '@/store/ui-store'
+import { useUiStore } from '@/store/ui-store'
 import {
   documentSession,
   usePipelineStore,
@@ -89,15 +87,6 @@ const rootRoute = getRouteApi('__root__')
 const DELETE_FAILED = 'The image could not be deleted.'
 const RENAME_FAILED = 'The image could not be renamed.'
 const MOVE_FAILED = 'The image could not be moved.'
-
-const TAB_LABELS: Readonly<Record<SidebarTab, string>> = {
-  [SidebarTab.Editor]: 'Editor',
-  [SidebarTab.Workflow]: 'Workflow',
-}
-
-function isSidebarTab(value: string): value is SidebarTab {
-  return Object.values<string>(SidebarTab).includes(value)
-}
 
 /** Hover is darker than the row's active background, which now sits behind these buttons. */
 const DRAG_TYPE = 'application/x-lemonify-document'
@@ -488,7 +477,7 @@ function SidebarSearch({
   )
 }
 
-function EditorTab(): React.JSX.Element {
+function DocumentsContent(): React.JSX.Element {
   const { documents } = rootRoute.useLoaderData()
   const [query, setQuery] = useState('')
 
@@ -689,7 +678,7 @@ function WorkflowList({ query }: { query: string }): React.JSX.Element {
   )
 }
 
-function WorkflowTab(): React.JSX.Element {
+function WorkflowsContent(): React.JSX.Element {
   const { workflows } = rootRoute.useLoaderData()
   const [query, setQuery] = useState('')
 
@@ -738,58 +727,32 @@ function SidebarEdgeToggle(): React.JSX.Element {
   )
 }
 
+/** The pages whose sidebar lists the documents or the workflows. */
+const DOCUMENTS_PATH = '/documents/'
+const WORKFLOWS_PATH = '/workflows/'
+
+/**
+ * The sidebar on the right, holding what belongs to the page shown: the
+ * documents on a document's page, the workflows on a workflow's page, and on
+ * any other page the panel that page puts there, or nothing.
+ */
 export function AppSidebar(): React.JSX.Element {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
-  const tab = useUiStore((state) => state.sidebarTab)
-  const setTab = useUiStore((state) => state.setSidebarTab)
   const pagePanel = useSidebarPanelShown()
-  const showTab = useShowSidebarTab()
-
-  useEffect(() => {
-    const fromRoute = pathname.startsWith('/workflows/')
-      ? SidebarTab.Workflow
-      : pathname.startsWith('/documents/')
-        ? SidebarTab.Editor
-        : undefined
-    if (fromRoute !== undefined && fromRoute !== tab) setTab(fromRoute)
-  }, [pathname, tab, setTab])
-
-  function handleTabChange(value: string): void {
-    if (!isSidebarTab(value) || value === tab) return
-    showTab(value)
-  }
+  const documents = pathname.startsWith(DOCUMENTS_PATH)
+  const workflows = pathname.startsWith(WORKFLOWS_PATH)
 
   return (
     <Sidebar side="right" collapsible="offcanvas">
       <SidebarPanelOutlet />
-      {pagePanel ? null : (
-        <Tabs
-          value={tab}
-          onValueChange={handleTabChange}
-          className="min-h-0 flex-1 gap-0"
-        >
-          <div className="flex h-16 shrink-0 items-center px-4">
-            <TabsList className="w-full">
-              {Object.values(SidebarTab).map((value) => (
-                <TabsTrigger key={value} value={value}>
-                  {TAB_LABELS[value]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-          <SidebarContent>
-            <TabsContent value={SidebarTab.Editor}>
-              <EditorTab />
-            </TabsContent>
-            <TabsContent value={SidebarTab.Workflow}>
-              <WorkflowTab />
-            </TabsContent>
-          </SidebarContent>
-        </Tabs>
+      {!pagePanel && (documents || workflows) && (
+        <SidebarContent className="pt-2">
+          {documents ? <DocumentsContent /> : <WorkflowsContent />}
+        </SidebarContent>
       )}
-      {!pagePanel && tab === SidebarTab.Editor && <SidebarToolbar />}
+      {!pagePanel && documents && <SidebarToolbar />}
       {pathname.startsWith(LAYER_TOOLBAR_PATH) ? null : <SidebarEdgeToggle />}
       <SidebarResizeHandle />
     </Sidebar>

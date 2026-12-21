@@ -2,10 +2,10 @@ import {
   lastVisitOfKind,
   type VisitTrail,
   type VisitedItem,
+  type VisitedKind,
 } from '@/features/documents/visit-trail'
-import { SidebarTab } from '@/store/ui-store'
 
-export type SidebarTabTarget =
+export type VisitTarget =
   | { kind: 'home' }
   | { kind: 'document'; id: string }
   | { kind: 'workflow'; id: string }
@@ -15,14 +15,13 @@ interface ListedItem {
   updatedAt: string
 }
 
-/** Where switching to a sidebar tab should open: the last visit of that kind, or the newest item. */
-export function sidebarTabTarget(
-  tab: SidebarTab,
+/** Where showing documents or workflows should open: the last one of that kind visited, or the newest, or home when there is none. */
+export function lastVisitTarget(
+  kind: VisitedKind,
   trail: VisitTrail,
   documents: ReadonlyArray<ListedItem>,
   workflows: ReadonlyArray<ListedItem>,
-): SidebarTabTarget {
-  const kind = tab === SidebarTab.Editor ? 'document' : 'workflow'
+): VisitTarget {
   const existing: VisitedItem[] = [
     ...documents.map(({ id }) => ({ id, kind: 'document' as const })),
     ...workflows.map(({ id }) => ({ id, kind: 'workflow' as const })),

@@ -346,14 +346,15 @@ describe('the LUTs page (LUT decision 6)', () => {
     ).toBeVisible()
   })
 
-  it('gives the sidebar back its tabs on leaving the page', async () => {
+  it('shows the documents in the sidebar again on leaving for a document', async () => {
+    vi.mocked(listDocuments).mockResolvedValue([])
     const { router } = await renderApp('/luts')
     await screen.findByRole('list', { name: 'LUTs' })
 
-    await act(() => router.navigate({ to: '/' }))
+    await act(() => router.navigate({ to: '/library' }))
 
-    expect(await screen.findByRole('tab', { name: 'Editor' })).toBeVisible()
     expect(screen.queryByRole('region', { name: 'LUT properties' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Editor' })).toBeNull()
   })
 
   it('is a page of its own at /luts, apart from the library', async () => {

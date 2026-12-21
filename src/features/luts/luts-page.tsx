@@ -13,6 +13,7 @@ import {
   NO_SELECTION,
   atLeastOne,
   keepExisting,
+  onlyAnchor,
   selectAll,
   selectImage,
 } from '@/features/library/library-selection'
@@ -107,12 +108,7 @@ function useLutSelection(luts: ReadonlyArray<LutSummary>) {
     setSelection((current) => selectAll(current, shownIds))
   }, [shownIds])
   const keepAnchor = useCallback(() => {
-    setSelection((current) => {
-      const { anchor } = current
-      const kept =
-        anchor === undefined ? NO_SELECTION : { ids: [anchor], anchor }
-      return atLeastOne(kept, shownIds)
-    })
+    setSelection((current) => atLeastOne(onlyAnchor(current), shownIds))
   }, [shownIds])
   return { ids: selection.ids, select, all, keepAnchor }
 }

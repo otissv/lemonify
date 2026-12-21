@@ -17,7 +17,6 @@ import { resetStores } from '@/store/reset-stores'
 import {
   MAX_RECENT_UPSCALE_MODELS,
   PREFERENCES_STORAGE_KEY,
-  SidebarTab,
   Tool,
   useUiStore,
   workflowSelectionOf,
@@ -111,14 +110,6 @@ describe('useUiStore', () => {
     visitItem(FIRST)
     forgetUi(SECOND)
     expect(useUiStore.getState().visitTrail).toEqual([FIRST])
-  })
-
-  it('starts the sidebar on the Editor tab and switches tabs', () => {
-    expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Editor)
-
-    useUiStore.getState().setSidebarTab(SidebarTab.Workflow)
-
-    expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
   })
 
   describe('recent upscale models', () => {

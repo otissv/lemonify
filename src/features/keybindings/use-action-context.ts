@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { useImageOpener } from '@/features/app/image-opener'
-import { useShowSidebarTab } from '@/features/app/use-show-sidebar-tab'
+import { useShowLastVisit } from '@/features/app/use-show-last-visit'
 import { previousVisit } from '@/features/documents/visit-trail'
 import type { ActionContext } from '@/features/keybindings/action-runner'
 import type { Page } from '@/features/keybindings/actions'
@@ -21,7 +21,7 @@ export function useActionContext(
   const navigate = useNavigate()
   const { documents, workflows } = rootRoute.useLoaderData()
   const closeDocumentVisit = useUiStore((state) => state.closeVisit)
-  const showSidebarTab = useShowSidebarTab()
+  const showLastVisit = useShowLastVisit()
 
   return useMemo<ActionContext>(
     () => ({
@@ -52,7 +52,7 @@ export function useActionContext(
       showLuts: () => {
         void navigate({ to: '/luts' })
       },
-      showSidebarTab,
+      showLastVisit,
     }),
     [
       page,
@@ -63,7 +63,7 @@ export function useActionContext(
       workflows,
       closeDocumentVisit,
       navigate,
-      showSidebarTab,
+      showLastVisit,
     ],
   )
 }

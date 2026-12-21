@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { RiEditLine } from '@remixicon/react'
+import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -8,11 +9,22 @@ import {
   MAX_CAPTION_LENGTH,
 } from '@/features/sources/caption'
 import type { CaptionView } from '@/features/sources/caption'
-import { useImageCaption } from '@/features/library/use-image-caption'
-import { useLibraryStore } from '@/store/library-store'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { LibraryActionButton } from '@/features/library/library-action-button'
+import type {
+  ImageCaption as ImageCaptionModel,
+  ImageCaptionState,
+} from '@/features/library/use-image-caption'
 
 const WRITTEN_BY: Readonly<Record<CaptionAuthor, string>> = {
-  [CaptionAuthor.Model]: 'Written by the caption model',
+  [CaptionAuthor.Model]: 'Written by AI',
   [CaptionAuthor.Person]: 'Written by you',
 }
 
@@ -140,36 +152,14 @@ function CaptionShown({
 
 /**
  * An image's caption (AI tools decisions 88 to 90): the model's, or the
- * person's own, which they can write or edit at any time and the model then
- * never writes over. It is read again when captions change in this tab or
- * another.
+ * person's own, which the model then never writes over. It is read by
+ * `useImageCaption` again when captions change in this tab or another.
  */
 export function ImageCaption({
-  sourceId,
+  caption,
 }: {
-  sourceId: string
+  caption: ImageCaptionState
 }): React.JSX.Element {
-  const version = useLibraryStore((state) => state.captionVersion)
-  const { caption, save } = useImageCaption(sourceId, version)
-  const [editing, setEditing] = useState(false)
-  const editButton = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef(false)
-
-  useEffect(() => {
-    if (editing || !returnFocus.current) return
-    returnFocus.current = false
-    editButton.current?.focus()
-  }, [editing])
-
-  function handleEdit(): void {
-    setEditing(true)
-  }
-
-  function handleDone(): void {
-    returnFocus.current = true
-    setEditing(false)
-  }
-
   if (caption.state === 'loading')
     return (
       <CaptionSection>
@@ -184,25 +174,48 @@ export function ImageCaption({
         </p>
       </CaptionSection>
     )
-  const text = caption.caption.text
-  if (editing)
-    return (
-      <CaptionSection>
-        <CaptionEditor initial={text ?? ''} onSave={save} onDone={handleDone} />
-      </CaptionSection>
-    )
   return (
     <CaptionSection>
       <CaptionShown caption={caption.caption} />
-      <Button
-        ref={editButton}
-        className="self-start"
-        variant="outline"
-        size="sm"
-        onClick={handleEdit}
-      >
-        {text === null ? 'Write a caption' : 'Edit caption'}
-      </Button>
     </CaptionSection>
+  )
+}
+
+/** The actions-bar button that writes or edits the caption, in a dialog, at any time (AI tools decision 90). */
+export function CaptionEditAction({
+  caption,
+  save,
+}: ImageCaptionModel): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const text = caption.state === 'ready' ? caption.caption.text : null
+  const label = text === null ? 'Write a caption' : 'Edit caption'
+
+  return (
+    <>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <LibraryActionButton
+            label={label}
+            icon={RiEditLine}
+            disabled={caption.state !== 'ready'}
+          />
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{label}</DialogTitle>
+            <DialogDescription>
+              Your caption is kept, and the caption model never writes over it.
+            </DialogDescription>
+          </DialogHeader>
+          {open && (
+            <CaptionEditor
+              initial={text ?? ''}
+              onSave={save}
+              onDone={() => setOpen(false)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

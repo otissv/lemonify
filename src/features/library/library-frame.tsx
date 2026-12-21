@@ -12,7 +12,7 @@ interface LibraryFrameProps {
   /** What the drop zone says while files are over it. */
   dropHint: string
   onFiles: (files: ReadonlyArray<File>) => void
-  /** The page's floating panel. */
+  /** What the page puts in the sidebar. */
   panel: React.ReactNode
   children: React.ReactNode
 }
@@ -36,7 +36,7 @@ export function LibraryFrame({
         onFiles={onFiles}
         className="min-h-0 w-full flex-1 overflow-y-auto"
       >
-        <div className="flex flex-col gap-4 px-6 py-8 @min-[32rem]:pr-88">
+        <div className="flex flex-col gap-4 px-6 py-8">
           <h1 className="text-display-md font-light text-muted-foreground">
             {title}
           </h1>

@@ -64,6 +64,9 @@ function usePreferencesSettled(): boolean {
   return settled
 }
 
+/** The home page, which has no sidebar. */
+const HOME_PATH = '/'
+
 /** Pages that set up the keys for their own kind of page. */
 const OWN_KEYS_PATHS = ['/documents/', '/workflows/', '/library', '/luts']
 
@@ -81,6 +84,9 @@ export function AppLayout(): React.JSX.Element {
   const setSidebarOpen = useUiStore((state) => state.setSidebarOpen)
   const sidebarWidth = useUiStore((state) => state.sidebarWidth)
   const sidebarResizing = useUiStore((state) => state.sidebarResizing)
+  const home = useRouterState({
+    select: (state) => state.location.pathname === HOME_PATH,
+  })
   const ownsKeys = useRouterState({
     select: (state) =>
       OWN_KEYS_PATHS.some((path) => state.location.pathname.startsWith(path)),
@@ -111,7 +117,7 @@ export function AppLayout(): React.JSX.Element {
                   <LiveStatus />
                 </main>
               </SidebarInset>
-              <AppSidebar />
+              {home ? null : <AppSidebar />}
               <ShortcutsDialog />
               <CreditsDialog />
               <TextScriptDialog />
