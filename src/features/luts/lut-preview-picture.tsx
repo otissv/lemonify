@@ -1,11 +1,11 @@
-import { useId, useState } from 'react'
+import { RiArrowGoBackLine, RiImageLine } from '@remixicon/react'
+import { useState } from 'react'
 
-import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import type { SourceSummary } from '@/features/documents/document'
 import { sourceImageUrl } from '@/features/documents/image-urls'
 import sampleUrl from '@/features/luts/preview-sample/sample.jpg?url'
 import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
+import { LutToolbarButton } from '@/features/luts/lut-toolbar'
 
 /** The choice of the picture shipped with the app, which every LUT is previewed on until another is chosen. */
 export const PREVIEW_SAMPLE = 'sample'
@@ -33,13 +33,12 @@ interface LutPreviewPicturePickerProps {
   onChange: (choice: string) => void
 }
 
-/** Chooses the picture the LUTs are previewed on: the sample, or an image from the library, picked as it is anywhere else. */
+/** Chooses the picture the LUTs are previewed on: the sample, or an image from the library, picked as it is anywhere else. Its buttons go in a toolbar. */
 export function LutPreviewPicturePicker({
   sources,
   value,
   onChange,
 }: LutPreviewPicturePickerProps): React.JSX.Element {
-  const id = useId()
   const [open, setOpen] = useState(false)
   const choice = previewChoice(value, sources)
   const name =
@@ -57,26 +56,19 @@ export function LutPreviewPicturePicker({
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>Preview picture</Label>
-      <div className="flex items-center gap-2">
-        <Button
-          id={id}
-          variant="secondary"
-          size="sm"
-          title={name}
-          aria-label={`Preview picture: ${name}`}
-          className="max-w-48 justify-start"
-          onClick={() => setOpen(true)}
-        >
-          <span className="truncate">{name}</span>
-        </Button>
-        {choice !== PREVIEW_SAMPLE && (
-          <Button variant="ghost" size="sm" onClick={handleUseSample}>
-            Use sample picture
-          </Button>
-        )}
-      </div>
+    <>
+      <LutToolbarButton
+        label={`Preview picture: ${name}`}
+        icon={RiImageLine}
+        onClick={() => setOpen(true)}
+      />
+      {choice !== PREVIEW_SAMPLE && (
+        <LutToolbarButton
+          label="Use sample picture"
+          icon={RiArrowGoBackLine}
+          onClick={handleUseSample}
+        />
+      )}
       <ImageLibraryDialog
         open={open}
         onOpenChange={setOpen}
@@ -84,6 +76,6 @@ export function LutPreviewPicturePicker({
         description="Choose the image to preview the LUTs on."
         onChoose={handleChoose}
       />
-    </div>
+    </>
   )
 }

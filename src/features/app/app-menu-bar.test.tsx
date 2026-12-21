@@ -293,9 +293,7 @@ describe('AppMenuBar', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/luts')
       })
-      expect(
-        await screen.findByRole('heading', { name: 'LUTs', level: 1 }),
-      ).toBeVisible()
+      expect(await screen.findByRole('toolbar', { name: 'LUTs' })).toBeVisible()
     })
 
     it('shows the library page from the View menu', async () => {

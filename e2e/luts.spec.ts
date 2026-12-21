@@ -52,7 +52,7 @@ function documentId(): string {
 }
 
 function details(page: Page): Locator {
-  return page.getByRole('dialog', { name: 'Details' })
+  return page.getByRole('region', { name: 'LUT properties' })
 }
 
 async function lutNamed(name: string): Promise<string | undefined> {
@@ -76,9 +76,7 @@ test('has its own page, reached from the home page and Alt+Shift+L', async ({
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'LUTs' }).click()
   await expect(page).toHaveURL(/\/luts$/)
-  await expect(
-    page.getByRole('heading', { name: 'LUTs', level: 1 }),
-  ).toBeVisible()
+  await expect(page.getByRole('toolbar', { name: 'LUTs' })).toBeVisible()
 
   await page.goto('/')
   await page.waitForLoadState('networkidle')
@@ -205,11 +203,11 @@ test('offers the standard LUTs, which cannot be deleted', async ({ page }) => {
 
   await page.goto('/luts')
   await page.waitForLoadState('networkidle')
-  await page.getByRole('combobox', { name: 'Collection' }).click()
-  await page.getByRole('option', { name: 'Cinematic' }).click()
+  const collections = page.getByRole('navigation', { name: 'LUT collections' })
+  await collections.getByRole('button', { name: 'Cinematic' }).click()
   await expect(
-    page.getByRole('combobox', { name: 'Subcategory' }),
-  ).toBeVisible()
+    collections.getByRole('button', { name: 'All' }),
+  ).toHaveAttribute('aria-current', 'true')
   await page.getByRole('button', { name: `Select ${first.name}` }).click()
 
   await expect(details(page).getByText('Standard LUT')).toBeVisible()

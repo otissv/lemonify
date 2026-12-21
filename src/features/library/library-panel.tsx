@@ -11,7 +11,7 @@ export function LibraryPanel({
   page,
   children,
 }: {
-  page: Page.Library | Page.Luts
+  page: Page.Library
   children: React.ReactNode
 }): React.JSX.Element {
   return (

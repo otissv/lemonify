@@ -161,14 +161,10 @@ function LutDelete({
 
 interface LutDetailsProps {
   selected: ReadonlyArray<LutSummary>
-  onClearSelection: () => void
 }
 
 /** The selected LUTs' details; with one, also what uses it, read again when this page or another tab may have changed it. */
-export function LutDetails({
-  selected,
-  onClearSelection,
-}: LutDetailsProps): React.JSX.Element {
+export function LutDetails({ selected }: LutDetailsProps): React.JSX.Element {
   const changed = useLibraryStore((state) => state.usageVersion)
   const single = selected.length === 1 ? selected[0] : undefined
   const usage = useUsage(getLutUsage, USAGE_FAILED, single?.id, changed)
@@ -187,7 +183,7 @@ export function LutDetails({
       )}
       {selected.length === 0 ? (
         <p className="text-body-md text-muted-foreground">
-          Select a LUT to see its details.
+          There are no LUTs here.
         </p>
       ) : (
         <>
@@ -206,9 +202,6 @@ export function LutDetails({
               onProblems={setProblems}
             />
           )}
-          <Button variant="ghost" size="sm" onClick={onClearSelection}>
-            Clear selection
-          </Button>
         </>
       )}
     </div>

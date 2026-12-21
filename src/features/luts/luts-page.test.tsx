@@ -194,7 +194,7 @@ async function openLuts(): Promise<ReturnType<typeof userEvent.setup>> {
 }
 
 function details(): HTMLElement {
-  return screen.getByRole('dialog', { name: 'Details' })
+  return screen.getByRole('region', { name: 'LUT properties' })
 }
 
 describe('the LUTs page (LUT decision 6)', () => {
@@ -279,17 +279,87 @@ describe('the LUTs page (LUT decision 6)', () => {
     ).toBeVisible()
   })
 
-  it('is a page of its own at /luts, apart from the library', async () => {
+  it('puts importing and the preview picture in a toolbar at the top, with no heading', async () => {
+    await openLuts()
+
+    const toolbar = screen.getByRole('toolbar', { name: 'LUTs' })
+    expect(
+      within(toolbar).getByRole('button', { name: 'Import LUTs…' }),
+    ).toBeVisible()
+    expect(
+      within(toolbar).getByRole('button', {
+        name: 'Preview picture: Sample picture',
+      }),
+    ).toBeVisible()
+    expect(within(toolbar).queryByRole('combobox')).toBeNull()
+    for (const button of within(toolbar).getAllByRole('button')) {
+      expect(button).toHaveTextContent('')
+      expect(button).toHaveAttribute('title', button.getAttribute('aria-label'))
+    }
+    expect(within(toolbar).queryByText('Preview picture')).toBeNull()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    const page = toolbar.parentElement
+    expect(page?.firstElementChild).toBe(toolbar)
+    expect(
+      toolbar.compareDocumentPosition(
+        screen.getByRole('list', { name: 'LUTs' }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('shows the LUT properties in the sidebar, in place of the editor and workflow tabs', async () => {
     await openLuts()
 
     expect(
-      screen.getByRole('heading', { name: 'LUTs', level: 1 }),
+      within(details()).getByRole('heading', { name: 'Film' }),
     ).toBeVisible()
+    expect(details().closest('[data-slot="sidebar-inner"]')).not.toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Editor' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: 'Workflow' })).toBeNull()
+    const menu = screen.getByRole('dialog', { name: 'Menu' })
+    expect(
+      within(menu).getByRole('menubar', { name: 'Application' }),
+    ).toBeVisible()
+    expect(within(menu).queryByRole('heading', { name: 'Film' })).toBeNull()
+  })
+
+  it('selects the first LUT on opening, and always keeps one selected', async () => {
+    const user = await openLuts()
+
+    const film = screen.getByRole('button', { name: 'Select Film' })
+    expect(film).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(details()).queryByRole('button', { name: 'Clear selection' }),
+    ).toBeNull()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select Film' }))
+    expect(film).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Select Curve' }))
+    await user.keyboard('{Escape}')
+    expect(
+      screen.getByRole('button', { name: 'Select Curve' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      within(details()).getByRole('heading', { name: 'Curve' }),
+    ).toBeVisible()
+  })
+
+  it('gives the sidebar back its tabs on leaving the page', async () => {
+    const { router } = await renderApp('/luts')
+    await screen.findByRole('list', { name: 'LUTs' })
+
+    await act(() => router.navigate({ to: '/' }))
+
+    expect(await screen.findByRole('tab', { name: 'Editor' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'LUT properties' })).toBeNull()
+  })
+
+  it('is a page of its own at /luts, apart from the library', async () => {
+    await openLuts()
+
     expect(screen.queryByRole('heading', { name: 'Library' })).toBeNull()
     expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
-    expect(
-      within(details()).getByRole('menubar', { name: 'Application' }),
-    ).toBeVisible()
   })
 
   it('imports chosen files and says why one was refused', async () => {
@@ -357,8 +427,13 @@ async function choose(
   user: ReturnType<typeof userEvent.setup>,
   collection: string,
 ): Promise<void> {
-  await user.click(screen.getByRole('combobox', { name: 'Collection' }))
-  await user.click(await screen.findByRole('option', { name: collection }))
+  await user.click(
+    within(collections()).getByRole('button', { name: collection }),
+  )
+}
+
+function collections(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'LUT collections' })
 }
 
 describe('the standard LUTs on the LUTs page', () => {
@@ -372,13 +447,46 @@ describe('the standard LUTs on the LUTs page', () => {
     expect(screen.queryByRole('link', { name: 'Q-DDL' })).toBeNull()
   })
 
+  it('are listed in a sidebar beside the grid, collections opening onto their subcategories', async () => {
+    const user = await openLuts()
+
+    const nav = collections()
+    expect(
+      nav.compareDocumentPosition(screen.getByRole('list', { name: 'LUTs' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Collection' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Subcategory' })).toBeNull()
+    expect(
+      within(nav).getByRole('button', { name: 'My LUTs' }),
+    ).toHaveAttribute('aria-current', 'true')
+    const moods = within(nav).getByRole('button', { name: 'Colour moods' })
+    expect(moods).toHaveAttribute('aria-expanded', 'false')
+    expect(within(nav).queryByRole('button', { name: 'Cool' })).toBeNull()
+
+    await user.click(moods)
+
+    expect(moods).toHaveAttribute('aria-expanded', 'true')
+    expect(within(nav).getByRole('button', { name: 'All' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    expect(within(nav).getByRole('button', { name: 'Cool' })).toBeVisible()
+    expect(
+      within(nav).getByRole('button', { name: 'My LUTs' }),
+    ).not.toHaveAttribute('aria-current')
+  })
+
   it('are narrowed to a subcategory', async () => {
     const user = await openLuts()
-    expect(screen.queryByRole('combobox', { name: 'Subcategory' })).toBeNull()
     await choose(user, 'Colour moods')
 
-    await user.click(screen.getByRole('combobox', { name: 'Subcategory' }))
-    await user.click(await screen.findByRole('option', { name: 'Cool' }))
+    await user.click(
+      within(collections()).getByRole('button', { name: 'Cool' }),
+    )
+    expect(
+      within(collections()).getByRole('button', { name: 'Cool' }),
+    ).toHaveAttribute('aria-current', 'true')
 
     await waitFor(() =>
       expect(listStandardLutPage).toHaveBeenLastCalledWith({

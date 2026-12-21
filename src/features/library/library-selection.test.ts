@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   NO_SELECTION,
+  atLeastOne,
   SelectMode,
   keepExisting,
   selectAll,
@@ -80,5 +81,23 @@ describe('keepExisting', () => {
   it('gives back the same selection when nothing is gone', () => {
     const selection = { ids: ['a'], anchor: 'a' }
     expect(keepExisting(selection, ['a', 'b'])).toBe(selection)
+  })
+})
+
+describe('atLeastOne', () => {
+  it('selects the first shown when nothing is', () => {
+    expect(atLeastOne(NO_SELECTION, ['a', 'b'])).toEqual({
+      ids: ['a'],
+      anchor: 'a',
+    })
+  })
+
+  it('keeps a selection that has something', () => {
+    const selection = { ids: ['b'], anchor: 'b' }
+    expect(atLeastOne(selection, ['a', 'b'])).toBe(selection)
+  })
+
+  it('selects nothing when nothing is shown', () => {
+    expect(atLeastOne(NO_SELECTION, [])).toBe(NO_SELECTION)
   })
 })

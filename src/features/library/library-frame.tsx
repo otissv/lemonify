@@ -6,7 +6,7 @@ interface LibraryFrameProps {
   /** The page's heading. */
   title: string
   /** The kind of page, which decides the actions its keys do. */
-  page: Page.Library | Page.Luts
+  page: Page.Library
   /** What the drop zone holds, for assistive technology. */
   dropLabel: string
   /** What the drop zone says while files are over it. */

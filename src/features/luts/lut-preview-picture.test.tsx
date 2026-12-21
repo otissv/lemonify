@@ -79,9 +79,13 @@ describe('LutPreviewPicturePicker', () => {
 
   it('names the sample when nothing else is chosen', () => {
     renderPicker(PREVIEW_SAMPLE)
-    expect(
-      screen.getByRole('button', { name: 'Preview picture: Sample picture' }),
-    ).toBeVisible()
+    const button = screen.getByRole('button', {
+      name: 'Preview picture: Sample picture',
+    })
+    expect(button).toBeVisible()
+    expect(button).toHaveAttribute('title', 'Preview picture: Sample picture')
+    expect(button).toHaveTextContent('')
+    expect(screen.queryByText('Preview picture')).toBeNull()
     expect(
       screen.queryByRole('button', { name: 'Use sample picture' }),
     ).toBeNull()
@@ -122,6 +126,9 @@ describe('LutPreviewPicturePicker', () => {
 
   it('goes back to the sample', async () => {
     const onChange = renderPicker('one')
+    const button = screen.getByRole('button', { name: 'Use sample picture' })
+    expect(button).toHaveAttribute('title', 'Use sample picture')
+    expect(button).toHaveTextContent('')
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Use sample picture' }),

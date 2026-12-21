@@ -17,6 +17,7 @@ import { ColourRangeDialog } from '@/features/painting/colour-range-dialog'
 import { SelectAndMaskDialog } from '@/features/painting/select-and-mask-dialog'
 import { SelectionAmountDialog } from '@/features/painting/selection-amount-dialog'
 import { MenuPanel } from '@/features/app/menu-panel'
+import { SidebarPanelProvider } from '@/features/app/sidebar-panel'
 import { LiveStatus } from '@/features/realtime/live-status'
 import { useRealtime } from '@/features/realtime/use-realtime'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -88,33 +89,35 @@ export function AppLayout(): React.JSX.Element {
   return (
     <KeybindingsProvider>
       <ImageOpenerProvider>
-        <SidebarProvider
-          open={sidebarOpen}
-          onOpenChange={setSidebarOpen}
-          style={sidebarWidthStyle(sidebarWidth)}
-          data-resizing={sidebarResizing ? true : undefined}
-          data-settling={settled ? undefined : true}
-          className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none data-settling:[&_[data-slot=sidebar-container]]:transition-none data-settling:[&_[data-slot=sidebar-gap]]:transition-none"
-        >
-          <SidebarInset className="h-svh">
-            <main className="relative min-h-0 flex-1 overflow-hidden">
-              <Outlet />
-              {ownsPanel ? null : <MenuPanel />}
-              {ownsPanel ? null : <KeyBindings page={Page.Home} />}
-              <LiveStatus />
-            </main>
-          </SidebarInset>
-          <AppSidebar />
-          <ShortcutsDialog />
-          <CreditsDialog />
-          <TextScriptDialog />
-          <AiToolsDialog />
-          <SelectionAmountDialog />
-          <SelectAndMaskDialog />
-          <ColourRangeDialog />
-          <NewDocumentDialog />
-          <CreateFromDialog />
-        </SidebarProvider>
+        <SidebarPanelProvider>
+          <SidebarProvider
+            open={sidebarOpen}
+            onOpenChange={setSidebarOpen}
+            style={sidebarWidthStyle(sidebarWidth)}
+            data-resizing={sidebarResizing ? true : undefined}
+            data-settling={settled ? undefined : true}
+            className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none data-settling:[&_[data-slot=sidebar-container]]:transition-none data-settling:[&_[data-slot=sidebar-gap]]:transition-none"
+          >
+            <SidebarInset className="h-svh">
+              <main className="relative min-h-0 flex-1 overflow-hidden">
+                <Outlet />
+                {ownsPanel ? null : <MenuPanel />}
+                {ownsPanel ? null : <KeyBindings page={Page.Home} />}
+                <LiveStatus />
+              </main>
+            </SidebarInset>
+            <AppSidebar />
+            <ShortcutsDialog />
+            <CreditsDialog />
+            <TextScriptDialog />
+            <AiToolsDialog />
+            <SelectionAmountDialog />
+            <SelectAndMaskDialog />
+            <ColourRangeDialog />
+            <NewDocumentDialog />
+            <CreateFromDialog />
+          </SidebarProvider>
+        </SidebarPanelProvider>
       </ImageOpenerProvider>
     </KeybindingsProvider>
   )

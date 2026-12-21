@@ -1,4 +1,8 @@
 import {
+  SidebarPanelOutlet,
+  useSidebarPanelShown,
+} from '@/features/app/sidebar-panel'
+import {
   RiArrowDownSLine,
   RiArrowLeftSLine,
   RiArrowRightSLine,
@@ -743,6 +747,7 @@ export function AppSidebar(): React.JSX.Element {
   const tab = useUiStore((state) => state.sidebarTab)
   const visitTrail = useUiStore((state) => state.visitTrail)
   const setTab = useUiStore((state) => state.setSidebarTab)
+  const pagePanel = useSidebarPanelShown()
 
   useEffect(() => {
     const fromRoute = pathname.startsWith('/workflows/')
@@ -770,30 +775,33 @@ export function AppSidebar(): React.JSX.Element {
 
   return (
     <Sidebar side="right" collapsible="offcanvas">
-      <Tabs
-        value={tab}
-        onValueChange={handleTabChange}
-        className="min-h-0 flex-1 gap-0"
-      >
-        <div className="flex h-16 shrink-0 items-center px-4">
-          <TabsList className="w-full">
-            {Object.values(SidebarTab).map((value) => (
-              <TabsTrigger key={value} value={value}>
-                {TAB_LABELS[value]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
-        <SidebarContent>
-          <TabsContent value={SidebarTab.Editor}>
-            <EditorTab />
-          </TabsContent>
-          <TabsContent value={SidebarTab.Workflow}>
-            <WorkflowTab />
-          </TabsContent>
-        </SidebarContent>
-      </Tabs>
-      {tab === SidebarTab.Editor && <SidebarToolbar />}
+      <SidebarPanelOutlet />
+      {pagePanel ? null : (
+        <Tabs
+          value={tab}
+          onValueChange={handleTabChange}
+          className="min-h-0 flex-1 gap-0"
+        >
+          <div className="flex h-16 shrink-0 items-center px-4">
+            <TabsList className="w-full">
+              {Object.values(SidebarTab).map((value) => (
+                <TabsTrigger key={value} value={value}>
+                  {TAB_LABELS[value]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <SidebarContent>
+            <TabsContent value={SidebarTab.Editor}>
+              <EditorTab />
+            </TabsContent>
+            <TabsContent value={SidebarTab.Workflow}>
+              <WorkflowTab />
+            </TabsContent>
+          </SidebarContent>
+        </Tabs>
+      )}
+      {!pagePanel && tab === SidebarTab.Editor && <SidebarToolbar />}
       {pathname.startsWith(LAYER_TOOLBAR_PATH) ? null : <SidebarEdgeToggle />}
       <SidebarResizeHandle />
     </Sidebar>

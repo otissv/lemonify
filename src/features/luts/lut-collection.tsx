@@ -12,6 +12,9 @@ export type LutView = { collection: string; subcategory?: string }
 
 export const OWN_VIEW: LutView = { collection: OWN_LUTS }
 
+/** What the User's own LUTs are called wherever a list offers them. */
+export const OWN_LUTS_LABEL = 'My LUTs'
+
 export function lutsIn(
   { collection, subcategory }: LutView,
   own: ReadonlyArray<LutSummary>,
@@ -38,7 +41,7 @@ export function LutCollectionSelect({
   onChange,
 }: LutViewProps): React.JSX.Element {
   const labels = useMemo(() => {
-    const found: Record<string, string> = { [OWN_LUTS]: 'Your LUTs' }
+    const found: Record<string, string> = { [OWN_LUTS]: OWN_LUTS_LABEL }
     for (const { id, label } of categories) found[id] = label
     return found
   }, [categories])
