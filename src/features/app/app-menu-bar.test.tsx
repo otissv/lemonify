@@ -31,7 +31,7 @@ import {
   listWorkflowRuns,
   listWorkflows,
 } from '@/features/workflows/workflow-functions'
-import { Tool, useUiStore } from '@/store/ui-store'
+import { SidebarTab, Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import {
   DOCUMENT_ID,
@@ -129,37 +129,18 @@ describe('AppMenuBar', () => {
   })
 
   describe('with no document open', () => {
-    it('floats in a Menu panel, with no header on the page', async () => {
+    it('sits in the bar at the top of the page', async () => {
       await renderApp()
 
-      const panel = await screen.findByRole('dialog', { name: 'Menu' })
+      const banner = await screen.findByRole('banner')
       expect(
-        within(panel).getByRole('menubar', { name: 'Application' }),
+        within(banner).getByRole('menubar', { name: 'Application' }),
       ).toBeVisible()
-      expect(screen.queryByRole('banner')).not.toBeInTheDocument()
       expect(
-        within(panel)
+        within(banner)
           .getAllByRole('menuitem')
           .map((item) => item.textContent),
       ).toEqual(['File', 'View', 'Help', 'Account'])
-    })
-
-    it('draws no line under the menu, since nothing is below it, and adds no padding', async () => {
-      await renderApp()
-
-      const panel = await screen.findByRole('dialog', { name: 'Menu' })
-      const menu = within(panel).getByRole('menubar', { name: 'Application' })
-      const lined: Array<Element> = []
-      for (
-        let element: Element | null = menu;
-        element !== null && element !== panel;
-        element = element.parentElement
-      ) {
-        if (element.classList.contains('border-b')) lined.push(element)
-      }
-
-      expect(lined).toHaveLength(0)
-      expect(menu.parentElement).not.toHaveClass('px-2', 'py-1')
     })
 
     it('opens the New document dialog from File, with its key shown', async () => {
@@ -280,6 +261,20 @@ describe('AppMenuBar', () => {
         within(view).getByRole('menuitemcheckbox', { name: 'Sidebar' }),
       )
       expect(useUiStore.getState().sidebarOpen).toBe(true)
+    })
+
+    it('shows the editor and the workflow from the View menu, as the sidebar tabs do', async () => {
+      vi.mocked(listSources).mockResolvedValue([])
+      const user = userEvent.setup()
+      await renderApp('/luts')
+
+      let view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'Workflow' }))
+      expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Workflow)
+
+      view = await openMenu(user, 'View')
+      await user.click(within(view).getByRole('menuitem', { name: 'Editor' }))
+      expect(useUiStore.getState().sidebarTab).toBe(SidebarTab.Editor)
     })
 
     it('shows the LUTs page from the View menu', async () => {
@@ -555,19 +550,21 @@ describe('AppMenuBar', () => {
       })
     })
 
-    it('lives inside the Tools panel', async () => {
+    it('sits in the bar at the top of the page, not in the Tools panel', async () => {
       vi.mocked(getDocument).mockResolvedValue(documentView())
       await renderApp(`/documents/${DOCUMENT_ID}`)
 
       const panel = await screen.findByRole('dialog', { name: 'Tools' })
 
+      expect(within(panel).queryByRole('menubar')).toBeNull()
       expect(
-        within(panel).getByRole('menubar', { name: 'Application' }),
+        within(screen.getByRole('banner')).getByRole('menubar', {
+          name: 'Application',
+        }),
       ).toBeVisible()
       expect(
         screen.queryByRole('dialog', { name: 'Menu' }),
       ).not.toBeInTheDocument()
-      expect(screen.queryByRole('banner')).not.toBeInTheDocument()
     })
 
     it('closes the document from File, going home and keeping it in Recent', async () => {
@@ -951,14 +948,22 @@ describe('AppMenuBar', () => {
 
       const view = await openMenu(user, 'View')
       expect(itemLabels(view)).toEqual([
-        'Tools',
         'Options',
-        'Sidebar',
+        'Tools',
+        'Editor',
         'Library',
         'LUTs',
-        'Step preview',
+        'Workflow',
         'Run panel',
+        'Sidebar',
+        'Step preview',
       ])
+      for (const item of within(view).getAllByRole('menuitem')) {
+        expect(item, item.textContent ?? '').toHaveAttribute(
+          'data-inset',
+          'true',
+        )
+      }
       await user.keyboard('{Escape}')
 
       const file = await openMenu(user, 'File')

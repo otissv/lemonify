@@ -12,6 +12,7 @@ import {
 import { canRunAction, runAction } from '@/features/keybindings/action-runner'
 import type { ActionContext } from '@/features/keybindings/action-runner'
 import { actionById } from '@/features/keybindings/actions'
+import { cn } from '@/lib/utils'
 import { useActionHint } from '@/features/keybindings/use-action-hint'
 
 interface ActionItemProps {
@@ -19,6 +20,11 @@ interface ActionItemProps {
   context: ActionContext
   /** What the item says when it is not the action's own label, e.g. with an ellipsis. */
   label?: string
+}
+
+interface ActionMenuItemProps extends ActionItemProps {
+  /** Starts the text where a ticked item's text starts, in a menu that has ticked items. */
+  inset: boolean
 }
 
 function labelOf(actionId: string, label: string | undefined): string {
@@ -30,7 +36,8 @@ export function ActionMenuItem({
   actionId,
   context,
   label,
-}: ActionItemProps): React.JSX.Element {
+  inset,
+}: ActionMenuItemProps): React.JSX.Element {
   const { shown, aria } = useActionHint(actionId)
 
   const handleSelect = useCallback((): void => {
@@ -39,6 +46,8 @@ export function ActionMenuItem({
 
   return (
     <MenubarItem
+      data-inset={inset ? true : undefined}
+      className={cn(inset && 'pl-8')}
       disabled={!canRunAction(actionId, context)}
       aria-keyshortcuts={aria}
       onSelect={handleSelect}
@@ -120,6 +129,9 @@ export function ActionMenu({
 }: ActionMenuProps): React.JSX.Element | null {
   const shown = shownSections(sections, context)
   if (shown.length === 0) return null
+  const inset = shown.some((entries) =>
+    entries.some(({ checked }) => checked !== undefined),
+  )
   return (
     <MenubarMenu>
       <MenubarTrigger>{title}</MenubarTrigger>
@@ -134,6 +146,7 @@ export function ActionMenu({
                   actionId={entry.actionId}
                   context={context}
                   label={entry.label}
+                  inset={inset}
                 />
               ) : (
                 <ActionCheckboxItem

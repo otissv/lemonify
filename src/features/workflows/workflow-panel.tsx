@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 
-import { AppMenuBar } from '@/features/app/app-menu-bar'
 import { TabsContent } from '@/components/ui/tabs'
 import { isAiStepTool } from '@/features/ai/ai-tools'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
@@ -144,11 +143,7 @@ export function WorkflowPanel(props: WorkflowPanelProps): React.JSX.Element {
   )
 
   return (
-    <FloatingPanel
-      label="Tools"
-      className="w-80"
-      menu={<AppMenuBar workflowId={workflow.id} />}
-    >
+    <FloatingPanel label="Tools" className="w-80">
       <ToolTabs
         tools={WORKFLOW_TOOLS}
         shown={shown}

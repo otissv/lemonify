@@ -106,6 +106,21 @@ describe('the actions', () => {
     expect(DEFAULT_KEYBINDINGS.bindings['view.library']).toEqual(['alt+l'])
   })
 
+  it('include showing the editor and the workflow, everywhere', () => {
+    expect(actionById('view.editor')?.label).toBe('Show the editor')
+    expect(actionById('view.workflow')?.label).toBe('Show the workflow')
+    for (const id of ['view.editor', 'view.workflow']) {
+      expect(actionById(id)?.group, id).toBe('View')
+      expect(actionById(id)?.contexts, id).toEqual([
+        Page.Home,
+        Page.Document,
+        Page.Workflow,
+        Page.Library,
+        Page.Luts,
+      ])
+    }
+  })
+
   it('include showing the LUTs page, everywhere, on Alt+Shift+L', () => {
     const luts = actionById('view.luts')
     expect(luts?.label).toBe('Show the LUTs')

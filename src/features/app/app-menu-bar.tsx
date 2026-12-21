@@ -14,6 +14,7 @@ import { ActionMenu } from '@/features/keybindings/action-menu-items'
 import type { ActionMenuEntry } from '@/features/keybindings/action-menu-items'
 import { Page, toolActionId } from '@/features/keybindings/actions'
 import { useActionContext } from '@/features/keybindings/use-action-context'
+import type { MenuPage } from '@/features/app/menu-page'
 import { LUT_STEP_KIND } from '@/features/luts/lut-step'
 import { SidePanelTab, useUiStore } from '@/store/ui-store'
 
@@ -43,11 +44,12 @@ const FILE_SECTIONS: Sections = [
   [{ actionId: 'file.close' }],
 ]
 
+/** The panels, in alphabetical order. */
 const PANEL_SECTION: ReadonlyArray<ActionMenuEntry> = [
-  { actionId: 'panel.tools', label: 'Tools' },
-  { actionId: 'panel.options', label: 'Options' },
   { actionId: 'panel.export', label: 'Export' },
+  { actionId: 'panel.options', label: 'Options' },
   { actionId: 'panel.results', label: 'Results' },
+  { actionId: 'panel.tools', label: 'Tools' },
 ]
 
 /** The Select menu (decision 38 of the painting to-do), for the selected pixel layer. */
@@ -74,33 +76,23 @@ const HELP_SECTIONS: Sections = [
 ]
 
 interface AppMenuBarProps {
-  /** The kind of page, when it is neither a document's nor a workflow's: the library and LUTs pages say so. */
-  page?: Page.Home | Page.Library | Page.Luts
-  /** The document the edit and panel items act on; none on pages without one. */
-  documentId?: string
-  /** The workflow whose page this is; its menu offers what applies to a workflow. */
-  workflowId?: string
-}
-
-function pageOf(props: AppMenuBarProps): Page {
-  if (props.documentId !== undefined) return Page.Document
-  if (props.workflowId !== undefined) return Page.Workflow
-  return props.page ?? Page.Home
+  /** The page shown, and the document or workflow open on it, which the items act on. */
+  menu: MenuPage
 }
 
 /**
  * The application's menu: opening images, editing, the view and the account.
- * It sits at the top of the floating panel, so the page has no header of its
- * own and the image can fill the space. Each item does an action through the
+ * It sits in the bar across the top of every page. Each item does an action through the
  * same code as its key and shows the key the User has for it, and only the
  * actions that apply on the page are offered.
  */
-export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
-  const { documentId, workflowId } = props
+export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
+  const documentId = menu.page === Page.Document ? menu.documentId : undefined
+  const workflowId = menu.page === Page.Workflow ? menu.workflowId : undefined
   const router = useRouter()
   const navigate = useNavigate()
   const { actor } = rootRoute.useRouteContext()
-  const context = useActionContext(pageOf(props), documentId ?? workflowId)
+  const context = useActionContext(menu.page, documentId ?? workflowId)
   const showOriginal = useUiStore((state) =>
     documentId === undefined
       ? false
@@ -148,18 +140,22 @@ export function AppMenuBar(props: AppMenuBarProps): React.JSX.Element {
   const viewSections: Sections = [
     PANEL_SECTION,
     [
-      { actionId: 'view.sidebar', label: 'Sidebar', checked: sidebarOpen },
+      { actionId: 'view.editor', label: 'Editor' },
       { actionId: 'view.library', label: 'Library' },
       { actionId: 'view.luts', label: 'LUTs' },
-      {
-        actionId: 'view.stepPreview',
-        label: 'Step preview',
-        checked: sidePanelTab === SidePanelTab.Preview,
-      },
+      { actionId: 'view.workflow', label: 'Workflow' },
+    ],
+    [
       {
         actionId: 'view.runPanel',
         label: 'Run panel',
         checked: sidePanelTab === SidePanelTab.Runs,
+      },
+      { actionId: 'view.sidebar', label: 'Sidebar', checked: sidebarOpen },
+      {
+        actionId: 'view.stepPreview',
+        label: 'Step preview',
+        checked: sidePanelTab === SidePanelTab.Preview,
       },
     ],
   ]

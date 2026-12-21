@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Page } from '@/features/keybindings/actions'
-import { MenuPanel } from '@/features/app/menu-panel'
 import { SidebarPanel } from '@/features/app/sidebar-panel'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { LibraryDropZone } from '@/features/library/library-drop-zone'
@@ -227,7 +226,6 @@ export function LutsPage(): React.JSX.Element {
           </div>
         </LibraryDropZone>
       </div>
-      <MenuPanel page={Page.Luts} />
     </div>
   )
 }

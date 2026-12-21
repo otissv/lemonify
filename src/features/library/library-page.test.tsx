@@ -143,9 +143,7 @@ describe('the library page', () => {
     expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
     expect(screen.queryByRole('list', { name: 'LUTs' })).toBeNull()
     expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
-    expect(
-      within(details()).getByRole('menubar', { name: 'Application' }),
-    ).toBeVisible()
+    expect(within(details()).queryByRole('menubar')).toBeNull()
     expect(
       within(details()).getByText('Select an image to see its details.'),
     ).toBeVisible()

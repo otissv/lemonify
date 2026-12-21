@@ -316,10 +316,11 @@ describe('the LUTs page (LUT decision 6)', () => {
     expect(details().closest('[data-slot="sidebar-inner"]')).not.toBeNull()
     expect(screen.queryByRole('tab', { name: 'Editor' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Workflow' })).toBeNull()
-    const menu = screen.getByRole('dialog', { name: 'Menu' })
+    const menu = screen.getByRole('banner')
     expect(
       within(menu).getByRole('menubar', { name: 'Application' }),
     ).toBeVisible()
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
     expect(within(menu).queryByRole('heading', { name: 'Film' })).toBeNull()
   })
 

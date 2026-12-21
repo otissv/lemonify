@@ -13,8 +13,6 @@ import { useUiStore } from '@/store/ui-store'
 interface FloatingPanelProps {
   label: string
   className?: string
-  /** Shown in the top row, beside the handle that moves the panel. */
-  menu?: React.ReactNode
   /** What sits under the top row. With none, the row has no line under it. */
   children?: React.ReactNode
 }
@@ -37,7 +35,6 @@ function sizeOf(element: Element | null): Size {
 export function FloatingPanel({
   label,
   className,
-  menu,
   children,
 }: FloatingPanelProps): React.JSX.Element {
   const panelRef = useRef<HTMLElement>(null)
@@ -142,7 +139,6 @@ export function FloatingPanel({
           showBody && 'border-b border-white/15',
         )}
       >
-        {menu}
         <button
           type="button"
           aria-label="Move panel"

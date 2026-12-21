@@ -1,3 +1,4 @@
+import { useShowSidebarTab } from '@/features/app/use-show-sidebar-tab'
 import {
   SidebarPanelOutlet,
   useSidebarPanelShown,
@@ -47,7 +48,6 @@ import { useImageOpener } from '@/features/app/image-opener'
 import { Page } from '@/features/keybindings/actions'
 import { useActionContext } from '@/features/keybindings/use-action-context'
 import { Input } from '@/components/ui/input'
-import { sidebarTabTarget } from '@/features/app/sidebar-tab-nav'
 import { filterByQuery } from '@/features/app/sidebar-search'
 import type { DocumentSummary } from '@/features/documents/document'
 import {
@@ -739,15 +739,13 @@ function SidebarEdgeToggle(): React.JSX.Element {
 }
 
 export function AppSidebar(): React.JSX.Element {
-  const { documents, workflows } = rootRoute.useLoaderData()
-  const navigate = useNavigate()
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
   const tab = useUiStore((state) => state.sidebarTab)
-  const visitTrail = useUiStore((state) => state.visitTrail)
   const setTab = useUiStore((state) => state.setSidebarTab)
   const pagePanel = useSidebarPanelShown()
+  const showTab = useShowSidebarTab()
 
   useEffect(() => {
     const fromRoute = pathname.startsWith('/workflows/')
@@ -760,17 +758,7 @@ export function AppSidebar(): React.JSX.Element {
 
   function handleTabChange(value: string): void {
     if (!isSidebarTab(value) || value === tab) return
-    setTab(value)
-    const target = sidebarTabTarget(value, visitTrail, documents, workflows)
-    if (target.kind === 'home') {
-      void navigate({ to: '/' })
-      return
-    }
-    if (target.kind === 'document') {
-      void navigate({ to: '/documents/$id', params: { id: target.id } })
-      return
-    }
-    void navigate({ to: '/workflows/$id', params: { id: target.id } })
+    showTab(value)
   }
 
   return (

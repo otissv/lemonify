@@ -77,10 +77,6 @@ import { RunItemState } from '@/server/workflows/run-items'
 import type { RunView, WorkflowView } from '@/server/services/workflow-service'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/app/app-menu-bar', () => ({
-  AppMenuBar: () => <div role="menubar" aria-label="Application" />,
-}))
-
 vi.mock('@/features/keybindings/key-bindings', () => ({
   KeyBindings: () => null,
 }))

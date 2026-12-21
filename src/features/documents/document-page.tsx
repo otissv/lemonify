@@ -8,7 +8,6 @@ import { DocumentDrawing } from '@/features/documents/document-drawing'
 import { useBrowserPlanned } from '@/features/documents/use-browser-plan'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
-import { MenuPanel } from '@/features/app/menu-panel'
 import { useRenderEngine } from '@/features/render-engine/use-render-engine'
 import { ToolsPanel } from '@/features/tools/tools-panel'
 import { DocumentLayerToolbar } from '@/features/layer-tools/document-layer-toolbar'
@@ -56,7 +55,7 @@ export function DocumentPage({
           documentId={id}
           catalogues={catalogues}
         />
-        {loaded ? (
+        {loaded && (
           <>
             <DocumentNotices documentId={id} />
             <ToolsPanel
@@ -66,8 +65,6 @@ export function DocumentPage({
               layerTools={LAYER_TOOLS}
             />
           </>
-        ) : (
-          <MenuPanel />
         )}
       </div>
       <DocumentLayerToolbar documentId={id} tools={LAYER_TOOLS}>

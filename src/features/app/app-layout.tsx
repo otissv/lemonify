@@ -16,7 +16,7 @@ import { ShortcutsDialog } from '@/features/keybindings/shortcuts-dialog'
 import { ColourRangeDialog } from '@/features/painting/colour-range-dialog'
 import { SelectAndMaskDialog } from '@/features/painting/select-and-mask-dialog'
 import { SelectionAmountDialog } from '@/features/painting/selection-amount-dialog'
-import { MenuPanel } from '@/features/app/menu-panel'
+import { AppTopBar } from '@/features/app/app-top-bar'
 import { SidebarPanelProvider } from '@/features/app/sidebar-panel'
 import { LiveStatus } from '@/features/realtime/live-status'
 import { useRealtime } from '@/features/realtime/use-realtime'
@@ -64,22 +64,26 @@ function usePreferencesSettled(): boolean {
   return settled
 }
 
-/** Pages that bring their own floating panel. */
-const PANEL_PATHS = ['/documents/', '/workflows/', '/library', '/luts']
+/** Pages that set up the keys for their own kind of page. */
+const OWN_KEYS_PATHS = ['/documents/', '/workflows/', '/library', '/luts']
+
+const TOP_BAR_STYLE: React.CSSProperties = {
+  '--top-bar-height': '2.5rem',
+} as React.CSSProperties
 
 /**
- * The shell has no header: everything the header held lives in the menu of the
- * floating panel, so the page fills the whole area. A document page and a workflow
- * page bring their own panel; every other page gets one holding just the menu.
+ * The shell: the menu bar across the top of every page, and under it the page
+ * beside the sidebar. The sidebar is pushed down by the bar's height, so the
+ * bar spans the whole width.
  */
 export function AppLayout(): React.JSX.Element {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const setSidebarOpen = useUiStore((state) => state.setSidebarOpen)
   const sidebarWidth = useUiStore((state) => state.sidebarWidth)
   const sidebarResizing = useUiStore((state) => state.sidebarResizing)
-  const ownsPanel = useRouterState({
+  const ownsKeys = useRouterState({
     select: (state) =>
-      PANEL_PATHS.some((path) => state.location.pathname.startsWith(path)),
+      OWN_KEYS_PATHS.some((path) => state.location.pathname.startsWith(path)),
   })
 
   useRealtime()
@@ -90,33 +94,35 @@ export function AppLayout(): React.JSX.Element {
     <KeybindingsProvider>
       <ImageOpenerProvider>
         <SidebarPanelProvider>
-          <SidebarProvider
-            open={sidebarOpen}
-            onOpenChange={setSidebarOpen}
-            style={sidebarWidthStyle(sidebarWidth)}
-            data-resizing={sidebarResizing ? true : undefined}
-            data-settling={settled ? undefined : true}
-            className="data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none data-settling:[&_[data-slot=sidebar-container]]:transition-none data-settling:[&_[data-slot=sidebar-gap]]:transition-none"
-          >
-            <SidebarInset className="h-svh">
-              <main className="relative min-h-0 flex-1 overflow-hidden">
-                <Outlet />
-                {ownsPanel ? null : <MenuPanel />}
-                {ownsPanel ? null : <KeyBindings page={Page.Home} />}
-                <LiveStatus />
-              </main>
-            </SidebarInset>
-            <AppSidebar />
-            <ShortcutsDialog />
-            <CreditsDialog />
-            <TextScriptDialog />
-            <AiToolsDialog />
-            <SelectionAmountDialog />
-            <SelectAndMaskDialog />
-            <ColourRangeDialog />
-            <NewDocumentDialog />
-            <CreateFromDialog />
-          </SidebarProvider>
+          <div className="flex h-svh flex-col" style={TOP_BAR_STYLE}>
+            <AppTopBar />
+            <SidebarProvider
+              open={sidebarOpen}
+              onOpenChange={setSidebarOpen}
+              style={sidebarWidthStyle(sidebarWidth)}
+              data-resizing={sidebarResizing ? true : undefined}
+              data-settling={settled ? undefined : true}
+              className="min-h-0 flex-1 [&_[data-slot=sidebar-container]]:top-(--top-bar-height) [&_[data-slot=sidebar-container]]:h-[calc(100svh-var(--top-bar-height))] data-resizing:cursor-col-resize data-resizing:select-none data-resizing:[&_[data-slot=sidebar-container]]:transition-none data-resizing:[&_[data-slot=sidebar-gap]]:transition-none data-settling:[&_[data-slot=sidebar-container]]:transition-none data-settling:[&_[data-slot=sidebar-gap]]:transition-none"
+            >
+              <SidebarInset className="h-full">
+                <main className="relative min-h-0 flex-1 overflow-hidden">
+                  <Outlet />
+                  {ownsKeys ? null : <KeyBindings page={Page.Home} />}
+                  <LiveStatus />
+                </main>
+              </SidebarInset>
+              <AppSidebar />
+              <ShortcutsDialog />
+              <CreditsDialog />
+              <TextScriptDialog />
+              <AiToolsDialog />
+              <SelectionAmountDialog />
+              <SelectAndMaskDialog />
+              <ColourRangeDialog />
+              <NewDocumentDialog />
+              <CreateFromDialog />
+            </SidebarProvider>
+          </div>
         </SidebarPanelProvider>
       </ImageOpenerProvider>
     </KeybindingsProvider>

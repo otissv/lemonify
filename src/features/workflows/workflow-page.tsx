@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 import { ResizeHandle } from '@/components/ui/resize-handle'
-import { MenuPanel } from '@/features/app/menu-panel'
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
@@ -111,7 +110,6 @@ function PageMessage({
       <p role={role} className="p-6 text-body-md text-muted-foreground">
         {children}
       </p>
-      <MenuPanel />
     </div>
   )
 }

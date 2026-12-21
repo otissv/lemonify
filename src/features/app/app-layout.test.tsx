@@ -731,17 +731,20 @@ describe('AppLayout', () => {
     })
   })
 
-  it('has no header: the page fills the area and the menu is in the panel', async () => {
+  it('has the menu bar across the top of every page, and in no floating panel', async () => {
     await renderApp()
 
-    expect(screen.queryByRole('banner')).not.toBeInTheDocument()
-    expect(screen.getByRole('main').className).not.toMatch(/\bp-\d/)
+    const banner = await screen.findByRole('banner')
     expect(
-      within(await screen.findByRole('dialog', { name: 'Menu' })).getByRole(
-        'menubar',
-        { name: 'Application' },
-      ),
+      within(banner).getByRole('menubar', { name: 'Application' }),
     ).toBeVisible()
+    expect(screen.getAllByRole('menubar')).toHaveLength(1)
+    expect(
+      banner.compareDocumentPosition(screen.getByRole('main')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getByRole('main').className).not.toMatch(/\bp-\d/)
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
   })
 
   describe('reordering documents', () => {
@@ -1173,15 +1176,16 @@ describe('AppLayout', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('is not shown on the home page, which has only the menu panel', async () => {
+    it('is not shown on the home page, which floats no panel', async () => {
       await renderApp()
 
       expect(
+        await screen.findByRole('menubar', { name: 'Application' }),
+      ).toBeVisible()
+      expect(
         screen.queryByRole('dialog', { name: 'Tools' }),
       ).not.toBeInTheDocument()
-      expect(
-        await screen.findByRole('dialog', { name: 'Menu' }),
-      ).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
     })
 
     it('leaves the menu available while a document has not loaded', async () => {
@@ -1189,7 +1193,11 @@ describe('AppLayout', () => {
       await renderApp(`/documents/${FIRST_ID}`)
       await screen.findByRole('alert')
 
-      expect(screen.getByRole('dialog', { name: 'Menu' })).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('banner')).getByRole('menubar', {
+          name: 'Application',
+        }),
+      ).toBeVisible()
     })
   })
 })

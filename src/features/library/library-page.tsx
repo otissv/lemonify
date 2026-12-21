@@ -149,7 +149,7 @@ export function LibraryPage(): React.JSX.Element {
       dropHint="Drop images to upload them"
       onFiles={addUploads}
       panel={
-        <LibraryPanel page={Page.Library}>
+        <LibraryPanel>
           <LibraryDetails
             selected={selected}
             choice={choice}

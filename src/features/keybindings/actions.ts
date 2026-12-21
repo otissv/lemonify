@@ -157,6 +157,8 @@ const STATIC_ACTIONS: ReadonlyArray<ActionDefinition> = [
   action('view.sidebar', 'Show or hide the sidebar', VIEW, EVERYWHERE),
   action('view.library', 'Show the library', VIEW, EVERYWHERE),
   action('view.luts', 'Show the LUTs', VIEW, EVERYWHERE),
+  action('view.editor', 'Show the editor', VIEW, EVERYWHERE),
+  action('view.workflow', 'Show the workflow', VIEW, EVERYWHERE),
   action(
     'view.stepPreview',
     'Show or hide the step preview',

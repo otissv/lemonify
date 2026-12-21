@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 
-import { AppMenuBar } from '@/features/app/app-menu-bar'
 import { FloatingPanel } from '@/features/tools/floating-panel'
 import { ExportOptions } from '@/features/export/export-options'
 import { LutExportOptions } from '@/features/luts/lut-export-options'
@@ -64,11 +63,7 @@ export function ToolsPanel({
   const shown = shownTool(DOCUMENT_TOOLS, activeTool, disabled)
 
   return (
-    <FloatingPanel
-      label="Tools"
-      className="w-80"
-      menu={<AppMenuBar documentId={documentId} />}
-    >
+    <FloatingPanel label="Tools" className="w-80">
       <ToolTabs
         tools={DOCUMENT_TOOLS}
         shown={shown}
