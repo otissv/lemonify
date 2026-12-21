@@ -3,7 +3,7 @@ import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { LibraryDropZone } from '@/features/library/library-drop-zone'
 
 interface LibraryFrameProps {
-  /** The page's heading. */
+  /** The page's heading, for assistive technology only. */
   title: string
   /** The kind of page, which decides the actions its keys do. */
   page: Page.Library
@@ -37,9 +37,7 @@ export function LibraryFrame({
         className="min-h-0 w-full flex-1 overflow-y-auto"
       >
         <div className="flex flex-col gap-4 px-6 py-8">
-          <h1 className="text-display-md font-light text-muted-foreground">
-            {title}
-          </h1>
+          <h1 className="sr-only">{title}</h1>
           {children}
         </div>
       </LibraryDropZone>

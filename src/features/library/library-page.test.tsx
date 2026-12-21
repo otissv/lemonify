@@ -148,7 +148,7 @@ describe('the library page', () => {
 
     expect(
       screen.getByRole('heading', { name: 'Library', level: 1 }),
-    ).toBeVisible()
+    ).toHaveClass('sr-only')
     expect(within(screen.getByRole('main')).queryByRole('tab')).toBeNull()
     expect(screen.queryByRole('list', { name: 'LUTs' })).toBeNull()
     expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
@@ -214,6 +214,7 @@ describe('the library page', () => {
     )
 
     const sort = screen.getByRole('combobox', { name: 'Sort by' })
+    expect(screen.queryByText('Sort by')).toBeNull()
     await user.selectOptions(sort, 'Largest first')
     expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
     await user.selectOptions(sort, 'Name')
