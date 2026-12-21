@@ -374,7 +374,6 @@ export const LUT_COMMANDS = {
   list: [lutListCommand],
   standard: [lutListCommand],
   categories: [lutCategoriesCommand],
-  preview: { screenOnly: 'pictures each LUT on the Library page' },
   standardPage: {
     screenOnly:
       'pages the standard LUTs as the Library page scrolls; `lut list` lists them all',

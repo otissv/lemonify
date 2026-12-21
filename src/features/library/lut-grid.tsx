@@ -10,7 +10,7 @@ import {
 } from '@/features/library/library-parts'
 import type { SelectMode } from '@/features/library/library-selection'
 import type { LutSummary } from '@/features/luts/lut.schema'
-import { lutPreviewUrl } from '@/features/luts/lut-url'
+import { LutTilePicture } from '@/features/luts/lut-tile-picture'
 import { cn } from '@/lib/utils'
 
 /** "3D · 33": the kind of LUT and the size of its grid. */
@@ -52,12 +52,7 @@ function LutTile({ lut, selected, onSelect }: LutTileProps): React.JSX.Element {
         onKeyDown={handleKeyDown}
         onKeyUp={handleKeyUp}
       >
-        <img
-          src={lutPreviewUrl(lut.id)}
-          alt=""
-          loading="lazy"
-          className="aspect-square w-full bg-muted object-cover"
-        />
+        <LutTilePicture lutId={lut.id} />
         <span className="w-full truncate px-3 text-body-md">{lut.name}</span>
         <span className="px-3 text-caption text-muted-foreground">
           {lutShape(lut)}

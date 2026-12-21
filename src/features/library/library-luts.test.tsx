@@ -10,6 +10,14 @@ import {
   listStandardCategories,
   listStandardLutPage,
 } from '@/features/luts/lut-functions'
+import { LUT_TILE_SIZE } from '@/features/luts/lut-tile'
+import {
+  LutTileReplyType,
+  LutTileRequestType,
+} from '@/features/luts/lut-tile-protocol'
+import type { LutTileRequest } from '@/features/luts/lut-tile-protocol'
+import { startLutTileWorker } from '@/features/luts/lut-tile-worker-start'
+import type { LutTileWorkerLike } from '@/features/luts/lut-tile-client'
 import { uploadLut } from '@/features/luts/upload-lut'
 import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
@@ -46,6 +54,37 @@ vi.mock('@/features/luts/lut-functions', () => ({
   getLutUsage: vi.fn(),
 }))
 vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
+vi.mock('@/features/luts/lut-tile-worker-start', () => ({
+  startLutTileWorker: vi.fn(),
+}))
+
+/** A worker that reads every sample and draws every LUT at once. */
+class FakeTileWorker implements LutTileWorkerLike {
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null
+  onerror: ((event: ErrorEvent) => void) | null = null
+  readonly sent: LutTileRequest[] = []
+
+  postMessage(message: LutTileRequest): void {
+    this.sent.push(message)
+    if (message.type === LutTileRequestType.Cancel) return
+    const reply =
+      message.type === LutTileRequestType.Sample
+        ? { type: LutTileReplyType.Sampled, id: message.id }
+        : {
+            type: LutTileReplyType.Rendered,
+            id: message.id,
+            pixels: new ArrayBuffer(4),
+          }
+    queueMicrotask(() =>
+      this.onmessage?.(new MessageEvent('message', { data: reply })),
+    )
+  }
+
+  terminate(): void {}
+}
+
+let tileWorker = new FakeTileWorker()
+const put = vi.fn()
 
 const FILM = {
   id: 'film',
@@ -124,6 +163,25 @@ beforeEach(() => {
   vi.mocked(listStandardCategories).mockResolvedValue(CATEGORIES)
   vi.mocked(listStandardLutPage).mockResolvedValue({ luts: [FRY], next: null })
   vi.stubGlobal('IntersectionObserver', FakeObserver)
+  vi.stubGlobal(
+    'ImageData',
+    class {
+      constructor(
+        readonly data: Uint8ClampedArray,
+        readonly width: number,
+        readonly height: number,
+      ) {}
+    },
+  )
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((
+    kind: string,
+  ) =>
+    kind === '2d'
+      ? { putImageData: put }
+      : null) as typeof HTMLCanvasElement.prototype.getContext)
+  put.mockReset()
+  tileWorker = new FakeTileWorker()
+  vi.mocked(startLutTileWorker).mockReturnValue(tileWorker)
   observers.clear()
   vi.mocked(getLutUsage).mockResolvedValue([])
 })
@@ -153,15 +211,72 @@ describe('the LUTs tab of the library page (LUT decision 6)', () => {
     expect(screen.queryByRole('list', { name: 'Images' })).toBeNull()
   })
 
-  it('pictures each LUT, read as it scrolls into view', async () => {
+  it('pictures each LUT on the sample, drawn as it scrolls into view', async () => {
+    await openLuts()
+    expect(tileWorker.sent.map(({ type }) => type)).toEqual([
+      LutTileRequestType.Sample,
+    ])
+
+    scrollToEnd()
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    const renders = tileWorker.sent.filter(
+      ({ type }) => type === LutTileRequestType.Render,
+    )
+    expect(renders.map((each) => 'path' in each && each.path)).toEqual([
+      '/api/luts/film',
+      '/api/luts/curve',
+    ])
+    const [image] = put.mock.calls[0] ?? []
+    expect(image).toMatchObject({ width: LUT_TILE_SIZE, height: LUT_TILE_SIZE })
+    expect(
+      screen
+        .getByRole('button', { name: 'Select Film' })
+        .querySelector('canvas')
+        ?.closest('[aria-hidden="true"]'),
+    ).not.toBeNull()
+  })
+
+  it('pictures the LUTs on another picture when one is chosen', async () => {
+    vi.mocked(listSources).mockResolvedValue([
+      {
+        id: 'beach',
+        fileName: 'beach.jpg',
+        mediaType: 'image/jpeg',
+        bytes: 10,
+        width: 4,
+        height: 3,
+      },
+    ])
+    const user = await openLuts()
+    scrollToEnd()
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+
+    await user.click(
+      screen.getByRole('button', { name: 'Preview picture: Sample picture' }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Choose beach.jpg' }),
+    )
+    scrollToEnd()
+
+    await waitFor(() =>
+      expect(tileWorker.sent).toContainEqual({
+        type: LutTileRequestType.Sample,
+        id: expect.any(Number),
+        url: '/api/sources/beach',
+      }),
+    )
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(4))
+  })
+
+  it('says when the browser cannot draw the pictures', async () => {
+    vi.mocked(startLutTileWorker).mockReturnValue(undefined)
     await openLuts()
 
-    const picture = screen
-      .getByRole('button', { name: 'Select Film' })
-      .querySelector('img')
-    expect(picture).toHaveAttribute('src', '/api/luts/film/preview')
-    expect(picture).toHaveAttribute('loading', 'lazy')
-    expect(picture).toHaveAttribute('alt', '')
+    expect(
+      await screen.findByText('This browser cannot draw the LUT pictures.'),
+    ).toBeVisible()
   })
 
   it('is reached from the Images tab', async () => {

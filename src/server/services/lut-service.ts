@@ -31,7 +31,6 @@ import {
   isAppError,
 } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
-import { LutPreview } from '../tools/lut-preview.ts'
 import type { SourceStore } from '../tools/source-store.ts'
 import { cleanFileName } from './source-service.ts'
 import { namedUsers } from './used-items.ts'
@@ -62,8 +61,6 @@ export type LutServiceDependencies = {
   maxUploadBytes: number
   /** Tells the User's open tabs that their LUTs changed. */
   changes: ChangePublisher
-  /** The picture each LUT is previewed on. */
-  previewSample: string
   /** The standard LUTs' categories and sources. */
   catalogue: StandardCatalogue
 }
@@ -220,11 +217,9 @@ function inUseMessage(users: ReadonlyArray<ItemUser>): string {
  */
 export class LutService {
   readonly #deps: LutServiceDependencies
-  readonly #preview: LutPreview
 
   constructor(deps: LutServiceDependencies) {
     this.#deps = deps
-    this.#preview = new LutPreview(deps.previewSample)
   }
 
   /** Adds the LUT a cube file or Hald PNG holds (LUT decision 7). */
@@ -335,11 +330,6 @@ export class LutService {
   async load(actor: Actor, id: string): Promise<Lut> {
     const { stream, bytes } = await this.open(actor, id)
     return decodeLut(await readAll(stream, bytes))
-  }
-
-  /** The preview picture through the LUT, as the Library page shows it. */
-  async preview(actor: Actor, id: string): Promise<Buffer> {
-    return this.#preview.render(await this.load(actor, id))
   }
 
   /** The LUT as a cube file or Hald PNG (LUT decision 3). */

@@ -14,12 +14,14 @@ A list of what needs doing, in build order, not a plan. A **LUT** (lookup table)
 | 6   | Where a LUT step gets its LUT        | Decided 2026-12-12 | From the library only; importing a file adds it to the library first, on the website and the CLI. LUTs get their own **LUTs** tab on the Library page, not with the images, and are not shown in the library dialog (`ImageLibraryDialog`). The step's picture is not added to the library.             |
 | 7   | Which LUT files can be imported      | Decided 2026-12-12 | `.cube` (1D and 3D) and Hald PNG.                                                                                                                                                                                                                                                                       |
 | 8   | Which colour space a LUT expects     | Decided 2026-12-12 | An input setting on the step: sRGB by default, or linear.                                                                                                                                                                                                                                               |
+| 9   | How the Library pictures each LUT    | Decided 2026-12-20 | In the browser, in a worker: one picture is read once and shown through each LUT as its tile scrolls into view, with the same tetrahedral lookup the server uses. The picture is the sample shipped with the app until another is chosen from the library; the server makes no pictures of LUTs. |
 
 ## 1. LUTs in the library
 
 - [x] Tests first: importing a `.cube` file (1D or 3D) or a Hald PNG checks its size, domain and number of values and adds it to the library as a LUT; a bad file is refused with a plain message; LUTs are listed in a **LUTs** tab on the Library page, not in the **Images** tab, and never in `ImageLibraryDialog` (decisions 6 and 7).
 - [x] Core: shared parsing for `.cube` and Hald PNG, the LUT kept in the library with its service, a migration, and a library change published on import and delete ([live updates](live-updates.md)).
 - [x] Website: the **LUTs** tab on the Library page, with import, delete and "Used by", built from the shared library parts.
+- [x] Website: each LUT tile is drawn in the browser on a picture the person can change (decision 9), and the server no longer makes a picture of a LUT.
 - [x] CLI: commands to import, list and delete LUTs, the service methods in `parity.ts`, and `schema`.
 - [x] The [library page to-do](library-page-todo.md), the glossary, the [CLI reference](../doc/cli.md) and the [document file format](document-file-format.md).
 

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { LibraryFrame, LibraryTab } from '@/features/library/library-frame'
 import { LibraryPanel } from '@/features/library/library-panel'
 import { LibraryScrollEnd } from '@/features/library/library-scroll-end'
+import { useLibrarySources } from '@/features/library/use-library-sources'
 import { useStandardLutPages } from '@/features/library/use-standard-lut-pages'
 import {
   NO_SELECTION,
@@ -23,6 +24,16 @@ import {
   OWN_VIEW,
 } from '@/features/luts/lut-collection'
 import type { LutView } from '@/features/luts/lut-collection'
+import {
+  LutPreviewPicturePicker,
+  PREVIEW_SAMPLE,
+  previewChoice,
+  previewPictureUrl,
+} from '@/features/luts/lut-preview-picture'
+import {
+  LutTileSourceContext,
+  useLutTileSource,
+} from '@/features/luts/lut-tile-source'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 
@@ -107,6 +118,11 @@ export function LutLibrary(): React.JSX.Element {
   const shipped = useStandardLutPages(
     collection === OWN_LUTS ? undefined : view,
   )
+  const { sources } = useLibrarySources()
+  const [previewPicture, setPreviewPicture] = useState(PREVIEW_SAMPLE)
+  const { source: tileSource, error: previewError } = useLutTileSource(
+    previewPictureUrl(previewChoice(previewPicture, sources)),
+  )
   const categories = useLutStore((state) => state.categories)
   const loadCategories = useLutStore((state) => state.loadCategories)
   const luts = collection === OWN_LUTS ? own : shipped.luts
@@ -164,7 +180,17 @@ export function LutLibrary(): React.JSX.Element {
           value={view}
           onChange={setView}
         />
+        <LutPreviewPicturePicker
+          sources={sources}
+          value={previewPicture}
+          onChange={setPreviewPicture}
+        />
       </div>
+      {previewError !== null && (
+        <p role="alert" className="text-body-md text-destructive">
+          {previewError}
+        </p>
+      )}
       {collection === OWN_LUTS &&
         status === LutsStatus.Ready &&
         luts.length === 0 && (
@@ -172,13 +198,15 @@ export function LutLibrary(): React.JSX.Element {
             You have no LUTs yet.
           </p>
         )}
-      <LutGrid
-        luts={luts}
-        selectedIds={selectedIds}
-        onSelect={selection.select}
-        onSelectAll={selection.all}
-        onClearSelection={selection.clear}
-      />
+      <LutTileSourceContext value={tileSource}>
+        <LutGrid
+          luts={luts}
+          selectedIds={selectedIds}
+          onSelect={selection.select}
+          onSelectAll={selection.all}
+          onClearSelection={selection.clear}
+        />
+      </LutTileSourceContext>
       {shipped.hasMore && (
         <LibraryScrollEnd onReach={handleScrollEnd}>
           Loading LUTs…

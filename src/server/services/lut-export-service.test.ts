@@ -66,7 +66,6 @@ beforeEach(async () => {
     store: lutStore,
     ids: new SequenceIds('lut'),
     maxUploadBytes: 100_000_000,
-    previewSample: path.join(root, 'sample.png'),
   })
   const planner = new DocumentPlanner({
     luts: lutDao,
