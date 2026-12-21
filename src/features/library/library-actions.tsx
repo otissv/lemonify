@@ -9,7 +9,10 @@ import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
-import { LibraryActionButton } from '@/features/library/library-action-button'
+import {
+  LibraryActionBar,
+  LibraryActionButton,
+} from '@/features/library/library-action-button'
 import { DeleteImagesDialog } from '@/features/library/delete-images-dialog'
 import { similarSearchOf } from '@/features/library/library-search'
 import type { LibraryNotice } from '@/features/library/use-library-actions'
@@ -163,11 +166,7 @@ export function LibraryActions({
         {actions.notice && <Notice notice={actions.notice} />}
         <Problems lines={actions.problems} />
       </div>
-      <div
-        role="toolbar"
-        aria-label="Image actions"
-        className="flex shrink-0 items-center gap-1 border-t px-2 py-1"
-      >
+      <LibraryActionBar label="Image actions">
         {barActions}
         <LibraryActionButton
           label={
@@ -203,7 +202,7 @@ export function LibraryActions({
           aria-describedby={blocked ? reasonId : undefined}
           onClick={() => setAsking(Asking.Delete)}
         />
-      </div>
+      </LibraryActionBar>
       {asking === Asking.Add && (
         <WorkflowChoiceDialog
           title="Add to workflow"

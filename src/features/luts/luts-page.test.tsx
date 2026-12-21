@@ -279,32 +279,26 @@ describe('the LUTs page (LUT decision 6)', () => {
     ).toBeVisible()
   })
 
-  it('puts importing and the preview picture in a toolbar at the top, with no heading', async () => {
+  it('puts importing and the preview picture in the bar at the bottom of the sidebar, with no heading', async () => {
     await openLuts()
 
-    const toolbar = screen.getByRole('toolbar', { name: 'LUTs' })
+    const bar = within(details()).getByRole('toolbar', { name: 'LUT actions' })
     expect(
-      within(toolbar).getByRole('button', { name: 'Import LUTs…' }),
+      within(bar).getByRole('button', { name: 'Import LUTs…' }),
     ).toBeVisible()
     expect(
-      within(toolbar).getByRole('button', {
+      within(bar).getByRole('button', {
         name: 'Preview picture: Sample picture',
       }),
     ).toBeVisible()
-    expect(within(toolbar).queryByRole('combobox')).toBeNull()
-    for (const button of within(toolbar).getAllByRole('button')) {
+    for (const button of within(bar).getAllByRole('button')) {
       expect(button).toHaveTextContent('')
       expect(button).toHaveAttribute('title', button.getAttribute('aria-label'))
     }
-    expect(within(toolbar).queryByText('Preview picture')).toBeNull()
+    expect(bar.parentElement?.lastElementChild).toBe(bar)
+    expect(bar).toHaveClass('border-t')
+    expect(screen.queryByRole('toolbar', { name: 'LUTs' })).toBeNull()
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
-    const page = toolbar.parentElement
-    expect(page?.firstElementChild).toBe(toolbar)
-    expect(
-      toolbar.compareDocumentPosition(
-        screen.getByRole('list', { name: 'LUTs' }),
-      ) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
   })
 
   it('shows the LUT properties in the sidebar, in place of the editor and workflow tabs', async () => {

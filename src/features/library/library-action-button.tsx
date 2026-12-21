@@ -38,3 +38,22 @@ export function LibraryActionButton({
     </Button>
   )
 }
+
+/** The bar of action buttons at the bottom of a sidebar panel. */
+export function LibraryActionBar({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div
+      role="toolbar"
+      aria-label={label}
+      className="flex shrink-0 items-center gap-1 border-t px-2 py-1"
+    >
+      {children}
+    </div>
+  )
+}

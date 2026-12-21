@@ -76,7 +76,7 @@ test('has its own page, reached from the home page and Alt+Shift+L', async ({
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'LUTs' }).click()
   await expect(page).toHaveURL(/\/luts$/)
-  await expect(page.getByRole('toolbar', { name: 'LUTs' })).toBeVisible()
+  await expect(page.getByRole('toolbar', { name: 'LUT actions' })).toBeVisible()
 
   await page.goto('/')
   await page.waitForLoadState('networkidle')

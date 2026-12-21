@@ -5,7 +5,7 @@ import type { SourceSummary } from '@/features/documents/document'
 import { sourceImageUrl } from '@/features/documents/image-urls'
 import sampleUrl from '@/features/luts/preview-sample/sample.jpg?url'
 import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
-import { LutToolbarButton } from '@/features/luts/lut-toolbar'
+import { LibraryActionButton } from '@/features/library/library-action-button'
 
 /** The choice of the picture shipped with the app, which every LUT is previewed on until another is chosen. */
 export const PREVIEW_SAMPLE = 'sample'
@@ -57,13 +57,13 @@ export function LutPreviewPicturePicker({
 
   return (
     <>
-      <LutToolbarButton
+      <LibraryActionButton
         label={`Preview picture: ${name}`}
         icon={RiImageLine}
         onClick={() => setOpen(true)}
       />
       {choice !== PREVIEW_SAMPLE && (
-        <LutToolbarButton
+        <LibraryActionButton
           label="Use sample picture"
           icon={RiArrowGoBackLine}
           onClick={handleUseSample}

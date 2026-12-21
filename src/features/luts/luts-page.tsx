@@ -34,7 +34,10 @@ import {
   LutTileSourceContext,
   useLutTileSource,
 } from '@/features/luts/lut-tile-source'
-import { LutToolbar, LutToolbarButton } from '@/features/luts/lut-toolbar'
+import {
+  LibraryActionBar,
+  LibraryActionButton,
+} from '@/features/library/library-action-button'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { LutsStatus, useLutStore } from '@/store/lut-store'
 
@@ -65,7 +68,7 @@ function LutImportButton({
         aria-label={`${IMPORT_LABEL} file`}
         onChange={handleFiles}
       />
-      <LutToolbarButton
+      <LibraryActionButton
         label={IMPORT_LABEL}
         icon={RiUploadLine}
         onClick={() => input.current?.click()}
@@ -152,17 +155,17 @@ export function LutsPage(): React.JSX.Element {
 
   return (
     <div className="@container relative flex size-full flex-col">
-      <LutToolbar label="LUTs">
-        <LutImportButton onFiles={handleFiles} />
-        <LutPreviewPicturePicker
-          sources={sources}
-          value={previewPicture}
-          onChange={setPreviewPicture}
-        />
-      </LutToolbar>
       <KeyBindings page={Page.Luts} />
       <SidebarPanel label="LUT properties">
         <LutDetails selected={selectedLuts(luts, selection.ids)} />
+        <LibraryActionBar label="LUT actions">
+          <LutImportButton onFiles={handleFiles} />
+          <LutPreviewPicturePicker
+            sources={sources}
+            value={previewPicture}
+            onChange={setPreviewPicture}
+          />
+        </LibraryActionBar>
       </SidebarPanel>
       <div className="flex min-h-0 flex-1">
         <aside className="w-56 shrink-0 overflow-y-auto border-r px-2 py-4">
