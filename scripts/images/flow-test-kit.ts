@@ -12,6 +12,7 @@ import { createTestDatabase } from '../../src/server/testing/test-database.ts'
 import type { TestDatabase } from '../../src/server/testing/test-database.ts'
 import { COMMANDS } from './commands/index.ts'
 import { dispatch } from './dispatch.ts'
+import { outputOf } from './testing/command-output.ts'
 
 const run = promisify(execFile)
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -59,15 +60,12 @@ export function setUpFlowFolders(): void {
 export async function cli<T = Record<string, unknown>>(
   ...argv: string[]
 ): Promise<T> {
-  const lines: string[] = []
-  vi.spyOn(console, 'log').mockImplementation((line: string) => {
-    lines.push(line)
-  })
   const selected = dispatch(COMMANDS, [...argv, '--json'])
   if (selected.kind !== 'run') throw new Error('expected a command')
-  await selected.command.execute(selected.argv, { json: true, progress: false })
-  vi.restoreAllMocks()
-  const parsed: { result: T } = JSON.parse(lines.join('\n'))
+  const printed = await outputOf(() =>
+    selected.command.execute(selected.argv, { json: true, progress: false }),
+  )
+  const parsed: { result: T } = JSON.parse(printed)
   return parsed.result
 }
 

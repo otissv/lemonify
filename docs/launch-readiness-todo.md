@@ -36,6 +36,9 @@ Added 2026-11-30. Deferred until release is near: none is to be decided before t
 ## 5. Automatic checks
 
 - [ ] Run `tsc`, `biome check .`, Vitest, the build and the Playwright run on every push, and stop a merge that fails.
+- [ ] Run `pnpm test:models`, the tests of the real AI models, on a schedule and before a release that changes a model.
+- [ ] Keep the downloaded models between runs, so only the first one downloads the 6 GB.
+- [ ] Run `pnpm models:install` when the app is deployed, before it takes visitors, so nobody's first upload waits for a download.
 - [ ] Check dependencies for known security problems on a schedule.
 
 ## 6. Load testing

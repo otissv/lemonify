@@ -35,13 +35,13 @@ These terms are used the same way in code and docs; the full list is in [docs/gl
 
 ## Requirements
 
-| Requirement                | Needed for      | Notes                                                                               |
-| -------------------------- | --------------- | ----------------------------------------------------------------------------------- |
-| Node.js 22.18 or newer     | Everything      | Developed on Node 24.                                                               |
-| pnpm 10                    | Everything      | Install scripts of dependencies are blocked by default.                             |
-| A GPU with a Vulkan driver | AI upscale only | Every other feature runs on the CPU. See [doc/cli.md](doc/cli.md) for driver setup. |
-| `vulkan-tools` (`vulkaninfo`) | ONNX AI tools on the GPU | Reads the GPU's free memory; a model that does not fit runs on the CPU (AI tools decision 49). |
-| Postgres 18 with pgvector  | Everything      | `compose.yaml` runs one in Docker; see Getting started. pgvector keeps search by meaning's numbers ([search by meaning](docs/search-by-meaning.md)). |
+| Requirement                   | Needed for               | Notes                                                                                                                                                |
+| ----------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js 22.18 or newer        | Everything               | Developed on Node 24.                                                                                                                                |
+| pnpm 10                       | Everything               | Install scripts of dependencies are blocked by default.                                                                                              |
+| A GPU with a Vulkan driver    | AI upscale only          | Every other feature runs on the CPU. See [doc/cli.md](doc/cli.md) for driver setup.                                                                  |
+| `vulkan-tools` (`vulkaninfo`) | ONNX AI tools on the GPU | Reads the GPU's free memory; a model that does not fit runs on the CPU (AI tools decision 49).                                                       |
+| Postgres 18 with pgvector     | Everything               | `compose.yaml` runs one in Docker; see Getting started. pgvector keeps search by meaning's numbers ([search by meaning](docs/search-by-meaning.md)). |
 
 ## Getting started
 
@@ -111,16 +111,18 @@ Settings are environment variables, read from `.env` too. The `POSTGRES_` settin
 
 ## Scripts
 
-| Script                  | Does                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm images <command>` | Runs the image CLI, for example `pnpm images --help`                                                                             |
-| `pnpm dev`              | Starts the web editor's dev server on `PORT` (default 4000)                                                                      |
-| `pnpm build`            | Builds for production                                                                                                            |
-| `pnpm test`             | Runs the tests once (Vitest)                                                                                                     |
-| `pnpm e2e`              | Builds the app and runs the browser tests against the built server and the snapshots in `e2e/` (Playwright; see `e2e/README.md`) |
-| `pnpm typecheck`        | Runs `tsc --noEmit`                                                                                                              |
-| `pnpm check`            | Lints and checks formatting with Biome                                                                                           |
-| `pnpm format`           | Fixes lint and formatting with Biome                                                                                             |
+| Script                  | Does                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm images <command>` | Runs the image CLI, for example `pnpm images --help`                                                                                                      |
+| `pnpm dev`              | Starts the web editor's dev server on `PORT` (default 4000)                                                                                               |
+| `pnpm build`            | Builds for production                                                                                                                                     |
+| `pnpm test`             | Runs the tests once (Vitest), with stand-ins for the AI models                                                                                            |
+| `pnpm test:models`      | Downloads the AI models, then runs the tests that use the real ones (`*.model.test.ts`)                                                                   |
+| `pnpm models:install`   | Downloads every AI model (about 6 GB the first time) and checks each file; run it on a new machine before the app starts                                  |
+| `pnpm e2e`              | Downloads the AI models, builds the app and runs the browser tests against the built server and the snapshots in `e2e/` (Playwright; see `e2e/README.md`) |
+| `pnpm typecheck`        | Runs `tsc --noEmit`                                                                                                                                       |
+| `pnpm check`            | Lints and checks formatting with Biome                                                                                                                    |
+| `pnpm format`           | Fixes lint and formatting with Biome                                                                                                                      |
 
 Linting and formatting use [Biome](https://biomejs.dev/), configured in `biome.json`. Biome has no type-aware rules, so `pnpm typecheck` is the type check.
 

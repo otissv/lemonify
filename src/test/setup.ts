@@ -2,6 +2,14 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 
+import '@/server/testing/no-downloads'
+
+/** No test runs the real models on the pictures it uploads; the processes it starts get the same stand-ins (`child-process-setup.ts`). */
+vi.mock(
+  '@/server/ai/picture-models',
+  () => import('@/server/testing/stand-in-picture-models'),
+)
+
 /** Every screen reads the User's key bindings with the rest of the app's data; tests that do not care get the defaults. */
 vi.mock('@/features/keybindings/keybinding-functions', async () => {
   const { defaultKeybindingsView } = await import(

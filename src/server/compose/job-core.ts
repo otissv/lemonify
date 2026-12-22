@@ -38,11 +38,9 @@ import { InpaintEngine } from '../ai/inpaint-engine.ts'
 import { OnnxEngine } from '../ai/onnx-engine.ts'
 import { SegmentEngine } from '../ai/segment-engine.ts'
 import { UpscaylCliEngine } from '../ai/upscayl-cli-engine.ts'
-import { OnnxCaptionEngine } from '../ai/caption-engine.ts'
-import { OnnxTextReadingEngine } from '../ai/text-reading-engine.ts'
+import { createPictureModels } from '../ai/picture-models.ts'
 import type { TextReadingEngine } from '../ai/text-reading-engine.ts'
 import type { CaptionEngine } from '../ai/caption-engine.ts'
-import { OnnxSearchEngine } from '../ai/search-engine.ts'
 import type { SearchEngine } from '../ai/search-engine.ts'
 import {
   renderCacheDir,
@@ -427,16 +425,10 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     logger,
     waitMs: PREVIEW_COPY_WAIT_MS,
   })
-  const modelThreads = threadsPerCpuWorker(
-    os.availableParallelism(),
-    config.cpuWorkers,
+  const models = createPictureModels(
+    threadsPerCpuWorker(os.availableParallelism(), config.cpuWorkers),
   )
-  const searchEngine =
-    deps.searchEngine ??
-    new OnnxSearchEngine({
-      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
-      threads: modelThreads,
-    })
+  const searchEngine = deps.searchEngine ?? models.searchEngine
   const search = new SearchService({
     sources: daos.sources,
     search: daos.search,
@@ -448,12 +440,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     logger,
     waitMs: SEARCH_WAIT_MS,
   })
-  const captionEngine =
-    deps.captionEngine ??
-    new OnnxCaptionEngine({
-      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
-      threads: modelThreads,
-    })
+  const captionEngine = deps.captionEngine ?? models.captionEngine
   const captions = new CaptionService({
     sources: daos.sources,
     captions: daos.captions,
@@ -464,12 +451,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     clock,
     logger,
   })
-  const textEngine =
-    deps.textEngine ??
-    new OnnxTextReadingEngine({
-      modelsRoot: path.resolve(ONNX_MODELS_ROOT),
-      threads: modelThreads,
-    })
+  const textEngine = deps.textEngine ?? models.textEngine
   const texts = new TextReadingService({
     sources: daos.sources,
     texts: daos.texts,

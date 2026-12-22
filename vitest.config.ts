@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { configDefaults, defineConfig } from 'vitest/config'
 import type { TestProjectInlineConfiguration } from 'vitest/config'
 import { playwright } from '@vitest/browser-playwright'
@@ -20,6 +22,12 @@ const PROCESS_TESTS = [
   'src/**/*.process.test.ts',
   'scripts/**/*.process.test.ts',
 ]
+
+/** Tests that run the real AI models; they have a config of their own, `vitest.models.config.ts`. */
+const MODEL_TESTS = ['src/**/*.model.test.ts']
+
+/** Gives the processes a test starts the stand-in models the test itself has. */
+const CHILD_PROCESS_SETUP = `--disable-warning=ExperimentalWarning --import=${path.resolve('scripts/testing/child-process-setup.ts')}`
 
 /**
  * Tests of the browser engines are named `*.browser.test.ts` and run in real
@@ -51,7 +59,10 @@ const JSDOM_PROJECT = {
     testTimeout: DATABASE_TEST_TIMEOUT_MS,
     hookTimeout: DATABASE_TEST_TIMEOUT_MS,
     /** No test may use the database in .env; each makes its own (src/server/testing/test-database.ts). */
-    env: { POSTGRES_DATABASE: 'lemonify_test_none' },
+    env: {
+      POSTGRES_DATABASE: 'lemonify_test_none',
+      NODE_OPTIONS: CHILD_PROCESS_SETUP,
+    },
   },
 } satisfies TestProjectInlineConfiguration
 
@@ -90,6 +101,7 @@ export default defineConfig({
           exclude: [
             ...configDefaults.exclude,
             ...PROCESS_TESTS,
+            ...MODEL_TESTS,
             ...BROWSER_TESTS,
           ],
           sequence: { groupOrder: 0 },

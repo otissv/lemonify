@@ -223,7 +223,7 @@ Checklist for decisions 12 to 15. Model inputs: `pixel_values` [1,3,1024,1024] (
 - [x] CLI command `document step click-select` with `--point`, `--exclude` and `--box`, and parity entries (decision 15).
 - [x] Website: click, Alt-click and drag a box on the canvas, with Apply, Undo last click and Clear clicks (decision 15).
 - [x] Docs: [click to select](click-select.md), the CLI guide and the README.
-- [x] Real model run by the process test (`src/server/ai/segment-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 3/3 passed).
+- [x] Real model run by the process test (`src/server/ai/segment-engine.model.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 3/3 passed).
 - [x] Checked on a real photo on the server and in the browser (2026-12-11, a 330 × 220 tiger photo: one click selected the whole tiger, legs and tail included, the same on both).
 
 ## Object removal build
@@ -238,7 +238,7 @@ Checklist for decisions 16 to 20. Model inputs: `image` float32 [1,3,512,512] RG
 - [x] CLI command `document step remove-object` taking the area as a mask image or rectangles, and parity entries (decision 18).
 - [x] Website: the Object removal layer tool, a brush with its own size, Undo and Clear on the canvas, then Apply (decision 18).
 - [x] Docs: [object removal](object-removal.md), the CLI guide and the README.
-- [x] Real model run by the process test (`src/server/ai/inpaint-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
+- [x] Real model run by the process test (`src/server/ai/inpaint-engine.model.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
 - [x] Checked on a real photo on the server and in the browser (2026-12-11, the 330 × 220 tiger photo: a tree stump painted over was filled with grass and ground on the server in about 9 s including the job, and part of the stone wall with greenery in the browser on WebGPU in about 15 s including the first model load; each added an "Object removal" layer just above the photo).
 
 ## Depth map build
@@ -252,7 +252,7 @@ Checklist for decisions 21 to 24. Model input: `pixel_values` float32 [1,3,h,w],
 - [x] CLI command `document step depth-map` and parity entries; Remove background and Depth map share `OnnxMaskService`.
 - [x] Website: Depth map in Add to mask, as Remove background is.
 - [x] Docs: [depth map](depth-map.md), the CLI guide and the README.
-- [x] Real model run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 4/4 passed), which also checked the pinned licence file.
+- [x] Real model run by the process test (`src/server/ai/onnx-engine.model.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 4/4 passed), which also checked the pinned licence file.
 - [x] Checked on a real photo on the server and in the browser (2026-12-11, the 330 × 220 tiger photo: on a hiding mask, the depth part showed the tiger and the near ground and hid the far wall and grass, about 2 s on the server including the job and 11 s in the browser on WebGPU including the first 50 MB model download; the same mask both ways).
 
 ## Portrait focus build
@@ -268,7 +268,7 @@ Checklist for decisions 25 to 30.
 - [x] Not offered in workflows (decision 29).
 - [x] "The depth is out of date" with Work out again, on the website and as a CLI command (decision 30).
 - [x] Docs: a portrait focus page, the CLI guide and the README.
-- [x] Real model and blur run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
+- [x] Real model and blur run by the process test (`src/server/ai/onnx-engine.model.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed) and on the CPU.
 - [x] Checked on a real photo (the tiger, 330 × 220) on the server and in the browser: adding the step, the blur, the Focus tool, the out-of-date notice and Work out again.
 
 ## Sky selection build
@@ -282,7 +282,7 @@ Checklist for decisions 31 to 34. Model input: `input.1` float32 [1,3,320,320], 
 - [x] CLI command `document step sky-selection` and parity entries, through `OnnxMaskService` as Remove background and Depth map are.
 - [x] Website: Sky selection in Add to mask, as Depth map is.
 - [x] Docs: [sky selection](sky-selection.md), the CLI guide and the README.
-- [x] Real model run by the process test (`src/server/ai/onnx-engine.process.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed), which also checked the pinned licence file.
+- [x] Real model run by the process test (`src/server/ai/onnx-engine.model.test.ts`) on the server's GPU (`LEMONIFY_ONNX_DEVICE=webgpu`, 1/1 passed), which also checked the pinned licence file.
 - [x] Checked on a real photo on the server and in the browser (2026-12-12, the 1280 × 800 Golden Gate photo: on a hiding mask, the sky part showed the sky and clouds and hid the bridge, its cables and the land, about 4 s on the server including the job and 8 s in the browser on WebGPU including the first 168 MB model download; the same mask both ways).
 
 ## Denoise build
