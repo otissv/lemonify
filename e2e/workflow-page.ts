@@ -10,7 +10,7 @@ export function diagram(page: Page): Locator {
   return page.getByRole('application', { name: 'Workflow canvas' })
 }
 
-/** The floating panel over the diagram, with its menu and the Tools and Options tabs. */
+/** The floating panel over the diagram, with the Tools and Options tabs. */
 export function floatingPanel(page: Page): Locator {
   return page.getByRole('dialog', { name: 'Tools' })
 }
@@ -153,13 +153,14 @@ export async function choose(
   await page.getByRole('option', { name: option, exact: true }).click()
 }
 
-/** Opens a menu of the menu bar and chooses an item. */
+/** Opens a menu of the menu bar across the top of the page and chooses an item. */
 export async function menu(
   page: Page,
   title: string,
   item: string,
 ): Promise<void> {
-  await floatingPanel(page)
+  await page
+    .getByRole('menubar', { name: 'Application' })
     .getByRole('menuitem', { name: title, exact: true })
     .click()
   await page

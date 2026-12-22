@@ -151,6 +151,8 @@ test.describe('an open tab and the command line', () => {
     const name = uniqueName(testInfo, 'Made by a command')
     await page.goto('/')
     await page.waitForLoadState('networkidle')
+    // Each link's name also has the picture's file name and when it changed.
+    const recent = page.getByRole('list', { name: 'Recent images' })
 
     const { document } = await cliResult(
       E2E_STORE,
@@ -158,14 +160,14 @@ test.describe('an open tab and the command line', () => {
       DocumentResult,
     )
     try {
-      await expect(page.getByRole('link', { name, exact: true })).toBeVisible()
+      await expect(recent.getByRole('link', { name })).toBeVisible()
       await cliResult(
         E2E_STORE,
         ['document', 'rename', document.id, `${name} renamed`, ...USER],
         z.unknown(),
       )
       await expect(
-        page.getByRole('link', { name: `${name} renamed`, exact: true }),
+        recent.getByRole('link', { name: `${name} renamed` }),
       ).toBeVisible()
     } finally {
       await cliResult(
