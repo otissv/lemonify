@@ -29,7 +29,7 @@ const bindingListSchema = z
   .transform((list): string[] => [...new Set(list)])
 
 /** The shape of the defaults file and of a user's saved changes: the keys of each action, by action id. */
-const fileShapeSchema = z
+export const keybindingsFileShape = z
   .object({
     version: z.literal(KEYBINDINGS_VERSION),
     bindings: z.record(actionIdSchema, bindingListSchema),
@@ -48,7 +48,7 @@ export const keybindingsFileSchema = z
   .refine((input) => !hasPrototypeKey(input), {
     message: 'There is no such action.',
   })
-  .pipe(fileShapeSchema)
+  .pipe(keybindingsFileShape)
 
 export type KeybindingsFile = z.infer<typeof keybindingsFileSchema>
 
@@ -123,7 +123,8 @@ export function bindingConflicts(
   return conflicts
 }
 
-const storedShapeSchema = z
+/** The shape of a file once it was checked: what is stored and what is given back. */
+export const checkedFileShape = z
   .object({
     version: z.literal(KEYBINDINGS_VERSION),
     bindings: z.record(z.string(), z.array(z.string())),
@@ -138,7 +139,7 @@ const storedShapeSchema = z
  * not a key bindings file at all still throws.
  */
 export function readStoredKeybindings(input: unknown): KeybindingsFile {
-  const shape = storedShapeSchema.parse(input)
+  const shape = checkedFileShape.parse(input)
   const bindings: Record<string, string[]> = {}
   for (const [id, list] of Object.entries(shape.bindings)) {
     if (!isActionId(id)) continue

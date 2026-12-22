@@ -25,6 +25,7 @@ import { Route as ApiLutsIdRouteImport } from './routes/api/luts.$id'
 import { Route as ApiPortraitDepthsDigestRouteImport } from './routes/api/portrait-depths.$digest'
 import { Route as ApiResultsIdRouteImport } from './routes/api/results.$id'
 import { Route as ApiSourcesIdRouteImport } from './routes/api/sources.$id'
+import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
 import { Route as ApiDocumentsIdBundleRouteImport } from './routes/api/documents.$id.bundle'
 import { Route as ApiLutsIdFormatRouteImport } from './routes/api/luts.$id.$format'
 import { Route as ApiOnnxModelsNameFileRouteImport } from './routes/api/onnx-models.$name.$file'
@@ -119,6 +120,11 @@ const ApiSourcesIdRoute = ApiSourcesIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => ApiSourcesRoute,
+} as any)
+const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
+  id: '/api/v1/$',
+  path: '/api/v1/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDocumentsIdBundleRoute = ApiDocumentsIdBundleRouteImport.update({
   id: '/api/documents/$id/bundle',
@@ -219,6 +225,7 @@ export interface FileRoutesByFullPath {
   '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
@@ -251,6 +258,7 @@ export interface FileRoutesByTo {
   '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
@@ -284,6 +292,7 @@ export interface FileRoutesById {
   '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
+  '/api/v1/$': typeof ApiV1SplatRoute
   '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
@@ -318,6 +327,7 @@ export interface FileRouteTypes {
     | '/api/portrait-depths/$digest'
     | '/api/results/$id'
     | '/api/sources/$id'
+    | '/api/v1/$'
     | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
@@ -350,6 +360,7 @@ export interface FileRouteTypes {
     | '/api/portrait-depths/$digest'
     | '/api/results/$id'
     | '/api/sources/$id'
+    | '/api/v1/$'
     | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
@@ -382,6 +393,7 @@ export interface FileRouteTypes {
     | '/api/portrait-depths/$digest'
     | '/api/results/$id'
     | '/api/sources/$id'
+    | '/api/v1/$'
     | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
@@ -413,6 +425,7 @@ export interface RootRouteChildren {
   ApiDocumentsImportRoute: typeof ApiDocumentsImportRoute
   ApiPortraitDepthsDigestRoute: typeof ApiPortraitDepthsDigestRoute
   ApiResultsIdRoute: typeof ApiResultsIdRoute
+  ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiDocumentsIdBundleRoute: typeof ApiDocumentsIdBundleRoute
   ApiOnnxModelsNameFileRoute: typeof ApiOnnxModelsNameFileRoute
   ApiWorkflowRunsIdArchiveRoute: typeof ApiWorkflowRunsIdArchiveRoute
@@ -541,6 +554,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/sources/$id'
       preLoaderRoute: typeof ApiSourcesIdRouteImport
       parentRoute: typeof ApiSourcesRoute
+    }
+    '/api/v1/$': {
+      id: '/api/v1/$'
+      path: '/api/v1/$'
+      fullPath: '/api/v1/$'
+      preLoaderRoute: typeof ApiV1SplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/documents/$id/bundle': {
       id: '/api/documents/$id/bundle'
@@ -693,6 +713,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDocumentsImportRoute: ApiDocumentsImportRoute,
   ApiPortraitDepthsDigestRoute: ApiPortraitDepthsDigestRoute,
   ApiResultsIdRoute: ApiResultsIdRoute,
+  ApiV1SplatRoute: ApiV1SplatRoute,
   ApiDocumentsIdBundleRoute: ApiDocumentsIdBundleRoute,
   ApiOnnxModelsNameFileRoute: ApiOnnxModelsNameFileRoute,
   ApiWorkflowRunsIdArchiveRoute: ApiWorkflowRunsIdArchiveRoute,

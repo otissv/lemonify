@@ -1,18 +1,22 @@
-import { DEFAULT_KEYBINDINGS } from '@/features/keybindings/defaults'
-import { effectiveBindings } from '@/features/keybindings/keybindings-file'
-import type {
-  EffectiveBindings,
-  KeybindingsFile,
-} from '@/features/keybindings/keybindings-file'
+import { z } from 'zod'
 
-export type KeybindingsView = {
+import { DEFAULT_KEYBINDINGS } from '@/features/keybindings/defaults'
+import {
+  checkedFileShape,
+  effectiveBindings,
+} from '@/features/keybindings/keybindings-file'
+import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
+
+export const keybindingsViewSchema = z.object({
   /** What the User changed from the defaults. */
-  overrides: KeybindingsFile
+  overrides: checkedFileShape,
   /** The keys in force, for every action. */
-  effective: EffectiveBindings
+  effective: z.record(z.string(), z.array(z.string())),
   /** When the changes were last saved; null while the User has none. */
-  updatedAt: string | null
-}
+  updatedAt: z.string().nullable(),
+})
+
+export type KeybindingsView = z.infer<typeof keybindingsViewSchema>
 
 export const NO_OVERRIDES: KeybindingsFile = { version: 1, bindings: {} }
 

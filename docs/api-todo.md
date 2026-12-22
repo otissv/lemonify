@@ -6,8 +6,10 @@ Every route goes through all four layers: API, handler, service, DAO. Every item
 
 ## 1. What every endpoint shares
 
-- [ ] Try oRPC on one resource: REST addresses, an OpenAPI document from the Zod schemas, a typed client, TanStack Query, streaming a picture and an upload. Keep it only if all of them work.
-- [ ] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs.
+- [x] Try oRPC on one resource: REST addresses, an OpenAPI document from the Zod schemas, a typed client, TanStack Query, streaming a picture and an upload. Keep it only if all of them work. Done on version 1 (decision 26) with keyboard shortcuts, in the running app with a real sign-in and Postgres. The picture and the upload were tried in a scratch copy only.
+- [ ] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent.
+- [x] Request bodies in the OpenAPI document: a schema whose outer check hides its shape, such as `keybindingsFileSchema`, comes out blank, so its shape is described and a test fails when a body has none.
+- [ ] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs. Started in `src/server/api`: the CSRF refusal still answers in plain text, not in the API's own shape.
 - [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`.
 - [ ] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
 - [ ] A test that fails when services call each other in a circle (decision 17).
@@ -52,7 +54,8 @@ Launched on one server, but nothing may depend on there being only one (decision
 
 Each through all four layers, with the website moved to it and its server functions and old routes removed.
 
-- [ ] Users, sign-in options and keyboard shortcuts.
+- [ ] Users and sign-in options.
+- [ ] Keyboard shortcuts: the endpoints are done; the website still uses its server functions.
 - [ ] AI tools with their models, in one answer; AI model files.
 - [ ] Workflows, their runs and jobs. The workflow list sends summaries. A run is read again when a live update says so, not every second.
 - [ ] Library images, search, captions and text; select all means all, by search and not by a list of ids (decision 21).

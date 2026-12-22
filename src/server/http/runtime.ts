@@ -1,5 +1,7 @@
 import '@tanstack/react-start/server-only'
 
+import { createApi } from '../api/api.ts'
+import type { Api } from '../api/api.ts'
 import { startChannelServer } from '../channel/channel-server.ts'
 import type { ChannelServer } from '../channel/channel-server.ts'
 import { AppRole, createApp } from '../composition.ts'
@@ -16,6 +18,8 @@ const KEY = Symbol.for('lemonify.web-runtime')
 
 export type WebRuntime = HttpRuntime & {
   app: App
+  /** The API at `/api/v1`. */
+  api: Api
   /** Tells open tabs about changes. */
   realtime: RealtimeServer
   /** Hears the changes made by the other processes, for the open tabs. */
@@ -57,11 +61,11 @@ async function build(): Promise<WebRuntime> {
     Date.now,
     app.config.rateLimitMultiplier,
   )
+  const guard = { auth: app.auth, logger: consoleLogger, rateLimiter }
   return {
     app,
-    auth: app.auth,
-    logger: consoleLogger,
-    rateLimiter,
+    api: createApi({ guard, handlers: app.handlers }),
+    ...guard,
     realtime: await listen(app, rateLimiter),
     channel: await startChannelServer({
       socketPath: channelSocketPath(app.config),

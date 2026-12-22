@@ -1,6 +1,6 @@
 # API design
 
-Nothing here is built yet; the [API to-do](api-todo.md) says in what order it will be. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
+Only the keyboard shortcuts endpoints are built; the [API to-do](api-todo.md) says in what order it will be. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
 
 ## Decisions
 
@@ -23,6 +23,7 @@ All agreed on 2026-12-22.
 | 23  | How do agents sign in over MCP?                     | Decided | With OAuth.                                                                                                                                                                                                                                                         |
 | 24  | Where are rate limits kept?                         | Decided | In Valkey, not in memory, using only features it shares with Redis.                                                                                                                                                                                                 |
 | 25  | Can it run on several servers?                      | Decided | Designed for several, launched on one.                                                                                                                                                                                                                              |
+| 26  | Which oRPC version?                                 | Decided | Version 1, the stable release (1.17.4). It moves to version 2 once that is stable.                                                                                                                                                                                  |
 
 ## The layers
 

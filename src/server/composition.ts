@@ -20,6 +20,8 @@ import type { Clock, IdGenerator } from './domain/clock.ts'
 import { ResendEmailSender } from './email/email-sender.ts'
 import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
+import type { Handlers } from './handlers/handlers.ts'
+import { KeybindingHandler } from './handlers/keybinding-handler.ts'
 import { ChannelClient } from './channel/channel-client.ts'
 import type { ChangePublisher } from './realtime/change-publisher.ts'
 import { RealtimeHub } from './realtime/hub.ts'
@@ -129,6 +131,8 @@ export type App = {
   /** Makes a workflow from a document and a document from a workflow. */
   createFrom: CreateFromService
   keybindings: KeybindingService
+  /** What the API calls: one handler for each service, over the same services. */
+  handlers: Handlers
   aiTools: AiToolRegistry
   /** The open tabs, which the realtime server connects and the services tell about changes. */
   realtime: RealtimeHub
@@ -436,6 +440,7 @@ export async function createApp(
     workflows,
     createFrom,
     keybindings,
+    handlers: { keybindings: new KeybindingHandler(keybindings) },
     aiTools,
     realtime,
     workers,
