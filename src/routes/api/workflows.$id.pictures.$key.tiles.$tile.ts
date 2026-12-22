@@ -9,7 +9,7 @@ const serveWorkflowPictureTile = protectedRoute<{
   id: string
   key: string
   tile: string
-}>('default', async ({ params, actor, runtime }) =>
+}>('picture', async ({ params, actor, runtime }) =>
   tileResponse(
     await runtime.app.renders.workflowPictureTile(
       actor,

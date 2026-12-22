@@ -7,8 +7,8 @@ export type RateLimit = {
 export const RATE_LIMITS = {
   default: { limit: 300, windowMs: 60_000 },
   queue: { limit: 120, windowMs: 60_000 },
-  /** LUT previews, one request a tile: scrolling every collection asks for several hundred. */
-  preview: { limit: 1200, windowMs: 60_000 },
+  /** Pictures, their tiles and the LUTs they are drawn with: one screen can ask for a hundred, so they never count against what the person does. */
+  picture: { limit: 3000, windowMs: 60_000 },
   upload: { limit: 30, windowMs: 60_000 },
   /** Opening the connection that tells a tab about changes; a tab reconnects on its own, so this is far looser than it looks. */
   realtime: { limit: 60, windowMs: 60_000 },

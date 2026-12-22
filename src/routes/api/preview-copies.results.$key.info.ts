@@ -10,7 +10,7 @@ import { pyramidInfoResponse } from '@/server/http/tile-response'
  * first when it is not made yet. A key always names the same picture.
  */
 const serveResultInfo = protectedRoute<{ key: string }>(
-  'default',
+  'picture',
   async ({ request, params, actor, runtime }) =>
     pyramidInfoResponse(
       await runtime.app.previewCopies.resultInfo(

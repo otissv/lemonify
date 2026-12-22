@@ -6,7 +6,7 @@ import { pyramidInfoResponse } from '@/server/http/tile-response'
 
 /** `GET /api/workflows/<id>/pictures/<key>/info`: the size of a full-size picture of a workflow diagram node that a job made as tiles for the browser engines to draw on (decision 37 of the browser preview to-do). */
 const serveWorkflowPictureInfo = protectedRoute<{ id: string; key: string }>(
-  'default',
+  'picture',
   async ({ params, actor, runtime }) =>
     pyramidInfoResponse(
       await runtime.app.renders.workflowPictureInfo(

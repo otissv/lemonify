@@ -87,6 +87,26 @@ describe('guardRequest', () => {
     expect(RATE_LIMITS.upload.limit).toBeLessThan(RATE_LIMITS.default.limit)
   })
 
+  it('still lets a User act after loading as many pictures as allowed', async () => {
+    const actor = { userId: 'u1', name: 'Ann' }
+    const viewer = runtime(actor)
+    const pictures = { requireActor: true, limit: 'picture' } as const
+    for (let tile = 0; tile < RATE_LIMITS.picture.limit; tile += 1) {
+      await guardRequest(viewer, request, pictures)
+    }
+    await expect(guardRequest(viewer, request, pictures)).rejects.toThrow(
+      LimitError,
+    )
+
+    expect(
+      await guardRequest(viewer, request, {
+        requireActor: true,
+        limit: 'default',
+      }),
+    ).toEqual(actor)
+    expect(RATE_LIMITS.picture.limit).toBeGreaterThan(RATE_LIMITS.default.limit)
+  })
+
   it('refuses a stroke past the request limit, since each stroke is a change request of its own (painting decision 15)', async () => {
     const painter = runtime({ userId: 'u1', name: 'Ann' })
     const options = { requireActor: true, limit: 'default' } as const

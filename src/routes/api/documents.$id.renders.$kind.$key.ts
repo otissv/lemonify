@@ -12,7 +12,7 @@ const KindSchema = z.enum(SHOWN_RENDER_KINDS)
 
 /** `GET /api/documents/<id>/renders/<kind>/<key>`: a preview or thumbnail that a Job made. */
 const serveRender = protectedRoute<{ id: string; kind: string; key: string }>(
-  'default',
+  'picture',
   async ({ params, actor, runtime }) => {
     const kind = KindSchema.safeParse(params.kind)
     if (!kind.success) throw new NotFoundError(MISSING)

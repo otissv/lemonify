@@ -10,7 +10,7 @@ import { tileAddressOf, tileResponse } from '@/server/http/tile-response'
  * made first when the image's copy is not made yet.
  */
 const serveSourceTile = protectedRoute<{ id: string; tile: string }>(
-  'default',
+  'picture',
   async ({ request, params, actor, runtime }) =>
     tileResponse(
       await runtime.app.previewCopies.sourceTile(

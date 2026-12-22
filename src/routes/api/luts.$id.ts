@@ -6,7 +6,7 @@ import { streamResponse } from '@/server/http/stream-response'
 
 /** `GET /api/luts/<id>`: the stored LUT, as the browser engines read it. */
 const serveLut = protectedRoute<{ id: string }>(
-  'default',
+  'picture',
   async ({ params, actor, runtime }) => {
     const opened = await runtime.app.luts.open(actor, params.id)
     return streamResponse({

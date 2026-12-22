@@ -11,7 +11,7 @@ import { pyramidInfoResponse } from '@/server/http/tile-response'
  * changes, so neither does the answer.
  */
 const serveSourceInfo = protectedRoute<{ id: string }>(
-  'default',
+  'picture',
   async ({ request, params, actor, runtime }) =>
     pyramidInfoResponse(
       await runtime.app.previewCopies.sourceInfo(
