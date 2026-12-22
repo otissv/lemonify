@@ -423,7 +423,7 @@ Facts checked before building, and decisions that close the questions they raise
   - Decision: Our limits cover `/api/auth` too, in its route handler, since Better Auth's own limiter is off outside production and cannot see the client address behind a proxy ([authentication](authentication.md)). Ours is in-memory fixed windows in the web server process. Loading pictures, their tiles and LUTs has a limit of its own (`picture`, 3,000 a minute), apart from the 300 a minute for everything a person does, so a screen full of tiles cannot block an action. The per-User waiting-Jobs cap in the database is the limit that holds across processes. The CLI is not rate-limited, because shell access is already trust.
   - Checked: Decided.
 - **One web server process**
-  - Decision: One web server process per data folder (its socket refuses a second); scaling out is not planned. This is what makes in-memory rate limits correct. Jobs run in its worker processes, not in it.
+  - Decision: One web server process per data folder (its socket refuses a second); scaling out is not planned. This is what makes in-memory rate limits correct. Replaced on 2026-12-22, once built, by decisions 24 and 25 of the [API design](api-design.md): designed for several servers and launched on one, with rate limits in Valkey. Jobs run in its worker processes, not in it.
   - Checked: Decided.
 - **Workflow results on the web**
   - Decision: Each Result of a run has its own download, and Download all gives the run's finished images as one zip (`GET /api/workflow-runs/<id>/archive`, the same zip `workflow results --zip` writes).

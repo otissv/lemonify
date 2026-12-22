@@ -8,15 +8,15 @@ Search boxes, text drafts, busy flags, notices, dialog fields and auth fields st
 
 Proposed on 2026-12-07; all decided on 2026-12-07; decision 4 answered again the same day.
 
-| #   | Decision                                | Status                             | Proposal                                                                                                                     |
-| --- | --------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Save the library `sort`?                | Decided: save it                   | Move it from `library-page.tsx` to `useUiStore` and add it to `StoredPreferences`.                                           |
-| 2   | Put the library `query` in the URL?     | Decided: put it in the URL         | Keep it in the `/library` search params, so back, forward and reload restore it and the view can be linked.                  |
-| 3   | Put the library `selection` in the URL? | Decided: do not keep it            | The selection stays in the component and is not saved, as library page decision 4 says.                                      |
-| 4   | Save the output panel `mode`?           | Decided 2026-12-07: do not save it | The Size select (Keep size or Responsive widths) keeps following the workflow's saved `widths`; nothing is saved.            |
-| 5   | Save the aspect-ratio `locked`?         | Decided: one shared saved setting  | Move it from `use-kept-proportion.ts` to `useUiStore` and add it to `StoredPreferences`; every form with the lock shares it. |
-| 6   | Save `panelCollapsed`?                  | Decided: save it                   | Add it to `StoredPreferences`.                                                                                               |
-| 7   | Save `workflowSidePanelShare`?          | Decided: save it                   | Add it to `StoredPreferences`, clamped when read back, as `sidebarWidth` is.                                                 |
+| #   | Decision                                | Status                             | Proposal                                                                                                                                                                                          |
+| --- | --------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Save the library `sort`?                | Decided: save it                   | Move it from `library-page.tsx` to `useUiStore` and add it to `StoredPreferences`. It is in the URL as well (decision 20 of the [API design](api-design.md)).                                     |
+| 2   | Put the library `query` in the URL?     | Decided: put it in the URL         | Keep it in the `/library` search params, so back, forward and reload restore it and the view can be linked. It is saved in localStorage as well (decision 20 of the [API design](api-design.md)). |
+| 3   | Put the library `selection` in the URL? | Decided: do not keep it            | The selection stays in the component and is not saved, as library page decision 4 says.                                                                                                           |
+| 4   | Save the output panel `mode`?           | Decided 2026-12-07: do not save it | The Size select (Keep size or Responsive widths) keeps following the workflow's saved `widths`; nothing is saved.                                                                                 |
+| 5   | Save the aspect-ratio `locked`?         | Decided: one shared saved setting  | Move it from `use-kept-proportion.ts` to `useUiStore` and add it to `StoredPreferences`; every form with the lock shares it.                                                                      |
+| 6   | Save `panelCollapsed`?                  | Decided: save it                   | Add it to `StoredPreferences`.                                                                                                                                                                    |
+| 7   | Save `workflowSidePanelShare`?          | Decided: save it                   | Add it to `StoredPreferences`, clamped when read back, as `sidebarWidth` is.                                                                                                                      |
 
 ## 1. Saved preferences
 

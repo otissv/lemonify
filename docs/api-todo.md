@@ -1,0 +1,85 @@
+# API to-do
+
+A list of what needs doing, in build order, not a plan. It builds the [API design](api-design.md): one REST API for the website, other apps and scripts, and an MCP endpoint for agents, in four layers of classes. Decisions are in the design. **This is the next work,** together with the [server data to-do](server-data-todo.md): the website moves to TanStack Query one resource at a time, as that resource's API is ready, so it moves only once.
+
+Every route goes through all four layers: API, handler, service, DAO. Every item is built test first, and `tsc`, `biome check .`, Vitest and the Playwright run pass at the end of each section. A new list option, setting or action gets its CLI command in the same change, registered in `scripts/images/commands/parity.ts`. Each service is reviewed as its endpoints are built, not copied across as it is.
+
+## 1. What every endpoint shares
+
+- [ ] Try oRPC on one resource: REST addresses, an OpenAPI document from the Zod schemas, a typed client, TanStack Query, streaming a picture and an upload. Keep it only if all of them work.
+- [ ] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs.
+- [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`.
+- [ ] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
+- [ ] A test that fails when services call each other in a circle (decision 17).
+- [ ] All validation in the services; the `.validator()` calls go with the server functions.
+- [ ] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20).
+- [ ] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document.
+- [ ] **Safe retries:** a request that makes or starts something takes an idempotency key; sending it again with the same key gives the first answer and does nothing twice. The keys are kept in the database for a set time.
+- [ ] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included.
+- [ ] **Versioning rule,** written in the design: what counts as a breaking change to `/api/v1`, and how long an old version keeps working.
+- [ ] **Contract tests:** every endpoint's answers, errors included, are checked against the OpenAPI document, and a breaking change to the document fails.
+- [ ] **Request ids:** one id for each request, in the response and every log line it causes, the jobs it queues included.
+
+## 2. Rate limits
+
+- [ ] Add Valkey to `compose.yaml` and the configuration, after checking its current version and licence. Only commands it shares with Redis are used (decision 24).
+- [ ] Limits are kept in Valkey, not in the web server's memory (decisions 24 and 25), so a restart does not clear them.
+- [ ] Allow a steady rate with short bursts, in place of `FixedWindowRateLimiter`, which refuses everything until its minute is over.
+- [ ] Every refusal carries `Retry-After`, and every answer says what is left.
+- [ ] **Limits by cost:** each person and each API key has a limit on work, with an AI job costing more than a rename, beside the limit on requests.
+- [ ] What happens when the store cannot be reached is chosen and tested: sign-in is refused, reading is let through.
+- [ ] Update "in-memory fixed windows" in the [editor pipeline plan](editor-pipeline-plan.md) and the limits in [live updates](live-updates.md).
+
+### Ready for several servers
+
+Launched on one server, but nothing may depend on there being only one (decision 25).
+
+- [ ] Live updates go through Valkey, so a change made on one server reaches tabs connected to another. The limits on open connections are counted there too.
+- [ ] Image, result, LUT and render files are read and written only through the store interfaces, with a second implementation for cloud storage that passes the same tests.
+- [ ] Workers learn of queued jobs through Valkey or the database, not only through the local socket, and daily cleanup runs on one server at a time.
+- [ ] Tests with two web servers on one database: live updates, rate limits, and an edit on each at once.
+- [ ] Update "One web server process per data folder" in the [editor pipeline plan](editor-pipeline-plan.md), and [architecture](architecture.md) and [live updates](live-updates.md).
+
+## 3. Documents
+
+- [ ] `GET /documents` in one query that reads only what the list shows, searched, sorted and paged in the database.
+- [ ] Create, open, rename, move, delete, change, undo and redo. A change answers with what changed and the row its list shows (decision 7).
+- [ ] What is needed to draw a document, and one more thing when something new is used.
+- [ ] Export and import of a document file; documents and workflows made from each other.
+- [ ] The website uses them, with sections 1 to 3 of the server data to-do done for documents. Their server functions are removed.
+
+## 4. Every other resource
+
+Each through all four layers, with the website moved to it and its server functions and old routes removed.
+
+- [ ] Users, sign-in options and keyboard shortcuts.
+- [ ] AI tools with their models, in one answer; AI model files.
+- [ ] Workflows, their runs and jobs. The workflow list sends summaries. A run is read again when a live update says so, not every second.
+- [ ] Library images, search, captions and text; select all means all, by search and not by a list of ids (decision 21).
+- [ ] LUTs, and LUT export.
+- [ ] Results, and export formats.
+- [ ] Renders, pictures, tiles and preview copies.
+- [ ] The layer tools: paint bucket and wand, masks, Color Range, transparency masks, click to select, AI masks, object removal, portrait focus, AI steps in the browser.
+- [ ] Credits, the text reading script and the live updates address.
+- [ ] No server function is left, and `server-fns.test.ts` fails if one is added.
+
+## 5. API keys
+
+- [ ] Check Better Auth's separate API key package against the installed version, or build our own.
+- [ ] Make, list and cancel keys, on the website and in the CLI: a name, read only or full access, shown once, only the hash stored, each with its own limits (decision 22).
+- [ ] A key cannot make keys, approve agents or change the account.
+- [ ] The API's documentation, from the OpenAPI document, with how to sign in, page, retry and handle each error.
+
+## 6. MCP
+
+- [ ] Check Better Auth's separate OAuth server package against the installed version and the current MCP specification.
+- [ ] Sign-in with OAuth: the person approves an agent, sees the approved ones and removes them, on the website and in the CLI (decision 23).
+- [ ] Tools the size of a task, through thin handlers of their own that call the services (decision 18).
+- [ ] Limits by cost for each agent, and a confirmation before a tool deletes anything.
+
+## 7. Running it
+
+- [ ] **Health checks:** one address that says the server is up, and one that says the database, Valkey and the workers can be used.
+- [ ] **Metrics and alerts:** requests, errors and slow answers for each endpoint, and jobs waiting, failed and how long they take, with an alert when they pass a limit.
+- [ ] **Audit log:** sign-ins, keys made and cancelled, agents approved and removed, and bulk deletes: who, what, when and through what.
+- [ ] **Webhooks:** an app is told when a job or run ends. Signed, retried when not received, and never sent to an address inside our own network.

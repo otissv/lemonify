@@ -27,3 +27,18 @@ Added 2026-11-30. Deferred until release is near: none is to be decided before t
 ## 3. Upscale without a GPU
 
 - [ ] Items are written once decision 4 is agreed.
+
+## 4. Backups
+
+- [ ] Back up the database and the image files together, since each is useless without the other, on a schedule and away from the machine.
+- [ ] Restore one on a clean machine, write down the steps, and repeat it regularly.
+
+## 5. Automatic checks
+
+- [ ] Run `tsc`, `biome check .`, Vitest, the build and the Playwright run on every push, and stop a merge that fails.
+- [ ] Check dependencies for known security problems on a schedule.
+
+## 6. Load testing
+
+- [ ] Measure how many people one server can handle, for reading, editing, tiles and AI jobs, and write down what gives way first.
+- [ ] Hold the agreed speed under that load, and repeat the test before each large release.

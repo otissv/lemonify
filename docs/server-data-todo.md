@@ -4,6 +4,8 @@ A list of what needs doing, in build order, not a plan. **This is the next work:
 
 This is about how the website reads what the services already offer, so it needs no new CLI command. Live updates still come from the core ([live updates](live-updates.md)); only what a tab does when it hears one changes.
 
+What each endpoint returns, and the layers behind it, are in the [API design](api-design.md). Each part here is done as its resource is built in the [API to-do](api-todo.md).
+
 ## What is wrong today
 
 Measured in the browser on 2026-12-21 with the test account. An open document left alone sends nothing, so re-rendering is not the cause, and `useMemo` or `useCallback` would not fix it.
@@ -33,24 +35,24 @@ Server data is held in three places, each with its own way of loading, sharing a
 
 All agreed on 2026-12-22.
 
-| #   | Decision                                | Status  | Rule                                                                                                                                                                                                                                     |
-| --- | --------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Who owns server data?                   | Decided | TanStack Query owns everything read from the server. Zustand owns what exists only in the browser, plus the documents being edited. Nothing is copied from Query into Zustand, except a document handed to the editor when it is opened. |
-| 2   | What moves to Query?                    | Decided | All of it, so everything follows the same pattern: documents, workflows, LUTs, the library and the rest, including what is in Zustand today.                                                                                             |
-| 3   | How are the AI tools loaded?            | Decided | The tools and their models come in one request, once per tab, shared by every document and workflow.                                                                                                                                     |
-| 4   | What is read again after a change?      | Decided | Only what changed. Every "reload everything" call goes, except at sign-in.                                                                                                                                                               |
-| 5   | Check the session on hover?             | Decided | No.                                                                                                                                                                                                                                      |
-| 6   | How do changes show at once?            | Decided | Editing layers stays in the editor store, with its queue, replay and undo. Everything else uses Query's mutations: show the expected result, put the old one back if the save fails, then read it again.                                 |
-| 7   | How does a tab hear of its own changes? | Decided | By the same live update as other tabs and the CLI, which marks that data out of date. While changes to it are still being sent it waits, then reads once.                                                                                |
-| 8   | When is this done?                      | Decided | Next, before anything else is implemented.                                                                                                                                                                                               |
-| 9   | Who owns a workflow being edited?       | Decided | The editor store, like documents. The workflow list is in Query.                                                                                                                                                                         |
-| 10  | Who owns what the canvas draws from?    | Decided | All of it is in Query, with strokes kept for as long as the tab is open.                                                                                                                                                                 |
+| #   | Decision                                | Status  | Rule                                                                                                                                                                                                                                                            |
+| --- | --------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Who owns server data?                   | Decided | TanStack Query owns everything read from the server. Zustand owns what exists only in the browser, plus the documents being edited. Nothing is copied from Query into Zustand, except a document handed to the editor when it is opened.                        |
+| 2   | What moves to Query?                    | Decided | All of it, so everything follows the same pattern: documents, workflows, LUTs, the library and the rest, including what is in Zustand today.                                                                                                                    |
+| 3   | How are the AI tools loaded?            | Decided | The tools and their models come in one request, once per tab, shared by every document and workflow.                                                                                                                                                            |
+| 4   | What is read again after a change?      | Decided | Only what changed. Every "reload everything" call goes, except at sign-in.                                                                                                                                                                                      |
+| 5   | Check the session on hover?             | Decided | No.                                                                                                                                                                                                                                                             |
+| 6   | How do changes show at once?            | Decided | Editing layers stays in the editor store, with its queue, replay and undo. Everything else uses Query's mutations: show the expected result, and put the old one back if the save fails. What the reply settles is decision 7.                                  |
+| 7   | How does a tab hear of its own changes? | Decided | From the reply to the change, which carries the row its list shows, with the expected result shown at once (optimistic) and put back if the save fails. The tab ignores the live update for its own change. Other tabs and the CLI are heard of by live update. |
+| 8   | When is this done?                      | Decided | Next, before anything else is implemented.                                                                                                                                                                                                                      |
+| 9   | Who owns a workflow being edited?       | Decided | The editor store, like documents. The workflow list is in Query.                                                                                                                                                                                                |
+| 10  | Who owns what the canvas draws from?    | Decided | All of it is in Query, with strokes kept for as long as the tab is open.                                                                                                                                                                                        |
 
 ## 1. Query in the app
 
 - [ ] Add `@tanstack/react-query` and `@tanstack/react-router-ssr-query`, the second so pages still arrive from the server with their data. One `QueryClient` for each request on the server and one for each tab in the browser, so no person's data reaches another.
 - [ ] One place for the query keys and options of each kind of data, used by routes, components and live updates alike.
-- [ ] Tests first: a Playwright spec that counts server function requests, holding the numbers this to-do ends with: 0 on hover, 2 when the bottom layer is hidden (the change and the document list), 1 when any other layer is hidden. Measure opening a library image before and after, and hold the number it ends with.
+- [ ] Tests first: a Playwright spec that counts server function requests, holding the numbers this to-do ends with: 0 on hover, 1 when any layer is hidden, the bottom one included (decision 7). Measure opening a library image before and after, and hold the number it ends with.
 
 ## 2. AI tools, and the session on hover
 
@@ -60,6 +62,7 @@ All agreed on 2026-12-22.
 ## 3. Documents, workflows and key bindings
 
 - [ ] The document list, workflow list and key bindings are three queries, read in place of the root route's `useLoaderData()` (decision 1).
+- [ ] A change updates its own row of the list from the expected result, then from the reply, without reading the list again; the live update for a change this tab made is ignored (decision 7). Tests: one request for a rename, a move and hiding the bottom layer; a refused change puts the row back.
 - [ ] `documents.changed`, `workflows.changed` and `keybindings.changed` each mark only their own query out of date, once no change to it is still being sent (decisions 4 and 7).
 - [ ] Rename, reorder and delete, and saving key bindings, are Query mutations (decision 6). `pending-edits-store.ts` is removed.
 - [ ] Tests: a live update that arrives while a rename is being sent never shows the old name; a refused rename puts the old name back and says why.
@@ -69,6 +72,7 @@ All agreed on 2026-12-22.
 ## 4. Library
 
 - [ ] Images, results, space used and workflow runs move from `library-store.ts` to queries; upload, delete, clear and the run actions become mutations (decisions 2 and 6).
+- [ ] Lists on every route are read a page at a time by cursor, with search, sort and paging in the URL and saved in localStorage, and select all in the URL (decisions 19 to 21 of the [API design](api-design.md)).
 - [ ] What uses an image, captions, text in images and library search become queries. The counters that ask for them again (`usageVersion`, `searchVersion`, `captionVersion`, `textVersion`, `resultsVersion`) go, replaced by marking the query out of date.
 - [ ] `library-store.ts` is removed.
 
