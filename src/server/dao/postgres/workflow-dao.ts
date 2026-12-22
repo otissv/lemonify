@@ -124,7 +124,7 @@ async function lockedRow(
     .first()
   if (row === undefined) throw new NotFoundError(MISSING)
   if (row.revision !== expectedRevision) {
-    throw new ConflictError(STALE_WORKFLOW_MESSAGE)
+    throw new ConflictError(STALE_WORKFLOW_MESSAGE, { code: 'out_of_date' })
   }
   return row
 }

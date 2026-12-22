@@ -37,6 +37,10 @@ const SourceSchema = z.object({
   ),
   error: z.literal(''),
 })
+const KeybindingsSchema = z.object({
+  overrides: z.unknown(),
+  updatedAt: z.string().nullable(),
+})
 const ImportSchema = z.object({
   data: z.array(z.object({ id: z.string(), name: z.string() })),
   error: z.literal(''),
@@ -512,4 +516,49 @@ test('an address under /api that no route has is a 404 in the same shape', async
       'There is nothing at this address.',
     )
   }
+})
+
+test('the API at /api/v1 saves a change once, refuses one made on what it replaced, and names each request', async () => {
+  const address = '/api/v1/keybindings'
+  const before = KeybindingsSchema.parse(
+    await (await owner.get(address)).json(),
+  )
+  const change = {
+    revision: before.updatedAt,
+    overrides: { version: 1, bindings: { 'view.fit': ['alt+shift+f9'] } },
+  }
+
+  const saved = await owner.put(address, { data: change })
+  expect(saved.status()).toBe(200)
+  const { updatedAt } = KeybindingsSchema.parse(await saved.json())
+  const refused = await owner.put(address, { data: change })
+  expect(refused.status()).toBe(409)
+  expect(await refused.json()).toMatchObject({
+    code: 'out_of_date',
+    requestId: refused.headers()['x-request-id'],
+  })
+  expect(saved.headers()['x-request-id']).not.toBe(
+    refused.headers()['x-request-id'],
+  )
+
+  const restored = await owner.put(address, {
+    data: { revision: updatedAt, overrides: before.overrides },
+  })
+  expect(restored.status()).toBe(200)
+})
+
+test('the API at /api/v1 refuses another site, a visitor and a method it does not have, each with its code', async () => {
+  const address = '/api/v1/keybindings'
+  const crossSite = await owner.put(address, {
+    data: {},
+    headers: { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://evil.example' },
+  })
+  expect(crossSite.status()).toBe(403)
+  expect(await crossSite.json()).toMatchObject({ code: 'cross_site_request' })
+  const signedOut = await visitor.get(address)
+  expect(signedOut.status()).toBe(401)
+  expect(await signedOut.json()).toMatchObject({ code: 'sign_in_required' })
+  const wrongMethod = await owner.delete(address)
+  expect(wrongMethod.headers()['allow']).toBe('GET, PUT')
+  expect(await wrongMethod.json()).toMatchObject({ code: 'method_not_allowed' })
 })

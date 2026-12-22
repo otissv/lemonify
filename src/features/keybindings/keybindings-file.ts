@@ -36,6 +36,17 @@ export const keybindingsFileShape = z
   })
   .strict()
 
+/** A change to a User's keys: everything they change from the defaults, and which saved version it was made on. */
+export const keybindingsChangeShape = z
+  .object({
+    /** The `updatedAt` of the shortcuts the change was made on; null when nothing was changed yet. */
+    revision: z.string().nullable(),
+    overrides: keybindingsFileShape,
+  })
+  .strict()
+
+export type KeybindingsChange = z.infer<typeof keybindingsChangeShape>
+
 function hasPrototypeKey(input: unknown): boolean {
   if (typeof input !== 'object' || input === null) return false
   const bindings: unknown = Reflect.get(input, 'bindings')

@@ -3,7 +3,12 @@ import path from 'node:path'
 
 import { chromium } from '@playwright/test'
 
-import { E2E_DATA_DIR, E2E_DATABASE, E2E_ORIGIN } from '../playwright.config.ts'
+import {
+  E2E_DATA_DIR,
+  E2E_DATABASE,
+  E2E_NO_BUCKET,
+  E2E_ORIGIN,
+} from '../playwright.config.ts'
 import { createApp } from '../src/server/composition.ts'
 import { loadConfig } from '../src/server/config/config.ts'
 import { readEnvironment } from '../src/server/config/environment.ts'
@@ -171,6 +176,7 @@ export default async function globalSetup(): Promise<void> {
 
   const config = loadConfig({
     ...readEnvironment(),
+    ...E2E_NO_BUCKET,
     LEMONIFY_DATA_DIR: E2E_DATA_DIR,
     POSTGRES_DATABASE: E2E_DATABASE,
   })

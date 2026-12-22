@@ -24,11 +24,46 @@ const isTrustedOrigin = createServerOnlyFn(
   },
 )
 
+/** The API answers a refusal in its own shape, as it does every other failure. */
+const refuseCrossSite = createServerOnlyFn(
+  async (request: Request): Promise<Response> => {
+    const { API_PREFIX } = await import('@/features/api/contract')
+    if (!new URL(request.url).pathname.startsWith(`${API_PREFIX}/`)) {
+      return new Response('Forbidden', { status: 403 })
+    }
+    const { crossSiteRefused } = await import('@/server/api/api-failure')
+    return crossSiteRefused()
+  },
+)
+
 const csrf = createCsrfMiddleware({
   filter: ({ request }) => !SAFE_METHODS.has(request.method),
   origin: (origin) => isTrustedOrigin(origin),
   allowRequestsWithoutOriginCheck: true,
+  failureResponse: ({ request }) => refuseCrossSite(request),
 })
+
+/** Gives every request an id, in its response and in every log line and Job it causes. */
+const requestIds = createMiddleware({ type: 'request' }).server(
+  async ({ next }) => {
+    const [{ inRequest }, { REQUEST_ID_HEADER }] = await Promise.all([
+      import('@/server/http/request-scope'),
+      import('@/features/api/endpoint'),
+    ])
+    return inRequest(async (requestId) => {
+      const result = await next()
+      const { applySecurityHeaders } = await import(
+        '@/server/http/security-headers'
+      )
+      return {
+        ...result,
+        response: applySecurityHeaders(result.response, {
+          [REQUEST_ID_HEADER]: requestId,
+        }),
+      }
+    })
+  },
+)
 
 const securityHeaderSettings = createServerOnlyFn(
   async (): Promise<{ realtimeUrl: string; secure: boolean }> => {
@@ -69,6 +104,6 @@ const securityHeaders = createMiddleware({ type: 'request' }).server(
 )
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [securityHeaders, csrf],
+  requestMiddleware: [requestIds, securityHeaders, csrf],
   functionMiddleware: [errorsMiddleware],
 }))

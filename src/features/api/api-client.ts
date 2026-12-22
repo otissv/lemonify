@@ -7,6 +7,7 @@ import type { RouterUtils } from '@orpc/tanstack-query'
 import { z } from 'zod'
 
 import { apiContract } from '@/features/api/contract'
+import { failureSchema } from '@/features/api/failure'
 
 export type ApiClient = JsonifiedClient<
   ContractRouterClient<typeof apiContract>
@@ -19,16 +20,22 @@ type ApiClientOptions = {
   fetch?: (request: Request) => Promise<Response>
 }
 
-const failureSchema = z.object({ error: z.string() })
+/** An app built before a code was added still reads the rest of the reply. */
+const replySchema = failureSchema.extend({ code: z.string() })
 
-/** The API's own error replies, as an error that carries the message and status. */
+/** The API's own error replies, as an error that carries the message, status, code and the value that was wrong. */
 function readFailure(
   body: unknown,
   { status }: { status: number },
 ): ORPCError<string, unknown> | null {
-  const failure = failureSchema.safeParse(body)
+  const failure = replySchema.safeParse(body)
   if (!failure.success) return null
-  return new ORPCError('FAILED', { status, message: failure.data.error })
+  const { code, error, field, requestId } = failure.data
+  return new ORPCError(code, {
+    status,
+    message: error,
+    data: { field, requestId },
+  })
 }
 
 export function createApiClient({ url, fetch }: ApiClientOptions): ApiClient {

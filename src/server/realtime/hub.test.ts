@@ -6,7 +6,6 @@ import { RealtimeHub } from './hub.ts'
 import type { HubLimits, RealtimeSocket } from './hub.ts'
 
 const LIMITS: HubLimits = {
-  maxConnectionsPerUser: 2,
   maxConnections: 3,
   maxBufferedBytes: 1000,
 }
@@ -89,7 +88,7 @@ describe('RealtimeHub', () => {
     const { hub } = makeHub()
     const socket = new FakeSocket()
     const attached = hub.attach('ann', socket)
-    if (typeof attached === 'string') throw new Error('refused')
+    if (attached === undefined) throw new Error('refused')
 
     attached.detach()
     attached.detach()
@@ -111,36 +110,26 @@ describe('RealtimeHub', () => {
     expect(hub.connectionsOf('bea')).toBe(1)
   })
 
-  it('refuses a person more connections than the limit, without closing the ones they have', () => {
-    const { hub } = makeHub()
-    const first = new FakeSocket()
-    hub.attach('ann', first)
-    hub.attach('ann', new FakeSocket())
-
-    expect(hub.attach('ann', new FakeSocket())).toBe('user-full')
-    expect(hub.refusalFor('ann')).toBe('user-full')
-    expect(first.closed).toBeUndefined()
-    expect(hub.attach('bea', new FakeSocket())).not.toBe('user-full')
-  })
-
   it('refuses any connection once the server has as many as it allows', () => {
     const { hub } = makeHub()
     hub.attach('ann', new FakeSocket())
     hub.attach('bea', new FakeSocket())
     hub.attach('cat', new FakeSocket())
 
-    expect(hub.attach('dan', new FakeSocket())).toBe('server-full')
+    expect(hub.isFull).toBe(true)
+    expect(hub.attach('dan', new FakeSocket())).toBeUndefined()
   })
 
   it('takes a connection again once another has gone', () => {
     const { hub } = makeHub()
     const first = hub.attach('ann', new FakeSocket())
     hub.attach('ann', new FakeSocket())
-    if (typeof first === 'string') throw new Error('refused')
+    hub.attach('bea', new FakeSocket())
+    if (first === undefined) throw new Error('refused')
 
     first.detach()
 
-    expect(hub.refusalFor('ann')).toBeUndefined()
+    expect(hub.isFull).toBe(false)
   })
 
   it('drops a connection that cannot keep up, and tells it to try again later', () => {

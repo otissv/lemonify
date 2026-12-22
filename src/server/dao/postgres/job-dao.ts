@@ -34,6 +34,7 @@ type JobRow = {
   error: string | null
   claimed_by: string | null
   cancel_requested: boolean
+  request_id: string | null
   created_at: string
   started_at: string | null
   finished_at: string | null
@@ -80,6 +81,7 @@ function toRecord(row: JobRow): JobRecord {
     error: row.error,
     claimedBy: row.claimed_by,
     cancelRequested: row.cancel_requested,
+    requestId: row.request_id,
     createdAt: row.created_at,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
@@ -104,6 +106,7 @@ function toRow(job: JobRecord): JobRow {
     error: job.error,
     claimed_by: job.claimedBy,
     cancel_requested: job.cancelRequested,
+    request_id: job.requestId,
     created_at: job.createdAt,
     started_at: job.startedAt,
     finished_at: job.finishedAt,
@@ -199,6 +202,24 @@ export class PostgresJobDao implements JobDao {
     return rows.map(toRecord)
   }
 
+  async markSeen(ids: ReadonlyArray<string>): Promise<void> {
+    if (ids.length === 0) return
+    await this.#database('jobs')
+      .whereIn('id', [...ids])
+      .andWhere({ state: JobState.Running })
+      .update({ seen_at: this.#database.fn.now() })
+  }
+
+  async listUnseenFor(ms: number): Promise<JobRecord[]> {
+    const rows: JobRow[] = await this.#database('jobs')
+      .where({ state: JobState.Running })
+      .andWhereRaw(
+        "coalesce(seen_at, started_at) <= now() - ? * interval '1 millisecond'",
+        [ms],
+      )
+    return rows.map(toRecord)
+  }
+
   async countRunningByGroup(pool: WorkerPool): Promise<Map<string, number>> {
     const rows: Array<{ group_key: string; count: number | string }> =
       await this.#database('jobs')
@@ -225,6 +246,7 @@ export class PostgresJobDao implements JobDao {
         state: JobState.Running,
         claimed_by: claimedBy,
         started_at: now,
+        seen_at: this.#database.fn.now(),
       })
     return changed === 1
   }

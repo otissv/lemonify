@@ -42,13 +42,7 @@ import { createPictureModels } from '../ai/picture-models.ts'
 import type { TextReadingEngine } from '../ai/text-reading-engine.ts'
 import type { CaptionEngine } from '../ai/caption-engine.ts'
 import type { SearchEngine } from '../ai/search-engine.ts'
-import {
-  renderCacheDir,
-  lutsDir,
-  resultsDir,
-  sourcesDir,
-  workDir,
-} from '../config/config.ts'
+import { workDir } from '../config/config.ts'
 import { threadsPerCpuWorker } from '../worker/worker-environment.ts'
 import type { Config } from '../config/config.ts'
 import { PostgresDocumentDao } from '../dao/postgres/document-dao.ts'
@@ -112,15 +106,9 @@ import { WorkflowService } from '../services/workflow-service.ts'
 import { SharpImageEngine } from '../tools/image-engine.ts'
 import type { ImageEngine } from '../tools/image-engine.ts'
 import { FilePaintCheckpoints } from '../tools/paint-checkpoints.ts'
-import { FileRenderStore } from '../tools/render-store.ts'
-import { FileResultStore } from '../tools/result-store.ts'
-import { FileSourceStore } from '../tools/source-store.ts'
+import { buildStores } from './stores.ts'
+import type { Stores } from './stores.ts'
 import { STANDARD_CATALOGUE } from '../tools/standard-catalogue.ts'
-import type { SourceStore } from '../tools/source-store.ts'
-import {
-  STANDARD_LUTS_ROOT,
-  StandardLutStore,
-} from '../tools/standard-lut-store.ts'
 
 export type JobCoreDeps = {
   config: Config
@@ -174,12 +162,7 @@ export type JobCore = {
     captions: PostgresCaptionDao
     texts: PostgresTextDao
   }
-  stores: {
-    sources: FileSourceStore
-    luts: SourceStore
-    results: FileResultStore
-    renders: FileRenderStore
-  }
+  stores: Stores
   results: ResultService
   previewCopies: PreviewCopyService
   /** Search by meaning: the library's pictures worked out by CPU workers, and found by text or by a picture (AI tools decisions 77 to 84). */
@@ -257,24 +240,6 @@ function buildDaos(database: Knex, changes: ChangePublisher): JobCore['daos'] {
     search: new PostgresSearchDao(database),
     captions: new PostgresCaptionDao(database),
     texts: new PostgresTextDao(database),
-  }
-}
-
-function buildStores(config: Config): JobCore['stores'] {
-  return {
-    sources: new FileSourceStore(sourcesDir(config)),
-    results: new FileResultStore(resultsDir(config)),
-    luts: new StandardLutStore(
-      new FileSourceStore(lutsDir(config)),
-      path.resolve(STANDARD_LUTS_ROOT),
-      new Map(
-        STANDARD_CATALOGUE.luts.map((lut) => [lut.contentHash, lut.file]),
-      ),
-    ),
-    renders: new FileRenderStore(
-      renderCacheDir(config),
-      config.renderCacheBytes,
-    ),
   }
 }
 

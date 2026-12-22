@@ -433,9 +433,11 @@ export type JobRecord = {
   payload: JobPayload
   result: JobResult | null
   error: string | null
-  /** The process running it, as `pid:startedAt`; null until claimed. */
+  /** The process running it, as `pid@startedAt@host`; null until claimed. */
   claimedBy: string | null
   cancelRequested: boolean
+  /** The request that queued it, directly or through the Jobs before it; null when the app or a command did. */
+  requestId: string | null
   createdAt: string
   startedAt: string | null
   finishedAt: string | null

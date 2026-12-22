@@ -36,7 +36,7 @@ export class MemoryDocumentDao implements DocumentDao {
     const document = this.#store.documents.get(id)
     if (document === undefined) throw new NotFoundError(MISSING)
     if (document.revision !== expectedRevision)
-      throw new ConflictError(STALE_DOCUMENT_MESSAGE)
+      throw new ConflictError(STALE_DOCUMENT_MESSAGE, { code: 'out_of_date' })
     return document
   }
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { IncomingHttpHeaders, IncomingMessage, Server } from 'node:http'
 import type { Duplex } from 'node:stream'
@@ -8,9 +9,10 @@ import type { WebSocket } from 'ws'
 import { CloseCode, REALTIME_PATH } from '@/features/realtime/realtime-events'
 import type { AuthGateway } from '../auth/auth-gateway.ts'
 import type { Logger } from '../http/logger.ts'
-import { RATE_LIMITS } from '../http/rate-limiter.ts'
-import type { FixedWindowRateLimiter } from '../http/rate-limiter.ts'
-import type { AttachRefusal, RealtimeHub } from './hub.ts'
+import { ErrorKind, isAppError } from '../errors.ts'
+import type { RateLimiter } from '../limits/rate-limiter.ts'
+import type { ConnectionCounts } from './connection-counts.ts'
+import type { RealtimeHub } from './hub.ts'
 
 /** The largest message a client may send. It may send none, so this only bounds what is read before it is refused. */
 const MAX_CLIENT_MESSAGE_BYTES = 1024
@@ -35,7 +37,9 @@ export type RealtimeServerDeps = {
   hub: RealtimeHub
   auth: Pick<AuthGateway, 'getActor'>
   logger: Logger
-  limiter: FixedWindowRateLimiter
+  limiter: RateLimiter
+  /** How many each person has open, on every web server together. */
+  counts: ConnectionCounts
   /** Pages allowed to open a connection; a page on any other site is refused even with a valid sign-in. */
   trustedOrigins: ReadonlyArray<string>
   host: string
@@ -49,7 +53,11 @@ export type RealtimeServer = {
   close(): Promise<void>
 }
 
+/** A person let in: the connection about to open, already counted. */
+type Admitted = { id: string; userId: string; cookie: string }
+
 type Connection = {
+  id: string
   socket: WebSocket
   userId: string
   /** The sign-in the connection was opened with, to check again later. */
@@ -77,6 +85,7 @@ const FULL: Refusal = {
 const CLOSE_SIGNED_OUT = 'Sign in to keep getting updates.'
 const CLOSE_NO_MESSAGES = 'This channel only sends updates.'
 const CLOSE_SHUTDOWN = 'The server is stopping.'
+const CLOSE_FULL = 'The server is full.'
 
 function refuse(socket: Duplex, refusal: Refusal): void {
   const retry =
@@ -142,9 +151,11 @@ export function startRealtimeServer(
     return undefined
   }
 
-  function limited(key: string): Refusal | undefined {
-    const decision = deps.limiter.take(`realtime:${key}`, RATE_LIMITS.realtime)
-    if (decision.allowed) return undefined
+  async function limited(subject: string): Promise<Refusal | undefined> {
+    const decision = await unlessUnavailable(
+      deps.limiter.take(subject, [{ kind: 'realtime' }]),
+    )
+    if (decision === undefined || decision.allowed) return undefined
     return {
       status: 429,
       text: 'Too Many Requests',
@@ -154,37 +165,41 @@ export function startRealtimeServer(
 
   async function admit(
     request: IncomingMessage,
-  ): Promise<{ refusal: Refusal } | { userId: string; cookie: string }> {
+  ): Promise<{ refusal: Refusal } | Admitted> {
     const early = allowed(request)
     if (early) return { refusal: early }
-    const tooMany = limited(`address:${request.socket.remoteAddress ?? ''}`)
+    const tooMany = await limited(
+      `address:${request.socket.remoteAddress ?? ''}`,
+    )
     if (tooMany) return { refusal: tooMany }
     const cookie = cookieOf(request.headers)
     if (cookie === undefined) return { refusal: REFUSALS.unauthorized }
     const actor = await deps.auth.getActor(new Headers({ cookie }))
     if (actor === null) return { refusal: REFUSALS.unauthorized }
-    const perUser = limited(`user:${actor.userId}`)
+    const perUser = await limited(`user:${actor.userId}`)
     if (perUser) return { refusal: perUser }
-    if (deps.hub.refusalFor(actor.userId) !== undefined) {
-      return { refusal: FULL }
-    }
-    return { userId: actor.userId, cookie }
+    if (deps.hub.isFull) return { refusal: FULL }
+    const id = randomUUID()
+    const counted = await unlessUnavailable(deps.counts.take(actor.userId, id))
+    if (counted === false) return { refusal: FULL }
+    return { id, userId: actor.userId, cookie }
   }
 
   function open(
     request: IncomingMessage,
     socket: Duplex,
     head: Buffer,
-    userId: string,
-    cookie: string,
+    { id, userId, cookie }: Admitted,
   ): void {
     sockets.handleUpgrade(request, socket, head, (ws) => {
       const attached = deps.hub.attach(userId, ws)
-      if (typeof attached === 'string') {
-        ws.close(CloseCode.TryAgainLater, refusalText(attached))
+      if (attached === undefined) {
+        release(userId, id)
+        ws.close(CloseCode.TryAgainLater, CLOSE_FULL)
         return
       }
       const connection: Connection = {
+        id,
         socket: ws,
         userId,
         cookie,
@@ -212,6 +227,7 @@ export function startRealtimeServer(
       ws.on('close', () => {
         connection.detach()
         connections.delete(connection)
+        release(userId, id)
       })
     })
   }
@@ -226,7 +242,7 @@ export function startRealtimeServer(
           refuse(socket, result.refusal)
           return
         }
-        open(request, socket, head, result.userId, result.cookie)
+        open(request, socket, head, result)
       })
       .catch((error: unknown) => {
         deps.logger.error('realtime sign-in check failed', {
@@ -235,6 +251,27 @@ export function startRealtimeServer(
         refuse(socket, REFUSALS.failed)
       })
   })
+
+  function release(userId: string, id: string): void {
+    settle(deps.counts.release(userId, id))
+  }
+
+  /** What Valkey could not be told stops counting on its own, so only a fault is worth a line. */
+  function settle(told: Promise<void>): void {
+    unlessUnavailable(told).catch((error: unknown) => {
+      deps.logger.error('Open connections could not be counted', {
+        detail: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
+
+  function keepCounted(): void {
+    const byUser = new Map<string, string[]>()
+    for (const { userId, id } of connections) {
+      byUser.set(userId, [...(byUser.get(userId) ?? []), id])
+    }
+    for (const [userId, ids] of byUser) settle(deps.counts.keep(userId, ids))
+  }
 
   const heartbeat = setInterval(() => {
     for (const connection of [...connections]) {
@@ -245,6 +282,7 @@ export function startRealtimeServer(
       connection.alive = false
       connection.socket.ping()
     }
+    keepCounted()
     deps.hub.broadcast({ type: 'heartbeat' })
   }, timing.heartbeatMs)
 
@@ -313,8 +351,14 @@ async function drained(
   }
 }
 
-function refusalText(refusal: AttachRefusal): string {
-  return refusal === 'user-full'
-    ? 'Too many tabs are open.'
-    : 'The server is full.'
+/** While Valkey cannot be reached a tab still connects, as a signed-in person's requests are let through. */
+async function unlessUnavailable<T>(asked: Promise<T>): Promise<T | undefined> {
+  try {
+    return await asked
+  } catch (error) {
+    if (isAppError(error) && error.kind === ErrorKind.Unavailable) {
+      return undefined
+    }
+    throw error
+  }
 }

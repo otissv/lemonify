@@ -127,7 +127,10 @@ export class ReadTextHandler implements JobHandler {
     if ((await texts.find(sourceId))?.script === script) return false
     let text: string
     try {
-      text = await engine.read(sourceStore.pathOf(source.contentHash), script)
+      text = await engine.read(
+        await sourceStore.pathOf(source.contentHash),
+        script,
+      )
     } catch (error) {
       if (!(error instanceof UnreadablePictureError)) throw error
       this.#deps.logger.error('A picture could not be read for its text', {

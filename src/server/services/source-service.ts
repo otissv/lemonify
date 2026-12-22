@@ -187,7 +187,7 @@ export class SourceService {
   async open(actor: Actor, id: string): Promise<OpenedSource> {
     const source = await this.get(actor, id)
     return {
-      stream: this.#deps.store.open(source.contentHash),
+      stream: await this.#deps.store.open(source.contentHash),
       mediaType: source.mediaType,
       fileName: source.fileName,
       bytes: source.bytes,

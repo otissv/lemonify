@@ -11,6 +11,14 @@ export const E2E_REALTIME_URL = `ws://localhost:${REALTIME_PORT}/realtime`
 export const E2E_DATA_DIR = 'e2e/.data'
 /** The run's own database on the Postgres server in .env; it is emptied when the server starts. */
 export const E2E_DATABASE = 'lemonify_e2e'
+/** The run's files stay in its own folder, never in the bucket in .env. */
+export const E2E_NO_BUCKET = {
+  R2_ACCOUNT_ID: '',
+  R2_ACCESS_KEY_ID: '',
+  R2_SECRET_ACCESS_KEY: '',
+  R2_BUCKET: '',
+  R2_ENDPOINT: '',
+}
 const RESPONSIVENESS_SPEC = /responsiveness\.spec\.ts/
 /** The specs of the browser engines, which Firefox runs on WebGL 2 too (decision 15): the engine picked, and the parity of what it draws (decision 19). */
 const ENGINE_SPECS = /(render-engine|engine-snapshots)\.spec\.ts/
@@ -80,6 +88,8 @@ export default defineConfig({
     env: {
       LEMONIFY_DATA_DIR: E2E_DATA_DIR,
       POSTGRES_DATABASE: E2E_DATABASE,
+      VALKEY_PREFIX: 'lemonify-e2e',
+      ...E2E_NO_BUCKET,
       LEMONIFY_BASE_URL: ORIGIN,
       LEMONIFY_REALTIME_PORT: String(REALTIME_PORT),
       LEMONIFY_RATE_LIMIT_MULTIPLIER: '100',

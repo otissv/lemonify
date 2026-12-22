@@ -150,7 +150,11 @@ Options:
   },
   flags: { bindings: { type: 'string', json: true } },
   async run({ app, actor, options }) {
-    const keybindings = await app.keybindings.save(actor, options.bindings)
+    const { updatedAt } = await app.keybindings.get(actor)
+    const keybindings = await app.keybindings.save(actor, {
+      revision: updatedAt,
+      overrides: options.bindings,
+    })
     return { keybindings }
   },
   format: ({ keybindings }) => describe(keybindings),

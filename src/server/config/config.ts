@@ -5,6 +5,8 @@ import { z } from 'zod'
 
 import { REALTIME_PATH } from '@/features/realtime/realtime-events'
 import { ValidationError } from '../errors.ts'
+import { r2Config } from '../storage/r2-config.ts'
+import type { R2Config } from '../storage/r2-config.ts'
 import { DEFAULT_SITE_PORT } from './site-port.ts'
 
 const MAX_DEFAULT_CPU_WORKERS = 4
@@ -61,7 +63,8 @@ const EnvironmentSchema = z.object({
       /^[a-z_][a-z0-9_]*$/,
       'it must be a lower-case name of letters, digits and underscores',
     ),
-  LEMONIFY_DATABASE_POOL_SIZE: positiveInteger(1000).default(10),
+  /** At least two: the daily cleanup holds one while its work uses another. */
+  LEMONIFY_DATABASE_POOL_SIZE: positiveInteger(1000).min(2).default(10),
   LEMONIFY_CPU_WORKERS: workerProcesses(64).optional(),
   LEMONIFY_GPU_WORKERS: workerProcesses(16).default(1),
   LEMONIFY_ONNX_DEVICE: z.enum(ONNX_DEVICES).default('webgpu'),
@@ -86,6 +89,9 @@ const EnvironmentSchema = z.object({
   ).default(GIGABYTE),
   LEMONIFY_RENDER_CACHE_BYTES: positiveInteger(Number.MAX_SAFE_INTEGER).default(
     2 * GIGABYTE,
+  ),
+  LEMONIFY_FILE_CACHE_BYTES: positiveInteger(Number.MAX_SAFE_INTEGER).default(
+    20 * GIGABYTE,
   ),
   LEMONIFY_RATE_LIMIT_MULTIPLIER: positiveInteger(1000).default(1),
   LEMONIFY_AUTH_SECRET: z.string().min(32).optional(),
@@ -137,6 +143,10 @@ export type Config = {
   /** The most bytes of Portrait focus depths one User may keep, in all their documents (AI tools decision 40). */
   maxDepthBytesPerUser: number
   renderCacheBytes: number
+  /** Where images, results, LUTs and renders are kept; null keeps them in the data folder. */
+  r2: R2Config | null
+  /** How much this server keeps of the images, results and LUTs in R2. */
+  fileCacheBytes: number
   /** How many times looser than its usual limit each kind of request is allowed to be. */
   rateLimitMultiplier: number
   authSecret: string | undefined
@@ -274,6 +284,8 @@ export function loadConfig(
     maxStrokeBytesPerUser: env.LEMONIFY_MAX_STROKE_BYTES_PER_USER,
     maxDepthBytesPerUser: env.LEMONIFY_MAX_DEPTH_BYTES_PER_USER,
     renderCacheBytes: env.LEMONIFY_RENDER_CACHE_BYTES,
+    r2: r2Config(environment),
+    fileCacheBytes: env.LEMONIFY_FILE_CACHE_BYTES,
     rateLimitMultiplier: env.LEMONIFY_RATE_LIMIT_MULTIPLIER,
     authSecret: env.LEMONIFY_AUTH_SECRET,
     baseUrl: siteUrl(env),

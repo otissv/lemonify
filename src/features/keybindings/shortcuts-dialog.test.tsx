@@ -7,7 +7,10 @@ import {
   getKeybindings,
   saveKeybindings,
 } from '@/features/keybindings/keybinding-functions'
-import { keybindingsView } from '@/features/keybindings/keybindings-view'
+import {
+  defaultKeybindingsView,
+  keybindingsView,
+} from '@/features/keybindings/keybindings-view'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
@@ -99,7 +102,7 @@ describe('the shortcuts dialog', () => {
 
   it('changes a key by pressing the one wanted, and saves the whole file', async () => {
     const user = userEvent.setup()
-    vi.mocked(saveKeybindings).mockResolvedValue(NONE as never)
+    vi.mocked(saveKeybindings).mockResolvedValue(defaultKeybindingsView())
     const dialog = await openDialog()
 
     await user.click(
@@ -114,7 +117,10 @@ describe('the shortcuts dialog', () => {
 
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenCalledWith({
-        data: { version: 1, bindings: { 'edit.undo': ['alt+u'] } },
+        data: {
+          revision: null,
+          overrides: { version: 1, bindings: { 'edit.undo': ['alt+u'] } },
+        },
       })
     })
   })
@@ -160,7 +166,7 @@ describe('the shortcuts dialog', () => {
 
   it('asks before taking a key from another action, then saves both changes together', async () => {
     const user = userEvent.setup()
-    vi.mocked(saveKeybindings).mockResolvedValue(NONE as never)
+    vi.mocked(saveKeybindings).mockResolvedValue(defaultKeybindingsView())
     const dialog = await openDialog()
 
     await user.click(
@@ -180,8 +186,11 @@ describe('the shortcuts dialog', () => {
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenCalledWith({
         data: {
-          version: 1,
-          bindings: { 'view.fit': ['mod+z'], 'edit.undo': [] },
+          revision: null,
+          overrides: {
+            version: 1,
+            bindings: { 'view.fit': ['mod+z'], 'edit.undo': [] },
+          },
         },
       })
     })
@@ -214,7 +223,7 @@ describe('the shortcuts dialog', () => {
         '2026-01-01T00:00:00.000Z',
       ),
     )
-    vi.mocked(saveKeybindings).mockResolvedValue(NONE as never)
+    vi.mocked(saveKeybindings).mockResolvedValue(defaultKeybindingsView())
     const dialog = await openDialog()
     const undo = row(dialog, 'Undo')
 
@@ -222,7 +231,13 @@ describe('the shortcuts dialog', () => {
     press('KeyJ', { altKey: true })
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: { version: 1, bindings: { 'edit.undo': ['alt+u', 'alt+j'] } },
+        data: {
+          revision: '2026-01-01T00:00:00.000Z',
+          overrides: {
+            version: 1,
+            bindings: { 'edit.undo': ['alt+u', 'alt+j'] },
+          },
+        },
       })
     })
 
@@ -231,7 +246,10 @@ describe('the shortcuts dialog', () => {
     )
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: { version: 1, bindings: { 'edit.undo': [] } },
+        data: {
+          revision: '2026-01-01T00:00:00.000Z',
+          overrides: { version: 1, bindings: { 'edit.undo': [] } },
+        },
       })
     })
 
@@ -239,13 +257,56 @@ describe('the shortcuts dialog', () => {
       within(undo).getByRole('button', { name: /default keys back/ }),
     )
     await waitFor(() => {
-      expect(saveKeybindings).toHaveBeenLastCalledWith({ data: NONE })
+      expect(saveKeybindings).toHaveBeenLastCalledWith({
+        data: { revision: '2026-01-01T00:00:00.000Z', overrides: NONE },
+      })
     })
 
     await user.click(within(dialog).getByRole('button', { name: 'Reset all' }))
     await user.click(within(dialog).getByRole('button', { name: 'Reset all' }))
     await waitFor(() => {
-      expect(saveKeybindings).toHaveBeenLastCalledWith({ data: NONE })
+      expect(saveKeybindings).toHaveBeenLastCalledWith({
+        data: { revision: '2026-01-01T00:00:00.000Z', overrides: NONE },
+      })
+    })
+  })
+
+  it('reads the keys again after a refusal, so the next try is made on what is saved now', async () => {
+    const user = userEvent.setup()
+    vi.mocked(saveKeybindings).mockRejectedValueOnce(new Error('Out of date.'))
+    vi.mocked(saveKeybindings).mockResolvedValueOnce(defaultKeybindingsView())
+    const dialog = await openDialog()
+    vi.mocked(getKeybindings).mockResolvedValue(
+      keybindingsView(
+        { version: 1, bindings: { 'view.fit': ['alt+z'] } },
+        '2026-02-01T00:00:00.000Z',
+      ),
+    )
+    const undo = row(dialog, 'Undo')
+
+    await user.click(
+      within(undo).getByRole('button', { name: /Remove the keys/ }),
+    )
+    expect(await within(dialog).findByText('Out of date.')).toBeVisible()
+    await waitFor(() =>
+      expect(
+        within(undo).getByRole('button', { name: /Remove the keys/ }),
+      ).toBeEnabled(),
+    )
+    await user.click(
+      within(undo).getByRole('button', { name: /Remove the keys/ }),
+    )
+
+    await waitFor(() => {
+      expect(saveKeybindings).toHaveBeenLastCalledWith({
+        data: {
+          revision: '2026-02-01T00:00:00.000Z',
+          overrides: {
+            version: 1,
+            bindings: { 'view.fit': ['alt+z'], 'edit.undo': [] },
+          },
+        },
+      })
     })
   })
 

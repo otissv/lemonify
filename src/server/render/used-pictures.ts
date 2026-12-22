@@ -39,7 +39,7 @@ export function ownedImage(
     if (source === null || source.ownerId !== ownerId) return undefined
     return {
       contentHash: source.contentHash,
-      path: items.sourceStore.pathOf(source.contentHash),
+      path: await items.sourceStore.pathOf(source.contentHash),
       width: source.width,
       height: source.height,
     }
@@ -56,7 +56,7 @@ export function ownedLut(
     if (!canUseLut(lut, ownerId)) return undefined
     return {
       contentHash: lut.contentHash,
-      path: items.lutStore.pathOf(lut.contentHash),
+      path: await items.lutStore.pathOf(lut.contentHash),
     }
   }
 }

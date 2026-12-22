@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { z } from 'zod'
 
 import type { CliStore } from './database.ts'
+import { E2E_NO_BUCKET } from '../playwright.config.ts'
 
 const run = promisify(execFile)
 
@@ -62,6 +63,7 @@ export async function images(
         cwd: ROOT,
         env: {
           ...process.env,
+          ...E2E_NO_BUCKET,
           LEMONIFY_DATA_DIR: store.dataDir,
           POSTGRES_DATABASE: store.database,
         },

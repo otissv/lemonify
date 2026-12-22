@@ -47,16 +47,13 @@ export function onlyMethods<TParams>(
   }
 }
 
-export function notFoundResponse(): Response {
-  return failure(NOT_FOUND, NOTHING_HERE)
-}
-
 /** Handlers that answer every method 404, for API addresses no route has. */
 export function notFoundRoute<TParams>(): Record<
   RouteMethod,
   RouteHandler<TParams>
 > {
-  const missing: RouteHandler<TParams> = async () => notFoundResponse()
+  const missing: RouteHandler<TParams> = async () =>
+    failure(NOT_FOUND, NOTHING_HERE)
   return {
     GET: missing,
     POST: missing,

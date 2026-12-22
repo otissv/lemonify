@@ -62,6 +62,12 @@ const JSDOM_PROJECT = {
     env: {
       POSTGRES_DATABASE: 'lemonify_test_none',
       NODE_OPTIONS: CHILD_PROCESS_SETUP,
+      /** Nor the bucket in .env: files stay in each test's own folder. */
+      R2_ACCOUNT_ID: '',
+      R2_ACCESS_KEY_ID: '',
+      R2_SECRET_ACCESS_KEY: '',
+      R2_BUCKET: '',
+      R2_ENDPOINT: '',
     },
   },
 } satisfies TestProjectInlineConfiguration

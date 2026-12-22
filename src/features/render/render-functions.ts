@@ -139,7 +139,7 @@ export const requestWorkflowPictureTiles = createServerFn({ method: 'POST' })
   })
 
 export const requestAiStep = createServerFn({ method: 'POST' })
-  .middleware(protectedChain('queue'))
+  .middleware(protectedChain('ai'))
   .validator(DocumentSchema.extend({ stepId: z.string().min(1) }))
   .handler(async ({ context, data }): Promise<JobView> => {
     const { app, actor } = await appFor(context)

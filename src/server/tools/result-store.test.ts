@@ -38,7 +38,7 @@ describe('FileResultStore', () => {
     const source = file('out.png', 'pixels')
     await store.keep(source, KEY)
     expect(existsSync(source)).toBe(false)
-    expect(readFileSync(store.pathOf(KEY), 'utf8')).toBe('pixels')
+    expect(readFileSync(await store.pathOf(KEY), 'utf8')).toBe('pixels')
     expect(await store.has(KEY)).toBe(true)
     expect(await store.has(OTHER_KEY)).toBe(false)
   })
@@ -49,7 +49,7 @@ describe('FileResultStore', () => {
     const again = file('b.png', 'second')
     await store.keep(again, KEY)
     expect(existsSync(again)).toBe(false)
-    expect(readFileSync(store.pathOf(KEY), 'utf8')).toBe('first')
+    expect(readFileSync(await store.pathOf(KEY), 'utf8')).toBe('first')
   })
 
   it('names a file by the hash of its content', async () => {
@@ -65,7 +65,8 @@ describe('FileResultStore', () => {
     expect(await store.list()).toEqual([])
     await store.keep(file('a.png', 'abc'), KEY)
     const chunks: Buffer[] = []
-    for await (const piece of store.open(KEY)) chunks.push(piece as Buffer)
+    for await (const piece of await store.open(KEY))
+      chunks.push(piece as Buffer)
     expect(Buffer.concat(chunks).toString()).toBe('abc')
     expect((await store.list()).map((entry) => entry.key)).toEqual([KEY])
     await store.remove(KEY)
@@ -73,9 +74,9 @@ describe('FileResultStore', () => {
     await expect(store.remove(KEY)).resolves.toBeUndefined()
   })
 
-  it('refuses a key that could point outside the store', () => {
+  it('refuses a key that could point outside the store', async () => {
     const store = new FileResultStore(root)
-    expect(() => store.pathOf('../x')).toThrow(TypeError)
-    expect(() => store.pathOf(KEY.toUpperCase())).toThrow(TypeError)
+    await expect(store.pathOf('../x')).rejects.toThrow(TypeError)
+    await expect(store.pathOf(KEY.toUpperCase())).rejects.toThrow(TypeError)
   })
 })

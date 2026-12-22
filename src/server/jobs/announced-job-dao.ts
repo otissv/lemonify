@@ -57,6 +57,14 @@ export class AnnouncedJobDao implements JobDao {
     return this.#jobs.countWaitingForOwner(ownerId)
   }
 
+  markSeen(ids: ReadonlyArray<string>): Promise<void> {
+    return this.#jobs.markSeen(ids)
+  }
+
+  listUnseenFor(ms: number): Promise<JobRecord[]> {
+    return this.#jobs.listUnseenFor(ms)
+  }
+
   claim(id: string, claimedBy: string, now: string): Promise<boolean> {
     return this.#jobs.claim(id, claimedBy, now)
   }

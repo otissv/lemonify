@@ -28,8 +28,9 @@ export interface SourceStore {
     body: AsyncIterable<Uint8Array>,
     maxBytes: number,
   ): Promise<StagedUpload>
-  pathOf(contentHash: string): string
-  open(contentHash: string): Readable
+  /** The file, for engines that read from disk. */
+  pathOf(contentHash: string): Promise<string>
+  open(contentHash: string): Promise<Readable>
   remove(contentHash: string): Promise<void>
   /** Every stored file with when it was last written, for the sweep of orphans. */
   list(): Promise<Array<{ contentHash: string; modifiedMs: number }>>
@@ -63,19 +64,23 @@ export class FileSourceStore implements SourceStore {
     this.#root = root
   }
 
-  pathOf(contentHash: string): string {
+  async pathOf(contentHash: string): Promise<string> {
+    return this.#fileOf(contentHash)
+  }
+
+  #fileOf(contentHash: string): string {
     if (!HASH_PATTERN.test(contentHash)) {
       throw new TypeError('A content hash is 64 lowercase hexadecimal digits.')
     }
     return path.join(this.#root, contentHash)
   }
 
-  open(contentHash: string): Readable {
-    return createReadStream(this.pathOf(contentHash))
+  async open(contentHash: string): Promise<Readable> {
+    return createReadStream(this.#fileOf(contentHash))
   }
 
   async remove(contentHash: string): Promise<void> {
-    await rm(this.pathOf(contentHash), { force: true })
+    await rm(this.#fileOf(contentHash), { force: true })
   }
 
   async list(): Promise<Array<{ contentHash: string; modifiedMs: number }>> {
@@ -119,7 +124,7 @@ export class FileSourceStore implements SourceStore {
     await mkdir(incoming, { recursive: true })
     const partial = path.join(incoming, `${randomUUID()}.partial`)
     const { contentHash, bytes } = await this.#write(body, partial, maxBytes)
-    const final = this.pathOf(contentHash)
+    const final = this.#fileOf(contentHash)
     return {
       contentHash,
       bytes,

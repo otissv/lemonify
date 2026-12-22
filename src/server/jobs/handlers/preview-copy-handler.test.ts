@@ -151,7 +151,7 @@ describe('PreviewCopyHandler', () => {
     })
     expect(engine.copies).toEqual([
       {
-        input: sourceStore.pathOf(HASH),
+        input: await sourceStore.pathOf(HASH),
         output: expect.stringContaining(RenderKind.PreviewCopy),
       },
     ])
@@ -173,7 +173,7 @@ describe('PreviewCopyHandler', () => {
       state: JobState.Done,
       result: { kind: JobKind.PreviewCopy, key: RESULT_KEY },
     })
-    expect(engine.copies[0]?.input).toBe(resultStore.pathOf(RESULT_KEY))
+    expect(engine.copies[0]?.input).toBe(await resultStore.pathOf(RESULT_KEY))
     expect(await renders.find(RenderKind.PreviewCopy, RESULT_KEY)).toBeDefined()
   })
 

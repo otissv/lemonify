@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+
+import { ERROR_CODES } from '@/features/api/error-codes'
 
 import {
   type AppError,
@@ -9,6 +12,7 @@ import {
   LimitError,
   NotFoundError,
   UnauthorizedError,
+  UnavailableError,
   ValidationError,
   isAppError,
 } from './errors'
@@ -50,6 +54,39 @@ describe('errors', () => {
       expect(error).toBeInstanceOf(Error)
       expect(isAppError(error)).toBe(true)
     }
+  })
+
+  it('carries a fixed code: its own, or the one of its kind', () => {
+    expect(new NotFoundError('missing').code).toBe('not_found')
+    expect(new ConflictError('stale', { code: 'out_of_date' }).code).toBe(
+      'out_of_date',
+    )
+  })
+
+  it('gives each kind a default code with the status the kind is reported with', () => {
+    for (const error of [
+      new ValidationError('x'),
+      new NotFoundError('x'),
+      new ConflictError('x'),
+      new LimitError('x'),
+      new UnauthorizedError(),
+      new UnavailableError('x'),
+    ]) {
+      expect(ERROR_CODES[error.code].status).toBe(
+        ERROR_REPORTING[error.kind].httpStatus,
+      )
+    }
+  })
+
+  it('names the value that was wrong: the one it was given, or the first its schema refused', () => {
+    const parsed = z
+      .object({ size: z.object({ width: z.number() }) })
+      .safeParse({ size: { width: 'x' } })
+    expect(new ValidationError('x', { cause: parsed.error }).field).toBe(
+      'size.width',
+    )
+    expect(new ValidationError('x', { field: 'name' }).field).toBe('name')
+    expect(new ValidationError('x').field).toBeUndefined()
   })
 
   it('does not treat other errors as app errors', () => {

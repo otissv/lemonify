@@ -4,6 +4,7 @@ import { WorkerPool } from '@/features/ai/ai-tools'
 
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { JobFailedError, LimitError, NotFoundError } from '../errors.ts'
+import { withRequestId } from '../http/request-scope.ts'
 import { JobKind, JobState, PreviewCopyOf } from '../jobs/job-types.ts'
 import type { NewJob } from './job-service.ts'
 import { JobService } from './job-service.ts'
@@ -48,6 +49,16 @@ describe('JobService', () => {
       groupKey: 'doc-1',
     })
     expect(queuedCount()).toBe(1)
+  })
+
+  it('says which request queued a Job, and that the app did when none', async () => {
+    const { service } = setup()
+    const [asked] = await withRequestId('request-1', () =>
+      service.enqueue(ANN, [PREVIEW]),
+    )
+    const [own] = await service.enqueue(ANN, [PREVIEW])
+    expect(asked?.requestId).toBe('request-1')
+    expect(own?.requestId).toBeNull()
   })
 
   it('refuses to queue past the User’s waiting limit', async () => {

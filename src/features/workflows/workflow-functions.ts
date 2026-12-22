@@ -83,7 +83,7 @@ export const deleteWorkflow = createServerFn({ method: 'POST' })
 
 /** Starts a run over the chosen input images of the workflow, or all of them; follow it with `getWorkflowRun`. */
 export const runWorkflow = createServerFn({ method: 'POST' })
-  .middleware(protectedChain('queue'))
+  .middleware(protectedChain('ai'))
   .validator(
     IdSchema.extend({
       sourceIds: z.array(z.string().min(1)).max(MAX_WORKFLOW_INPUTS).optional(),

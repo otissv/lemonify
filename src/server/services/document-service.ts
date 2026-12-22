@@ -416,7 +416,7 @@ export class DocumentService {
   ): Promise<DocumentRecord> {
     const record = await this.#owned(actor, id)
     if (record.revision !== revision)
-      throw new ConflictError(STALE_DOCUMENT_MESSAGE)
+      throw new ConflictError(STALE_DOCUMENT_MESSAGE, { code: 'out_of_date' })
     return record
   }
 

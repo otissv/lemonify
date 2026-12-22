@@ -131,7 +131,7 @@ export class ResultService implements DocumentCleanup {
   async open(actor: Actor, id: string): Promise<OpenedResult> {
     const record = await this.get(actor, id)
     return {
-      stream: this.#deps.store.open(record.key),
+      stream: await this.#deps.store.open(record.key),
       mediaType: record.mediaType,
       fileName: record.fileName,
       bytes: record.bytes,

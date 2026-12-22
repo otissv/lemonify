@@ -49,18 +49,35 @@ export class PostgresKeybindingDao implements KeybindingDao {
     return row === undefined ? null : toRecord(row)
   }
 
-  async save(record: KeybindingRecord): Promise<void> {
-    await this.#database('keybindings')
-      .insert({
-        owner_id: record.ownerId,
-        bindings: JSON.stringify(record.overrides),
-        updated_at: record.updatedAt,
-      })
+  async save(
+    { ownerId, overrides, updatedAt }: KeybindingRecord,
+    expected: string | null,
+  ): Promise<boolean> {
+    const row = { bindings: JSON.stringify(overrides), updated_at: updatedAt }
+    if (expected !== null) {
+      const changed = await this.#database('keybindings')
+        .where({ owner_id: ownerId, updated_at: expected })
+        .update(row)
+      return changed === 1
+    }
+    const created: Array<{ owner_id: string }> = await this.#database(
+      'keybindings',
+    )
+      .insert({ owner_id: ownerId, ...row })
       .onConflict('owner_id')
-      .merge()
+      .ignore()
+      .returning('owner_id')
+    return created.length === 1
   }
 
-  async deleteByOwner(ownerId: string): Promise<void> {
-    await this.#database('keybindings').where({ owner_id: ownerId }).delete()
+  async deleteByOwner(
+    ownerId: string,
+    expected: string | null,
+  ): Promise<boolean> {
+    if (expected === null) return (await this.findByOwner(ownerId)) === null
+    const deleted = await this.#database('keybindings')
+      .where({ owner_id: ownerId, updated_at: expected })
+      .delete()
+    return deleted === 1
   }
 }

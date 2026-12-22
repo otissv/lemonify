@@ -23,6 +23,7 @@ function newestFirst(a: JobRecord, b: JobRecord): number {
 
 export class MemoryJobDao implements JobDao {
   readonly #jobs = new Map<string, JobRecord>()
+  readonly #seenMs = new Map<string, number>()
 
   async enqueue(jobs: ReadonlyArray<JobRecord>): Promise<void> {
     const seen = new Set<string>()
@@ -107,11 +108,24 @@ export class MemoryJobDao implements JobDao {
     return count
   }
 
+  async markSeen(ids: ReadonlyArray<string>): Promise<void> {
+    for (const id of ids) this.#seenMs.set(id, Date.now())
+  }
+
+  async listUnseenFor(ms: number): Promise<JobRecord[]> {
+    const unseen: JobRecord[] = []
+    for (const job of await this.listRunning()) {
+      if ((this.#seenMs.get(job.id) ?? 0) <= Date.now() - ms) unseen.push(job)
+    }
+    return unseen
+  }
+
   async claim(id: string, claimedBy: string, now: string): Promise<boolean> {
     const job = this.#jobs.get(id)
     if (job?.state !== JobState.Waiting || job.cancelRequested) return false
     job.state = JobState.Running
     job.claimedBy = claimedBy
+    this.#seenMs.set(id, Date.now())
     job.startedAt = now
     return true
   }

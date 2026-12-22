@@ -32,6 +32,10 @@ Sending never slows a command. Publishing writes to the socket without waiting; 
 
 When the web server starts it removes a socket left by one that was killed. If another web server is still listening on the same data folder it refuses to start, since the two would split the changes between them; give each its own `LEMONIFY_DATA_DIR`. A data folder whose socket path would pass the 103 bytes every supported system allows is refused when the configuration is read, naming `LEMONIFY_DATA_DIR`.
 
+## Changes made on another web server
+
+Each web server tells its own tabs at once and sends the same event to the others through a Valkey channel (`OtherServers`), whether the change was made by one of its own services or came to it through the local socket. A server ignores what it sent itself, and drops with a warning a message that does not fit the schema. Sending never waits and never fails a change. When a server starts listening again after losing Valkey, it closes its tabs' connections, since changes made elsewhere may have been missed; each tab connects again and reads what it shows, as after any connection loss.
+
 ## Edits made in two tabs at once
 
 A tab with edits not yet saved finishes sending them first. If the server refuses one because the document moved on, the tab reads the newer document and replays its waiting edits on top, dropping any that no longer apply and saying so. A tab with nothing waiting simply shows the newer document.
@@ -44,7 +48,7 @@ The browser reconnects by itself, waiting 1 s, 2 s, 4 s and so on up to 30 s wit
 
 - The handshake checks the `Origin` header against the site's trusted origins, so another website cannot open a connection with the person's cookie (cross-site WebSocket hijacking). A missing origin is refused.
 - The person must have a valid session cookie at the handshake and the session is checked again every 60 s; an ended session closes the connection with 4401.
-- Handshakes are rate limited per address and per user (60 a minute each); a person may hold 20 connections and the server 2000, beyond which it answers 503 with `Retry-After`.
+- Handshakes are rate limited per address and per user (a burst of 60, then one a second). A person may hold 20 connections on all web servers together, counted in Valkey, and each server 2000; beyond either it answers 503 with `Retry-After`. A connection counts until it closes, or for 75 seconds after its server stops saying it is open. While Valkey cannot be reached a tab still connects.
 - Messages are limited to 1 KiB, compression is off, and a client whose send buffer passes 1 MiB is dropped (1013) rather than slowing the others.
 - Any path other than `/realtime` is 404; plain HTTP requests are 426.
 

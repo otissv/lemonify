@@ -85,7 +85,7 @@ export class PreviewCopyHandler implements JobHandler {
       throw new NotFoundError(MISSING_SOURCE)
     }
     return {
-      file: this.#deps.sourceStore.pathOf(source.contentHash),
+      file: await this.#deps.sourceStore.pathOf(source.contentHash),
       key: source.contentHash,
     }
   }

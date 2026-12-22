@@ -55,6 +55,7 @@ const PYRAMID_EXTENSION = '.pyramid'
 const PNG_EXTENSION = '.png'
 const PARTIAL_SUFFIX = '.partial'
 const SIZE_SUFFIX = '.size.json'
+const SHARED_SUFFIX = '.shared'
 const KEY_PATTERN = /^[0-9a-f]{64}$/
 
 /** The size of the picture a render shows, before it was shrunk to be stored; for a paint checkpoint, also where its top left corner sits in the layer. */
@@ -68,6 +69,8 @@ export const RenderSizeSchema = z.strictObject({
 export type RenderSize = z.output<typeof RenderSizeSchema>
 
 export interface RenderTarget {
+  kind: RenderKind
+  key: string
   /** Where to write the render. */
   partial: string
   final: string
@@ -91,6 +94,8 @@ export interface RenderStore {
   discard(target: RenderTarget): Promise<void>
   /** A read stream of a stored render, for serving it. */
   open(kind: RenderKind, key: string): Readable
+  /** Drops renders kept past their time, where the store does not make room by itself. */
+  removeOld(): Promise<void>
 }
 
 /** Whether a key names a render: a SHA-256 hash in lowercase hexadecimal. */
@@ -101,6 +106,11 @@ export function isRenderKey(key: string): boolean {
 function extensionOf(kind: RenderKind): string {
   if (kind === RenderKind.PortraitDepth) return PNG_EXTENSION
   return PYRAMID_KINDS.has(kind) ? PYRAMID_EXTENSION : EXTENSION
+}
+
+/** The file beside a render that says it is a copy of one in the cloud, and since when. */
+export function sharedMarkOf(render: string): string {
+  return `${render}${SHARED_SUFFIX}`
 }
 
 function sizeFile(render: string): string {
@@ -153,7 +163,12 @@ export class FileRenderStore implements RenderStore {
   async reserve(kind: RenderKind, key: string): Promise<RenderTarget> {
     const final = this.#fileFor(kind, key)
     await mkdir(path.dirname(final), { recursive: true })
-    return { partial: `${final}.${randomUUID()}${PARTIAL_SUFFIX}`, final }
+    return {
+      kind,
+      key,
+      partial: `${final}.${randomUUID()}${PARTIAL_SUFFIX}`,
+      final,
+    }
   }
 
   async commit(target: RenderTarget, size?: RenderSize): Promise<string> {
@@ -189,6 +204,9 @@ export class FileRenderStore implements RenderStore {
     return createReadStream(this.#fileFor(kind, key))
   }
 
+  /** Room is made as renders are stored. */
+  async removeOld(): Promise<void> {}
+
   async #prune(keep: string): Promise<void> {
     const entries = await this.#entries()
     let total = 0
@@ -199,6 +217,7 @@ export class FileRenderStore implements RenderStore {
       if (entry.file === keep) continue
       await rm(entry.file, { force: true })
       await rm(sizeFile(entry.file), { force: true })
+      await rm(sharedMarkOf(entry.file), { force: true })
       total -= entry.size
     }
   }

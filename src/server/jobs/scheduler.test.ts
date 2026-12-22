@@ -5,6 +5,7 @@ import { AiToolId, WorkerPool } from '@/features/ai/ai-tools'
 import { job } from '../dao/contract/job-dao.contract.ts'
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemoryLogger } from '../http/logger.ts'
+import { currentRequestId } from '../http/request-scope.ts'
 import { systemClock } from '../domain/clock.ts'
 import { FixedClock } from '../testing/fakes.ts'
 import { CpuReason } from '../ai/placed-sessions.ts'
@@ -16,7 +17,11 @@ import { formatClaim } from './process-identity.ts'
 import { Scheduler } from './scheduler.ts'
 import type { SchedulerOptions } from './scheduler.ts'
 
-const ME = { pid: 1000, startedAt: '2026-01-01T00:00:00.000Z' }
+const ME = {
+  pid: 1000,
+  startedAt: '2026-01-01T00:00:00.000Z',
+  host: 'one',
+}
 const DONE_PREVIEW: JobOutcome = {
   state: JobState.Done,
   result: {
@@ -135,6 +140,42 @@ describe('Scheduler', () => {
     const done = await jobs.findById('a')
     expect(done?.result).toEqual(DONE_PREVIEW.result)
     expect(done?.claimedBy).toBe(formatClaim(ME))
+  })
+
+  it('runs a Job as part of the request that queued it, so its log lines and the Jobs it queues name it', async () => {
+    const jobs = new MemoryJobDao()
+    await jobs.enqueue([
+      previewJob('a', 'doc-1', { requestId: 'request-a' }),
+      previewJob('b', 'doc-2', { requestId: null }),
+    ])
+    const seen = new Map<string, string | undefined>()
+    const scheduler = build(jobs, {
+      [JobKind.Preview]: finishing(async ({ job: started }) => {
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        seen.set(started.id, currentRequestId())
+      }),
+    })
+    await scheduler.start()
+    await until(() => seen.size === 2)
+    expect(seen.get('a')).toBe('request-a')
+    expect(seen.get('b')).toBeUndefined()
+  })
+
+  it('runs Jobs done together as part of every request that queued them', async () => {
+    const jobs = new MemoryJobDao()
+    await jobs.enqueue([
+      aiJob('a', 'same', { requestId: 'request-a' }),
+      aiJob('b', 'same', { requestId: 'request-b' }),
+    ])
+    let seen: string | undefined
+    const scheduler = build(jobs, {
+      [JobKind.AiStep]: finishing(() => {
+        seen = currentRequestId()
+      }),
+    })
+    await scheduler.start()
+    await until(() => seen !== undefined)
+    expect(seen).toBe('request-a,request-b')
   })
 
   it('runs no more Jobs of a pool at once than it has slots', async () => {
@@ -472,6 +513,25 @@ describe('Scheduler', () => {
     expect((await jobs.findById('alive'))?.state).toBe(JobState.Running)
   })
 
+  it('leaves another server’s Jobs alone until that server has not been seen for a while', async () => {
+    const jobs = new MemoryJobDao()
+    await jobs.enqueue([
+      previewJob('seen', 'doc-1'),
+      previewJob('lost', 'doc-2'),
+    ])
+    const elsewhere = formatClaim({ ...ME, pid: 2000, host: 'two' })
+    await jobs.claim('seen', elsewhere, '2026-01-01T00:00:00.000Z')
+    await jobs.claim('lost', elsewhere, '2026-01-01T00:00:00.000Z')
+    const lost = await jobs.findById('lost')
+    const reaper = build(jobs, {}, { isAlive: () => false })
+    expect(await reaper.reapOrphans()).toBe(0)
+
+    jobs.listUnseenFor = async () => (lost === null ? [] : [lost])
+    expect(await reaper.reapOrphans()).toBe(1)
+    expect((await jobs.findById('seen'))?.state).toBe(JobState.Running)
+    expect((await jobs.findById('lost'))?.state).toBe(JobState.Failed)
+  })
+
   it('lets two schedulers share a queue without running a Job twice', async () => {
     const jobs = new MemoryJobDao()
     await jobs.enqueue(
@@ -485,7 +545,7 @@ describe('Scheduler', () => {
     }
     const first = build(jobs, handlers)
     const second = build(jobs, handlers, {
-      identity: { pid: 2000, startedAt: ME.startedAt },
+      identity: { ...ME, pid: 2000 },
     })
     await Promise.all([first.start(), second.start()])
     await until(() => seen.length >= 12)

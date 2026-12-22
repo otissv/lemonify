@@ -251,7 +251,7 @@ describe('what a worker changes', () => {
   it('reaches the owner’s open tabs through the web server’s socket', async () => {
     const logger = new MemoryLogger()
     const hub = new RealtimeHub(
-      { maxConnectionsPerUser: 5, maxConnections: 5, maxBufferedBytes: 4096 },
+      { maxConnections: 5, maxBufferedBytes: 4096 },
       logger,
     )
     const channel = await startChannelServer({

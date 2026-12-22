@@ -119,7 +119,9 @@ export class SearchPicturesHandler implements JobHandler {
     if (await search.has(sourceId, model)) return false
     let numbers: Float32Array | null
     try {
-      numbers = await engine.picture(sourceStore.pathOf(source.contentHash))
+      numbers = await engine.picture(
+        await sourceStore.pathOf(source.contentHash),
+      )
     } catch (error) {
       if (!(error instanceof UnreadablePictureError)) throw error
       this.#deps.logger.error(

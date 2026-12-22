@@ -44,10 +44,7 @@ let logger: MemoryLogger
 
 beforeEach(async () => {
   logger = new MemoryLogger()
-  hub = new RealtimeHub(
-    { maxConnectionsPerUser: 10, maxConnections: 10, maxBufferedBytes: 1024 },
-    logger,
-  )
+  hub = new RealtimeHub({ maxConnections: 10, maxBufferedBytes: 1024 }, logger)
   channel = await startChannelServer({
     socketPath: channelSocketPath({ dataDir: flow.dataDir }),
     logger,

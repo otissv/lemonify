@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import type { KeybindingsView } from '@/features/keybindings/keybindings-view'
+
+import type { Actor } from '../domain/actor.ts'
 import { ConflictError, ValidationError } from '../errors.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
@@ -18,7 +21,30 @@ function file(bindings: Record<string, string[]>): unknown {
   return { version: 1, bindings }
 }
 
+/** Saves on the version the User has now, as a page that just read them does. */
+async function save(
+  actor: Actor,
+  overrides: unknown,
+): Promise<KeybindingsView> {
+  const { updatedAt } = await t.app.keybindings.get(actor)
+  return t.app.keybindings.save(actor, { revision: updatedAt, overrides })
+}
+
 describe('KeybindingService', () => {
+  it('refuses a change made on a version that was saved again since', async () => {
+    const first = await save(t.ann, file({ 'view.fit': ['alt+z'] }))
+    await save(t.ann, file({ 'view.fit': ['alt+k'] }))
+    await expect(
+      t.app.keybindings.save(t.ann, {
+        revision: first.updatedAt,
+        overrides: file({ 'edit.redo': [] }),
+      }),
+    ).rejects.toMatchObject({ code: 'out_of_date', field: 'revision' })
+    expect((await t.app.keybindings.get(t.ann)).overrides.bindings).toEqual({
+      'view.fit': ['alt+k'],
+    })
+  })
+
   it('gives a User with no changes the defaults', async () => {
     const view = await t.app.keybindings.get(t.ann)
     expect(view.overrides.bindings).toEqual({})
@@ -27,10 +53,7 @@ describe('KeybindingService', () => {
   })
 
   it('saves a change and gives it back, for that User only', async () => {
-    const saved = await t.app.keybindings.save(
-      t.ann,
-      file({ 'edit.redo': ['alt+y'] }),
-    )
+    const saved = await save(t.ann, file({ 'edit.redo': ['alt+y'] }))
     expect(saved.effective['edit.redo']).toEqual(['alt+y'])
     expect(saved.updatedAt).not.toBeNull()
     expect((await t.app.keybindings.get(t.ann)).effective['edit.redo']).toEqual(
@@ -42,7 +65,7 @@ describe('KeybindingService', () => {
   })
 
   it('keeps only what differs from the defaults', async () => {
-    const saved = await t.app.keybindings.save(
+    const saved = await save(
       t.ann,
       file({
         'edit.undo': ['mod+z'],
@@ -54,8 +77,8 @@ describe('KeybindingService', () => {
   })
 
   it('removes the record when nothing differs any more', async () => {
-    await t.app.keybindings.save(t.ann, file({ 'view.fit': ['alt+z'] }))
-    const saved = await t.app.keybindings.save(t.ann, file({}))
+    await save(t.ann, file({ 'view.fit': ['alt+z'] }))
+    const saved = await save(t.ann, file({}))
     expect(saved.updatedAt).toBeNull()
     expect(await t.app.database('keybindings').count({ n: '*' })).toEqual([
       { n: 0 },
@@ -63,7 +86,7 @@ describe('KeybindingService', () => {
   })
 
   it('refuses a file that is not valid, and keeps what was saved', async () => {
-    await t.app.keybindings.save(t.ann, file({ 'view.fit': ['alt+z'] }))
+    await save(t.ann, file({ 'view.fit': ['alt+z'] }))
     for (const bad of [
       file({ 'edit.nope': ['a'] }),
       file({ 'edit.undo': ['mod+w'] }),
@@ -72,9 +95,7 @@ describe('KeybindingService', () => {
       'text',
       null,
     ]) {
-      await expect(t.app.keybindings.save(t.ann, bad)).rejects.toBeInstanceOf(
-        ValidationError,
-      )
+      await expect(save(t.ann, bad)).rejects.toBeInstanceOf(ValidationError)
     }
     expect((await t.app.keybindings.get(t.ann)).overrides.bindings).toEqual({
       'view.fit': ['alt+z'],
@@ -83,15 +104,15 @@ describe('KeybindingService', () => {
 
   it('names the action that already has a key it is asked to give away', async () => {
     await expect(
-      t.app.keybindings.save(t.ann, file({ 'step.group': ['mod+z'] })),
+      save(t.ann, file({ 'step.group': ['mod+z'] })),
     ).rejects.toThrow(/Undo/)
     await expect(
-      t.app.keybindings.save(t.ann, file({ 'step.group': ['mod+z'] })),
+      save(t.ann, file({ 'step.group': ['mod+z'] })),
     ).rejects.toBeInstanceOf(ConflictError)
   })
 
   it('accepts a swap saved as one file', async () => {
-    const saved = await t.app.keybindings.save(
+    const saved = await save(
       t.ann,
       file({ 'step.group': ['mod+z'], 'edit.undo': [] }),
     )

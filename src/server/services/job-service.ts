@@ -6,6 +6,7 @@ import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
 import { JobFailedError, LimitError } from '../errors.ts'
+import { currentRequestId } from '../http/request-scope.ts'
 import {
   JOB_PRIORITY,
   JobState,
@@ -125,6 +126,7 @@ export class JobService {
   build(actor: Actor, specs: ReadonlyArray<NewJob>): JobRecord[] {
     const { clock, ids } = this.#deps
     const createdAt = isoNow(clock)
+    const requestId = currentRequestId() ?? null
     return specs.map(
       (spec): JobRecord => ({
         id: ids.next(),
@@ -143,6 +145,7 @@ export class JobService {
         error: null,
         claimedBy: null,
         cancelRequested: false,
+        requestId,
         createdAt,
         startedAt: null,
         finishedAt: null,

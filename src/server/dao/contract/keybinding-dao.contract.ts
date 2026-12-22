@@ -8,10 +8,13 @@ export type KeybindingDaoFixture = {
   close(): Promise<void>
 }
 
+const FIRST = '2026-01-01T00:00:00.000Z'
+const SECOND = '2026-02-01T00:00:00.000Z'
+
 function record(
   ownerId: string,
   bindings: Record<string, string[]>,
-  updatedAt = '2026-01-01T00:00:00.000Z',
+  updatedAt = FIRST,
 ): KeybindingRecord {
   return { ownerId, overrides: { version: 1, bindings }, updatedAt }
 }
@@ -32,7 +35,10 @@ export function keybindingDaoContract(
     it('saves a record and finds it again', async () => {
       const { dao, seedUser, close } = await create()
       await seedUser('ann')
-      await dao.save(record('ann', { 'edit.redo': ['alt+r'], 'edit.undo': [] }))
+      await dao.save(
+        record('ann', { 'edit.redo': ['alt+r'], 'edit.undo': [] }),
+        null,
+      )
       expect(await dao.findByOwner('ann')).toEqual(
         record('ann', { 'edit.redo': ['alt+r'], 'edit.undo': [] }),
       )
@@ -42,13 +48,37 @@ export function keybindingDaoContract(
     it('replaces the whole record when it is saved again', async () => {
       const { dao, seedUser, close } = await create()
       await seedUser('ann')
-      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }))
-      await dao.save(
-        record('ann', { 'view.fit': ['alt+z'] }, '2026-02-01T00:00:00.000Z'),
-      )
+      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }), null)
+      await dao.save(record('ann', { 'view.fit': ['alt+z'] }, SECOND), FIRST)
       expect(await dao.findByOwner('ann')).toEqual(
-        record('ann', { 'view.fit': ['alt+z'] }, '2026-02-01T00:00:00.000Z'),
+        record('ann', { 'view.fit': ['alt+z'] }, SECOND),
       )
+      await close()
+    })
+
+    it('saves and deletes nothing when the record is not the one expected', async () => {
+      const { dao, seedUser, close } = await create()
+      await seedUser('ann')
+      const held = record('ann', { 'edit.redo': ['alt+r'] })
+      const later = record('ann', { 'view.fit': ['alt+z'] }, SECOND)
+      expect(await dao.save(held, SECOND)).toBe(false)
+      expect(await dao.save(held, null)).toBe(true)
+      expect(await dao.save(later, null)).toBe(false)
+      expect(await dao.save(later, SECOND)).toBe(false)
+      expect(await dao.deleteByOwner('ann', null)).toBe(false)
+      expect(await dao.deleteByOwner('ann', SECOND)).toBe(false)
+      expect(await dao.findByOwner('ann')).toEqual(held)
+      await close()
+    })
+
+    it('lets only one of two saves at once on the same record through', async () => {
+      const { dao, seedUser, close } = await create()
+      await seedUser('ann')
+      const saves = await Promise.all([
+        dao.save(record('ann', { 'edit.redo': ['alt+r'] }), null),
+        dao.save(record('ann', { 'view.fit': ['alt+z'] }, SECOND), null),
+      ])
+      expect(saves.filter(Boolean)).toHaveLength(1)
       await close()
     })
 
@@ -56,9 +86,9 @@ export function keybindingDaoContract(
       const { dao, seedUser, close } = await create()
       await seedUser('ann')
       await seedUser('bob')
-      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }))
+      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }), null)
       expect(await dao.findByOwner('bob')).toBeNull()
-      await dao.save(record('bob', { 'edit.redo': ['alt+t'] }))
+      await dao.save(record('bob', { 'edit.redo': ['alt+t'] }), null)
       expect((await dao.findByOwner('ann'))?.overrides.bindings).toEqual({
         'edit.redo': ['alt+r'],
       })
@@ -68,17 +98,17 @@ export function keybindingDaoContract(
     it('deletes a record, and deleting none is not an error', async () => {
       const { dao, seedUser, close } = await create()
       await seedUser('ann')
-      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }))
-      await dao.deleteByOwner('ann')
+      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }), null)
+      expect(await dao.deleteByOwner('ann', FIRST)).toBe(true)
       expect(await dao.findByOwner('ann')).toBeNull()
-      await dao.deleteByOwner('ann')
+      expect(await dao.deleteByOwner('ann', null)).toBe(true)
       await close()
     })
 
     it('does not hand out the stored object itself', async () => {
       const { dao, seedUser, close } = await create()
       await seedUser('ann')
-      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }))
+      await dao.save(record('ann', { 'edit.redo': ['alt+r'] }), null)
       const found = await dao.findByOwner('ann')
       found?.overrides.bindings['edit.redo']?.push('alt+q')
       expect((await dao.findByOwner('ann'))?.overrides.bindings).toEqual({

@@ -1,6 +1,8 @@
+import { currentRequestId } from './request-scope.ts'
+
 export type LogFields = Record<string, string | number | boolean | null>
 
-/** Where the app writes what happened; one JSON object per line. */
+/** Where the app writes what happened; one JSON object per line, with the id of the request it was part of. */
 export interface Logger {
   info(message: string, fields?: LogFields): void
   warn(message: string, fields?: LogFields): void
@@ -17,6 +19,7 @@ function write(
     time: new Date().toISOString(),
     level,
     message,
+    requestId: currentRequestId(),
     ...fields,
   })
   if (stream === 'error') console.error(line)

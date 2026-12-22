@@ -321,7 +321,7 @@ export class LutService {
   async open(actor: Actor, id: string): Promise<OpenedLut> {
     const lut = await this.get(actor, id)
     return {
-      stream: this.#deps.store.open(lut.contentHash),
+      stream: await this.#deps.store.open(lut.contentHash),
       name: lut.name,
       bytes: lut.bytes,
     }

@@ -563,7 +563,7 @@ export class WorkflowService {
   ): Promise<WorkflowRecord> {
     const record = await this.#owned(actor, id)
     if (record.revision !== revision) {
-      throw new ConflictError(STALE_WORKFLOW_MESSAGE)
+      throw new ConflictError(STALE_WORKFLOW_MESSAGE, { code: 'out_of_date' })
     }
     return record
   }

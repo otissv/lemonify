@@ -1,6 +1,7 @@
-# Postgres for development and tests (docs/job-workers-todo.md, decision 13, local Postgres).
-# Docker Compose reads the POSTGRES_* settings from .env. Start it with
-# `docker compose up -d`; it listens on 127.0.0.1 only, on POSTGRES_PORT.
+# Postgres (docs/job-workers-todo.md, decision 13, local Postgres) and Valkey
+# (docs/api-design.md, decision 24, where rate limits are kept) for development
+# and tests. Docker Compose reads the POSTGRES_* and VALKEY_* settings from
+# .env. Start them with `docker compose up -d`; they listen on 127.0.0.1 only.
 services:
   postgres:
     # Postgres 18 with the pgvector extension, which search by meaning keeps its numbers in (AI tools decision 79).
@@ -21,6 +22,34 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  valkey:
+    image: valkey/valkey:9.2.2-alpine3.25
+    # The password is read from standard input, so it is not in the process list.
+    # Its file keeps the limits through a restart; a full store refuses writes
+    # rather than forget who used up a limit.
+    command:
+      - sh
+      - -c
+      - >-
+        printf 'requirepass "%s"\n' "$$VALKEY_PASSWORD" |
+        exec docker-entrypoint.sh valkey-server - --save 60 1 --maxmemory 256mb --maxmemory-policy noeviction
+    restart: unless-stopped
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -q PONG',
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
 volumes:
   postgres-data:
+  valkey-data:

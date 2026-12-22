@@ -1,6 +1,6 @@
 # Architecture: processes, database and jobs
 
-Lemonify runs on one machine as a small family of processes that share one Postgres database and one data folder. This note explains how they divide the work and why. The decisions it cites are numbered in [the job workers to-do](job-workers-todo.md); the services, DAOs and job rules themselves are described in [the editor pipeline plan](editor-pipeline-plan.md).
+On each machine Lemonify is a small family of processes that share one Postgres database and one data folder; [several servers](#several-servers) can share the database. This note explains how they divide the work and why. The decisions it cites are numbered in [the job workers to-do](job-workers-todo.md); the services, DAOs and job rules themselves are described in [the editor pipeline plan](editor-pipeline-plan.md).
 
 ## The processes
 
@@ -29,6 +29,18 @@ Workers and the supervisor say little to each other, over `fork`'s channel (`src
 Every process other than the web server reaches it through one local socket, `run/lemonify.sock` in the data folder (decision 4, live updates). A process writes one JSON line per message: a `change`, the same event a person's tabs are sent, which names what changed and never its content (decision 7, CLI and website), or `queued`, the pools it queued jobs for, so their workers start on them now. The web server checks every line against a Zod schema and logs and drops what fails it. Sending never waits and never fails a command: with no web server running the connection fails at once and the message is dropped.
 
 The socket's folder is created with mode 0700 and must belong to the user who runs Lemonify, and the socket itself is 0600, so only that user's processes can reach it. That the socket answers is how a CLI command knows a web server is running (`webServerAnswers`); a socket left by a killed server does not answer, and a second web server on the same data folder is refused, since the two would split the changes between them.
+
+## Where files are kept
+
+Images, AI results, LUTs and renders are read and written only through the stores (`SourceStore`, `ResultStore`, `RenderStore`), built in `src/server/compose/stores.ts`. With no R2 settings they are files in the data folder. With them they are kept in a Cloudflare R2 bucket, through its S3-compatible API (decision 28 of the [API design](api-design.md), "When to build cloud file storage?"), as `sources/`, `results/`, `luts/` and `renders/`, and the data folder holds this server's copies. The same tests run on both.
+
+The image and AI tools open a file by its path, so a file is copied to the server the first time it is needed there and read from the copy afterwards. A file never changes under its name, so a copy is never out of date. An upload is staged and checked on the server first, and it, a result or a render is in R2 before anyone is told it exists, so another server can always find it. Copies of images, results and LUTs make room for each other, least recently used first, above `LEMONIFY_FILE_CACHE_BYTES`; one used in the last hour is never cleared away, since a job may have it open, and one unused for a week always is, so a deleted image does not stay on a server that once read it. The standard LUTs ship with the app and are unpacked on each server.
+
+Renders are a cache, so the daily cleanup drops them from R2 30 days after they were made, and a server stops trusting its own copy three days before that. Paint checkpoints and the depth files the engine reads stay on the server that made them. Storage that cannot be reached is an `unavailable` error (HTTP 503), never a missing file. Turning R2 on does not move files that are already in the data folder.
+
+## Several servers
+
+Lemonify is launched on one server but may run on several (decision 25 of the [API design](api-design.md), "Can it run on several servers?"): each with a data folder of its own, on the same Postgres, Valkey and R2 bucket. They must share `LEMONIFY_AUTH_SECRET`, since a server without it makes its own and would refuse the others' sign-ins, and each needs its own host name. Rate limits, live updates and the count of open tabs go through Valkey; jobs are shared through the `jobs` table; one server at a time does the daily cleanup of what is shared. A job says which machine runs it. Its process says it is still there every 20 seconds, and the other servers fail the job when it has been silent for two minutes; on the same machine a process that is gone is noticed at once. `src/server/two-servers.test.ts` runs two web servers together.
 
 ## The browser engines
 

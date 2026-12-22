@@ -113,7 +113,7 @@ export class CaptionPicturesHandler implements JobHandler {
     let text: string | null
     try {
       const written = await engine.caption(
-        sourceStore.pathOf(source.contentHash),
+        await sourceStore.pathOf(source.contentHash),
       )
       text = written === '' ? null : written
     } catch (error) {

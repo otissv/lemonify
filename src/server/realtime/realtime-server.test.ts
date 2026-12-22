@@ -5,9 +5,14 @@ import { decodeEvent } from '@/features/realtime/realtime-events'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
 import { DEFAULT_SITE_ORIGIN } from '../config/site-port.ts'
 import type { Actor } from '../domain/actor.ts'
+import { UnavailableError } from '../errors.ts'
 import type { Logger } from '../http/logger.ts'
-import { FixedWindowRateLimiter } from '../http/rate-limiter.ts'
+import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
+import type { RateLimiter } from '../limits/rate-limiter.ts'
+import { unreachableRateLimiter } from '../testing/fakes.ts'
+import type { ConnectionCounts } from './connection-counts.ts'
 import { RealtimeHub } from './hub.ts'
+import { MemoryConnectionCounts } from './memory-connection-counts.ts'
 import { startRealtimeServer } from './realtime-server.ts'
 import type { RealtimeServer, RealtimeTiming } from './realtime-server.ts'
 
@@ -35,12 +40,13 @@ async function start(
     timing?: RealtimeTiming
     maxPerUser?: number
     maxTotal?: number
+    limiter?: RateLimiter
+    counts?: ConnectionCounts
   } = {},
 ): Promise<number> {
   logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
   hub = new RealtimeHub(
     {
-      maxConnectionsPerUser: options.maxPerUser ?? 5,
       maxConnections: options.maxTotal ?? 50,
       maxBufferedBytes: 1_000_000,
     },
@@ -50,7 +56,13 @@ async function start(
     hub,
     auth: { getActor: actorFor },
     logger,
-    limiter: new FixedWindowRateLimiter(),
+    counts:
+      options.counts ??
+      new MemoryConnectionCounts({
+        perUser: options.maxPerUser ?? 5,
+        lastsMs: 60_000,
+      }),
+    limiter: options.limiter ?? new MemoryRateLimiter(() => 0),
     trustedOrigins: [ORIGIN],
     host: '127.0.0.1',
     port: 0,
@@ -211,6 +223,31 @@ describe('the realtime server', () => {
 
       expect(statuses.slice(0, 60).every((status) => status === 401)).toBe(true)
       expect(statuses[60]).toBe(429)
+    })
+
+    it('still lets a tab connect while the limits cannot be read', async () => {
+      const unavailable = async () => {
+        throw new UnavailableError('Lemonify is busy right now.')
+      }
+      const port = await start({
+        limiter: unreachableRateLimiter,
+        counts: { take: unavailable, keep: unavailable, release: unavailable },
+        timing: SLOW,
+      })
+      const socket = await connected(port)
+      expect(await nextEvent(socket)).toEqual({ type: 'heartbeat' })
+      const done = closed(socket)
+      socket.close()
+      await done
+      expect(logger.error).not.toHaveBeenCalled()
+    })
+
+    it('counts a person’s tabs on every server together, for as long as they are open', async () => {
+      const counts = new MemoryConnectionCounts({ perUser: 1, lastsMs: 100 })
+      const port = await start({ counts, timing: SLOW })
+      await connected(port)
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(await counts.take('ann', 'on another server')).toBe(false)
     })
 
     it('refuses a person more tabs than the limit and says to wait', async () => {

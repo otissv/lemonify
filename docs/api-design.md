@@ -1,6 +1,6 @@
 # API design
 
-Only the keyboard shortcuts endpoints are built; the [API to-do](api-todo.md) says in what order it will be. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
+Only what every endpoint shares and the keyboard shortcuts endpoints are built; the [API to-do](api-todo.md) says in what order it will be. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
 
 ## Decisions
 
@@ -24,6 +24,8 @@ All agreed on 2026-12-22.
 | 24  | Where are rate limits kept?                         | Decided | In Valkey, not in memory, using only features it shares with Redis.                                                                                                                                                                                                 |
 | 25  | Can it run on several servers?                      | Decided | Designed for several, launched on one.                                                                                                                                                                                                                              |
 | 26  | Which oRPC version?                                 | Decided | Version 1, the stable release (1.17.4). It moves to version 2 once that is stable.                                                                                                                                                                                  |
+| 27  | How long does an old API version keep working?      | Decided | 6 months after the version that replaces it.                                                                                                                                                                                                                        |
+| 28  | When to build cloud file storage?                   | Decided | Now, in Cloudflare R2, through its S3-compatible API.                                                                                                                                                                                                               |
 
 ## The layers
 
@@ -226,6 +228,80 @@ What relies on having the whole list today, and has to change with paging:
 - "Select all" selects the images shown. It becomes a choice of its own in the URL (decision 20) that means every image the search finds, or the whole library with no search, loaded or not (decision 21). An action on it sends the search and any images taken out of the selection, not a list of ids, and the server works out which images they are. The page shows how many that is, and deleting asks first with that number.
 - The sidebar searches documents and workflows in the browser, and a document is dragged to a place in the whole list.
 - The names of images, documents and workflows used by a layer are looked up in the whole lists. They come with the document or workflow that uses them instead.
+
+## What every endpoint shares
+
+These are built, in `src/server/api` and `src/features/api`.
+
+### Errors
+
+Every refusal and failure has one shape, and every answer carries `X-Request-Id`:
+
+```json
+{
+  "data": [],
+  "error": "Your keyboard shortcuts were changed somewhere else. Look at them again, then make your change.",
+  "code": "out_of_date",
+  "field": "revision",
+  "requestId": "5f0c…"
+}
+```
+
+`error` is for people and may be reworded. `code` never changes its meaning; `src/features/api/error-codes.ts` holds them all. `field` is there when one value was wrong. A service gives an error its own code where an app would act on it, and otherwise the code of its kind is used, such as `not_found`. The OpenAPI document lists the codes each endpoint can answer with.
+
+### Doing something once
+
+A `POST` makes or starts something, so it takes an `Idempotency-Key`. The same request sent again with the same key within 24 hours gets the first answer, and nothing is done twice.
+
+| The first request                          | The same one sent again                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Was answered                               | Gets the same answer                                                                        |
+| Was refused                                | Is done, since nothing was done before                                                      |
+| Is still being worked on                   | `request_in_progress`                                                                       |
+| Failed unexpectedly, or its server stopped | `outcome_unknown`: part of it may have been done, so the app looks before it uses a new key |
+| Was a different request                    | `idempotency_key_reused`                                                                    |
+
+### Changing something
+
+A `PUT` or `PATCH` names the `revision` it was made on, and is refused with `out_of_date` when that is no longer the latest. The DAO checks it in the same statement that saves, so of two changes at once only one is kept.
+
+### Request ids
+
+The server gives each request an id; one a caller sends is not used. It is in the answer, in every log line the request causes, and on every job it queues. A worker runs the job under that id, so its log lines and the jobs that follow carry it too.
+
+### Rate limits
+
+Each limit is a burst and then a steady rate: one more is allowed every so often, so a person who used up a burst waits a moment, not a minute. The rules are in `src/server/limits/rate-limits.ts`. They are kept in Valkey by one script that runs whole and uses Valkey's own clock, so every web server shares them and a restart does not clear them. Only commands Redis has too are used.
+
+| Limit        | Burst | One more every | Counts                                                                |
+| ------------ | ----- | -------------- | --------------------------------------------------------------------- |
+| `default`    | 300   | 0.2 s          | Every request not named below                                         |
+| `queue`      | 120   | 0.5 s          | Starting a render or an export                                        |
+| `ai`         | 60    | 1 s            | Starting an AI job or a workflow run                                  |
+| `picture`    | 3000  | 0.02 s         | Pictures, tiles and LUT files                                         |
+| `upload`     | 30    | 2 s            | Uploading, and exporting or importing a document file                 |
+| `realtime`   | 60    | 1 s            | Connecting for live updates                                           |
+| `auth`       | 30    | 2 s            | Every sign-in route, by address                                       |
+| `authEmail`  | 5     | 3 min          | Routes that send an email, by address                                 |
+| `authTarget` | 3     | 20 min         | Emails about one address, whoever asks; only a hash of it is kept     |
+| `work`       | 1200  | 0.05 s         | A person's work: a picture 0, a change 1, a render or upload 5, AI 20 |
+
+An address is counted before the body is read or anyone is looked up; then the person, and their work, are counted together, and nothing is taken when either refuses. An endpoint names its kind in its contract. Answers say what is left in `RateLimit-Policy` and `RateLimit`, the fields of the IETF draft, and a refusal says when to try again in `Retry-After`.
+
+While Valkey cannot be reached, signing in, signing up and sending email are refused with a 503, since nothing would slow a person guessing passwords. Everything a signed-in person does is let through, changes included: the caps on waiting jobs and storage are in the database and still hold. Reading who is signed in and signing out go on working.
+
+### Versions
+
+`docs/api/openapi.v1.json` is the API as apps know it. The tests fail when the code no longer matches it, and `pnpm api:document` saves it again after a change, but refuses one that breaks an app written for the saved one. Before release `--allow-breaking` saves it all the same; after release a breaking change needs a new version.
+
+| Breaks an app                                                            | Does not                                        |
+| ------------------------------------------------------------------------ | ----------------------------------------------- |
+| An endpoint, input or answer field that is gone or has another type      | A new endpoint                                  |
+| An input that becomes required, or a tighter limit on one                | A new optional input, or a looser limit         |
+| An answer field that is no longer always there, or a new value in a list | A new answer field                              |
+| Anything the check cannot judge                                          | A new error code, which apps take by its status |
+
+An old version keeps working for 6 months after the version that replaces it (decision 27).
 
 ## What the screens would ask for
 

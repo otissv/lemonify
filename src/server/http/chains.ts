@@ -3,7 +3,7 @@ import {
   publicMiddleware,
   sessionMiddleware,
 } from './middleware.ts'
-import type { RateLimitKind } from './rate-limiter.ts'
+import type { RequestKind } from '@/features/api/request-kind'
 
 /**
  * The middleware every server function lists, as the plan's middleware table
@@ -11,12 +11,12 @@ import type { RateLimitKind } from './rate-limiter.ts'
  * to the Start compiler, which only strips server code from the browser
  * bundle for calls it can see.
  */
-export function protectedChain(limit: RateLimitKind = 'default') {
+export function protectedChain(limit: RequestKind = 'default') {
   return [errorsMiddleware, sessionMiddleware(limit)] as const
 }
 
 /** For the few functions that must work before sign-in. */
-export function publicChain(limit: RateLimitKind = 'default') {
+export function publicChain(limit: RequestKind = 'default') {
   return [errorsMiddleware, publicMiddleware(limit)] as const
 }
 

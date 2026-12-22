@@ -10,9 +10,20 @@ import { channelSocketPath, loadConfig } from '../config/config.ts'
 import { readEnvironment } from '../config/environment.ts'
 import type { HttpRuntime } from './guard.ts'
 import { consoleLogger } from './logger.ts'
-import { startRealtimeServer } from '../realtime/realtime-server.ts'
+import { CloseCode } from '@/features/realtime/realtime-events'
+import { ValkeyConnectionCounts } from '../realtime/connection-counts.ts'
+import type { ConnectionCounts } from '../realtime/connection-counts.ts'
+import { OtherServers } from '../realtime/other-servers.ts'
+import {
+  DEFAULT_REALTIME_TIMING,
+  startRealtimeServer,
+} from '../realtime/realtime-server.ts'
 import type { RealtimeServer } from '../realtime/realtime-server.ts'
-import { FixedWindowRateLimiter } from './rate-limiter.ts'
+import type { RateLimiter } from '../limits/rate-limiter.ts'
+import { rateLimitRules } from '../limits/rate-limits.ts'
+import { ValkeyRateLimiter } from '../limits/valkey-rate-limiter.ts'
+import { loadValkeyConfig } from '../valkey/valkey-config.ts'
+import { Valkey } from '../valkey/valkey.ts'
 
 const KEY = Symbol.for('lemonify.web-runtime')
 
@@ -28,9 +39,16 @@ export type WebRuntime = HttpRuntime & {
 
 type Holder = { [KEY]?: Promise<WebRuntime> }
 
+/** How many tabs a person may have open, on every web server together. */
+const MAX_CONNECTIONS_PER_USER = 20
+/** Longer than two heartbeats, each of which says a connection is still open. */
+const CONNECTION_LASTS_MS = 2.5 * DEFAULT_REALTIME_TIMING.heartbeatMs
+const MISSED_CHANGES = 'Some updates may have been missed.'
+
 async function listen(
   app: App,
-  rateLimiter: FixedWindowRateLimiter,
+  rateLimiter: RateLimiter,
+  counts: ConnectionCounts,
 ): Promise<RealtimeServer> {
   const { host, port } = app.config.realtime
   try {
@@ -39,6 +57,7 @@ async function listen(
       auth: app.auth,
       logger: consoleLogger,
       limiter: rateLimiter,
+      counts,
       trustedOrigins: app.config.trustedOrigins,
       host,
       port,
@@ -53,24 +72,44 @@ async function listen(
 }
 
 async function build(): Promise<WebRuntime> {
-  const app = await createApp(loadConfig(readEnvironment()), {
-    role: AppRole.WebServer,
+  const environment = readEnvironment()
+  const config = loadConfig(environment)
+  const valkeyConfig = loadValkeyConfig(environment)
+  const valkey = await Valkey.connect(valkeyConfig, consoleLogger)
+  const otherServers = new OtherServers(valkey, consoleLogger)
+  const app = await createApp(config, { role: AppRole.WebServer, otherServers })
+  await otherServers.listen({
+    onChange: (userId, event) => app.realtime.publish(userId, event),
+    // A tab that connects again reads everything it shows once more.
+    onMissed: () =>
+      app.realtime.closeAll(CloseCode.TryAgainLater, MISSED_CHANGES),
   })
   await app.startBackground()
-  const rateLimiter = new FixedWindowRateLimiter(
-    Date.now,
-    app.config.rateLimitMultiplier,
+  const rateLimiter = new ValkeyRateLimiter(
+    valkey,
+    rateLimitRules(app.config.rateLimitMultiplier),
   )
   const guard = { auth: app.auth, logger: consoleLogger, rateLimiter }
   return {
     app,
-    api: createApi({ guard, handlers: app.handlers }),
+    api: createApi({
+      guard,
+      idempotency: app.idempotency,
+      handlers: app.handlers,
+    }),
     ...guard,
-    realtime: await listen(app, rateLimiter),
+    realtime: await listen(
+      app,
+      rateLimiter,
+      new ValkeyConnectionCounts(valkey, {
+        perUser: MAX_CONNECTIONS_PER_USER,
+        lastsMs: CONNECTION_LASTS_MS,
+      }),
+    ),
     channel: await startChannelServer({
       socketPath: channelSocketPath(app.config),
       logger: consoleLogger,
-      onChange: (userId, event) => app.realtime.publish(userId, event),
+      onChange: (userId, event) => app.changes.publish(userId, event),
       onQueued: (pools) => app.workers?.wake(pools),
     }),
   }
@@ -79,7 +118,7 @@ async function build(): Promise<WebRuntime> {
 /**
  * The one composed app of this web server process. It is kept on
  * `globalThis` so a dev-server reload does not open a second database
- * handle, a second rate limiter or a second worker pool. The pool starts
+ * handle, a second Valkey connection or a second worker pool. The pool starts
  * here: the web server runs no Job itself, and its worker processes take the
  * previews, thumbnails, exports and AI steps it queues. However this process
  * ends, its workers see `fork`'s channel close, finish the job they run and

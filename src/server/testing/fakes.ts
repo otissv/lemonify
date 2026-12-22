@@ -26,7 +26,8 @@ import type { TextReadingEngine } from '../ai/text-reading-engine.ts'
 import { defaultCaptionModel } from '@/lib/ai/caption-catalogue'
 import { defaultSearchModel } from '@/lib/ai/search-catalogue'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
-import { ValidationError } from '../errors.ts'
+import { LimitError, UnavailableError, ValidationError } from '../errors.ts'
+import type { RateLimiter } from '../limits/rate-limiter.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
 import type {
   EngineOutput,
@@ -35,7 +36,6 @@ import type {
 } from '../tools/image-engine.ts'
 import type { ImageInfo, ImageInspector } from '../tools/image-inspector.ts'
 import { writePyramid } from '../tools/pyramid-file.ts'
-import { LimitError } from '../errors.ts'
 import type { ResultStore } from '../tools/result-store.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
 import type { WorkerExit, WorkerProcess } from '../worker/fork-worker.ts'
@@ -99,11 +99,11 @@ export class MemorySourceStore implements SourceStore {
   readonly files = new Map<string, Buffer>()
   readonly staged = new Set<string>()
 
-  pathOf(contentHash: string): string {
+  async pathOf(contentHash: string): Promise<string> {
     return `memory://${contentHash}`
   }
 
-  open(contentHash: string): Readable {
+  async open(contentHash: string): Promise<Readable> {
     const bytes = this.files.get(contentHash)
     if (bytes === undefined) throw new Error('missing file')
     return Readable.from([bytes])
@@ -182,7 +182,7 @@ export class MemoryResultStore implements ResultStore {
   /** What a temp file path contains, set by the test before `keep`. */
   readonly contents = new Map<string, string>()
 
-  pathOf(key: string): string {
+  async pathOf(key: string): Promise<string> {
     return `memory-results://${key}`
   }
 
@@ -190,7 +190,7 @@ export class MemoryResultStore implements ResultStore {
     return this.files.has(key)
   }
 
-  open(key: string): Readable {
+  async open(key: string): Promise<Readable> {
     const content = this.files.get(key)
     if (content === undefined) throw new Error('missing file')
     return Readable.from([Buffer.from(content)])
@@ -457,4 +457,11 @@ export class FakeWorkerProcess implements WorkerProcess {
     this.exited = true
     this.#onExit(exit)
   }
+}
+
+/** The rate limits while Valkey cannot be reached. */
+export const unreachableRateLimiter: RateLimiter = {
+  take: async () => {
+    throw new UnavailableError('Lemonify is busy right now.')
+  },
 }

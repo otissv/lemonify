@@ -301,7 +301,7 @@ export class RunItemHandler implements JobHandler {
       )
       const info = await engine.render({
         input: drawn.base,
-        originalFrom: sourceStore.pathOf(source.contentHash),
+        originalFrom: await sourceStore.pathOf(source.contentHash),
         steps: drawn.steps,
         target: {
           kind: EngineTargetKind.Export,

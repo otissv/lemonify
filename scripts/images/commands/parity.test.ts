@@ -17,6 +17,7 @@ import { PortraitFocusService } from '../../../src/server/services/portrait-focu
 import { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
 import { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
+import { IdempotencyService } from '../../../src/server/services/idempotency-service.ts'
 import { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import { JobService } from '../../../src/server/services/job-service.ts'
@@ -49,6 +50,7 @@ import {
   ONNX_MODEL_COMMANDS,
   JOB_COMMANDS,
   KEYBINDING_COMMANDS,
+  IDEMPOTENCY_COMMANDS,
   PREVIEW_COPY_COMMANDS,
   RENDER_COMMANDS,
   RESULT_COMMANDS,
@@ -113,6 +115,7 @@ const SERVICES: ReadonlyArray<
   ['WorkflowService', WorkflowService, WORKFLOW_COMMANDS],
   ['CreateFromService', CreateFromService, CREATE_FROM_COMMANDS],
   ['KeybindingService', KeybindingService, KEYBINDING_COMMANDS],
+  ['IdempotencyService', IdempotencyService, IDEMPOTENCY_COMMANDS],
   ['RenderService', RenderService, RENDER_COMMANDS],
   ['PreviewCopyService', PreviewCopyService, PREVIEW_COPY_COMMANDS],
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],

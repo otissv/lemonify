@@ -16,6 +16,7 @@ import type { PortraitFocusService } from '../../../src/server/services/portrait
 import type { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
 import type { OnnxModelService } from '../../../src/server/services/onnx-model-service.ts'
 import type { PaintBucketService } from '../../../src/server/services/paint-bucket-service.ts'
+import type { IdempotencyService } from '../../../src/server/services/idempotency-service.ts'
 import type { KeybindingService } from '../../../src/server/services/keybinding-service.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
 import type { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
@@ -554,6 +555,14 @@ export const KEYBINDING_COMMANDS = {
   set: [keysSetCommand, keysUnsetCommand],
   reset: [keysResetCommand],
 } as const satisfies Record<keyof KeybindingService, Coverage>
+
+export const IDEMPOTENCY_COMMANDS = {
+  once: {
+    internal:
+      'does a request to the API once, however often it is sent; a command is run once',
+  },
+  sweep: BACKGROUND,
+} as const satisfies Record<keyof IdempotencyService, Coverage>
 
 export const USER_COMMANDS = {
   list: [userListCommand],

@@ -41,6 +41,10 @@ export interface JobDao {
   /** Waiting Jobs of a pool by priority, then age. */
   listWaiting(pool: WorkerPool): Promise<JobRecord[]>
   listRunning(): Promise<JobRecord[]>
+  /** Says the process running these Jobs is still there. Claiming a Job says so too. */
+  markSeen(ids: ReadonlyArray<string>): Promise<void>
+  /** The running Jobs whose process has not been seen for this long, by the store's own clock. */
+  listUnseenFor(ms: number): Promise<JobRecord[]>
   /** How many Jobs of each group a pool is running now. */
   countRunningByGroup(pool: WorkerPool): Promise<Map<string, number>>
   /** The User's waiting Jobs, leaving out those the app queues by itself (`UNCOUNTED_JOB_KINDS`). */

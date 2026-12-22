@@ -4,6 +4,7 @@ import type { JobDao } from '../dao/job-dao.ts'
 import type { Clock } from '../domain/clock.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
+import { withRequestId } from '../http/request-scope.ts'
 import type {
   JobContext,
   JobHandler,
@@ -18,12 +19,16 @@ import {
   currentIdentity,
   formatClaim,
   isClaimAlive,
+  isClaimElsewhere,
 } from './process-identity.ts'
 import type { ProcessIdentity } from './process-identity.ts'
 
 const DEFAULT_POLL_MS = 1000
 const DEFAULT_CANCEL_POLL_MS = 500
 const DEFAULT_REAP_MS = 60_000
+const SEEN_EVERY_MS = 20_000
+/** Several missed turns of `SEEN_EVERY_MS`, so a slow database does not make a server look gone. */
+const LOST_AFTER_MS = 120_000
 const DEFAULT_PROGRESS_SAVE_MS = 250
 const DEFAULT_BATCH_WINDOW_MS = 300
 const MAX_CLAIM_ATTEMPTS = 20
@@ -93,6 +98,7 @@ export class Scheduler {
     this.#timers = [
       setInterval(() => this.wake(), pollMs),
       setInterval(() => void this.#reapSafely(), reapMs),
+      setInterval(() => void this.#sayStillHere(), SEEN_EVERY_MS),
     ]
     for (const timer of this.#timers) timer.unref()
     this.wake()
@@ -119,15 +125,31 @@ export class Scheduler {
     void this.#fill()
   }
 
-  /** Fails Jobs whose process is gone. Returns how many. */
+  async #sayStillHere(): Promise<void> {
+    try {
+      await this.#options.jobs.markSeen([...this.#running.keys()])
+    } catch (error) {
+      this.#logError('Saying which jobs still run failed', error)
+    }
+  }
+
+  /** Fails Jobs whose process is gone; on another server, one that has not been seen for a while. Returns how many. */
   async reapOrphans(): Promise<number> {
     const { jobs, clock, logger } = this.#options
     const alive =
       this.#options.isAlive ??
       ((claim: string) => isClaimAlive(claim, this.#identity))
+    const unseen = new Set<string>()
+    for (const { id } of await jobs.listUnseenFor(LOST_AFTER_MS)) unseen.add(id)
     let failed = 0
     for (const job of await jobs.listRunning()) {
-      if (job.claimedBy !== null && alive(job.claimedBy)) continue
+      const { claimedBy } = job
+      const isLost =
+        claimedBy === null ||
+        (isClaimElsewhere(claimedBy, this.#identity)
+          ? unseen.has(job.id)
+          : !alive(claimedBy))
+      if (!isLost) continue
       const done = await jobs.finish(
         job.id,
         { state: JobState.Failed, error: ORPHANED },
@@ -172,7 +194,9 @@ export class Scheduler {
       const claimed = await this.#claimNext(pool)
       if (claimed === undefined) return
       this.#active.set(pool, (this.#active.get(pool) ?? 0) + 1)
-      const execution = this.#execute(pool, claimed).finally(() => {
+      const execution = asRequestsOf(claimed, () =>
+        this.#execute(pool, claimed),
+      ).finally(() => {
         this.#executions.delete(execution)
       })
       this.#executions.add(execution)
@@ -385,4 +409,11 @@ export class Scheduler {
         error instanceof Error ? (error.stack ?? error.message) : String(error),
     })
   }
+}
+
+/** Runs `work` as part of the requests that queued the Jobs, so its log lines and the Jobs that follow carry their ids. */
+function asRequestsOf<T>(jobs: ReadonlyArray<JobRecord>, work: () => T): T {
+  const ids = new Set<string>()
+  for (const { requestId } of jobs) if (requestId !== null) ids.add(requestId)
+  return ids.size === 0 ? work() : withRequestId([...ids].join(','), work)
 }

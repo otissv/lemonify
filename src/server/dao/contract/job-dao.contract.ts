@@ -42,6 +42,7 @@ export function job(overrides: Partial<JobRecord> = {}): JobRecord {
     error: null,
     claimedBy: null,
     cancelRequested: false,
+    requestId: 'request-1',
     createdAt: T0,
     startedAt: null,
     finishedAt: null,
@@ -132,6 +133,20 @@ export function jobDaoContract(
       })
       expect(await dao.listWaiting(WorkerPool.Cpu)).toEqual([])
       expect(await dao.listRunning()).toHaveLength(1)
+      await close()
+    })
+
+    it('knows which running Jobs nobody has said still run', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.enqueue([documentJob('a', 'doc-1'), documentJob('b', 'doc-1')])
+      await dao.claim('a', 'p', T1)
+      const unseen = async (ms: number) =>
+        (await dao.listUnseenFor(ms)).map(({ id }) => id)
+      expect(await unseen(60_000)).toEqual([])
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      expect(await unseen(50)).toEqual(['a'])
+      await dao.markSeen(['a', 'b'])
+      expect(await unseen(50)).toEqual([])
       await close()
     })
 

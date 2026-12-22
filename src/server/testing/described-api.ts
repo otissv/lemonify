@@ -1,0 +1,158 @@
+import type { AnyContractRouter, OpenAPI } from '@orpc/contract'
+import { z } from 'zod'
+
+import { API_PREFIX } from '@/features/api/contract'
+import {
+  CHANGE_CODES,
+  REPEAT_CODES,
+  REQUEST_ID_HEADER,
+  SHARED_CODES,
+} from '@/features/api/endpoint'
+import { failureSchema } from '@/features/api/failure'
+
+import { isAt } from '../api/api-addresses.ts'
+import type { Api } from '../api/api-server.ts'
+import { describeApi } from '../api/openapi-document.ts'
+
+const FIRST_ERROR_STATUS = 400
+const JSON_TYPE = 'application/json'
+/** Codes any endpoint can answer with; the shared checks have tests of their own. */
+const COMMON: ReadonlySet<string> = new Set([
+  ...SHARED_CODES,
+  ...CHANGE_CODES,
+  ...REPEAT_CODES,
+])
+
+type Described = {
+  /** Such as `PUT /keybindings`. */
+  name: string
+  method: string
+  path: string
+  responses: OpenAPI.ResponsesObject
+}
+
+function operationsOf(document: OpenAPI.Document): Described[] {
+  const operations: Described[] = []
+  for (const [path, item] of Object.entries(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries(item ?? {})) {
+      const { responses = {} } = operation as OpenAPI.OperationObject
+      const name = `${method.toUpperCase()} ${path}`
+      operations.push({ name, method: method.toUpperCase(), path, responses })
+    }
+  }
+  return operations
+}
+
+function jsonSchemaOf(
+  response: OpenAPI.ResponsesObject[string] | undefined,
+): object | undefined {
+  if (response === undefined || !('content' in response)) return undefined
+  return response.content?.[JSON_TYPE]?.schema
+}
+
+/** The codes a document lists for one status of an endpoint. */
+function codesIn(schema: object | undefined): string[] {
+  const parsed = z
+    .object({
+      properties: z.object({ code: z.object({ enum: z.array(z.string()) }) }),
+    })
+    .safeParse(schema)
+  return parsed.success ? parsed.data.properties.code.enum : []
+}
+
+/**
+ * An API whose every answer is checked against its OpenAPI document as a test
+ * uses it: the status is one the document lists, the body fits its schema, and
+ * a refusal has a code it names. It remembers what was answered, so a test can
+ * say that nothing the document promises was left untried.
+ */
+export class DescribedApi {
+  readonly #api: Api
+  readonly #operations: ReadonlyArray<Described>
+  readonly #seen: Set<string>
+
+  private constructor(
+    api: Api,
+    operations: ReadonlyArray<Described>,
+    seen: Set<string>,
+  ) {
+    this.#api = api
+    this.#operations = operations
+    this.#seen = seen
+  }
+
+  /** `seen` is shared between the APIs of one test file, each test having its own API. */
+  static async of(
+    contract: AnyContractRouter,
+    api: Api,
+    seen: Set<string> = new Set(),
+  ): Promise<DescribedApi> {
+    return new DescribedApi(
+      api,
+      operationsOf(await describeApi(contract)),
+      seen,
+    )
+  }
+
+  async handle(request: Request, address: string): Promise<Response> {
+    const { method, url } = request
+    const response = await this.#api.handle(request, address)
+    if (response.headers.get(REQUEST_ID_HEADER) === null) {
+      throw new Error('The answer has no request id.')
+    }
+    const path = new URL(url).pathname.slice(API_PREFIX.length)
+    const operation = this.#operations.find(
+      (each) => each.method === method && isAt(each.path, path),
+    )
+    if (operation === undefined) {
+      failureSchema.parse(await response.clone().json())
+      return response
+    }
+    await this.#check(operation, response)
+    return response
+  }
+
+  /** What the document promises and no test had answered: each endpoint's success and each of its own codes. */
+  untried(): string[] {
+    const untried: string[] = []
+    for (const { name, responses } of this.#operations) {
+      for (const [status, response] of Object.entries(responses)) {
+        if (Number(status) < FIRST_ERROR_STATUS) {
+          if (!this.#seen.has(`${name} ${status}`)) {
+            untried.push(`${name} ${status}`)
+          }
+          continue
+        }
+        for (const code of codesIn(jsonSchemaOf(response))) {
+          const each = `${name} ${code}`
+          if (!COMMON.has(code) && !this.#seen.has(each)) untried.push(each)
+        }
+      }
+    }
+    return untried
+  }
+
+  async #check({ name, responses }: Described, response: Response) {
+    const { status } = response
+    const described = responses[String(status)]
+    if (described === undefined) {
+      throw new Error(`${name} answered ${status}, which it does not describe.`)
+    }
+    const schema = jsonSchemaOf(described)
+    if (schema === undefined) {
+      this.#seen.add(`${name} ${status}`)
+      return
+    }
+    const body: unknown = await response.clone().json()
+    const checked = z.fromJSONSchema(schema as never).safeParse(body)
+    if (!checked.success) {
+      throw new Error(
+        `${name} answered ${status} with what it does not describe: ${checked.error.message}`,
+      )
+    }
+    this.#seen.add(`${name} ${status}`)
+    if (status >= FIRST_ERROR_STATUS) {
+      this.#seen.add(`${name} ${failureSchema.parse(body).code}`)
+    }
+  }
+}

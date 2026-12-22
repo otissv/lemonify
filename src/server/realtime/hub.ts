@@ -12,7 +12,7 @@ export interface RealtimeSocket {
 }
 
 export type HubLimits = {
-  maxConnectionsPerUser: number
+  /** On this server; how many a person may have is counted on every server together (`ConnectionCounts`). */
   maxConnections: number
   /** A connection with more than this waiting to be sent cannot keep up, and is dropped. */
   maxBufferedBytes: number
@@ -23,16 +23,13 @@ export type Attachment = {
   detach(): void
 }
 
-export type AttachRefusal = 'user-full' | 'server-full'
-
 const SLOW_CLIENT_REASON = 'This tab is not keeping up with updates.'
 
 /**
  * The open connections, grouped by person. An event goes only to the
  * connections of the person it is for, so no one hears about another person's
- * work. It lives in this process, which is enough while one server process
- * serves the website; running several means swapping it for one backed by a
- * shared channel, behind the same `ChangePublisher`.
+ * work. It holds this server's own; changes made on another web server arrive
+ * through `OtherServers`.
  */
 export class RealtimeHub implements ChangePublisher {
   readonly #byUser = new Map<string, Set<RealtimeSocket>>()
@@ -54,18 +51,14 @@ export class RealtimeHub implements ChangePublisher {
     return this.#byUser.get(userId)?.size ?? 0
   }
 
-  /** Whether a new connection for this person would be accepted, and if not, why. */
-  refusalFor(userId: string): AttachRefusal | undefined {
-    if (this.#total >= this.#limits.maxConnections) return 'server-full'
-    if (this.connectionsOf(userId) >= this.#limits.maxConnectionsPerUser) {
-      return 'user-full'
-    }
-    return undefined
+  /** Whether this server holds as many connections as it may. */
+  get isFull(): boolean {
+    return this.#total >= this.#limits.maxConnections
   }
 
-  attach(userId: string, socket: RealtimeSocket): Attachment | AttachRefusal {
-    const refusal = this.refusalFor(userId)
-    if (refusal !== undefined) return refusal
+  /** Takes the connection, or answers undefined when the server is full. */
+  attach(userId: string, socket: RealtimeSocket): Attachment | undefined {
+    if (this.isFull) return undefined
     const sockets = this.#byUser.get(userId) ?? new Set<RealtimeSocket>()
     sockets.add(socket)
     this.#byUser.set(userId, sockets)

@@ -69,11 +69,14 @@ describe('the Postgres KeybindingDao', () => {
     const { database, close } = await createTestDatabase()
     await insertTestUser(database, 'ann')
     const dao = new PostgresKeybindingDao(database)
-    await dao.save({
-      ownerId: 'ann',
-      overrides: { version: 1, bindings: {} },
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    })
+    await dao.save(
+      {
+        ownerId: 'ann',
+        overrides: { version: 1, bindings: {} },
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      null,
+    )
     await database('user').where({ id: 'ann' }).delete()
     expect(await database('keybindings').count({ n: '*' })).toEqual([{ n: 0 }])
     await close()

@@ -1,10 +1,11 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 
 import { actionById } from '@/features/keybindings/actions'
 import { DEFAULT_KEYBINDINGS } from '@/features/keybindings/defaults'
 import {
   KEYBINDINGS_VERSION,
   bindingConflicts,
+  keybindingsChangeShape,
   keybindingsFileSchema,
 } from '@/features/keybindings/keybindings-file'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
@@ -14,7 +15,7 @@ import {
 } from '@/features/keybindings/keybindings-view'
 import type { KeybindingsView } from '@/features/keybindings/keybindings-view'
 
-import type { KeybindingDao } from '../dao/keybinding-dao.ts'
+import type { KeybindingDao, KeybindingRecord } from '../dao/keybinding-dao.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock } from '../domain/clock.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -28,14 +29,42 @@ type KeybindingServiceDependencies = {
   changes: ChangePublisher
 }
 
-function describeProblem(error: z.ZodError): string {
+const OUT_OF_DATE =
+  'Your keyboard shortcuts were changed somewhere else. Look at them again, then make your change.'
+const NOT_VALID = 'The key bindings are not valid.'
+
+/** The file is checked by its own schema, which says better what is wrong in it. */
+const changeSchema = keybindingsChangeShape.extend({ overrides: z.unknown() })
+
+function unknownAction(actionId: string): ValidationError {
+  return new ValidationError(`There is no action "${actionId}".`, {
+    code: 'unknown_action',
+    field: 'overrides.bindings',
+  })
+}
+
+function refusal(error: z.ZodError): ValidationError {
   const [issue] = error.issues
-  if (issue === undefined) return 'The key bindings are not valid.'
-  if (issue.code === 'invalid_key') {
-    return `There is no action "${issue.path.slice(1).join(' ')}".`
+  if (issue === undefined) {
+    return new ValidationError(NOT_VALID, { cause: error })
   }
   const where = issue.path.slice(1).join(' ')
-  return where === '' ? issue.message : `${where}: ${issue.message}`
+  if (issue.code === 'invalid_key') return unknownAction(where)
+  return new ValidationError(
+    where === '' ? issue.message : `${where}: ${issue.message}`,
+    { cause: error, field: ['overrides', ...issue.path].map(String).join('.') },
+  )
+}
+
+function revisionOf(record: KeybindingRecord | null): string | null {
+  return record?.updatedAt ?? null
+}
+
+/** Now, or just after the last change when that is not before now, so no two changes have the same time. */
+function changeTime(clock: Clock, last: string | null): string {
+  const now = isoNow(clock)
+  if (last === null || last < now) return now
+  return new Date(Date.parse(last) + 1).toISOString()
 }
 
 function sameKeys(a: readonly string[], b: readonly string[]): boolean {
@@ -69,9 +98,22 @@ export class KeybindingService {
     )
   }
 
-  /** Replaces everything the User changed, as one file that is checked as a whole. */
+  /**
+   * Replaces everything the User changed, as one file that is checked as a
+   * whole. The input names the revision (`updatedAt`) it was made on, and is
+   * refused when the keys were saved again since.
+   */
   save(actor: Actor, input: unknown): Promise<KeybindingsView> {
-    return this.#inTurn(actor, () => this.#saveNow(actor, input))
+    return this.#inTurn(actor, async () => {
+      const change = changeSchema.safeParse(input)
+      if (!change.success) {
+        throw new ValidationError(NOT_VALID, { cause: change.error })
+      }
+      const { revision, overrides } = change.data
+      const record = await this.#deps.keybindings.findByOwner(actor.userId)
+      if (revisionOf(record) !== revision) throw outOfDate()
+      return this.#saveNow(actor, overrides, revision)
+    })
   }
 
   /** Gives one action these keys; an empty list leaves it with none. */
@@ -81,27 +123,32 @@ export class KeybindingService {
     bindings: string[],
   ): Promise<KeybindingsView> {
     return this.#inTurn(actor, async () => {
-      const { overrides } = await this.get(actor)
-      return this.#saveNow(actor, {
-        version: KEYBINDINGS_VERSION,
-        bindings: { ...overrides.bindings, [actionId]: bindings },
-      })
+      const { overrides, updatedAt } = await this.get(actor)
+      return this.#saveNow(
+        actor,
+        {
+          version: KEYBINDINGS_VERSION,
+          bindings: { ...overrides.bindings, [actionId]: bindings },
+        },
+        updatedAt,
+      )
     })
   }
 
   /** Puts one action back to its default keys, or every action when none is named. */
   reset(actor: Actor, actionId?: string): Promise<KeybindingsView> {
     return this.#inTurn(actor, async () => {
-      if (actionId === undefined) return this.#store(actor, NO_OVERRIDES)
-      if (actionById(actionId) === undefined) {
-        throw new ValidationError(`There is no action "${actionId}".`)
+      const { overrides, updatedAt } = await this.get(actor)
+      if (actionId === undefined) {
+        return this.#store(actor, NO_OVERRIDES, updatedAt)
       }
-      const { overrides } = await this.get(actor)
+      if (actionById(actionId) === undefined) throw unknownAction(actionId)
       const { [actionId]: _removed, ...rest } = overrides.bindings
-      return this.#store(actor, {
-        version: KEYBINDINGS_VERSION,
-        bindings: rest,
-      })
+      return this.#store(
+        actor,
+        { version: KEYBINDINGS_VERSION, bindings: rest },
+        updatedAt,
+      )
     })
   }
 
@@ -121,16 +168,16 @@ export class KeybindingService {
     return result
   }
 
-  async #saveNow(actor: Actor, input: unknown): Promise<KeybindingsView> {
+  async #saveNow(
+    actor: Actor,
+    input: unknown,
+    revision: string | null,
+  ): Promise<KeybindingsView> {
     const parsed = keybindingsFileSchema.safeParse(input)
-    if (!parsed.success) {
-      throw new ValidationError(describeProblem(parsed.error), {
-        cause: parsed.error,
-      })
-    }
+    if (!parsed.success) throw refusal(parsed.error)
     const overrides = withoutDefaults(parsed.data)
     this.#refuseConflicts(overrides)
-    return this.#store(actor, overrides)
+    return this.#store(actor, overrides, revision)
   }
 
   #refuseConflicts(overrides: KeybindingsFile): void {
@@ -139,24 +186,39 @@ export class KeybindingService {
     const names = conflict.actionIds.map(labelOf).join(' and ')
     throw new ConflictError(
       `"${conflict.binding}" would belong to ${names}. Give it up from one of them first.`,
+      { code: 'key_in_use', field: 'overrides.bindings' },
     )
   }
 
   async #store(
     actor: Actor,
     overrides: KeybindingsFile,
+    revision: string | null,
   ): Promise<KeybindingsView> {
     const { keybindings, clock, changes } = this.#deps
     if (Object.keys(overrides.bindings).length === 0) {
-      await keybindings.deleteByOwner(actor.userId)
+      if (!(await keybindings.deleteByOwner(actor.userId, revision))) {
+        throw outOfDate()
+      }
       changes.publish(actor.userId, { type: 'keybindings.changed' })
       return keybindingsView(NO_OVERRIDES, null)
     }
-    const updatedAt = isoNow(clock)
-    await keybindings.save({ ownerId: actor.userId, overrides, updatedAt })
+    const updatedAt = changeTime(clock, revision)
+    const saved = await keybindings.save(
+      { ownerId: actor.userId, overrides, updatedAt },
+      revision,
+    )
+    if (!saved) throw outOfDate()
     changes.publish(actor.userId, { type: 'keybindings.changed' })
     return keybindingsView(overrides, updatedAt)
   }
+}
+
+function outOfDate(): ConflictError {
+  return new ConflictError(OUT_OF_DATE, {
+    code: 'out_of_date',
+    field: 'revision',
+  })
 }
 
 function withoutDefaults(file: KeybindingsFile): KeybindingsFile {

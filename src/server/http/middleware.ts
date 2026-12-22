@@ -1,8 +1,13 @@
 import { createMiddleware } from '@tanstack/react-start'
-import { getRequest, getRequestIP } from '@tanstack/react-start/server'
+import {
+  getRequest,
+  getRequestIP,
+  setResponseHeader,
+} from '@tanstack/react-start/server'
+import type { Actor } from '../domain/actor.ts'
 import { describeFailure } from './client-error.ts'
 import { guardRequest } from './guard.ts'
-import type { RateLimitKind } from './rate-limiter.ts'
+import type { RequestKind } from '@/features/api/request-kind'
 import { getRuntime } from './runtime.ts'
 
 const UNKNOWN_ADDRESS = 'unknown'
@@ -24,18 +29,25 @@ export const errorsMiddleware = createMiddleware({ type: 'function' }).server(
   },
 )
 
-function guardMiddleware(requireActor: boolean, limit: RateLimitKind) {
+function guardMiddleware(requireActor: boolean, limit: RequestKind) {
   return createMiddleware({ type: 'function' }).server(async ({ next }) => {
     const runtime = await getRuntime()
     const request = getRequest()
-    const actor = await guardRequest(
-      runtime,
-      {
-        headers: request.headers,
-        address: getRequestIP() ?? UNKNOWN_ADDRESS,
-      },
-      { requireActor, limit },
-    )
+    const answer = new Headers()
+    let actor: Actor | null
+    try {
+      actor = await guardRequest(
+        runtime,
+        {
+          headers: request.headers,
+          address: getRequestIP() ?? UNKNOWN_ADDRESS,
+          answer,
+        },
+        { requireActor, limit },
+      )
+    } finally {
+      for (const [name, value] of answer) setResponseHeader(name, value)
+    }
     const started = Date.now()
     const result = await next({ context: { actor } })
     runtime.logger.info('server function', {
@@ -49,11 +61,11 @@ function guardMiddleware(requireActor: boolean, limit: RateLimitKind) {
 }
 
 /** A signed-in User is required, and the User and address are rate limited. */
-export function sessionMiddleware(limit: RateLimitKind = 'default') {
+export function sessionMiddleware(limit: RequestKind = 'default') {
   return guardMiddleware(true, limit)
 }
 
 /** For the few functions that work before sign-in; the address is rate limited. */
-export function publicMiddleware(limit: RateLimitKind = 'default') {
+export function publicMiddleware(limit: RequestKind = 'default') {
   return guardMiddleware(false, limit)
 }

@@ -22,8 +22,9 @@ export interface ResultStore {
   /** The sha-256 of a file, which makes a good key for a Result that has no other. */
   contentKey(file: string): Promise<string>
   has(key: string): Promise<boolean>
-  open(key: string): Readable
-  pathOf(key: string): string
+  open(key: string): Promise<Readable>
+  /** The file, for engines that read from disk. */
+  pathOf(key: string): Promise<string>
   remove(key: string): Promise<void>
   /** Every stored file with when it was last written, for the sweep of orphans. */
   list(): Promise<Array<{ key: string; modifiedMs: number }>>
@@ -37,6 +38,12 @@ function isCrossDevice(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'EXDEV'
 }
 
+export async function contentKey(file: string): Promise<string> {
+  const hash = createHash('sha256')
+  await pipeline(createReadStream(file), hash)
+  return hash.digest('hex')
+}
+
 export class FileResultStore implements ResultStore {
   readonly #root: string
 
@@ -44,7 +51,11 @@ export class FileResultStore implements ResultStore {
     this.#root = root
   }
 
-  pathOf(key: string): string {
+  async pathOf(key: string): Promise<string> {
+    return this.#fileOf(key)
+  }
+
+  #fileOf(key: string): string {
     if (!KEY_PATTERN.test(key)) {
       throw new TypeError('A result key is 64 lowercase hexadecimal digits.')
     }
@@ -53,7 +64,7 @@ export class FileResultStore implements ResultStore {
 
   async has(key: string): Promise<boolean> {
     try {
-      await access(this.pathOf(key))
+      await access(this.#fileOf(key))
       return true
     } catch (error) {
       if (isMissing(error)) return false
@@ -61,22 +72,20 @@ export class FileResultStore implements ResultStore {
     }
   }
 
-  open(key: string): Readable {
-    return createReadStream(this.pathOf(key))
+  async open(key: string): Promise<Readable> {
+    return createReadStream(this.#fileOf(key))
   }
 
   async remove(key: string): Promise<void> {
-    await rm(this.pathOf(key), { force: true })
+    await rm(this.#fileOf(key), { force: true })
   }
 
-  async contentKey(file: string): Promise<string> {
-    const hash = createHash('sha256')
-    await pipeline(createReadStream(file), hash)
-    return hash.digest('hex')
+  contentKey(file: string): Promise<string> {
+    return contentKey(file)
   }
 
   async keep(file: string, key: string): Promise<void> {
-    const final = this.pathOf(key)
+    const final = this.#fileOf(key)
     if (await this.has(key)) {
       await rm(file, { force: true })
       return

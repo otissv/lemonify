@@ -68,10 +68,10 @@ describe('FileSourceStore', () => {
     const store = new FileSourceStore(root)
     const staged = await store.stage(chunks('hello'), 1000)
     await staged.commit()
-    expect(readFileSync(store.pathOf(SHA_OF_HELLO), 'utf8')).toBe('hello')
+    expect(readFileSync(await store.pathOf(SHA_OF_HELLO), 'utf8')).toBe('hello')
     expect(incoming()).toEqual([])
     const read: Buffer[] = []
-    for await (const piece of store.open(SHA_OF_HELLO))
+    for await (const piece of await store.open(SHA_OF_HELLO))
       read.push(piece as Buffer)
     expect(Buffer.concat(read).toString()).toBe('hello')
   })
@@ -91,7 +91,7 @@ describe('FileSourceStore', () => {
     const staged = await store.stage(chunks('hello'), 1000)
     await staged.discard()
     expect(incoming()).toEqual([])
-    expect(existsSync(store.pathOf(SHA_OF_HELLO))).toBe(false)
+    expect(existsSync(await store.pathOf(SHA_OF_HELLO))).toBe(false)
   })
 
   it('refuses an upload over the limit and leaves no partial file', async () => {
@@ -106,14 +106,16 @@ describe('FileSourceStore', () => {
     const store = new FileSourceStore(root)
     await (await store.stage(chunks('hello'), 1000)).commit()
     await store.remove(SHA_OF_HELLO)
-    expect(existsSync(store.pathOf(SHA_OF_HELLO))).toBe(false)
+    expect(existsSync(await store.pathOf(SHA_OF_HELLO))).toBe(false)
     await expect(store.remove(SHA_OF_HELLO)).resolves.toBeUndefined()
   })
 
-  it('refuses a hash that could point outside the store', () => {
+  it('refuses a hash that could point outside the store', async () => {
     const store = new FileSourceStore(root)
-    expect(() => store.pathOf('../../etc/passwd')).toThrow(TypeError)
-    expect(() => store.pathOf(`${SHA_OF_HELLO}/x`)).toThrow(TypeError)
-    expect(() => store.pathOf(SHA_OF_HELLO.toUpperCase())).toThrow(TypeError)
+    await expect(store.pathOf('../../etc/passwd')).rejects.toThrow(TypeError)
+    await expect(store.pathOf(`${SHA_OF_HELLO}/x`)).rejects.toThrow(TypeError)
+    await expect(store.pathOf(SHA_OF_HELLO.toUpperCase())).rejects.toThrow(
+      TypeError,
+    )
   })
 })

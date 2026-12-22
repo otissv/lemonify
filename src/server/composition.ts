@@ -14,6 +14,8 @@ import type { Config } from './config/config.ts'
 import { connectDatabase, prepareDataDirectories } from './compose/database.ts'
 import { buildJobCore } from './compose/job-core.ts'
 import { PostgresKeybindingDao } from './dao/postgres/keybinding-dao.ts'
+import { PostgresMaintenanceLockDao } from './dao/postgres/maintenance-lock-dao.ts'
+import { PostgresIdempotencyDao } from './dao/postgres/idempotency-dao.ts'
 import { PostgresUserDao } from './dao/postgres/user-dao.ts'
 import { systemClock, uuidGenerator } from './domain/clock.ts'
 import type { Clock, IdGenerator } from './domain/clock.ts'
@@ -56,6 +58,7 @@ import type { SearchEngine } from './ai/search-engine.ts'
 import type { SourceService } from './services/source-service.ts'
 import type { LutService } from './services/lut-service.ts'
 import type { LutExportService } from './services/lut-export-service.ts'
+import { IdempotencyService } from './services/idempotency-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { UserService } from './services/user-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
@@ -73,12 +76,10 @@ const ORPHAN_GRACE_MS = 60 * 60 * 1000
 const WORK_FOLDER_MAX_AGE_MS = MILLISECONDS_PER_DAY
 
 /**
- * How many tabs the realtime server holds: a person may have this many open,
- * and the server this many in all. A tab that falls this far behind in what it
- * was sent is dropped and reconnects.
+ * How many tabs one web server holds. A tab that falls this far behind in what
+ * it was sent is dropped and reconnects.
  */
 const REALTIME_LIMITS: HubLimits = {
-  maxConnectionsPerUser: 20,
   maxConnections: 2000,
   maxBufferedBytes: 1024 * 1024,
 }
@@ -131,11 +132,15 @@ export type App = {
   /** Makes a workflow from a document and a document from a workflow. */
   createFrom: CreateFromService
   keybindings: KeybindingService
+  /** Does a request to the API once, however often it is sent. */
+  idempotency: IdempotencyService
   /** What the API calls: one handler for each service, over the same services. */
   handlers: Handlers
   aiTools: AiToolRegistry
-  /** The open tabs, which the realtime server connects and the services tell about changes. */
+  /** The open tabs of this web server, which the realtime server connects. */
   realtime: RealtimeHub
+  /** Where the services say what changed; the web server passes on what other processes tell it here too. */
+  changes: ChangePublisher
   /**
    * Takes Jobs from the shared queue in this process, for a CLI command or
    * worker. The web server's has no slots: it only fails the Jobs of
@@ -198,6 +203,8 @@ export type AppOverrides = {
   email?: EmailSender | null
   /** Where the services say what changed; the realtime hub unless a test listens instead. */
   changes?: ChangePublisher
+  /** The other web servers, which a web server tells what changed as well as its own tabs. */
+  otherServers?: ChangePublisher
   /** Starts the web server's worker processes; forked from `src/server/worker/main.ts` unless a test stands in. */
   startWorker?: StartWorker
 }
@@ -258,7 +265,14 @@ export async function createApp(
   const channel = isWebServer
     ? undefined
     : new ChannelClient(channelSocketPath(config), logger)
-  const changes = overrides.changes ?? channel ?? realtime
+  const { otherServers } = overrides
+  const everyServer: ChangePublisher = {
+    publish(userId, event) {
+      realtime.publish(userId, event)
+      otherServers?.publish(userId, event)
+    },
+  }
+  const changes = overrides.changes ?? channel ?? everyServer
   let workers: WorkerSupervisor | undefined
 
   const core = buildJobCore({
@@ -370,6 +384,10 @@ export async function createApp(
     clock,
     changes,
   })
+  const idempotency = new IdempotencyService({
+    keys: new PostgresIdempotencyDao(database),
+    clock,
+  })
   const renders = new RenderService({
     documents: daos.documents,
     workflows: daos.workflows,
@@ -395,15 +413,22 @@ export async function createApp(
     })
   }
 
+  const maintenanceLock = new PostgresMaintenanceLockDao(database)
+
+  /** The work folder is this server's own; the rest is shared, so one server at a time cleans it. */
   async function runMaintenance(): Promise<void> {
-    await sources.sweepOrphans(ORPHAN_GRACE_MS)
-    await luts.sweepOrphans(ORPHAN_GRACE_MS)
-    await results.sweepOrphans(ORPHAN_GRACE_MS)
-    await jobs.sweepFinished(config.jobRetentionDays)
     await removeOlderThan(workDir(config), WORK_FOLDER_MAX_AGE_MS)
-    await core.search.queueWaiting()
-    await core.captions.queueWaiting()
-    await core.texts.queueWaiting()
+    await maintenanceLock.whileHeld(async () => {
+      await sources.sweepOrphans(ORPHAN_GRACE_MS)
+      await luts.sweepOrphans(ORPHAN_GRACE_MS)
+      await results.sweepOrphans(ORPHAN_GRACE_MS)
+      await stores.renders.removeOld()
+      await jobs.sweepFinished(config.jobRetentionDays)
+      await idempotency.sweep()
+      await core.search.queueWaiting()
+      await core.captions.queueWaiting()
+      await core.texts.queueWaiting()
+    })
   }
 
   let maintenanceTimer: ReturnType<typeof setInterval> | undefined
@@ -440,9 +465,11 @@ export async function createApp(
     workflows,
     createFrom,
     keybindings,
+    idempotency,
     handlers: { keybindings: new KeybindingHandler(keybindings) },
     aiTools,
     realtime,
+    changes,
     workers,
     scheduler: running,
     runMaintenance,

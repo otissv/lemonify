@@ -52,6 +52,7 @@ function shipping(contentHash: string): StandardLutStore {
     new FileSourceStore(path.join(root, 'data')),
     assets,
     new Map([[contentHash, FILE]]),
+    path.join(root, 'data'),
   )
 }
 
@@ -63,7 +64,7 @@ async function read(stream: NodeJS.ReadableStream): Promise<Buffer> {
 
 describe('StandardLutStore', () => {
   it('unpacks a shipped LUT when its path is first asked for', async () => {
-    const file = store.pathOf(HASH)
+    const file = await store.pathOf(HASH)
 
     expect(new Uint8Array(await readFile(file))).toEqual(ENCODED)
     expect(await readdir(path.join(root, 'data'))).toEqual([HASH])
@@ -86,20 +87,22 @@ describe('StandardLutStore', () => {
     await writeFile(path.join(assets, FILE), gzipSync(encoded))
     store = shipping(hashOf(encoded))
 
-    const file = store.pathOf(hashOf(encoded))
+    const file = await store.pathOf(hashOf(encoded))
 
     expect(decodeLut(await readFile(file))).toEqual(lut)
   })
 
   it('opens a shipped LUT', async () => {
-    expect(new Uint8Array(await read(store.open(HASH)))).toEqual(ENCODED)
+    expect(new Uint8Array(await read(await store.open(HASH)))).toEqual(ENCODED)
   })
 
   it('leaves every other file to the store it wraps', async () => {
     const staged = await store.stage(bytesOf('mine'), 100)
     await staged.commit()
 
-    expect(String(await read(store.open(staged.contentHash)))).toBe('mine')
+    expect(String(await read(await store.open(staged.contentHash)))).toBe(
+      'mine',
+    )
     expect((await store.list()).map(({ contentHash }) => contentHash)).toEqual([
       staged.contentHash,
     ])
@@ -112,7 +115,7 @@ describe('StandardLutStore', () => {
     other.values[0] = 1
     await writeFile(path.join(assets, FILE), gzipSync(encodeLut(other)))
 
-    expect(() => store.pathOf(HASH)).toThrow(DataIntegrityError)
+    await expect(store.pathOf(HASH)).rejects.toThrow(DataIntegrityError)
     expect(await readdir(path.join(root, 'data'))).toEqual([])
   })
 })

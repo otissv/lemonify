@@ -8,11 +8,25 @@ export class MemoryKeybindingDao implements KeybindingDao {
     return found === undefined ? null : structuredClone(found)
   }
 
-  async save(record: KeybindingRecord): Promise<void> {
+  async save(
+    record: KeybindingRecord,
+    expected: string | null,
+  ): Promise<boolean> {
+    if (!this.#isAt(record.ownerId, expected)) return false
     this.#records.set(record.ownerId, structuredClone(record))
+    return true
   }
 
-  async deleteByOwner(ownerId: string): Promise<void> {
+  async deleteByOwner(
+    ownerId: string,
+    expected: string | null,
+  ): Promise<boolean> {
+    if (!this.#isAt(ownerId, expected)) return false
     this.#records.delete(ownerId)
+    return true
+  }
+
+  #isAt(ownerId: string, expected: string | null): boolean {
+    return (this.#records.get(ownerId)?.updatedAt ?? null) === expected
   }
 }

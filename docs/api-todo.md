@@ -7,40 +7,40 @@ Every route goes through all four layers: API, handler, service, DAO. Every item
 ## 1. What every endpoint shares
 
 - [x] Try oRPC on one resource: REST addresses, an OpenAPI document from the Zod schemas, a typed client, TanStack Query, streaming a picture and an upload. Keep it only if all of them work. Done on version 1 (decision 26) with keyboard shortcuts, in the running app with a real sign-in and Postgres. The picture and the upload were tried in a scratch copy only.
-- [ ] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent.
+- [x] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent. No endpoint takes a file yet; the test has one of its own.
 - [x] Request bodies in the OpenAPI document: a schema whose outer check hides its shape, such as `keybindingsFileSchema`, comes out blank, so its shape is described and a test fails when a body has none.
-- [ ] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs. Started in `src/server/api`: the CSRF refusal still answers in plain text, not in the API's own shape.
-- [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`.
-- [ ] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
-- [ ] A test that fails when services call each other in a circle (decision 17).
+- [x] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs.
+- [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`. The context and keyboard shortcuts are done; each other handler comes with its endpoints.
+- [x] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
+- [x] A test that fails when services call each other in a circle (decision 17).
 - [ ] All validation in the services; the `.validator()` calls go with the server functions.
-- [ ] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20).
-- [ ] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document.
-- [ ] **Safe retries:** a request that makes or starts something takes an idempotency key; sending it again with the same key gives the first answer and does nothing twice. The keys are kept in the database for a set time.
-- [ ] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included.
-- [ ] **Versioning rule,** written in the design: what counts as a breaking change to `/api/v1`, and how long an old version keeps working.
-- [ ] **Contract tests:** every endpoint's answers, errors included, are checked against the OpenAPI document, and a breaking change to the document fails.
-- [ ] **Request ids:** one id for each request, in the response and every log line it causes, the jobs it queues included.
+- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). No route uses them yet; the documents are the first.
+- [x] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document. Codes for the other services are added with their endpoints.
+- [x] **Safe retries:** a request that makes or starts something takes an idempotency key; sending it again with the same key gives the first answer and does nothing twice. The keys are kept in the database for a set time.
+- [ ] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included. Keyboard shortcuts do, and a test fails when a `PUT` or `PATCH` endpoint does not. Renaming and moving a document or workflow still do not; they change with their endpoints in sections 3 and 4.
+- [x] **Versioning rule,** written in the design: what counts as a breaking change to `/api/v1`, and how long an old version keeps working. What counts as breaking is checked by a test; an old version works for 6 months (decision 27).
+- [x] **Contract tests:** every endpoint's answers, errors included, are checked against the OpenAPI document, and a breaking change to the document fails.
+- [x] **Request ids:** one id for each request, in the response and every log line it causes, the jobs it queues included.
 
 ## 2. Rate limits
 
-- [ ] Add Valkey to `compose.yaml` and the configuration, after checking its current version and licence. Only commands it shares with Redis are used (decision 24).
-- [ ] Limits are kept in Valkey, not in the web server's memory (decisions 24 and 25), so a restart does not clear them.
-- [ ] Allow a steady rate with short bursts, in place of `FixedWindowRateLimiter`, which refuses everything until its minute is over.
-- [ ] Every refusal carries `Retry-After`, and every answer says what is left.
-- [ ] **Limits by cost:** each person and each API key has a limit on work, with an AI job costing more than a rename, beside the limit on requests.
-- [ ] What happens when the store cannot be reached is chosen and tested: sign-in is refused, reading is let through.
-- [ ] Update "in-memory fixed windows" in the [editor pipeline plan](editor-pipeline-plan.md) and the limits in [live updates](live-updates.md).
+- [x] Add Valkey to `compose.yaml` and the configuration, after checking its current version and licence. Only commands it shares with Redis are used (decision 24). Valkey 9.2.2, BSD licence; the client is `iovalkey`, MIT, from the Valkey project.
+- [x] Limits are kept in Valkey, not in the web server's memory (decisions 24 and 25), so a restart does not clear them.
+- [x] Allow a steady rate with short bursts, in place of `FixedWindowRateLimiter`, which refuses everything until its minute is over.
+- [x] Every refusal carries `Retry-After`, and every answer says what is left.
+- [ ] **Limits by cost:** each person and each API key has a limit on work, with an AI job costing more than a rename, beside the limit on requests. Done for each person; an API key gets its own with section 5.
+- [x] What happens when the store cannot be reached is chosen and tested: sign-in is refused, reading is let through. Changes by a signed-in person are let through too.
+- [x] Update "in-memory fixed windows" in the [editor pipeline plan](editor-pipeline-plan.md) and the limits in [live updates](live-updates.md).
 
 ### Ready for several servers
 
 Launched on one server, but nothing may depend on there being only one (decision 25).
 
-- [ ] Live updates go through Valkey, so a change made on one server reaches tabs connected to another. The limits on open connections are counted there too.
-- [ ] Image, result, LUT and render files are read and written only through the store interfaces, with a second implementation for cloud storage that passes the same tests.
-- [ ] Workers learn of queued jobs through Valkey or the database, not only through the local socket, and daily cleanup runs on one server at a time.
-- [ ] Tests with two web servers on one database: live updates, rate limits, and an edit on each at once.
-- [ ] Update "One web server process per data folder" in the [editor pipeline plan](editor-pipeline-plan.md), and [architecture](architecture.md) and [live updates](live-updates.md).
+- [x] Live updates go through Valkey, so a change made on one server reaches tabs connected to another. The limits on open connections are counted there too.
+- [x] Image, result, LUT and render files are read and written only through the store interfaces, with a second implementation for Cloudflare R2, through its S3-compatible API, that passes the same tests (decision 28).
+- [x] Workers learn of queued jobs through Valkey or the database, not only through the local socket, and daily cleanup runs on one server at a time. Every worker already looks in the database each second; cleanup takes a lock in the database.
+- [x] Tests with two web servers on one database: live updates, rate limits, and an edit on each at once. They also found that a server failed the jobs running on another; a job now says which machine runs it and that it is still there.
+- [x] Update "One web server process per data folder" in the [editor pipeline plan](editor-pipeline-plan.md), and [architecture](architecture.md) and [live updates](live-updates.md).
 
 ## 3. Documents
 
