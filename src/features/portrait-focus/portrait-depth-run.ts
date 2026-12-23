@@ -6,7 +6,7 @@ import {
   decodedPixels,
   encodedMatte,
 } from '@/features/ai/browser-pictures'
-import { cancelJob } from '@/features/jobs/job-functions'
+import { cancelJob } from '@/features/jobs/jobs-client'
 import { followJob } from '@/features/jobs/follow-job'
 import {
   portraitPictureBefore,
@@ -47,7 +47,7 @@ async function onServer(
 ): Promise<void> {
   const queued = await queuePortraitDepth({ data: target })
   const stop = (): void => {
-    void cancelJob({ data: { id: queued.id } })
+    void cancelJob(queued.id)
   }
   signal.addEventListener('abort', stop, { once: true })
   try {

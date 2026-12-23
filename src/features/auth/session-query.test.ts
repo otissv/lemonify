@@ -2,7 +2,11 @@ import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getSessionFn } from '@/features/auth/session-functions'
-import { forgetPerson, signedInActor } from '@/features/auth/session-query'
+import {
+  forgetPerson,
+  readAllAgain,
+  signedInActor,
+} from '@/features/auth/session-query'
 
 vi.mock('@/features/auth/session-functions', () => ({ getSessionFn: vi.fn() }))
 
@@ -32,6 +36,17 @@ describe('who is signed in', () => {
     })
     expect(actor).toEqual(ANN)
     expect(getSessionFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('is still not asked when pointing at a link after everything else was marked out of date', async () => {
+    await signedInActor(client, { pathname: '/', preload: false })
+    client.setQueryData(['documents'], 'old')
+
+    await readAllAgain(client)
+    await signedInActor(client, { pathname: '/library', preload: true })
+
+    expect(getSessionFn).toHaveBeenCalledTimes(1)
+    expect(client.getQueryState(['documents'])?.isInvalidated).toBe(true)
   })
 
   it('is asked again once someone signed in or out, with nothing kept of before', async () => {

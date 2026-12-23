@@ -12,10 +12,11 @@ import {
 import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
 import { CanvasSize } from '@/features/workflows/workflow'
 import {
+  createWorkflowFromDocument,
+  freeWorkflowName,
   getWorkflow,
   listWorkflows,
-} from '@/features/workflows/workflow-functions'
-import { createWorkflowFromDocument } from '@/features/workflows/workflows-client'
+} from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 import {
@@ -24,7 +25,7 @@ import {
   documentPage,
 } from '@/test/document-fixtures'
 import { renderWithQuery } from '@/test/render-with-query'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 
 const navigate = vi.fn()
 
@@ -38,15 +39,17 @@ vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   listDocuments: vi.fn(),
   listInputLayers: vi.fn(),
-}))
-
-vi.mock('@/features/workflows/workflow-functions', () => ({
-  getWorkflow: vi.fn(),
-  listWorkflows: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 
 vi.mock('@/features/workflows/workflows-client', () => ({
   createWorkflowFromDocument: vi.fn(),
+  getWorkflow: vi.fn(),
+  listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 const PHOTO_LAYER = '11111111-1111-4111-8111-111111111111'
@@ -60,7 +63,12 @@ beforeEach(() => {
     ...documentView([group]),
     name: 'Poster',
   })
-  vi.mocked(listWorkflows).mockResolvedValue([workflowView('w0', 'Poster')])
+  vi.mocked(listWorkflows).mockResolvedValue(
+    workflowPage(workflowView('w0', 'Poster')),
+  )
+  vi.mocked(freeWorkflowName).mockImplementation(async (like) =>
+    like === 'Poster' ? 'Poster 2' : (like ?? 'Workflow 1'),
+  )
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listInputLayers).mockResolvedValue([
     { id: PHOTO_LAYER, name: 'photo.png' },

@@ -1,11 +1,9 @@
 import { useCallback } from 'react'
 
-import { ChoiceField } from '@/features/create-from/choice-field'
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { addUsedLayer } from '@/features/create-from/add-used-layer'
+import { ItemChooser } from '@/features/create-from/item-chooser'
 import { useDocumentChoices } from '@/features/create-from/use-document-choices'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListSearch } from '@/features/lists/list-search'
 import { createDocumentLayerStep } from '@/features/pipeline/layer-kinds'
 import { useUiStore } from '@/store/ui-store'
 
@@ -53,23 +51,7 @@ export function DocumentLayerDialog({
       onOpenChange={handleOpenChange}
       onSubmit={handleSubmit}
     >
-      <ListSearch
-        label="Search documents"
-        value={documents.search}
-        onSearch={documents.setSearch}
-      />
-      <ChoiceField
-        label="Document"
-        value={chosen?.value ?? ''}
-        choices={documents.choices}
-        disabled={documents.loading}
-        onChange={documents.choose}
-      />
-      <ListPager
-        label="Pages of documents"
-        page={documents.page}
-        onGoTo={documents.goTo}
-      />
+      <ItemChooser label="Document" plural="documents" items={documents} />
     </CreateFromShell>
   )
 }

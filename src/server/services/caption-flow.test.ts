@@ -23,9 +23,11 @@ afterEach(async () => {
 async function captionJobsEnded(): Promise<void> {
   const limit = Date.now() + WAIT_MS
   while (Date.now() < limit) {
-    const found = await t.app.jobs.list(t.ann, {
-      kind: JobKind.CaptionPictures,
-    })
+    const found = (
+      await t.app.jobs.list(t.ann, {
+        kind: JobKind.CaptionPictures,
+      })
+    ).items
     if (found.length > 0 && found.every(({ state }) => isTerminal(state)))
       return
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -94,9 +96,11 @@ describe('captions, from upload to search (AI tools decisions 85 to 90)', () => 
     })
     await t.app.runMaintenance()
     await t.app.runMaintenance()
-    const queued = await t.app.jobs.list(t.ann, {
-      kind: JobKind.CaptionPictures,
-    })
+    const queued = (
+      await t.app.jobs.list(t.ann, {
+        kind: JobKind.CaptionPictures,
+      })
+    ).items
     expect(queued).toHaveLength(1)
   })
 })

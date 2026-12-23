@@ -14,7 +14,7 @@ import { ResultKind } from '../dao/result-dao.ts'
 import { JobKind, JobState, isTerminal } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
-import type { JobView } from './job-service.ts'
+import type { JobView } from '@/features/jobs/job-view'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
 const CANVAS = canvasOfSize(20, 10)

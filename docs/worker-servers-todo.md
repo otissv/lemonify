@@ -10,13 +10,13 @@ AI on the CPU shares that CPU with the website, so many people running it would 
 
 One codebase, started in different roles on different machines (web-queue-worker), not microservices.
 
-| Part          | Its job                                                                                                 | If it stops                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| App server    | Serves the website and the API, checks who is asking, saves edits, puts slow work in the queue           | The site is down, unless there is another            |
-| Worker server | Takes jobs from the queue: AI, indexing, previews, exports and workflow runs                             | The site still works, and that work waits            |
-| Postgres      | Accounts, documents and the job queue                                                                    | Everything stops                                     |
-| R2            | Images and results, the same for every server                                                            | Images cannot be opened or saved                     |
-| Valkey        | Passes on what changed, and counts rate limits                                                           | Live updates stop, and rate limits cannot be counted |
+| Part          | Its job                                                                                        | If it stops                                          |
+| ------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| App server    | Serves the website and the API, checks who is asking, saves edits, puts slow work in the queue | The site is down, unless there is another            |
+| Worker server | Takes jobs from the queue: AI, indexing, previews, exports and workflow runs                   | The site still works, and that work waits            |
+| Postgres      | Accounts, documents and the job queue                                                          | Everything stops                                     |
+| R2            | Images and results, the same for every server                                                  | Images cannot be opened or saved                     |
+| Valkey        | Passes on what changed, and counts rate limits                                                 | Live updates stop, and rate limits cannot be counted |
 
 The app server and the workers never need each other's addresses: a job goes through Postgres, its files through R2, and what it changed through Valkey. In development everything still runs on one computer.
 

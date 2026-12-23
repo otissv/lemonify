@@ -7,7 +7,7 @@ import { createPipeline } from '@/features/pipeline/pipeline'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 
 import { PostgresJobDao } from '../dao/postgres/job-dao'
-import { RunState } from '../dao/workflow-dao'
+import { RunState } from '@/features/workflows/workflow-run'
 import { MemoryLogger } from '../http/logger'
 import { JobState } from '../jobs/job-types'
 import { probeProcess } from '../jobs/process-identity'
@@ -151,7 +151,8 @@ describe('the web server’s worker pool', () => {
         RunState.Failed,
       )
       expect(t.changes.eventsFor(t.ann.userId)).toContainEqual({
-        type: 'workflows.changed',
+        type: 'run.changed',
+        runId: held.runId,
       })
 
       await eventually(() => readyPids(pool).some((pid) => pid !== killed))

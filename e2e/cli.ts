@@ -169,7 +169,12 @@ export const RunSchema = z.object({
 })
 
 export const WorkflowResult = z.object({ workflow: WorkflowSchema })
-export const WorkflowsResult = z.object({ workflows: z.array(WorkflowSchema) })
+/** A row of the list of workflows. */
+const WorkflowRowSchema = WorkflowSchema.pick({ id: true, name: true })
+export const WorkflowsResult = z.object({
+  workflows: z.array(WorkflowRowSchema),
+})
+export const WorkflowRowResult = z.object({ workflow: WorkflowRowSchema })
 export const RunResult = z.object({ run: RunSchema })
 export const RunsResult = z.object({ runs: z.array(RunSchema) })
 export const SourceResult = z.object({

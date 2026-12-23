@@ -459,15 +459,22 @@ export const JOB_COMMANDS = {
 } as const satisfies Record<keyof JobService, Coverage>
 
 export const WORKFLOW_COMMANDS = {
+  make: [workflowCreateCommand],
   create: [workflowCreateCommand],
+  freeName: [workflowCreateCommand],
+  suggestName: { screenOnly: 'fills in the name field of the dialogs' },
   list: [workflowListCommand],
   get: [workflowShowCommand],
   change: [workflowUpdateCommand],
-  rename: [workflowRenameCommand],
+  edit: [workflowUpdateCommand],
+  update: [workflowRenameCommand],
   undo: [workflowUndoCommand],
+  undoEdit: [workflowUndoCommand],
   redo: [workflowRedoCommand],
+  redoEdit: [workflowRedoCommand],
   delete: [workflowDeleteCommand],
   run: [workflowRunCommand],
+  startRun: [workflowRunCommand],
   getRun: [workflowRunShowCommand],
   listRuns: [workflowRunsCommand],
   cancelRun: [workflowCancelCommand],

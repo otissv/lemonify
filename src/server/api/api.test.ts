@@ -263,12 +263,16 @@ describe('the OpenAPI document', () => {
         },
       },
     })
+    const withoutBody: Array<string | undefined> = []
     for (const path of Object.values(document.paths ?? {})) {
       for (const operation of [path?.post, path?.put, path?.patch]) {
         if (operation === undefined) continue
-        expect(JSON.stringify(operation.requestBody)).toContain('"schema"')
+        const { operationId, requestBody } = operation
+        if (requestBody === undefined) withoutBody.push(operationId)
+        else expect(JSON.stringify(requestBody)).toContain('"schema"')
       }
     }
+    expect(withoutBody).toEqual(['jobs.cancel', 'runs.cancel'])
   })
 
   it('has every change to something name the revision it was made on, and be refused when that is out of date', async () => {
@@ -298,7 +302,14 @@ describe('the OpenAPI document', () => {
 
   it('has the answers of every endpoint tried by a test', async () => {
     const { paths } = await describeApi(apiContract)
-    const tried = ['/documents', '/drawing', '/keybindings', '/workflows']
+    const tried = [
+      '/documents',
+      '/drawing',
+      '/jobs',
+      '/keybindings',
+      '/runs',
+      '/workflows',
+    ]
     for (const path of Object.keys(paths ?? {})) {
       expect(tried).toContain(`/${path.split('/')[1]}`)
     }

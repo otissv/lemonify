@@ -14,7 +14,7 @@ import {
   queueObjectRemoval,
 } from '@/features/ai/object-removal-functions'
 import { followJob } from '@/features/jobs/follow-job'
-import { cancelJob } from '@/features/jobs/job-functions'
+import { cancelJob } from '@/features/jobs/jobs-client'
 import { defaultInpaintModel } from '@/lib/ai/inpaint-catalogue'
 import { JobState } from '@/server/jobs/job-types'
 
@@ -47,7 +47,7 @@ export interface ObjectRemovalPlace {
 
 function cancelOnAbort(id: string, signal: AbortSignal): () => void {
   const stop = (): void => {
-    void cancelJob({ data: { id } })
+    void cancelJob(id)
   }
   signal.addEventListener('abort', stop, { once: true })
   return () => signal.removeEventListener('abort', stop)

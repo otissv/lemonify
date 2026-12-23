@@ -1,3 +1,4 @@
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
@@ -29,7 +30,6 @@ import type {
   InputLayerChoice,
 } from '@/features/workflows/create-from'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
-import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
 import {
   documentFromWorkflowSchema,
   embeddedLayerSchema,
@@ -47,7 +47,7 @@ import { ValidationError } from '../errors.ts'
 import { checkedInput } from './checked-input.ts'
 import type { DocumentService } from './document-service.ts'
 import type { ItemRef } from './used-items.ts'
-import type { WorkflowService, WorkflowView } from './workflow-service.ts'
+import type { WorkflowService } from './workflow-service.ts'
 
 const MISSING_IMAGE = 'That image does not exist.'
 const EMPTY_PIXEL_LAYER = 'Pixel layer'
@@ -271,11 +271,10 @@ export class CreateFromService {
     )
     const name =
       options.name ??
-      uniqueName(
+      (await workflows.freeName(
+        actor,
         sourceName(document.pipeline, options.stepId, document.name),
-        await workflows.list(actor),
-        MAX_WORKFLOW_NAME_LENGTH,
-      )
+      ))
     return workflows.create(actor, name, definition)
   }
 

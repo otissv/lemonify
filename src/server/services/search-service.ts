@@ -17,7 +17,8 @@ import {
   isTerminal,
 } from '../jobs/job-types.ts'
 import type { JobRecord } from '../jobs/job-types.ts'
-import type { JobService, JobView } from './job-service.ts'
+import type { JobService } from './job-service.ts'
+import type { JobView } from '@/features/jobs/job-view'
 import type { NewPictureRequests } from './new-picture-requests.ts'
 import { MatchedBy } from '@/features/sources/search-match'
 import type { LibrarySearchResults } from '@/features/sources/search-match'

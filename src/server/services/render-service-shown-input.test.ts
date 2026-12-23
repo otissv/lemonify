@@ -12,7 +12,7 @@ import { ValidationError } from '../errors.ts'
 import { JobKind, JobState, isTerminal } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
-import type { JobView } from './job-service.ts'
+import type { JobView } from '@/features/jobs/job-view'
 
 let t: TestApp
 

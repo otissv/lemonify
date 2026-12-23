@@ -7,14 +7,10 @@ export const MAX_SEARCH_LENGTH = 200
 /** The names of a list's orders; the first is the one used when none is asked for. */
 export type Sorts = readonly [string, ...string[]]
 
-/**
- * What every paged list takes (decisions 19 and 20 of the API design): a
- * search, an order, and which page, as the cursor the last answer gave.
- */
-export function listQuerySchema<const TSorts extends Sorts>(sorts: TSorts) {
+/** What a paged list without a search takes: an order, and which page, as the cursor the last answer gave. */
+export function pageQuerySchema<const TSorts extends Sorts>(sorts: TSorts) {
   return z
     .object({
-      q: z.string().trim().max(MAX_SEARCH_LENGTH).default(''),
       sort: z.enum(sorts).default(sorts[0] as z.util.NoUndefined<TSorts[0]>),
       limit: z.coerce
         .number()
@@ -34,6 +30,13 @@ export function listQuerySchema<const TSorts extends Sorts>(sorts: TSorts) {
         path: ['before'],
       },
     )
+}
+
+/** What every paged list with a search takes (decisions 19 and 20 of the API design). */
+export function listQuerySchema<const TSorts extends Sorts>(sorts: TSorts) {
+  return pageQuerySchema(sorts).safeExtend({
+    q: z.string().trim().max(MAX_SEARCH_LENGTH).default(''),
+  })
 }
 
 export type ListQuery<TSort extends string = string> = {

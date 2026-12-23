@@ -69,6 +69,24 @@ describe('AnnouncedJobDao', () => {
     expect(changes.sent).toEqual([])
   })
 
+  it('says a workflow run got further when one of its Jobs starts and ends', async () => {
+    await jobs.enqueue([
+      job({ id: 'job-2', ownerId: OWNER, workflowRunId: 'run-1' }),
+    ])
+    const further = { type: 'run.changed', runId: 'run-1' }
+
+    expect(await jobs.claim('job-2', 'claim', NOW)).toBe(true)
+    expect(changes.eventsFor(OWNER)).toEqual([further])
+    expect(await jobs.claim('job-2', 'other', NOW)).toBe(false)
+
+    await jobs.finish('job-2', { state: JobState.Failed, error: 'no' }, [], NOW)
+    expect(changes.eventsFor(OWNER)).toEqual([
+      further,
+      { type: 'job.finished', jobId: 'job-2' },
+      further,
+    ])
+  })
+
   it('reads and queues as the store does', async () => {
     expect((await jobs.findById('job-1'))?.state).toBe(JobState.Waiting)
     expect(await jobs.countWaitingForOwner(OWNER)).toBe(1)

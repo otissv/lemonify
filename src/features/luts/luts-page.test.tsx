@@ -20,15 +20,18 @@ import { startLutTileWorker } from '@/features/luts/lut-tile-worker-start'
 import type { LutTileWorkerLike } from '@/features/luts/lut-tile-client'
 import { uploadLut } from '@/features/luts/upload-lut'
 import { listSources } from '@/features/sources/source-functions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   createDocument: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
@@ -41,11 +44,14 @@ vi.mock('@/features/sources/search-functions', () => ({
   similarImages: vi.fn(),
   searchWaiting: vi.fn(async () => 0),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   changeWorkflow: vi.fn(),
   runWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/luts/lut-functions', () => ({
   listLuts: vi.fn(),
@@ -158,7 +164,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   resetStores()
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
-  vi.mocked(listWorkflows).mockResolvedValue([])
+  vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
   vi.mocked(listSources).mockResolvedValue([])
   vi.mocked(listLuts).mockResolvedValue([FILM, CURVE])
   vi.mocked(listStandardCategories).mockResolvedValue(CATEGORIES)

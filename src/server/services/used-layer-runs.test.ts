@@ -15,11 +15,11 @@ import {
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 
-import { RunState } from '../dao/workflow-dao.ts'
+import { RunState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
-import type { RunView } from './workflow-service.ts'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
 const CANVAS = canvasOfSize(20, 10)

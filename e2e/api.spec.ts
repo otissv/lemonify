@@ -93,7 +93,7 @@ function ownedFiles(): ReadonlyArray<string> {
     documentRender,
     `/api/v1/documents/${documentId}/file`,
     `/api/results/${resultId}`,
-    `/api/workflow-runs/${runId}/archive`,
+    `/api/v1/runs/${runId}/file`,
     workflowRender,
     `/api/luts/${lutId}`,
     `/api/luts/${lutId}/cube`,
@@ -343,7 +343,7 @@ test('GET /api/v1/documents/<id>/file and POST /api/v1/documents/import take a d
   )
 })
 
-test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s images', async ({
+test('GET /api/results/<id> and /api/v1/runs/<id>/file give a run’s images', async ({
   browser,
 }, testInfo) => {
   const name = uniqueName(testInfo, 'Api run')
@@ -386,7 +386,7 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
   const flipped = await sharp(Buffer.from(await result.body())).metadata()
   expect(flipped).toMatchObject({ width: 48, height: 32 })
 
-  const archive = await owner.get(`/api/workflow-runs/${runId}/archive`)
+  const archive = await owner.get(`/api/v1/runs/${runId}/file`)
   expect(archive.status()).toBe(200)
   expect(archive.headers()['content-type']).toBe('application/zip')
   expect(archive.headers()['content-disposition']).toContain(
@@ -434,10 +434,7 @@ test('GET /api/results/<id> and /api/workflow-runs/<id>/archive give a run’s i
   )
   failedRunId = failed.id
   expect((await runFinished(failedRunId)).state).toBe('failed')
-  await expectFailure(
-    await owner.get(`/api/workflow-runs/${failedRunId}/archive`),
-    422,
-  )
+  await expectFailure(await owner.get(`/api/v1/runs/${failedRunId}/file`), 422)
 })
 
 test('POST /api/luts keeps a LUT for its owner, and the LUT routes give it back', async () => {
@@ -496,7 +493,6 @@ test('the routes take only the methods they have, and say which', async () => {
     ['POST', `/api/preview-copies/sources/${sourceId}/info`, 'GET'],
     ['GET', '/api/sources', 'POST'],
     ['POST', `/api/results/${resultId}`, 'GET'],
-    ['PATCH', `/api/workflow-runs/${runId}/archive`, 'GET'],
     ['GET', '/api/luts', 'POST'],
     ['DELETE', `/api/luts/${lutId}`, 'GET'],
     ['POST', `/api/luts/${lutId}/cube`, 'GET'],

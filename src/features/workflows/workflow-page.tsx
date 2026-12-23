@@ -6,16 +6,11 @@ import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { shownWorkflow } from '@/features/pipeline/pipeline-session'
-import {
-  applyEdit,
-  applyWorkflowEdit,
-  settlePipeline,
-} from '@/features/pipeline/pipeline-sync'
+import { applyEdit, applyWorkflowEdit } from '@/features/pipeline/pipeline-sync'
 import type { AiToolEntry } from '@/features/workflows/ai-tool-entries'
 import { newWorkflowStep } from '@/features/workflows/new-workflow-step'
 import type { NewStepChoice } from '@/features/workflows/new-workflow-step'
 import type { OutputSettings } from '@/features/workflows/output-settings'
-import { useRunPolling } from '@/features/workflows/use-run-polling'
 import { useWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
 import { useWorkflowEngineThumbnails } from '@/features/workflows/use-workflow-engine-thumbnails'
 import {
@@ -48,7 +43,8 @@ import {
   sourceFileName,
   useLibraryStore,
 } from '@/store/library-store'
-import { useShownName } from '@/store/pending-edits-store'
+import { useShownName } from '@/features/lists/use-shown-name'
+import { workflowLists } from '@/features/workflows/workflows-queries'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
 import { findStep } from '@/features/pipeline/pipeline'
 import { stepLabel } from '@/features/workflows/workflow-steps'
@@ -120,14 +116,12 @@ export function WorkflowPage({
   aiTools,
 }: WorkflowPageProps): React.JSX.Element {
   const { session, loadError } = useWorkflow(id)
-  useRunPolling(id)
   const engine = useRenderEngine()
   useWorkflowThumbnails(id, session !== undefined)
   useWorkflowEngineThumbnails(id, drawsInBrowser(engine))
   const sources = useLibraryStore((state) => state.sources)
   const sourcesStatus = useLibraryStore((state) => state.status)
   const loadSources = useLibraryStore((state) => state.load)
-  const startRun = useLibraryStore((state) => state.startRun)
   const stepId = useUiStore((state) => state.selectedSteps[id])
   const focus = useUiStore((state) => state.workflowFocus[id])
   const setActiveTool = useUiStore((state) => state.setActiveTool)
@@ -153,7 +147,11 @@ export function WorkflowPage({
     if (sourcesStatus === SourcesStatus.Idle) void loadSources()
   }, [sourcesStatus, loadSources])
 
-  const name = useShownName(id, session?.confirmed.name ?? '')
+  const name = useShownName(
+    workflowLists.detailsKey,
+    id,
+    session?.confirmed.name ?? '',
+  )
   const workflow = useMemo<Workflow | undefined>(
     () =>
       session === undefined
@@ -257,14 +255,6 @@ export function WorkflowPage({
     [id, selectInWorkflow],
   )
 
-  const handleRun = useCallback(
-    async (sourceIds: string[]): Promise<void> => {
-      await settlePipeline(id)
-      await startRun(id, sourceIds)
-    },
-    [id, startRun],
-  )
-
   if (workflow === undefined) {
     return loadError === undefined ? (
       <PageMessage role="status">Loading…</PageMessage>
@@ -351,7 +341,6 @@ export function WorkflowPage({
                   workflowId={id}
                   inputs={workflow.inputs}
                   imageName={imageName}
-                  onRun={handleRun}
                 />
               }
             />

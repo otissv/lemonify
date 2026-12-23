@@ -6,19 +6,21 @@ import { listDocuments } from '@/features/documents/documents-client'
 import {
   getKeybindings,
   saveKeybindings,
-} from '@/features/keybindings/keybinding-functions'
+} from '@/features/keybindings/keybindings-client'
 import {
   defaultKeybindingsView,
   keybindingsView,
 } from '@/features/keybindings/keybindings-view'
+import { keybindingsFileSchema } from '@/features/keybindings/keybindings-file'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { useUiStore } from '@/store/ui-store'
 import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
@@ -29,13 +31,17 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
   deleteSource: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 const NONE: KeybindingsFile = { version: 1, bindings: {} }
@@ -64,7 +70,7 @@ describe('the shortcuts dialog', () => {
   beforeEach(() => {
     resetStores()
     useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listSources).mockResolvedValue([])
   })
@@ -118,10 +124,8 @@ describe('the shortcuts dialog', () => {
 
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenCalledWith({
-        data: {
-          revision: null,
-          overrides: { version: 1, bindings: { 'edit.undo': ['alt+u'] } },
-        },
+        revision: null,
+        overrides: { version: 1, bindings: { 'edit.undo': ['alt+u'] } },
       })
     })
   })
@@ -186,12 +190,10 @@ describe('the shortcuts dialog', () => {
     )
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenCalledWith({
-        data: {
-          revision: null,
-          overrides: {
-            version: 1,
-            bindings: { 'view.fit': ['mod+z'], 'edit.undo': [] },
-          },
+        revision: null,
+        overrides: {
+          version: 1,
+          bindings: { 'view.fit': ['mod+z'], 'edit.undo': [] },
         },
       })
     })
@@ -224,7 +226,12 @@ describe('the shortcuts dialog', () => {
         '2026-01-01T00:00:00.000Z',
       ),
     )
-    vi.mocked(saveKeybindings).mockResolvedValue(defaultKeybindingsView())
+    vi.mocked(saveKeybindings).mockImplementation(async ({ overrides }) =>
+      keybindingsView(
+        keybindingsFileSchema.parse(overrides),
+        '2026-01-01T00:00:00.000Z',
+      ),
+    )
     const dialog = await openDialog()
     const undo = row(dialog, 'Undo')
 
@@ -232,12 +239,10 @@ describe('the shortcuts dialog', () => {
     press('KeyJ', { altKey: true })
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: {
-          revision: '2026-01-01T00:00:00.000Z',
-          overrides: {
-            version: 1,
-            bindings: { 'edit.undo': ['alt+u', 'alt+j'] },
-          },
+        revision: '2026-01-01T00:00:00.000Z',
+        overrides: {
+          version: 1,
+          bindings: { 'edit.undo': ['alt+u', 'alt+j'] },
         },
       })
     })
@@ -247,10 +252,8 @@ describe('the shortcuts dialog', () => {
     )
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: {
-          revision: '2026-01-01T00:00:00.000Z',
-          overrides: { version: 1, bindings: { 'edit.undo': [] } },
-        },
+        revision: '2026-01-01T00:00:00.000Z',
+        overrides: { version: 1, bindings: { 'edit.undo': [] } },
       })
     })
 
@@ -259,7 +262,8 @@ describe('the shortcuts dialog', () => {
     )
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: { revision: '2026-01-01T00:00:00.000Z', overrides: NONE },
+        revision: '2026-01-01T00:00:00.000Z',
+        overrides: NONE,
       })
     })
 
@@ -267,7 +271,8 @@ describe('the shortcuts dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Reset all' }))
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: { revision: '2026-01-01T00:00:00.000Z', overrides: NONE },
+        revision: '2026-01-01T00:00:00.000Z',
+        overrides: NONE,
       })
     })
   })
@@ -300,12 +305,10 @@ describe('the shortcuts dialog', () => {
 
     await waitFor(() => {
       expect(saveKeybindings).toHaveBeenLastCalledWith({
-        data: {
-          revision: '2026-02-01T00:00:00.000Z',
-          overrides: {
-            version: 1,
-            bindings: { 'view.fit': ['alt+z'], 'edit.undo': [] },
-          },
+        revision: '2026-02-01T00:00:00.000Z',
+        overrides: {
+          version: 1,
+          bindings: { 'view.fit': ['alt+z'], 'edit.undo': [] },
         },
       })
     })

@@ -19,7 +19,7 @@ import type {
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { pipelineOf } from '@/test/pipelines'
 import { workflowDefinition } from '@/test/workflow-fixtures'
-import type { WorkflowView } from '@/server/services/workflow-service'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 
 type Step = ReturnType<typeof createSharpStep>
 
@@ -422,6 +422,7 @@ function workflowView(inputs: string[] = []): WorkflowView {
     ...workflowDefinition(),
     inputs,
     revision: 2,
+    detailsRevision: 0,
     used: [],
     canUndo: false,
     canRedo: false,

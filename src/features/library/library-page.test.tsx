@@ -8,7 +8,7 @@ import {
   getSourceUsage,
   listSources,
 } from '@/features/sources/source-functions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
 import { filterByQuery } from '@/features/app/sidebar-search'
@@ -23,11 +23,14 @@ import { useUiStore } from '@/store/ui-store'
 import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { LibrarySort } from '@/features/library/library-view'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   createDocument: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
@@ -58,11 +61,14 @@ vi.mock('@/features/sources/search-functions', () => ({
   similarImages: vi.fn(),
   searchWaiting: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   changeWorkflow: vi.fn(),
   runWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 function source(id: string, fileName: string, bytes = 2048): SourceSummary {
@@ -134,7 +140,7 @@ beforeEach(() => {
     notice: null,
   })
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
-  vi.mocked(listWorkflows).mockResolvedValue([])
+  vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
   vi.mocked(getSourceUsage).mockResolvedValue([])
 })

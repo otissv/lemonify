@@ -6,13 +6,15 @@ import { createQueryClient } from '@/features/app/query-client'
 import { summaryOf } from '@/features/documents/document'
 import { listDocuments } from '@/features/documents/documents-client'
 import { documentListQuery } from '@/features/documents/documents-queries'
-import { useSavedDocumentRows } from '@/features/documents/use-saved-document-rows'
+import { useSavedRows } from '@/features/app/use-saved-rows'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import { documentPage, documentView } from '@/test/document-fixtures'
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 
 beforeEach(resetStores)
@@ -24,7 +26,7 @@ describe('the rows of the documents being edited', () => {
     const view = documentView([], 'd1')
     usePipelineStore.getState().confirmDocument(view, true)
     client.setQueryData(queryKey, documentPage(summaryOf(view)))
-    renderHook(() => useSavedDocumentRows(), {
+    renderHook(() => useSavedRows(), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={client}>{children}</QueryClientProvider>
       ),

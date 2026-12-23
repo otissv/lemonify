@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
 import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
-import { getJobs } from '@/features/jobs/job-functions'
+import { getJob } from '@/features/jobs/jobs-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 
-vi.mock('@/features/jobs/job-functions', () => ({ getJobs: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ getJob: vi.fn() }))
 
 function job(state: JobState, progress: number): JobView {
   return {
@@ -37,11 +37,11 @@ afterEach(() => {
 
 describe('followJob', () => {
   it('reports each change and returns the job that ended', async () => {
-    vi.mocked(getJobs)
-      .mockResolvedValueOnce([job(JobState.Waiting, 0)])
-      .mockResolvedValueOnce([job(JobState.Running, 0.5)])
-      .mockResolvedValueOnce([job(JobState.Running, 0.5)])
-      .mockResolvedValueOnce([job(JobState.Done, 1)])
+    vi.mocked(getJob)
+      .mockResolvedValueOnce(job(JobState.Waiting, 0))
+      .mockResolvedValueOnce(job(JobState.Running, 0.5))
+      .mockResolvedValueOnce(job(JobState.Running, 0.5))
+      .mockResolvedValueOnce(job(JobState.Done, 1))
     const seen: string[] = []
     const promise = followJob('j1', new AbortController().signal, (update) => {
       seen.push(`${update.state}:${update.progress}`)
@@ -52,9 +52,9 @@ describe('followJob', () => {
   })
 
   it('reads at once when the live-update channel says the job ended', async () => {
-    vi.mocked(getJobs)
-      .mockResolvedValueOnce([job(JobState.Running, 0.5)])
-      .mockResolvedValueOnce([job(JobState.Done, 1)])
+    vi.mocked(getJob)
+      .mockResolvedValueOnce(job(JobState.Running, 0.5))
+      .mockResolvedValueOnce(job(JobState.Done, 1))
     const promise = followJob('j1', new AbortController().signal, () => {})
     await vi.advanceTimersByTimeAsync(1)
 
@@ -65,7 +65,7 @@ describe('followJob', () => {
   })
 
   it('stops quietly when aborted', async () => {
-    vi.mocked(getJobs).mockResolvedValue([job(JobState.Running, 0.1)])
+    vi.mocked(getJob).mockResolvedValue(job(JobState.Running, 0.1))
     const controller = new AbortController()
     const promise = followJob('j1', controller.signal, () => {})
     await vi.advanceTimersByTimeAsync(10)
@@ -82,21 +82,21 @@ describe('followJob', () => {
  */
 describe('waitForJob', () => {
   it('reads the job once, then again only when it is announced as ended', async () => {
-    vi.mocked(getJobs)
-      .mockResolvedValueOnce([job(JobState.Waiting, 0)])
-      .mockResolvedValueOnce([job(JobState.Done, 1)])
+    vi.mocked(getJob)
+      .mockResolvedValueOnce(job(JobState.Waiting, 0))
+      .mockResolvedValueOnce(job(JobState.Done, 1))
     const promise = waitForJob('j1', new AbortController().signal)
 
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(getJobs).toHaveBeenCalledTimes(1)
+    expect(getJob).toHaveBeenCalledTimes(1)
 
     jobEnded('j1')
     expect((await promise)?.state).toBe(JobState.Done)
-    expect(getJobs).toHaveBeenCalledTimes(2)
+    expect(getJob).toHaveBeenCalledTimes(2)
   })
 
   it('returns at once a job that has already ended', async () => {
-    vi.mocked(getJobs).mockResolvedValueOnce([job(JobState.Failed, 0)])
+    vi.mocked(getJob).mockResolvedValueOnce(job(JobState.Failed, 0))
 
     const ended = await waitForJob('j1', new AbortController().signal)
 
@@ -104,25 +104,25 @@ describe('waitForJob', () => {
   })
 
   it('hears an announcement made while it was reading', async () => {
-    let answer: (jobs: JobView[]) => void = () => undefined
-    vi.mocked(getJobs)
+    let answer: (job: JobView) => void = () => undefined
+    vi.mocked(getJob)
       .mockImplementationOnce(
-        () => new Promise<JobView[]>((resolve) => (answer = resolve)),
+        () => new Promise<JobView>((resolve) => (answer = resolve)),
       )
-      .mockResolvedValueOnce([job(JobState.Done, 1)])
+      .mockResolvedValueOnce(job(JobState.Done, 1))
     const promise = waitForJob('j1', new AbortController().signal)
     await vi.advanceTimersByTimeAsync(1)
 
     jobEnded('j1')
-    answer([job(JobState.Running, 0)])
+    answer(job(JobState.Running, 0))
 
     expect((await promise)?.state).toBe(JobState.Done)
   })
 
   it('reads again when the tab catches up after a time with no connection', async () => {
-    vi.mocked(getJobs)
-      .mockResolvedValueOnce([job(JobState.Running, 0)])
-      .mockResolvedValueOnce([job(JobState.Done, 1)])
+    vi.mocked(getJob)
+      .mockResolvedValueOnce(job(JobState.Running, 0))
+      .mockResolvedValueOnce(job(JobState.Done, 1))
     const promise = waitForJob('j1', new AbortController().signal)
     await vi.advanceTimersByTimeAsync(1)
 
@@ -132,7 +132,7 @@ describe('waitForJob', () => {
   })
 
   it('stops quietly when aborted', async () => {
-    vi.mocked(getJobs).mockResolvedValue([job(JobState.Running, 0)])
+    vi.mocked(getJob).mockResolvedValue(job(JobState.Running, 0))
     const controller = new AbortController()
     const promise = waitForJob('j1', controller.signal)
     await vi.advanceTimersByTimeAsync(1)
@@ -140,11 +140,13 @@ describe('waitForJob', () => {
     controller.abort()
 
     expect(await promise).toBeUndefined()
-    expect(getJobs).toHaveBeenCalledTimes(1)
+    expect(getJob).toHaveBeenCalledTimes(1)
   })
 
   it('fails for a job that does not exist', async () => {
-    vi.mocked(getJobs).mockResolvedValueOnce([])
+    vi.mocked(getJob).mockRejectedValueOnce(
+      new Error('That job does not exist.'),
+    )
 
     await expect(
       waitForJob('j1', new AbortController().signal),

@@ -1,26 +1,23 @@
-import { getRouteApi } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
 
 import type { EffectiveBindings } from '@/features/keybindings/keybindings-file'
+import { keybindingsQuery } from '@/features/keybindings/keybindings-queries'
 import { defaultKeybindingsView } from '@/features/keybindings/keybindings-view'
-import { useShownKeybindings } from '@/store/pending-edits-store'
 
-const rootRoute = getRouteApi('__root__')
+const DEFAULTS = defaultKeybindingsView()
 
-const KeybindingsContext = createContext<EffectiveBindings>(
-  defaultKeybindingsView().effective,
-)
+const KeybindingsContext = createContext<EffectiveBindings>(DEFAULTS.effective)
 
-/** Gives everything below it the keys in force for the signed-in User: those being saved, or those the server last said. Outside it, the defaults apply, so a control drawn on its own still shows a key. */
+/** Gives everything below it the keys in force for the signed-in User. Outside it, and until they are read, the defaults apply, so a control drawn on its own still shows a key. */
 export function KeybindingsProvider({
   children,
 }: {
   children: React.ReactNode
 }): React.JSX.Element {
-  const { keybindings } = rootRoute.useLoaderData()
-  const shown = useShownKeybindings(keybindings)
+  const { data = DEFAULTS } = useQuery(keybindingsQuery)
   return (
-    <KeybindingsContext.Provider value={shown.effective}>
+    <KeybindingsContext.Provider value={data.effective}>
       {children}
     </KeybindingsContext.Provider>
   )

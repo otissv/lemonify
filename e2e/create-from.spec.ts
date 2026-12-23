@@ -151,7 +151,9 @@ test('inserts a copy of a workflow as an embedded document layer named after it'
 
   await menu(page, 'Edit', 'Insert workflow…')
   const dialog = page.getByRole('dialog', { name: 'Insert workflow' })
-  await dialog.getByLabel('Workflow').selectOption({ label: flowName })
+  await dialog
+    .getByRole('combobox', { name: 'Workflow' })
+    .selectOption({ label: flowName })
   await dialog.getByRole('button', { name: 'Insert' }).click()
 
   await expect(

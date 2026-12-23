@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 
 import { summaryOf } from '@/features/documents/document'
 import type { DocumentView } from '@/features/documents/document'
-import { addDocumentRow } from '@/features/documents/documents-queries'
+import { documentLists } from '@/features/documents/documents-queries'
 import { usePipelineStore } from '@/store/pipeline-store'
 
 /** Puts a document just made in the lists and in the editor, from the server's answer, so neither asks for it. */
@@ -12,7 +12,7 @@ export function useAddNewDocument(): (made: DocumentView) => void {
   const client = useQueryClient()
   return useCallback(
     (made) => {
-      addDocumentRow(client, summaryOf(made))
+      documentLists.add(client, summaryOf(made))
       usePipelineStore.getState().confirmDocument(made, false)
     },
     [client],

@@ -12,7 +12,7 @@ import {
   onnxMaskLayerPicture,
   queueOnnxMask,
 } from '@/features/ai/onnx-mask-functions'
-import { cancelJob } from '@/features/jobs/job-functions'
+import { cancelJob } from '@/features/jobs/jobs-client'
 import { followJob } from '@/features/jobs/follow-job'
 import {
   OnnxRunsOn,
@@ -48,7 +48,7 @@ async function onServer(
 ): Promise<void> {
   const queued = await queueOnnxMask({ data: request })
   const stop = (): void => {
-    void cancelJob({ data: { id: queued.id } })
+    void cancelJob(queued.id)
   }
   signal.addEventListener('abort', stop, { once: true })
   try {

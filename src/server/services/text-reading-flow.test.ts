@@ -23,7 +23,8 @@ afterEach(async () => {
 async function readingEnded(): Promise<void> {
   const limit = Date.now() + WAIT_MS
   while (Date.now() < limit) {
-    const found = await t.app.jobs.list(t.ann, { kind: JobKind.ReadText })
+    const found = (await t.app.jobs.list(t.ann, { kind: JobKind.ReadText }))
+      .items
     if (found.length > 0 && found.every(({ state }) => isTerminal(state)))
       return
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -111,7 +112,7 @@ describe('text reading, from upload to search (AI tools decisions 92 to 98)', ()
     await t.app.runMaintenance()
     await t.app.runMaintenance()
     expect(
-      await t.app.jobs.list(t.ann, { kind: JobKind.ReadText }),
+      (await t.app.jobs.list(t.ann, { kind: JobKind.ReadText })).items,
     ).toHaveLength(1)
   })
 })

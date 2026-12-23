@@ -4,17 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DocumentSummary } from '@/features/documents/document'
 import { listDocuments } from '@/features/documents/documents-client'
 import {
-  addDocumentRow,
   documentListQuery,
-  documentsChanged,
-  DOCUMENT_DETAILS,
-  putDocumentRow,
+  documentLists,
 } from '@/features/documents/documents-queries'
 import type { Page } from '@/features/lists/list-query'
 import { documentRow } from '@/test/document-fixtures'
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 
 const [PEAR, FIG, KIWI] = [
@@ -65,7 +64,7 @@ describe('a row the server answered with', () => {
   it('takes the place of the one held, in every list that has it', () => {
     hold({}, pageOf(PEAR, FIG))
     hold({ sort: 'newest' }, pageOf(FIG))
-    putDocumentRow(client, { ...FIG, name: 'Date', detailsRevision: 1 })
+    documentLists.put(client, { ...FIG, name: 'Date', detailsRevision: 1 })
     expect(held({})).toEqual({ names: ['Pear', 'Date'], outOfDate: false })
     expect(held({ sort: 'newest' }).names).toEqual(['Date'])
   })
@@ -73,16 +72,16 @@ describe('a row the server answered with', () => {
   it('leaves the lists it may now stand elsewhere in to be read when next shown', () => {
     hold({ sort: 'changed', after: 'c' }, pageOf(PEAR, FIG))
     hold({ sort: 'name' }, pageOf(FIG, PEAR))
-    putDocumentRow(client, { ...FIG, revision: 1, updatedAt: '2026-02-01' })
+    documentLists.put(client, { ...FIG, revision: 1, updatedAt: '2026-02-01' })
     expect(held({ sort: 'changed', after: 'c' }).outOfDate).toBe(true)
     expect(held({ sort: 'name' }).outOfDate).toBe(false)
-    putDocumentRow(client, { ...FIG, revision: 1, name: 'Zebra' })
+    documentLists.put(client, { ...FIG, revision: 1, name: 'Zebra' })
     expect(held({ sort: 'name' }).outOfDate).toBe(true)
   })
 
   it('goes first in the list by change, which then need not be read', () => {
     hold({ sort: 'changed' }, pageOf(PEAR, FIG))
-    putDocumentRow(client, { ...FIG, revision: 1, updatedAt: '2026-02-01' })
+    documentLists.put(client, { ...FIG, revision: 1, updatedAt: '2026-02-01' })
     expect(held({ sort: 'changed' })).toEqual({
       names: ['Fig', 'Pear'],
       outOfDate: false,
@@ -91,8 +90,8 @@ describe('a row the server answered with', () => {
 
   it('never brings back an older one', () => {
     hold({}, pageOf({ ...FIG, name: 'Newer', detailsRevision: 2, revision: 5 }))
-    putDocumentRow(client, { ...FIG, detailsRevision: 1, revision: 5 })
-    putDocumentRow(client, { ...FIG, detailsRevision: 2, revision: 4 })
+    documentLists.put(client, { ...FIG, detailsRevision: 1, revision: 5 })
+    documentLists.put(client, { ...FIG, detailsRevision: 2, revision: 4 })
     expect(held({}).names).toEqual(['Newer'])
   })
 })
@@ -102,7 +101,7 @@ describe('a new document', () => {
     for (const sort of ['order', 'changed', 'newest'] as const) {
       hold({ sort }, pageOf(PEAR))
     }
-    addDocumentRow(client, KIWI)
+    documentLists.add(client, KIWI)
     for (const sort of ['order', 'changed', 'newest'] as const) {
       expect(held({ sort })).toEqual({
         names: ['Kiwi', 'Pear'],
@@ -116,7 +115,7 @@ describe('a new document', () => {
     hold({ q: 'pe' }, pageOf(PEAR))
     hold({ limit: 1 }, pageOf(PEAR))
     hold({ after: 'c' }, pageOf(PEAR))
-    addDocumentRow(client, KIWI)
+    documentLists.add(client, KIWI)
     for (const asked of [
       { sort: 'name' as const },
       { q: 'pe' },
@@ -131,7 +130,7 @@ describe('a new document', () => {
 describe('hearing that the list changed', () => {
   it('has the lists read again', async () => {
     hold({}, pageOf(PEAR))
-    await documentsChanged(client)
+    await documentLists.changed(client)
     expect(held({}).outOfDate).toBe(true)
   })
 
@@ -141,7 +140,7 @@ describe('hearing that the list changed', () => {
     const sending = client
       .getMutationCache()
       .build(client, {
-        mutationKey: DOCUMENT_DETAILS,
+        mutationKey: documentLists.detailsKey,
         mutationFn: () =>
           new Promise<void>((resolve) => {
             finish = resolve
@@ -149,7 +148,7 @@ describe('hearing that the list changed', () => {
       })
       .execute(undefined)
     await vi.waitFor(() => expect(client.isMutating()).toBe(1))
-    const told = documentsChanged(client)
+    const told = documentLists.changed(client)
     expect(held({}).outOfDate).toBe(false)
     finish()
     await sending

@@ -1,17 +1,17 @@
-import { getRouteApi, useRouter } from '@tanstack/react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 
-import { saveKeybindings } from '@/features/keybindings/keybinding-functions'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
+import {
+  keybindingsQuery,
+  saveKeybindingsOptions,
+} from '@/features/keybindings/keybindings-queries'
+import { defaultKeybindingsView } from '@/features/keybindings/keybindings-view'
 import type { KeybindingsView } from '@/features/keybindings/keybindings-view'
 import { errorMessage } from '@/lib/error-message'
-import {
-  useShownKeybindings,
-  usePendingEditsStore,
-} from '@/store/pending-edits-store'
 
-const rootRoute = getRouteApi('__root__')
 const SAVE_FAILED = 'The key bindings could not be saved.'
+const DEFAULTS = defaultKeybindingsView()
 
 export interface KeybindingEditor {
   view: KeybindingsView
@@ -24,44 +24,26 @@ export interface KeybindingEditor {
   reportProblem: (message: string) => void
 }
 
-/**
- * The User's key bindings, and the one way to change them: save the whole
- * file, then read the page's data again. What is being saved shows and is in
- * force at once; a refused save puts back what the server holds (decision 10
- * of the browser preview to-do).
- */
+/** The User's key bindings, and the one way to change them: save the whole file. */
 export function useKeybindingEditor(): KeybindingEditor {
-  const { keybindings } = rootRoute.useLoaderData()
-  const shown = useShownKeybindings(keybindings)
-  const startKeybindings = usePendingEditsStore(
-    (state) => state.startKeybindings,
+  const { data: view = DEFAULTS } = useQuery(keybindingsQuery)
+  const { mutateAsync, isPending } = useMutation(
+    saveKeybindingsOptions(useQueryClient()),
   )
-  const endKeybindings = usePendingEditsStore((state) => state.endKeybindings)
-  const router = useRouter()
-  const revision = keybindings.updatedAt
   const [error, setError] = useState<string | undefined>(undefined)
-  const [saving, setSaving] = useState(false)
 
   const save = useCallback(
     async (file: KeybindingsFile): Promise<boolean> => {
-      setSaving(true)
       setError(undefined)
-      startKeybindings(file)
       try {
-        await saveKeybindings({ data: { revision, overrides: file } })
-        await router.invalidate()
+        await mutateAsync(file)
         return true
       } catch (caught) {
         setError(errorMessage(caught, SAVE_FAILED))
-        // The keys may have been saved elsewhere, so the next try is made on those.
-        await router.invalidate()
         return false
-      } finally {
-        endKeybindings(file)
-        setSaving(false)
       }
     },
-    [router, revision, startKeybindings, endKeybindings],
+    [mutateAsync],
   )
 
   const clearError = useCallback((): void => {
@@ -69,9 +51,9 @@ export function useKeybindingEditor(): KeybindingEditor {
   }, [])
 
   return {
-    view: shown,
+    view,
     error,
-    saving,
+    saving: isPending,
     save,
     clearError,
     reportProblem: setError,

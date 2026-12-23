@@ -6,7 +6,7 @@ import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import type { DocumentView } from '@/features/documents/document'
 import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 
 /** Queues an ONNX mask tool, Remove background, Depth map or Sky selection, on the server's GPU (AI tools decisions 1, 5, 23 and 33), as its CLI command does. */
 export const queueOnnxMask = createServerFn({ method: 'POST' })

@@ -1,6 +1,9 @@
 import type { WorkerPool } from '@/features/ai/ai-tools'
+import { jobListQuerySchema } from '@/features/jobs/job-requests'
+import type { JobView } from '@/features/jobs/job-view'
+import type { Page } from '@/features/lists/list-query'
 
-import type { JobDao, JobFilter } from '../dao/job-dao.ts'
+import type { JobDao } from '../dao/job-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
@@ -14,30 +17,16 @@ import {
   isTerminal,
 } from '../jobs/job-types.ts'
 import type { JobKind, JobPayload, JobRecord } from '../jobs/job-types.ts'
+import { pageOf } from '../lists/page.ts'
+import { checkedInput } from './checked-input.ts'
 
 const MISSING = 'That job does not exist.'
+const BAD_LIST = 'That is not a way to list jobs.'
 const TOO_MANY =
   'You have too many jobs waiting. Wait for some to finish, or cancel some, and try again.'
 const CANCELLED = 'The job was cancelled.'
 const DEFAULT_FOLLOW_MS = 500
 const MILLISECONDS_PER_DAY = 86_400_000
-
-/** What a caller may see of a Job. */
-export type JobView = Pick<
-  JobRecord,
-  | 'id'
-  | 'kind'
-  | 'state'
-  | 'progress'
-  | 'ranOnCpu'
-  | 'result'
-  | 'error'
-  | 'documentId'
-  | 'workflowRunId'
-  | 'createdAt'
-  | 'startedAt'
-  | 'finishedAt'
->
 
 /** A Job to queue; the service fills in the rest. */
 export type NewJob = {
@@ -157,9 +146,26 @@ export class JobService {
     return toView(await this.#owned(actor, id))
   }
 
-  async list(actor: Actor, filter: JobFilter = {}): Promise<JobView[]> {
-    const found = await this.#deps.jobs.list(actor.userId, filter)
-    return found.map(toView)
+  /** A page of the person's Jobs. `input` is what the list takes, still to be checked. */
+  async list(actor: Actor, input: unknown = {}): Promise<Page<JobView>> {
+    const query = checkedInput(jobListQuerySchema, input, BAD_LIST)
+    const { state, kind, documentId, runId } = query
+    const filter = {
+      ...(state === undefined ? {} : { state: [state] }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(documentId === undefined ? {} : { documentId }),
+      ...(runId === undefined ? {} : { workflowRunIds: [runId] }),
+    }
+    const page = await pageOf(
+      { ...query, q: '' },
+      {
+        descending: query.sort === 'newest',
+        find: (request) =>
+          this.#deps.jobs.listPage(actor.userId, filter, request),
+        positionOf: ({ id, createdAt }) => ({ key: createdAt, id }),
+      },
+    )
+    return { ...page, items: page.items.map(toView) }
   }
 
   /** Drops a waiting Job or asks a running one to stop; a finished Job is left as it is. */

@@ -1,18 +1,10 @@
 import { untilJobMayHaveEnded } from '@/features/jobs/job-ends'
-import { getJobs } from '@/features/jobs/job-functions'
+import { getJob } from '@/features/jobs/jobs-client'
 import { isTerminal } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 
 /** How often a Job whose progress is shown is read while it runs. */
 export const JOB_PROGRESS_POLL_MS = 500
-
-const MISSING = 'That job does not exist.'
-
-async function readJob(id: string): Promise<JobView> {
-  const [job] = await getJobs({ data: { ids: [id] } })
-  if (job === undefined) throw new Error(MISSING)
-  return job
-}
 
 function progressTick(
   milliseconds: number,
@@ -43,7 +35,7 @@ export async function waitForJob(
 ): Promise<JobView | undefined> {
   while (!signal.aborted) {
     const heard = untilJobMayHaveEnded(id, signal)
-    const job = await readJob(id)
+    const job = await getJob(id)
     if (signal.aborted) return undefined
     if (isTerminal(job.state)) return job
     await heard
@@ -69,7 +61,7 @@ export async function followJob(
     signal.addEventListener('abort', stop, { once: true })
     const heard = untilJobMayHaveEnded(id, tick.signal)
     try {
-      const job = await readJob(id)
+      const job = await getJob(id)
       if (signal.aborted) return undefined
       const snapshot = `${job.state}:${job.progress}:${job.ranOnCpu}`
       if (snapshot !== last) {

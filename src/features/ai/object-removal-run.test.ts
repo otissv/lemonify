@@ -16,7 +16,7 @@ vi.mock('@/features/ai/object-removal-functions', () => ({
   addObjectRemovalFill,
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ followJob }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob }))
 vi.mock('@/features/ai/browser-inpaint', () => ({ browserInpaint }))
 vi.mock('@/features/ai/browser-pictures', () => ({
   base64Of: (bytes: Uint8Array) => `b64:${bytes.length}`,
@@ -112,7 +112,7 @@ describe('Object removal on the website (AI tools decisions 17 and 19)', () => {
       stop.signal,
       () => {},
     )
-    expect(cancelJob).toHaveBeenCalledWith({ data: { id: 'job-1' } })
+    expect(cancelJob).toHaveBeenCalledWith('job-1')
   })
 
   it("in the browser, fills the area on the layer's own pixels and hands the fill to the core", async () => {

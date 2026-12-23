@@ -1,6 +1,5 @@
-import { RunState } from '@/server/dao/workflow-dao'
-import type { RunView } from '@/server/services/workflow-service'
-import { RunItemState } from '@/server/workflows/run-items'
+import { RunState, RunItemState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 
 export const ITEM_STATE_LABELS: Readonly<Record<RunItemState, string>> = {
   [RunItemState.Waiting]: 'Waiting',
@@ -42,9 +41,9 @@ export function runSummary(run: RunView): string {
   }
 }
 
-/** A run's name in the list, counting from the oldest: the newest of three is "Run 3". */
-export function runName(index: number, count: number): string {
-  return `Run ${count - index}`
+/** A run's name, which it keeps when others are deleted: "Run 3". */
+export function runName({ number }: RunView): string {
+  return `Run ${number}`
 }
 
 /** The images of `wanted` the workflow still takes as inputs, in the order of `wanted`. */

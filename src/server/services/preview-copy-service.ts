@@ -21,7 +21,8 @@ import { RenderKind } from '../tools/render-store.ts'
 import type { RenderStore } from '../tools/render-store.ts'
 import { StoredPyramids } from '../tools/stored-pyramids.ts'
 import type { EncodedTile } from '../tools/stored-pyramids.ts'
-import type { JobService, JobView } from './job-service.ts'
+import type { JobService } from './job-service.ts'
+import type { JobView } from '@/features/jobs/job-view'
 
 /** How long a request for a copy that is not made yet waits for a CPU worker to make it (decision 21 of the browser preview to-do). */
 export const PREVIEW_COPY_WAIT_MS = 60_000

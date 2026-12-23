@@ -10,8 +10,8 @@ vi.mock(
   () => import('@/server/testing/stand-in-picture-models'),
 )
 
-/** Every screen reads the User's key bindings with the rest of the app's data; tests that do not care get the defaults. */
-vi.mock('@/features/keybindings/keybinding-functions', async () => {
+/** Every screen reads the User's key bindings ; tests that do not care get the defaults. */
+vi.mock('@/features/keybindings/keybindings-client', async () => {
   const { defaultKeybindingsView } = await import(
     '@/features/keybindings/keybindings-view'
   )

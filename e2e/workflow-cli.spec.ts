@@ -20,6 +20,7 @@ import {
   RunsResult,
   SourceResult,
   WorkflowResult,
+  WorkflowRowResult,
   WorkflowsResult,
   cliFailure,
   cliResult,
@@ -199,7 +200,7 @@ test('renames a workflow outside its Edit history', async () => {
   const renamed = await cliResult(
     data,
     ['workflow', 'rename', workflowId, 'Cropped photos'],
-    WorkflowResult,
+    WorkflowRowResult,
   )
   expect(renamed.workflow.name).toBe('Cropped photos')
   const undone = await cliResult(

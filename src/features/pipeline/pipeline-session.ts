@@ -1,4 +1,5 @@
-import { withLatestName } from '@/features/documents/document'
+import { withLatestName } from '@/features/lists/row-lists'
+import type { ListRow } from '@/features/lists/row-lists'
 import type { DocumentView } from '@/features/documents/document'
 import {
   InvalidChangeError,
@@ -31,7 +32,7 @@ import type {
   WorkflowChange,
   WorkflowHistoryPatch,
 } from '@/features/workflows/workflow-change'
-import type { WorkflowView } from '@/server/services/workflow-service'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 
 /**
  * What the editor asks the server to do next, in the order the person did it.
@@ -104,9 +105,20 @@ export function withConfirmed(
     return { ...session, ...changes, confirmed: { ...view, used } }
   }
   if (session.kind === 'workflow' && update.kind === 'workflow') {
-    return { ...session, ...changes, confirmed: { ...update.view, used } }
+    const view = withLatestName(update.view, session.confirmed)
+    return { ...session, ...changes, confirmed: { ...view, used } }
   }
   return session
+}
+
+/** The session with another name, saved apart from its edits. */
+export function withDetails(
+  session: PipelineSession,
+  details: Pick<ListRow, 'name' | 'detailsRevision' | 'updatedAt'>,
+): PipelineSession {
+  return session.kind === 'document'
+    ? { ...session, confirmed: { ...session.confirmed, ...details } }
+    : { ...session, confirmed: { ...session.confirmed, ...details } }
 }
 
 /** The session with other names for what its layers use. */

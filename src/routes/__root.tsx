@@ -8,11 +8,11 @@ import {
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
-import { emptyAppData, loadAppData } from '@/features/app/load-app-data'
 import { RootLayout } from '@/features/app/root-layout'
+import { ROOT_LISTS } from '@/features/app/root-lists'
 import { guardSession } from '@/features/app/session-guard'
 import { signedInActor } from '@/features/auth/session-query'
-import { DOCUMENT_LIST } from '@/features/documents/document-list-options'
+import { keybindingsQuery } from '@/features/keybindings/keybindings-queries'
 import { listsInAddress, namesInAddress } from '@/features/lists/list-params'
 
 import appCss from '../styles.css?url'
@@ -40,9 +40,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       },
     ],
   }),
-  validateSearch: listsInAddress(DOCUMENT_LIST),
+  validateSearch: listsInAddress(...ROOT_LISTS),
   search: {
-    middlewares: [retainSearchParams(namesInAddress(DOCUMENT_LIST))],
+    middlewares: [retainSearchParams(ROOT_LISTS.flatMap(namesInAddress))],
   },
   beforeLoad: async ({
     context: { queryClient },
@@ -54,8 +54,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     return { actor }
   },
   staleTime: Infinity,
-  loader: ({ context }) =>
-    context.actor === null ? emptyAppData() : loadAppData(),
+  loader: async ({ context: { actor, queryClient } }) => {
+    if (actor !== null) await queryClient.prefetchQuery(keybindingsQuery)
+  },
   shellComponent: RootDocument,
   component: RootLayout,
 })

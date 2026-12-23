@@ -49,7 +49,8 @@ async function exists(file: string): Promise<boolean> {
 async function copiesMade() {
   const limit = Date.now() + WAIT_MS
   while (Date.now() < limit) {
-    const copies = await t.app.jobs.list(t.ann, { kind: JobKind.PreviewCopy })
+    const copies = (await t.app.jobs.list(t.ann, { kind: JobKind.PreviewCopy }))
+      .items
     if (copies.length > 0 && copies.every(({ state }) => isTerminal(state))) {
       return copies
     }

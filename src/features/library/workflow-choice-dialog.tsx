@@ -1,7 +1,8 @@
 import { useState } from 'react'
 
-import { ChoiceField } from '@/features/create-from/choice-field'
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
+import { ItemChooser } from '@/features/create-from/item-chooser'
+import { useWorkflowChoices } from '@/features/create-from/use-workflow-choices'
 import { errorMessage } from '@/lib/error-message'
 
 const CHOICE_FAILED = 'That could not be done.'
@@ -12,9 +13,6 @@ interface WorkflowChoiceDialogProps {
   title: string
   description: string
   submitLabel: string
-  /** The workflows that can be chosen; with none, `emptyText` says why and the dialog cannot be sent. */
-  workflows: ReadonlyArray<WorkflowChoice>
-  emptyText: string
   onOpenChange: (open: boolean) => void
   /** Does what the dialog is for with the chosen workflow; the dialog stays open with the reason when it throws. */
   onChoose: (workflow: WorkflowChoice) => Promise<void>
@@ -25,22 +23,20 @@ export function WorkflowChoiceDialog({
   title,
   description,
   submitLabel,
-  workflows,
-  emptyText,
   onOpenChange,
   onChoose,
 }: WorkflowChoiceDialogProps): React.JSX.Element {
-  const [chosenId, setChosenId] = useState(workflows[0]?.id ?? '')
+  const workflows = useWorkflowChoices()
   const [problem, setProblem] = useState<string | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  const chosen = workflows.find((workflow) => workflow.id === chosenId)
+  const { chosen } = workflows
 
   async function handleSubmit(): Promise<void> {
     if (chosen === undefined) return
     setBusy(true)
     setProblem(undefined)
     try {
-      await onChoose(chosen)
+      await onChoose({ id: chosen.value, name: chosen.label })
     } catch (caught) {
       setProblem(errorMessage(caught, CHOICE_FAILED))
     } finally {
@@ -53,25 +49,17 @@ export function WorkflowChoiceDialog({
       title={title}
       description={description}
       submitLabel={submitLabel}
-      problem={problem}
-      busy={busy || chosen === undefined}
+      problem={problem ?? workflows.problem}
+      busy={busy || workflows.loading || chosen === undefined}
       onOpenChange={onOpenChange}
       onSubmit={() => void handleSubmit()}
     >
-      {workflows.length === 0 ? (
-        <p className="text-body-md text-muted-foreground">{emptyText}</p>
-      ) : (
-        <ChoiceField
-          label="Workflow"
-          value={chosenId}
-          choices={workflows.map(({ id, name }) => ({
-            value: id,
-            label: name,
-          }))}
-          disabled={busy}
-          onChange={setChosenId}
-        />
-      )}
+      <ItemChooser
+        label="Workflow"
+        plural="workflows"
+        items={workflows}
+        disabled={busy}
+      />
     </CreateFromShell>
   )
 }

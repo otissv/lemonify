@@ -8,7 +8,7 @@ import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
-import { RunState } from '../dao/workflow-dao'
+import { RunState } from '@/features/workflows/workflow-run'
 import {
   ConflictError,
   LimitError,
@@ -219,6 +219,7 @@ async function addWorkflow(
     name,
     definition: change(workflowDefinition()),
     revision: 0,
+    detailsRevision: 0,
     historyCursor: 0,
     createdAt: updatedAt,
     updatedAt,
@@ -495,6 +496,7 @@ describe('SourceService.delete racing a workflow change', () => {
             name: 'Thumbnails',
             definition: withInputs([sourceId])(workflowDefinition()),
             revision: 0,
+            detailsRevision: 0,
             historyCursor: 0,
             createdAt: '2026-01-01T00:00:00.000Z',
             updatedAt: '2026-01-01T00:00:00.000Z',

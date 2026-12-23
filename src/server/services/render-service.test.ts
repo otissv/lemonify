@@ -28,7 +28,7 @@ import { EngineTargetKind } from '../tools/image-engine.ts'
 import { RenderKind } from '../tools/render-store.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
-import type { JobView } from './job-service.ts'
+import type { JobView } from '@/features/jobs/job-view'
 
 /** The fake AI engine writes `ai:` and the Job id (a UUID), so a User with this limit has room for exactly one. */
 const FAKE_AI_RESULT_BYTES = 3 + 36

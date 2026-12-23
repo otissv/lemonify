@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
 
 import { CanvasForm } from '@/features/documents/canvas-form'
+import { documentLists } from '@/features/documents/documents-queries'
+import { useShownName } from '@/features/lists/use-shown-name'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { usePreview } from '@/features/pipeline/use-preview'
@@ -81,11 +83,16 @@ export function DocumentInfo({
   documentId,
 }: DocumentInfoProps): React.JSX.Element | null {
   const preview = usePreview(documentId)
+  const name = useShownName(
+    documentLists.detailsKey,
+    documentId,
+    preview?.document.name ?? '',
+  )
   if (!preview) return null
   const { document, pipeline, source } = preview
   const { steps } = pipeline
   const details: Detail[] = [
-    { term: 'Name', value: document.name },
+    { term: 'Name', value: name },
     {
       term: 'Canvas size',
       value: `${pipeline.canvas.width} × ${pipeline.canvas.height} px`,

@@ -19,10 +19,12 @@ import {
   WorkflowStepSpecsSchema,
   workflowDefinitionFromSteps,
 } from '../../../src/features/workflows/workflow-from-steps.ts'
-import { RunState } from '../../../src/server/dao/workflow-dao.ts'
+import { RUN_SORTS } from '../../../src/features/workflows/workflow-requests.ts'
+import { WORKFLOW_SORTS } from '../../../src/features/workflows/workflow-view.ts'
+import { RunState } from '../../../src/features/workflows/workflow-run.ts'
+import type { WorkflowView } from '../../../src/features/workflows/workflow-view.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import type { Actor } from '../../../src/server/domain/actor.ts'
-import type { WorkflowView } from '../../../src/server/services/workflow-service.ts'
 import type { App } from '../../../src/server/composition.ts'
 import { defineAppCommand } from '../app-command.ts'
 import {
@@ -31,6 +33,13 @@ import {
   FROM_DOCUMENT_SHAPE,
   workflowFromDocumentCommand,
 } from './create-from.ts'
+import {
+  LIST_FLAGS,
+  LIST_SHAPE,
+  LIST_SYNOPSIS,
+  listHelp,
+  listQuery,
+} from './list-flags.ts'
 import { withWorkers } from '../job-workers.ts'
 import { writeWorkflowPreview } from '../preview-workflow.ts'
 import { parseRegion } from '../region.ts'
@@ -191,7 +200,7 @@ export const workflowCreateCommand = defineAppCommand({
   name: 'workflow create',
   summary: 'Create a workflow, or make one from a document',
   synopsis:
-    '(<name> [--canvas-size match-input|fixed] [--width <px> --height <px> --background <c>] [--sources <ids>] [--steps <json>] [--output <json>] [--pipeline <json>] | [<name>] --from-document <id> [--group <stepId>] --input-layer <stepId>|new --images keep|remove)',
+    '([<name>] [--canvas-size match-input|fixed] [--width <px> --height <px> --background <c>] [--sources <ids>] [--steps <json>] [--output <json>] [--pipeline <json>] | [<name>] --from-document <id> [--group <stepId>] --input-layer <stepId>|new --images keep|remove)',
   help: `Creates a workflow: a pipeline, like a document's, that runs on each source.
 The pipeline has its input layer, which is where each source is drawn, and
 then --steps in order: {"op":"resize","options":{"width":800}} for a Sharp
@@ -200,6 +209,8 @@ the size of each input image, as a document opened on it would, unless you give
 it a size (--width, --height) or --canvas-size fixed, which keeps 1920x1080. With --pipeline you give the whole pipeline
 ({canvas, steps}) yourself, with exactly one input layer ({"kind":"input-layer"})
 and pixel layers and groups as in a document.
+
+Without a <name> it is called Workflow and the next number.
 
 With --from-document it makes the workflow from a document instead: a copy of
 its steps on its canvas, at a set size, with the default Output settings. The
@@ -247,9 +258,6 @@ ${FROM_DOCUMENT_HELP}`,
         ),
       }
     }
-    if (name === undefined) {
-      throw new ValidationError('Give the workflow a <name>.')
-    }
     const definition = chooseDefinition(build, undefined)
     return { workflow: await app.workflows.create(actor, name, definition) }
   },
@@ -269,12 +277,25 @@ export const workflowShowCommand = defineAppCommand({
 
 export const workflowListCommand = defineAppCommand({
   name: 'workflow list',
-  summary: 'List your workflows',
-  synopsis: '',
-  help: 'Lists your workflows.',
-  shape: {},
-  async run({ app, actor }) {
-    return { workflows: await app.workflows.list(actor) }
+  summary: 'List your workflows, a page at a time',
+  synopsis: LIST_SYNOPSIS,
+  help: `Lists a page of your workflows, the last changed first. Prints next and
+previous, the cursors of the pages beside it, or null at an end of the list.
+
+Options:
+${listHelp({
+  search: 'Only those with this text in their name',
+  sort: `${WORKFLOW_SORTS.join(', ')}: the last changed first (the default), the
+                       newest first, or by name`,
+})}`,
+  shape: LIST_SHAPE,
+  flags: LIST_FLAGS,
+  async run({ app, actor, options }) {
+    const { items, next, previous } = await app.workflows.list(
+      actor,
+      listQuery(options),
+    )
+    return { workflows: items, next, previous }
   },
 })
 
@@ -311,7 +332,11 @@ ${CANVAS_HELP}
       { type: 'replace', definition },
     )
     if (options.name !== undefined && options.name !== current.name) {
-      workflow = await app.workflows.rename(actor, options.id, options.name)
+      await app.workflows.update(actor, options.id, {
+        detailsRevision: workflow.detailsRevision,
+        name: options.name,
+      })
+      workflow = await app.workflows.get(actor, options.id)
     }
     return { workflow }
   },
@@ -321,12 +346,16 @@ export const workflowRenameCommand = defineAppCommand({
   name: 'workflow rename',
   summary: 'Rename a workflow',
   synopsis: '<id> <name>',
-  help: 'Gives the workflow a new name, as double-clicking it in the sidebar does, and prints the workflow. A rename is not an edit: it is not in the Edit history.',
+  help: 'Gives the workflow a new name, as double-clicking it in the sidebar does, and prints its row of the list. A rename is not an edit: it is not in the Edit history.',
   shape: { id, name: z.string() },
   positionals: ['id', 'name'],
   async run({ app, actor, options }) {
+    const { detailsRevision } = await app.workflows.get(actor, options.id)
     return {
-      workflow: await app.workflows.rename(actor, options.id, options.name),
+      workflow: await app.workflows.update(actor, options.id, {
+        detailsRevision,
+        name: options.name,
+      }),
     }
   },
 })
@@ -554,16 +583,26 @@ ${OUTPUT_FLAG_HELP}
 
 export const workflowRunsCommand = defineAppCommand({
   name: 'workflow runs',
-  summary: 'List workflow runs',
-  synopsis: '[--workflow <id>]',
-  help: `Lists runs, newest first, with their state and progress.
+  summary: 'List workflow runs, a page at a time',
+  synopsis: `[--workflow <id>] ${LIST_SYNOPSIS}`,
+  help: `Lists a page of your runs, newest first, with their state and progress. Prints
+next and previous, the cursors of the pages beside it, or null at an end of
+the list.
 
 Options:
-  --workflow <id>      Only this workflow's runs`,
-  shape: { workflow: id.optional() },
-  flags: { workflow: { type: 'string' } },
+  --workflow <id>      Only this workflow's runs
+${listHelp({
+  search: 'Only those of workflows with this text in their name',
+  sort: `${RUN_SORTS.join(' (the default) or ')}, by when they started`,
+})}`,
+  shape: { workflow: id.optional(), ...LIST_SHAPE },
+  flags: { workflow: { type: 'string' }, ...LIST_FLAGS },
   async run({ app, actor, options }) {
-    return { runs: await app.workflows.listRuns(actor, options.workflow) }
+    const { items, next, previous } = await app.workflows.listRuns(actor, {
+      ...listQuery(options),
+      workflowId: options.workflow,
+    })
+    return { runs: items, next, previous }
   },
 })
 

@@ -25,14 +25,13 @@ import type { WorkflowChange } from '@/features/workflows/workflow-change'
 
 import { openZip } from '../bundle/zip.ts'
 import { ResultKind } from '../dao/result-dao.ts'
-import { RunState } from '../dao/workflow-dao.ts'
+import { RunState, RunItemState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
 import { isCounted } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
-import { RunItemState } from '../workflows/run-items.ts'
-import type { RunView } from './workflow-service.ts'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
 const CANVAS = canvasOfSize(20, 10)
@@ -104,7 +103,7 @@ describe('create, update and list', () => {
     expect(view.pipeline.steps).toHaveLength(1)
     expect(view.inputs).toEqual([])
     expect(view.output).toEqual(defaultOutputSettings())
-    expect(await t.app.workflows.list(t.ann)).toHaveLength(1)
+    expect((await t.app.workflows.list(t.ann)).items).toHaveLength(1)
   })
 
   it('keeps names unique per User, ignoring case, and lets another User reuse one', async () => {
@@ -139,20 +138,30 @@ describe('create, update and list', () => {
     ).rejects.toBeInstanceOf(ConflictError)
   })
 
-  it('renames without a revision, and keeps names unique', async () => {
+  it('renames on the details revision the caller saw, and keeps names unique', async () => {
     const first = await t.app.workflows.create(t.ann, 'Resize')
     await t.app.workflows.create(t.ann, 'Flip')
-    const renamed = await t.app.workflows.rename(t.ann, first.id, ' Scale ')
-    expect(renamed).toMatchObject({ name: 'Scale', revision: 0 })
-    await expect(
-      t.app.workflows.rename(t.ann, first.id, 'flip'),
-    ).rejects.toBeInstanceOf(ConflictError)
-    await expect(
-      t.app.workflows.rename(t.ann, first.id, '  '),
-    ).rejects.toBeInstanceOf(ValidationError)
-    await expect(
-      t.app.workflows.rename(t.bob, first.id, 'Mine'),
-    ).rejects.toBeInstanceOf(NotFoundError)
+    const update = (name: string, actor = t.ann, detailsRevision = 0) =>
+      t.app.workflows.update(actor, first.id, { detailsRevision, name })
+    await expect(update('flip')).rejects.toBeInstanceOf(ConflictError)
+    await expect(update('  ')).rejects.toBeInstanceOf(ValidationError)
+    await expect(update('Mine', t.bob)).rejects.toBeInstanceOf(NotFoundError)
+    expect(await update(' Scale ')).toMatchObject({
+      name: 'Scale',
+      revision: 0,
+      detailsRevision: 1,
+    })
+    await expect(update('Late')).rejects.toMatchObject({ code: 'out_of_date' })
+  })
+
+  it('names one after the others when it is given no name', async () => {
+    await t.app.workflows.create(t.ann, 'Workflow 4')
+    expect(await t.app.workflows.create(t.ann)).toMatchObject({
+      name: 'Workflow 5',
+    })
+    expect(await t.app.workflows.freeName(t.ann, 'WORKFLOW 5')).toBe(
+      'WORKFLOW 5 2',
+    )
   })
 
   it('refuses a workflow that names another User’s image', async () => {
@@ -189,7 +198,7 @@ describe('create, update and list', () => {
     await expect(
       t.app.workflows.delete(t.bob, created.id),
     ).rejects.toBeInstanceOf(NotFoundError)
-    expect(await t.app.workflows.list(t.bob)).toEqual([])
+    expect((await t.app.workflows.list(t.bob)).items).toEqual([])
   })
 })
 
@@ -208,9 +217,9 @@ describe('running a workflow', () => {
     await expect(t.app.workflows.run(t.ann, incomplete.id)).rejects.toThrow(
       /Needs/,
     )
-    const queued = await t.app.jobs.list(t.ann)
+    const queued = (await t.app.jobs.list(t.ann)).items
     expect(queued.filter(({ kind }) => isCounted(kind))).toEqual([])
-    expect(await t.app.workflows.listRuns(t.ann)).toEqual([])
+    expect((await t.app.workflows.listRuns(t.ann)).items).toEqual([])
   })
 
   it('runs Sharp steps over every image and keeps each output as a Result', async () => {
@@ -400,7 +409,10 @@ describe('running a workflow', () => {
         t.app.workflows.run(t.ann, workflow.id, { sourceIds }),
       ).rejects.toBeInstanceOf(ValidationError)
     }
-    expect(await t.app.workflows.listRuns(t.ann, workflow.id)).toEqual([])
+    expect(
+      (await t.app.workflows.listRuns(t.ann, { workflowId: workflow.id }))
+        .items,
+    ).toEqual([])
   })
 
   it('writes a run’s images into one zip file, numbering names that would clash', async () => {
@@ -593,7 +605,7 @@ describe('running a workflow', () => {
     await expect(
       t.app.workflows.cancelRun(t.bob, run.id),
     ).rejects.toBeInstanceOf(NotFoundError)
-    expect(await t.app.workflows.listRuns(t.bob)).toEqual([])
+    expect((await t.app.workflows.listRuns(t.bob)).items).toEqual([])
   })
 
   it('deletes a finished run with its Results, but not one that is still going', async () => {
@@ -646,7 +658,7 @@ describe('pixel layers and canvases in a workflow', () => {
         }),
       ).rejects.toThrow('A workflow has exactly one input layer.')
     }
-    expect(await t.app.workflows.list(t.ann)).toEqual([])
+    expect((await t.app.workflows.list(t.ann)).items).toEqual([])
   })
 
   it('runs an AI step inside an embedded document layer on that layer’s own picture', async () => {
@@ -766,7 +778,10 @@ describe('telling the person’s tabs', () => {
       type: 'set-canvas',
       canvas: canvasOfSize(5, 5),
     })
-    await t.app.workflows.rename(t.ann, workflow.id, 'Renamed')
+    await t.app.workflows.update(t.ann, workflow.id, {
+      detailsRevision: 0,
+      name: 'Renamed',
+    })
     await t.app.workflows.delete(t.ann, workflow.id)
 
     expect(t.changes.eventsFor('ann')).toEqual([
@@ -793,7 +808,8 @@ describe('telling the person’s tabs', () => {
 
     await vi.waitFor(() => {
       expect(t.changes.eventsFor('ann')).toContainEqual({
-        type: 'workflows.changed',
+        type: 'run.changed',
+        runId: run.id,
       })
     })
   })
@@ -814,7 +830,9 @@ describe('telling the person’s tabs', () => {
     t.changes.clear()
     await t.app.workflows.deleteRun(t.ann, run.id)
 
-    expect(t.changes.eventsFor('ann')).toEqual([{ type: 'workflows.changed' }])
+    expect(t.changes.eventsFor('ann')).toEqual([
+      { type: 'run.changed', runId: run.id },
+    ])
   })
 
   it('says nothing when a change is refused, and tells only the owner', async () => {
@@ -828,7 +846,10 @@ describe('telling the person’s tabs', () => {
       }),
     ).rejects.toThrow(NotFoundError)
     await expect(
-      t.app.workflows.rename(t.bob, workflow.id, 'Stolen'),
+      t.app.workflows.update(t.bob, workflow.id, {
+        detailsRevision: 0,
+        name: 'Stolen',
+      }),
     ).rejects.toThrow(NotFoundError)
     await expect(t.app.workflows.delete(t.bob, workflow.id)).rejects.toThrow(
       NotFoundError,

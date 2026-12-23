@@ -12,7 +12,6 @@ import { originalSourceId } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { StepViewPart, stepViewOf } from '@/features/overlay/step-view'
 import type { StepView } from '@/features/overlay/step-view'
-import { usePendingEditsStore } from '@/store/pending-edits-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import { PreviewStatus } from '@/features/documents/document-render'
@@ -191,7 +190,6 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
   )
   const status = useEngineStatus()
   const byServer = status === EngineStatus.Server
-  const pendingName = usePendingEditsStore((state) => state.names[documentId])
 
   return useMemo(() => {
     if (!session) return undefined
@@ -203,14 +201,11 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
       ? serverRendered(documentId, current)
       : engineRendered(documentId, engine, planned)
     return {
-      document:
-        pendingName === undefined
-          ? session.confirmed
-          : { ...session.confirmed, name: pendingName },
+      document: session.confirmed,
       pipeline,
       source,
       originalUrl: original,
       ...rendered,
     }
-  }, [session, current, engine, planned, byServer, documentId, pendingName])
+  }, [session, current, engine, planned, byServer, documentId])
 }

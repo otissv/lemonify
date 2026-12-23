@@ -6,14 +6,14 @@ import type {
   JobRecord,
   JobState,
 } from '../jobs/job-types.ts'
+import type { PageRequest } from '../lists/page.ts'
 
 export type JobFilter = {
   state?: ReadonlyArray<JobState>
   kind?: JobKind
   documentId?: string
-  workflowRunId?: string
-  /** At most this many, newest first. */
-  limit?: number
+  /** The Jobs of any of these workflow runs. */
+  workflowRunIds?: ReadonlyArray<string>
 }
 
 export type ActiveJobFilter = {
@@ -36,6 +36,12 @@ export interface JobDao {
   findById(id: string): Promise<JobRecord | null>
   /** The User's Jobs, newest first. */
   list(ownerId: string, filter: JobFilter): Promise<JobRecord[]>
+  /** The asked-for page of them, by when they were queued. */
+  listPage(
+    ownerId: string,
+    filter: JobFilter,
+    request: PageRequest,
+  ): Promise<JobRecord[]>
   /** Waiting and running Jobs of any User. */
   listActive(filter: ActiveJobFilter): Promise<JobRecord[]>
   /** Waiting Jobs of a pool by priority, then age. */

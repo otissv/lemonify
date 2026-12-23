@@ -37,6 +37,8 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 
 function steps() {

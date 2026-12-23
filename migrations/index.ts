@@ -18,6 +18,8 @@ import { idempotencyKeysMigration } from './20261222000200-idempotency-keys.ts'
 import { jobSeenMigration } from './20261222000300-job-seen.ts'
 import { documentListMigration } from './20261222000400-document-list.ts'
 import { databaseIdentityMigration } from './20261223000100-database-identity.ts'
+import { workflowListMigration } from './20261223000200-workflow-list.ts'
+import { jobListMigration } from './20261223000300-job-list.ts'
 
 export type Migration = {
   name: string
@@ -45,4 +47,6 @@ export const MIGRATIONS: readonly Migration[] = [
   jobSeenMigration,
   documentListMigration,
   databaseIdentityMigration,
+  workflowListMigration,
+  jobListMigration,
 ]

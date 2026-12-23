@@ -9,7 +9,7 @@ import {
 } from '@/features/documents/documents-client'
 import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 
 import {
   DOCUMENT_ID,
@@ -18,6 +18,7 @@ import {
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
@@ -35,15 +37,18 @@ vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
   deleteSource: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 describe('ImageOpener', () => {
   beforeEach(() => {
     resetStores()
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listSources).mockResolvedValue([])
   })
 

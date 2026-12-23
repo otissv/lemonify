@@ -61,19 +61,17 @@ All agreed on 2026-12-22.
 
 ## 3. Documents, workflows and key bindings
 
-Every item here is done for documents. What stays open is workflows and key bindings, which move with their endpoints in section 4 of the [API to-do](api-todo.md).
-
-- [ ] The document list, workflow list and key bindings are three queries, read in place of the root route's `useLoaderData()` (decision 1).
-- [ ] A change updates its own row of the list from the expected result (the original image from the reply only), then from the reply, without reading the list again; the live update for a change this tab made is ignored (decision 7). Tests: one request for a rename, a move and hiding the bottom layer; a refused change puts the row back.
-- [ ] `documents.changed`, `workflows.changed` and `keybindings.changed` each mark only their own query out of date, once no change to it is still being sent (decisions 4 and 7).
-- [ ] Rename, reorder and delete, and saving key bindings, are Query mutations (decision 6). `pending-edits-store.ts` is removed.
-- [ ] Tests: a live update that arrives while a rename is being sent never shows the old name; a refused rename puts the old name back and says why.
-- [ ] Replace `router.invalidate()` in `app-menu-bar.tsx`, `app-sidebar.tsx` (5), `new-document-dialog.tsx`, `use-import-document.ts`, `use-open-image.ts`, `use-keybinding-editor.ts`, `use-open-as-document.ts`, `use-library-actions.ts` (2), `use-realtime.ts`, `add-workflow-dialog.tsx` and `use-create-from.ts`. Only `sign-in-page.tsx` keeps it (decision 4).
-- [ ] The create-from dialogs read the same lists instead of asking for their own.
+- [x] The document list, workflow list and key bindings are three queries, read in place of the root route's `useLoaderData()` (decision 1).
+- [x] A change updates its own row of the list from the expected result (the original image from the reply only), then from the reply, without reading the list again; the live update for a change this tab made is ignored (decision 7). Tests: one request for a rename, a move and hiding the bottom layer; a refused change puts the row back.
+- [x] `documents.changed`, `workflows.changed` and `keybindings.changed` each mark only their own query out of date, once no change to it is still being sent (decisions 4 and 7).
+- [x] Rename, reorder and delete, and saving key bindings, are Query mutations (decision 6). `pending-edits-store.ts` is removed.
+- [x] Tests: a live update that arrives while a rename is being sent never shows the old name; a refused rename puts the old name back and says why.
+- [x] Replace `router.invalidate()` in `app-menu-bar.tsx`, `app-sidebar.tsx` (5), `new-document-dialog.tsx`, `use-import-document.ts`, `use-open-image.ts`, `use-keybinding-editor.ts`, `use-open-as-document.ts`, `use-library-actions.ts` (2), `use-realtime.ts`, `add-workflow-dialog.tsx` and `use-create-from.ts`. Only signing in and signing out keep it (decision 4).
+- [x] The create-from dialogs read the same lists instead of asking for their own.
 
 ## 4. Library
 
-- [ ] Images, results, space used and workflow runs move from `library-store.ts` to queries; upload, delete, clear and the run actions become mutations (decisions 2 and 6).
+- [ ] Images, results and space used move from `library-store.ts` to queries; upload, delete and clear become mutations (decisions 2 and 6). Workflow runs are done.
 - [ ] Lists on every route are read a page at a time by cursor, with search, sort and paging in the URL and saved in localStorage, and select all in the URL (decisions 19 to 21 of the [API design](api-design.md)).
 - [ ] What uses an image, captions, text in images and library search become queries. The counters that ask for them again (`usageVersion`, `searchVersion`, `captionVersion`, `textVersion`, `resultsVersion`) go, replaced by marking the query out of date.
 - [ ] `library-store.ts` is removed.
@@ -88,7 +86,7 @@ Every item here is done for documents. What stays open is workflows and key bind
 - [ ] Export formats, credits and sign-in options become queries.
 - [ ] After a lost connection, or when the tab is shown again, what is on screen is read again and the rest is only marked out of date.
 - [ ] Signing out or changing account empties the query cache.
-- [ ] Workflows being edited stay in `pipeline-store.ts`, opened from the server once like documents (decision 9).
+- [x] Workflows being edited stay in `pipeline-store.ts`, opened from the server once like documents (decision 9).
 - [ ] What the canvas draws from moves to Query, last (decision 10): what `plan-input-cache.ts` holds (images, documents and workflows used as layers, paintings' strokes, whether AI results and depths exist, LUTs) and the server's previews and thumbnails in `pipeline-store.ts`. The drawing code reads the cache directly, without subscribing a component to it. The edits themselves, their order, saving and undo, stay in the editor store.
 - [ ] Strokes are kept under the id of the painting's newest stroke, with `gcTime` and `staleTime` of `Infinity` set once for their key, and removed only when their document is deleted. A finished stroke is added as a new entry before it is sent, so a refused save or an undo shows the old painting without a request. Tests for each.
 - [ ] Measure painting with `pnpm bench:engine-fps` before and after, and the memory a heavily painted document takes.

@@ -44,6 +44,8 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -54,7 +56,7 @@ vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
 }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   pendingAiStepTool: vi.fn(),
 }))

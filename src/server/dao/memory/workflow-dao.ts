@@ -1,24 +1,53 @@
+import type { RunState } from '@/features/workflows/workflow-run'
 import { workflowSourceIds } from '@/features/workflows/workflow'
 import { definitionLutIds } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
 import { ConflictError, NotFoundError, ValidationError } from '../../errors.ts'
+import type {
+  WorkflowSort,
+  WorkflowSummary,
+} from '@/features/workflows/workflow-view'
+import type { PageRequest } from '../../lists/page.ts'
 import {
   MISSING_WORKFLOW_IMAGE_MESSAGE,
+  STALE_WORKFLOW_DETAILS_MESSAGE,
   STALE_WORKFLOW_MESSAGE,
+  nameInUse,
 } from '../workflow-dao.ts'
+import { pageItems } from './page-rows.ts'
 import type { MemoryStore } from './store.ts'
 import type {
   MovedWorkflowCursor,
+  NewWorkflowRun,
   RecordedWorkflowChange,
-  RunState,
+  RunListView,
   WorkflowDao,
   WorkflowHistoryEntryRecord,
+  WorkflowListItem,
+  WorkflowListView,
   WorkflowRecord,
+  WorkflowRename,
   WorkflowRunRecord,
 } from '../workflow-dao.ts'
 
 const MISSING = 'That workflow does not exist.'
+
+const KEYS: Record<WorkflowSort, (workflow: WorkflowRecord) => string> = {
+  changed: ({ updatedAt }) => updatedAt,
+  newest: ({ createdAt }) => createdAt,
+  name: ({ name }) => name.toLowerCase(),
+}
+
+function summaryOf({
+  id,
+  name,
+  revision,
+  detailsRevision,
+  updatedAt,
+}: WorkflowRecord): WorkflowSummary {
+  return { id, name, revision, detailsRevision, updatedAt }
+}
 
 /** Workflows in memory, sharing the store's Sources so a Source a Workflow uses cannot be deleted, as the database's foreign keys keep it. */
 export class MemoryWorkflowDao implements WorkflowDao {
@@ -42,7 +71,19 @@ export class MemoryWorkflowDao implements WorkflowDao {
     return ids
   }
 
+  #requireFreeName({
+    id,
+    ownerId,
+    name,
+  }: Pick<WorkflowRecord, 'id' | 'ownerId' | 'name'>): void {
+    for (const other of this.#workflows.values()) {
+      if (other.ownerId !== ownerId || other.id === id) continue
+      if (other.name.toLowerCase() === name.toLowerCase()) throw nameInUse()
+    }
+  }
+
   async insert(workflow: WorkflowRecord): Promise<void> {
+    this.#requireFreeName(workflow)
     const operands = this.#operands(workflow.definition)
     this.#workflows.set(workflow.id, structuredClone(workflow))
     this.#store.workflowOperands.set(workflow.id, operands)
@@ -52,6 +93,34 @@ export class MemoryWorkflowDao implements WorkflowDao {
   async findById(id: string): Promise<WorkflowRecord | null> {
     const found = this.#workflows.get(id)
     return found === undefined ? null : structuredClone(found)
+  }
+
+  async listPage(
+    ownerId: string,
+    { search, sort }: WorkflowListView,
+    request: PageRequest,
+  ): Promise<WorkflowListItem[]> {
+    const items: WorkflowListItem[] = []
+    for (const workflow of await this.listByOwner(ownerId)) {
+      if (!this.#isNamed(workflow.id, search)) continue
+      items.push({ summary: summaryOf(workflow), key: KEYS[sort](workflow) })
+    }
+    return pageItems(
+      items,
+      ({ summary, key }) => ({ key, id: summary.id }),
+      request,
+    )
+  }
+
+  /** Whether the search finds the Workflow; an empty one finds every one, those gone included. */
+  #isNamed(id: string | null, search: string): boolean {
+    if (search === '') return true
+    const name = id === null ? undefined : this.#workflows.get(id)?.name
+    return name?.toLowerCase().includes(search.toLowerCase()) ?? false
+  }
+
+  async listNames(ownerId: string): Promise<string[]> {
+    return (await this.listByOwner(ownerId)).map(({ name }) => name)
   }
 
   async listByOwner(ownerId: string): Promise<WorkflowRecord[]> {
@@ -94,12 +163,32 @@ export class MemoryWorkflowDao implements WorkflowDao {
     )
   }
 
-  async rename(id: string, name: string, now: string): Promise<WorkflowRecord> {
+  async updateDetails({
+    id,
+    ownerId,
+    expectedRevision,
+    name,
+    now,
+  }: WorkflowRename): Promise<WorkflowSummary> {
     const found = this.#workflows.get(id)
-    if (found === undefined) throw new NotFoundError(MISSING)
-    const next: WorkflowRecord = { ...found, name, updatedAt: now }
+    if (found === undefined || found.ownerId !== ownerId) {
+      throw new NotFoundError(MISSING)
+    }
+    if (found.detailsRevision !== expectedRevision) {
+      throw new ConflictError(STALE_WORKFLOW_DETAILS_MESSAGE, {
+        code: 'out_of_date',
+        field: 'detailsRevision',
+      })
+    }
+    this.#requireFreeName({ id, ownerId, name })
+    const next: WorkflowRecord = {
+      ...found,
+      name,
+      detailsRevision: expectedRevision + 1,
+      updatedAt: now,
+    }
     this.#workflows.set(id, next)
-    return structuredClone(next)
+    return summaryOf(next)
   }
 
   #locked(id: string, expectedRevision: number): WorkflowRecord {
@@ -190,8 +279,15 @@ export class MemoryWorkflowDao implements WorkflowDao {
     }
   }
 
-  async insertRun(run: WorkflowRunRecord): Promise<void> {
-    this.#runs.set(run.id, structuredClone(run))
+  async insertRun(run: NewWorkflowRun): Promise<WorkflowRunRecord> {
+    let number = 1
+    for (const other of this.#runs.values()) {
+      if (other.workflowId !== run.workflowId) continue
+      number = Math.max(number, other.number + 1)
+    }
+    const numbered = { ...run, number }
+    this.#runs.set(run.id, structuredClone(numbered))
+    return numbered
   }
 
   async deleteRun(id: string): Promise<void> {
@@ -205,19 +301,21 @@ export class MemoryWorkflowDao implements WorkflowDao {
 
   async listRuns(
     ownerId: string,
-    workflowId?: string,
+    { search, workflowId }: RunListView,
+    request: PageRequest,
   ): Promise<WorkflowRunRecord[]> {
-    return [...this.#runs.values()]
-      .filter(
-        (run) =>
-          run.ownerId === ownerId &&
-          (workflowId === undefined || run.workflowId === workflowId),
-      )
-      .sort(
-        (a, b) =>
-          b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
-      )
-      .map((run) => structuredClone(run))
+    const runs = [...this.#runs.values()].filter(
+      (run) =>
+        run.ownerId === ownerId &&
+        (workflowId === undefined || run.workflowId === workflowId) &&
+        this.#isNamed(run.workflowId, search),
+    )
+    const page = pageItems(
+      runs,
+      ({ id, createdAt }) => ({ key: createdAt, id }),
+      request,
+    )
+    return page.map((run) => structuredClone(run))
   }
 
   async updateRunState(

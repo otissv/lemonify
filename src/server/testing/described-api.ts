@@ -1,7 +1,7 @@
 import type { AnyContractRouter, OpenAPI } from '@orpc/contract'
 import { z } from 'zod'
 
-import { API_PREFIX } from '@/features/api/contract'
+import { API_PREFIX } from '@/features/api/api-address'
 import {
   CHANGE_CODES,
   REPEAT_CODES,

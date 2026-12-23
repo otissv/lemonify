@@ -1,47 +1,56 @@
 import { z } from 'zod'
 
 import { JobKind, JobState } from '../../../src/server/jobs/job-types.ts'
+import { JOB_SORTS } from '../../../src/features/jobs/job-requests.ts'
 import { defineAppCommand } from '../app-command.ts'
+import {
+  PAGE_FLAGS,
+  PAGE_SHAPE,
+  PAGE_SYNOPSIS,
+  pageHelp,
+} from './list-flags.ts'
 
 const id = z.string().min(1)
+const text = z.string().optional()
 
 export const jobListCommand = defineAppCommand({
   name: 'job list',
-  summary: 'List your jobs',
-  synopsis:
-    '[--state <state>] [--kind <kind>] [--document <id>] [--run <id>] [--limit <n>]',
-  help: `Lists queued, running and finished jobs, newest first.
+  summary: 'List your jobs, a page at a time',
+  synopsis: `[--state <state>] [--kind <kind>] [--document <id>] [--run <id>] ${PAGE_SYNOPSIS}`,
+  help: `Lists a page of queued, running and finished jobs, newest first. Prints next
+and previous, the cursors of the pages beside it, or null at an end of the
+list.
 
 Options:
   --state <state>      ${Object.values(JobState).join(', ')}
   --kind <kind>        ${Object.values(JobKind).join(', ')}
   --document <id>      Only this document's jobs
   --run <id>           Only this workflow run's jobs
-  --limit <n>          At most this many (default: 50)`,
+${pageHelp(`${JOB_SORTS.join(' (the default) or ')}, by when they were queued`)}`,
   shape: {
-    state: z.enum(JobState).optional(),
-    kind: z.enum(JobKind).optional(),
-    document: id.optional(),
-    run: id.optional(),
-    limit: z.coerce.number().int().positive().default(50),
+    state: text,
+    kind: text,
+    document: text,
+    run: text,
+    ...PAGE_SHAPE,
   },
   flags: {
     state: { type: 'string' },
     kind: { type: 'string' },
     document: { type: 'string' },
     run: { type: 'string' },
-    limit: { type: 'string' },
+    ...PAGE_FLAGS,
   },
   async run({ app, actor, options }) {
-    return {
-      jobs: await app.jobs.list(actor, {
-        state: options.state === undefined ? undefined : [options.state],
-        kind: options.kind,
-        documentId: options.document,
-        workflowRunId: options.run,
-        limit: options.limit,
-      }),
-    }
+    const { state, kind, document, run, ...page } = options
+    const { items, next, previous } = await app.jobs.list(actor, {
+      ...page,
+      state,
+      kind,
+      documentId: document,
+      runId: run,
+    })
+    return { jobs: items, next, previous }
   },
 })
 

@@ -2,7 +2,7 @@ import { OpenAPIHandler } from '@orpc/openapi/fetch'
 import type { AnyContractRouter } from '@orpc/contract'
 import type { Router } from '@orpc/server'
 
-import { API_PREFIX } from '@/features/api/contract'
+import { API_PREFIX } from '@/features/api/api-address'
 import { REQUEST_ID_HEADER } from '@/features/api/endpoint'
 import { TAB_HEADER, tabIdSchema } from '@/features/realtime/realtime-events'
 

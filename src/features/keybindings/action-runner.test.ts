@@ -36,7 +36,7 @@ import {
 } from '@/test/document-fixtures'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
-import type { WorkflowView } from '@/server/services/workflow-service'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 import { workflowView } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({

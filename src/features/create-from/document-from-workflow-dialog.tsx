@@ -18,8 +18,9 @@ import { pictureSizeSchema } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { shownInputImage } from '@/features/workflows/create-from'
 import { CanvasSize } from '@/features/workflows/workflow'
-import { getWorkflow } from '@/features/workflows/workflow-functions'
-import type { WorkflowView } from '@/server/services/workflow-service'
+import { getWorkflow } from '@/features/workflows/workflows-client'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
+import { uniqueName } from '@/lib/unique-name'
 
 const CREATE_FAILED = 'The document could not be made.'
 const DEFAULT_SIZE: PictureSize = { width: 1920, height: 1080 }
@@ -44,16 +45,14 @@ function needsSize(
   return shown === undefined || shown === null
 }
 
-/** The documents whose names hold `name`, for a new one to differ from; enough of them to find a free name. */
-async function documentsNamed(
-  name: string,
-): Promise<ReadonlyArray<{ name: string }>> {
+/** `name`, or one like it that no document has, as far as those whose names hold it tell. */
+async function freeDocumentName(name: string): Promise<string> {
   const page = await listDocuments({
     q: name,
     sort: 'newest',
     limit: MAX_PAGE_SIZE,
   })
-  return page.items
+  return uniqueName(name, page.items, MAX_DOCUMENT_NAME_LENGTH)
 }
 
 /** Makes a new document from a workflow, with the workflow's input image in its first pixel layer. */
@@ -65,15 +64,15 @@ export function DocumentFromWorkflowDialog({
   const add = useAddNewDocument()
   const [size, setSize] = useState<PictureSize>(DEFAULT_SIZE)
   const load = useCallback(async (): Promise<LoadedSource<WorkflowView>> => {
-    const workflow = await getWorkflow({ data: { id: workflowId } })
+    const workflow = await getWorkflow(workflowId)
     return {
       source: workflow,
       pipeline: workflow.pipeline,
       name: workflow.name,
-      taken: documentsNamed,
+      freeName: freeDocumentName,
     }
   }, [workflowId])
-  const form = useCreateFrom(load, stepId, 'workflow', MAX_DOCUMENT_NAME_LENGTH)
+  const form = useCreateFrom(load, stepId, 'workflow')
   const { name, setProblem, submit, source } = form
   const asksSize = needsSize(source, inputImage)
 

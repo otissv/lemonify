@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { stepLutIds } from '@/features/luts/lut-ids'
-import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
@@ -77,11 +76,6 @@ export type Workflow = z.infer<typeof WorkflowSchema>
 
 const NAME_PREFIX = 'Workflow'
 const NUMBERED_NAME = new RegExp(`^${NAME_PREFIX} (\\d+)$`)
-const DUPLICATE_NAME = 'A workflow with this name already exists.'
-
-function normalise(name: string): string {
-  return name.trim().toLocaleLowerCase()
-}
 
 /** The name the Add workflow dialog suggests, numbered after the existing workflows. */
 export function nextWorkflowName(
@@ -93,18 +87,6 @@ export function nextWorkflowName(
     if (number) highest = Math.max(highest, Number(number))
   }
   return `${NAME_PREFIX} ${highest + 1}`
-}
-
-/** Why a name cannot be used for a new workflow, or null if it can. */
-export function workflowNameProblem(
-  name: string,
-  existing: ReadonlyArray<{ name: string }>,
-): string | null {
-  const parsed = WorkflowNameSchema.safeParse(name)
-  if (!parsed.success) return writtenIssueMessage(parsed.error, 'Invalid name.')
-  const wanted = normalise(parsed.data)
-  const taken = existing.some((workflow) => normalise(workflow.name) === wanted)
-  return taken ? DUPLICATE_NAME : null
 }
 
 /** A new workflow: its input layer and no other step, a canvas that matches each input image, and the default output. */

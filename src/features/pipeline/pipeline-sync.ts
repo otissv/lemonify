@@ -32,7 +32,7 @@ import {
   getWorkflow,
   redoWorkflow,
   undoWorkflow,
-} from '@/features/workflows/workflow-functions'
+} from '@/features/workflows/workflows-client'
 import { errorMessage } from '@/lib/error-message'
 import { usePipelineStore } from '@/store/pipeline-store'
 
@@ -74,16 +74,16 @@ function send(
   }
   switch (op.kind) {
     case 'change':
-      return changeWorkflow({
-        data: { id, revision, change: op.change },
-      }).then((view) => ({ kind: 'workflow', view }))
+      return changeWorkflow(id, { revision, change: op.change }).then(
+        (view) => ({ kind: 'workflow', view }),
+      )
     case 'undo':
-      return undoWorkflow({ data: { id, revision } }).then((view) => ({
+      return undoWorkflow(id, revision).then((view) => ({
         kind: 'workflow',
         view,
       }))
     case 'redo':
-      return redoWorkflow({ data: { id, revision } }).then((view) => ({
+      return redoWorkflow(id, revision).then((view) => ({
         kind: 'workflow',
         view,
       }))
@@ -94,7 +94,7 @@ function fetchLatest(session: PipelineSession): Promise<SessionView> {
   const id = session.confirmed.id
   return session.kind === 'document'
     ? getDocument(id).then((view) => ({ kind: 'document', view }))
-    : getWorkflow({ data: { id } }).then((view) => ({ kind: 'workflow', view }))
+    : getWorkflow(id).then((view) => ({ kind: 'workflow', view }))
 }
 
 /**
@@ -201,7 +201,7 @@ export async function loadDocument(id: string): Promise<void> {
 /** Reads a workflow from the server into the editor, unless it is already there. */
 export async function loadWorkflow(id: string): Promise<void> {
   if (usePipelineStore.getState().sessions[id]) return
-  const view = await getWorkflow({ data: { id } })
+  const view = await getWorkflow(id)
   usePipelineStore.getState().confirmWorkflow(view, false)
 }
 

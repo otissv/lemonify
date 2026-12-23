@@ -3,18 +3,15 @@ import { useCallback, useState } from 'react'
 import { addUsedLayer } from '@/features/create-from/add-used-layer'
 import { ChoiceField } from '@/features/create-from/choice-field'
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
+import { ItemChooser } from '@/features/create-from/item-chooser'
 import type { UsedLayerDialogProps } from '@/features/create-from/document-layer-dialog'
 import {
   NO_IMAGE,
   useImageChoices,
 } from '@/features/create-from/use-image-choices'
-import { useItemChoices } from '@/features/create-from/use-item-choices'
+import { useWorkflowChoices } from '@/features/create-from/use-workflow-choices'
 import { createWorkflowLayerStep } from '@/features/pipeline/layer-kinds'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { useUiStore } from '@/store/ui-store'
-
-const LOAD_FAILED = 'Your workflows could not be loaded.'
-const NO_WORKFLOWS = 'You have no other workflows yet.'
 
 /** Adds a layer that draws one of the User's workflows on an image, as the workflow is now, and as it changes. */
 export function WorkflowLayerDialog({
@@ -22,15 +19,10 @@ export function WorkflowLayerDialog({
   afterStepId,
 }: UsedLayerDialogProps): React.JSX.Element {
   const setCreateFrom = useUiStore((state) => state.setCreateFrom)
-  const workflows = useItemChoices({
-    load: listWorkflows,
-    exclude: itemId,
-    loadFailed: LOAD_FAILED,
-    none: NO_WORKFLOWS,
-  })
+  const workflows = useWorkflowChoices(itemId)
   const images = useImageChoices()
   const [sourceId, setSourceId] = useState(NO_IMAGE)
-  const { chosen: workflowId, chosenName: workflowName } = workflows
+  const { chosen } = workflows
 
   const handleOpenChange = useCallback(
     (open: boolean): void => {
@@ -40,19 +32,19 @@ export function WorkflowLayerDialog({
   )
 
   const handleSubmit = useCallback((): void => {
-    if (workflowId === '') return
+    if (chosen === undefined) return
     const step = createWorkflowLayerStep(
-      workflowId,
+      chosen.value,
       sourceId === NO_IMAGE ? undefined : sourceId,
     )
     const used = {
       kind: 'workflow',
-      id: workflowId,
-      name: workflowName,
+      id: chosen.value,
+      name: chosen.label,
     } as const
     addUsedLayer(itemId, step, used, afterStepId)
     setCreateFrom(undefined)
-  }, [afterStepId, itemId, setCreateFrom, sourceId, workflowId, workflowName])
+  }, [afterStepId, chosen, itemId, setCreateFrom, sourceId])
 
   return (
     <CreateFromShell
@@ -60,17 +52,11 @@ export function WorkflowLayerDialog({
       description="Adds a layer that draws the workflow on the image you choose, at the size its canvas gives. It changes when the workflow does."
       submitLabel="Add"
       problem={workflows.problem}
-      busy={workflows.loading || workflowId === ''}
+      busy={workflows.loading || chosen === undefined}
       onOpenChange={handleOpenChange}
       onSubmit={handleSubmit}
     >
-      <ChoiceField
-        label="Workflow"
-        value={workflowId}
-        choices={workflows.choices}
-        disabled={workflows.loading}
-        onChange={workflows.choose}
-      />
+      <ItemChooser label="Workflow" plural="workflows" items={workflows} />
       <ChoiceField
         label="Image for its input layer"
         value={sourceId}

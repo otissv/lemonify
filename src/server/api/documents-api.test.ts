@@ -27,9 +27,14 @@ beforeEach(async () => {
 })
 
 afterAll(() => {
-  expect(harness.api.untried('/documents', '/drawing', '/workflows')).toEqual(
-    [],
-  )
+  expect(
+    harness.api.untried(
+      '/documents',
+      '/drawing',
+      '/workflows/from-document',
+      '/workflows/{id}/embedded-layers',
+    ),
+  ).toEqual([])
 })
 
 type Answer = { status: number; body: unknown }

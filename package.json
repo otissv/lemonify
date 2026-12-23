@@ -14,7 +14,7 @@
     "test:watch": "vitest",
     "test:models": "pnpm models:install && vitest run --config vitest.models.config.ts",
     "models:install": "node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts scripts/models/install.ts",
-    "api:document": "node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts scripts/api/write-document.ts && biome format --write docs/api",
+    "api:document": "node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts scripts/api/write-document.ts",
     "bucket:claim": "node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts scripts/storage/claim-bucket.ts",
     "typecheck": "tsc --noEmit",
     "images": "node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts scripts/images/index.ts",

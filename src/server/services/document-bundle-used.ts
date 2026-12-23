@@ -2,8 +2,6 @@ import { remapLutIds } from '@/features/luts/lut-ids'
 import { remapPipelineSources } from '@/features/pipeline/image-operands'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { remapUsedItems } from '@/features/pipeline/used-item-ids'
-import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
-import { uniqueName } from '@/lib/unique-name'
 
 import { paintingChains } from '../bundle/manifest.ts'
 import type { Manifest, StrokeEntry } from '../bundle/manifest.ts'
@@ -156,11 +154,7 @@ export class UsedItemsImport {
     }
     const workflow = await workflowService.create(
       this.#actor,
-      uniqueName(
-        name,
-        await workflowService.list(this.#actor),
-        MAX_WORKFLOW_NAME_LENGTH,
-      ),
+      await workflowService.freeName(this.#actor, name),
       { ...definition, pipeline: this.remap(definition.pipeline), inputs },
     )
     this.#made.push({ kind: 'workflow', id: workflow.id })

@@ -1,6 +1,6 @@
 import { itemCounts } from '@/features/workflows/runs/run-text'
-import type { RunView } from '@/server/services/workflow-service'
-import { RunItemState } from '@/server/workflows/run-items'
+import { RunItemState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 
 interface RunProgressProps {
   run: RunView

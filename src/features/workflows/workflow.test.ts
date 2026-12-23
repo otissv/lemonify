@@ -21,7 +21,6 @@ import {
   WorkflowSchema,
   createWorkflow,
   nextWorkflowName,
-  workflowNameProblem,
   workflowSourceIds,
 } from '@/features/workflows/workflow'
 import type { Workflow } from '@/features/workflows/workflow'
@@ -41,28 +40,6 @@ describe('nextWorkflowName', () => {
 
   it('ignores custom names when numbering', () => {
     expect(nextWorkflowName([workflow('Sharpen photos')])).toBe('Workflow 2')
-  })
-})
-
-describe('workflowNameProblem', () => {
-  it('accepts a new name', () => {
-    expect(workflowNameProblem('Sharpen photos', [])).toBeNull()
-  })
-
-  it('rejects a blank name', () => {
-    expect(workflowNameProblem('   ', [])).toBe('Enter a name.')
-  })
-
-  it('rejects a name longer than the limit', () => {
-    expect(workflowNameProblem('a'.repeat(81), [])).toBe(
-      'Use 80 characters or fewer.',
-    )
-  })
-
-  it('rejects a name already in use, ignoring case and spaces', () => {
-    expect(
-      workflowNameProblem('  sharpen PHOTOS ', [workflow('Sharpen photos')]),
-    ).toBe('A workflow with this name already exists.')
   })
 })
 

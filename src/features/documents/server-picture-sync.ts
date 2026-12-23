@@ -9,7 +9,7 @@ import { errorMessage } from '@/lib/error-message'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobResult } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 
 const PICTURE_FAILED = 'The picture could not be made.'

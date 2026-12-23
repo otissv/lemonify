@@ -29,6 +29,14 @@ export function signedInActor(
   })
 }
 
+/** Marks everything read out of date, and reads what is shown, but for who is signed in: that is asked at each visit, so pointing at a link still asks for nothing. */
+export function readAllAgain(client: QueryClient): Promise<void> {
+  const [session] = sessionQuery.queryKey
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey[0] !== session,
+  })
+}
+
 /** After signing in or out: drops everything read for whoever was signed in before. */
 export function forgetPerson(client: QueryClient): void {
   askedFor.delete(client)

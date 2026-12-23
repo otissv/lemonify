@@ -107,52 +107,45 @@ const TAB = '6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11'
 
 describe('createRealtimeSync', () => {
   function make(open?: string) {
-    const invalidate = vi.fn().mockResolvedValue(undefined)
-    const readAgain = vi.fn().mockResolvedValue(undefined)
-    const documentsChanged = vi.fn().mockResolvedValue(undefined)
-    const documentEdited = vi.fn().mockResolvedValue(undefined)
-    const leaveDocument = vi.fn()
-    const sync = createRealtimeSync({
-      tab: TAB,
-      invalidate,
-      readAgain,
-      documentsChanged,
-      documentEdited,
-      openItemId: () => open,
-      leaveItem: leaveDocument,
+    const listSync = () => ({
+      changed: vi.fn().mockResolvedValue(undefined),
+      edited: vi.fn().mockResolvedValue(undefined),
     })
-    return {
-      sync,
-      invalidate,
-      readAgain,
-      documentsChanged,
-      documentEdited,
-      leaveDocument,
+    const options = {
+      tab: TAB,
+      readAgain: vi.fn().mockResolvedValue(undefined),
+      documents: listSync(),
+      workflows: listSync(),
+      runChanged: vi.fn().mockResolvedValue(undefined),
+      keybindingsChanged: vi.fn().mockResolvedValue(undefined),
+      openItemId: () => open,
+      leaveItem: vi.fn(),
     }
+    return { sync: createRealtimeSync(options), ...options }
   }
 
   it('reads only the documents again when they change, and what they are called where a layer uses one', () => {
-    const { sync, invalidate, documentsChanged } = make()
+    const { sync, documents, workflows } = make()
 
     sync.handle({ type: 'documents.changed' })
 
-    expect(documentsChanged).toHaveBeenCalledTimes(1)
+    expect(documents.changed).toHaveBeenCalledTimes(1)
     expect(refreshUsedNames).toHaveBeenCalledWith('document')
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(workflows.changed).not.toHaveBeenCalled()
   })
 
-  it('reads the workflows again when they change', async () => {
-    const { sync, invalidate, documentsChanged } = make()
+  it('reads only the workflows again when they change', () => {
+    const { sync, documents, workflows } = make()
 
     sync.handle({ type: 'workflows.changed' })
 
-    await vi.waitFor(() => expect(invalidate).toHaveBeenCalled())
+    expect(workflows.changed).toHaveBeenCalledTimes(1)
     expect(refreshUsedNames).toHaveBeenCalledWith('workflow')
-    expect(documentsChanged).not.toHaveBeenCalled()
+    expect(documents.changed).not.toHaveBeenCalled()
   })
 
   it('passes over its own changes, which came with the replies to its requests', () => {
-    const { sync, documentsChanged, documentEdited } = make()
+    const { sync, documents } = make()
 
     sync.handle({ type: 'documents.changed', tab: TAB })
     sync.handle({
@@ -163,11 +156,58 @@ describe('createRealtimeSync', () => {
       updatedAt: '2026-01-01T00:00:00.000Z',
     })
 
-    expect(documentsChanged).not.toHaveBeenCalled()
-    expect(documentEdited).not.toHaveBeenCalled()
+    expect(documents.changed).not.toHaveBeenCalled()
+    expect(documents.edited).not.toHaveBeenCalled()
     expect(refreshUsedNames).not.toHaveBeenCalled()
     expect(reconcilePipeline).not.toHaveBeenCalled()
     expect(noteUsageChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes over its own changes to workflows, runs and shortcuts', () => {
+    const { sync, workflows, runChanged, keybindingsChanged } = make()
+
+    sync.handle({ type: 'workflows.changed', tab: TAB })
+    sync.handle({
+      type: 'workflow.updated',
+      tab: TAB,
+      workflowId: 'w1',
+      revision: 4,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+    sync.handle({ type: 'run.changed', tab: TAB, runId: 'r1' })
+    sync.handle({ type: 'keybindings.changed', tab: TAB })
+
+    expect(workflows.changed).not.toHaveBeenCalled()
+    expect(workflows.edited).not.toHaveBeenCalled()
+    expect(runChanged).not.toHaveBeenCalled()
+    expect(keybindingsChanged).not.toHaveBeenCalled()
+  })
+
+  it('reads the shortcuts again when they were saved elsewhere', () => {
+    const { sync, keybindingsChanged } = make()
+
+    sync.handle({ type: 'keybindings.changed' })
+
+    expect(keybindingsChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a run once more, not many times, when its images end faster than it is read', async () => {
+    const { sync, runChanged } = make()
+    let finish: () => void = () => undefined
+    runChanged.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    )
+
+    sync.handle({ type: 'run.changed', runId: 'r1' })
+    sync.handle({ type: 'run.changed', runId: 'r1' })
+    sync.handle({ type: 'run.changed', runId: 'r1' })
+    sync.handle({ type: 'run.changed', runId: 'r2' })
+    expect(runChanged.mock.calls).toEqual([['r1'], ['r2']])
+    finish()
+
+    await vi.waitFor(() =>
+      expect(runChanged.mock.calls).toEqual([['r1'], ['r2'], ['r1']]),
+    )
   })
 
   it('brings an updated document up to date', () => {
@@ -202,27 +242,27 @@ describe('createRealtimeSync', () => {
   })
 
   it('reads the library again when images were uploaded or deleted elsewhere', async () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
 
     sync.handle({ type: 'sources.changed' })
 
     await vi.waitFor(() => expect(refreshSources).toHaveBeenCalledTimes(1))
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
   })
 
   it('says what a library search finds may have changed when pictures were worked out for search by meaning', () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
     const before = useLibraryStore.getState().searchVersion
 
     sync.handle({ type: 'search.changed' })
 
     expect(useLibraryStore.getState().searchVersion).toBe(before + 1)
     expect(refreshSources).not.toHaveBeenCalled()
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
   })
 
   it("says images' captions, and so what a search finds, may have changed when captions were written or edited", () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
     const before = useLibraryStore.getState()
 
     sync.handle({ type: 'captions.changed' })
@@ -231,11 +271,11 @@ describe('createRealtimeSync', () => {
     expect(after.captionVersion).toBe(before.captionVersion + 1)
     expect(after.searchVersion).toBe(before.searchVersion + 1)
     expect(refreshSources).not.toHaveBeenCalled()
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
   })
 
   it('says the text read in images, and so what a search finds, may have changed when text was read', () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
     const before = useLibraryStore.getState()
 
     sync.handle({ type: 'texts.changed' })
@@ -244,7 +284,7 @@ describe('createRealtimeSync', () => {
     expect(after.textVersion).toBe(before.textVersion + 1)
     expect(after.searchVersion).toBe(before.searchVersion + 1)
     expect(refreshSources).not.toHaveBeenCalled()
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
   })
 
   it('reads the library once more, not many times, for a burst of changes', async () => {
@@ -296,12 +336,12 @@ describe('createRealtimeSync', () => {
   })
 
   it('marks the picture of a document or workflow out of date when something its layers use changed', () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
 
     sync.handle({ type: 'picture.changed', itemId: 'd1' })
 
     expect(usePipelineStore.getState().pictureVersions.d1).toBe(1)
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
     expect(reconcilePipeline).not.toHaveBeenCalled()
   })
 
@@ -327,34 +367,34 @@ describe('createRealtimeSync', () => {
   })
 
   it('wakes what waits for a job that ended (section 3 of the browser preview to-do)', () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
 
     sync.handle({ type: 'job.finished', jobId: 'job-7' })
 
     expect(jobEnded).toHaveBeenCalledWith('job-7')
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
   })
 
   it('does nothing for a heartbeat', () => {
-    const { sync, invalidate } = make()
+    const { sync, readAgain } = make()
 
     sync.handle({ type: 'heartbeat' })
 
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(readAgain).not.toHaveBeenCalled()
     expect(refreshResults).not.toHaveBeenCalled()
   })
 
   describe('a document deleted elsewhere', () => {
     it('is forgotten here, and the person is told if they had it open', () => {
       usePipelineStore.getState().confirmDocument(documentView(), true)
-      const { sync, leaveDocument } = make(DOCUMENT_ID)
+      const { sync, leaveItem } = make(DOCUMENT_ID)
 
       sync.handle({ type: 'document.deleted', documentId: DOCUMENT_ID })
 
       expect(
         documentSession(usePipelineStore.getState(), DOCUMENT_ID),
       ).toBeUndefined()
-      expect(leaveDocument).toHaveBeenCalledWith({
+      expect(leaveItem).toHaveBeenCalledWith({
         id: DOCUMENT_ID,
         kind: 'document',
       })
@@ -363,14 +403,14 @@ describe('createRealtimeSync', () => {
 
     it('is forgotten quietly when it was not the one open', () => {
       usePipelineStore.getState().confirmDocument(documentView(), true)
-      const { sync, leaveDocument } = make('another')
+      const { sync, leaveItem } = make('another')
 
       sync.handle({ type: 'document.deleted', documentId: DOCUMENT_ID })
 
       expect(
         documentSession(usePipelineStore.getState(), DOCUMENT_ID),
       ).toBeUndefined()
-      expect(leaveDocument).not.toHaveBeenCalled()
+      expect(leaveItem).not.toHaveBeenCalled()
       expect(useUiStore.getState().liveNotice).toBeUndefined()
     })
   })
@@ -394,14 +434,12 @@ describe('createRealtimeSync', () => {
 
     it('is forgotten when deleted elsewhere, and the person is told if they had it open', () => {
       usePipelineStore.getState().confirmWorkflow(workflowView('w1'), true)
-      useLibraryStore.setState({ runs: { w1: [] } })
-      const { sync, leaveDocument } = make('w1')
+      const { sync, leaveItem } = make('w1')
 
       sync.handle({ type: 'workflow.deleted', workflowId: 'w1' })
 
       expect(usePipelineStore.getState().sessions.w1).toBeUndefined()
-      expect(useLibraryStore.getState().runs.w1).toBeUndefined()
-      expect(leaveDocument).toHaveBeenCalledWith({ id: 'w1', kind: 'workflow' })
+      expect(leaveItem).toHaveBeenCalledWith({ id: 'w1', kind: 'workflow' })
       expect(useUiStore.getState().liveNotice).toBe(DELETED_NOTICE)
     })
   })
@@ -409,11 +447,10 @@ describe('createRealtimeSync', () => {
   describe('catching up', () => {
     it('reads the lists and every open document, as nothing is known of what was missed', async () => {
       usePipelineStore.getState().confirmDocument(documentView(), true)
-      const { sync, invalidate, readAgain } = make()
+      const { sync, readAgain } = make()
 
       await sync.catchUp()
 
-      expect(invalidate).toHaveBeenCalled()
       expect(readAgain).toHaveBeenCalledTimes(1)
       expect(reconcilePipeline).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
       expect(refreshResults).toHaveBeenCalledTimes(1)

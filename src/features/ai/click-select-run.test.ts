@@ -20,7 +20,7 @@ vi.mock('@/features/ai/click-select-functions', () => ({
   addClickSelectMatte,
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob, followJob }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob }))
 vi.mock('@/features/ai/browser-segment', () => ({
   browserSegment,
   forgetBrowserPictures,
@@ -123,7 +123,7 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
     expect(
       await run.preview(CLICK, controller.signal, () => {}),
     ).toBeUndefined()
-    expect(cancelJob).toHaveBeenCalledWith({ data: { id: 'job-1' } })
+    expect(cancelJob).toHaveBeenCalledWith('job-1')
   })
 
   it('says the preview failed with the reason the server gave', async () => {

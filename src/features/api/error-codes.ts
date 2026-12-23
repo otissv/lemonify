@@ -50,6 +50,10 @@ export const ERROR_CODES = {
     status: 409,
     meaning: 'A layer of a document or another workflow uses this workflow.',
   },
+  run_in_progress: {
+    status: 409,
+    meaning: 'The run is still going. Cancel it first.',
+  },
   name_in_use: {
     status: 409,
     meaning: 'Another one of yours has this name.',

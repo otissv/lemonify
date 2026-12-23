@@ -8,7 +8,7 @@ import {
   createEmbeddedDocumentStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { embeddedWorkflow } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { SourcesStatus, useLibraryStore } from '@/store/library-store'
@@ -19,7 +19,7 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { renderWithQuery } from '@/test/render-with-query'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ invalidate: vi.fn() }),
@@ -30,12 +30,12 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock('@/features/workflows/workflow-functions', () => ({
-  listWorkflows: vi.fn(),
-}))
-
 vi.mock('@/features/workflows/workflows-client', () => ({
   embeddedWorkflow: vi.fn(),
+  listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 const blur = createSharpStep('blur')
@@ -44,10 +44,9 @@ const flip = createSharpStep('flip')
 beforeEach(() => {
   resetStores()
   loadDocumentIntoEditor(documentView([blur, flip]))
-  vi.mocked(listWorkflows).mockResolvedValue([
-    workflowView('w1', 'Brand'),
-    workflowView('w2', 'Shrink'),
-  ])
+  vi.mocked(listWorkflows).mockResolvedValue(
+    workflowPage(workflowView('w1', 'Brand'), workflowView('w2', 'Shrink')),
+  )
   useLibraryStore.setState({
     status: SourcesStatus.Ready,
     sources: [

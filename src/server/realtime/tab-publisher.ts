@@ -4,7 +4,14 @@ import { currentTab } from '../http/request-scope.ts'
 import type { ChangePublisher } from './change-publisher.ts'
 
 /** What a tab learns of its own change from the reply to its request, so it need not read it again (decision 7 of the server data to-do). */
-const ANSWERED = ['documents.changed', 'document.updated'] as const
+const ANSWERED = [
+  'documents.changed',
+  'document.updated',
+  'workflows.changed',
+  'workflow.updated',
+  'run.changed',
+  'keybindings.changed',
+] as const
 
 type AnsweredEvent = Extract<RealtimeEvent, { type: (typeof ANSWERED)[number] }>
 

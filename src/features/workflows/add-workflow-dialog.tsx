@@ -1,5 +1,5 @@
 import { RiAddLine } from '@remixicon/react'
-import { useRouter } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -16,14 +16,12 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAddNewWorkflow } from '@/features/workflows/use-new-workflow'
+import { WorkflowNameSchema } from '@/features/workflows/workflow'
 import {
-  WorkflowNameSchema,
-  nextWorkflowName,
-} from '@/features/workflows/workflow'
-import {
-  createWorkflowFn,
-  listWorkflows,
-} from '@/features/workflows/workflow-functions'
+  createWorkflow,
+  freeWorkflowName,
+} from '@/features/workflows/workflows-client'
 import { errorMessage } from '@/lib/error-message'
 
 const CREATE_FAILED = 'The workflow could not be created.'
@@ -37,7 +35,8 @@ interface AddWorkflowDialogProps {
 export function AddWorkflowDialog({
   trigger,
 }: AddWorkflowDialogProps): React.JSX.Element {
-  const router = useRouter()
+  const navigate = useNavigate()
+  const add = useAddNewWorkflow()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -50,12 +49,8 @@ export function AddWorkflowDialog({
     if (!next) return
     setProblem(null)
     setName('')
-    let suggested: string
-    try {
-      suggested = nextWorkflowName(await listWorkflows())
-    } catch {
-      suggested = nextWorkflowName([])
-    }
+    // Without a suggestion the person types a name.
+    const suggested = await freeWorkflowName().catch(() => '')
     // The name is filled in only if nothing was typed while it was looked up.
     setName((typed) => (typed === '' ? suggested : typed))
   }
@@ -76,10 +71,10 @@ export function AddWorkflowDialog({
     }
     setBusy(true)
     try {
-      const created = await createWorkflowFn({ data: { name: parsed.data } })
+      const created = await createWorkflow({ name: parsed.data })
+      add(created)
       setOpen(false)
-      await router.invalidate()
-      await router.navigate({
+      await navigate({
         to: '/workflows/$id',
         params: { id: created.id },
       })

@@ -1,3 +1,4 @@
+import { API_PREFIX } from '@/features/api/api-address'
 import { tileName } from '@/lib/images/tile-pyramid'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
 
@@ -79,5 +80,5 @@ export function resultDownloadUrl(resultId: string): string {
 
 /** Every finished image of a workflow run, in one zip file. */
 export function runArchiveUrl(runId: string): string {
-  return `/api/workflow-runs/${encodeURIComponent(runId)}/archive`
+  return `${API_PREFIX}/runs/${encodeURIComponent(runId)}/file`
 }

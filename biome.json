@@ -5,6 +5,7 @@
     "includes": [
       "**",
       "!**/pnpm-lock.yaml",
+      "!docs/api",
       "!**/routeTree.gen.ts",
       "!**/.data",
       "!**/.claude",

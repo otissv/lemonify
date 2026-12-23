@@ -14,7 +14,7 @@ import {
 } from '@/features/documents/documents-client'
 import {
   documentListQuery,
-  documentsChanged,
+  documentLists,
 } from '@/features/documents/documents-queries'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
@@ -114,7 +114,7 @@ describe('renaming a document', () => {
     const save = held()
     const done = rename(FIG, 'Date')
     await vi.waitFor(() => expect(updateDocument).toHaveBeenCalled())
-    const told = documentsChanged(client)
+    const told = documentLists.changed(client)
     expect(names()).toEqual(['Pear', 'Date', 'Kiwi'])
     save.answer({ ...FIG, name: 'Date', detailsRevision: 1 })
     await done

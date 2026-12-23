@@ -7,12 +7,12 @@ import type { RealtimeClient } from '@/features/realtime/realtime-client'
 import { getRealtimeUrl } from '@/features/realtime/realtime-functions'
 import { createRealtimeSync } from '@/features/realtime/realtime-sync'
 import { RealtimeStatus } from '@/features/realtime/realtime-client'
+import { readAllAgain } from '@/features/auth/session-query'
 import { documentAfterDelete } from '@/features/app/document-after-delete'
-import {
-  documentEdited,
-  documentsChanged,
-  shownDocumentRows,
-} from '@/features/documents/documents-queries'
+import { documentLists } from '@/features/documents/documents-queries'
+import { keybindingsChanged } from '@/features/keybindings/keybindings-queries'
+import { runChanged } from '@/features/workflows/runs-queries'
+import { workflowLists } from '@/features/workflows/workflows-queries'
 import { TAB_ID } from '@/features/realtime/tab-id'
 import { useUiStore } from '@/store/ui-store'
 
@@ -40,15 +40,22 @@ export function useRealtime(): void {
     const store = useUiStore.getState()
     const sync = createRealtimeSync({
       tab: TAB_ID,
-      invalidate: () => router.invalidate(),
-      readAgain: () => queryClient.invalidateQueries(),
-      documentsChanged: () => documentsChanged(queryClient),
-      documentEdited: () => documentEdited(queryClient),
+      readAgain: () => readAllAgain(queryClient),
+      documents: {
+        changed: () => documentLists.changed(queryClient),
+        edited: () => documentLists.edited(queryClient),
+      },
+      workflows: {
+        changed: () => workflowLists.changed(queryClient),
+        edited: () => workflowLists.edited(queryClient),
+      },
+      runChanged: (runId) => runChanged(queryClient, runId),
+      keybindingsChanged: () => keybindingsChanged(queryClient),
       openItemId: () => itemIdFromPath(router.state.location.pathname),
       leaveItem: (deleted) => {
         const nextId =
           deleted.kind === 'document'
-            ? documentAfterDelete(shownDocumentRows(queryClient), deleted.id)
+            ? documentAfterDelete(documentLists.shown(queryClient), deleted.id)
             : undefined
         if (nextId === undefined) {
           void router.navigate({ to: '/' })

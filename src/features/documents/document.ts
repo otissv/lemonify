@@ -66,15 +66,6 @@ export const documentViewSchema = documentSummarySchema.extend({
 
 export type DocumentView = z.output<typeof documentViewSchema>
 
-type Details = Pick<DocumentSummary, 'name' | 'detailsRevision'>
-
-/** `next` with the name of whichever is later: a rename and an edit are saved apart, so either answer can be behind on the other's part. */
-export function withLatestName<T extends Details>(next: T, held: Details): T {
-  if (next.detailsRevision >= held.detailsRevision) return next
-  const { name, detailsRevision } = held
-  return { ...next, name, detailsRevision }
-}
-
 /** The row the list shows for a document. */
 export function summaryOf({
   id,

@@ -21,7 +21,7 @@ import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { CanvasSize, createWorkflow } from '@/features/workflows/workflow'
 import { WorkflowNodePreview } from '@/features/workflows/workflow-node-preview'
 import { JobKind, JobState } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
@@ -63,6 +63,7 @@ function openWorkflow(): void {
       ...workflow,
       id: WORKFLOW_ID,
       revision: 3,
+      detailsRevision: 0,
       used: [],
       canUndo: false,
       canRedo: false,
@@ -229,6 +230,7 @@ function openWorkflowWith(steps: ReadonlyArray<PipelineStep>): void {
       inputs: [SOURCE],
       id: WORKFLOW_ID,
       revision: 3,
+      detailsRevision: 0,
       used: [],
       canUndo: false,
       canRedo: false,

@@ -21,9 +21,11 @@ import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { DocumentNameInput } from '@/features/app/document-name-input'
 import { useImageOpener } from '@/features/app/image-opener'
 import { useShowItem } from '@/features/app/use-show-item'
-import type { DocumentSummary } from '@/features/documents/document'
+import type {
+  DocumentPlace,
+  DocumentSummary,
+} from '@/features/documents/document'
 import { renameDocumentOptions } from '@/features/documents/document-mutations'
-import type { DocumentPlace } from '@/features/documents/document-mutations'
 import { DocumentSteps } from '@/features/documents/document-steps'
 import {
   droppedStep,

@@ -16,6 +16,8 @@ import type {
   JobDao,
   JobFilter,
 } from '../job-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
+import { pageRows } from './page-rows.ts'
 
 type JobRow = {
   id: string
@@ -154,18 +156,35 @@ export class PostgresJobDao implements JobDao {
     return row === undefined ? null : toRecord(row)
   }
 
-  async list(ownerId: string, filter: JobFilter): Promise<JobRecord[]> {
+  #filtered(ownerId: string, filter: JobFilter): Knex.QueryBuilder {
     const query = this.#database('jobs').where({ owner_id: ownerId })
     if (filter.state !== undefined) query.whereIn('state', [...filter.state])
     if (filter.kind !== undefined) query.andWhere({ kind: filter.kind })
     if (filter.documentId !== undefined)
       query.andWhere({ document_id: filter.documentId })
-    if (filter.workflowRunId !== undefined) {
-      query.andWhere({ workflow_run_id: filter.workflowRunId })
+    if (filter.workflowRunIds !== undefined) {
+      query.whereIn('workflow_run_id', [...filter.workflowRunIds])
     }
-    query.orderBy('created_at', 'desc').orderBy('id', 'asc')
-    if (filter.limit !== undefined) query.limit(filter.limit)
-    const rows: JobRow[] = await query
+    return query
+  }
+
+  async list(ownerId: string, filter: JobFilter): Promise<JobRecord[]> {
+    const rows: JobRow[] = await this.#filtered(ownerId, filter)
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'asc')
+    return rows.map(toRecord)
+  }
+
+  async listPage(
+    ownerId: string,
+    filter: JobFilter,
+    request: PageRequest,
+  ): Promise<JobRecord[]> {
+    const rows = await pageRows<JobRow>(
+      this.#filtered(ownerId, filter),
+      { key: 'created_at', id: 'id' },
+      request,
+    )
     return rows.map(toRecord)
   }
 

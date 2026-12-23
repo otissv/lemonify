@@ -1,16 +1,19 @@
-import { useRouter } from '@tanstack/react-router'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
 import { createDocument } from '@/features/documents/documents-client'
 import { useAddNewDocument } from '@/features/documents/use-new-document'
 import { useOpenAsDocument } from '@/features/library/use-open-as-document'
+import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
 import { addInputsChange } from '@/features/workflows/workflow-edit'
+import { startRunOptions } from '@/features/workflows/runs-queries'
+import { workflowSummaryOf } from '@/features/workflows/workflow-view'
 import {
   changeWorkflow,
   getWorkflow,
-  runWorkflow,
-} from '@/features/workflows/workflow-functions'
+} from '@/features/workflows/workflows-client'
+import { workflowLists } from '@/features/workflows/workflows-queries'
 import { errorMessage } from '@/lib/error-message'
 import { useLibraryStore } from '@/store/library-store'
 
@@ -69,7 +72,7 @@ function refusalLines(
 
 /**
  * What the library page can do with the selected images, each through the
- * same server functions as everywhere else: open one as a document, add them
+ * same requests as everywhere else: open one as a document, add them
  * to a workflow's input images, run a workflow on them, or delete them.
  * `onChanged` is told when what uses the images may have changed.
  */
@@ -77,7 +80,8 @@ export function useLibraryActions(
   selected: ReadonlyArray<SourceSummary>,
   onChanged: () => void,
 ): LibraryActions {
-  const router = useRouter()
+  const client = useQueryClient()
+  const run = useMutation(startRunOptions(client))
   const open = useOpenAsDocument()
   const addNew = useAddNewDocument()
   const removeMany = useLibraryStore((state) => state.removeMany)
@@ -127,23 +131,25 @@ export function useLibraryActions(
 
   async function addToWorkflow(workflow: WorkflowRef): Promise<void> {
     start()
-    const latest = await getWorkflow({ data: { id: workflow.id } })
+    const latest = await getWorkflow(workflow.id)
     const change = addInputsChange(latest, ids)
     if (change === undefined) {
       setNotice({ text: `${latest.name} has these images already.` })
       return
     }
-    await changeWorkflow({
-      data: { id: latest.id, revision: latest.revision, change },
+    const saved = await changeWorkflow(latest.id, {
+      revision: latest.revision,
+      change,
     })
-    await router.invalidate()
+    workflowLists.put(client, workflowSummaryOf(saved))
+    void reconcilePipeline(saved.id, saved)
     setNotice({ text: `Added ${imagesText(ids.length)} to ${latest.name}.` })
     onChanged()
   }
 
   async function runWorkflowOn(workflow: WorkflowRef): Promise<void> {
     start()
-    await runWorkflow({ data: { id: workflow.id, sourceIds: ids } })
+    await run.mutateAsync({ workflowId: workflow.id, sourceIds: ids })
     setNotice({
       text: `Started a run of ${workflow.name} on ${imagesText(ids.length)}.`,
       run: workflow,

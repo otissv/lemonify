@@ -8,23 +8,23 @@ import {
   RiPaletteLine,
 } from '@remixicon/react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, getRouteApi } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import type { RemixiconComponentType } from '@remixicon/react'
 
 import { useImageOpener } from '@/features/app/image-opener'
 import { documentListQuery } from '@/features/documents/documents-queries'
 import { AddWorkflowDialog } from '@/features/workflows/add-workflow-dialog'
+import { workflowListQuery } from '@/features/workflows/workflows-queries'
 import { errorMessage } from '@/lib/error-message'
 import { relativeTime } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
-import { useShownNames } from '@/store/pending-edits-store'
-
-const rootRoute = getRouteApi('__root__')
 
 /** The documents changed last. */
 export const RECENT_IMAGES = documentListQuery({ sort: 'changed', limit: 8 })
-const MAX_RECENT_WORKFLOWS = 5
+/** The workflows changed last. */
+export const RECENT_WORKFLOWS = workflowListQuery({ sort: 'changed', limit: 5 })
 const IMAGES_FAILED = 'Your recent images could not be loaded.'
+const WORKFLOWS_FAILED = 'Your recent workflows could not be loaded.'
 
 const ACTION_CLASS =
   'inline-flex w-fit items-center gap-3 rounded-sm py-1 text-body-md text-link outline-none hover:text-link-active focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50'
@@ -60,15 +60,6 @@ function StartAction({
   )
 }
 
-function newestFirst<T extends { updatedAt: string }>(
-  items: ReadonlyArray<T>,
-  limit: number,
-): Array<T> {
-  const sorted = [...items]
-  sorted.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  return sorted.slice(0, limit)
-}
-
 function RecentDetail({ text }: { text: string }): React.JSX.Element {
   return (
     <span className="truncate text-caption text-muted-foreground">{text}</span>
@@ -80,12 +71,10 @@ function RecentDetail({ text }: { text: string }): React.JSX.Element {
  * images and workflows they worked on last.
  */
 export function HomePage(): React.JSX.Element {
-  const loaded = rootRoute.useLoaderData()
   const { data: images, error } = useQuery(RECENT_IMAGES)
-  const workflows = useShownNames(loaded.workflows)
+  const { data: workflows, error: workflowsError } = useQuery(RECENT_WORKFLOWS)
   const opener = useImageOpener()
   const now = new Date()
-  const recentWorkflows = newestFirst(workflows, MAX_RECENT_WORKFLOWS)
 
   return (
     <div className="flex size-full overflow-y-auto">
@@ -185,7 +174,12 @@ export function HomePage(): React.JSX.Element {
             </ul>
           )}
         </section>
-        {recentWorkflows.length > 0 && (
+        {workflowsError && (
+          <p role="alert" className="text-body-md text-destructive">
+            {errorMessage(workflowsError, WORKFLOWS_FAILED)}
+          </p>
+        )}
+        {workflows && workflows.items.length > 0 && (
           <section
             aria-labelledby="home-workflows"
             className="flex flex-col gap-2"
@@ -194,7 +188,7 @@ export function HomePage(): React.JSX.Element {
               Workflows
             </h2>
             <ul aria-label="Recent workflows" className="flex flex-col">
-              {recentWorkflows.map((workflow) => (
+              {workflows.items.map((workflow) => (
                 <li key={workflow.id}>
                   <Link
                     to="/workflows/$id"

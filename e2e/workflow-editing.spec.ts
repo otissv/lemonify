@@ -316,8 +316,9 @@ test('renames, shows and deletes a workflow from the sidebar', async ({
     workflows.getByRole('button', { name: `Hide preview of ${renamed}` }),
   ).toHaveAttribute('aria-expanded', 'true')
 
+  const deletedPath = new URL(page.url()).pathname
   await workflows.getByRole('button', { name: `Delete ${renamed}` }).click()
-  await page.waitForURL((url) => url.pathname === '/')
+  await page.waitForURL((url) => url.pathname !== deletedPath)
   await expect(
     workflows.getByRole('link', { name: renamed, exact: true }),
   ).toHaveCount(0)

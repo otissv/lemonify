@@ -18,9 +18,9 @@ import {
   getWorkflow,
   listWorkflows,
   runWorkflow,
-} from '@/features/workflows/workflow-functions'
-import { RunState } from '@/server/dao/workflow-dao'
-import type { RunView } from '@/server/services/workflow-service'
+} from '@/features/workflows/workflows-client'
+import { RunState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 import { resetStores } from '@/store/reset-stores'
 import { filterByQuery } from '@/features/app/sidebar-search'
 import {
@@ -31,13 +31,15 @@ import {
 import { MatchedBy } from '@/features/sources/search-match'
 import { documentView, documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
@@ -68,12 +70,15 @@ vi.mock('@/features/sources/search-functions', () => ({
   similarImages: vi.fn(),
   searchWaiting: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   changeWorkflow: vi.fn(),
   runWorkflow: vi.fn(),
-  listWorkflowRuns: vi.fn(),
+  listRuns: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn().mockReturnValue(new Promise(() => undefined)),
@@ -83,7 +88,7 @@ vi.mock('@/features/render/render-functions', () => ({
 vi.mock('@/features/jobs/follow-job', () => ({
   waitForJob: vi.fn().mockReturnValue(new Promise(() => undefined)),
 }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 
 function source(id: string, fileName: string): SourceSummary {
   return {
@@ -176,7 +181,9 @@ beforeEach(() => {
     notice: null,
   })
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
-  vi.mocked(listWorkflows).mockResolvedValue([THUMBNAILS, WATERMARK])
+  vi.mocked(listWorkflows).mockResolvedValue(
+    workflowPage(THUMBNAILS, WATERMARK),
+  )
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
   vi.mocked(getSourceUsage).mockResolvedValue([])
 })
@@ -387,18 +394,15 @@ describe('adding images to a workflow', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add' }))
 
     await waitFor(() => {
-      expect(changeWorkflow).toHaveBeenCalledWith({
-        data: {
-          id: 'flow-2',
-          revision: 7,
-          change: {
-            type: 'set-inputs',
-            sourceIds: ['cat', 'other', 'dog', 'owl'],
-          },
+      expect(changeWorkflow).toHaveBeenCalledWith('flow-2', {
+        revision: 7,
+        change: {
+          type: 'set-inputs',
+          sourceIds: ['cat', 'other', 'dog', 'owl'],
         },
       })
     })
-    expect(getWorkflow).toHaveBeenCalledWith({ data: { id: 'flow-2' } })
+    expect(getWorkflow).toHaveBeenCalledWith('flow-2')
     expect(await within(details()).findByRole('status')).toHaveTextContent(
       'Added 2 images to Watermark.',
     )
@@ -447,7 +451,7 @@ describe('adding images to a workflow', () => {
 })
 
 describe('running a workflow on the selected images', () => {
-  it('offers only the workflows that have every selected image as an input image, and starts a run on them', async () => {
+  it('starts a run of the chosen workflow on them', async () => {
     vi.mocked(runWorkflow).mockResolvedValue(run('run-1'))
     const user = await openWith('cat.png', 'dog.png')
 
@@ -455,17 +459,11 @@ describe('running a workflow on the selected images', () => {
       within(details()).getByRole('button', { name: 'Run workflow on these…' }),
     )
     const dialog = await screen.findByRole('dialog', { name: 'Run a workflow' })
-    const choice = within(dialog).getByRole('combobox', { name: 'Workflow' })
-    expect(
-      within(choice)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Thumbnails'])
     await user.click(within(dialog).getByRole('button', { name: 'Run' }))
 
     await waitFor(() => {
-      expect(runWorkflow).toHaveBeenCalledWith({
-        data: { id: 'flow-1', sourceIds: ['cat', 'dog'] },
+      expect(runWorkflow).toHaveBeenCalledWith('flow-1', {
+        sourceIds: ['cat', 'dog'],
       })
     })
     const notice = await within(details()).findByRole('status')
@@ -475,7 +473,10 @@ describe('running a workflow on the selected images', () => {
     ).toHaveAttribute('href', '/workflows/flow-1')
   })
 
-  it('says so when no workflow has the images, and cannot run', async () => {
+  it('stays open and says why when the workflow does not have the images', async () => {
+    vi.mocked(runWorkflow).mockRejectedValue(
+      new Error('This workflow does not have all of these images.'),
+    )
     const user = await openWith('owl.png')
 
     await user.click(
@@ -483,9 +484,10 @@ describe('running a workflow on the selected images', () => {
     )
     const dialog = await screen.findByRole('dialog', { name: 'Run a workflow' })
 
-    expect(dialog).toHaveTextContent(
-      'No workflow has all of these as input images. Add them to one with Add to workflow… first.',
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'This workflow does not have all of these images.',
     )
-    expect(within(dialog).getByRole('button', { name: 'Run' })).toBeDisabled()
   })
 })

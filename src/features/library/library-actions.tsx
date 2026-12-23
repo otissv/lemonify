@@ -5,7 +5,7 @@ import {
   RiImageCircleLine,
   RiPlayLine,
 } from '@remixicon/react'
-import { getRouteApi, Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
@@ -20,13 +20,8 @@ import { useLibraryActions } from '@/features/library/use-library-actions'
 import type { SourceUsage } from '@/features/library/use-source-usage'
 import { WorkflowChoiceDialog } from '@/features/library/workflow-choice-dialog'
 
-const rootRoute = getRouteApi('__root__')
-
 const IN_USE =
   'Remove it from the documents and workflows that use it before deleting it.'
-const NO_WORKFLOWS = 'You have no workflows yet.'
-const NO_WORKFLOW_HAS_THEM =
-  'No workflow has all of these as input images. Add them to one with Add to workflow… first.'
 
 enum Asking {
   Add = 'add',
@@ -109,16 +104,12 @@ export function LibraryActions({
   children,
   barActions,
 }: LibraryActionsProps): React.JSX.Element {
-  const { workflows } = rootRoute.useLoaderData()
   const actions = useLibraryActions(selected, onChanged)
   const navigate = useNavigate()
   const [only] = selected
   const [asking, setAsking] = useState<Asking | undefined>(undefined)
   const reasonId = useId()
   const blocked = inUse(usage)
-  const runnable = workflows.filter((workflow) =>
-    selected.every(({ id }) => workflow.inputs.includes(id)),
-  )
 
   function handleClosed(open: boolean): void {
     if (!open) setAsking(undefined)
@@ -208,8 +199,6 @@ export function LibraryActions({
           title="Add to workflow"
           description={`Add the selected images to a workflow's input images.`}
           submitLabel="Add"
-          workflows={workflows}
-          emptyText={NO_WORKFLOWS}
           onOpenChange={handleClosed}
           onChoose={handleAdd}
         />
@@ -217,10 +206,8 @@ export function LibraryActions({
       {asking === Asking.Run && (
         <WorkflowChoiceDialog
           title="Run a workflow"
-          description="Start a run of a workflow on the selected images."
+          description="Start a run of a workflow on the selected images, which it must have as input images."
           submitLabel="Run"
-          workflows={runnable}
-          emptyText={NO_WORKFLOW_HAS_THEM}
           onOpenChange={handleClosed}
           onChoose={handleRun}
         />

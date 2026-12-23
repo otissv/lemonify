@@ -7,12 +7,14 @@ import {
 import { useParams } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { Button } from '@/components/ui/button'
-import { SidebarGroup, SidebarMenu } from '@/components/ui/sidebar'
-import { Skeleton } from '@/components/ui/skeleton'
+import { SidebarMenu } from '@/components/ui/sidebar'
 import { DocumentItem } from '@/features/app/document-item'
+import { OpenNow, SidebarList } from '@/features/app/sidebar-list'
 import { summaryOf } from '@/features/documents/document'
-import type { DocumentSummary } from '@/features/documents/document'
+import type {
+  DocumentPlace,
+  DocumentSummary,
+} from '@/features/documents/document'
 import {
   DOCUMENT_LIST,
   DOCUMENT_SORT_NAMES,
@@ -21,16 +23,11 @@ import {
   deleteDocumentOptions,
   moveDocumentOptions,
 } from '@/features/documents/document-mutations'
-import type { DocumentPlace } from '@/features/documents/document-mutations'
 import { documentListQuery } from '@/features/documents/documents-queries'
-import { ListPager } from '@/features/lists/list-pager'
-import { ListSearch } from '@/features/lists/list-search'
-import { ListSort } from '@/features/lists/list-sort'
 import { useListParams } from '@/features/lists/use-list-params'
 import { errorMessage } from '@/lib/error-message'
 import { usePipelineStore } from '@/store/pipeline-store'
 
-const LOAD_FAILED = 'Your images could not be loaded.'
 const DELETE_FAILED = 'The image could not be deleted.'
 const MOVE_FAILED = 'The image could not be moved.'
 const NO_ROWS: ReadonlyArray<DocumentSummary> = []
@@ -122,8 +119,7 @@ function OpenDocument({
   })
   if (view === undefined || listed.some((row) => row.id === id)) return null
   return (
-    <section aria-label="Open now" className="flex flex-col gap-1">
-      <h3 className="px-2 text-caption text-muted-foreground">Open now</h3>
+    <OpenNow>
       <SidebarMenu aria-label="Image open now">
         <DocumentItem
           key={id}
@@ -139,66 +135,39 @@ function OpenDocument({
           onDelete={onDelete}
         />
       </SidebarMenu>
-    </section>
+    </OpenNow>
   )
 }
 
-/** The person's documents in the sidebar, a page at a time, searched and sorted as the address says. */
+/** The person's documents in the sidebar. */
 export function DocumentList(): React.JSX.Element {
-  const { params, setSearch, setSort, goTo } = useListParams(DOCUMENT_LIST)
-  const { q = '', sort, after, before } = params
-  const { data, error, isPending } = useQuery({
+  const controls = useListParams(DOCUMENT_LIST)
+  const { q = '', sort, after, before } = controls.params
+  const result = useQuery({
     ...documentListQuery({ q, sort, after, before }),
     placeholderData: keepPreviousData,
   })
   const removal = useMutation(deleteDocumentOptions(useQueryClient()))
-  const isSearch = q.trim() !== ''
-  const isFirstPage = after === undefined && before === undefined
-  const isEmpty = data?.items.length === 0
+  const rows = result.data?.items ?? NO_ROWS
 
   function handleDelete(row: DocumentSummary): void {
     removal.mutate({ row })
   }
 
-  function handleFirstPage(): void {
-    goTo({})
-  }
-
-  if (isEmpty && !isSearch && isFirstPage) {
-    return <SidebarGroup className="px-2 py-4" />
-  }
-
   return (
-    <SidebarGroup className="gap-3 px-2 py-4">
-      <div className="flex flex-col gap-2 px-2">
-        <ListSearch label="Search images" value={q} onSearch={setSearch} />
-        <ListSort
-          label="Sort images"
-          value={sort}
-          names={DOCUMENT_SORT_NAMES}
-          onSort={setSort}
-        />
-      </div>
-      {isPending && <Skeleton aria-hidden="true" className="mx-2 h-8" />}
-      {error && (
-        <p role="alert" className="px-2 text-body-md text-destructive">
-          {errorMessage(error, LOAD_FAILED)}
-        </p>
+    <SidebarList
+      plural="images"
+      sortNames={DOCUMENT_SORT_NAMES}
+      controls={controls}
+      result={result}
+    >
+      {!result.isPending && (
+        <OpenDocument listed={rows} onDelete={handleDelete} />
       )}
-      {!isPending && (
-        <OpenDocument listed={data?.items ?? NO_ROWS} onDelete={handleDelete} />
-      )}
-      {isEmpty && (
-        <p role="status" className="px-2 text-body-md text-muted-foreground">
-          {isSearch
-            ? `No images match “${q.trim()}”.`
-            : 'There are no images on this page.'}
-        </p>
-      )}
-      {data && !isEmpty && (
+      {rows.length > 0 && (
         <DocumentRows
-          documents={data.items}
-          movable={sort === 'order' && !isSearch}
+          documents={rows}
+          movable={sort === 'order' && q.trim() === ''}
           onDelete={handleDelete}
         />
       )}
@@ -207,12 +176,6 @@ export function DocumentList(): React.JSX.Element {
           {errorMessage(removal.error, DELETE_FAILED)}
         </p>
       )}
-      {data && <ListPager label="Pages of images" page={data} onGoTo={goTo} />}
-      {!isFirstPage && (error || isEmpty) && (
-        <Button variant="secondary" size="sm" onClick={handleFirstPage}>
-          Show the first page
-        </Button>
-      )}
-    </SidebarGroup>
+    </SidebarList>
   )
 }

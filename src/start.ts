@@ -27,7 +27,7 @@ const isTrustedOrigin = createServerOnlyFn(
 /** The API answers a refusal in its own shape, as it does every other failure. */
 const refuseCrossSite = createServerOnlyFn(
   async (request: Request): Promise<Response> => {
-    const { API_PREFIX } = await import('@/features/api/contract')
+    const { API_PREFIX } = await import('@/features/api/api-address')
     if (!new URL(request.url).pathname.startsWith(`${API_PREFIX}/`)) {
       return new Response('Forbidden', { status: 403 })
     }

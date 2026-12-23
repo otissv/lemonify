@@ -97,8 +97,8 @@ describe('JobService', () => {
     await expect(service.get(ANN, 'missing')).rejects.toBeInstanceOf(
       NotFoundError,
     )
-    expect(await service.list(BOB)).toEqual([])
-    expect(await service.list(ANN)).toHaveLength(1)
+    expect((await service.list(BOB)).items).toEqual([])
+    expect((await service.list(ANN)).items).toHaveLength(1)
   })
 
   it('does not reveal internals in a view', async () => {

@@ -30,7 +30,7 @@ import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { JobKind, JobState } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import { usePipelineStore } from '@/store/pipeline-store'
 
 export const DOCUMENT_ID = '6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11'

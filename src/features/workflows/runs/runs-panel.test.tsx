@@ -1,24 +1,30 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { RunsPanel } from '@/features/workflows/runs/runs-panel'
 import {
-  cancelWorkflowRun,
-  deleteWorkflowRun,
-  listWorkflowRuns,
-} from '@/features/workflows/workflow-functions'
-import { RunState } from '@/server/dao/workflow-dao'
-import type { RunView } from '@/server/services/workflow-service'
-import { RunItemState } from '@/server/workflows/run-items'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
+  cancelRun,
+  deleteRun,
+  listRuns,
+  runWorkflow,
+} from '@/features/workflows/workflows-client'
+import { RunState, RunItemState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 import { resetStores } from '@/store/reset-stores'
+import { renderWithQuery } from '@/test/render-with-query'
+import { runPage } from '@/test/workflow-fixtures'
 
-vi.mock('@/features/workflows/workflow-functions', () => ({
-  listWorkflowRuns: vi.fn(),
+vi.mock('@/features/workflows/workflows-client', () => ({
+  getRun: vi.fn(),
+  listRuns: vi.fn(),
   runWorkflow: vi.fn(),
-  cancelWorkflowRun: vi.fn(),
-  deleteWorkflowRun: vi.fn(),
+  cancelRun: vi.fn(),
+  deleteRun: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 const WORKFLOW_ID = 'wf'
@@ -28,6 +34,7 @@ const INPUTS = ['a', 'b', 'c']
 function run(overrides: Partial<RunView> = {}): RunView {
   return {
     id: 'run-1',
+    number: 1,
     workflowId: WORKFLOW_ID,
     sourceIds: INPUTS,
     state: RunState.Done,
@@ -53,32 +60,30 @@ function run(overrides: Partial<RunView> = {}): RunView {
 }
 
 function seedRuns(runs: RunView[]): void {
-  useLibraryStore.setState({ runs: { [WORKFLOW_ID]: runs } })
+  vi.mocked(listRuns).mockResolvedValue(runPage(...runs))
 }
 
 function imageName(id: string): string {
   return `${id}.png`
 }
 
-function renderPanel(
-  onRun = vi.fn().mockResolvedValue(undefined),
+async function renderPanel(
   inputs: ReadonlyArray<string> = INPUTS,
-) {
-  render(
+): Promise<QueryClient> {
+  const { queryClient } = renderWithQuery(
     <RunsPanel
       workflowId={WORKFLOW_ID}
       inputs={inputs}
       imageName={imageName}
-      onRun={onRun}
     />,
   )
-  return onRun
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+  return queryClient
 }
 
 beforeEach(() => {
   resetStores()
-  useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-  vi.mocked(listWorkflowRuns).mockResolvedValue([])
+  vi.mocked(listRuns).mockResolvedValue(runPage())
 })
 
 afterEach(() => {
@@ -87,8 +92,8 @@ afterEach(() => {
 
 describe('RunsPanel', () => {
   describe('a new run', () => {
-    it('starts on choosing images when there are no runs, with every input image chosen', () => {
-      renderPanel()
+    it('starts on choosing images when there are no runs, with every input image chosen', async () => {
+      await renderPanel()
 
       const picker = screen.getByRole('region', { name: 'New run' })
       for (const name of ['a.png', 'b.png', 'c.png']) {
@@ -102,7 +107,7 @@ describe('RunsPanel', () => {
 
     it('runs on the images left chosen', async () => {
       const user = userEvent.setup()
-      const onRun = renderPanel()
+      await renderPanel()
       const picker = screen.getByRole('region', { name: 'New run' })
 
       await user.click(within(picker).getByRole('checkbox', { name: 'b.png' }))
@@ -110,12 +115,16 @@ describe('RunsPanel', () => {
         within(picker).getByRole('button', { name: 'Run on 2 images' }),
       )
 
-      expect(onRun).toHaveBeenCalledWith(['a', 'c'])
+      await waitFor(() =>
+        expect(runWorkflow).toHaveBeenCalledWith(WORKFLOW_ID, {
+          sourceIds: ['a', 'c'],
+        }),
+      )
     })
 
     it('chooses none or all, and finds images by name, choosing only those shown', async () => {
       const user = userEvent.setup()
-      renderPanel()
+      await renderPanel()
       const picker = screen.getByRole('region', { name: 'New run' })
       const all = within(picker).getByRole('checkbox', { name: 'Select all' })
 
@@ -139,8 +148,8 @@ describe('RunsPanel', () => {
       expect(within(picker).getByText('1 of 3 chosen')).toBeVisible()
     })
 
-    it('ticks a range with Shift and a click', () => {
-      renderPanel()
+    it('ticks a range with Shift and a click', async () => {
+      await renderPanel()
       const picker = screen.getByRole('region', { name: 'New run' })
       fireEvent.click(
         within(picker).getByRole('checkbox', { name: 'Select all' }),
@@ -154,8 +163,8 @@ describe('RunsPanel', () => {
       expect(within(picker).getByText('3 of 3 chosen')).toBeVisible()
     })
 
-    it('says to add input images when the workflow has none', () => {
-      renderPanel(vi.fn(), [])
+    it('says to add input images when the workflow has none', async () => {
+      await renderPanel([])
 
       const picker = screen.getByRole('region', { name: 'New run' })
       expect(
@@ -165,12 +174,12 @@ describe('RunsPanel', () => {
   })
 
   describe('the runs', () => {
-    it('lists each run, newest first, and shows the newest', () => {
+    it('lists each run, newest first, and shows the newest', async () => {
       seedRuns([
-        run({ id: 'run-2', state: RunState.Running, items: [] }),
+        run({ id: 'run-2', number: 2, state: RunState.Running, items: [] }),
         run({ id: 'run-1' }),
       ])
-      renderPanel()
+      await renderPanel()
 
       const list = screen.getByRole('list', { name: 'Runs' })
       expect(
@@ -195,9 +204,9 @@ describe('RunsPanel', () => {
           ],
         }),
       ])
-      vi.mocked(cancelWorkflowRun).mockResolvedValue(run())
+      vi.mocked(cancelRun).mockResolvedValue(run())
       const user = userEvent.setup()
-      renderPanel()
+      await renderPanel()
       const detail = screen.getByRole('region', { name: 'Run 1' })
 
       expect(
@@ -212,7 +221,7 @@ describe('RunsPanel', () => {
       ).toHaveAttribute('href', '/api/results/res-a')
 
       await user.click(within(detail).getByRole('button', { name: 'Stop' }))
-      expect(cancelWorkflowRun).toHaveBeenCalledWith({ data: { id: 'run-1' } })
+      expect(cancelRun).toHaveBeenCalledWith('run-1')
     })
 
     it('downloads a finished run as one zip, runs it again, retries the failed images and deletes it', async () => {
@@ -227,9 +236,9 @@ describe('RunsPanel', () => {
           ],
         }),
       ])
-      vi.mocked(deleteWorkflowRun).mockResolvedValue(undefined)
+      vi.mocked(deleteRun).mockResolvedValue(undefined)
       const user = userEvent.setup()
-      const onRun = renderPanel()
+      await renderPanel()
       const detail = screen.getByRole('region', { name: 'Run 1' })
 
       expect(within(detail).getByText('2 done, 1 failed')).toBeVisible()
@@ -238,7 +247,7 @@ describe('RunsPanel', () => {
       )
       expect(
         within(detail).getByRole('link', { name: 'Download all' }),
-      ).toHaveAttribute('href', '/api/workflow-runs/run-1/archive')
+      ).toHaveAttribute('href', '/api/v1/runs/run-1/file')
 
       await user.click(
         within(detail).getByRole('button', { name: 'More actions for Run 1' }),
@@ -246,7 +255,11 @@ describe('RunsPanel', () => {
       await user.click(
         await screen.findByRole('menuitem', { name: 'Retry failed images' }),
       )
-      expect(onRun).toHaveBeenLastCalledWith(['b'])
+      await waitFor(() =>
+        expect(runWorkflow).toHaveBeenLastCalledWith(WORKFLOW_ID, {
+          sourceIds: ['b'],
+        }),
+      )
 
       await user.click(
         within(detail).getByRole('button', { name: 'More actions for Run 1' }),
@@ -254,7 +267,11 @@ describe('RunsPanel', () => {
       await user.click(
         await screen.findByRole('menuitem', { name: 'Run again' }),
       )
-      expect(onRun).toHaveBeenLastCalledWith(['a', 'b', 'c'])
+      await waitFor(() =>
+        expect(runWorkflow).toHaveBeenLastCalledWith(WORKFLOW_ID, {
+          sourceIds: ['a', 'b', 'c'],
+        }),
+      )
 
       await user.click(
         within(detail).getByRole('button', { name: 'More actions for Run 1' }),
@@ -262,7 +279,7 @@ describe('RunsPanel', () => {
       await user.click(
         await screen.findByRole('menuitem', { name: 'Delete run' }),
       )
-      expect(deleteWorkflowRun).toHaveBeenCalledWith({ data: { id: 'run-1' } })
+      expect(deleteRun).toHaveBeenCalledWith('run-1')
     })
 
     it('offers only Run again when every image failed, since retrying would run the same images', async () => {
@@ -277,7 +294,7 @@ describe('RunsPanel', () => {
         }),
       ])
       const user = userEvent.setup()
-      renderPanel()
+      await renderPanel()
       const detail = screen.getByRole('region', { name: 'Run 1' })
 
       await user.click(
@@ -299,7 +316,7 @@ describe('RunsPanel', () => {
         }),
       ])
       const user = userEvent.setup()
-      renderPanel()
+      await renderPanel()
       const detail = screen.getByRole('region', { name: 'Run 1' })
 
       await user.click(
@@ -315,7 +332,7 @@ describe('RunsPanel', () => {
     it('runs again only on the images the workflow still has', async () => {
       seedRuns([run()])
       const user = userEvent.setup()
-      const onRun = renderPanel(vi.fn().mockResolvedValue(undefined), ['c'])
+      await renderPanel(['c'])
       const detail = screen.getByRole('region', { name: 'Run 1' })
 
       await user.click(
@@ -325,10 +342,14 @@ describe('RunsPanel', () => {
         await screen.findByRole('menuitem', { name: 'Run again' }),
       )
 
-      expect(onRun).toHaveBeenCalledWith(['c'])
+      await waitFor(() =>
+        expect(runWorkflow).toHaveBeenCalledWith(WORKFLOW_ID, {
+          sourceIds: ['c'],
+        }),
+      )
     })
 
-    it('says a stopped run stopped, and how far it got', () => {
+    it('says a stopped run stopped, and how far it got', async () => {
       seedRuns([
         run({
           state: RunState.Cancelled,
@@ -339,7 +360,7 @@ describe('RunsPanel', () => {
           ],
         }),
       ])
-      renderPanel()
+      await renderPanel()
 
       expect(
         within(screen.getByRole('region', { name: 'Run 1' })).getByText(
@@ -351,7 +372,7 @@ describe('RunsPanel', () => {
     it('opens a new run from the list, and goes back to the runs', async () => {
       seedRuns([run()])
       const user = userEvent.setup()
-      renderPanel()
+      await renderPanel()
 
       await user.click(screen.getByRole('button', { name: 'New run' }))
       expect(screen.getByRole('region', { name: 'New run' })).toBeVisible()
@@ -361,25 +382,71 @@ describe('RunsPanel', () => {
 
     it('shows the newest run once a run has started', async () => {
       const user = userEvent.setup()
-      const onRun = vi.fn(async () => {
-        seedRuns([run({ id: 'run-9', state: RunState.Running })])
-      })
-      renderPanel(onRun)
+      vi.mocked(runWorkflow).mockResolvedValue(
+        run({ id: 'run-9', number: 9, state: RunState.Running }),
+      )
+      await renderPanel()
 
       await user.click(screen.getByRole('button', { name: 'Run on 3 images' }))
 
+      expect(await screen.findByRole('region', { name: 'Run 9' })).toBeVisible()
+      expect(listRuns).toHaveBeenCalledTimes(1)
+    })
+
+    it('says why a run could not start', async () => {
+      vi.mocked(runWorkflow).mockRejectedValue(
+        new Error('Add at least one image.'),
+      )
+      const user = userEvent.setup()
+      await renderPanel()
+
+      await user.click(screen.getByRole('button', { name: 'Run on 3 images' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Add at least one image.',
+      )
+    })
+
+    it('says why the runs could not be read', async () => {
+      vi.mocked(listRuns).mockRejectedValue(
+        Object.assign(new Error('Sign in first.'), { status: 401 }),
+      )
+      await renderPanel()
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Sign in first.')
+    })
+
+    it('puts a run back in the list when it may not be deleted, and says why', async () => {
+      seedRuns([run()])
+      vi.mocked(deleteRun).mockRejectedValue(new Error('Stop the run first.'))
+      const user = userEvent.setup()
+      await renderPanel()
+
+      await user.click(
+        screen.getByRole('button', { name: 'More actions for Run 1' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete run' }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Stop the run first.',
+      )
       expect(await screen.findByRole('region', { name: 'Run 1' })).toBeVisible()
     })
 
-    it('says why a run could not start', () => {
-      useLibraryStore.setState({
-        runErrors: { [WORKFLOW_ID]: 'Add at least one image.' },
-      })
-      renderPanel()
-
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Add at least one image.',
+    it('goes to older runs a page at a time', async () => {
+      vi.mocked(listRuns).mockImplementation(async ({ after }) =>
+        after === undefined
+          ? { ...runPage(run({ id: 'run-2', number: 2 })), next: 'older' }
+          : { ...runPage(run()), previous: 'newer' },
       )
+      const user = userEvent.setup()
+      await renderPanel()
+
+      await user.click(screen.getByRole('button', { name: /next/i }))
+
+      expect(await screen.findByRole('region', { name: 'Run 1' })).toBeVisible()
     })
   })
 })

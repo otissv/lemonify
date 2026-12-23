@@ -1,18 +1,17 @@
 import { create } from 'zustand'
 
-import type {
-  DocumentSummary,
-  DocumentView,
-} from '@/features/documents/document'
+import type { DocumentView } from '@/features/documents/document'
 import type {
   AiRun,
   DocumentPreview,
   DocumentThumbnails,
 } from '@/features/documents/document-render'
+import type { ListRow } from '@/features/lists/row-lists'
 import {
   newSession,
   shownPipeline,
   withConfirmed,
+  withDetails,
   withUsed,
 } from '@/features/pipeline/pipeline-session'
 import { isSameItem, withNames } from '@/features/pipeline/named-item'
@@ -26,7 +25,7 @@ import type {
   WorkflowSession,
 } from '@/features/pipeline/pipeline-session'
 import type { Pipeline } from '@/features/pipeline/pipeline'
-import type { WorkflowView } from '@/server/services/workflow-service'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 
 type Keyed<T> = Readonly<Record<string, T | undefined>>
 
@@ -53,7 +52,7 @@ interface PipelineStateActions {
     error: string | undefined,
   ) => void
   /** A document's name or place was saved. */
-  saveDetails: (saved: DocumentSummary) => void
+  saveDetails: (saved: Omit<ListRow, 'revision'>) => void
   /** Names something a layer about to be added to `id` uses, before the server does. */
   nameUsed: (id: string, item: NamedItem) => void
   /** A document or workflow has another name now, in everything open that uses it. */
@@ -179,20 +178,15 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
   },
   saveDetails: ({ id, name, detailsRevision, updatedAt }) => {
     set(({ sessions }) =>
-      withSession(sessions, id, (session) =>
-        session.kind === 'document' &&
-        session.confirmed.detailsRevision <= detailsRevision
-          ? {
-              ...session,
-              confirmed: {
-                ...session.confirmed,
-                name,
-                detailsRevision,
-                updatedAt: laterTime(session.confirmed.updatedAt, updatedAt),
-              },
-            }
-          : session,
-      ),
+      withSession(sessions, id, (session) => {
+        const { confirmed: held } = session
+        if (held.detailsRevision > detailsRevision) return session
+        return withDetails(session, {
+          name,
+          detailsRevision,
+          updatedAt: laterTime(held.updatedAt, updatedAt),
+        })
+      }),
     )
   },
   nameUsed: (id, item) => {

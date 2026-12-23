@@ -1,7 +1,7 @@
 import { createIsomorphicFn } from '@tanstack/react-start'
 
 import { createApiClient } from '@/features/api/api-client'
-import { API_PREFIX } from '@/features/api/contract'
+import { API_PREFIX } from '@/features/api/api-address'
 import { TAB_ID } from '@/features/realtime/tab-id'
 import { TAB_HEADER } from '@/features/realtime/realtime-events'
 

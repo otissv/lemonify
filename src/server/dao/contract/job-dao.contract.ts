@@ -9,7 +9,8 @@ import {
   PreviewCopyOf,
 } from '../../jobs/job-types.ts'
 import type { JobRecord, JobResult } from '../../jobs/job-types.ts'
-import type { JobDao } from '../job-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
+import type { JobDao, JobFilter } from '../job-dao.ts'
 
 export type JobFixture = {
   dao: JobDao
@@ -348,10 +349,52 @@ export function jobDaoContract(
       expect(
         (await dao.list('ann', { kind: JobKind.Export })).map(({ id }) => id),
       ).toEqual(['c'])
-      expect((await dao.list('ann', { limit: 1 })).map(({ id }) => id)).toEqual(
-        ['c'],
-      )
       expect(await dao.list('bob', {})).toEqual([])
+      expect(await dao.list('ann', { workflowRunIds: ['run-1'] })).toEqual([])
+      expect(await dao.list('ann', { workflowRunIds: [] })).toEqual([])
+      await close()
+    })
+
+    it('gives a page of a User’s Jobs either side of one, in either order', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.enqueue([
+        documentJob('a', 'doc-1', { createdAt: T0 }),
+        documentJob('b', 'doc-1', { createdAt: T1 }),
+        documentJob('c', 'doc-2', { createdAt: T1 }),
+        documentJob('d', 'doc-1', { createdAt: T2 }),
+      ])
+      const idsOf = async (
+        filter: JobFilter,
+        request: PageRequest,
+        ownerId = 'ann',
+      ): Promise<string[]> =>
+        (await dao.listPage(ownerId, filter, request)).map(({ id }) => id)
+      const position = { key: T1, id: 'c' }
+
+      expect(await idsOf({}, { limit: 2, descending: true })).toEqual([
+        'd',
+        'c',
+      ])
+      expect(
+        await idsOf(
+          {},
+          {
+            limit: 5,
+            descending: true,
+            from: { position, backwards: false },
+          },
+        ),
+      ).toEqual(['b', 'a'])
+      expect(
+        await idsOf(
+          {},
+          { limit: 5, descending: true, from: { position, backwards: true } },
+        ),
+      ).toEqual(['d'])
+      expect(
+        await idsOf({ documentId: 'doc-1' }, { limit: 5, descending: false }),
+      ).toEqual(['a', 'b', 'd'])
+      expect(await idsOf({}, { limit: 5, descending: true }, 'bob')).toEqual([])
       await close()
     })
 

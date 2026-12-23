@@ -5,7 +5,7 @@ import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { requestPreview } from '@/features/render/render-functions'
 import { NOT_MEASURED, addTool } from '@/features/tools/add-tool'
 import { JobKind, JobState } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 import {

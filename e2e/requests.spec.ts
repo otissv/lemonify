@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import { expectPictureShown } from './picture.ts'
 import type { Manifest } from './seed.ts'
+import { newWorkflow, uniqueName } from './workflow-page.ts'
 
 /**
  * How many times a tab asks the server for data: nothing while the person only
@@ -106,6 +107,31 @@ test('a rename and a move each ask once', async ({ page }) => {
     saved,
   )
   await expect(list.getByRole('link').first()).toHaveText(`${name} renamed`)
+})
+
+test('a workflow’s page asks for nothing while the person only looks, and a rename asks once', async ({
+  page,
+}, testInfo) => {
+  const name = uniqueName(testInfo, 'Quiet')
+  await newWorkflow(page, name)
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(QUIET_MS)
+  expect(await askedDuring(page, () => page.waitForTimeout(QUIET_MS))).toEqual(
+    [],
+  )
+
+  const link = page
+    .getByRole('list', { name: 'Workflows' })
+    .getByRole('link', { name, exact: true })
+  expect(
+    await askedDuring(page, async () => {
+      await link.press('F2')
+      await page
+        .getByRole('textbox', { name: 'Document name' })
+        .fill(`${name} renamed`)
+      await page.keyboard.press('Enter')
+    }),
+  ).toEqual([expect.stringMatching(/^PATCH \/api\/v1\/workflows\//)])
 })
 
 /** Last, since the document it makes has the name of one the others look for. */

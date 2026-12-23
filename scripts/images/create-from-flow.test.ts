@@ -180,7 +180,12 @@ describe('making a workflow from a document, and a document from a workflow, on 
         '[]',
       ),
     ).rejects.toThrow(/--from-document/)
-    await expect(cli('workflow', 'create')).rejects.toThrow(/name/)
+  })
+
+  it('names a workflow itself when it is given no name', async () => {
+    const { workflow } = await cli<Flow>('workflow', 'create')
+
+    expect(workflow.name).toMatch(/^Workflow \d+$/)
   })
 
   it('makes a document from a workflow, with the input image in its input layer, now a pixel layer', async () => {

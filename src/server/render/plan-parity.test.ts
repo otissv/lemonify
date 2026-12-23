@@ -329,6 +329,7 @@ describe('the browser plans a pipeline as the server does, from what the server 
         } satisfies Pipeline,
       },
       revision: 0,
+      detailsRevision: 0,
       historyCursor: 0,
       createdAt: NOW,
       updatedAt: NOW,

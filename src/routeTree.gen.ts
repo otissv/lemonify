@@ -27,7 +27,6 @@ import { Route as ApiSourcesIdRouteImport } from './routes/api/sources.$id'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
 import { Route as ApiLutsIdFormatRouteImport } from './routes/api/luts.$id.$format'
 import { Route as ApiOnnxModelsNameFileRouteImport } from './routes/api/onnx-models.$name.$file'
-import { Route as ApiWorkflowRunsIdArchiveRouteImport } from './routes/api/workflow-runs.$id.archive'
 import { Route as ApiPreviewCopiesResultsKeyInfoRouteImport } from './routes/api/preview-copies.results.$key.info'
 import { Route as ApiPreviewCopiesSourcesIdInfoRouteImport } from './routes/api/preview-copies.sources.$id.info'
 import { Route as ApiDocumentsIdPicturesKeyInfoRouteImport } from './routes/api/documents.$id.pictures.$key.info'
@@ -129,12 +128,6 @@ const ApiOnnxModelsNameFileRoute = ApiOnnxModelsNameFileRouteImport.update({
   path: '/api/onnx-models/$name/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiWorkflowRunsIdArchiveRoute =
-  ApiWorkflowRunsIdArchiveRouteImport.update({
-    id: '/api/workflow-runs/$id/archive',
-    path: '/api/workflow-runs/$id/archive',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiPreviewCopiesResultsKeyInfoRoute =
   ApiPreviewCopiesResultsKeyInfoRouteImport.update({
     id: '/api/preview-copies/results/$key/info',
@@ -215,7 +208,6 @@ export interface FileRoutesByFullPath {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
-  '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
   '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
   '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
   '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
@@ -246,7 +238,6 @@ export interface FileRoutesByTo {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
-  '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
   '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
   '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
   '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
@@ -278,7 +269,6 @@ export interface FileRoutesById {
   '/api/v1/$': typeof ApiV1SplatRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
-  '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
   '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
   '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
   '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
@@ -311,7 +301,6 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
-    | '/api/workflow-runs/$id/archive'
     | '/api/preview-copies/results/$key/info'
     | '/api/preview-copies/sources/$id/info'
     | '/api/documents/$id/pictures/$key/info'
@@ -342,7 +331,6 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
-    | '/api/workflow-runs/$id/archive'
     | '/api/preview-copies/results/$key/info'
     | '/api/preview-copies/sources/$id/info'
     | '/api/documents/$id/pictures/$key/info'
@@ -373,7 +361,6 @@ export interface FileRouteTypes {
     | '/api/v1/$'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
-    | '/api/workflow-runs/$id/archive'
     | '/api/preview-copies/results/$key/info'
     | '/api/preview-copies/sources/$id/info'
     | '/api/documents/$id/pictures/$key/info'
@@ -402,7 +389,6 @@ export interface RootRouteChildren {
   ApiResultsIdRoute: typeof ApiResultsIdRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
   ApiOnnxModelsNameFileRoute: typeof ApiOnnxModelsNameFileRoute
-  ApiWorkflowRunsIdArchiveRoute: typeof ApiWorkflowRunsIdArchiveRoute
   ApiPreviewCopiesResultsKeyInfoRoute: typeof ApiPreviewCopiesResultsKeyInfoRoute
   ApiPreviewCopiesSourcesIdInfoRoute: typeof ApiPreviewCopiesSourcesIdInfoRoute
   ApiDocumentsIdPicturesKeyInfoRoute: typeof ApiDocumentsIdPicturesKeyInfoRoute
@@ -543,13 +529,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOnnxModelsNameFileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/workflow-runs/$id/archive': {
-      id: '/api/workflow-runs/$id/archive'
-      path: '/api/workflow-runs/$id/archive'
-      fullPath: '/api/workflow-runs/$id/archive'
-      preLoaderRoute: typeof ApiWorkflowRunsIdArchiveRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/preview-copies/results/$key/info': {
       id: '/api/preview-copies/results/$key/info'
       path: '/api/preview-copies/results/$key/info'
@@ -674,7 +653,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiResultsIdRoute: ApiResultsIdRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
   ApiOnnxModelsNameFileRoute: ApiOnnxModelsNameFileRoute,
-  ApiWorkflowRunsIdArchiveRoute: ApiWorkflowRunsIdArchiveRoute,
   ApiPreviewCopiesResultsKeyInfoRoute: ApiPreviewCopiesResultsKeyInfoRoute,
   ApiPreviewCopiesSourcesIdInfoRoute: ApiPreviewCopiesSourcesIdInfoRoute,
   ApiDocumentsIdPicturesKeyInfoRoute: ApiDocumentsIdPicturesKeyInfoRoute,

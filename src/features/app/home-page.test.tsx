@@ -1,13 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DocumentSummary } from '@/features/documents/document'
 import { listDocuments } from '@/features/documents/documents-client'
 import { listSources } from '@/features/sources/source-functions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
-import type { WorkflowView } from '@/server/services/workflow-service'
+import {
+  freeWorkflowName,
+  listWorkflows,
+} from '@/features/workflows/workflows-client'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 
 import { documentView, documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
@@ -21,6 +24,7 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
@@ -29,9 +33,12 @@ vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
   deleteSource: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
-  createWorkflowFn: vi.fn(),
+  createWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 const MINUTE = 60_000
@@ -76,7 +83,8 @@ describe('HomePage', () => {
   beforeEach(() => {
     resetStores()
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
+    vi.mocked(freeWorkflowName).mockResolvedValue('Workflow 1')
     vi.mocked(listSources).mockResolvedValue([])
   })
 
@@ -252,10 +260,12 @@ describe('HomePage', () => {
       ).not.toBeInTheDocument()
     })
 
-    it('lists up to five, newest changed first, each linking to its workflow', async () => {
+    it('asks for the five changed last, each linking to its workflow', async () => {
       vi.mocked(listWorkflows).mockResolvedValue(
-        Array.from({ length: 7 }, (_, index) =>
-          flowView(index + 1, minutesAgo((7 - index) * 10)),
+        workflowPage(
+          ...Array.from({ length: 5 }, (_, index) =>
+            flowView(7 - index, minutesAgo((index + 1) * 10)),
+          ),
         ),
       )
       await renderApp()
@@ -270,6 +280,10 @@ describe('HomePage', () => {
         expect.stringContaining('Flow 4'),
         expect.stringContaining('Flow 3'),
       ])
+      expect(listWorkflows).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: 'changed', limit: 5 }),
+        expect.anything(),
+      )
       expect(links[0]).toHaveAttribute(
         'href',
         '/workflows/10000000-0000-4000-8000-000000000007',

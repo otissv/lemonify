@@ -36,6 +36,9 @@ import {
   WorkflowHistoryPatchSchema,
 } from '@/features/workflows/workflow-change'
 import { WorkflowDefinitionSchema } from '@/features/workflows/workflow'
+import { jobViewSchema } from '@/features/jobs/job-view'
+import { runViewSchema } from '@/features/workflows/workflow-run'
+import { workflowSummarySchema } from '@/features/workflows/workflow-view'
 import { JsonValueSchema } from '@/lib/json-value'
 
 /** The parts of the API's inputs and answers the document describes once, by the name it gives them. A schema that holds itself needs one. */
@@ -49,6 +52,7 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   GroupMember: GroupMemberSchema,
   GroupStep: GroupStepSchema,
   Image: sourceSummarySchema,
+  Job: jobViewSchema,
   JsonValue: JsonValueSchema,
   Mask: MaskSchema,
   MaskStep: MaskStepSchema,
@@ -64,6 +68,8 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   WorkflowChange: WorkflowChangeSchema,
   WorkflowDefinition: WorkflowDefinitionSchema,
   WorkflowHistoryEntry: WorkflowHistoryPatchSchema,
+  WorkflowRun: runViewSchema,
+  WorkflowSummary: workflowSummarySchema,
 }
 
 const LOCAL = '#/$defs/'

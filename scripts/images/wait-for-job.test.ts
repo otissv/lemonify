@@ -6,7 +6,7 @@ import {
   JobState,
   RAN_ON_CPU_NOTICE,
 } from '../../src/server/jobs/job-types.ts'
-import type { JobView } from '../../src/server/services/job-service.ts'
+import type { JobView } from '../../src/features/jobs/job-view.ts'
 import { waitForJob } from './wait-for-job.ts'
 
 function appEnding(ranOnCpu: boolean): App {

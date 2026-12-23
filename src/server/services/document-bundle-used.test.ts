@@ -134,7 +134,8 @@ describe('a document file with layers that use other items', () => {
     await t.app.bundles.importDocument(t.ann, bundle)
 
     expect((await t.app.documents.list(t.ann)).items).toHaveLength(6)
-    const names = (await t.app.workflows.list(t.ann)).map(({ name }) => name)
+    const { items } = await t.app.workflows.list(t.ann)
+    const names = items.map(({ name }) => name)
     expect(names.sort()).toEqual(['Brand', 'Brand 2'])
   })
 
@@ -164,7 +165,7 @@ describe('a document file with layers that use other items', () => {
       t.app.bundles.importDocument(t.bob, file('broken.lemon')),
     ).rejects.toThrow(ValidationError)
     expect((await t.app.documents.list(t.bob)).items).toEqual([])
-    expect(await t.app.workflows.list(t.bob)).toEqual([])
+    expect((await t.app.workflows.list(t.bob)).items).toEqual([])
     expect(await t.app.sources.list(t.bob)).toEqual([])
   })
 
@@ -194,7 +195,7 @@ describe('a document file with layers that use other items', () => {
       t.app.bundles.importDocument(t.bob, file('old.lemon')),
     ).rejects.toThrow(ValidationError)
     expect((await t.app.documents.list(t.bob)).items).toEqual([])
-    expect(await t.app.workflows.list(t.bob)).toEqual([])
+    expect((await t.app.workflows.list(t.bob)).items).toEqual([])
     expect(await t.app.sources.list(t.bob)).toEqual([])
   })
 

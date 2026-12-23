@@ -6,7 +6,7 @@ import { CreateFromDialog } from '@/features/create-from/create-from-dialog'
 import { listDocuments } from '@/features/documents/documents-client'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 import { useUiStore } from '@/store/ui-store'
@@ -18,7 +18,7 @@ import {
   documentRow,
 } from '@/test/document-fixtures'
 import { renderWithQuery } from '@/test/render-with-query'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ invalidate: vi.fn() }),
@@ -29,12 +29,17 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 
 const blur = createSharpStep('blur')
@@ -48,7 +53,9 @@ beforeEach(() => {
       documentRow('d2', 'Badge'),
     ),
   )
-  vi.mocked(listWorkflows).mockResolvedValue([workflowView('w1', 'Brand')])
+  vi.mocked(listWorkflows).mockResolvedValue(
+    workflowPage(workflowView('w1', 'Brand')),
+  )
   useLibraryStore.setState({
     status: SourcesStatus.Ready,
     sources: [

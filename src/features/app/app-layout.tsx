@@ -6,7 +6,7 @@ import { useDebugFromAddress } from '@/features/app/debug-flag'
 import { ImageOpenerProvider } from '@/features/app/image-opener'
 import { CreateFromDialog } from '@/features/create-from/create-from-dialog'
 import { NewDocumentDialog } from '@/features/documents/new-document-dialog'
-import { useSavedDocumentRows } from '@/features/documents/use-saved-document-rows'
+import { useSavedRows } from '@/features/app/use-saved-rows'
 import { KeybindingsProvider } from '@/features/keybindings/keybindings-context'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
@@ -94,7 +94,7 @@ export function AppLayout(): React.JSX.Element {
   })
 
   useRealtime()
-  useSavedDocumentRows()
+  useSavedRows()
   const settled = usePreferencesSettled()
   useDebugFromAddress(settled)
 

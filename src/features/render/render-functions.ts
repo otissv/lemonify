@@ -5,7 +5,7 @@ import { ExportSettingsSchema } from '@/features/export/export-settings'
 import { PROTECTED_CHAIN, protectedChain } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
 
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import type { ClearedResults } from '@/server/services/render-service'
 
 const DocumentSchema = z.object({ documentId: z.string().min(1) })

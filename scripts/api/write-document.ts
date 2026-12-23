@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { breakingChanges } from '@/features/api/breaking-changes'
-import { API_VERSION, apiContract } from '@/features/api/contract'
+import { API_VERSION } from '@/features/api/api-address'
+import { apiContract } from '@/features/api/contract'
 import { describeApi } from '@/server/api/openapi-document'
 
 const FILE = path.resolve('docs', 'api', `openapi.v${API_VERSION}.json`)

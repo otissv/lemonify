@@ -31,9 +31,9 @@ import type {
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
 import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { resetStores } from '@/store/reset-stores'
 import { usePipelineStore } from '@/store/pipeline-store'
@@ -45,6 +45,7 @@ import {
 } from '@/test/document-fixtures'
 import { pipelineOf } from '@/test/pipelines'
 import { renderApp } from '@/test/render-app'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 const { engine } = vi.hoisted(() => ({
   engine: {
@@ -74,9 +75,13 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -169,7 +174,7 @@ function enginePicture(): HTMLElement {
 beforeEach(() => {
   resetStores()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-  vi.mocked(listWorkflows).mockResolvedValue([])
+  vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(getDocument).mockResolvedValue(view)
   vi.mocked(getDrawing).mockResolvedValue(inputs())

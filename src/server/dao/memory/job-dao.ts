@@ -8,6 +8,8 @@ import type {
   JobDao,
   JobFilter,
 } from '../job-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
+import { pageItems } from './page-rows.ts'
 
 function waitingOrder(a: JobRecord, b: JobRecord): number {
   return (
@@ -41,19 +43,36 @@ export class MemoryJobDao implements JobDao {
     return job === undefined ? null : { ...job }
   }
 
-  async list(ownerId: string, filter: JobFilter): Promise<JobRecord[]> {
-    const jobs = [...this.#jobs.values()].filter(
+  #filtered(ownerId: string, filter: JobFilter): JobRecord[] {
+    return [...this.#jobs.values()].filter(
       (job) =>
         job.ownerId === ownerId &&
         (filter.state === undefined || filter.state.includes(job.state)) &&
         (filter.kind === undefined || job.kind === filter.kind) &&
         (filter.documentId === undefined ||
           job.documentId === filter.documentId) &&
-        (filter.workflowRunId === undefined ||
-          job.workflowRunId === filter.workflowRunId),
+        (filter.workflowRunIds === undefined ||
+          (job.workflowRunId !== null &&
+            filter.workflowRunIds.includes(job.workflowRunId))),
     )
-    jobs.sort(newestFirst)
-    return jobs.slice(0, filter.limit ?? jobs.length).map((job) => ({ ...job }))
+  }
+
+  async list(ownerId: string, filter: JobFilter): Promise<JobRecord[]> {
+    const jobs = this.#filtered(ownerId, filter).sort(newestFirst)
+    return jobs.map((job) => ({ ...job }))
+  }
+
+  async listPage(
+    ownerId: string,
+    filter: JobFilter,
+    request: PageRequest,
+  ): Promise<JobRecord[]> {
+    const page = pageItems(
+      this.#filtered(ownerId, filter),
+      ({ id, createdAt }) => ({ key: createdAt, id }),
+      request,
+    )
+    return page.map((job) => ({ ...job }))
   }
 
   async listActive(filter: ActiveJobFilter): Promise<JobRecord[]> {

@@ -27,8 +27,10 @@ import type { Handlers } from './handlers/handlers.ts'
 import { CreateFromHandler } from './handlers/create-from-handler.ts'
 import { DocumentBundleHandler } from './handlers/document-bundle-handler.ts'
 import { DocumentHandler } from './handlers/document-handler.ts'
+import { JobHandler } from './handlers/job-handler.ts'
 import { KeybindingHandler } from './handlers/keybinding-handler.ts'
 import { RenderHandler } from './handlers/render-handler.ts'
+import { WorkflowHandler } from './handlers/workflow-handler.ts'
 import { ChannelClient } from './channel/channel-client.ts'
 import type { ChangePublisher } from './realtime/change-publisher.ts'
 import { RealtimeHub } from './realtime/hub.ts'
@@ -501,8 +503,10 @@ export async function createApp(
       bundles: new DocumentBundleHandler(bundles),
       createFrom: new CreateFromHandler(createFrom),
       documents: new DocumentHandler(documents),
+      jobs: new JobHandler(jobs),
       keybindings: new KeybindingHandler(keybindings),
       renders: new RenderHandler(renders),
+      workflows: new WorkflowHandler(workflows),
     },
     aiTools,
     realtime,

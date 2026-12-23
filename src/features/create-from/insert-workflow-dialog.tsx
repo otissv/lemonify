@@ -2,20 +2,18 @@ import { useCallback, useState } from 'react'
 
 import { ChoiceField } from '@/features/create-from/choice-field'
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
+import { ItemChooser } from '@/features/create-from/item-chooser'
 import {
   NO_IMAGE,
   useImageChoices,
 } from '@/features/create-from/use-image-choices'
-import { useItemChoices } from '@/features/create-from/use-item-choices'
+import { useWorkflowChoices } from '@/features/create-from/use-workflow-choices'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { embeddedWorkflow } from '@/features/workflows/workflows-client'
 import { errorMessage } from '@/lib/error-message'
 import { useUiStore } from '@/store/ui-store'
 
-const LOAD_FAILED = 'Your workflows could not be loaded.'
 const INSERT_FAILED = 'The workflow could not be added.'
-const NO_WORKFLOWS = 'You have no workflows yet.'
 
 interface InsertWorkflowDialogProps {
   documentId: string
@@ -30,17 +28,13 @@ export function InsertWorkflowDialog({
 }: InsertWorkflowDialogProps): React.JSX.Element {
   const setCreateFrom = useUiStore((state) => state.setCreateFrom)
   const selectStep = useUiStore((state) => state.selectStep)
-  const workflows = useItemChoices({
-    load: listWorkflows,
-    loadFailed: LOAD_FAILED,
-    none: NO_WORKFLOWS,
-  })
+  const workflows = useWorkflowChoices()
   const images = useImageChoices()
   const [sourceId, setSourceId] = useState(NO_IMAGE)
   const [problem, setProblem] = useState<string | undefined>(undefined)
   const [sending, setSending] = useState(false)
-  const workflowId = workflows.chosen
-  const busy = sending || workflows.loading || workflowId === ''
+  const workflowId = workflows.chosen?.value
+  const busy = sending || workflows.loading || workflowId === undefined
 
   const handleOpenChange = useCallback(
     (open: boolean): void => {
@@ -50,7 +44,7 @@ export function InsertWorkflowDialog({
   )
 
   const handleSubmit = useCallback((): void => {
-    if (workflowId === '') return
+    if (workflowId === undefined) return
     setSending(true)
     setProblem(undefined)
     void (async () => {
@@ -80,12 +74,11 @@ export function InsertWorkflowDialog({
       onOpenChange={handleOpenChange}
       onSubmit={handleSubmit}
     >
-      <ChoiceField
+      <ItemChooser
         label="Workflow"
-        value={workflowId}
-        choices={workflows.choices}
-        disabled={sending || workflows.loading}
-        onChange={workflows.choose}
+        plural="workflows"
+        items={workflows}
+        disabled={sending}
       />
       <ChoiceField
         label="Image for its input layer"

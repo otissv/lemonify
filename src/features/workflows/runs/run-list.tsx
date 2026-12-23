@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button'
 import { RunProgress } from '@/features/workflows/runs/run-progress'
 import { runName, runSummary } from '@/features/workflows/runs/run-text'
 import { cn } from '@/lib/utils'
-import { RunState } from '@/server/dao/workflow-dao'
-import type { RunView } from '@/server/services/workflow-service'
+import { RunState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
 
 interface RunListProps {
   runs: ReadonlyArray<RunView>
   selectedId: string | undefined
   onSelect: (runId: string) => void
-  onStop: (runId: string) => void
+  onStop: (run: RunView) => void
 }
 
 interface RunRowProps {
@@ -19,7 +19,7 @@ interface RunRowProps {
   name: string
   selected: boolean
   onSelect: (runId: string) => void
-  onStop: (runId: string) => void
+  onStop: (run: RunView) => void
 }
 
 function RunRow({
@@ -34,7 +34,7 @@ function RunRow({
   }
 
   function handleStop(): void {
-    onStop(run.id)
+    onStop(run)
   }
 
   return (
@@ -79,11 +79,11 @@ export function RunList({
 }: RunListProps): React.JSX.Element {
   return (
     <ul aria-label="Runs" className="flex flex-col gap-0.5">
-      {runs.map((run, index) => (
+      {runs.map((run) => (
         <RunRow
           key={run.id}
           run={run}
-          name={runName(index, runs.length)}
+          name={runName(run)}
           selected={run.id === selectedId}
           onSelect={onSelect}
           onStop={onStop}

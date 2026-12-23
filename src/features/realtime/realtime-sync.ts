@@ -50,17 +50,24 @@ export function createListRefresher(
   }
 }
 
+/** What a change made somewhere else does to one kind of list. */
+export type ListSync = {
+  /** One was made, renamed, moved or deleted: reads the lists again. */
+  changed: () => Promise<void>
+  /** One was edited, which can move it in the lists sorted by change. */
+  edited: () => Promise<void>
+}
+
 export type RealtimeSyncOptions = {
   /** This tab, whose own changes came with the replies to its requests. */
   tab: string
-  /** Reads the workflows and key bindings again. */
-  invalidate: () => Promise<void> | void
   /** Marks everything read into the query cache out of date, and reads what is shown. */
   readAgain: () => Promise<void>
-  /** The documents changed somewhere else: reads their lists again. */
-  documentsChanged: () => Promise<void>
-  /** A document was edited somewhere else, which can move it in the lists sorted by change. */
-  documentEdited: () => Promise<void>
+  documents: ListSync
+  workflows: ListSync
+  /** A workflow run started, got further, ended or was deleted: reads that run again. */
+  runChanged: (runId: string) => Promise<void>
+  keybindingsChanged: () => Promise<void>
   openItemId: () => string | undefined
   /** Moves away from a document or workflow that no longer exists. */
   leaveItem: (deleted: VisitedItem) => void
@@ -74,10 +81,19 @@ export type RealtimeSync = {
 
 /** What each realtime event does to this tab. Events only say what changed; the content is read through the usual authorised calls. */
 export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
-  const lists = createListRefresher(options.invalidate)
+  const runs = new Map<string, ListRefresher>()
   const library = createListRefresher(() =>
     useLibraryStore.getState().refreshSources(),
   )
+
+  /** Reads a run again; the images of one can end faster than it is read. */
+  async function runChanged(runId: string): Promise<void> {
+    const refresher =
+      runs.get(runId) ?? createListRefresher(() => options.runChanged(runId))
+    runs.set(runId, refresher)
+    await refresher.request()
+    runs.delete(runId)
+  }
 
   /** A document or workflow changed, so what uses each library image may have too. */
   function usageChanged(): void {
@@ -105,16 +121,20 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
         case 'documents.changed':
           usageChanged()
           if (event.tab === options.tab) return
-          void options.documentsChanged()
+          void options.documents.changed()
           void refreshUsedNames('document')
           return
         case 'workflows.changed':
           usageChanged()
-          void lists.request()
+          if (event.tab === options.tab) return
+          void options.workflows.changed()
           void refreshUsedNames('workflow')
           return
+        case 'run.changed':
+          if (event.tab !== options.tab) void runChanged(event.runId)
+          return
         case 'keybindings.changed':
-          void lists.request()
+          if (event.tab !== options.tab) void options.keybindingsChanged()
           return
         case 'sources.changed':
           planInputCache.forgetImages()
@@ -137,7 +157,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           usageChanged()
           planInputCache.forgetItem(event.documentId)
           if (event.tab === options.tab) return
-          void options.documentEdited()
+          void options.documents.edited()
           void reconcile(event.documentId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -146,6 +166,8 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
         case 'workflow.updated':
           usageChanged()
           planInputCache.forgetItem(event.workflowId)
+          if (event.tab === options.tab) return
+          void options.workflows.edited()
           void reconcile(event.workflowId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -179,7 +201,6 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
       planInputCache.forgetChangeable()
       jobsMayHaveEnded()
       await Promise.all([
-        lists.request(),
         options.readAgain(),
         library.request(),
         useLibraryStore.getState().refreshResults(),

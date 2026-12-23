@@ -6,7 +6,6 @@ import type { Pipeline } from '@/features/pipeline/pipeline'
 import { sourceName } from '@/features/workflows/create-from'
 import { sourceNoun } from '@/features/create-from/create-from-request'
 import { errorMessage } from '@/lib/error-message'
-import { uniqueName } from '@/lib/unique-name'
 import { useUiStore } from '@/store/ui-store'
 
 const LOAD_FAILED = 'What to make it from could not be loaded.'
@@ -16,8 +15,8 @@ export type LoadedSource<Source> = {
   source: Source
   pipeline: Pipeline
   name: string
-  /** The names already used by the kind of item being made, among which are all that hold `name`. */
-  taken: (name: string) => Promise<ReadonlyArray<{ name: string }>>
+  /** `name`, or one like it that no other item of the kind being made has. */
+  freeName: (name: string) => Promise<string>
 }
 
 type CreateFrom<Source> = {
@@ -43,7 +42,6 @@ export function useCreateFrom<Source>(
   load: () => Promise<LoadedSource<Source>>,
   stepId: string | undefined,
   whole: string,
-  maxName: number,
 ): CreateFrom<Source> {
   const setCreateFrom = useUiStore((state) => state.setCreateFrom)
   const showItem = useShowItem()
@@ -60,7 +58,7 @@ export function useCreateFrom<Source>(
         const loaded = await load()
         if (!live) return
         const base = sourceName(loaded.pipeline, stepId, loaded.name)
-        const suggested = uniqueName(base, await loaded.taken(base), maxName)
+        const suggested = await loaded.freeName(base)
         if (!live) return
         setSource(loaded.source)
         setNoun(sourceNoun(loaded.pipeline, stepId, whole))
@@ -74,7 +72,7 @@ export function useCreateFrom<Source>(
     return () => {
       live = false
     }
-  }, [load, stepId, whole, maxName])
+  }, [load, stepId, whole])
 
   const close = useCallback((): void => {
     setCreateFrom(undefined)

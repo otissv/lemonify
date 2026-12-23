@@ -10,7 +10,7 @@ import {
   updateDocument,
 } from '@/features/documents/documents-client'
 import type { DocumentSummary } from '@/features/documents/document'
-import { documentsChanged } from '@/features/documents/documents-queries'
+import { documentLists } from '@/features/documents/documents-queries'
 import { downloadDocument } from '@/features/documents/download-document'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { waitForJob } from '@/features/jobs/follow-job'
@@ -23,15 +23,15 @@ import {
   deleteWorkflow,
   getWorkflow,
   listWorkflows,
-  renameWorkflow,
-} from '@/features/workflows/workflow-functions'
+  updateWorkflow,
+} from '@/features/workflows/workflows-client'
 import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
 import {
   documentView,
   previewJob,
   documentPage,
 } from '@/test/document-fixtures'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
@@ -45,11 +45,12 @@ vi.mock('@/features/documents/documents-client', () => ({
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
   deleteWorkflow: vi.fn(),
-  renameWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -124,9 +125,9 @@ describe('AppLayout', () => {
   beforeEach(() => {
     localStorage.clear()
     resetStores()
-    vi.mocked(listWorkflows).mockResolvedValue([])
-    vi.mocked(getWorkflow).mockImplementation(async ({ data }) =>
-      Promise.resolve(workflowView(data.id, 'Web sizes')),
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
+    vi.mocked(getWorkflow).mockImplementation(async (id) =>
+      workflowView(id, 'Web sizes'),
     )
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
@@ -382,7 +383,9 @@ describe('AppLayout', () => {
 
     it('shows only the workflows on a workflow’s page', async () => {
       vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
-      vi.mocked(listWorkflows).mockResolvedValue([workflowView('w1', 'Sizes')])
+      vi.mocked(listWorkflows).mockResolvedValue(
+        workflowPage(workflowView('w1', 'Sizes')),
+      )
       await renderApp('/workflows/w1')
 
       expect(
@@ -472,9 +475,9 @@ describe('AppLayout', () => {
     })
 
     it('lists the workflows the server holds', async () => {
-      vi.mocked(listWorkflows).mockResolvedValue([
-        workflowView('w1', 'Saved earlier'),
-      ])
+      vi.mocked(listWorkflows).mockResolvedValue(
+        workflowPage(workflowView('w1', 'Saved earlier')),
+      )
       await renderApp('/workflows/w1')
 
       expect(
@@ -521,12 +524,14 @@ describe('AppLayout', () => {
     })
 
     it('searches the workflows by name', async () => {
-      vi.mocked(listWorkflows).mockResolvedValue([
-        workflowView('w1', 'Web sizes'),
-        workflowView('w2', 'Print'),
-      ])
+      const all = [workflowView('w1', 'Web sizes'), workflowView('w2', 'Print')]
+      vi.mocked(listWorkflows).mockImplementation(async ({ q }) =>
+        workflowPage(
+          ...all.filter(({ name }) => name.toLowerCase().includes(q)),
+        ),
+      )
       const user = userEvent.setup()
-      await renderApp('/workflows/w1')
+      const { router } = await renderApp('/workflows/w1')
 
       await user.type(
         within(sidebar()).getByRole('searchbox', { name: 'Search workflows' }),
@@ -534,11 +539,19 @@ describe('AppLayout', () => {
       )
 
       expect(
-        within(sidebar()).getByRole('link', { name: 'Print' }),
+        await within(sidebar()).findByRole('link', { name: 'Print' }),
       ).toBeVisible()
-      expect(
-        within(sidebar()).queryByRole('link', { name: 'Web sizes' }),
-      ).toBeNull()
+      await waitFor(() => {
+        expect(
+          within(screen.getByRole('region', { name: 'Open now' })).getByRole(
+            'link',
+            { name: 'Web sizes' },
+          ),
+        ).toBeVisible()
+      })
+      expect(router.state.location.search).toMatchObject({
+        'workflows.q': 'prin',
+      })
     })
 
     it('deletes a document and leaves its page', async () => {
@@ -813,17 +826,16 @@ describe('AppLayout', () => {
       path = '/workflows/w1',
       others: ReadonlyArray<ReturnType<typeof workflowView>> = [],
     ) {
-      vi.mocked(listWorkflows).mockResolvedValue([
-        workflowView('w1', 'Web sizes'),
-        ...others,
-      ])
+      vi.mocked(listWorkflows).mockResolvedValue(
+        workflowPage(workflowView('w1', 'Web sizes'), ...others),
+      )
       const user = userEvent.setup()
       const rendered = await renderApp(path)
       return { user, ...rendered }
     }
 
     it('renames a workflow in place on a double-click, and saves it on Enter', async () => {
-      vi.mocked(renameWorkflow).mockResolvedValue({
+      vi.mocked(updateWorkflow).mockResolvedValue({
         ...workflowView('w1', 'Resize'),
       })
       const { user } = await showWorkflows()
@@ -833,13 +845,14 @@ describe('AppLayout', () => {
       )
       await user.keyboard('Resize{Enter}')
 
-      expect(renameWorkflow).toHaveBeenCalledWith({
-        data: { id: 'w1', name: 'Resize' },
+      expect(updateWorkflow).toHaveBeenCalledWith('w1', {
+        detailsRevision: 0,
+        name: 'Resize',
       })
     })
 
     it('shows the new name at once, before the server has answered', async () => {
-      vi.mocked(renameWorkflow).mockReturnValue(new Promise(() => {}))
+      vi.mocked(updateWorkflow).mockReturnValue(new Promise(() => {}))
       const { user } = await showWorkflows()
 
       await user.dblClick(
@@ -852,7 +865,10 @@ describe('AppLayout', () => {
       ).toBeVisible()
     })
 
-    it('refuses a name another workflow has without asking the server', async () => {
+    it('goes back to the old name, and says why, when another workflow has the new one', async () => {
+      vi.mocked(updateWorkflow).mockRejectedValue(
+        new Error('A workflow with this name already exists.'),
+      )
       const { user } = await showWorkflows('/workflows/w1', [
         workflowView('w2', 'Thumbnails'),
       ])
@@ -865,14 +881,13 @@ describe('AppLayout', () => {
       expect(await within(sidebar()).findByRole('alert')).toHaveTextContent(
         'A workflow with this name already exists.',
       )
-      expect(renameWorkflow).not.toHaveBeenCalled()
       expect(
         within(sidebar()).getByText('Web sizes', { selector: 'span' }),
       ).toBeVisible()
     })
 
     it('shows why a rename failed', async () => {
-      vi.mocked(renameWorkflow).mockRejectedValue(new Error('Name taken.'))
+      vi.mocked(updateWorkflow).mockRejectedValue(new Error('Name taken.'))
       const { user } = await showWorkflows()
 
       await user.dblClick(
@@ -891,7 +906,7 @@ describe('AppLayout', () => {
 
       await user.click(screen.getByRole('button', { name: 'Delete Web sizes' }))
 
-      expect(deleteWorkflow).toHaveBeenCalledWith({ data: { id: 'w1' } })
+      expect(deleteWorkflow).toHaveBeenCalledWith('w1')
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/')
       })
@@ -1185,7 +1200,7 @@ describe('AppLayout', () => {
       const { queryClient } = await renderApp(`/documents/${FIRST_ID}`)
       await screen.findByRole('link', { name: 'one.png' })
 
-      await documentsChanged(queryClient)
+      await documentLists.changed(queryClient)
 
       await waitFor(() => {
         expect(names()).toEqual(['two.png', 'three.png', 'one.png'])

@@ -10,7 +10,7 @@ import {
 } from '@/features/portrait-focus/portrait-focus-requests'
 import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 
 /** Queues the Job that works a Portrait focus step's depth out on the server's GPU (AI tools decisions 25 and 30), as the CLI's commands do. */
 export const queuePortraitDepth = createServerFn({ method: 'POST' })

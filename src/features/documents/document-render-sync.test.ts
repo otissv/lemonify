@@ -21,7 +21,7 @@ import {
   requestThumbnails,
 } from '@/features/render/render-functions'
 import { JobKind, JobState } from '@/server/jobs/job-types'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 import { useLibraryStore } from '@/store/library-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
@@ -48,7 +48,7 @@ vi.mock('@/features/jobs/follow-job', () => ({
   followJob: vi.fn(),
   waitForJob: vi.fn(),
 }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   pendingAiStepTool: vi.fn(),
 }))

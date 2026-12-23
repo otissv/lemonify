@@ -21,9 +21,14 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
 }))
 vi.mock('@/features/documents/documents-client', () => ({
   embeddedDocumentLayer: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   embeddedWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 const layer = createDocumentLayerStep('d2')

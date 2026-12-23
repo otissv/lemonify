@@ -1,11 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -30,15 +23,15 @@ import type {
   WorkflowDefinition,
 } from '@/features/workflows/workflow'
 import {
-  cancelWorkflowRun,
-  deleteWorkflowRun,
+  cancelRun,
+  deleteRun,
   getWorkflow,
-  listWorkflowRuns,
+  listRuns,
   changeWorkflow,
   redoWorkflow,
   runWorkflow,
   undoWorkflow,
-} from '@/features/workflows/workflow-functions'
+} from '@/features/workflows/workflows-client'
 import {
   PIXEL_LAYER_KIND,
   INPUT_LAYER_KIND,
@@ -72,24 +65,29 @@ import type {
   WorkflowChange,
   WorkflowHistoryPatch,
 } from '@/features/workflows/workflow-change'
-import { RunState } from '@/server/dao/workflow-dao'
-import { RunItemState } from '@/server/workflows/run-items'
-import type { RunView, WorkflowView } from '@/server/services/workflow-service'
+import { RunState, RunItemState } from '@/features/workflows/workflow-run'
+import type { RunView } from '@/features/workflows/workflow-run'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 import { resetStores } from '@/store/reset-stores'
+import { renderWithQuery } from '@/test/render-with-query'
+import { runPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/keybindings/key-bindings', () => ({
   KeyBindings: () => null,
 }))
 
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   getWorkflow: vi.fn(),
   changeWorkflow: vi.fn(),
   undoWorkflow: vi.fn(),
   redoWorkflow: vi.fn(),
-  listWorkflowRuns: vi.fn(),
+  listRuns: vi.fn(),
   runWorkflow: vi.fn(),
-  cancelWorkflowRun: vi.fn(),
-  deleteWorkflowRun: vi.fn(),
+  cancelRun: vi.fn(),
+  deleteRun: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 
 vi.mock('@/features/documents/upload-source', () => ({
@@ -163,6 +161,7 @@ function serverView(): WorkflowView {
   return {
     ...server.workflow,
     revision: server.revision,
+    detailsRevision: 0,
     used: [],
     canUndo: canUndoIn(history),
     canRedo: canRedoIn(history),
@@ -190,10 +189,10 @@ function setServerDefinition(change: WorkflowChange) {
 
 function installServer(): void {
   vi.mocked(getWorkflow).mockImplementation(async () => serverView())
-  vi.mocked(changeWorkflow).mockImplementation(async ({ data }) => {
+  vi.mocked(changeWorkflow).mockImplementation(async (_id, body) => {
     const planned = planWorkflowChange(
       serverDefinition(),
-      WorkflowChangeSchema.parse(data.change),
+      WorkflowChangeSchema.parse(body.change),
     )
     if (planned !== null) {
       const { id, name } = server.workflow
@@ -232,6 +231,7 @@ function installServer(): void {
 function run(overrides: Partial<RunView>): RunView {
   return {
     id: 'run-1',
+    number: 1,
     workflowId: 'wf',
     sourceIds: [],
     items: [],
@@ -259,7 +259,7 @@ function savedWorkflow(): Workflow {
 
 async function renderPage(workflow: Workflow): Promise<Workflow> {
   seedServer(workflow)
-  render(<WorkflowPage id={workflow.id} aiTools={AI_TOOL_ENTRIES} />)
+  renderWithQuery(<WorkflowPage id={workflow.id} aiTools={AI_TOOL_ENTRIES} />)
   await screen.findByRole('dialog', { name: 'Tools' })
   return workflow
 }
@@ -367,7 +367,7 @@ describe('WorkflowPage', () => {
       ExportFormat.Webp,
     ])
     vi.mocked(listSources).mockResolvedValue([PHOTO_A, PHOTO_B])
-    vi.mocked(listWorkflowRuns).mockResolvedValue([])
+    vi.mocked(listRuns).mockResolvedValue(runPage())
     vi.mocked(listResults).mockResolvedValue([])
     vi.mocked(requestWorkflowThumbnails).mockReturnValue(new Promise(() => {}))
     vi.mocked(requestWorkflowPreview).mockReturnValue(new Promise(() => {}))
@@ -378,7 +378,7 @@ describe('WorkflowPage', () => {
     vi.mocked(getWorkflow).mockRejectedValue(
       new Error('That workflow does not exist.'),
     )
-    render(<WorkflowPage id="missing" aiTools={AI_TOOL_ENTRIES} />)
+    renderWithQuery(<WorkflowPage id="missing" aiTools={AI_TOOL_ENTRIES} />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'That workflow does not exist.',
@@ -1659,9 +1659,7 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(server.entries).toHaveLength(1)
       })
-      expect(
-        vi.mocked(changeWorkflow).mock.calls.at(-1)?.[0].data.revision,
-      ).toBe(0)
+      expect(vi.mocked(changeWorkflow).mock.calls.at(-1)?.[1].revision).toBe(0)
     })
 
     it('sends the revision of the last save with the next one', async () => {
@@ -1681,9 +1679,7 @@ describe('WorkflowPage', () => {
       await waitFor(() => {
         expect(changeWorkflow).toHaveBeenCalledTimes(2)
       })
-      expect(
-        vi.mocked(changeWorkflow).mock.calls.at(-1)?.[0].data.revision,
-      ).toBe(1)
+      expect(vi.mocked(changeWorkflow).mock.calls.at(-1)?.[1].revision).toBe(1)
     })
 
     it('says why saving failed and shows the workflow the server holds', async () => {
@@ -1774,8 +1770,8 @@ describe('WorkflowPage', () => {
       )
 
       await waitFor(() => {
-        expect(runWorkflow).toHaveBeenCalledWith({
-          data: { id: workflow.id, sourceIds: [PHOTO_A.id] },
+        expect(runWorkflow).toHaveBeenCalledWith(workflow.id, {
+          sourceIds: [PHOTO_A.id],
         })
       })
       const saveOrder =
@@ -1802,27 +1798,27 @@ describe('WorkflowPage', () => {
     })
 
     it('shows a running run with its progress and stops it', async () => {
-      vi.mocked(listWorkflowRuns).mockResolvedValue([
-        run({
-          state: RunState.Running,
-          sourceIds: [PHOTO_A.id, PHOTO_B.id],
-          items: [
-            {
-              sourceId: PHOTO_A.id,
-              state: RunItemState.Done,
-              resultIds: ['res-1'],
-            },
-            {
-              sourceId: PHOTO_B.id,
-              state: RunItemState.Running,
-              resultIds: [],
-            },
-          ],
-        }),
-      ])
-      vi.mocked(cancelWorkflowRun).mockResolvedValue(
-        run({ state: RunState.Cancelled }),
+      vi.mocked(listRuns).mockResolvedValue(
+        runPage(
+          run({
+            state: RunState.Running,
+            sourceIds: [PHOTO_A.id, PHOTO_B.id],
+            items: [
+              {
+                sourceId: PHOTO_A.id,
+                state: RunItemState.Done,
+                resultIds: ['res-1'],
+              },
+              {
+                sourceId: PHOTO_B.id,
+                state: RunItemState.Running,
+                resultIds: [],
+              },
+            ],
+          }),
+        ),
       )
+      vi.mocked(cancelRun).mockResolvedValue(run({ state: RunState.Cancelled }))
       const user = userEvent.setup()
       await renderPage(withInputs(createWorkflow('Test')))
       const runs = await runsTab()
@@ -1831,23 +1827,25 @@ describe('WorkflowPage', () => {
       expect(within(detail).getByText('1 of 2 done')).toBeVisible()
       await user.click(within(detail).getByRole('button', { name: 'Stop' }))
 
-      expect(cancelWorkflowRun).toHaveBeenCalledWith({ data: { id: 'run-1' } })
+      expect(cancelRun).toHaveBeenCalledWith('run-1')
     })
 
     it('offers the finished images to download, and deletes the run', async () => {
-      vi.mocked(listWorkflowRuns).mockResolvedValue([
-        run({
-          sourceIds: [PHOTO_A.id],
-          items: [
-            {
-              sourceId: PHOTO_A.id,
-              state: RunItemState.Done,
-              resultIds: ['res-1'],
-            },
-          ],
-        }),
-      ])
-      vi.mocked(deleteWorkflowRun).mockResolvedValue(undefined)
+      vi.mocked(listRuns).mockResolvedValue(
+        runPage(
+          run({
+            sourceIds: [PHOTO_A.id],
+            items: [
+              {
+                sourceId: PHOTO_A.id,
+                state: RunItemState.Done,
+                resultIds: ['res-1'],
+              },
+            ],
+          }),
+        ),
+      )
+      vi.mocked(deleteRun).mockResolvedValue(undefined)
       const user = userEvent.setup()
       await renderPage(withInputs(createWorkflow('Test')))
       const runs = await runsTab()
@@ -1858,7 +1856,7 @@ describe('WorkflowPage', () => {
       ).toHaveAttribute('href', '/api/results/res-1')
       expect(
         within(detail).getByRole('link', { name: 'Download all' }),
-      ).toHaveAttribute('href', '/api/workflow-runs/run-1/archive')
+      ).toHaveAttribute('href', '/api/v1/runs/run-1/file')
 
       await user.click(
         within(detail).getByRole('button', { name: 'More actions for Run 1' }),
@@ -1866,7 +1864,7 @@ describe('WorkflowPage', () => {
       await user.click(
         await screen.findByRole('menuitem', { name: 'Delete run' }),
       )
-      expect(deleteWorkflowRun).toHaveBeenCalledWith({ data: { id: 'run-1' } })
+      expect(deleteRun).toHaveBeenCalledWith('run-1')
     })
   })
 })

@@ -9,7 +9,7 @@ import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import type { DocumentView } from '@/features/documents/document'
 import { PROTECTED_CHAIN } from '@/server/http/chains'
 import { appFor } from '@/server/http/server-fn-context'
-import type { JobView } from '@/server/services/job-service'
+import type { JobView } from '@/features/jobs/job-view'
 
 /** Queues Click to select's Apply on the server's GPU (AI tools decisions 12 to 14), as `document step click-select` does. */
 export const queueClickSelect = createServerFn({ method: 'POST' })

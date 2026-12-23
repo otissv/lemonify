@@ -15,10 +15,6 @@ import {
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { INITIAL_LUT_STATE, useLutStore } from '@/store/lut-store'
 import {
-  INITIAL_PENDING_EDITS_STATE,
-  usePendingEditsStore,
-} from '@/store/pending-edits-store'
-import {
   INITIAL_PIPELINE_STATE,
   usePipelineStore,
 } from '@/store/pipeline-store'
@@ -36,7 +32,6 @@ export function resetStores(): void {
   usePipelineStore.setState(INITIAL_PIPELINE_STATE)
   useLibraryStore.setState(INITIAL_LIBRARY_STATE)
   useLutStore.setState(INITIAL_LUT_STATE)
-  usePendingEditsStore.setState(INITIAL_PENDING_EDITS_STATE)
   useUploadStore.setState(INITIAL_UPLOAD_STATE)
   useColourPickStore.setState(INITIAL_COLOUR_PICK_STATE)
   useBrowserPictureStore.getState().forgetAllPictures()

@@ -4,7 +4,7 @@ import type { AnyContractRouter, OpenAPI } from '@orpc/contract'
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4'
 import { z } from 'zod'
 
-import { API_PREFIX, API_VERSION } from '@/features/api/contract'
+import { API_PREFIX, API_VERSION } from '@/features/api/api-address'
 import { ERROR_CODES, isErrorCode } from '@/features/api/error-codes'
 import type { ErrorCode } from '@/features/api/error-codes'
 import { failureSchema } from '@/features/api/failure'

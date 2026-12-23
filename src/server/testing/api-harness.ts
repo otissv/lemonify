@@ -1,8 +1,13 @@
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { apiContract } from '@/features/api/contract'
 
+import { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import { createApi } from '../api/api.ts'
 import { MemoryDocumentDao } from '../dao/memory/document-dao.ts'
 import { MemoryIdempotencyDao } from '../dao/memory/idempotency-dao.ts'
+import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemoryKeybindingDao } from '../dao/memory/keybinding-dao.ts'
 import { MemoryLutDao } from '../dao/memory/lut-dao.ts'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
@@ -13,13 +18,16 @@ import { systemClock, uuidGenerator } from '../domain/clock.ts'
 import { CreateFromHandler } from '../handlers/create-from-handler.ts'
 import { DocumentBundleHandler } from '../handlers/document-bundle-handler.ts'
 import { DocumentHandler } from '../handlers/document-handler.ts'
+import { JobHandler } from '../handlers/job-handler.ts'
 import { KeybindingHandler } from '../handlers/keybinding-handler.ts'
 import { RenderHandler } from '../handlers/render-handler.ts'
+import { WorkflowHandler } from '../handlers/workflow-handler.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
 import { CreateFromService } from '../services/create-from-service.ts'
 import { DocumentService } from '../services/document-service.ts'
 import { IdempotencyService } from '../services/idempotency-service.ts'
+import { JobService } from '../services/job-service.ts'
 import { KeybindingService } from '../services/keybinding-service.ts'
 import { UsedItems } from '../services/used-items.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
@@ -36,6 +44,7 @@ export type ApiStandIns = {
   bundles?: ConstructorParameters<typeof DocumentBundleHandler>[0]
   renders?: ConstructorParameters<typeof RenderHandler>[0]
   strokeByteLimit?: number
+  waitingJobLimit?: number
 }
 
 /** The whole API over data held in memory, each answer checked against its OpenAPI document. */
@@ -48,6 +57,8 @@ export class ApiHarness {
   readonly keybindings = new MemoryKeybindingDao()
   readonly sources = new MemorySourceDao(this.store)
   api: DescribedApi
+  workflows: WorkflowService = unused('workflows')
+  jobs: JobService = unused('jobs')
 
   private constructor(api: DescribedApi) {
     this.api = api
@@ -71,6 +82,7 @@ export class ApiHarness {
     bundles = unused('bundles'),
     renders = unused('renders'),
     strokeByteLimit = NO_LIMIT,
+    waitingJobLimit = NO_LIMIT,
   }: ApiStandIns): Parameters<typeof createApi>[0] {
     const { changes, sources, store } = this
     const documentDao = new MemoryDocumentDao(store)
@@ -95,15 +107,25 @@ export class ApiHarness {
       strokeByteLimit,
       depthByteLimit: NO_LIMIT,
     })
+    const jobDao = new MemoryJobDao()
+    const jobs = new JobService({
+      jobs: jobDao,
+      clock: systemClock,
+      ids: uuidGenerator,
+      maxWaitingPerUser: waitingJobLimit,
+      onQueued: () => undefined,
+    })
     const workflows = new WorkflowService({
       ...shared,
       workflows: workflowDao,
-      jobs: unused('jobs'),
-      jobDao: unused('jobDao'),
-      registry: unused('registry'),
+      jobs,
+      jobDao,
+      registry: new AiToolRegistry([]),
       results: unused('results'),
-      workRoot: '',
+      workRoot: path.join(tmpdir(), 'lemonify-api-tests'),
     })
+    this.workflows = workflows
+    this.jobs = jobs
     return {
       guard: {
         auth: { getActor: async () => this.actor },
@@ -120,6 +142,7 @@ export class ApiHarness {
           new CreateFromService({ documents, workflows, sources }),
         ),
         documents: new DocumentHandler(documents),
+        jobs: new JobHandler(jobs),
         keybindings: new KeybindingHandler(
           new KeybindingService({
             keybindings: this.keybindings,
@@ -128,6 +151,7 @@ export class ApiHarness {
           }),
         ),
         renders: new RenderHandler(renders),
+        workflows: new WorkflowHandler(workflows),
       },
     }
   }

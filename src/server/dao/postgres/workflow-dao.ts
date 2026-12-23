@@ -1,3 +1,4 @@
+import type { RunState } from '@/features/workflows/workflow-run'
 import { UsedSnapshotSchema } from '@/features/workflows/used-snapshot'
 import { definitionLutIds } from '@/features/workflows/workflow'
 import { linkLuts } from './lut-links.ts'
@@ -21,14 +22,28 @@ import {
   MISSING_WORKFLOW_IMAGE_MESSAGE,
   STALE_WORKFLOW_MESSAGE,
 } from '../workflow-dao.ts'
+import type { WorkflowSummary } from '@/features/workflows/workflow-view'
+import type { PageRequest } from '../../lists/page.ts'
+import { containing } from './containing.ts'
+import { pageRows } from './page-rows.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
+import {
+  renameWorkflowRow,
+  workflowNames,
+  workflowPage,
+  writingName,
+} from './workflow-list.ts'
 import type {
   MovedWorkflowCursor,
+  NewWorkflowRun,
   RecordedWorkflowChange,
-  RunState,
+  RunListView,
   WorkflowDao,
   WorkflowHistoryEntryRecord,
+  WorkflowListItem,
+  WorkflowListView,
   WorkflowRecord,
+  WorkflowRename,
   WorkflowRunRecord,
 } from '../workflow-dao.ts'
 
@@ -38,6 +53,7 @@ type WorkflowRow = {
   name: string
   definition: string
   revision: number
+  details_revision: number
   history_cursor: number
   created_at: string
   updated_at: string
@@ -52,6 +68,7 @@ type EntryRow = {
 
 type RunRow = {
   id: string
+  number: number
   workflow_id: string | null
   owner_id: string
   definition: string
@@ -87,6 +104,7 @@ function toWorkflow(row: WorkflowRow): WorkflowRecord {
     name: row.name,
     definition: parseDefinition(row.definition),
     revision: row.revision,
+    detailsRevision: row.details_revision,
     historyCursor: row.history_cursor,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -186,6 +204,7 @@ function parseUsed(text: string): UsedSnapshot {
 function toRun(row: RunRow): WorkflowRunRecord {
   return {
     id: row.id,
+    number: row.number,
     workflowId: row.workflow_id,
     ownerId: row.owner_id,
     definition: parseDefinition(row.definition),
@@ -204,6 +223,10 @@ export class PostgresWorkflowDao implements WorkflowDao {
   }
 
   insert(workflow: WorkflowRecord): Promise<void> {
+    return writingName(() => this.#insert(workflow))
+  }
+
+  #insert(workflow: WorkflowRecord): Promise<void> {
     return this.#database.transaction(async (trx) => {
       await trx('workflows').insert({
         id: workflow.id,
@@ -211,6 +234,7 @@ export class PostgresWorkflowDao implements WorkflowDao {
         name: workflow.name,
         definition: JSON.stringify(workflow.definition),
         revision: workflow.revision,
+        details_revision: workflow.detailsRevision,
         history_cursor: workflow.historyCursor,
         created_at: workflow.createdAt,
         updated_at: workflow.updatedAt,
@@ -230,6 +254,22 @@ export class PostgresWorkflowDao implements WorkflowDao {
       .where({ id })
       .first()
     return row === undefined ? null : toWorkflow(row)
+  }
+
+  listPage(
+    ownerId: string,
+    view: WorkflowListView,
+    request: PageRequest,
+  ): Promise<WorkflowListItem[]> {
+    return workflowPage(this.#database, ownerId, view, request)
+  }
+
+  listNames(ownerId: string): Promise<string[]> {
+    return workflowNames(this.#database, ownerId)
+  }
+
+  updateDetails(rename: WorkflowRename): Promise<WorkflowSummary> {
+    return renameWorkflowRow(this.#database, rename)
   }
 
   async listByOwner(ownerId: string): Promise<WorkflowRecord[]> {
@@ -264,16 +304,6 @@ export class PostgresWorkflowDao implements WorkflowDao {
       .orderBy('updated_at', 'desc')
       .orderBy('id', 'asc')
     return rows.map(toWorkflow)
-  }
-
-  rename(id: string, name: string, now: string): Promise<WorkflowRecord> {
-    return this.#database.transaction(async (trx) => {
-      const count = await trx('workflows')
-        .where({ id })
-        .update({ name, updated_at: now })
-      if (count === 0) throw new NotFoundError(MISSING)
-      return reload(trx, id)
-    })
   }
 
   applyChange(change: RecordedWorkflowChange): Promise<WorkflowRecord> {
@@ -362,16 +392,30 @@ export class PostgresWorkflowDao implements WorkflowDao {
     await this.#database('workflows').where({ id }).delete()
   }
 
-  async insertRun(run: WorkflowRunRecord): Promise<void> {
-    await this.#database('workflow_runs').insert({
-      id: run.id,
-      workflow_id: run.workflowId,
-      owner_id: run.ownerId,
-      definition: JSON.stringify(run.definition),
-      used: JSON.stringify(run.used),
-      state: run.state,
-      created_at: run.createdAt,
-      finished_at: run.finishedAt,
+  insertRun(run: NewWorkflowRun): Promise<WorkflowRunRecord> {
+    return this.#database.transaction(async (trx) => {
+      // Two runs started at once take their numbers one after the other.
+      await trx('workflows')
+        .where({ id: run.workflowId })
+        .forUpdate()
+        .first('id')
+      const last = await trx('workflow_runs')
+        .where({ workflow_id: run.workflowId })
+        .max({ number: 'number' })
+        .first<{ number: number | null } | undefined>()
+      const number = (last?.number ?? 0) + 1
+      await trx('workflow_runs').insert({
+        id: run.id,
+        number,
+        workflow_id: run.workflowId,
+        owner_id: run.ownerId,
+        definition: JSON.stringify(run.definition),
+        used: JSON.stringify(run.used),
+        state: run.state,
+        created_at: run.createdAt,
+        finished_at: run.finishedAt,
+      })
+      return { ...run, number }
     })
   }
 
@@ -388,13 +432,24 @@ export class PostgresWorkflowDao implements WorkflowDao {
 
   async listRuns(
     ownerId: string,
-    workflowId?: string,
+    { search, workflowId }: RunListView,
+    request: PageRequest,
   ): Promise<WorkflowRunRecord[]> {
     const query = this.#database('workflow_runs').where({ owner_id: ownerId })
     if (workflowId !== undefined) query.andWhere({ workflow_id: workflowId })
-    const rows: RunRow[] = await query
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'asc')
+    if (search !== '') {
+      query.whereIn(
+        'workflow_id',
+        this.#database('workflows')
+          .whereILike('name', containing(search))
+          .select('id'),
+      )
+    }
+    const rows = await pageRows<RunRow>(
+      query,
+      { key: 'created_at', id: 'id' },
+      request,
+    )
     return rows.map(toRun)
   }
 

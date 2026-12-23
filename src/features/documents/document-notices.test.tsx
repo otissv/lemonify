@@ -15,7 +15,7 @@ import {
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import {
   DOCUMENT_ID,
@@ -26,6 +26,7 @@ import {
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -35,9 +36,13 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -45,14 +50,14 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur')
 
 describe('DocumentNotices', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)

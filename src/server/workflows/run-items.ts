@@ -1,21 +1,8 @@
+import { RunItemState } from '@/features/workflows/workflow-run'
+import type { RunItem } from '@/features/workflows/workflow-run'
+
 import { JobKind, JobState } from '../jobs/job-types.ts'
 import type { JobRecord } from '../jobs/job-types.ts'
-
-/** Where one image of a run has got to. */
-export enum RunItemState {
-  Waiting = 'waiting',
-  Running = 'running',
-  Done = 'done',
-  Failed = 'failed',
-  Cancelled = 'cancelled',
-}
-
-/** One image of a run: where it has got to, and the Results it made once done. */
-export type RunItem = {
-  sourceId: string
-  state: RunItemState
-  resultIds: string[]
-}
 
 function itemOf(sourceId: string, jobs: ReadonlyArray<JobRecord>): RunItem {
   const made = jobs.find(

@@ -8,7 +8,7 @@ import {
 } from '@/features/overlay/step-view'
 import type { StepView } from '@/features/overlay/step-view'
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
-import { cancelJob } from '@/features/jobs/job-functions'
+import { cancelJob } from '@/features/jobs/jobs-client'
 import {
   requestAiStep,
   requestPreview,
@@ -324,7 +324,7 @@ export async function cancelAiRun(documentId: string): Promise<void> {
   const jobId = usePipelineStore.getState().aiRuns[documentId]?.jobId
   if (jobId === null || jobId === undefined) return
   try {
-    await cancelJob({ data: { id: jobId } })
+    await cancelJob(jobId)
   } catch (error) {
     const run = usePipelineStore.getState().aiRuns[documentId]
     if (run) {

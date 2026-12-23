@@ -6,7 +6,7 @@ import {
   listDocuments,
   undoDocument,
 } from '@/features/documents/documents-client'
-import { getKeybindings } from '@/features/keybindings/keybinding-functions'
+import { getKeybindings } from '@/features/keybindings/keybindings-client'
 import { keybindingsView } from '@/features/keybindings/keybindings-view'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
@@ -15,7 +15,7 @@ import {
 } from '@/features/render/render-functions'
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
@@ -29,6 +29,7 @@ import {
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
@@ -39,13 +40,17 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
   deleteSource: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -53,7 +58,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 
 function press(
   code: string,
@@ -72,7 +77,7 @@ describe('key bindings', () => {
   beforeEach(() => {
     resetStores()
     useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listSources).mockResolvedValue([])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)

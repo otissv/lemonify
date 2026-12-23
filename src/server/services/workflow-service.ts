@@ -17,6 +17,8 @@ import {
   WorkflowDefinitionSchema,
   WorkflowNameSchema,
   createWorkflow,
+  MAX_WORKFLOW_NAME_LENGTH,
+  nextWorkflowName,
   workflowSourceIds,
   definitionLutIds,
 } from '@/features/workflows/workflow'
@@ -38,7 +40,6 @@ import type { JobDao } from '../dao/job-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import {
   MISSING_WORKFLOW_IMAGE_MESSAGE,
-  RunState,
   STALE_WORKFLOW_MESSAGE,
 } from '../dao/workflow-dao.ts'
 import type {
@@ -63,12 +64,31 @@ import type {
   WrittenRunArchive,
 } from '../workflows/run-archive.ts'
 import { runItems } from '../workflows/run-items.ts'
-import type { RunItem } from '../workflows/run-items.ts'
+import { RunState } from '@/features/workflows/workflow-run'
+import type { RunJobCounts, RunView } from '@/features/workflows/workflow-run'
 import { runWorkDirectory, segmentJobSpec } from '../workflows/run-jobs.ts'
 import { FIRST_SEGMENT } from '../workflows/run-segments.ts'
 import type { SourceSummary } from '@/features/documents/document'
 import type { WorkflowView } from '@/features/workflows/workflow-view'
 import type { UsedItems } from './used-items.ts'
+import type { Page } from '@/features/lists/list-query'
+import {
+  freeNameQuerySchema,
+  newRunSchema,
+  newWorkflowSchema,
+  runListQuerySchema,
+  workflowDetailsSchema,
+  workflowEditSchema,
+  workflowListQuerySchema,
+  workflowStepSchema,
+} from '@/features/workflows/workflow-requests'
+import type {
+  WorkflowSort,
+  WorkflowSummary,
+} from '@/features/workflows/workflow-view'
+import { uniqueName } from '../../lib/unique-name.ts'
+import { pageOf } from '../lists/page.ts'
+import { checkedInput } from './checked-input.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { JobService } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
@@ -76,42 +96,18 @@ import { toSourceSummary } from './source-service.ts'
 
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RUN = 'That run does not exist.'
-const DUPLICATE_NAME = 'A workflow with this name already exists.'
 const NOTHING_CHOSEN = 'Choose at least one image to run the workflow on.'
 const CHOSEN_TWICE = 'Each image can be chosen once.'
-const NOT_AN_INPUT = 'Choose images from the workflow’s input images.'
+const NOT_AN_INPUT =
+  'This workflow does not have all of these images as input images. Add them to it first.'
+const BAD_LIST = 'That is not a way to list workflows.'
+const BAD_RUN_LIST = 'That is not a way to list runs.'
+const BAD_NAME = 'That name is not valid.'
+const BAD_EDIT = 'That change is not valid.'
+const BAD_RUN = 'Those are not images to run the workflow on.'
 const NOTHING_TO_UNDO = 'There is nothing to undo.'
 const NOTHING_TO_REDO = 'There is nothing to redo.'
 const CANCEL_PASSES = 3
-
-export type { WorkflowView } from '@/features/workflows/workflow-view'
-
-/** How many of a run's Jobs are in each state, and how far along it is. */
-export type RunJobCounts = {
-  total: number
-  waiting: number
-  running: number
-  done: number
-  failed: number
-  cancelled: number
-}
-
-export type RunView = {
-  id: string
-  workflowId: string | null
-  /** The input images the run was started on, in the workflow's order. */
-  sourceIds: string[]
-  state: RunState
-  createdAt: string
-  finishedAt: string | null
-  jobs: RunJobCounts
-  /** 0 to 1 across every Job of the run, so far. */
-  progress: number
-  /** The plain-words reasons Jobs of the run failed, without repeats. */
-  errors: string[]
-  /** Each image of the run, in the order of `sourceIds`, with where it has got to. */
-  items: RunItem[]
-}
 
 /** The images a run made from one Source, in the order of the Output's widths. */
 export type RunOutput = {
@@ -122,6 +118,13 @@ export type RunOutput = {
     /** The width asked for, or null when the Output keeps the size. */
     width: number | null
   }>
+}
+
+/** Whether an order starts with the greatest: the latest date. */
+const DESCENDING: Record<WorkflowSort, boolean> = {
+  changed: true,
+  newest: true,
+  name: false,
 }
 
 export type WorkflowServiceDependencies = {
@@ -145,10 +148,6 @@ function asValidation(error: unknown): unknown {
   return error instanceof InvalidChangeError
     ? new ValidationError(error.message, { cause: error })
     : error
-}
-
-function normalise(name: string): string {
-  return name.trim().toLocaleLowerCase()
 }
 
 function cleanName(raw: string): string {
@@ -214,14 +213,20 @@ export class WorkflowService {
     this.#deps = deps
   }
 
+  /** Makes the empty workflow a request asks for. */
+  make(actor: Actor, input: unknown): Promise<WorkflowView> {
+    const { name } = checkedInput(newWorkflowSchema, input, BAD_NAME)
+    return this.create(actor, name)
+  }
+
+  /** Makes a workflow, numbered after the others when it is given no name. */
   async create(
     actor: Actor,
-    name: string,
+    name?: string,
     definition?: WorkflowDefinition,
   ): Promise<WorkflowView> {
     const { workflows, clock, ids } = this.#deps
-    const cleaned = cleanName(name)
-    await this.#requireFreeName(actor, cleaned)
+    const cleaned = cleanName(name ?? (await this.freeName(actor)))
     const chosen = this.#parseDefinition(
       definition ?? this.#emptyDefinition(cleaned),
     )
@@ -234,6 +239,7 @@ export class WorkflowService {
       name: cleaned,
       definition: chosen,
       revision: 0,
+      detailsRevision: 0,
       historyCursor: 0,
       createdAt: now,
       updatedAt: now,
@@ -243,29 +249,84 @@ export class WorkflowService {
     return this.#workflowView(record)
   }
 
-  async list(actor: Actor): Promise<WorkflowView[]> {
-    const records = await this.#deps.workflows.listByOwner(actor.userId)
-    const views: WorkflowView[] = []
-    for (const record of records) views.push(await this.#workflowView(record))
-    return views
+  /** One page of the User's Workflows, as `workflowListQuerySchema` asks for it. */
+  async list(
+    actor: Actor,
+    input: unknown = {},
+  ): Promise<Page<WorkflowSummary>> {
+    const query = checkedInput(workflowListQuerySchema, input, BAD_LIST)
+    const { q: search, sort } = query
+    const page = await pageOf(query, {
+      descending: DESCENDING[sort],
+      find: (request) =>
+        this.#deps.workflows.listPage(actor.userId, { search, sort }, request),
+      positionOf: ({ key, summary }) => ({ key, id: summary.id }),
+    })
+    return { ...page, items: page.items.map(({ summary }) => summary) }
+  }
+
+  /** A name no Workflow of the User has: `like`, with a number after it when it is taken, or the next numbered one. */
+  async freeName(actor: Actor, like?: string): Promise<string> {
+    const names = await this.#deps.workflows.listNames(actor.userId)
+    const taken = names.map((name) => ({ name }))
+    return like === undefined
+      ? nextWorkflowName(taken)
+      : uniqueName(like, taken, MAX_WORKFLOW_NAME_LENGTH)
+  }
+
+  /** The name a request asks for, to suggest for a new workflow. */
+  async suggestName(actor: Actor, input: unknown): Promise<{ name: string }> {
+    const { like } = checkedInput(freeNameQuerySchema, input, BAD_NAME)
+    return { name: await this.freeName(actor, like) }
   }
 
   async get(actor: Actor, id: string): Promise<WorkflowView> {
     return this.#workflowView(await this.#owned(actor, id))
   }
 
-  async rename(actor: Actor, id: string, name: string): Promise<WorkflowView> {
-    await this.#owned(actor, id)
-    const cleaned = cleanName(name)
-    await this.#requireFreeName(actor, cleaned, id)
-    const renamed = await this.#deps.workflows.rename(
-      id,
-      cleaned,
-      isoNow(this.#deps.clock),
+  /** Renames a Workflow. The input names the `detailsRevision` it was made on, and is refused when the name was changed since. */
+  async update(
+    actor: Actor,
+    id: string,
+    input: unknown,
+  ): Promise<WorkflowSummary> {
+    const { detailsRevision, name } = checkedInput(
+      workflowDetailsSchema,
+      input,
+      BAD_NAME,
     )
-    this.#announceUpdated(actor.userId, renamed)
+    const updated = await this.#deps.workflows.updateDetails({
+      id,
+      ownerId: actor.userId,
+      expectedRevision: detailsRevision,
+      name,
+      now: isoNow(this.#deps.clock),
+    })
+    this.#announceUpdated(actor.userId, updated)
     this.#announce(actor.userId)
-    return this.#workflowView(renamed)
+    return updated
+  }
+
+  /** Makes the change a request asks for, on the revision it names. */
+  edit(actor: Actor, id: string, input: unknown): Promise<WorkflowView> {
+    const { revision, change } = checkedInput(
+      workflowEditSchema,
+      input,
+      BAD_EDIT,
+    )
+    return this.change(actor, id, revision, change)
+  }
+
+  /** Undoes the last change, on the revision a request names. */
+  undoEdit(actor: Actor, id: string, input: unknown): Promise<WorkflowView> {
+    const { revision } = checkedInput(workflowStepSchema, input, BAD_EDIT)
+    return this.undo(actor, id, revision)
+  }
+
+  /** Redoes the change undone last, on the revision a request names. */
+  redoEdit(actor: Actor, id: string, input: unknown): Promise<WorkflowView> {
+    const { revision } = checkedInput(workflowStepSchema, input, BAD_EDIT)
+    return this.redo(actor, id, revision)
   }
 
   /** Applies one edit as one Edit history entry; `revision` is the one the caller last saw. */
@@ -311,9 +372,9 @@ export class WorkflowService {
     const record = await this.#current(actor, id, revision)
     const entry = await workflows.findEntry(id, record.historyCursor + offset)
     if (entry === null) {
-      throw new ValidationError(
-        offset === -1 ? NOTHING_TO_UNDO : NOTHING_TO_REDO,
-      )
+      throw offset === -1
+        ? new ValidationError(NOTHING_TO_UNDO, { code: 'nothing_to_undo' })
+        : new ValidationError(NOTHING_TO_REDO, { code: 'nothing_to_redo' })
     }
     const change = offset === -1 ? entry.patch.inverse : entry.patch.forward
     let definition: WorkflowDefinition
@@ -350,6 +411,12 @@ export class WorkflowService {
     this.#announce(actor.userId)
   }
 
+  /** Starts the run a request asks for. */
+  startRun(actor: Actor, id: string, input: unknown): Promise<RunView> {
+    const { sourceIds } = checkedInput(newRunSchema, input, BAD_RUN)
+    return this.run(actor, id, sourceIds === undefined ? {} : { sourceIds })
+  }
+
   /**
    * Starts a run: one Job per input image for the first segment, each drawn on
    * the canvas the workflow's canvas size gives it. `sourceIds` chooses some
@@ -369,7 +436,7 @@ export class WorkflowService {
     await this.#checkDefinition(actor, definition, workflow.id)
     this.#requireSetUp(definition)
     const { workflows, jobs, registry, clock, ids, usedItems } = this.#deps
-    const run: WorkflowRunRecord = {
+    const run = await workflows.insertRun({
       id: ids.next(),
       workflowId: workflow.id,
       ownerId: actor.userId,
@@ -378,8 +445,7 @@ export class WorkflowService {
       state: RunState.Running,
       createdAt: isoNow(clock),
       finishedAt: null,
-    }
-    await workflows.insertRun(run)
+    })
     try {
       await jobs.enqueue(
         actor,
@@ -397,7 +463,7 @@ export class WorkflowService {
       await workflows.deleteRun(run.id)
       throw error
     }
-    this.#announce(actor.userId)
+    this.#announceRun(run)
     return this.#view(run)
   }
 
@@ -405,11 +471,26 @@ export class WorkflowService {
     return this.#view(await this.#ownedRun(actor, runId))
   }
 
-  async listRuns(actor: Actor, workflowId?: string): Promise<RunView[]> {
-    const runs = await this.#deps.workflows.listRuns(actor.userId, workflowId)
-    const views: RunView[] = []
-    for (const run of runs) views.push(await this.#view(run))
-    return views
+  /** One page of the User's runs, as `runListQuerySchema` asks for it. */
+  async listRuns(actor: Actor, input: unknown = {}): Promise<Page<RunView>> {
+    const query = checkedInput(runListQuerySchema, input, BAD_RUN_LIST)
+    const { workflows, jobDao } = this.#deps
+    const { q: search, workflowId } = query
+    const view = { search, ...(workflowId === undefined ? {} : { workflowId }) }
+    const page = await pageOf(query, {
+      descending: query.sort === 'newest',
+      find: (request) => workflows.listRuns(actor.userId, view, request),
+      positionOf: ({ id, createdAt }) => ({ key: createdAt, id }),
+    })
+    const jobs = await jobDao.list(actor.userId, {
+      workflowRunIds: page.items.map(({ id }) => id),
+    })
+    const items: RunView[] = []
+    for (const run of page.items) {
+      const own = jobs.filter(({ workflowRunId }) => workflowRunId === run.id)
+      items.push(await this.#viewWith(run, own))
+    }
+    return { ...page, items }
   }
 
   /** Stops a run: waiting Jobs are dropped and running ones asked to stop. A stopping Job queues no next segment. */
@@ -422,8 +503,9 @@ export class WorkflowService {
       for (const job of active)
         await jobDao.requestCancel(job.id, isoNow(clock))
     }
-    this.#announce(actor.userId)
-    return this.#view(run)
+    const view = await this.#view(run)
+    this.#announceRun(run)
+    return view
   }
 
   /** Deletes a finished run and, with it, the Results it made. */
@@ -431,10 +513,12 @@ export class WorkflowService {
     const run = await this.#ownedRun(actor, runId)
     const view = await this.#view(run)
     if (view.state === RunState.Running) {
-      throw new ConflictError('Cancel the run before deleting it.')
+      throw new ConflictError('Cancel the run before deleting it.', {
+        code: 'run_in_progress',
+      })
     }
     await this.#deps.workflows.deleteRun(run.id)
-    this.#announce(actor.userId)
+    this.#announceRun(run)
   }
 
   /** What a run made, grouped by the Source each image came from; only finished items appear. */
@@ -443,7 +527,7 @@ export class WorkflowService {
     const { jobDao, sources, results } = this.#deps
     const widths = [...run.definition.output.widths]
     const finished = await jobDao.list(run.ownerId, {
-      workflowRunId: run.id,
+      workflowRunIds: [run.id],
       state: [JobState.Done],
     })
     const outputs: RunOutput[] = []
@@ -504,7 +588,6 @@ export class WorkflowService {
     const run = await this.#deps.workflows.findRun(job.workflowRunId)
     if (run === null) return
     await this.#view(run)
-    this.#announce(job.ownerId)
   }
 
   #announcePicture(actor: Actor, id: string): Promise<void> {
@@ -516,7 +599,10 @@ export class WorkflowService {
     )
   }
 
-  #announceUpdated(userId: string, record: WorkflowRecord): void {
+  #announceUpdated(
+    userId: string,
+    record: Pick<WorkflowRecord, 'id' | 'revision' | 'updatedAt'>,
+  ): void {
     this.#deps.changes.publish(userId, {
       type: 'workflow.updated',
       workflowId: record.id,
@@ -537,6 +623,7 @@ export class WorkflowService {
       ...definition,
       used: await usedItems.namesIn(ownerId, definition.pipeline),
       revision: record.revision,
+      detailsRevision: record.detailsRevision,
       canUndo: canUndoIn(history),
       canRedo: canRedoIn(history),
       history,
@@ -553,7 +640,10 @@ export class WorkflowService {
   ): Promise<WorkflowRecord> {
     const record = await this.#owned(actor, id)
     if (record.revision !== revision) {
-      throw new ConflictError(STALE_WORKFLOW_MESSAGE, { code: 'out_of_date' })
+      throw new ConflictError(STALE_WORKFLOW_MESSAGE, {
+        code: 'out_of_date',
+        field: 'revision',
+      })
     }
     return record
   }
@@ -570,9 +660,21 @@ export class WorkflowService {
     this.#deps.changes.publish(userId, { type: 'workflows.changed' })
   }
 
+  #announceRun({ id, ownerId }: WorkflowRunRecord): void {
+    this.#deps.changes.publish(ownerId, { type: 'run.changed', runId: id })
+  }
+
   async #view(run: WorkflowRunRecord): Promise<RunView> {
-    const { jobDao, workflows, clock, workRoot } = this.#deps
-    const jobs = await jobDao.list(run.ownerId, { workflowRunId: run.id })
+    const { jobDao } = this.#deps
+    const jobs = await jobDao.list(run.ownerId, { workflowRunIds: [run.id] })
+    return this.#viewWith(run, jobs)
+  }
+
+  async #viewWith(
+    run: WorkflowRunRecord,
+    jobs: ReadonlyArray<JobRecord>,
+  ): Promise<RunView> {
+    const { workflows, clock, workRoot } = this.#deps
     const state =
       run.state === RunState.Running ? deriveRunState(jobs) : run.state
     let finishedAt = run.finishedAt
@@ -591,6 +693,7 @@ export class WorkflowService {
     for (const job of jobs) progress += isTerminal(job.state) ? 1 : job.progress
     return {
       id: run.id,
+      number: run.number,
       workflowId: run.workflowId,
       sourceIds: [...run.definition.inputs],
       state,
@@ -618,7 +721,6 @@ export class WorkflowService {
     return parsed.data
   }
 
-  /** Every image the workflow names exists and is the User's, and every AI tool is one the server has. */
   /** Every image the workflow uses must be the actor's own, and its layers follow the rules for layers that use other items. */
   async #checkDefinition(
     actor: Actor,
@@ -655,25 +757,6 @@ export class WorkflowService {
       if (problem !== undefined) {
         throw new ValidationError(`${pipelineStepLabel(step)}: ${problem}`)
       }
-    }
-  }
-
-  async #requireFreeName(
-    actor: Actor,
-    name: string,
-    exceptId?: string,
-  ): Promise<void> {
-    const existing = await this.#deps.workflows.listByOwner(actor.userId)
-    const taken = existing.some(
-      (workflow) =>
-        workflow.id !== exceptId &&
-        normalise(workflow.name) === normalise(name),
-    )
-    if (taken) {
-      throw new ConflictError(DUPLICATE_NAME, {
-        code: 'name_in_use',
-        field: 'name',
-      })
     }
   }
 

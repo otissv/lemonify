@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -17,12 +17,15 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { resetStores } from '@/store/reset-stores'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
+  deleteDocument: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -41,7 +44,7 @@ beforeEach(() => {
 })
 
 function show(): void {
-  render(<DocumentInfo documentId={DOCUMENT_ID} />)
+  renderWithQuery(<DocumentInfo documentId={DOCUMENT_ID} />)
 }
 
 function value(term: string): string | null {

@@ -28,9 +28,9 @@ import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   getWorkflow,
   changeWorkflow,
-  listWorkflowRuns,
+  listRuns,
   listWorkflows,
-} from '@/features/workflows/workflow-functions'
+} from '@/features/workflows/workflows-client'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import {
@@ -45,7 +45,7 @@ import {
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
-import { workflowView } from '@/test/workflow-fixtures'
+import { workflowView, workflowPage, runPage } from '@/test/workflow-fixtures'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
@@ -58,6 +58,7 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
 vi.mock('@/features/documents/download-document', () => ({
   downloadDocument: vi.fn(),
@@ -69,11 +70,14 @@ vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
   deleteSource: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
-  listWorkflowRuns: vi.fn(),
+  listRuns: vi.fn(),
   changeWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -83,7 +87,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestWorkflowPreview: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur')
 
@@ -116,7 +120,7 @@ describe('AppMenuBar', () => {
   beforeEach(() => {
     resetStores()
     useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
@@ -924,7 +928,7 @@ describe('AppMenuBar', () => {
 
     beforeEach(() => {
       vi.mocked(getWorkflow).mockResolvedValue(workflowView(WORKFLOW_ID))
-      vi.mocked(listWorkflowRuns).mockResolvedValue([])
+      vi.mocked(listRuns).mockResolvedValue(runPage())
       vi.mocked(requestWorkflowThumbnails).mockReturnValue(
         new Promise(() => undefined),
       )
@@ -992,15 +996,15 @@ describe('AppMenuBar', () => {
       await user.click(within(edit).getByRole('menuitem', { name: 'Add LUT' }))
 
       await waitFor(() => {
-        expect(changeWorkflow).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            id: WORKFLOW_ID,
+        expect(changeWorkflow).toHaveBeenCalledWith(
+          WORKFLOW_ID,
+          expect.objectContaining({
             change: expect.objectContaining({
               type: 'add-step',
               step: expect.objectContaining({ kind: 'lut' }),
             }),
           }),
-        })
+        )
       })
     })
 

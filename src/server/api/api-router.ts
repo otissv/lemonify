@@ -19,7 +19,7 @@ export function createApiRouter({
     .$context<ApiContext>()
     .use(identify)
     .use(once)
-  const { documents, drawing, keybindings, workflows } = api
+  const { documents, drawing, jobs, keybindings, runs, workflows } = api
   return api.router({
     documents: {
       list: documents.list.handler(({ context: { actor }, input }) =>
@@ -81,7 +81,66 @@ export function createApiRouter({
         handlers.keybindings.save({ actor, body: input }),
       ),
     },
+    jobs: {
+      list: jobs.list.handler(({ context: { actor }, input }) =>
+        handlers.jobs.list({ actor, ...input }),
+      ),
+      get: jobs.get.handler(({ context: { actor }, input }) =>
+        handlers.jobs.get({ actor, ...input }),
+      ),
+      cancel: jobs.cancel.handler(({ context: { actor }, input }) =>
+        handlers.jobs.cancel({ actor, ...input }),
+      ),
+    },
+    runs: {
+      list: runs.list.handler(({ context: { actor }, input }) =>
+        handlers.workflows.listRuns({ actor, ...input }),
+      ),
+      get: runs.get.handler(({ context: { actor }, input }) =>
+        handlers.workflows.getRun({ actor, ...input }),
+      ),
+      cancel: runs.cancel.handler(({ context: { actor }, input }) =>
+        handlers.workflows.cancelRun({ actor, ...input }),
+      ),
+      delete: runs.delete.handler(({ context: { actor }, input }) =>
+        handlers.workflows.deleteRun({ actor, ...input }),
+      ),
+      file: runs.file.handler(({ context: { actor }, input }) =>
+        handlers.workflows.runFile({ actor, ...input }),
+      ),
+    },
     workflows: {
+      list: workflows.list.handler(({ context: { actor }, input }) =>
+        handlers.workflows.list({ actor, ...input }),
+      ),
+      suggestName: workflows.suggestName.handler(
+        ({ context: { actor }, input }) =>
+          handlers.workflows.suggestName({ actor, ...input }),
+      ),
+      create: workflows.create.handler(({ context: { actor }, input }) =>
+        handlers.workflows.create({ actor, ...input }),
+      ),
+      get: workflows.get.handler(({ context: { actor }, input }) =>
+        handlers.workflows.get({ actor, ...input }),
+      ),
+      update: workflows.update.handler(({ context: { actor }, input }) =>
+        handlers.workflows.update({ actor, ...input }),
+      ),
+      delete: workflows.delete.handler(({ context: { actor }, input }) =>
+        handlers.workflows.delete({ actor, ...input }),
+      ),
+      change: workflows.change.handler(({ context: { actor }, input }) =>
+        handlers.workflows.change({ actor, ...input }),
+      ),
+      undo: workflows.undo.handler(({ context: { actor }, input }) =>
+        handlers.workflows.undo({ actor, ...input }),
+      ),
+      redo: workflows.redo.handler(({ context: { actor }, input }) =>
+        handlers.workflows.redo({ actor, ...input }),
+      ),
+      run: workflows.run.handler(({ context: { actor }, input }) =>
+        handlers.workflows.run({ actor, ...input }),
+      ),
       fromDocument: workflows.fromDocument.handler(
         ({ context: { actor }, input }) =>
           handlers.createFrom.workflow({ actor, ...input }),

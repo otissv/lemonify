@@ -1,4 +1,3 @@
-import { useRouter } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -15,12 +14,12 @@ import {
 import type { VisitedItem } from '@/features/documents/visit-trail'
 import { ImageChoice, NEW_INPUT_LAYER } from '@/features/workflows/create-from'
 import type { InputLayerChoice } from '@/features/workflows/create-from'
+import { useAddNewWorkflow } from '@/features/workflows/use-new-workflow'
+import { WorkflowNameSchema } from '@/features/workflows/workflow'
 import {
-  MAX_WORKFLOW_NAME_LENGTH,
-  WorkflowNameSchema,
-} from '@/features/workflows/workflow'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
-import { createWorkflowFromDocument } from '@/features/workflows/workflows-client'
+  createWorkflowFromDocument,
+  freeWorkflowName,
+} from '@/features/workflows/workflows-client'
 
 const CREATE_FAILED = 'The workflow could not be made.'
 
@@ -42,7 +41,7 @@ export function WorkflowFromDocumentDialog({
   documentId,
   stepId,
 }: WorkflowFromDocumentDialogProps): React.JSX.Element {
-  const router = useRouter()
+  const add = useAddNewWorkflow()
   const [inputLayer, setInputLayer] = useState<InputLayerChoice | undefined>(
     undefined,
   )
@@ -56,10 +55,10 @@ export function WorkflowFromDocumentDialog({
       source: candidates,
       pipeline: document.pipeline,
       name: document.name,
-      taken: () => listWorkflows(),
+      freeName: freeWorkflowName,
     }
   }, [documentId, stepId])
-  const form = useCreateFrom(load, stepId, 'document', MAX_WORKFLOW_NAME_LENGTH)
+  const form = useCreateFrom(load, stepId, 'document')
   const { name, setProblem, submit } = form
   const chosen = inputLayer ?? firstChoice(form.source)
 
@@ -77,10 +76,10 @@ export function WorkflowFromDocumentDialog({
         images,
         name: parsed.data,
       })
-      await router.invalidate()
+      add(created)
       return { kind: 'workflow', id: created.id }
     }, CREATE_FAILED)
-  }, [chosen, documentId, images, name, router, setProblem, stepId, submit])
+  }, [add, chosen, documentId, images, name, setProblem, stepId, submit])
 
   return (
     <CreateFromShell

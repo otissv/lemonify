@@ -23,10 +23,8 @@ import {
   runSummary,
   stillInputs,
 } from '@/features/workflows/runs/run-text'
-import { RunState } from '@/server/dao/workflow-dao'
-import type { RunView } from '@/server/services/workflow-service'
-import { RunItemState } from '@/server/workflows/run-items'
-import type { RunItem } from '@/server/workflows/run-items'
+import { RunState, RunItemState } from '@/features/workflows/workflow-run'
+import type { RunView, RunItem } from '@/features/workflows/workflow-run'
 
 interface RunDetailProps {
   run: RunView
@@ -34,8 +32,8 @@ interface RunDetailProps {
   inputs: ReadonlyArray<string>
   imageName: (sourceId: string) => string
   onRun: (sourceIds: string[]) => void
-  onStop: (runId: string) => void
-  onDelete: (runId: string) => void
+  onStop: (run: RunView) => void
+  onDelete: (run: RunView) => void
 }
 
 function startedAt(run: RunView): string {
@@ -114,7 +112,7 @@ function RunMenu({
   }
 
   function handleDelete(): void {
-    onDelete(run.id)
+    onDelete(run)
   }
 
   return (
@@ -161,7 +159,7 @@ export function RunDetail(props: RunDetailProps): React.JSX.Element {
   const anyDone = run.items.some((item) => item.state === RunItemState.Done)
 
   function handleStop(): void {
-    onStop(run.id)
+    onStop(run)
   }
 
   return (

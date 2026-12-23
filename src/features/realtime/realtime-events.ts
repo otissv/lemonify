@@ -46,22 +46,35 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('captions.changed') }),
   /** Text was read in library pictures, or the person chose another script: what a picture's text says, and what a search finds, is out of date (AI tools decisions 93, 95 and 96). */
   z.strictObject({ type: z.literal('texts.changed') }),
-  /** A workflow's content or name is now at this revision. */
+  /** A workflow's content or name is now at this revision; `tab` as above. */
   z.strictObject({
+    tab: tabIdSchema.optional(),
     type: z.literal('workflow.updated'),
     workflowId: id,
     revision: z.number().int().nonnegative(),
     updatedAt: z.iso.datetime(),
   }),
   z.strictObject({ type: z.literal('workflow.deleted'), workflowId: id }),
-  /** A workflow was made, removed or renamed, or one of its runs changed: the lists are out of date. */
-  z.strictObject({ type: z.literal('workflows.changed') }),
+  /** A workflow was made, removed or renamed: the list is out of date; `tab` as above. */
+  z.strictObject({
+    type: z.literal('workflows.changed'),
+    tab: tabIdSchema.optional(),
+  }),
+  /** A workflow run started, got further, ended or was deleted; `tab` as above. */
+  z.strictObject({
+    type: z.literal('run.changed'),
+    tab: tabIdSchema.optional(),
+    runId: id,
+  }),
   /** A document or workflow that this one's layers use, at any depth, changed: its picture is out of date. */
   z.strictObject({ type: z.literal('picture.changed'), itemId: id }),
   /** One of the person's Jobs ended: done, failed or cancelled. What it made is read through the usual checked request. */
   z.strictObject({ type: z.literal('job.finished'), jobId: id }),
-  /** The person's key bindings were saved or reset. */
-  z.strictObject({ type: z.literal('keybindings.changed') }),
+  /** The person's key bindings were saved or reset; `tab` as above. */
+  z.strictObject({
+    type: z.literal('keybindings.changed'),
+    tab: tabIdSchema.optional(),
+  }),
   /** Sent now and then, so a tab can tell a quiet connection from a dead one. */
   z.strictObject({ type: z.literal('heartbeat') }),
 ])

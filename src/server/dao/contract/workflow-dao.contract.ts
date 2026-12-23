@@ -1,3 +1,4 @@
+import { RunState } from '@/features/workflows/workflow-run'
 import { EMPTY_SNAPSHOT } from '@/features/workflows/used-snapshot'
 import { describe, expect, it } from 'vitest'
 
@@ -8,12 +9,12 @@ import type { WorkflowDefinition } from '@/features/workflows/workflow'
 
 import { ConflictError, NotFoundError, ValidationError } from '../../errors.ts'
 import type { SourceDao } from '../source-dao.ts'
-import { MISSING_WORKFLOW_IMAGE_MESSAGE, RunState } from '../workflow-dao.ts'
+import { MISSING_WORKFLOW_IMAGE_MESSAGE } from '../workflow-dao.ts'
 import type {
+  NewWorkflowRun,
   RecordedWorkflowChange,
   WorkflowDao,
   WorkflowRecord,
-  WorkflowRunRecord,
 } from '../workflow-dao.ts'
 
 export type WorkflowFixture = {
@@ -39,9 +40,11 @@ export function workflow(
   return {
     id: 'wf-1',
     ownerId: 'ann',
-    name: 'Resize',
+    // No two of a person's workflows have the same name.
+    name: overrides.id === undefined ? 'Resize' : `Resize ${overrides.id}`,
     definition: definitionOf(),
     revision: 0,
+    detailsRevision: 0,
     historyCursor: 0,
     createdAt: T0,
     updatedAt: T0,
@@ -72,9 +75,7 @@ function recorded(
   }
 }
 
-export function run(
-  overrides: Partial<WorkflowRunRecord> = {},
-): WorkflowRunRecord {
+export function run(overrides: Partial<NewWorkflowRun> = {}): NewWorkflowRun {
   return {
     id: 'run-1',
     workflowId: 'wf-1',
@@ -283,20 +284,117 @@ export function workflowDaoContract(
       await close()
     })
 
-    it('renames without touching the definition, the revision or the history', async () => {
+    it('renames on the details revision it names, touching nothing else', async () => {
       const { dao, close } = await prepare(create)
       await dao.insert(workflow())
       await dao.applyChange(recorded())
-      const renamed = await dao.rename('wf-1', 'Flip', T2)
-      expect(renamed).toMatchObject({
+      const change = {
+        id: 'wf-1',
+        ownerId: 'ann',
+        expectedRevision: 0,
+        name: 'Flip',
+        now: T2,
+      }
+      expect(await dao.updateDetails(change)).toEqual({
+        id: 'wf-1',
         name: 'Flip',
         revision: 1,
-        historyCursor: 1,
+        detailsRevision: 1,
         updatedAt: T2,
       })
-      await expect(dao.rename('missing', 'x', T2)).rejects.toBeInstanceOf(
-        NotFoundError,
+      expect(await dao.findById('wf-1')).toMatchObject({
+        name: 'Flip',
+        revision: 1,
+        detailsRevision: 1,
+        historyCursor: 1,
+      })
+      await expect(dao.updateDetails(change)).rejects.toMatchObject({
+        code: 'out_of_date',
+        field: 'detailsRevision',
+      })
+      for (const other of [{ id: 'missing' }, { ownerId: 'bob' }]) {
+        await expect(
+          dao.updateDetails({ ...change, ...other }),
+        ).rejects.toBeInstanceOf(NotFoundError)
+      }
+      await close()
+    })
+
+    it('refuses a name another of the User’s Workflows has, in any case', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow({ id: 'wf-1', name: 'Flip' }))
+      await dao.insert(workflow({ id: 'wf-2', name: 'Scale' }))
+      const taken = { code: 'name_in_use', field: 'name' }
+      await expect(
+        dao.insert(workflow({ id: 'wf-3', name: 'FLIP' })),
+      ).rejects.toMatchObject(taken)
+      expect(await dao.findById('wf-3')).toBeNull()
+      const rename = { ownerId: 'ann', expectedRevision: 0, now: T1 }
+      await expect(
+        dao.updateDetails({ ...rename, id: 'wf-2', name: 'flip' }),
+      ).rejects.toMatchObject(taken)
+      expect(await dao.findById('wf-2')).toMatchObject({
+        name: 'Scale',
+        detailsRevision: 0,
+      })
+      await dao.updateDetails({ ...rename, id: 'wf-1', name: 'fLIP' })
+      await dao.insert(workflow({ id: 'bobs', ownerId: 'bob', name: 'Flip' }))
+      expect((await dao.listNames('ann')).sort()).toEqual(['Scale', 'fLIP'])
+      await close()
+    })
+
+    it.each([
+      ['changed', ['b', 'c', 'a']],
+      ['newest', ['c', 'b', 'a']],
+      ['name', ['c', 'a', 'b']],
+    ] as const)('gives the list a page at a time, by %s', async (sort, all) => {
+      const { dao, close } = await prepare(create)
+      const rows = [
+        { id: 'a', name: 'flip', createdAt: T0, updatedAt: T0 },
+        { id: 'b', name: 'Scale', createdAt: T1, updatedAt: T2 },
+        { id: 'c', name: 'Blur', createdAt: T2, updatedAt: T1 },
+      ]
+      for (const row of rows) await dao.insert(workflow(row))
+      await dao.insert(workflow({ id: 'bobs', ownerId: 'bob' }))
+      const view = { search: '', sort }
+      const descending = sort !== 'name'
+      const first = await dao.listPage('ann', view, { limit: 2, descending })
+      expect(first.map(({ summary }) => summary.id)).toEqual(all.slice(0, 2))
+      const last = first.at(-1)
+      if (last === undefined) throw new Error('The page is empty.')
+      const rest = await dao.listPage('ann', view, {
+        limit: 2,
+        descending,
+        from: {
+          position: { key: last.key, id: last.summary.id },
+          backwards: false,
+        },
+      })
+      expect(rest.map(({ summary }) => summary.id)).toEqual(all.slice(2))
+      await close()
+    })
+
+    it('searches the list by name, taking every character as it is', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow({ id: 'a', name: 'Scale 50%' }))
+      await dao.insert(workflow({ id: 'b', name: 'Scale 500' }))
+      const found = await dao.listPage(
+        'ann',
+        { search: 'scale 50%', sort: 'name' },
+        { limit: 5, descending: false },
       )
+      expect(found).toEqual([
+        {
+          key: 'scale 50%',
+          summary: {
+            id: 'a',
+            name: 'Scale 50%',
+            revision: 0,
+            detailsRevision: 0,
+            updatedAt: T0,
+          },
+        },
+      ])
       await close()
     })
 
@@ -312,8 +410,9 @@ export function workflowDaoContract(
     it('stores runs with their own copy of the definition, canvas size included', async () => {
       const { dao, close } = await prepare(create)
       await dao.insert(workflow())
-      const started = run()
-      await dao.insertRun(started)
+      const made = run()
+      const started = { ...made, number: 1 }
+      expect(await dao.insertRun(made)).toEqual(started)
       await dao.applyChange(recorded({ definition: withInputs(['x']) }))
       expect(await dao.findRun('run-1')).toEqual(started)
       expect(await dao.findRun('missing')).toBeNull()
@@ -329,23 +428,55 @@ export function workflowDaoContract(
       await close()
     })
 
-    it('lists runs newest first, for one Workflow or all', async () => {
+    it('lists runs a page at a time, of one Workflow or all, by the Workflow’s name', async () => {
       const { dao, close } = await prepare(create)
-      await dao.insert(workflow({ id: 'wf-1' }))
-      await dao.insert(workflow({ id: 'wf-2' }))
+      await dao.insert(workflow({ id: 'wf-1', name: 'Flip' }))
+      await dao.insert(workflow({ id: 'wf-2', name: 'Scale' }))
       await dao.insertRun(run({ id: 'a', workflowId: 'wf-1', createdAt: T0 }))
       await dao.insertRun(run({ id: 'b', workflowId: 'wf-2', createdAt: T1 }))
       await dao.insertRun(run({ id: 'c', workflowId: 'wf-1', createdAt: T2 }))
+      await dao.insertRun(run({ id: 'd', workflowId: null, createdAt: T0 }))
       await dao.insertRun(run({ id: 'bobs', ownerId: 'bob', workflowId: null }))
-      expect((await dao.listRuns('ann')).map(({ id }) => id)).toEqual([
-        'c',
-        'b',
-        'a',
+      const newest = { limit: 9, descending: true }
+      const listed = async (
+        view: { search?: string; workflowId?: string },
+        request: Parameters<WorkflowDao['listRuns']>[2] = newest,
+      ): Promise<string[]> => {
+        const runs = await dao.listRuns('ann', { search: '', ...view }, request)
+        return runs.map(({ id }) => id)
+      }
+      expect(await listed({})).toEqual(['c', 'b', 'd', 'a'])
+      expect(await listed({ workflowId: 'wf-1' })).toEqual(['c', 'a'])
+      expect(await listed({ search: 'SCA' })).toEqual(['b'])
+      expect(
+        await listed(
+          {},
+          {
+            limit: 1,
+            descending: true,
+            from: { position: { key: T1, id: 'b' }, backwards: false },
+          },
+        ),
+      ).toEqual(['d'])
+      await close()
+    })
+
+    it('numbers the runs of each Workflow, never giving a kept one’s number again', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow({ id: 'wf-1' }))
+      await dao.insert(workflow({ id: 'wf-2' }))
+      const numberOf = async (id: string, workflowId: string) =>
+        (await dao.insertRun(run({ id, workflowId }))).number
+      expect(await numberOf('a', 'wf-1')).toBe(1)
+      expect(await numberOf('b', 'wf-1')).toBe(2)
+      expect(await numberOf('c', 'wf-2')).toBe(1)
+      await dao.deleteRun('a')
+      expect(await numberOf('d', 'wf-1')).toBe(3)
+      const together = await Promise.all([
+        numberOf('e', 'wf-2'),
+        numberOf('f', 'wf-2'),
       ])
-      expect((await dao.listRuns('ann', 'wf-1')).map(({ id }) => id)).toEqual([
-        'c',
-        'a',
-      ])
+      expect(together.sort()).toEqual([2, 3])
       await close()
     })
 

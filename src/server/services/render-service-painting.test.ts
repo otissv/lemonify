@@ -8,7 +8,7 @@ import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { JobKind, isTerminal } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
-import type { JobView } from './job-service.ts'
+import type { JobView } from '@/features/jobs/job-view'
 
 let t: TestApp
 

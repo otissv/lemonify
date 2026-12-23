@@ -1,7 +1,7 @@
 import type { App } from '../../src/server/composition.ts'
 import type { Actor } from '../../src/server/domain/actor.ts'
 import { RAN_ON_CPU_NOTICE } from '../../src/server/jobs/job-types.ts'
-import type { JobView } from '../../src/server/services/job-service.ts'
+import type { JobView } from '../../src/features/jobs/job-view.ts'
 
 /** Waits for a Job to end and says on stderr when its AI model ran on the CPU (AI tools decision 49), leaving stdout to the result. */
 export async function waitForJob(

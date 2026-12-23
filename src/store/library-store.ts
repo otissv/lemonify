@@ -15,15 +15,8 @@ import {
   deleteSources,
   listSources,
 } from '@/features/sources/source-functions'
-import {
-  cancelWorkflowRun,
-  deleteWorkflowRun,
-  listWorkflowRuns,
-  runWorkflow,
-} from '@/features/workflows/workflow-functions'
 import { errorMessage } from '@/lib/error-message'
 import type { DeletedSources } from '@/server/services/source-service'
-import type { RunView } from '@/server/services/workflow-service'
 
 export enum SourcesStatus {
   Idle = 'idle',
@@ -33,8 +26,6 @@ export enum SourcesStatus {
 }
 
 const LOAD_FAILED = 'Your images could not be loaded.'
-const RUN_FAILED = 'The run could not be started.'
-const RUNS_FAILED = 'That could not be done.'
 
 type Keyed<T> = Readonly<Record<string, T | undefined>>
 
@@ -56,10 +47,6 @@ interface LibraryStateData {
   usage: ResultUsage | undefined
   /** Raised each time the results are read again, so what depends on them (the small step pictures) is asked for again. */
   resultsVersion: number
-  /** The runs of each workflow that has asked, newest first, by workflow id. */
-  runs: Keyed<ReadonlyArray<RunView>>
-  /** Why the last thing done to a workflow's runs failed, by workflow id. */
-  runErrors: Keyed<string>
 }
 
 interface LibraryStateActions {
@@ -90,15 +77,7 @@ interface LibraryStateActions {
   removeResult: (id: string) => Promise<void>
   /** Clears the AI results a document no longer uses; how many were removed. */
   clearUnusedResults: (documentId: string) => Promise<number>
-  loadRuns: (workflowId: string) => Promise<void>
-  /** Starts a run on the chosen input images, or all of them when none are given. */
-  startRun: (
-    workflowId: string,
-    sourceIds?: ReadonlyArray<string>,
-  ) => Promise<void>
-  cancelRun: (workflowId: string, runId: string) => Promise<void>
-  removeRun: (workflowId: string, runId: string) => Promise<void>
-  /** Drops the results and runs held for a document or workflow that was deleted. */
+  /** Drops the results held for a document that was deleted. */
   forgetLibrary: (id: string) => void
 }
 
@@ -115,8 +94,6 @@ export const INITIAL_LIBRARY_STATE: Readonly<LibraryStateData> = {
   results: {},
   usage: undefined,
   resultsVersion: 0,
-  runs: {},
-  runErrors: {},
 }
 
 function without<T>(
@@ -128,25 +105,6 @@ function without<T>(
 }
 
 export const useLibraryStore = create<LibraryState>()((set, get) => {
-  async function act(
-    workflowId: string,
-    action: () => Promise<unknown>,
-    fallback: string,
-  ): Promise<void> {
-    set(({ runErrors }) => ({ runErrors: without(runErrors, workflowId) }))
-    try {
-      await action()
-    } catch (caught) {
-      set(({ runErrors }) => ({
-        runErrors: {
-          ...runErrors,
-          [workflowId]: errorMessage(caught, fallback),
-        },
-      }))
-    }
-    await get().loadRuns(workflowId)
-  }
-
   return {
     ...INITIAL_LIBRARY_STATE,
     load: async () => {
@@ -238,49 +196,8 @@ export const useLibraryStore = create<LibraryState>()((set, get) => {
       await get().refreshResults()
       return removed
     },
-    loadRuns: async (workflowId) => {
-      try {
-        const runs = await listWorkflowRuns({ data: { workflowId } })
-        set((state) => ({ runs: { ...state.runs, [workflowId]: runs } }))
-      } catch (caught) {
-        set(({ runErrors }) => ({
-          runErrors: {
-            ...runErrors,
-            [workflowId]: errorMessage(caught, RUNS_FAILED),
-          },
-        }))
-      }
-    },
-    startRun: (workflowId, sourceIds) =>
-      act(
-        workflowId,
-        () =>
-          runWorkflow({
-            data:
-              sourceIds === undefined
-                ? { id: workflowId }
-                : { id: workflowId, sourceIds: [...sourceIds] },
-          }),
-        RUN_FAILED,
-      ),
-    cancelRun: (workflowId, runId) =>
-      act(
-        workflowId,
-        () => cancelWorkflowRun({ data: { id: runId } }),
-        RUNS_FAILED,
-      ),
-    removeRun: (workflowId, runId) =>
-      act(
-        workflowId,
-        () => deleteWorkflowRun({ data: { id: runId } }),
-        RUNS_FAILED,
-      ),
     forgetLibrary: (id) => {
-      set((state) => ({
-        results: without(state.results, id),
-        runs: without(state.runs, id),
-        runErrors: without(state.runErrors, id),
-      }))
+      set(({ results }) => ({ results: without(results, id) }))
     },
   }
 })

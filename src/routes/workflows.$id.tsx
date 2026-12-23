@@ -4,12 +4,22 @@ import { useMemo } from 'react'
 
 import { aiToolsQuery } from '@/features/ai/ai-tools-query'
 import { stepToolEntries } from '@/features/workflows/ai-tool-entries'
+import {
+  loadWorkflowList,
+  openSavedWorkflowList,
+} from '@/features/workflows/workflow-list-route'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
 
 export const Route = createFileRoute('/workflows/$id')({
-  loader: async ({ context: { queryClient }, preload }) => {
+  beforeLoad: ({ params, location, preload }) => {
+    if (!preload) openSavedWorkflowList(params.id, location.search)
+  },
+  loader: async ({ context: { queryClient }, location, preload }) => {
     if (preload) return
-    await queryClient.ensureQueryData(aiToolsQuery)
+    await Promise.all([
+      queryClient.ensureQueryData(aiToolsQuery),
+      loadWorkflowList(queryClient, location.search),
+    ])
   },
   component: WorkflowRoutePage,
 })

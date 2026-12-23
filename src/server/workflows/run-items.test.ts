@@ -1,8 +1,9 @@
+import { RunItemState } from '@/features/workflows/workflow-run'
 import { describe, expect, it } from 'vitest'
 
 import { JobKind, JobState } from '../jobs/job-types.ts'
 import type { JobRecord } from '../jobs/job-types.ts'
-import { RunItemState, runItems } from './run-items.ts'
+import { runItems } from './run-items.ts'
 
 let next = 0
 

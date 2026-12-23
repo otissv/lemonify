@@ -21,7 +21,7 @@ import {
 } from '@/features/ai/click-select-functions'
 import { maskPreviewUrl } from '@/features/documents/image-urls'
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
-import { cancelJob } from '@/features/jobs/job-functions'
+import { cancelJob } from '@/features/jobs/jobs-client'
 import type { ColourRangeJoin } from '@/features/masks/colour-range'
 import { defaultSegmentModel } from '@/lib/ai/segment-catalogue'
 import { JobKind, JobState } from '@/server/jobs/job-types'
@@ -71,7 +71,7 @@ export type ClickSelectPlace = Required<
 /** Stops the Job when the caller stops waiting for it, until `done` is called. */
 function cancelOnAbort(id: string, signal: AbortSignal): () => void {
   const stop = (): void => {
-    void cancelJob({ data: { id } })
+    void cancelJob(id)
   }
   signal.addEventListener('abort', stop, { once: true })
   return () => signal.removeEventListener('abort', stop)

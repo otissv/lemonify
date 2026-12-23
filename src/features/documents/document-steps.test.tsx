@@ -15,7 +15,7 @@ import {
   embeddedDocumentLayer,
 } from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
-import { cancelJob } from '@/features/jobs/job-functions'
+import { cancelJob } from '@/features/jobs/jobs-client'
 import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import {
   createAiStep,
@@ -33,7 +33,7 @@ import {
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { JobState } from '@/server/jobs/job-types'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
@@ -49,6 +49,7 @@ import {
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
 import { resetStores } from '@/store/reset-stores'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -59,9 +60,13 @@ vi.mock('@/features/documents/documents-client', () => ({
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
   embeddedDocumentLayer: vi.fn(),
+  updateDocument: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/render/render-functions', () => ({
   requestPreview: vi.fn(),
@@ -69,7 +74,7 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
+vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur', { sigma: 2 })
 const FLIP = createSharpStep('flip')
@@ -104,7 +109,7 @@ async function showSteps(
 describe('DocumentSteps', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage(SUMMARY))
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
@@ -822,7 +827,7 @@ describe('DocumentSteps', () => {
 
       expect(await within(list).findByText('Running 40%')).toBeVisible()
       await user.click(screen.getByRole('button', { name: 'Cancel Upscale' }))
-      expect(cancelJob).toHaveBeenCalledWith({ data: { id: 'job-1' } })
+      expect(cancelJob).toHaveBeenCalledWith('job-1')
     })
 
     it('shows why a run failed', async () => {

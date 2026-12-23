@@ -3,10 +3,6 @@ import path from 'node:path'
 import { z } from 'zod'
 
 import { DOCUMENT_SORTS } from '../../../src/features/documents/document.ts'
-import {
-  DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
-} from '../../../src/features/lists/list-query.ts'
 import { canvasSchema } from '../../../src/features/pipeline/canvas.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import { defineAppCommand } from '../app-command.ts'
@@ -16,6 +12,13 @@ import {
   FROM_WORKFLOW_SHAPE,
   documentFromWorkflowCommand,
 } from './create-from.ts'
+import {
+  LIST_FLAGS,
+  LIST_SHAPE,
+  LIST_SYNOPSIS,
+  listHelp,
+  listQuery,
+} from './list-flags.ts'
 import { withWorkers } from '../job-workers.ts'
 import { DETAIL_FIELDS } from '../preview-detail.ts'
 import type { PreviewDetail } from '../preview-detail.ts'
@@ -113,39 +116,24 @@ ${FROM_WORKFLOW_HELP}`,
 export const documentListCommand = defineAppCommand({
   name: 'document list',
   summary: 'List your documents, a page at a time',
-  synopsis:
-    '[--search <text>] [--sort <order>] [--limit <n>] [--after <cursor> | --before <cursor>]',
+  synopsis: LIST_SYNOPSIS,
   help: `Lists a page of your documents in your own order, which starts with the newest
 first. Prints next and previous, the cursors of the pages beside it, or null at
 an end of the list.
 
 Options:
-  --search <text>      Only those with this text in their name or their image's file name
-  --sort <order>       ${DOCUMENT_SORTS.join(', ')}: your own order (the default), the
-                       last changed first, the newest first, or by name
-  --limit <n>          How many to list, at most ${MAX_PAGE_SIZE} (default ${DEFAULT_PAGE_SIZE})
-  --after <cursor>     The page after this cursor
-  --before <cursor>    The page before this cursor`,
-  shape: {
-    search: z.string().optional(),
-    sort: z.string().optional(),
-    limit: z.string().optional(),
-    after: z.string().optional(),
-    before: z.string().optional(),
-  },
-  flags: {
-    search: { type: 'string' },
-    sort: { type: 'string' },
-    limit: { type: 'string' },
-    after: { type: 'string' },
-    before: { type: 'string' },
-  },
+${listHelp({
+  search: "Only those with this text in their name or their image's file name",
+  sort: `${DOCUMENT_SORTS.join(', ')}: your own order (the default), the
+                       last changed first, the newest first, or by name`,
+})}`,
+  shape: LIST_SHAPE,
+  flags: LIST_FLAGS,
   async run({ app, actor, options }) {
-    const { search, ...query } = options
-    const { items, next, previous } = await app.documents.list(actor, {
-      ...query,
-      q: search,
-    })
+    const { items, next, previous } = await app.documents.list(
+      actor,
+      listQuery(options),
+    )
     return { documents: items, next, previous }
   },
 })

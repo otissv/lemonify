@@ -1,4 +1,4 @@
-import { API_PREFIX } from '@/features/api/contract'
+import { API_PREFIX } from '@/features/api/api-address'
 import { DOCUMENT_FILE_EXTENSION } from '@/features/documents/document-file'
 import { settlePipeline } from '@/features/pipeline/pipeline-sync'
 import { readErrorMessage } from '@/lib/read-error-message'

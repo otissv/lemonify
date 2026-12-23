@@ -24,7 +24,9 @@ afterEach(async () => {
 async function pictureJobsEnded(): Promise<void> {
   const limit = Date.now() + WAIT_MS
   while (Date.now() < limit) {
-    const found = await t.app.jobs.list(t.ann, { kind: JobKind.SearchPictures })
+    const found = (
+      await t.app.jobs.list(t.ann, { kind: JobKind.SearchPictures })
+    ).items
     if (found.length > 0 && found.every(({ state }) => isTerminal(state)))
       return
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -98,9 +100,11 @@ describe('search by meaning, from upload to search (AI tools decisions 77 to 83)
     })
     await t.app.runMaintenance()
     await t.app.runMaintenance()
-    const queued = await t.app.jobs.list(t.ann, {
-      kind: JobKind.SearchPictures,
-    })
+    const queued = (
+      await t.app.jobs.list(t.ann, {
+        kind: JobKind.SearchPictures,
+      })
+    ).items
     expect(queued).toHaveLength(1)
   })
 })

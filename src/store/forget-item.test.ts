@@ -18,14 +18,13 @@ describe('forgetItem', () => {
     usePipelineStore.getState().confirmDocument(documentView([], 'd1'), true)
     useUiStore.getState().selectStep('w1', 's')
     useUiStore.getState().visitItem({ id: 'w1', kind: 'workflow' })
-    useLibraryStore.setState({ runs: { w1: [] }, results: { w1: [] } })
+    useLibraryStore.setState({ results: { w1: [] } })
 
     forgetItem('w1')
 
     expect(usePipelineStore.getState().sessions.w1).toBeUndefined()
     expect(useUiStore.getState().selectedSteps.w1).toBeUndefined()
     expect(useUiStore.getState().visitTrail).toEqual([])
-    expect(useLibraryStore.getState().runs.w1).toBeUndefined()
     expect(useLibraryStore.getState().results.w1).toBeUndefined()
     expect(usePipelineStore.getState().sessions.d1).toBeDefined()
   })

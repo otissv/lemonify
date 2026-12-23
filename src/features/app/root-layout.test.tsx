@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { listDocuments } from '@/features/documents/documents-client'
-import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { listWorkflows } from '@/features/workflows/workflows-client'
 import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
+import { workflowPage } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -15,16 +16,20 @@ vi.mock('@/features/documents/documents-client', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  updateDocument: vi.fn(),
 }))
-vi.mock('@/features/workflows/workflow-functions', () => ({
+vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
+  updateWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
+  freeWorkflowName: vi.fn(),
 }))
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 
 describe('RootLayout', () => {
   it('shows the app shell and the User name when signed in', async () => {
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
-    vi.mocked(listWorkflows).mockResolvedValue([])
+    vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     await renderApp('/')
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Lemonify' }),
