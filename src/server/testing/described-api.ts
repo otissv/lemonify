@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { API_PREFIX } from '@/features/api/api-address'
 import {
   CHANGE_CODES,
+  FULL_ACCESS_CODES,
   REPEAT_CODES,
   REQUEST_ID_HEADER,
   SHARED_CODES,
@@ -23,6 +24,7 @@ const COMMON: ReadonlySet<string> = new Set([
   ...SHARED_CODES,
   ...SIGNED_IN_CODES,
   ...CHANGE_CODES,
+  ...FULL_ACCESS_CODES,
   ...REPEAT_CODES,
 ])
 

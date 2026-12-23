@@ -11,6 +11,7 @@ import { KeybindingsProvider } from '@/features/keybindings/keybindings-context'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { AiToolsDialog } from '@/features/ai/ai-tools-dialog'
+import { ApiKeysDialog } from '@/features/api-keys/api-keys-dialog'
 import { CreditsDialog } from '@/features/credits/credits-dialog'
 import { TextScriptDialog } from '@/features/library/text-script-dialog'
 import { ShortcutsDialog } from '@/features/keybindings/shortcuts-dialog'
@@ -123,6 +124,7 @@ export function AppLayout(): React.JSX.Element {
               <ShortcutsDialog />
               <CreditsDialog />
               <TextScriptDialog />
+              <ApiKeysDialog />
               <AiToolsDialog />
               <SelectionAmountDialog />
               <SelectAndMaskDialog />

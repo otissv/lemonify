@@ -20,7 +20,7 @@ import {
   nothingHere,
   wrongMethod,
 } from './api-failure.ts'
-import { endpointsAt } from './api-addresses.ts'
+import { addressesOf, endpointsAt } from './api-addresses.ts'
 
 export type Api = {
   handle(request: Request, address: string): Promise<Response>
@@ -37,6 +37,7 @@ export function serveApi<TContract extends AnyContractRouter>(
   guard: HttpRuntime,
 ): Api {
   const { logger } = guard
+  const addresses = addressesOf(contract)
   const handler = new OpenAPIHandler<ApiContext>(router, {
     customErrorResponseBodyEncoder: encodeFailure,
     rootInterceptors: [
@@ -76,7 +77,7 @@ export function serveApi<TContract extends AnyContractRouter>(
   ): Promise<Response> {
     const { method, url } = request
     const path = new URL(url).pathname.slice(API_PREFIX.length)
-    const here = endpointsAt(contract, path)
+    const here = endpointsAt(addresses, path)
     const endpoint = here.find((each) => each.method === method)
     const kind = endpoint?.kind ?? 'default'
     try {

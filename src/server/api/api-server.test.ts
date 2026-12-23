@@ -67,6 +67,7 @@ beforeEach(async () => {
   firstBytes = () => undefined
   const guard = {
     auth: { getActor: async () => ({ userId: 'ann', name: 'Ann' }) },
+    keys: { holderOf: async () => null },
     logger,
     rateLimiter: new MemoryRateLimiter(() => 0),
   }

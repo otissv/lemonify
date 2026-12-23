@@ -1,6 +1,11 @@
+import { bearerToken } from '@/features/api-keys/bearer-token'
+import { KeyAccess } from '@/features/api-keys/api-key'
+
 import type { Actor } from '../domain/actor.ts'
+import type { KeyHolder, KeyReader } from '../domain/key-holder.ts'
 import {
   ErrorKind,
+  ForbiddenError,
   LimitError,
   UnauthorizedError,
   isAppError,
@@ -12,8 +17,14 @@ import { WORK_COSTS } from '../limits/rate-limits.ts'
 import type { RequestKind } from '@/features/api/request-kind'
 import type { Logger } from './logger.ts'
 
+const WRONG_KEY = 'That API key is not valid. It may have been cancelled.'
+const READ_ONLY = 'That API key may only read. Use one with full access.'
+const PERSON_ONLY =
+  'An API key may not do this. Sign in on the website to do it.'
+
 export type HttpRuntime = {
   auth: Pick<AuthGateway, 'getActor'>
+  keys: KeyReader
   logger: Logger
   rateLimiter: RateLimiter
 }
@@ -29,7 +40,14 @@ export type GuardOptions = {
   limit: RequestKind
   /** The work it causes, when that differs from what a request of its kind usually does. */
   cost?: number
+  /** Whether it changes nothing, so a read only key may do it. */
+  isRead?: boolean
+  /** Whether only a signed-in person may do it, with no key at all. */
+  isPersonOnly?: boolean
 }
+
+/** Who sent a request, and with which key, if with one. */
+type Caller = { actor: Actor; key: Omit<KeyHolder, 'actor'> | null }
 
 /**
  * Refuses the request when its subject has used up a limit. While the limits
@@ -65,16 +83,65 @@ export function guardAddress(
   return take(runtime, `address:${address}`, [{ kind: limit }], answer)
 }
 
-/** Identifies the signed-in User and takes the request and the work it causes from their limits. */
-export async function guardUser(
+/** A request with a key is that key's, whatever cookie came with it. */
+async function callerOf(
+  { auth, keys }: HttpRuntime,
+  headers: Headers,
+): Promise<Caller> {
+  const token = bearerToken(headers)
+  if (token === null) {
+    const actor = await auth.getActor(headers)
+    if (actor === null) throw new UnauthorizedError()
+    return { actor, key: null }
+  }
+  const holder = await keys.holderOf(token)
+  if (holder === null) {
+    throw new UnauthorizedError(WRONG_KEY, { code: 'invalid_api_key' })
+  }
+  const { actor, ...key } = holder
+  return { actor, key }
+}
+
+async function identified(
   runtime: HttpRuntime,
   { headers, answer }: GuardedRequest,
-  { limit, cost = WORK_COSTS[limit] }: GuardOptions,
+): Promise<Caller> {
+  try {
+    return await callerOf(runtime, headers)
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      answer.set('WWW-Authenticate', 'Bearer')
+    }
+    throw error
+  }
+}
+
+/**
+ * Identifies the signed-in User, or the User whose API key was sent, takes the
+ * request and the work it causes from their limits or the key's own, and
+ * refuses what a key may not do.
+ */
+export async function guardUser(
+  runtime: HttpRuntime,
+  request: GuardedRequest,
+  {
+    limit,
+    cost = WORK_COSTS[limit],
+    isRead = false,
+    isPersonOnly = false,
+  }: GuardOptions,
 ): Promise<Actor> {
-  const actor = await runtime.auth.getActor(headers)
-  if (actor === null) throw new UnauthorizedError()
+  const { actor, key } = await identified(runtime, request)
   const charges: Charge[] = [{ kind: limit }]
   if (cost > 0) charges.push({ kind: 'work', cost })
-  await take(runtime, `user:${actor.userId}`, charges, answer)
+  const subject = key === null ? `user:${actor.userId}` : `key:${key.keyId}`
+  await take(runtime, subject, charges, request.answer)
+  if (key === null) return actor
+  if (isPersonOnly) {
+    throw new ForbiddenError(PERSON_ONLY, { code: 'person_only' })
+  }
+  if (!isRead && key.access !== KeyAccess.Full) {
+    throw new ForbiddenError(READ_ONLY, { code: 'read_only_key' })
+  }
   return actor
 }

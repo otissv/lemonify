@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { KeyAccess } from '@/features/api-keys/api-key'
+
 import type { Actor } from '../domain/actor'
+import type { KeyHolder } from '../domain/key-holder'
 import { LimitError, UnauthorizedError } from '../errors'
 import { guardAddress, guardUser } from './guard'
 import type { GuardOptions, GuardedRequest, HttpRuntime } from './guard'
@@ -9,9 +12,12 @@ import { MemoryRateLimiter } from '../limits/memory-rate-limiter'
 import { RATE_LIMITS } from '../limits/rate-limits'
 import { unreachableRateLimiter } from '../testing/fakes'
 
+const NO_KEYS = { holderOf: async () => null }
+
 function runtime(actor: { userId: string; name: string } | null): HttpRuntime {
   return {
     auth: { getActor: async () => actor },
+    keys: NO_KEYS,
     logger: new MemoryLogger(),
     rateLimiter: new MemoryRateLimiter(() => 0),
   }
@@ -63,6 +69,7 @@ describe('the checks of a request', () => {
           return null
         },
       },
+      keys: NO_KEYS,
       logger: new MemoryLogger(),
       rateLimiter: new MemoryRateLimiter(() => 0),
     }
@@ -164,5 +171,102 @@ describe('the checks of a request', () => {
         options,
       ),
     ).rejects.toThrow(UnauthorizedError)
+  })
+})
+
+describe('the checks of a request with an API key', () => {
+  const BOB = { userId: 'u2', name: 'Bob' }
+  const HOLDERS: Readonly<Record<string, KeyHolder>> = {
+    reads: { actor: ANN, keyId: 'k1', access: KeyAccess.Read },
+    all: { actor: ANN, keyId: 'k2', access: KeyAccess.Full },
+  }
+
+  /** A server on which Bob is signed in with a cookie, and Ann made two keys. */
+  function withKeys(): HttpRuntime {
+    return {
+      ...runtime(BOB),
+      keys: { holderOf: async (token) => HOLDERS[token] ?? null },
+    }
+  }
+
+  function asked(key: string, address = '10.0.0.1'): GuardedRequest {
+    const headers = new Headers({ Authorization: `Bearer ${key}` })
+    return { headers, address, answer }
+  }
+
+  it('acts for the person who made the key, whoever the cookie is of', async () => {
+    expect(
+      await guardRequest(withKeys(), asked('all'), { limit: 'default' }),
+    ).toEqual(ANN)
+  })
+
+  it('refuses a wrong key and never falls back on the cookie', async () => {
+    const refused = guardRequest(withKeys(), asked('nope'), {
+      limit: 'default',
+      isRead: true,
+    })
+    await expect(refused).rejects.toBeInstanceOf(UnauthorizedError)
+    await expect(refused).rejects.toMatchObject({ code: 'invalid_api_key' })
+    expect(answer.get('WWW-Authenticate')).toBe('Bearer')
+  })
+
+  it('lets a read only key read and do nothing else', async () => {
+    const guarded = withKeys()
+    expect(
+      await guardRequest(guarded, asked('reads'), {
+        limit: 'default',
+        isRead: true,
+      }),
+    ).toEqual(ANN)
+    await expect(
+      guardRequest(guarded, asked('reads'), { limit: 'default' }),
+    ).rejects.toMatchObject({ kind: 'forbidden', code: 'read_only_key' })
+  })
+
+  it('lets no key do what only the person may, reading included', async () => {
+    const options = {
+      limit: 'default',
+      isRead: true,
+      isPersonOnly: true,
+    } as const
+    for (const key of ['reads', 'all']) {
+      await expect(
+        guardRequest(withKeys(), asked(key), options),
+      ).rejects.toMatchObject({ kind: 'forbidden', code: 'person_only' })
+    }
+    expect(await guardRequest(withKeys(), request, options)).toEqual(BOB)
+  })
+
+  it('gives each key limits of its own, apart from the person’s', async () => {
+    const guarded = { ...withKeys(), auth: { getActor: async () => ANN } }
+    const options = { limit: 'upload' } as const
+    for (let sent = 0; sent < RATE_LIMITS.upload.burst; sent += 1) {
+      await guardRequest(guarded, asked('all', `10.0.1.${sent}`), options)
+    }
+    await expect(
+      guardRequest(guarded, asked('all', '10.0.2.1'), options),
+    ).rejects.toMatchObject({ code: 'rate_limited' })
+    for (const other of [
+      asked('reads', '10.0.2.2'),
+      { ...request, address: '10.0.2.3' },
+    ]) {
+      expect(
+        await guardRequest(guarded, other, { ...options, isRead: true }),
+      ).toEqual(ANN)
+    }
+  })
+
+  it('counts what a key was refused, so it cannot be tried without end', async () => {
+    const guarded = withKeys()
+    for (let sent = 0; sent < RATE_LIMITS.upload.burst; sent += 1) {
+      await expect(
+        guardRequest(guarded, asked('reads', `10.0.1.${sent}`), {
+          limit: 'upload',
+        }),
+      ).rejects.toMatchObject({ code: 'read_only_key' })
+    }
+    await expect(
+      guardRequest(guarded, asked('reads', '10.0.2.1'), { limit: 'upload' }),
+    ).rejects.toMatchObject({ code: 'rate_limited' })
   })
 })

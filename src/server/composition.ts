@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { Knex } from 'knex'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
+import type { ApiDocument } from '@/features/api-docs/api-document-contract'
 
 import type { AiEngine, AiStepEngine } from './ai/ai-engine.ts'
 import type { AuthGateway } from './auth/auth-gateway.ts'
@@ -12,6 +13,7 @@ import { channelSocketPath, workDir } from './config/config.ts'
 import type { Config } from './config/config.ts'
 import { connectDatabase, prepareDataDirectories } from './compose/database.ts'
 import { buildJobCore } from './compose/job-core.ts'
+import { PostgresApiKeyDao } from './dao/postgres/api-key-dao.ts'
 import { PostgresDatabaseIdentityDao } from './dao/postgres/database-identity-dao.ts'
 import { PostgresKeybindingDao } from './dao/postgres/keybinding-dao.ts'
 import { PostgresMaintenanceLockDao } from './dao/postgres/maintenance-lock-dao.ts'
@@ -24,6 +26,8 @@ import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
 import type { Handlers } from './handlers/handlers.ts'
 import { AiToolHandler } from './handlers/ai-tool-handler.ts'
+import { ApiDocumentHandler } from './handlers/api-document-handler.ts'
+import { ApiKeyHandler } from './handlers/api-key-handler.ts'
 import { AuthHandler } from './handlers/auth-handler.ts'
 import { CaptionHandler } from './handlers/caption-handler.ts'
 import { ChosenImagesHandler } from './handlers/chosen-images-handler.ts'
@@ -64,6 +68,8 @@ import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
 import { AiToolService } from './services/ai-tool-service.ts'
+import { ApiDocumentService } from './services/api-document-service.ts'
+import { ApiKeyService } from './services/api-key-service.ts'
 import { AuthService } from './services/auth-service.ts'
 import { ChosenImagesService } from './services/chosen-images-service.ts'
 import { CreateFromService } from './services/create-from-service.ts'
@@ -129,6 +135,10 @@ export type App = {
   database: Knex
   auth: AuthGateway
   users: UserService
+  /** The API keys people made for their own apps and scripts (decision 22 of the API design). */
+  apiKeys: ApiKeyService
+  /** What describes the API to those apps and scripts. */
+  apiDocument: ApiDocumentService
   sources: SourceService
   /** The LUTs in each person's library, which LUT steps look the picture up in. */
   luts: LutService
@@ -278,6 +288,12 @@ function buildAuth(
   })
 }
 
+/** Loaded when it is first asked for: no other command needs the whole API. */
+async function describeApi(): Promise<ApiDocument> {
+  const { describeOwnApi } = await import('./api/own-api-document.ts')
+  return describeOwnApi()
+}
+
 /** Opens the database, and stops unless the bucket in the settings can be used and is this database's. */
 async function connectOwnStorage(config: Config): Promise<Knex> {
   const database = await connectDatabase(config.database)
@@ -314,7 +330,8 @@ export async function createApp(
         ? null
         : new ResendEmailSender(config.email)
   const auth = overrides.auth ?? buildAuth(config, email, logger)
-  const users = new UserService({ users: new PostgresUserDao(database), auth })
+  const userDao = new PostgresUserDao(database)
+  const users = new UserService({ users: userDao, auth })
   const realtime = new RealtimeHub(REALTIME_LIMITS, logger)
   // Every other process tells the web server what it changed and queued, through its socket.
   const channel = isWebServer
@@ -446,6 +463,15 @@ export async function createApp(
     clock,
     changes,
   })
+  const apiKeys = new ApiKeyService({
+    keys: new PostgresApiKeyDao(database),
+    users: userDao,
+    clock,
+    ids,
+    changes,
+    logger,
+  })
+  const apiDocument = new ApiDocumentService(describeApi)
   const idempotency = new IdempotencyService({
     keys: new PostgresIdempotencyDao(database),
     clock,
@@ -511,6 +537,8 @@ export async function createApp(
     database,
     auth,
     users,
+    apiKeys,
+    apiDocument,
     sources,
     luts,
     lutExports,
@@ -552,6 +580,8 @@ export async function createApp(
       results: new ResultHandler(results),
       transparencyMasks: new TransparencyMaskHandler(transparencyMasks),
       aiTools: new AiToolHandler(aiToolOffers),
+      apiDocument: new ApiDocumentHandler(apiDocument),
+      apiKeys: new ApiKeyHandler(apiKeys),
       auth: new AuthHandler(new AuthService({ emailEnabled: email !== null })),
       bundles: new DocumentBundleHandler(bundles),
       captions: new CaptionHandler(core.captions),

@@ -2,7 +2,7 @@
   "info": {
     "title": "Lemonify",
     "version": "1",
-    "description": "Every answer carries X-Request-Id. Every refusal and failure has the same shape: a message for people in error, a fixed code to act on, the value that was wrong in field, and the request id. An app must take a code it does not know by its status, and pass over a kind of layer, step or change it does not know."
+    "description": "## Signing in\n\nAn app or script signs in with an API key. Make one on the website under Account, API keys, or with `api-key create` on the command line, and send it with every request:\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" \"$LEMONIFY_URL/api/v1/documents\"\n```\n\n- The key is shown once. If you lose it, cancel it and make another.\n- A read only key can read everything that is yours and change nothing. A key with full access can do all that you can, but for what follows.\n- No key can make, list or cancel keys, or change your account. Only you can, signed in.\n- Keep the key on a server or your own machine. A page in a browser would show it to every visitor, so the API does not answer pages of other websites.\n- A key works until you cancel it, also after you change your password. A cancelled key stops working at once.\n\n## Requests and answers\n\nEvery address starts with `/api/v1`. Bodies and answers are JSON, but for files, which are sent as they are with their own `Content-Type`. Times are in UTC, such as `2026-01-31T09:30:00.000Z`. Every answer carries `X-Request-Id`; name it when you report a problem.\n\nPass over what your app does not know: a new field, or a new kind of layer, step or change, can appear at any time. A change that would break an app gets a new version, and the old one keeps working for 6 months after it.\n\nA change to something names the `revision` it was made on, which you get when you read it; a document’s name and place in the list have a `detailsRevision` of their own. If someone changed it meanwhile you get `out_of_date`: read it again and make the change on that.\n\n## Lists and pages\n\nA long list comes a page at a time, as `items` with `next` and `previous`. Give `next` as `after` to get the page that follows, until it is `null`. `before` with `previous` goes the other way.\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" \"$LEMONIFY_URL/api/v1/documents?limit=100&sort=newest&after=$NEXT\"\n```\n\n- `limit` is 50 unless you say otherwise, and at most 100.\n- A cursor belongs to one search and sort. Used with another, or changed, it is refused with `invalid_cursor`: start again from the first page.\n- A cursor keeps its place while things are added and deleted.\n\n## Work that takes a while\n\nDrawing a picture, exporting and AI tools are done in the background. The answer is a job, with status 202. Read `/jobs/{id}` every second or two until its `state` is `done`, `failed` or `cancelled`; `result` then says what it made, or `error` why it failed.\n\n## Trying again\n\n- After `rate_limited`, wait the seconds in `Retry-After`, then send the request again.\n- After `internal_error`, `unavailable` or no answer at all, wait a second, then two, then four, and give up after a few tries.\n- A `GET`, `PUT`, `PATCH` or `DELETE` can always be sent again: the worst it answers is `out_of_date` or `not_found`, since it was done the first time.\n- A `POST` could do its work twice. Send an `Idempotency-Key`, a new UUID for each thing to be done, and use the same one when you send it again: within 24 hours you get the first answer and nothing is done twice.\n- Any other refusal will be the same the next time. Change the request first.\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" -H \"Idempotency-Key: 0b0f6c1e-5d0e-4c53-9a53-1f3c7f0a7d11\" \\\n  -H \"Content-Type: image/png\" -H \"X-File-Name: cat.png\" \\\n  --data-binary @cat.png \"$LEMONIFY_URL/api/v1/images\"\n```\n\n## Limits\n\nEach key has limits of its own: on how many requests it sends, by their kind, and on the work they cause, of which an AI job takes far more than a rename. You can send many at once and then steadily. `RateLimit-Policy` says what the limits are and `RateLimit` what is left of them.\n\nHow much you can keep, and how many jobs can wait, is counted for you and not for each key. Past that you get `limit_reached`; waiting does not help, but deleting something or letting jobs finish does.\n\n## Errors\n\nEvery refusal and failure has the same shape. Act on `code`, which never changes its meaning. `error` is for people and may be reworded, and `field` is there when one value was wrong. Take a code you do not know by its status.\n\n```\n{\n  \"data\": [],\n  \"error\": \"Give the key a name.\",\n  \"code\": \"invalid_input\",\n  \"field\": \"name\",\n  \"requestId\": \"5f0c6f9e-3a52-4f0e-9c0b-8f1f6b1d2a77\"\n}\n```\n\n| Status | Code | Meaning |\n| --- | --- | --- |\n| 400 | `unreadable_request` | The request is not one the API can read, such as a body that is not JSON. |\n| 400 | `invalid_idempotency_key` | The Idempotency-Key is empty, longer than 255 characters or not plain text. |\n| 401 | `sign_in_required` | Nobody is signed in. |\n| 401 | `invalid_api_key` | The API key was never made, or was cancelled. |\n| 403 | `read_only_key` | The API key may only read. Use one with full access. |\n| 403 | `person_only` | No API key may do this. The person does it signed in on the website. |\n| 403 | `cross_site_request` | A page of another site sent a request that changes data. |\n| 404 | `not_found` | It does not exist, or it belongs to someone else. |\n| 404 | `nothing_here` | No endpoint has this address. |\n| 405 | `method_not_allowed` | The address does not take this method; Allow lists those it takes. |\n| 409 | `conflict` | It cannot be done in the state things are in now. |\n| 409 | `out_of_date` | It was changed since the revision the request names. Read it again, then make the change on that. |\n| 409 | `selection_changed` | All of them were chosen, and they are not as many as count says. Read the list again, then choose. |\n| 409 | `key_in_use` | A key would belong to more than one action. |\n| 409 | `document_in_use` | A layer of another document or a workflow uses this document. |\n| 409 | `workflow_in_use` | A layer of a document or another workflow uses this workflow. |\n| 409 | `run_in_progress` | The run is still going. Cancel it first. |\n| 409 | `name_in_use` | Another one of yours has this name. |\n| 409 | `request_in_progress` | A request with this Idempotency-Key is still being worked on. |\n| 409 | `outcome_unknown` | A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key. |\n| 409 | `answer_not_kept` | A request with this Idempotency-Key was done, and its answer held a secret, so it is not kept. Undo what it made, then send it with a new key. |\n| 409 | `job_failed` | The job it waited for failed. |\n| 422 | `invalid_input` | A value is not valid; field names it when it is one value. |\n| 422 | `invalid_cursor` | The cursor is not one this list gave for this search and sort. Start from the first page. |\n| 422 | `unknown_action` | There is no action with that id. |\n| 422 | `nothing_to_undo` | Every change is undone already. |\n| 422 | `nothing_to_redo` | No undone change is left. |\n| 422 | `idempotency_key_reused` | This Idempotency-Key was used for a different request. |\n| 429 | `limit_reached` | It would go past what one person may have or keep. |\n| 429 | `rate_limited` | Too many requests were sent. Wait, then send it again. |\n| 500 | `internal_error` | Something went wrong on the server. |\n| 503 | `unavailable` | Something the server needs cannot be reached. Try again later. |"
   },
   "servers": [
     {
@@ -11,15 +11,23 @@
   ],
   "security": [
     {
+      "apiKey": []
+    },
+    {
       "session": []
     }
   ],
   "components": {
     "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "An API key, made on the website or with the command line. A read only key is refused by every endpoint that changes something."
+      },
       "session": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "better-auth.session_token",
+        "name": "lemonify.session_token",
         "description": "The cookie the website has after signing in."
       }
     },
@@ -11525,9 +11533,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -11589,9 +11598,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -12266,9 +12276,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -13143,9 +13154,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -13207,9 +13219,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -13853,9 +13866,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -13917,9 +13931,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -14683,9 +14698,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -14747,9 +14763,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -15442,9 +15459,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -15506,9 +15524,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -16321,9 +16340,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -16385,9 +16405,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -16971,9 +16992,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -17436,9 +17458,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -17500,9 +17523,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -18322,9 +18346,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -18915,9 +18940,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -19543,9 +19569,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -19607,9 +19634,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -20491,9 +20519,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -20728,6 +20757,1998 @@
             }
           }
         }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "apiDocument.get",
+        "summary": "This API as an OpenAPI document",
+        "description": "Every endpoint, what it takes and all it can answer, with a guide in info.description. Anyone can read this, signed in or not.",
+        "tags": [
+          "About"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "openapi": {
+                      "type": "string"
+                    },
+                    "info": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "version"
+                      ],
+                      "additionalProperties": {}
+                    },
+                    "paths": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "openapi",
+                    "info"
+                  ],
+                  "additionalProperties": {}
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api-keys": {
+      "get": {
+        "operationId": "apiKeys.list",
+        "summary": "Your API keys, newest first, without the keys themselves",
+        "tags": [
+          "API keys"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "access": {
+                        "enum": [
+                          "read",
+                          "full"
+                        ],
+                        "type": "string"
+                      },
+                      "start": {
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "lastUsedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "access",
+                      "start",
+                      "createdAt",
+                      "lastUsedAt"
+                    ]
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "apiKeys.create",
+        "summary": "Makes an API key",
+        "description": "The key is in token, this once: it is not kept, and cannot be read again. Sent again with the same Idempotency-Key it makes no second key, and answers answer_not_kept. A read only key can change nothing.",
+        "tags": [
+          "API keys"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "full"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "access"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "access": {
+                      "enum": [
+                        "read",
+                        "full"
+                      ],
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "access",
+                    "start",
+                    "createdAt",
+                    "lastUsedAt",
+                    "token"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request",
+                        "invalid_idempotency_key"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON.\ninvalid_idempotency_key: The Idempotency-Key is empty, longer than 255 characters or not plain text."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only",
+                        "cross_site_request"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website.\ncross_site_request: A page of another site sent a request that changes data."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "409": {
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "request_in_progress",
+                        "outcome_unknown",
+                        "answer_not_kept"
+                      ],
+                      "description": "request_in_progress: A request with this Idempotency-Key is still being worked on.\noutcome_unknown: A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key.\nanswer_not_kept: A request with this Idempotency-Key was done, and its answer held a secret, so it is not kept. Undo what it made, then send it with a new key."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "idempotency_key_reused",
+                        "invalid_input"
+                      ],
+                      "description": "idempotency_key_reused: This Idempotency-Key was used for a different request.\ninvalid_input: A value is not valid; field names it when it is one value."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited",
+                        "limit_reached"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again.\nlimit_reached: It would go past what one person may have or keep."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A new value for each thing to be done, such as a UUID. The same request sent again with the same key within 24 hours gets the first answer, and nothing is done twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api-keys/{id}": {
+      "delete": {
+        "operationId": "apiKeys.cancel",
+        "summary": "Cancels an API key, which stops working at once",
+        "tags": [
+          "API keys"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only",
+                        "cross_site_request"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website.\ncross_site_request: A page of another site sent a request that changes data."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "404": {
+            "description": "404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "not_found"
+                      ],
+                      "description": "not_found: It does not exist, or it belongs to someone else."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/auth/options": {
@@ -21211,9 +23232,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -21743,9 +23765,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -22338,9 +24361,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -22402,9 +24426,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -23103,9 +25128,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -23669,9 +25695,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -23733,9 +25760,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -24296,9 +26324,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -24360,9 +26389,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -25020,9 +27050,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -25084,9 +27115,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -25807,9 +27839,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -25871,9 +27904,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -26594,9 +28628,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -26658,9 +28693,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -27235,9 +29271,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -27817,9 +29854,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -27881,9 +29919,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -28534,9 +30573,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -28598,9 +30638,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -29351,9 +31392,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -29415,9 +31457,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -30027,9 +32070,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -30568,9 +32612,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -31363,9 +33408,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -31427,9 +33473,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -32175,9 +34222,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -32811,9 +34859,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -33261,9 +35310,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -33747,9 +35797,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -34258,9 +36309,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -34322,9 +36374,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -35009,9 +37062,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -35452,9 +37506,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -35866,9 +37921,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -36424,9 +38480,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -36488,9 +38545,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -37040,9 +39098,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -37485,9 +39544,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -37953,9 +40013,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -38470,9 +40531,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -39032,9 +41094,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -39562,9 +41625,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -39626,9 +41690,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -40226,9 +42291,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -40797,9 +42863,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -41242,9 +43309,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -41699,9 +43767,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -41763,9 +43832,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -42380,9 +44450,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -42853,9 +44924,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -42917,9 +44989,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -43677,9 +45750,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -44404,9 +46478,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -45094,9 +47169,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -45158,9 +47234,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -45823,9 +47900,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -45887,9 +47965,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -46483,9 +48562,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -46547,9 +48627,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -47138,9 +49219,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -47662,9 +49744,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -48345,9 +50428,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -49125,9 +51209,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -49736,9 +51821,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -50407,9 +52493,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -50957,9 +53044,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -51021,9 +53109,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -51714,9 +53803,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -52189,9 +54279,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -52650,9 +54741,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -53208,9 +55300,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -53272,9 +55365,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -53811,9 +55905,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -54343,9 +56438,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -54825,9 +56921,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -54889,9 +56986,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -55626,9 +57724,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -55690,9 +57789,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -56286,9 +58386,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -56953,9 +59054,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -57017,9 +59119,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -57594,9 +59697,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -58062,9 +60166,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -58516,9 +60621,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -58984,9 +61090,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -59438,9 +61545,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -59881,9 +61989,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -60295,9 +62404,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -60968,9 +63078,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -61657,9 +63768,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -62372,9 +64484,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -62436,9 +64549,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -63020,9 +65134,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -63084,9 +65199,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -63545,9 +65661,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -64020,9 +66137,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -64482,9 +66600,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -65098,9 +67217,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -65545,9 +67665,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -65926,9 +68047,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -66364,9 +68486,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -66428,9 +68551,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -67110,9 +69234,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -67700,9 +69825,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -68135,9 +70261,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -68199,9 +70326,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -68864,9 +70992,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -68928,9 +71057,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -69502,9 +71632,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -70042,9 +72173,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -70481,9 +72613,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -70545,9 +72678,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -71059,9 +73193,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -71476,9 +73611,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -72152,9 +74288,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -72837,9 +74974,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -73493,9 +75631,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -73968,9 +76107,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -74430,9 +76570,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -74986,9 +77127,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -75611,9 +77753,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -75675,9 +77818,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -76211,9 +78355,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -76828,9 +78973,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -77326,9 +79472,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -77390,9 +79537,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -77954,9 +80102,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -78018,9 +80167,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -78737,9 +80887,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -78801,9 +80952,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -79582,9 +81734,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -79646,9 +81799,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -80428,9 +82582,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -80492,9 +82647,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -81340,9 +83496,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -81404,9 +83561,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -82215,9 +84373,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -82279,9 +84438,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -83070,9 +85230,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"
@@ -83134,9 +85295,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
+                        "read_only_key",
                         "cross_site_request"
                       ],
-                      "description": "cross_site_request: A page of another site sent a request that changes data."
+                      "description": "read_only_key: The API key may only read. Use one with full access.\ncross_site_request: A page of another site sent a request that changes data."
                     },
                     "field": {
                       "type": "string"
@@ -83769,9 +85931,10 @@
                     "code": {
                       "type": "string",
                       "enum": [
-                        "sign_in_required"
+                        "sign_in_required",
+                        "invalid_api_key"
                       ],
-                      "description": "sign_in_required: Nobody is signed in."
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
                     },
                     "field": {
                       "type": "string"

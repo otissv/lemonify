@@ -5,6 +5,8 @@ import { apiContract } from '@/features/api/contract'
 
 import { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import { createApi } from '../api/api.ts'
+import { describeOwnApi } from '../api/own-api-document.ts'
+import { MemoryApiKeyDao } from '../dao/memory/api-key-dao.ts'
 import { MemoryCaptionDao } from '../dao/memory/caption-dao.ts'
 import { MemoryDocumentDao } from '../dao/memory/document-dao.ts'
 import { MemoryIdempotencyDao } from '../dao/memory/idempotency-dao.ts'
@@ -22,6 +24,8 @@ import { MemoryWorkflowDao } from '../dao/memory/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { systemClock, uuidGenerator } from '../domain/clock.ts'
 import { AiToolHandler } from '../handlers/ai-tool-handler.ts'
+import { ApiDocumentHandler } from '../handlers/api-document-handler.ts'
+import { ApiKeyHandler } from '../handlers/api-key-handler.ts'
 import { AuthHandler } from '../handlers/auth-handler.ts'
 import { CaptionHandler } from '../handlers/caption-handler.ts'
 import { ChosenImagesHandler } from '../handlers/chosen-images-handler.ts'
@@ -57,6 +61,8 @@ import { MemoryLogger } from '../http/logger.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
 import { AiToolService } from '../services/ai-tool-service.ts'
 import type { AiToolList } from '../services/ai-tool-service.ts'
+import { ApiDocumentService } from '../services/api-document-service.ts'
+import { ApiKeyService } from '../services/api-key-service.ts'
 import { AuthService } from '../services/auth-service.ts'
 import { CaptionService } from '../services/caption-service.ts'
 import { ChosenImagesService } from '../services/chosen-images-service.ts'
@@ -146,6 +152,14 @@ export class ApiHarness {
   readonly results = new MemoryResultDao()
   readonly resultFiles = new MemoryResultStore()
   readonly users = new MemoryUserDao()
+  readonly apiKeys = new ApiKeyService({
+    keys: new MemoryApiKeyDao(),
+    users: this.users,
+    clock: systemClock,
+    ids: uuidGenerator,
+    changes: this.changes,
+    logger: this.logger,
+  })
   api: DescribedApi
   workflows: WorkflowService = unused('workflows')
   jobs: JobService = unused('jobs')
@@ -271,6 +285,7 @@ export class ApiHarness {
     return {
       guard: {
         auth: { getActor: async () => this.actor },
+        keys: this.apiKeys,
         logger: this.logger,
         rateLimiter: new MemoryRateLimiter(() => 0),
       },
@@ -280,6 +295,10 @@ export class ApiHarness {
       }),
       handlers: {
         aiTools: new AiToolHandler(new AiToolService(aiTools)),
+        apiDocument: new ApiDocumentHandler(
+          new ApiDocumentService(describeOwnApi),
+        ),
+        apiKeys: new ApiKeyHandler(this.apiKeys),
         auth: new AuthHandler(new AuthService({ emailEnabled: true })),
         bundles: new DocumentBundleHandler(bundles),
         captions: new CaptionHandler(
@@ -367,17 +386,23 @@ export class ApiHarness {
   handle = (request: Request): Promise<Response> =>
     this.api.handle(request, ADDRESS)
 
-  /** Sends a request; `body` goes as JSON unless it is text already. */
-  send(method: string, address: string, body?: unknown): Promise<Response> {
+  /** Sends a request; `body` goes as JSON unless it is text already, and `headers` beside what the body needs. */
+  send(
+    method: string,
+    address: string,
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<Response> {
     return this.handle(
       new Request(API_URL + address, {
         method,
+        headers:
+          body === undefined
+            ? headers
+            : { 'Content-Type': 'application/json', ...headers },
         ...(body === undefined
           ? {}
-          : {
-              headers: { 'Content-Type': 'application/json' },
-              body: typeof body === 'string' ? body : JSON.stringify(body),
-            }),
+          : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
       }),
     )
   }

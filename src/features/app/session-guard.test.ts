@@ -43,6 +43,14 @@ describe('guardSession', () => {
     )
   })
 
+  it('lets anyone read how to use the API', () => {
+    for (const actor of [null, ACTOR]) {
+      expect(
+        redirectTarget(() => guardSession(actor, '/developers')),
+      ).toBeNull()
+    }
+  })
+
   it('lets a signed-in User see every other page', () => {
     expect(
       redirectTarget(() => guardSession(ACTOR, '/documents/abc')),

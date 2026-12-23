@@ -42,6 +42,8 @@ const KeybindingsSchema = z.object({
 })
 const DocumentSchema = z.object({ id: z.string(), name: z.string() })
 
+const MadeKeySchema = z.object({ id: z.string(), token: z.string() })
+
 const ImportedLutSchema = z.object({ id: z.string(), name: z.string() })
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 })
@@ -551,4 +553,125 @@ test('the API at /api/v1 refuses another site, a visitor and a method it does no
   const wrongMethod = await owner.delete(address)
   expect(wrongMethod.headers()['allow']).toBe('GET, PUT')
   expect(await wrongMethod.json()).toMatchObject({ code: 'method_not_allowed' })
+})
+
+test('an API key acts for its owner from outside the browser: read only or in full, never on the account, and not once it is cancelled', async () => {
+  const make = async (
+    access: string,
+  ): Promise<{ id: string; token: string }> => {
+    const response = await owner.post('/api/v1/api-keys', {
+      data: { name: `E2E ${access}`, access },
+    })
+    expect(response.status()).toBe(201)
+    expect(response.headers()['cache-control']).toBe('no-store')
+    return MadeKeySchema.parse(await response.json())
+  }
+  const reads = await make('read')
+  const all = await make('full')
+  const asKey = ({ token }: { token: string }) => ({
+    Authorization: `Bearer ${token}`,
+  })
+  const address = `/api/v1/documents/${documentId}`
+
+  for (const key of [reads, all]) {
+    const read = await visitor.get(address, { headers: asKey(key) })
+    expect(read.status()).toBe(200)
+    expect(read.headers()['ratelimit-policy']).toContain('"default"')
+    const keys = await visitor.get('/api/v1/api-keys', { headers: asKey(key) })
+    expect(keys.status()).toBe(403)
+    expect(await keys.json()).toMatchObject({ code: 'person_only' })
+    const account = await visitor.post('/api/auth/update-user', {
+      data: { name: 'Mallory' },
+      headers: { ...asKey(key), Origin: E2E_ORIGIN },
+    })
+    expect(account.status()).toBe(401)
+  }
+
+  const workflow = { data: { name: 'Made with a key' } }
+  const refused = await visitor.post('/api/v1/workflows', {
+    ...workflow,
+    headers: asKey(reads),
+  })
+  expect(refused.status()).toBe(403)
+  expect(await refused.json()).toMatchObject({ code: 'read_only_key' })
+  const made = await visitor.post('/api/v1/workflows', {
+    ...workflow,
+    // An app that is not a browser may name an origin of its own; with a key that is no forgery.
+    headers: { ...asKey(all), Origin: 'app://desktop' },
+  })
+  expect(made.status()).toBe(201)
+  const { id } = DocumentSchema.parse(await made.json())
+  expect((await other.get(`/api/v1/workflows/${id}`)).status()).toBe(404)
+  expect((await owner.delete(`/api/v1/workflows/${id}`)).status()).toBe(204)
+
+  for (const key of [reads, all]) {
+    expect((await owner.delete(`/api/v1/api-keys/${key.id}`)).status()).toBe(
+      204,
+    )
+    // The owner's own cookie is sent too, and does not stand in for the key.
+    const gone = await owner.get(address, { headers: asKey(key) })
+    expect(gone.status()).toBe(401)
+    expect(await gone.json()).toMatchObject({ code: 'invalid_api_key' })
+  }
+})
+
+test('anyone can read how to use the API', async ({ browser }) => {
+  const document = await visitor.get('/api/v1/openapi.json')
+  expect(document.status()).toBe(200)
+  expect(await document.json()).toMatchObject({
+    info: { title: 'Lemonify' },
+    paths: { '/documents': {} },
+  })
+  const page = await browser.newPage({ baseURL: E2E_ORIGIN })
+  await page.goto('/developers')
+  await expect(page.getByRole('heading', { name: 'Signing in' })).toBeVisible()
+  const keys = page.getByRole('region', { name: 'API keys' })
+  await keys.getByText('POST /api-keys').click()
+  await expect(keys.getByText(/Only you, signed in/)).toBeVisible()
+  await page.close()
+})
+
+test('a person makes a key on the website, sees it once and cancels it', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    baseURL: E2E_ORIGIN,
+    storageState: OWNER.authFile,
+  })
+  await page.goto('/')
+  await page.getByRole('menuitem', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'API keys…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'API keys' })
+  await dialog.getByLabel('Name').fill('From the website')
+  await dialog.getByRole('button', { name: 'Make key' }).click()
+  const token = await dialog
+    .getByLabel('The key From the website', { exact: true })
+    .inputValue()
+  const me = await visitor.get('/api/v1/users/me', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  expect(me.status()).toBe(200)
+
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(
+    dialog.getByLabel('The key From the website', { exact: true }),
+  ).toHaveCount(0)
+  await dialog
+    .getByRole('button', { name: 'Cancel the key From the website' })
+    .click()
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Cancel key' })
+    .click()
+  await expect(dialog.getByText('From the website')).toHaveCount(0)
+  await expect
+    .poll(async () =>
+      (
+        await visitor.get('/api/v1/users/me', {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      ).status(),
+    )
+    .toBe(401)
+  await page.close()
 })

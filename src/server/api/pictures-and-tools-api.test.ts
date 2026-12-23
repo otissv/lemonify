@@ -8,6 +8,7 @@ import { AiToolId, WorkerPool } from '@/features/ai/ai-tools'
 import { apiContract } from '@/features/api/contract'
 import {
   CHANGE_CODES,
+  FULL_ACCESS_CODES,
   REPEAT_CODES,
   SHARED_CODES,
   SIGNED_IN_CODES,
@@ -38,6 +39,7 @@ const COMMON: ReadonlySet<string> = new Set([
   ...SHARED_CODES,
   ...SIGNED_IN_CODES,
   ...CHANGE_CODES,
+  ...FULL_ACCESS_CODES,
   ...REPEAT_CODES,
 ])
 

@@ -1,4 +1,6 @@
 import type { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
+import type { ApiDocumentService } from '../../../src/server/services/api-document-service.ts'
+import type { ApiKeyService } from '../../../src/server/services/api-key-service.ts'
 import type { AuthService } from '../../../src/server/services/auth-service.ts'
 import type { CreditService } from '../../../src/server/services/credit-service.ts'
 import type { RealtimeService } from '../../../src/server/services/realtime-service.ts'
@@ -95,6 +97,12 @@ import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
+import { apiDocumentCommand } from './api.ts'
+import {
+  apiKeyCancelCommand,
+  apiKeyCreateCommand,
+  apiKeyListCommand,
+} from './api-key.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
 import {
   keysExportCommand,
@@ -610,6 +618,20 @@ export const AI_TOOL_COMMANDS = {
   list: [aiToolsCommand],
   catalogue: [aiCatalogueCommand],
 } as const satisfies Record<keyof AiToolService, Coverage>
+
+export const API_KEY_COMMANDS = {
+  create: [apiKeyCreateCommand],
+  list: [apiKeyListCommand],
+  cancel: [apiKeyCancelCommand],
+  holderOf: {
+    internal:
+      'how a request to the API says who it is for; a command acts as --user',
+  },
+} as const satisfies Record<keyof ApiKeyService, Coverage>
+
+export const API_DOCUMENT_COMMANDS = {
+  document: [apiDocumentCommand],
+} as const satisfies Record<keyof ApiDocumentService, Coverage>
 
 export const AUTH_COMMANDS = {
   options: {

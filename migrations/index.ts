@@ -23,6 +23,7 @@ import { jobListMigration } from './20261223000300-job-list.ts'
 import { imageListMigration } from './20261224000100-image-list.ts'
 import { lutListMigration } from './20261224000200-lut-list.ts'
 import { resultListMigration } from './20261224000300-result-list.ts'
+import { apiKeysMigration } from './20261224000400-api-keys.ts'
 
 export type Migration = {
   name: string
@@ -55,4 +56,5 @@ export const MIGRATIONS: readonly Migration[] = [
   imageListMigration,
   lutListMigration,
   resultListMigration,
+  apiKeysMigration,
 ]

@@ -15,6 +15,19 @@ export const ERROR_CODES = {
       'The Idempotency-Key is empty, longer than 255 characters or not plain text.',
   },
   sign_in_required: { status: 401, meaning: 'Nobody is signed in.' },
+  invalid_api_key: {
+    status: 401,
+    meaning: 'The API key was never made, or was cancelled.',
+  },
+  read_only_key: {
+    status: 403,
+    meaning: 'The API key may only read. Use one with full access.',
+  },
+  person_only: {
+    status: 403,
+    meaning:
+      'No API key may do this. The person does it signed in on the website.',
+  },
   cross_site_request: {
     status: 403,
     meaning: 'A page of another site sent a request that changes data.',
@@ -71,6 +84,11 @@ export const ERROR_CODES = {
     status: 409,
     meaning:
       'A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key.',
+  },
+  answer_not_kept: {
+    status: 409,
+    meaning:
+      'A request with this Idempotency-Key was done, and its answer held a secret, so it is not kept. Undo what it made, then send it with a new key.',
   },
   job_failed: { status: 409, meaning: 'The job it waited for failed.' },
   invalid_input: {

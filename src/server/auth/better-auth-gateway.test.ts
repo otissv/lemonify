@@ -108,6 +108,23 @@ describe('BetterAuthGateway', () => {
     ).toBeNull()
   })
 
+  it('takes no API key for a sign-in, so a key cannot change the account', async () => {
+    const Authorization = `Bearer lemonify_${'a'.repeat(43)}`
+    expect(await gateway.getActor(new Headers({ Authorization }))).toBeNull()
+    const response = await gateway.handle(
+      new Request(`${ORIGIN}/api/auth/update-user`, {
+        method: 'POST',
+        headers: {
+          Authorization,
+          'Content-Type': 'application/json',
+          Origin: ORIGIN,
+        },
+        body: '{"name":"Mallory"}',
+      }),
+    )
+    expect(response.status).toBe(401)
+  })
+
   it('rejects a wrong password', async () => {
     await gateway.signUp({
       name: 'Ann',

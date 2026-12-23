@@ -11,6 +11,7 @@ import { guardUser } from '../http/guard.ts'
 import type { HttpRuntime } from '../http/guard.ts'
 import type { StreamedFile } from '../http/streamed-file.ts'
 import type { IdempotencyService } from '../services/idempotency-service.ts'
+import { endpointMetaOf } from './api-addresses.ts'
 
 export type ApiContext = {
   request: Request
@@ -65,17 +66,27 @@ function fingerprintOf(
 
 /**
  * The checks every endpoint shares, in order, once its address is let through.
- * `identify`: the User is identified and rate limited. `once`: a request that
- * makes or starts something is done once for its Idempotency-Key.
+ * `identify`: the User, or the API key that acts for them, is identified, rate
+ * limited and refused what it may not do. What the endpoint allows is read from
+ * the endpoint that runs, not looked up by its address again. `once`: a
+ * request that makes or starts something is done once for its Idempotency-Key.
  */
 export function apiMiddleware({ guard, idempotency }: ApiChecks) {
   const base = os.$context<ApiContext>()
   const identify = base.middleware(
-    async ({ context: { request, address, kind, answer }, next }) => {
+    async ({
+      context: { request, address, kind, answer },
+      next,
+      procedure,
+    }) => {
+      const { isRead, isPersonOnly, hasSecret } = endpointMetaOf(
+        procedure['~orpc'].meta,
+      )
+      if (hasSecret) answer.set('Cache-Control', 'no-store')
       const actor = await guardUser(
         guard,
         { headers: request.headers, address, answer },
-        { limit: kind },
+        { limit: kind, isRead, isPersonOnly },
       )
       return next({ context: { actor } })
     },
@@ -83,13 +94,19 @@ export function apiMiddleware({ guard, idempotency }: ApiChecks) {
   const once = os
     .$context<ApiContext & { actor: Actor }>()
     .middleware(
-      async ({ context: { request, actor }, next }, input, output) => {
+      async (
+        { context: { request, actor }, next, procedure },
+        input,
+        output,
+      ) => {
         const key = request.headers.get(IDEMPOTENCY_KEY_HEADER)
         if (key === null || !isRepeatable(request.method)) return next()
+        const { hasSecret } = endpointMetaOf(procedure['~orpc'].meta)
         const answer = await idempotency.once(
           actor,
           { key, fingerprint: fingerprintOf(request, input) },
           async (): Promise<unknown> => (await next()).output,
+          { keepsAnswer: !hasSecret },
         )
         return output(answer)
       },

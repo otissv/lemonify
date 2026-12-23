@@ -52,7 +52,7 @@ describe('what signing in needs', () => {
     expect(await response.json()).toEqual({ emailEnabled: true })
   })
 
-  it('is the only thing told to them', async () => {
+  it('is told to them with the description of the API, and nothing else is', async () => {
     const { paths } = await describeApi(apiContract)
     const answers: string[] = []
     const stranger = await ApiHarness.start(new Set())
@@ -64,6 +64,6 @@ describe('what signing in needs', () => {
         if (response.status !== 401) answers.push(`${method} ${path}`)
       }
     }
-    expect(answers).toEqual(['get /auth/options'])
+    expect(answers.sort()).toEqual(['get /auth/options', 'get /openapi.json'])
   })
 })

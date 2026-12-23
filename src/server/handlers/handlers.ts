@@ -1,4 +1,6 @@
 import type { AiToolHandler } from './ai-tool-handler.ts'
+import type { ApiDocumentHandler } from './api-document-handler.ts'
+import type { ApiKeyHandler } from './api-key-handler.ts'
 import type { AuthHandler } from './auth-handler.ts'
 import type { BrowserAiStepHandler } from './browser-ai-step-handler.ts'
 import type { CaptionHandler } from './caption-handler.ts'
@@ -34,6 +36,8 @@ import type { WorkflowHandler } from './workflow-handler.ts'
 /** The handler of every service the API reaches. */
 export type Handlers = {
   aiTools: AiToolHandler
+  apiDocument: ApiDocumentHandler
+  apiKeys: ApiKeyHandler
   auth: AuthHandler
   browserAiSteps: BrowserAiStepHandler
   bundles: DocumentBundleHandler

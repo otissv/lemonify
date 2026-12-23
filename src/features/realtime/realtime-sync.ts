@@ -45,6 +45,8 @@ export type RealtimeSyncOptions = {
   /** A workflow run started, got further, ended or was deleted: reads that run again. */
   runChanged: (runId: string) => Promise<void>
   keybindingsChanged: () => Promise<void>
+  /** API keys were made or cancelled. */
+  apiKeysChanged: () => Promise<void>
   /** LUTs were added to the library or deleted from it. */
   lutsChanged: () => Promise<void>
   /** AI results, exports or the images of runs were made or deleted. */
@@ -113,6 +115,9 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'keybindings.changed':
           if (event.tab !== options.tab) void options.keybindingsChanged()
+          return
+        case 'api-keys.changed':
+          if (event.tab !== options.tab) void options.apiKeysChanged()
           return
         case 'sources.changed':
           planInputCache.forgetImages()

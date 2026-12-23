@@ -77,6 +77,7 @@ export const aiLayerToolsContract = {
     {
       ...QUEUED,
       path: `${STEP}/click-selections/previews`,
+      isRead: true,
       summary: 'Works out what clicks select, without changing the document',
       description:
         'The answer is a job. When it is done, its result names the greys, which are read at /documents/{id}/renders/mask-preview/{key}.',

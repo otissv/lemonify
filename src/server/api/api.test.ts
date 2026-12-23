@@ -25,6 +25,8 @@ const TRIED_IN: Record<keyof typeof apiContract, string> = {
   aiModels: 'server-facts-api',
   aiSteps: 'pictures-and-tools-api',
   aiTools: 'server-facts-api',
+  apiDocument: 'server-facts-api',
+  apiKeys: 'api-keys-api',
   auth: 'account-api',
   credits: 'server-facts-api',
   documents: 'documents-api',

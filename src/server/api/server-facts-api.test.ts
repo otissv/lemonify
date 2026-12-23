@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -33,6 +34,7 @@ afterAll(async () => {
     harness.api.untried(
       apiContract.aiModels,
       apiContract.aiTools,
+      apiContract.apiDocument,
       apiContract.credits,
       apiContract.exportFormats,
       apiContract.realtime,
@@ -45,6 +47,19 @@ async function read(address: string): Promise<unknown> {
   expect(response.status).toBe(200)
   return response.json()
 }
+
+describe('the description of the API', () => {
+  it('is the OpenAPI document with the guide in it, for anyone', async () => {
+    harness.actor = null
+    const document = await read('/openapi.json')
+    expect(document).toEqual(
+      JSON.parse(readFileSync('docs/api/openapi.v1.json', 'utf8')),
+    )
+    expect(document).toMatchObject({
+      info: { description: expect.stringContaining('## Signing in') },
+    })
+  })
+})
 
 describe('the AI tools', () => {
   it('come with the models of those that add a step, and only what choosing one needs', async () => {

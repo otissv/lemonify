@@ -236,6 +236,8 @@ interface UiStateData {
   creditsOpen: boolean
   /** Account > Text in pictures: the script the User reads text in (AI tools decision 93). */
   textScriptOpen: boolean
+  /** Account > API keys is open. */
+  apiKeysOpen: boolean
   /** Edit > AI tools: where the AI tools run (AI tools decision 7). */
   aiToolsOpen: boolean
   /** Where the AI tools that can run in the browser run, unless a tool says otherwise; kept in this browser. */
@@ -333,6 +335,7 @@ interface UiStateActions {
   setShortcutsOpen: (open: boolean) => void
   setCreditsOpen: (open: boolean) => void
   setTextScriptOpen: (open: boolean) => void
+  setApiKeysOpen: (open: boolean) => void
   setAiToolsOpen: (open: boolean) => void
   setAiRunPlace: (place: AiRunPlace) => void
   setToolRunChoice: (tool: AiToolId, choice: ToolRunChoice) => void
@@ -402,6 +405,7 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   shortcutsOpen: false,
   creditsOpen: false,
   textScriptOpen: false,
+  apiKeysOpen: false,
   aiToolsOpen: false,
   aiRunPlace: AiRunPlace.Server,
   aiToolRunChoices: {},
@@ -811,6 +815,9 @@ export const useUiStore = create<UiState>()(
       },
       setTextScriptOpen: (textScriptOpen) => {
         set({ textScriptOpen })
+      },
+      setApiKeysOpen: (apiKeysOpen) => {
+        set({ apiKeysOpen })
       },
       setAiToolsOpen: (aiToolsOpen) => {
         set({ aiToolsOpen })

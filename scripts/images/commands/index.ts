@@ -2,6 +2,12 @@ import type { ImageCommand } from '../cli.ts'
 import { formatsCommand } from './formats.ts'
 import { infoCommand } from './info.ts'
 import { modelsCommand } from './models.ts'
+import { apiDocumentCommand } from './api.ts'
+import {
+  apiKeyCancelCommand,
+  apiKeyCreateCommand,
+  apiKeyListCommand,
+} from './api-key.ts'
 import { creditsCommand } from './credits.ts'
 import { schemaCommand } from './schema.ts'
 import { sharpCommand } from './sharp.ts'
@@ -130,6 +136,10 @@ export const COMMANDS: readonly ImageCommand[] = [
   schemaCommand,
   userListCommand,
   userShowCommand,
+  apiKeyCreateCommand,
+  apiKeyListCommand,
+  apiKeyCancelCommand,
+  apiDocumentCommand,
   keysListCommand,
   keysSetCommand,
   keysUnsetCommand,

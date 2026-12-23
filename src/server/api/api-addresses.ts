@@ -1,39 +1,32 @@
 import type { AnyContractRouter } from '@orpc/contract'
 import { isContractProcedure } from '@orpc/contract'
 
-import type { RequestKind } from '@/features/api/request-kind'
+import { endpointMetaSchema } from '@/features/api/endpoint'
+import type { EndpointMeta } from '@/features/api/endpoint'
 
-export type Address = {
+export type Address = EndpointMeta & {
   method: string
   path: string
-  kind: RequestKind
-  /** Whether what it answers never changes. */
-  isImmutable: boolean
 }
 
-const KINDS: ReadonlySet<unknown> = new Set<RequestKind>([
-  'default',
-  'queue',
-  'ai',
-  'picture',
-  'upload',
-])
-
-function isRequestKind(value: unknown): value is RequestKind {
-  return KINDS.has(value)
+/** What an endpoint says of itself beside its address; refused when it was not made with `endpoint()`, so none is served without its rules. */
+export function endpointMetaOf(meta: unknown): EndpointMeta {
+  const parsed = endpointMetaSchema.safeParse(meta)
+  if (parsed.success) return parsed.data
+  throw new Error('An endpoint must be made with endpoint().', {
+    cause: parsed.error,
+  })
 }
 
-/** The method, path and kind of every endpoint in a contract. */
+/** The method, path and rules of every endpoint in a contract. */
 export function addressesOf(contract: AnyContractRouter): Address[] {
   if (isContractProcedure(contract)) {
     const { route, meta } = contract['~orpc']
     const { method, path } = route
-    const kind: unknown = 'kind' in meta ? meta.kind : undefined
-    if (method === undefined || path === undefined || !isRequestKind(kind)) {
-      throw new Error('An endpoint must be made with endpoint().')
+    if (method === undefined || path === undefined) {
+      throw new Error('An endpoint must have a method and a path.')
     }
-    const isImmutable = 'isImmutable' in meta && meta.isImmutable === true
-    return [{ method, path, kind, isImmutable }]
+    return [{ method, path, ...endpointMetaOf(meta) }]
   }
   return Object.values(contract).flatMap(addressesOf)
 }
@@ -50,10 +43,10 @@ export function isAt(pattern: string, path: string): boolean {
   )
 }
 
-/** The endpoints the contract has at an address, one for each method; none when nothing is there. */
+/** The endpoints there are at an address, one for each method; none when nothing is there. */
 export function endpointsAt(
-  contract: AnyContractRouter,
+  addresses: ReadonlyArray<Address>,
   path: string,
 ): Address[] {
-  return addressesOf(contract).filter((address) => isAt(address.path, path))
+  return addresses.filter((address) => isAt(address.path, path))
 }

@@ -1,6 +1,6 @@
 # API design
 
-Only what every endpoint shares and the keyboard shortcuts endpoints are built; the [API to-do](api-todo.md) says in what order it will be. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
+All of it is built but for agents over MCP and what running it needs; the [API to-do](api-todo.md) lists what is left. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
 
 ## Decisions
 
@@ -63,18 +63,18 @@ class DocumentHandler {
 
 Middleware works out who is asking and puts the user, and whether they may only read, in the context. From there every request is the same: the handler passes the user to the service, and the service checks they own what they ask for.
 
-- **API keys:** the person makes one in their account settings or with the CLI, names it, chooses read only or full access, and can cancel it at any time. The key is shown once and only its hash is stored. Each key has its own rate limit.
+- **API keys** (built): the person makes one in their account settings or with the CLI, names it, chooses read only or full access, and can cancel it at any time. The key is shown once and only its hash is stored. Each key has its own rate limits. How a key is checked is in [authentication](authentication.md#api-keys).
 - **CSRF** checks are for the session cookie only; a key or an OAuth token is never sent by a browser on its own.
 - A key or an agent cannot make API keys, approve agents or change the account; only the signed-in person can.
-- The installed Better Auth (1.7.25) has neither an API key nor an OAuth server plugin in its own package. Check its separate packages before building either.
+- The installed Better Auth (1.7.25) has no OAuth server plugin in its own package. Check its separate package before building one. API keys are our own, for the reasons in [authentication](authentication.md#api-keys).
 
 ### How the layers are kept
 
-| Layer   | Where                                                                                  | What a test refuses                                            |
-| ------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| API     | `src/features/*/*-contract.ts` and `src/server/api`, behind `src/routes/api/v1.$.ts`   | A server function, or another route under `/api` but sign-in's |
-| Handler | `src/server/handlers`, a class for each service                                        | A method that calls anything but one method of its service     |
-| Service | `src/server/services`, built in `src/server/composition.ts`                            | Services that call each other in a circle                      |
+| Layer   | Where                                                                                   | What a test refuses                                            |
+| ------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| API     | `src/features/*/*-contract.ts` and `src/server/api`, behind `src/routes/api/v1.$.ts`    | A server function, or another route under `/api` but sign-in's |
+| Handler | `src/server/handlers`, a class for each service                                         | A method that calls anything but one method of its service     |
+| Service | `src/server/services`, built in `src/server/composition.ts`                             | Services that call each other in a circle                      |
 | DAO     | `src/server/dao`, behind interfaces; only Better Auth, migrations and startup are apart | A query anywhere else                                          |
 
 A service takes what it is asked as it was sent and checks it against its Zod schema, so the API and the CLI are held to the same rules.
@@ -83,7 +83,7 @@ A service takes what it is asked as it was sent and checks it against its Zod sc
 
 "On open" is what the route needs to show itself. "When used" is asked for only when that part is opened or chosen.
 
-| Route                 | On open                                                                                                                        | When used                                                                                | Loaded before without being used                                               |
+| Route                 | On open                                                                                                                        | When used                                                                                | Loaded before without being used                                              |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Every signed-in route | Who you are, keyboard shortcuts, the live updates address                                                                      | Credits; text reading script                                                             |                                                                               |
 | `/`                   | The 8 newest documents and 5 newest workflows, as summaries                                                                    | Library images, for "Open library image"                                                 | Every document and workflow, the workflows in full                            |
@@ -108,10 +108,11 @@ One handler for each service. "Summary" means only what a list shows.
 | ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------- |
 | `GET /users/me`                                  | `UserHandler` → `UserService`                     | Id, name, email                                                      |
 | `GET /auth/options`, `/auth/*`                   | `AuthHandler` → `AuthService` (over Better Auth)  | Whether email is on; sign-in, sign-up, reset                         |
-| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService` (new)           | Each key's name, access and when it was last used; the new key, once |
+| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService`                 | Each key's name, access and when it was last used; the new key, once |
 | `GET /agents`, `DELETE /agents/{id}`             | `AgentAccessHandler` → `AgentAccessService` (new) | The agents the person approved                                       |
 | `GET`, `PUT /keybindings`                        | `KeybindingHandler` → `KeybindingService`         | The shortcuts in force                                               |
 | `GET`, `PUT /text-script`                        | `TextReadingHandler` → `TextReadingService`       | The script text is read in, and the choices                          |
+| `GET /openapi.json`                              | `ApiDocumentHandler` → `ApiDocumentService`       | The OpenAPI document                                                 |
 | `GET /realtime`                                  | `RealtimeHandler` → `RealtimeService`             | Where to connect for live updates                                    |
 | `GET /credits`                                   | `CreditHandler` → `CreditService`                 | Who made the models and LUTs                                         |
 
@@ -277,12 +278,28 @@ A `POST` makes or starts something, so it takes an `Idempotency-Key`. The same r
 | Is still being worked on                   | `request_in_progress`                                                                       |
 | Failed unexpectedly, or its server stopped | `outcome_unknown`: part of it may have been done, so the app looks before it uses a new key |
 | Was a different request                    | `idempotency_key_reused`                                                                    |
+| Was answered with a secret, such as a key  | `answer_not_kept`: the secret is not stored, so the app undoes it and uses a new key        |
 
 ### Changing something
 
 A `PUT` or `PATCH` names the `revision` it was made on, and is refused with `out_of_date` when that is no longer the latest. The DAO checks it in the same statement that saves, so of two changes at once only one is kept.
 
 A document's name and its place in the list have a revision of their own, `detailsRevision`, so a rename is not refused because a layer was edited meanwhile, or the other way round. A move names a neighbour (`place`, with `before` or `after` and a document id), and its new position is halfway between that neighbour and the next, so moving one document writes one row. A rename changes when the document was last changed; a move does not.
+
+### Who may use an endpoint
+
+An endpoint says in its contract who it is for, and one shared check holds every request to it. A key's own rules are in [authentication](authentication.md#api-keys).
+
+| In the contract | Who                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| Nothing         | Anyone signed in, with the website's cookie or a key; a read only key only when it is a `GET`    |
+| `isRead`        | The same, and a read only key too: it works something out and keeps nothing of it for the person |
+| `isPersonOnly`  | The person signed in on the website, and no key                                                  |
+| `isPublic`      | Anyone, signed in or not                                                                         |
+
+### Its description
+
+`GET /openapi.json` answers with the OpenAPI document, which anyone can read. Its `info.description` is a guide to signing in, paging, trying again and each error, from one text (`src/features/api-docs/api-guide.ts`) that the website's `/developers` page shows above every endpoint. The page is made from the document by our own code, since the website runs no scripts from elsewhere.
 
 ### Request ids
 
@@ -292,20 +309,20 @@ The server gives each request an id; one a caller sends is not used. It is in th
 
 Each limit is a burst and then a steady rate: one more is allowed every so often, so a person who used up a burst waits a moment, not a minute. The rules are in `src/server/limits/rate-limits.ts`. They are kept in Valkey by one script that runs whole and uses Valkey's own clock, so every web server shares them and a restart does not clear them. Only commands Redis has too are used.
 
-| Limit        | Burst | One more every | Counts                                                                |
-| ------------ | ----- | -------------- | --------------------------------------------------------------------- |
-| `default`    | 300   | 0.2 s          | Every request not named below                                         |
-| `queue`      | 120   | 0.5 s          | Starting a render or an export                                        |
-| `ai`         | 60    | 1 s            | Starting an AI job or a workflow run                                  |
-| `picture`    | 3000  | 0.02 s         | Pictures, tiles and LUT files                                         |
-| `upload`     | 30    | 2 s            | Uploading, and exporting or importing a document file                 |
-| `realtime`   | 60    | 1 s            | Connecting for live updates                                           |
-| `auth`       | 30    | 2 s            | Every sign-in route, by address                                       |
-| `authEmail`  | 5     | 3 min          | Routes that send an email, by address                                 |
-| `authTarget` | 3     | 20 min         | Emails about one address, whoever asks; only a hash of it is kept     |
-| `work`       | 1200  | 0.05 s         | A person's work: a picture 0, a change 1, a render or upload 5, AI 20 |
+| Limit        | Burst | One more every | Counts                                                                           |
+| ------------ | ----- | -------------- | -------------------------------------------------------------------------------- |
+| `default`    | 300   | 0.2 s          | Every request not named below                                                    |
+| `queue`      | 120   | 0.5 s          | Starting a render or an export                                                   |
+| `ai`         | 60    | 1 s            | Starting an AI job or a workflow run                                             |
+| `picture`    | 3000  | 0.02 s         | Pictures, tiles and LUT files                                                    |
+| `upload`     | 30    | 2 s            | Uploading, and exporting or importing a document file                            |
+| `realtime`   | 60    | 1 s            | Connecting for live updates                                                      |
+| `auth`       | 30    | 2 s            | Every sign-in route, by address                                                  |
+| `authEmail`  | 5     | 3 min          | Routes that send an email, by address                                            |
+| `authTarget` | 3     | 20 min         | Emails about one address, whoever asks; only a hash of it is kept                |
+| `work`       | 1200  | 0.05 s         | A person's or a key's work: a picture 0, a change 1, a render or upload 5, AI 20 |
 
-An address is counted before the body is read or anyone is looked up; then the person, and their work, are counted together, and nothing is taken when either refuses. An endpoint names its kind in its contract. Answers say what is left in `RateLimit-Policy` and `RateLimit`, the fields of the IETF draft, and a refusal says when to try again in `Retry-After`.
+An address is counted before the body is read or anyone is looked up; then the person, or the API key in their place, and the work are counted together, and nothing is taken when either refuses. An endpoint names its kind in its contract. Answers say what is left in `RateLimit-Policy` and `RateLimit`, the fields of the IETF draft, and a refusal says when to try again in `Retry-After`.
 
 While Valkey cannot be reached, signing in, signing up and sending email are refused with a 503, since nothing would slow a person guessing passwords. Everything a signed-in person does is let through, changes included: the caps on waiting jobs and storage are in the database and still hold. Reading who is signed in and signing out go on working.
 

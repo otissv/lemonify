@@ -84,6 +84,11 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('keybindings.changed'),
     tab: tabIdSchema.optional(),
   }),
+  /** The person made or cancelled an API key: the list is out of date; `tab` as above. */
+  z.strictObject({
+    type: z.literal('api-keys.changed'),
+    tab: tabIdSchema.optional(),
+  }),
   /** Sent now and then, so a tab can tell a quiet connection from a dead one. */
   z.strictObject({ type: z.literal('heartbeat') }),
 ])

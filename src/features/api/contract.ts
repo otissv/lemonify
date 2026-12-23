@@ -7,6 +7,8 @@ import {
   aiModelsContract,
   aiToolsContract,
 } from '@/features/ai/ai-tools-contract'
+import { apiDocumentContract } from '@/features/api-docs/api-document-contract'
+import { apiKeysContract } from '@/features/api-keys/api-keys-contract'
 import { authContract, usersContract } from '@/features/auth/auth-contract'
 import { creditsContract } from '@/features/credits/credits-contract'
 import {
@@ -38,6 +40,8 @@ export const apiContract = {
   aiModels: aiModelsContract,
   aiSteps: aiStepsContract,
   aiTools: aiToolsContract,
+  apiDocument: apiDocumentContract,
+  apiKeys: apiKeysContract,
   auth: authContract,
   credits: creditsContract,
   documents: documentsContract,

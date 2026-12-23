@@ -224,6 +224,7 @@ export const documentsContract = {
       ...DOCUMENTS,
       method: 'POST',
       path: '/documents/{id}/embedded-layers',
+      isRead: true,
       summary: 'What a document or workflow layer becomes when it is embedded',
       description:
         'Nothing is changed. Put it in the layer’s place with a convert-step change.',

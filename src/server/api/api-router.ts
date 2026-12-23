@@ -22,6 +22,7 @@ export function createApiRouter({
     aiModels,
     aiSteps,
     aiTools,
+    apiKeys,
     credits,
     documents,
     drawing,
@@ -43,8 +44,22 @@ export function createApiRouter({
     workflows,
   } = api
   // Only these answer someone who is not signed in.
-  const { auth } = open
+  const { apiDocument, auth } = open
   return open.router({
+    apiDocument: {
+      get: apiDocument.get.handler(() => handlers.apiDocument.get()),
+    },
+    apiKeys: {
+      list: apiKeys.list.handler(({ context: { actor } }) =>
+        handlers.apiKeys.list({ actor }),
+      ),
+      create: apiKeys.create.handler(({ context: { actor }, input }) =>
+        handlers.apiKeys.create({ actor, ...input }),
+      ),
+      cancel: apiKeys.cancel.handler(({ context: { actor }, input }) =>
+        handlers.apiKeys.cancel({ actor, ...input }),
+      ),
+    },
     auth: {
       options: auth.options.handler(() => handlers.auth.options()),
     },

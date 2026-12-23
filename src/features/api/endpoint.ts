@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { ERROR_CODES } from '@/features/api/error-codes'
 import type { ErrorCode } from '@/features/api/error-codes'
+import { requestKindSchema } from '@/features/api/request-kind'
 import type { RequestKind } from '@/features/api/request-kind'
 
 export const IDEMPOTENCY_KEY_HEADER = 'Idempotency-Key'
@@ -12,9 +13,14 @@ export const RATE_LIMIT_POLICY_HEADER = 'RateLimit-Policy'
 export const RATE_LIMIT_HEADER = 'RateLimit'
 export const RETRY_AFTER_HEADER = 'Retry-After'
 
+/** How the OpenAPI document names each way to sign in. */
+export const SESSION_SECURITY = 'session'
+export const KEY_SECURITY = 'apiKey'
+
 /** What an endpoint for someone who is signed in can answer with. */
 export const SIGNED_IN_CODES = [
   'sign_in_required',
+  'invalid_api_key',
 ] as const satisfies ReadonlyArray<ErrorCode>
 
 /** What any endpoint can answer with. */
@@ -28,6 +34,21 @@ export const SHARED_CODES = [
 /** What an endpoint that changes data can answer with. */
 export const CHANGE_CODES = [
   'cross_site_request',
+] as const satisfies ReadonlyArray<ErrorCode>
+
+/** What an endpoint that is not only for reading answers a read only key with. */
+export const FULL_ACCESS_CODES = [
+  'read_only_key',
+] as const satisfies ReadonlyArray<ErrorCode>
+
+/** What an endpoint for the person alone answers any key with. */
+export const PERSON_CODES = [
+  'person_only',
+] as const satisfies ReadonlyArray<ErrorCode>
+
+/** What an endpoint whose answer holds a secret can answer a second time. */
+export const SECRET_CODES = [
+  'answer_not_kept',
 ] as const satisfies ReadonlyArray<ErrorCode>
 
 /** What an endpoint that makes or starts something can answer with. */
@@ -67,29 +88,53 @@ export type EndpointRoute = Omit<Route, 'method' | 'path' | 'spec'> & {
   isPublic?: boolean
   /** Whether what it answers never changes, so a browser may keep it. */
   isImmutable?: boolean
+  /** Whether it changes nothing, so a read only API key may use it; a GET always is, and another method says so. */
+  isRead?: boolean
+  /** Whether only the signed-in person may use it, and no API key. */
+  isPersonOnly?: boolean
+  /** Whether its answer holds a secret, which is given once and never stored. */
+  hasSecret?: boolean
 }
 
 /** What the server reads of an endpoint beside its address. */
-export type EndpointMeta = {
-  kind: RequestKind
-  isPublic: boolean
-  isImmutable: boolean
-}
+export const endpointMetaSchema = z.object({
+  kind: requestKindSchema,
+  isPublic: z.boolean(),
+  isImmutable: z.boolean(),
+  isRead: z.boolean(),
+  isPersonOnly: z.boolean(),
+  hasSecret: z.boolean(),
+})
+
+export type EndpointMeta = z.infer<typeof endpointMetaSchema>
 
 /** Whether a request with this method makes or starts something, so it takes an Idempotency-Key. */
 export function isRepeatable(method: string | undefined): boolean {
   return method === 'POST'
 }
 
+/** The codes that come from who may use an endpoint. */
+function accessCodesOf({
+  isPublic,
+  isPersonOnly,
+  isRead,
+}: EndpointMeta): ReadonlyArray<ErrorCode> {
+  if (isPublic) return []
+  if (isPersonOnly) return [...SIGNED_IN_CODES, ...PERSON_CODES]
+  return isRead ? SIGNED_IN_CODES : [...SIGNED_IN_CODES, ...FULL_ACCESS_CODES]
+}
+
 function codesOf(
-  { method, isPublic }: { method: EndpointRoute['method']; isPublic: boolean },
+  method: EndpointRoute['method'],
+  meta: EndpointMeta,
   own: ReadonlyArray<ErrorCode>,
 ): ErrorCode[] {
   return [
     ...SHARED_CODES,
-    ...(isPublic ? [] : SIGNED_IN_CODES),
+    ...accessCodesOf(meta),
     ...(method === 'GET' ? [] : CHANGE_CODES),
     ...(isRepeatable(method) ? REPEAT_CODES : []),
+    ...(meta.hasSecret ? SECRET_CODES : []),
     ...own,
   ]
 }
@@ -171,6 +216,15 @@ function withHeaders(
   }
 }
 
+/** Who may use an endpoint, as the document says it; everyone signed in, with a cookie or a key, when it says nothing. */
+function securityOf({
+  isPublic,
+  isPersonOnly,
+}: EndpointMeta): Pick<OpenAPI.OperationObject, 'security'> {
+  if (isPublic) return { security: [] }
+  return isPersonOnly ? { security: [{ [SESSION_SECURITY]: [] }] } : {}
+}
+
 /**
  * The start of an endpoint's contract: its address, and every error code it can
  * answer with, which the OpenAPI document lists. `codes` are the endpoint's
@@ -181,20 +235,30 @@ export function endpoint(
     kind = 'default',
     isPublic = false,
     isImmutable = false,
+    isRead = false,
+    isPersonOnly = false,
+    hasSecret = false,
     ...route
   }: EndpointRoute,
   codes: ReadonlyArray<ErrorCode> = [],
 ): Endpoint {
+  const { method } = route
+  const meta: EndpointMeta = {
+    kind,
+    isPublic,
+    isImmutable,
+    isRead: isRead || method === 'GET',
+    isPersonOnly,
+    hasSecret,
+  }
   return oc
-    .$meta<EndpointMeta>({ kind, isPublic, isImmutable })
+    .$meta<EndpointMeta>(meta)
     .route({
       ...route,
       spec: (operation) => ({
-        ...withHeaders(operation, route.method),
-        ...(isPublic ? { security: [] } : {}),
+        ...withHeaders(operation, method),
+        ...securityOf(meta),
       }),
     })
-    .errors(
-      errorsOf(codesOf({ method: route.method, isPublic }, codes)),
-    ) as unknown as Endpoint
+    .errors(errorsOf(codesOf(method, meta, codes))) as unknown as Endpoint
 }

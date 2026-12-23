@@ -28,7 +28,7 @@ Every route goes through all four layers: API, handler, service, DAO. Every item
 - [x] Limits are kept in Valkey, not in the web server's memory (decisions 24 and 25), so a restart does not clear them.
 - [x] Allow a steady rate with short bursts, in place of `FixedWindowRateLimiter`, which refuses everything until its minute is over.
 - [x] Every refusal carries `Retry-After`, and every answer says what is left.
-- [ ] **Limits by cost:** each person and each API key has a limit on work, with an AI job costing more than a rename, beside the limit on requests. Done for each person; an API key gets its own with section 5.
+- [x] **Limits by cost:** each person and each API key has a limit on work, with an AI job costing more than a rename, beside the limit on requests.
 - [x] What happens when the store cannot be reached is chosen and tested: sign-in is refused, reading is let through. Changes by a signed-in person are let through too.
 - [x] Update "in-memory fixed windows" in the [editor pipeline plan](editor-pipeline-plan.md) and the limits in [live updates](live-updates.md).
 
@@ -69,10 +69,10 @@ Each through all four layers, with the website moved to it and its server functi
 
 ## 5. API keys
 
-- [ ] Check Better Auth's separate API key package against the installed version, or build our own.
-- [ ] Make, list and cancel keys, on the website and in the CLI: a name, read only or full access, shown once, only the hash stored, each with its own limits (decision 22).
-- [ ] A key cannot make keys, approve agents or change the account.
-- [ ] The API's documentation, from the OpenAPI document, with how to sign in, page, retry and handle each error.
+- [x] Check Better Auth's separate API key package against the installed version, or build our own. Our own: theirs adds addresses outside `/api/v1` and counts limits in its own store ([authentication](authentication.md#api-keys)).
+- [x] Make, list and cancel keys, on the website and in the CLI: a name, read only or full access, shown once, only the hash stored, each with its own limits (decision 22).
+- [x] A key cannot make keys, approve agents or change the account. The agents' endpoints of section 6 say `isPersonOnly` as those of the keys do.
+- [x] The API's documentation, from the OpenAPI document, with how to sign in, page, retry and handle each error: `/developers` on the website, and `api document` in the CLI.
 
 ## 6. MCP
 

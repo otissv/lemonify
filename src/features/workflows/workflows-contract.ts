@@ -202,6 +202,7 @@ export const workflowsContract = {
       ...WORKFLOWS,
       method: 'POST',
       path: '/workflows/{id}/embedded-layers',
+      isRead: true,
       summary: 'What a workflow, or one of its layers, becomes when embedded',
       description:
         'Nothing is changed. Add the workflow to a document with an add-step change, or put the layer in place with a convert-step change.',

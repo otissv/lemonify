@@ -67,6 +67,7 @@ describe('createRealtimeSync', () => {
       },
       runChanged: vi.fn().mockResolvedValue(undefined),
       keybindingsChanged: vi.fn().mockResolvedValue(undefined),
+      apiKeysChanged: vi.fn().mockResolvedValue(undefined),
       lutsChanged: vi.fn().mockResolvedValue(undefined),
       resultsChanged: vi.fn().mockResolvedValue(undefined),
       openItemId: () => open,
@@ -83,6 +84,16 @@ describe('createRealtimeSync', () => {
     expect(documents.changed).toHaveBeenCalledTimes(1)
     expect(refreshUsedNames).toHaveBeenCalledWith('document')
     expect(workflows.changed).not.toHaveBeenCalled()
+  })
+
+  it('reads the API keys again when another tab or a command changed them, and not for its own change', () => {
+    const { sync, apiKeysChanged } = make()
+
+    sync.handle({ type: 'api-keys.changed', tab: TAB })
+    expect(apiKeysChanged).not.toHaveBeenCalled()
+
+    sync.handle({ type: 'api-keys.changed' })
+    expect(apiKeysChanged).toHaveBeenCalledTimes(1)
   })
 
   it('reads the LUTs again when another tab or the server changed them', () => {

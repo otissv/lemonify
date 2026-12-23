@@ -1,7 +1,7 @@
 export const IdempotencyState = {
   /** The request is being worked on, or its process died while it was. */
   Working: 'working',
-  /** It was answered; the answer is kept. */
+  /** It was answered; the answer is kept, unless it held a secret. */
   Answered: 'answered',
   /** It failed in a way nobody expected, so part of it may have been done. */
   Unknown: 'unknown',
@@ -16,7 +16,7 @@ export type IdempotencyRecord = {
   /** Says which request the key was used for, without keeping what was in it. */
   fingerprint: string
   state: IdempotencyState
-  /** What the endpoint answered, as JSON; null until it is answered. */
+  /** What the endpoint answered, as JSON; null until it is answered, and for an answer that is not kept. */
   answer: string | null
   createdAt: string
 }

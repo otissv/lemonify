@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
+import { ApiDocumentService } from '../../../src/server/services/api-document-service.ts'
+import { ApiKeyService } from '../../../src/server/services/api-key-service.ts'
 import { AuthService } from '../../../src/server/services/auth-service.ts'
 import { CreditService } from '../../../src/server/services/credit-service.ts'
 import { RealtimeService } from '../../../src/server/services/realtime-service.ts'
@@ -39,6 +41,8 @@ import { WorkflowService } from '../../../src/server/services/workflow-service.t
 import { COMMANDS } from './index.ts'
 import {
   AI_TOOL_COMMANDS,
+  API_DOCUMENT_COMMANDS,
+  API_KEY_COMMANDS,
   AUTH_COMMANDS,
   CREDIT_COMMANDS,
   REALTIME_COMMANDS,
@@ -133,6 +137,8 @@ const SERVICES: ReadonlyArray<
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],
   ['UserService', UserService, USER_COMMANDS],
   ['AiToolService', AiToolService, AI_TOOL_COMMANDS],
+  ['ApiKeyService', ApiKeyService, API_KEY_COMMANDS],
+  ['ApiDocumentService', ApiDocumentService, API_DOCUMENT_COMMANDS],
   ['AuthService', AuthService, AUTH_COMMANDS],
   ['CreditService', CreditService, CREDIT_COMMANDS],
   ['RealtimeService', RealtimeService, REALTIME_COMMANDS],

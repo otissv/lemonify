@@ -43,6 +43,7 @@ export const rendersContract = {
     {
       ...QUEUED,
       path: '/documents/{id}/previews',
+      isRead: true,
       summary: 'Draws a document, whole or as far as one step',
       description: `${FOLLOW} A newer request for the same document replaces one that is still waiting.`,
       kind: 'queue',
@@ -60,6 +61,7 @@ export const rendersContract = {
     {
       ...QUEUED,
       path: '/documents/{id}/picture-tiles',
+      isRead: true,
       summary: 'Draws a document at full size, kept as tiles',
       description: FOLLOW,
       kind: 'queue',
@@ -77,6 +79,7 @@ export const rendersContract = {
     {
       ...QUEUED,
       path: '/documents/{id}/thumbnails',
+      isRead: true,
       summary: 'Draws the small pictures of a document’s steps',
       description: FOLLOW,
       kind: 'queue',
@@ -158,6 +161,7 @@ export const workflowRendersContract = {
     {
       ...QUEUED,
       path: '/workflows/{id}/previews',
+      isRead: true,
       summary: 'Draws the picture of one node of a workflow',
       description: FOLLOW,
       kind: 'queue',
@@ -175,6 +179,7 @@ export const workflowRendersContract = {
     {
       ...QUEUED,
       path: '/workflows/{id}/picture-tiles',
+      isRead: true,
       summary: 'Draws a node of a workflow at full size, kept as tiles',
       description: FOLLOW,
       kind: 'queue',
@@ -192,6 +197,7 @@ export const workflowRendersContract = {
     {
       ...QUEUED,
       path: '/workflows/{id}/thumbnails',
+      isRead: true,
       summary: 'Draws the small pictures under a workflow’s nodes',
       description: FOLLOW,
       kind: 'queue',

@@ -208,7 +208,7 @@ test.describe('the live connection', () => {
     expect(
       await attempt({
         Origin: E2E_ORIGIN,
-        Cookie: 'better-auth.session_token=forged.value',
+        Cookie: 'lemonify.session_token=forged.value',
       }),
     ).toBe(401)
   })

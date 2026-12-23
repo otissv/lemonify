@@ -94,7 +94,12 @@ async function build(opened: Close[]): Promise<WebRuntime> {
     valkey,
     rateLimitRules(app.config.rateLimitMultiplier),
   )
-  const guard = { auth: app.auth, logger: consoleLogger, rateLimiter }
+  const guard = {
+    auth: app.auth,
+    keys: app.apiKeys,
+    logger: consoleLogger,
+    rateLimiter,
+  }
   const realtime = await listen(
     app,
     rateLimiter,

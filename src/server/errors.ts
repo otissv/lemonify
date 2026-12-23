@@ -9,6 +9,7 @@ export const ErrorKind = {
   Conflict: 'conflict',
   Limit: 'limit',
   Unauthorized: 'unauthorized',
+  Forbidden: 'forbidden',
   JobFailed: 'job-failed',
   Unavailable: 'unavailable',
 } as const
@@ -25,6 +26,7 @@ export const ERROR_REPORTING: Record<
   [ErrorKind.Conflict]: { httpStatus: 409, exitCode: 4 },
   [ErrorKind.Limit]: { httpStatus: 429, exitCode: 5 },
   [ErrorKind.Unauthorized]: { httpStatus: 401, exitCode: 1 },
+  [ErrorKind.Forbidden]: { httpStatus: 403, exitCode: 1 },
   [ErrorKind.JobFailed]: { httpStatus: 200, exitCode: 6 },
   [ErrorKind.Unavailable]: { httpStatus: 503, exitCode: 7 },
 }
@@ -36,6 +38,7 @@ const DEFAULT_CODES: Record<ErrorKind, ErrorCode> = {
   [ErrorKind.Conflict]: 'conflict',
   [ErrorKind.Limit]: 'limit_reached',
   [ErrorKind.Unauthorized]: 'sign_in_required',
+  [ErrorKind.Forbidden]: 'person_only',
   [ErrorKind.JobFailed]: 'job_failed',
   [ErrorKind.Unavailable]: 'unavailable',
 }
@@ -108,6 +111,13 @@ export class LimitError extends AppError {
 export class UnauthorizedError extends AppError {
   constructor(message = 'Sign in to continue.', options?: AppErrorOptions) {
     super(ErrorKind.Unauthorized, message, options)
+  }
+}
+
+/** The caller is known, and may not do this. */
+export class ForbiddenError extends AppError {
+  constructor(message: string, options?: AppErrorOptions) {
+    super(ErrorKind.Forbidden, message, options)
   }
 }
 

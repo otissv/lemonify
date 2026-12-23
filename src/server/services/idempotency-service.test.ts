@@ -41,6 +41,22 @@ describe('IdempotencyService', () => {
     expect(nothing).toHaveBeenCalledTimes(1)
   })
 
+  it('does not keep an answer that holds a secret, and says so when it is asked for again', async () => {
+    const keys = new MemoryIdempotencyDao()
+    service = new IdempotencyService({ keys, clock })
+    const settle = vi.spyOn(keys, 'settle')
+    const options = { keepsAnswer: false }
+    expect(await service.once(ANN, REQUEST, make, options)).toEqual({ id: 1 })
+    expect(settle).toHaveBeenCalledWith('ann', 'k1', {
+      state: 'answered',
+      answer: null,
+    })
+    await expect(
+      service.once(ANN, REQUEST, make, options),
+    ).rejects.toMatchObject({ code: 'answer_not_kept' })
+    expect(made).toBe(1)
+  })
+
   it('does it again for another key or another person', async () => {
     await service.once(ANN, REQUEST, make)
     await service.once(ANN, { ...REQUEST, key: 'k2' }, make)

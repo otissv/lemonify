@@ -27,6 +27,9 @@ const WORKING = 'That request is still being worked on. Try again shortly.'
 const LOST =
   'That request stopped part way. Look whether it was done before sending it again with a new key.'
 
+const NOT_KEPT =
+  'That was done already, and its answer held a secret, so it is not kept. Undo what it made, then send it again with a new key.'
+
 const keySchema = z
   .string()
   .min(1)
@@ -37,6 +40,11 @@ const answerSchema = z.object({ output: z.unknown().optional() })
 
 /** A request to do once: the key its caller gave it, and what says which request it is. */
 export type OnceRequest = { key: string; fingerprint: string }
+
+export type OnceOptions = {
+  /** False for an answer that holds a secret, which is never stored. */
+  keepsAnswer?: boolean
+}
 
 export type IdempotencyServiceDependencies = {
   keys: IdempotencyDao
@@ -61,6 +69,7 @@ export class IdempotencyService {
     actor: Actor,
     { key, fingerprint }: OnceRequest,
     work: () => Promise<T>,
+    { keepsAnswer = true }: OnceOptions = {},
   ): Promise<T> {
     const checked = keySchema.safeParse(key)
     if (!checked.success) {
@@ -81,7 +90,7 @@ export class IdempotencyService {
       this.#before(KEPT_MS),
     )
     if (held !== null) return this.#earlierAnswer(held, fingerprint) as T
-    return this.#firstTime(actor, key, work)
+    return this.#firstTime(actor, key, work, keepsAnswer)
   }
 
   /** Forgets the keys that have expired. */
@@ -99,6 +108,7 @@ export class IdempotencyService {
     { userId }: Actor,
     key: string,
     work: () => Promise<T>,
+    keepsAnswer: boolean,
   ): Promise<T> {
     const { keys } = this.#deps
     let output: T
@@ -116,7 +126,7 @@ export class IdempotencyService {
     }
     await keys.settle(userId, key, {
       state: IdempotencyState.Answered,
-      answer: JSON.stringify({ output }),
+      answer: keepsAnswer ? JSON.stringify({ output }) : null,
     })
     return output
   }
@@ -125,7 +135,10 @@ export class IdempotencyService {
     if (held.fingerprint !== fingerprint) {
       throw new ValidationError(REUSED, { code: 'idempotency_key_reused' })
     }
-    if (held.state === IdempotencyState.Answered) return readAnswer(held.answer)
+    if (held.state === IdempotencyState.Answered) {
+      if (held.answer !== null) return readAnswer(held.answer)
+      throw new ConflictError(NOT_KEPT, { code: 'answer_not_kept' })
+    }
     const lost =
       held.state === IdempotencyState.Unknown ||
       held.createdAt < this.#before(ABANDONED_MS)
@@ -134,9 +147,9 @@ export class IdempotencyService {
   }
 }
 
-function readAnswer(answer: string | null): unknown {
+function readAnswer(answer: string): unknown {
   try {
-    return answerSchema.parse(JSON.parse(answer ?? '')).output
+    return answerSchema.parse(JSON.parse(answer)).output
   } catch (error) {
     throw new DataIntegrityError('A kept answer could not be read.', {
       cause: error,
