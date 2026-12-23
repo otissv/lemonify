@@ -22,7 +22,8 @@ const { queryKey } = apiKeysQuery
 
 /**
  * Makes a key and puts it at the top of the list, without the key itself: that
- * is only in the reply, which is forgotten as soon as nothing shows it.
+ * is only in the reply, which is forgotten as soon as nothing shows it. A list
+ * that was still being read is read again, since it may lack the new key.
  */
 export function createApiKeyOptions(client: QueryClient) {
   return mutationOptions({
@@ -31,11 +32,16 @@ export function createApiKeyOptions(client: QueryClient) {
     mutationFn: (asked: NewApiKey) => createApiKey(asked),
     onSuccess: async ({ token: _token, ...made }) => {
       await client.cancelQueries({ queryKey })
-      client.setQueryData(queryKey, (keys) =>
-        keys === undefined
-          ? undefined
-          : [made, ...keys.filter(({ id }) => id !== made.id)],
-      )
+      const keys = client.getQueryData(queryKey)
+      if (keys === undefined) {
+        // Not waited for: the new key is shown as soon as it is made.
+        void client.invalidateQueries({ queryKey })
+        return
+      }
+      client.setQueryData(queryKey, [
+        made,
+        ...keys.filter(({ id }) => id !== made.id),
+      ])
     },
   })
 }

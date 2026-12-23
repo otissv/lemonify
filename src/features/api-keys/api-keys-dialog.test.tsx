@@ -108,6 +108,28 @@ describe('ApiKeysDialog', () => {
     })
   })
 
+  it('moves to the new key, so it is read out and ready to copy', async () => {
+    create.mockResolvedValue(MADE)
+    renderWithQuery(<ApiKeysDialog />)
+    setOpen(true)
+    await makeSync()
+    expect(await screen.findByLabelText('The key Sync')).toHaveFocus()
+  })
+
+  it('says the keys are being loaded, and still lists them when one is made meanwhile', async () => {
+    const { token: _token, ...made } = MADE
+    list
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue([made, BACKUP])
+    create.mockResolvedValue(MADE)
+    renderWithQuery(<ApiKeysDialog />)
+    setOpen(true)
+    expect(await screen.findByText('Loading your keys…')).toBeInTheDocument()
+    await makeSync()
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+    expect(screen.queryByText('Loading your keys…')).not.toBeInTheDocument()
+  })
+
   it('is not closed by accident while a new key is shown', async () => {
     create.mockResolvedValue(MADE)
     renderWithQuery(<ApiKeysDialog />)

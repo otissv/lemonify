@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +22,10 @@ export function MadeApiKeyPanel({
   const inputId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [outcome, setOutcome] = useState('')
+
+  useEffect(() => {
+    input.current?.focus()
+  }, [])
 
   const handleFocus = useCallback(
     (event: React.FocusEvent<HTMLInputElement>): void => {

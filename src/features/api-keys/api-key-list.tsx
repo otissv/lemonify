@@ -129,6 +129,11 @@ export function ApiKeyList(): React.JSX.Element {
           {errorMessage(cancel.error, CANCEL_FAILED)}
         </p>
       )}
+      {keys === undefined && !isError && (
+        <p role="status" className="text-caption text-muted-foreground">
+          Loading your keys…
+        </p>
+      )}
       {keys?.length === 0 && (
         <p className="text-caption text-muted-foreground">You have no keys.</p>
       )}
