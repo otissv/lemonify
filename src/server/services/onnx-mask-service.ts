@@ -1,7 +1,10 @@
 import { AI_TOOLS } from '@/features/ai/ai-tools'
 import { MASK_TOOL_IMAGES } from '@/features/ai/mask-tool-images'
-import { OnnxMaskRequestSchema } from '@/features/ai/onnx-mask'
-import type { OnnxMaskRequest, OnnxMaskToolId } from '@/features/ai/onnx-mask'
+import {
+  OnnxMaskMatteSchema,
+  OnnxMaskRequestSchema,
+} from '@/features/ai/onnx-mask'
+import type { OnnxMaskToolId } from '@/features/ai/onnx-mask'
 import type { DocumentView } from '@/features/documents/document'
 import {
   OnnxRunsOn,
@@ -13,11 +16,12 @@ import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { Actor } from '../domain/actor.ts'
 import { ValidationError } from '../errors.ts'
 import { JobKind } from '../jobs/job-types.ts'
+import { checkedInput } from './checked-input.ts'
 import { toView } from './job-service.ts'
 import type { JobService } from './job-service.ts'
 import type { JobView } from '@/features/jobs/job-view'
 import type { MatteMasks } from './matte-masks.ts'
-import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
+import { pictureBytes } from './picture-bytes.ts'
 
 export interface OnnxMaskServiceDeps {
   mattes: MatteMasks
@@ -25,13 +29,7 @@ export interface OnnxMaskServiceDeps {
   jobs: JobService
 }
 
-function checked(request: OnnxMaskRequest) {
-  const parsed = OnnxMaskRequestSchema.safeParse(request)
-  if (parsed.success) return parsed.data
-  throw new ValidationError(
-    writtenIssueMessage(parsed.error, 'That request is not valid.'),
-  )
-}
+const INVALID = 'That request is not valid.'
 
 function modelName(tool: OnnxMaskToolId, asked: string | undefined): string {
   if (asked === undefined) return defaultOnnxModel(tool, OnnxRunsOn.Server).name
@@ -59,8 +57,8 @@ export class OnnxMaskService {
   }
 
   /** Queues the Job that works the plane out on the server and adds it to the mask. */
-  async queue(actor: Actor, request: OnnxMaskRequest): Promise<JobView> {
-    const asked = checked(request)
+  async queue(actor: Actor, input: unknown): Promise<JobView> {
+    const asked = checkedInput(OnnxMaskRequestSchema, input, INVALID)
     const model = modelName(asked.tool, asked.model)
     const { mattes, registry, jobs } = this.#deps
     const target = await mattes.target(
@@ -93,24 +91,9 @@ export class OnnxMaskService {
     return toView(queued)
   }
 
-  /** A pixel layer's own pixels as an RGBA PNG, for the browser to work the plane out from. */
-  async layerPicture(
-    actor: Actor,
-    documentId: string,
-    layerId: string,
-  ): Promise<Uint8Array> {
-    const { mattes } = this.#deps
-    const target = await mattes.target(actor, documentId, layerId, layerId)
-    return mattes.picture(target)
-  }
-
   /** Adds a plane worked out in the browser, a one-channel PNG of the layer's pixels' size, to the step's mask; a tool with no browser model, such as Person selection (decision 48), refuses it. */
-  async addMatte(
-    actor: Actor,
-    request: OnnxMaskRequest,
-    png: Uint8Array,
-  ): Promise<DocumentView> {
-    const asked = checked(request)
+  async addMatte(actor: Actor, input: unknown): Promise<DocumentView> {
+    const asked = checkedInput(OnnxMaskMatteSchema, input, INVALID)
     if (onnxModelsFor(asked.tool, OnnxRunsOn.Browser).length === 0)
       throw new ValidationError(
         `${AI_TOOLS[asked.tool].label} runs only on the server.`,
@@ -122,7 +105,7 @@ export class OnnxMaskService {
       asked.stepId,
       asked.fromId,
     )
-    const greys = await mattes.greysOf(target, png)
+    const greys = await mattes.greysOf(target, pictureBytes(asked.matte))
     return mattes.apply(
       actor,
       target,

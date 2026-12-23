@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { SidebarPanel } from '@/features/app/sidebar-panel'
 import { Page } from '@/features/keybindings/actions'
 import { useImageChoice } from '@/features/library/chosen-images'
+import { IMAGE_NAMES } from '@/features/library/item-count'
 import { LibraryCount } from '@/features/library/library-count'
 import { LibraryDetails } from '@/features/library/library-details'
 import { LibraryFrame } from '@/features/library/library-frame'
@@ -121,9 +122,11 @@ export function LibraryPage(): React.JSX.Element {
         </p>
       )}
       <LibraryCount
+        label="Images"
+        names={IMAGE_NAMES}
         total={shown?.total ?? 0}
         selected={choice.chosen.count}
-        loading={view.loading}
+        canSelectAll={!view.loading}
         allSelected={view.allSelected}
         onSelectAll={choice.selectEvery}
         onClear={choice.narrow}

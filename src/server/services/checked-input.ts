@@ -17,3 +17,10 @@ export function checkedInput<TSchema extends z.ZodType>(
   }
   return parsed.data
 }
+
+/** The fields of a body nobody has checked; none when it is not an object, so what is missing is named. */
+export function fieldsOf(input: unknown): Record<string, unknown> {
+  return typeof input === 'object' && input !== null && !Array.isArray(input)
+    ? { ...input }
+    : {}
+}

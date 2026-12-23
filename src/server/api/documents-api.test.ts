@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { apiContract } from '@/features/api/contract'
 import { createApiClient } from '@/features/api/api-client'
 import { DOCUMENT_FILE_MEDIA_TYPE } from '@/features/documents/document-file'
 import type { DocumentView } from '@/features/documents/document'
@@ -30,10 +31,10 @@ beforeEach(async () => {
 afterAll(() => {
   expect(
     harness.api.untried(
-      '/documents',
-      '/drawing',
-      '/workflows/from-document',
-      '/workflows/{id}/embedded-layers',
+      apiContract.documents,
+      apiContract.drawing,
+      apiContract.workflows.fromDocument,
+      apiContract.workflows.embeddedLayer,
     ),
   ).toEqual([])
 })
@@ -352,17 +353,18 @@ describe('a document as a file', () => {
     expect(await blob.text()).toBe('abc')
   })
 
-  it('becomes a document again, its body and declared size passed on', async () => {
+  it('becomes a document again, its body, type and declared size passed on', async () => {
     const view = await make('Imported')
-    const uploads: Array<{ bytes: number | undefined; text: string }> = []
+    const uploads: unknown[] = []
     harness = await ApiHarness.start(answered, {
       bundles: {
         openExport: file,
-        importUpload: async (_actor, { body, bytes }) => {
+        importUpload: async (_actor, { mediaType, body, bytes }) => {
           if (!(body instanceof ReadableStream)) {
             throw new ValidationError('Send a file.')
           }
-          uploads.push({ bytes, text: await new Response(body).text() })
+          const text = await new Response(body).text()
+          uploads.push({ mediaType, bytes, text })
           if (bytes === 5) throw new LimitError('Too large.')
           return view
         },
@@ -382,9 +384,11 @@ describe('a document as a file', () => {
       return { status: response.status, body: await response.json() }
     }
     expect(await upload('abc')).toEqual({ status: 201, body: view })
-    expect(uploads).toEqual([{ bytes: 3, text: 'abc' }])
+    expect(uploads).toEqual([
+      { mediaType: DOCUMENT_FILE_MEDIA_TYPE, bytes: 3, text: 'abc' },
+    ])
     expect(await upload('abcde')).toEqual(refusal(429, 'limit_reached'))
-    expect(await ask('POST', '/documents/import', {})).toEqual(
+    expect(await ask('POST', '/documents/import')).toEqual(
       refusal(422, 'invalid_input'),
     )
   })
@@ -402,6 +406,51 @@ describe('a document as a file', () => {
       })
       expect(await ask('GET', `/documents/${NOBODY}/file`)).toEqual(expected)
     }
+  })
+})
+
+describe('a LUT of a document', () => {
+  it('is made as asked, and says what it leaves out', async () => {
+    const lut = {
+      id: 'lut',
+      name: 'Poster',
+      category: null,
+      subcategory: null,
+      description: null,
+      dimension: 3 as const,
+      size: 17,
+      bytes: 100,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const leftOut = [{ stepId: BLUR, name: 'Blur', reason: 'Not a colour.' }]
+    const asked: unknown[] = []
+    harness = await ApiHarness.start(answered, {
+      lutExports: {
+        export: async (_actor, id, input) => {
+          asked.push([id, input])
+          if (id === NOBODY) throw new NotFoundError('Gone.')
+          return { lut, leftOut }
+        },
+      },
+    })
+    expect(
+      await ask('POST', '/documents/one/lut-exports', { grid: 17 }),
+    ).toEqual({ status: 201, body: { lut, leftOut } })
+    expect(asked).toEqual([['one', { grid: 17 }]])
+    expect(await ask('POST', `/documents/${NOBODY}/lut-exports`, {})).toEqual(
+      refusal(404, 'not_found'),
+    )
+  })
+
+  it('is refused on a grid there is not', async () => {
+    harness = await ApiHarness.start(answered, {
+      lutExports: {
+        export: () => Promise.reject(new ValidationError('Not that grid.')),
+      },
+    })
+    expect(
+      await ask('POST', '/documents/one/lut-exports', { grid: 20 }),
+    ).toEqual(refusal(422, 'invalid_input'))
   })
 })
 

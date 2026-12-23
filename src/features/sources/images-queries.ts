@@ -28,6 +28,7 @@ import {
   writeImageCaption,
 } from '@/features/sources/images-client'
 import type { ImageMatch } from '@/features/sources/search-match'
+import { textScriptQuery } from '@/features/sources/text-script-queries'
 
 /** What is asked about images, as the query cache calls it. */
 const KEYS = {
@@ -42,7 +43,7 @@ const KEYS = {
   text: ['images', 'text'],
 } as const
 
-/** Names every delete, for `useImagesLeaving`. */
+/** Names every delete, for `useLeaving`. */
 export const DELETE_IMAGES_KEY = ['images', 'delete'] as const
 
 /** The queries whose answer is which images there are. */
@@ -202,9 +203,9 @@ export function captionsChanged(client: QueryClient): Promise<void> {
   return readAgain(client, [KEYS.caption, KEYS.search])
 }
 
-/** Text was read in images, which a search finds them by too. */
+/** Text was read in images, which a search finds them by too, or another script was chosen to read it in. */
 export function imageTextsChanged(client: QueryClient): Promise<void> {
-  return readAgain(client, [KEYS.text, KEYS.search])
+  return readAgain(client, [KEYS.text, KEYS.search, textScriptQuery.queryKey])
 }
 
 /** A document or workflow changed, and so perhaps what uses each image and LUT. */

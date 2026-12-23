@@ -9,7 +9,9 @@ import { ConflictError } from '../../errors.ts'
 import type { DocumentDao } from '../document-dao.ts'
 import type {
   LutDao,
+  LutListItem,
   LutRecord,
+  LutsAsked,
   StandardLutRecord,
   UserLutRecord,
 } from '../lut-dao.ts'
@@ -25,6 +27,7 @@ export type LutFixture = {
   close(): Promise<void>
 }
 
+const EVERY = 10_000
 const ID = '00000000-0000-4000-8000-000000000001'
 
 function lut(overrides: Partial<UserLutRecord> = {}): UserLutRecord {
@@ -78,6 +81,17 @@ export function lutDaoContract(
   describe(`LutDao (${implementation})`, () => {
     let fixture: LutFixture
 
+    async function standardLuts(
+      shelf: Pick<LutsAsked, 'category' | 'subcategory'> = {},
+    ): Promise<LutRecord[]> {
+      const items = await fixture.luts.listPage(
+        { ownerId: null, words: [], ...shelf },
+        'name',
+        { limit: EVERY, descending: false },
+      )
+      return items.map((item) => item.lut)
+    }
+
     beforeEach(async () => {
       fixture = await create()
       await fixture.seedUser('ann')
@@ -100,67 +114,133 @@ export function lutDaoContract(
       expect(again).toEqual({ lut: lut(), created: false })
       expect(theirs.created).toBe(true)
       expect(await fixture.luts.countByHash(lut().contentHash)).toBe(2)
-      expect(await fixture.luts.listByOwner('ann')).toEqual([lut()])
+      expect(await fixture.luts.count({ ownerId: 'ann', words: [] })).toBe(1)
     })
 
-    it('lists the newest first', async () => {
-      const newer = lut({
-        id: ID.replace(/1$/, '4'),
-        contentHash: 'b'.repeat(64),
-        createdAt: '2026-02-01T00:00:00.000Z',
-      })
-      await fixture.luts.insert(newer)
+    it('lists a person’s own by when they were added or by name, 2 before 10, a page at a time', async () => {
+      const own: ReadonlyArray<[string, string, string]> = [
+        ['4', 'Film 10', '2026-02-01T00:00:00.000Z'],
+        ['5', 'film 2', '2026-03-01T00:00:00.000Z'],
+      ]
+      for (const [last, name, createdAt] of own) {
+        const id = ID.replace(/1$/, last)
+        const contentHash = last.repeat(64)
+        await fixture.luts.insert(lut({ id, name, createdAt, contentHash }))
+      }
+      const theirs = { id: ID.replace(/1$/, '6'), ownerId: 'bea' }
+      await fixture.luts.insert(lut(theirs))
+      const asked = { ownerId: 'ann', words: [] }
+      const namesOf = (items: ReadonlyArray<LutListItem>): string[] =>
+        items.map((item) => item.lut.name)
 
-      expect(await fixture.luts.listByOwner('ann')).toEqual([newer, lut()])
+      const byName = { limit: 2, descending: false }
+      const first = await fixture.luts.listPage(asked, 'name', byName)
+      expect(namesOf(first)).toEqual(['film 2', 'Film 10'])
+      const last = first.at(-1)
+      if (last === undefined) throw new Error('No LUTs.')
+      const from = {
+        position: { key: last.key, id: last.lut.id },
+        backwards: false,
+      }
+      expect(
+        namesOf(
+          await fixture.luts.listPage(asked, 'name', { ...byName, from }),
+        ),
+      ).toEqual(['Warm'])
+
+      const newest = { limit: 9, descending: true }
+      expect(
+        namesOf(await fixture.luts.listPage(asked, 'createdAt', newest)),
+      ).toEqual(['film 2', 'Film 10', 'Warm'])
+      expect(await fixture.luts.count(asked)).toBe(3)
     })
 
-    it('lists the standard LUTs apart from every person’s own, by category and name', async () => {
-      const standard = await fixture.luts.listStandard()
+    it('finds those whose name holds every word', async () => {
+      const film = ID.replace(/1$/, '4')
+      const contentHash = 'b'.repeat(64)
+      await fixture.luts.insert(
+        lut({ id: film, name: 'Warm Film', contentHash }),
+      )
+      const found = (...words: string[]): Promise<string[]> =>
+        fixture.luts.matching({ ownerId: 'ann', words }, 'name', false)
 
-      expect(standard.length).toBeGreaterThan(0)
-      expect(standard.every(({ ownerId }) => ownerId === null)).toBe(true)
-      expect(standard).toEqual(
-        [...standard].sort(
-          (a, b) =>
-            String(a.category).localeCompare(String(b.category)) ||
-            a.name.localeCompare(b.name, 'en'),
+      expect(await found('film', 'WARM')).toEqual([film])
+      expect(await found('warm')).toEqual([ID, film])
+      expect(await found('cold')).toEqual([])
+      expect(await found('%')).toEqual([])
+      expect(
+        await fixture.luts.count({ ownerId: 'ann', words: ['film'] }),
+      ).toBe(1)
+    })
+
+    it('lists the standard LUTs apart from every person’s own, narrowed to a category or subcategory', async () => {
+      const all = await standardLuts()
+      expect(all.length).toBeGreaterThan(0)
+      expect(all.every(({ ownerId }) => ownerId === null)).toBe(true)
+
+      const moods = await standardLuts({ category: 'color-moods' })
+      expect(moods).toEqual(
+        all.filter(({ category }) => category === 'color-moods'),
+      )
+      const shelf = { category: 'cinematic', subcategory: 'warm' }
+      const warm = await standardLuts(shelf)
+      expect(warm.length).toBeGreaterThan(3)
+      expect(warm).toEqual(
+        all.filter(
+          ({ category, subcategory }) =>
+            category === shelf.category && subcategory === shelf.subcategory,
         ),
       )
-      expect(await fixture.luts.listByOwner('ann')).toEqual([lut()])
-    })
-
-    it('pages one category of the standard LUTs by name', async () => {
-      const all = (await fixture.luts.listStandard()).filter(
-        ({ category }) => category === 'color-moods',
-      )
-
-      const shelf = { category: 'color-moods' }
-      const first = await fixture.luts.listStandardPage(shelf, undefined, 3)
-      const second = await fixture.luts.listStandardPage(
-        shelf,
-        first[2]?.name,
-        3,
-      )
-
-      expect([...first, ...second]).toEqual(all.slice(0, 6))
-    })
-
-    it('pages one subcategory of a category', async () => {
-      const shelf = { category: 'cinematic', subcategory: 'warm' }
-      const all = (await fixture.luts.listStandard()).filter(
-        (each) =>
-          each.category === shelf.category &&
-          each.subcategory === shelf.subcategory,
-      )
-
-      expect(all.length).toBeGreaterThan(3)
       expect(
-        await fixture.luts.listStandardPage(shelf, all[0]?.name, 2),
-      ).toEqual(all.slice(1, 3))
+        await fixture.luts.count({ ownerId: null, words: [], ...shelf }),
+      ).toBe(warm.length)
+    })
+
+    it('finds by id those a person can use: their own and standard ones', async () => {
+      const [shipped] = await standardLuts()
+      if (shipped === undefined) throw new Error('No standard LUT.')
+      const theirs = ID.replace(/1$/, '3')
+      await fixture.luts.insert(lut({ id: theirs, ownerId: 'bea' }))
+
+      const found = await fixture.luts.findUsable('ann', [
+        ID,
+        theirs,
+        shipped.id,
+        'none',
+      ])
+      expect(found).toHaveLength(2)
+      expect(found).toEqual(expect.arrayContaining([lut(), shipped]))
+    })
+
+    it('says which contents a person has a LUT of', async () => {
+      const { contentHash } = lut()
+      const asked = [contentHash, 'f'.repeat(64)]
+      expect(await fixture.luts.heldHashes('ann', asked)).toEqual(
+        new Set([contentHash]),
+      )
+      expect(await fixture.luts.heldHashes('bea', asked)).toEqual(new Set())
+      expect(await fixture.luts.heldHashes('ann', [])).toEqual(new Set())
+    })
+
+    it('forgets only a person’s own LUTs that nothing uses', async () => {
+      const [shipped] = await standardLuts()
+      if (shipped === undefined) throw new Error('No standard LUT.')
+      const free = ID.replace(/1$/, '4')
+      const theirs = ID.replace(/1$/, '3')
+      await fixture.luts.insert(lut({ id: free, contentHash: 'b'.repeat(64) }))
+      await fixture.luts.insert(lut({ id: theirs, ownerId: 'bea' }))
+      const pipeline = pipelineOf(createLutStep(ID))
+      await fixture.documents.insert(documentRecord({ pipeline }), [])
+
+      const asked = [ID, free, theirs, shipped.id, 'none']
+      expect(await fixture.luts.deleteUnused('ann', asked)).toEqual([free])
+      for (const id of [ID, theirs, shipped.id]) {
+        expect(await fixture.luts.findById(id)).not.toBeNull()
+      }
     })
 
     it('brings the standard LUTs up to the catalogue: added, changed and removed', async () => {
-      const [first, second, ...rest] = await fixture.luts.listStandard()
+      const [first, second, ...rest] = await standardLuts()
       if (first === undefined || second === undefined) {
         throw new Error('No standard LUTs.')
       }
@@ -182,12 +262,12 @@ export function lutDaoContract(
       expect(await fixture.luts.findById(first.id)).toEqual(renamed)
       expect(await fixture.luts.findById(added.id)).toEqual(added)
       expect(await fixture.luts.findById(second.id)).toBeNull()
-      expect(await fixture.luts.listStandard()).toHaveLength(rest.length + 2)
+      expect(await standardLuts()).toHaveLength(rest.length + 2)
       expect(await fixture.luts.findById(ID)).toEqual(lut())
     })
 
     it('keeps a standard LUT a document uses when the catalogue drops it', async () => {
-      const [first, ...rest] = await fixture.luts.listStandard()
+      const [first, ...rest] = await standardLuts()
       if (first === undefined) throw new Error('No standard LUT.')
       const pipeline = pipelineOf(createLutStep(first.id))
       await fixture.documents.insert(documentRecord({ pipeline }), [])
@@ -198,10 +278,9 @@ export function lutDaoContract(
     })
 
     it('finds a standard LUT by its content, and never a person’s', async () => {
-      const [first] = await fixture.luts.listStandard()
+      const [first] = await standardLuts()
       if (first === undefined) throw new Error('No standard LUT.')
 
-      expect(first.category).toBe('cinematic')
       expect(await fixture.luts.findStandardByHash(first.contentHash)).toEqual(
         first,
       )

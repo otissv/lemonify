@@ -4,12 +4,18 @@ import { ConflictError, DataIntegrityError } from '../../errors.ts'
 import { LUT_IN_USE_MESSAGE, planStandardSync } from '../lut-dao.ts'
 import type {
   LutDao,
+  LutListItem,
+  LutOrder,
   LutRecord,
-  LutShelf,
+  LutsAsked,
   StandardLutRecord,
   UserLutRecord,
 } from '../lut-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
+import { HOLDS_WORDS } from './holds-words.ts'
+import { pageRows } from './page-rows.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
+import { retryWhileLinked } from './retry-while-linked.ts'
 
 type LutRow = {
   id: string
@@ -23,6 +29,11 @@ type LutRow = {
   size: number
   bytes: number
   created_at: string
+}
+
+const ORDER_COLUMNS: Readonly<Record<LutOrder, string>> = {
+  createdAt: 'created_at',
+  name: 'name_key',
 }
 
 function toRecord(row: LutRow): LutRecord {
@@ -108,34 +119,72 @@ export class PostgresLutDao implements LutDao {
     return row === undefined ? null : toRecord(row)
   }
 
-  async listByOwner(ownerId: string): Promise<LutRecord[]> {
-    const rows: LutRow[] = await this.#database('luts')
-      .where({ owner_id: ownerId })
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'asc')
-    return rows.map(toRecord)
-  }
-
-  async listStandard(): Promise<LutRecord[]> {
-    const rows: LutRow[] = await this.#database('luts')
-      .whereNull('owner_id')
-      .orderBy('category', 'asc')
-      .orderBy('name', 'asc')
-    return rows.map(toRecord)
-  }
-
-  async listStandardPage(
-    { category, subcategory }: LutShelf,
-    after: string | undefined,
-    limit: number,
-  ): Promise<LutRecord[]> {
-    const query = this.#database('luts')
-      .whereNull('owner_id')
-      .where({ category })
+  #asked({
+    ownerId,
+    words,
+    category,
+    subcategory,
+  }: LutsAsked): Knex.QueryBuilder {
+    const query = this.#database('luts').where({ owner_id: ownerId })
+    if (category !== undefined) query.where({ category })
     if (subcategory !== undefined) query.where({ subcategory })
-    if (after !== undefined) query.where('name', '>', after)
-    const rows: LutRow[] = await query.orderBy('name', 'asc').limit(limit)
+    if (words.length > 0) {
+      const wanted = words.map((word) => word.toLowerCase())
+      query.whereRaw(HOLDS_WORDS, ['name', wanted])
+    }
+    return query
+  }
+
+  async listPage(
+    asked: LutsAsked,
+    order: LutOrder,
+    request: PageRequest,
+  ): Promise<LutListItem[]> {
+    const key = ORDER_COLUMNS[order]
+    const rows = await pageRows<LutRow & { key: string }>(
+      this.#asked(asked).select('*').select({ key }),
+      { key, id: 'id' },
+      request,
+    )
+    return rows.map((row) => ({ lut: toRecord(row), key: row.key }))
+  }
+
+  async count(asked: LutsAsked): Promise<number> {
+    const row = await this.#asked(asked).count({ count: '*' }).first()
+    return Number(row?.count ?? 0)
+  }
+
+  async matching(
+    asked: LutsAsked,
+    order: LutOrder,
+    descending: boolean,
+  ): Promise<string[]> {
+    const direction = descending ? 'desc' : 'asc'
+    return this.#asked(asked)
+      .orderBy(ORDER_COLUMNS[order], direction)
+      .orderBy('id', direction)
+      .pluck('id')
+  }
+
+  async findUsable(
+    userId: string,
+    ids: ReadonlyArray<string>,
+  ): Promise<LutRecord[]> {
+    const rows: LutRow[] = await this.#database('luts')
+      .whereRaw('id = any(?::text[])', [[...ids]])
+      .whereRaw('(owner_id is null or owner_id = ?)', [userId])
     return rows.map(toRecord)
+  }
+
+  async heldHashes(
+    ownerId: string,
+    hashes: ReadonlyArray<string>,
+  ): Promise<Set<string>> {
+    const held: string[] = await this.#database('luts')
+      .where({ owner_id: ownerId })
+      .whereRaw('content_hash = any(?::text[])', [[...hashes]])
+      .pluck('content_hash')
+    return new Set(held)
   }
 
   async findStandardByHash(contentHash: string): Promise<LutRecord | null> {
@@ -185,6 +234,25 @@ export class PostgresLutDao implements LutDao {
       }
       throw error
     }
+  }
+
+  async deleteUnused(
+    ownerId: string,
+    ids: ReadonlyArray<string>,
+  ): Promise<string[]> {
+    return retryWhileLinked(LUT_IN_USE_MESSAGE, async () => {
+      const { rows } = await this.#database.raw<{
+        rows: Array<{ id: string }>
+      }>(
+        `delete from luts l
+         where l.owner_id = ? and l.id = any(?::text[])
+           and not exists (select 1 from document_luts d where d.lut_id = l.id)
+           and not exists (select 1 from workflow_luts w where w.lut_id = l.id)
+         returning l.id`,
+        [ownerId, [...ids]],
+      )
+      return rows.map(({ id }) => id)
+    })
   }
 
   async countByHash(contentHash: string): Promise<number> {

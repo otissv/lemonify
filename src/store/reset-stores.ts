@@ -12,8 +12,6 @@ import {
   INITIAL_ENGINE_SURFACE_STATE,
   useEngineSurfaceStore,
 } from '@/store/engine-surface-store'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
-import { INITIAL_LUT_STATE, useLutStore } from '@/store/lut-store'
 import {
   INITIAL_PIPELINE_STATE,
   usePipelineStore,
@@ -24,15 +22,18 @@ import {
 } from '@/store/painted-area-store'
 import { INITIAL_TOOL_RUN_STATE, useToolRunStore } from '@/store/tool-run-store'
 import { INITIAL_UI_STATE, useUiStore } from '@/store/ui-store'
-import { INITIAL_UPLOAD_STATE, useUploadStore } from '@/store/upload-store'
+import {
+  INITIAL_UPLOAD_STATE,
+  useLutImportStore,
+  useUploadStore,
+} from '@/store/upload-store'
 
 /** Puts every store back as it starts, so a test begins from nothing. */
 export function resetStores(): void {
   useUiStore.setState(INITIAL_UI_STATE)
   usePipelineStore.setState(INITIAL_PIPELINE_STATE)
-  useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-  useLutStore.setState(INITIAL_LUT_STATE)
   useUploadStore.setState(INITIAL_UPLOAD_STATE)
+  useLutImportStore.setState(INITIAL_UPLOAD_STATE)
   useColourPickStore.setState(INITIAL_COLOUR_PICK_STATE)
   useBrowserPictureStore.getState().forgetAllPictures()
   useEngineSurfaceStore.setState(INITIAL_ENGINE_SURFACE_STATE)

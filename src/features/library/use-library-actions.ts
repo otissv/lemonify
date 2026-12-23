@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { createDocumentsFromImages } from '@/features/documents/documents-client'
 import { documentLists } from '@/features/documents/documents-queries'
-import { onlyImage } from '@/features/library/chosen-images'
+import { onlyItem } from '@/features/library/list-choice'
 import type { ChosenImages } from '@/features/library/chosen-images'
 import { imagesText } from '@/features/library/image-count'
 import { useOpenAsDocument } from '@/features/library/use-open-as-document'
@@ -94,7 +94,7 @@ export function useLibraryActions(chosen: ChosenImages): LibraryActions {
 
   async function openAsDocuments(): Promise<void> {
     start()
-    const only = onlyImage(chosen)
+    const only = onlyItem(chosen)
     try {
       if (only !== undefined) {
         await open(only.id)

@@ -1,13 +1,9 @@
-import { useMutationState, useQueries } from '@tanstack/react-query'
-import type { Mutation, UseQueryResult } from '@tanstack/react-query'
+import { useQueries } from '@tanstack/react-query'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
-import type { ImageSelection } from '@/features/sources/image-requests'
-import {
-  DELETE_IMAGES_KEY,
-  imageQuery,
-} from '@/features/sources/images-queries'
+import { imageQuery } from '@/features/sources/images-queries'
 
 /** What an image is called while it is being asked for, or once it is gone. */
 export const UNKNOWN_IMAGE = 'Unknown image'
@@ -36,19 +32,4 @@ export function useImageNames(
 ): (id: string) => string {
   const images = useImages(ids)
   return useCallback((id) => images[id]?.fileName ?? UNKNOWN_IMAGE, [images])
-}
-
-function namedIn({
-  state: { variables },
-}: Mutation<unknown, Error, ImageSelection>): ReadonlyArray<string> {
-  return variables !== undefined && 'ids' in variables ? variables.ids : []
-}
-
-/** The images this tab is deleting: gone from the lists, but any the server keeps comes back. */
-export function useImagesLeaving(): ReadonlyArray<string> {
-  const deletes = useMutationState({
-    filters: { mutationKey: DELETE_IMAGES_KEY, status: 'pending' },
-    select: namedIn,
-  })
-  return useMemo(() => deletes.flat(), [deletes])
 }

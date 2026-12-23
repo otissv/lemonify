@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
 import { PictureTextState } from '@/features/sources/picture-text'
+import type { TextScriptChange } from '@/features/sources/picture-text'
 
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
@@ -92,7 +93,7 @@ async function queuedFor(ownerId: string) {
 
 describe('TextReadingService.request (AI tools decision 95)', () => {
   it("queues a new picture to be read in the person's script on a CPU worker, uncounted", async () => {
-    await texts.setScript('ann', 'greek', NOW)
+    await texts.setScript('ann', { script: 'greek', updatedAt: NOW }, null)
     await service.request(ANN, 'src-1')
     const queued = await jobDao.listActive({ ownerId: 'ann' })
     expect(await queuedFor('ann')).toEqual([
@@ -118,7 +119,7 @@ describe('TextReadingService.request (AI tools decision 95)', () => {
 
 describe('TextReadingService.queueWaiting (AI tools decision 95)', () => {
   it("queues one library job in each waiting person's script, and none while one is queued", async () => {
-    await texts.setScript('bea', 'greek', NOW)
+    await texts.setScript('bea', { script: 'greek', updatedAt: NOW }, null)
     expect(await service.queueWaiting()).toBe(2)
     expect(await service.queueWaiting()).toBe(0)
     expect(await queuedFor('ann')).toEqual([
@@ -156,7 +157,7 @@ describe('TextReadingService.text (AI tools decision 96)', () => {
 
   it('gives the old text while the picture waits to be read in the new script (decision 93)', async () => {
     await texts.put('src-1', 'latin', 'OPEN', NOW)
-    await texts.setScript('ann', 'greek', NOW)
+    await texts.setScript('ann', { script: 'greek', updatedAt: NOW }, null)
     expect(await service.text(ANN, 'src-1')).toEqual({
       sourceId: 'src-1',
       state: PictureTextState.Waiting,
@@ -174,17 +175,26 @@ describe('TextReadingService.text (AI tools decision 96)', () => {
   })
 })
 
+function chosen(
+  script: string,
+  revision: string | null = null,
+): TextScriptChange {
+  return { script, revision }
+}
+
 describe('TextReadingService scripts (AI tools decision 93)', () => {
   it('reads in the default script until the person chooses another, and lists the scripts', async () => {
     expect(await service.script(ANN)).toEqual({
       script: 'latin',
+      updatedAt: null,
       scripts: SCRIPTS,
     })
   })
 
   it("keeps the person's script, tells their tabs and queues their library to be read again", async () => {
-    expect(await service.setScript(ANN, 'greek')).toEqual({
+    expect(await service.setScript(ANN, chosen('greek'))).toEqual({
       script: 'greek',
+      updatedAt: expect.any(String),
       scripts: SCRIPTS,
     })
     expect(await service.script(ANN)).toMatchObject({ script: 'greek' })
@@ -196,15 +206,28 @@ describe('TextReadingService scripts (AI tools decision 93)', () => {
   })
 
   it("does nothing when the script is already the person's", async () => {
-    await service.setScript(ANN, 'latin')
+    await service.setScript(ANN, chosen('latin'))
     expect(changes.sent).toEqual([])
     expect(await queuedFor('ann')).toEqual([])
   })
 
   it('refuses a script that is not listed', async () => {
-    await expect(service.setScript(ANN, 'klingon')).rejects.toBeInstanceOf(
+    await expect(
+      service.setScript(ANN, chosen('klingon')),
+    ).rejects.toMatchObject({ code: 'invalid_input', field: 'script' })
+    await expect(service.setScript(ANN, 'greek')).rejects.toBeInstanceOf(
       ValidationError,
     )
+    expect(await service.script(ANN)).toMatchObject({ script: 'latin' })
+  })
+
+  it('refuses a choice made before another one', async () => {
+    const { updatedAt } = await service.setScript(ANN, chosen('greek'))
+    await expect(service.setScript(ANN, chosen('latin'))).rejects.toMatchObject(
+      { code: 'out_of_date', field: 'revision' },
+    )
+    expect(await service.script(ANN)).toMatchObject({ script: 'greek' })
+    await service.setScript(ANN, chosen('latin', updatedAt))
     expect(await service.script(ANN)).toMatchObject({ script: 'latin' })
   })
 })

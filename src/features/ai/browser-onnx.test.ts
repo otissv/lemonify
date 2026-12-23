@@ -88,7 +88,7 @@ describe('cachedModelFile', () => {
     const file = await cachedModelFile(model, (fraction) => seen.push(fraction))
     expect(new Uint8Array(file)).toEqual(WEIGHTS)
     expect(opened).toEqual([MODEL_CACHE])
-    expect(fetched).toEqual([`/api/onnx-models/${model.model}/model.onnx`])
+    expect(fetched).toEqual([`/api/v1/ai-models/${model.model}/model.onnx`])
     expect([...cache.entries.keys()]).toEqual([
       modelCachePartAddress(model.model, model.file.name, 0),
     ])
@@ -166,10 +166,10 @@ describe('cachedModelFile', () => {
 
   it('names the model and the file in the address, each escaped', () => {
     expect(browserModelAddress('sam2.1 tiny', 'a/b.onnx_data')).toBe(
-      '/api/onnx-models/sam2.1%20tiny/a%2Fb.onnx_data',
+      '/api/v1/ai-models/sam2.1%20tiny/a%2Fb.onnx_data',
     )
     expect(modelCachePartAddress('sam2.1 tiny', 'a/b.onnx_data', 2)).toBe(
-      '/api/onnx-models/sam2.1%20tiny/a%2Fb.onnx_data?part=2',
+      '/api/v1/ai-models/sam2.1%20tiny/a%2Fb.onnx_data?part=2',
     )
   })
 

@@ -778,7 +778,7 @@ describe('AI steps', () => {
     )
     expect(done.state).toBe(JobState.Failed)
     expect(done.error).toBe('The GPU ran out of memory')
-    expect(await t.app.results.list(t.ann)).toEqual([])
+    expect(await t.app.results.kept(t.ann)).toEqual([])
   })
 
   it('runs waiting steps that share a model as one batch', async () => {
@@ -847,12 +847,12 @@ describe('AI steps', () => {
       settings: { ...SETTINGS, scale: 2 },
     })
     await finished(await t.app.renders.requestAiStep(t.ann, document.id, ai.id))
-    expect(await t.app.results.list(t.ann)).toHaveLength(2)
+    expect(await t.app.results.kept(t.ann)).toHaveLength(2)
 
     expect(await t.app.renders.clearUnusedResults(t.ann, document.id)).toEqual({
       removed: 1,
     })
-    const left = await t.app.results.list(t.ann)
+    const left = await t.app.results.kept(t.ann)
     expect(left).toHaveLength(1)
     expect(left[0]?.stepId).toBe(ai.id)
   })
@@ -869,7 +869,10 @@ describe('exports', () => {
     const document = await newDocument()
     await addStep(document.id, createSharpStep('flip'))
     const done = await run(
-      await t.app.renders.requestExport(t.ann, document.id, JPEG, 300),
+      await t.app.renders.requestExport(t.ann, document.id, {
+        settings: JPEG,
+        width: 300,
+      }),
     )
     expect(done.state).toBe(JobState.Done)
     if (done.result?.kind !== JobKind.Export) throw new Error('wrong result')
@@ -898,7 +901,7 @@ describe('exports', () => {
       text: 'A grey cat on a mat.',
     })
     const done = await run(
-      await t.app.renders.requestExport(t.ann, document.id, JPEG),
+      await t.app.renders.requestExport(t.ann, document.id, { settings: JPEG }),
     )
     expect(done.state).toBe(JobState.Done)
     const exported = t.imageEngine.requests.find(
@@ -911,8 +914,10 @@ describe('exports', () => {
     const document = await newDocument()
     await expect(
       t.app.renders.requestExport(t.ann, document.id, {
-        ...JPEG,
-        options: { quality: 500 },
+        settings: {
+          ...JPEG,
+          options: { quality: 500 },
+        },
       }),
     ).rejects.toBeInstanceOf(ValidationError)
   })
@@ -924,12 +929,12 @@ describe('exports', () => {
       createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS }),
     )
     await expect(
-      t.app.renders.requestExport(t.ann, document.id, JPEG),
+      t.app.renders.requestExport(t.ann, document.id, { settings: JPEG }),
     ).rejects.toThrow('Run the AI steps before exporting.')
     const other = await newDocument(t.ann, '#abcdef')
     await addStep(other.id, createSharpStep('extract'))
     await expect(
-      t.app.renders.requestExport(t.ann, other.id, JPEG),
+      t.app.renders.requestExport(t.ann, other.id, { settings: JPEG }),
     ).rejects.toThrow(/Needs/)
   })
 })
@@ -1044,17 +1049,15 @@ describe('ownership', () => {
       t.app.renders.requestPreview(t.bob, document.id),
       t.app.renders.requestPictureTiles(t.bob, document.id),
       t.app.renders.pictureInfo(t.bob, document.id, 'a'.repeat(64)),
-      t.app.renders.pictureTile(t.bob, document.id, 'a'.repeat(64), {
-        level: 0,
-        column: 0,
-        row: 0,
-      }),
+      t.app.renders.pictureTile(t.bob, document.id, 'a'.repeat(64), '0_0_0'),
       t.app.renders.requestThumbnails(t.bob, document.id),
       t.app.renders.requestAiStep(t.bob, document.id, ai.id),
       t.app.renders.requestExport(t.bob, document.id, {
-        format: ExportFormat.Png,
-        options: {},
-        keepMetadata: false,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
       }),
       t.app.renders.fetch(
         t.bob,
@@ -1108,7 +1111,7 @@ describe('the full-size picture the browser engines draw on (decisions 5 and 27)
       t.ann,
       document.id,
       done.result.key,
-      { level: 0, column: 0, row: 0 },
+      '0_0_0',
     )
     expect(tile.mediaType).toBe('image/webp')
   })
@@ -1146,7 +1149,7 @@ describe('the full-size picture the browser engines draw on (decisions 5 and 27)
 
   it('does not find a picture that was never made, a key that is not a hash, or a tile it does not have', async () => {
     const document = await newDocument()
-    const first = { level: 0, column: 0, row: 0 }
+    const first = '0_0_0'
     for (const key of ['b'.repeat(64), '../etc/passwd']) {
       await expect(
         t.app.renders.pictureInfo(t.ann, document.id, key),
@@ -1160,11 +1163,7 @@ describe('the full-size picture the browser engines draw on (decisions 5 and 27)
     )
     if (done.result?.kind !== JobKind.Preview) throw new Error('wrong result')
     await expect(
-      t.app.renders.pictureTile(t.ann, document.id, done.result.key, {
-        level: 0,
-        column: 1,
-        row: 0,
-      }),
+      t.app.renders.pictureTile(t.ann, document.id, done.result.key, '0_1_0'),
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 })
@@ -1260,11 +1259,9 @@ describe('a workflow with nothing but its input layer', () => {
     const workflow = await workflowWithoutSlot()
 
     const preview = await run(
-      await t.app.renders.requestWorkflowPreview(
-        t.ann,
-        workflow.id,
-        INPUTS_NODE_ID,
-      ),
+      await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, {
+        nodeId: INPUTS_NODE_ID,
+      }),
     )
     const thumbnails = await run(
       await t.app.renders.requestWorkflowThumbnails(t.ann, workflow.id),
@@ -1297,7 +1294,7 @@ describe('workflow previews', () => {
     const queued = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      sharpen.id,
+      { nodeId: sharpen.id },
     )
     expect(queued.kind).toBe(JobKind.WorkflowPreview)
     const done = await run(queued)
@@ -1324,7 +1321,9 @@ describe('workflow previews', () => {
     ).toBe('image/webp')
 
     const afterAi = await run(
-      await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, ai.id),
+      await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, {
+        nodeId: ai.id,
+      }),
     )
     if (afterAi.result?.kind !== JobKind.WorkflowPreview) {
       throw new Error('wrong result')
@@ -1336,7 +1335,9 @@ describe('workflow previews', () => {
   it('refuses a node the workflow does not have', async () => {
     const { workflow } = await previewWorkflow()
     await expect(
-      t.app.renders.requestWorkflowPreview(t.ann, workflow.id, 'no-such-node'),
+      t.app.renders.requestWorkflowPreview(t.ann, workflow.id, {
+        nodeId: 'no-such-node',
+      }),
     ).rejects.toBeInstanceOf(ValidationError)
   })
 
@@ -1345,18 +1346,18 @@ describe('workflow previews', () => {
     const first = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      sharpen.id,
+      { nodeId: sharpen.id },
     )
     const again = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      sharpen.id,
+      { nodeId: sharpen.id },
     )
     expect(again.id).toBe(first.id)
     const other = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      CANVAS_NODE_ID,
+      { nodeId: CANVAS_NODE_ID },
     )
     expect(other.id).not.toBe(first.id)
     expect((await t.app.jobs.get(t.ann, first.id)).state).toBe(
@@ -1368,7 +1369,9 @@ describe('workflow previews', () => {
   it("does not show one person another person's workflow", async () => {
     const { workflow, sharpen } = await previewWorkflow()
     await expect(
-      t.app.renders.requestWorkflowPreview(t.bob, workflow.id, sharpen.id),
+      t.app.renders.requestWorkflowPreview(t.bob, workflow.id, {
+        nodeId: sharpen.id,
+      }),
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 })
@@ -1424,7 +1427,7 @@ describe('the full-size workflow pictures the browser engines draw on (decision 
       t.ann,
       workflow.id,
       picture.key,
-      { level: 0, column: 0, row: 0 },
+      '0_0_0',
     )
     expect(tile.mediaType).toBe('image/webp')
   })
@@ -1434,7 +1437,7 @@ describe('the full-size workflow pictures the browser engines draw on (decision 
     const preview = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      flip.id,
+      { nodeId: flip.id },
     )
     const tiles = await t.app.renders.requestWorkflowPictureTiles(
       t.ann,
@@ -1450,8 +1453,11 @@ describe('the full-size workflow pictures the browser engines draw on (decision 
       ).id,
     ).toBe(tiles.id)
     expect(
-      (await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, flip.id))
-        .id,
+      (
+        await t.app.renders.requestWorkflowPreview(t.ann, workflow.id, {
+          nodeId: flip.id,
+        })
+      ).id,
     ).toBe(preview.id)
     expect((await run(preview)).state).toBe(JobState.Done)
     expect((await finished(tiles)).state).toBe(JobState.Done)
@@ -1533,7 +1539,7 @@ describe('the full-size workflow pictures the browser engines draw on (decision 
 
   it("does not find a picture never made or a key that is not a hash, and treats another User's workflow as missing", async () => {
     const { workflow, median } = await tiledWorkflow()
-    const first = { level: 0, column: 0, row: 0 }
+    const first = '0_0_0'
     for (const key of ['b'.repeat(64), '../etc/passwd']) {
       await expect(
         t.app.renders.workflowPictureInfo(t.ann, workflow.id, key),

@@ -88,6 +88,7 @@ describe('COMMANDS', () => {
       'formats',
       'schema',
       'user list',
+      'user show',
       'keys list',
       'keys set',
       'keys unset',

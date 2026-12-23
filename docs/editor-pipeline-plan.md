@@ -28,13 +28,13 @@ All of it follows the production bar below: nothing transitional, and the old "v
   - What it does: `Scheduler` with a CPU and a GPU pool, the pure `pickNextJob` fairness rule, `pickBatchCompanions` batching, liveness reaping, cancel polling and `onFinished`. Handlers: preview, thumbnail, export, ai-step, run-item.
 - **Results**
   - Where: `src/server/services/result-service.ts`, `src/server/tools/result-store.ts`
-  - What it does: AI Step outputs, exports and run images are kept in the R2 bucket under `results/` until the User deletes them, with a per-User quota. `/api/results/<id>` downloads one.
+  - What it does: AI Step outputs, exports and run images are kept in the R2 bucket under `results/` until the User deletes them, with a per-User quota. `/api/v1/results/<id>/file` downloads one.
 - **Workflows and runs**
   - Where: `src/server/services/workflow-service.ts`, `src/features/workflows/segments.ts`, `src/server/workflows/run-jobs.ts`
   - What it does: A run is one Job per Source per segment; the run's state is worked out from its Jobs.
 - **API**
-  - Where: `src/features/*/…-functions.ts`, `src/routes/api/`
-  - What it does: Server functions for documents, sources, render, jobs, results, AI tools and workflows; routes for uploads and for serving Sources, Renders and Results. Every one runs behind the middleware chain; a test requires each `createServerFn` to list one.
+  - Where: `src/features/*/*-contract.ts`, `src/server/api/`, `src/server/handlers/`, `src/routes/api/v1.$.ts`
+  - What it does: One REST API at `/api/v1` for everything the website and other apps ask of the server, files included ([API design](api-design.md)). Every endpoint runs behind the same middleware and calls one handler; a test fails when a server function or another API route is added.
 - **CLI**
   - Where: `scripts/images/commands/`
   - What it does: The stateful commands of "CLI commands", over the same services as the API.
@@ -42,7 +42,7 @@ All of it follows the production bar below: nothing transitional, and the old "v
   - Where: `src/features/documents/`, `pipeline/`, `tools/`, `export/`, `results/`, `workflows/`, `src/routes/`
   - What it does: `/documents/$id` and `/workflows/$id`. Documents are listed by the server for every tab. Each change, undo and redo is sent through a sequential queue and shown at once (optimistic; undo and redo from the Edit history entries sent with the Document), then replaced by the server's Document. Previews and thumbnails are Jobs, polled.
 - **Client state**
-  - Where: `src/store/ui-store.ts`, `pipeline-store.ts`, `library-store.ts`, `forget-item.ts`, `src/features/pipeline/pipeline-session.ts`, `pipeline-sync.ts`
+  - Where: `src/store/ui-store.ts`, `pipeline-store.ts`, `forget-item.ts`, `src/features/pipeline/pipeline-session.ts`, `pipeline-sync.ts`
   - What it does: Three stores, none holding what another holds. The UI store has layout, tools, selections, zoom, the Visit trail, dialogs and the saved per-browser preferences. The pipeline store has every open Document and Workflow as one kind of session (the last state the server confirmed, plus the operations waiting to be sent one at a time, so an edit shows at once), and what is rendered from them: previews, thumbnails and AI runs. The library store has the User's images, the results kept for each document and the runs of each workflow. Sync, undo, redo and the rebase over a change from another tab are written once for both kinds. `forgetItem` drops a deleted item from all three.
 
 **Editor details.**
@@ -54,7 +54,7 @@ All of it follows the production bar below: nothing transitional, and the old "v
 - Each Document in the sidebar collapses and expands; its Steps are listed in order with a thumbnail, a status line (options set, what a Step still needs, "Out of date", "Rendering 40%" with Cancel, or why it failed), an on/off switch, move buttons, delete and drag to reorder.
 - The Tools panel has tabs Tools, Options and Export. Tools is a search box and the groups AI, Geometry, Filters and Colour (39 tools; the Output group is left to Export). An AI Step has Run, not Apply.
 - The form fields (`src/features/workflows/fields/`) are a colour control (picker, any CSS colour as text, opacity), a matrix grid (affine 2 × 2, recomb 3 × 3 or 4 × 4, a convolve kernel as wide and high as the Step's width and height), an image chooser over the User's Sources for the boolean operand and join channel images, and a layers editor for composite.
-- Export queues an export Job and downloads the Result from `/api/results/<id>`. It is refused, with the reason in plain words, while an AI Step has no Result or a Step is not set up.
+- Export queues an export Job and downloads the Result from `/api/v1/results/<id>/file`. It is refused, with the reason in plain words, while an AI Step has no Result or a Step is not set up.
 - The Results panel lists a Document's Results with download, delete and "clear unused"; the workflow page lists a run's progress, cancel, delete and each image's download.
 
 ## Documents
@@ -84,7 +84,7 @@ Built. Before it there was no queue: a preview rendered as soon as it was asked 
 **Layers.** Each layer talks only to the one below it, through an interface.
 
 - **API**
-  - Does: Server functions and routes. After the middleware chain has run, each handler only calls one service and shapes the response. No checks of its own.
+  - Does: The endpoints of `/api/v1`. After the middleware has run, each handler only calls one service and shapes the response. No checks of its own.
   - Talks to: Services only
 - **Services**
   - Does: All the rules: ownership, Pipeline edits, Edit history, planning a render, queueing, running a workflow. No SQL, no Sharp calls.
@@ -102,7 +102,7 @@ Built. Before it there was no queue: a preview rendered as soon as it was asked 
 - **Better Auth:** it owns its own tables and has its own database adapter, so it sits beside the DAOs, not behind them. Changing database also means changing its adapter, one line in its config.
 - **No singletons:** every service, DAO and tool is an object built in the composition file (`src/server/composition.ts`) and passed in; the composition also builds the `Scheduler`, the web server's worker pool and the daily cleanup (`runMaintenance`).
 
-**Middleware.** Everything that applies to many endpoints is middleware (TanStack Start `createMiddleware`), run before the handler, so handlers never repeat it and an endpoint cannot forget it. Routes and server functions opt in by listing a chain; the ones that need a User use the full chain.
+**Middleware.** Everything that applies to many endpoints is middleware, run before the handler (`src/server/api/api-server.ts`), so handlers never repeat it and an endpoint cannot forget it. Every endpoint needs a User unless its contract says that anyone may ask.
 
 - **Session**
   - Does: Asks Better Auth who is calling; rejects the request with 401 when nobody is signed in. This is the only place the app talks to Better Auth for a request.
@@ -112,8 +112,8 @@ Built. Before it there was no queue: a preview rendered as soon as it was asked 
 - **Rate limit**
   - Does: Limits requests per User and per address; stricter on upload and on queueing a job.
 - **Sanitise**
-  - Does: Validates the body, search params and path params with each endpoint's Zod schema, so handlers read `context.body` and `context.searchParams`, as the project rules require.
-  - Adds to context: `body`, `searchParams`, `params`
+  - Does: Reads the body, search params and path params, so handlers read them from their context; the services check them (decision 12 of the [API design](api-design.md)).
+  - Adds to context: `body`, `query`, `params`
 - **Upload guard**
   - Does: On upload routes only: checks the content type and magic number, the size limit, and gives the upload a random stored name.
   - Adds to context: the checked upload
@@ -439,7 +439,7 @@ Settled while building; they refine the sections above, which they replace where
 
 - **Order**: The back end is built first (Documents, Results, Jobs, Workflows, CLI), then the editor is moved onto it in one change, so the user interface is rewritten once against the final services. The old registry, edit files and native dialogs are removed in that change.
 - **CSRF**: Start's own `createCsrfMiddleware` runs on every request that changes data, as a global request middleware, with the trusted origins from the configuration. There is no separate token: Fetch Metadata, the Origin header and `SameSite` cookies cover browsers.
-- **Errors middleware**: Also global (`functionMiddleware`), so a server function that forgets it cannot leak an error. A test requires every `createServerFn` call to list a middleware chain.
+- **Errors**: The API turns every error into its one shape, so an endpoint cannot leak one. A test fails when a server function or another API route is added.
 - **Changes**: The editor sends one `DocumentChange` at a time (`add-step`, `remove-step`, `move-step`, `set-options`, `set-settings`, `set-enabled`), never a whole Pipeline. The client and the server apply it with the same function.
 - **Edit history patches**: An entry stores the forward change and its inverse change. Undo applies the inverse of the entry below the cursor and redo applies the forward change of the entry at the cursor. `history_cursor` is the position the next change takes, and positions never shift, so trimming the oldest entries moves nothing.
 - **Source files**: Deleting a Source removes only its row. Files with no row are removed by a sweep (startup and daily) once older than a grace period, which closes the race between a delete and an upload of the same image. An upload writes its row before keeping the file.
@@ -449,7 +449,7 @@ Settled while building; they refine the sections above, which they replace where
 - **Run retention**: A run is kept until the User deletes it, because its Results cascade-delete with it; only Jobs are swept at `JOB_RETENTION_DAYS`. Work images live in `.data/work/run-<id>` and are removed when the run ends, and the daily cleanup removes work folders older than a day.
 - **Workflow runs**: A run is one Job per Source per segment. A segment is the Sharp steps between AI steps, or one AI step, and the last segment also encodes the output. Intermediate images are work files that are removed when the run ends. A GPU worker that claims an AI Job also claims waiting Jobs with the same `batchKey`, up to `AI_BATCH_SIZE`, and runs them as one batch.
 - **Output settings**: A Workflow's Output keeps format, format options, metadata, widths and suffix. The folder, the "existing files" policy and the manifest are choices for writing a run to disk, so they are flags of the CLI's `workflow run` and `workflow results`, not saved settings: the website has no server path to write to.
-- **Serving images**: A Source is served at `/api/v1/images/<id>/file` and a Render at `/api/documents/<id>/renders/<kind>/<key>` (`kind` is `preview` or `thumbnail`), both after the ownership check. A Result is served at `/api/results/<id>`, as a download.
+- **Serving images**: A Source is served at `/api/v1/images/<id>/file` and a Render at `/api/v1/documents/<id>/renders/<kind>/<key>` (`kind` is `preview` or `thumbnail`), both after the ownership check. A Result is served at `/api/v1/results/<id>/file`, as a download.
 - **Upload**: The body of `POST /api/v1/images` is the image bytes, with `Content-Type` and `X-File-Name` headers; there is no multipart parsing. The guard checks the declared type against the magic number, the size and the rate, and the service then decodes the file to learn what it really is.
 
 ## Testing

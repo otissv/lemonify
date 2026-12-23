@@ -1,23 +1,29 @@
 import { Button } from '@/components/ui/button'
-import { imagesText } from '@/features/library/image-count'
+import { countText } from '@/features/library/item-count'
+import type { ItemNames } from '@/features/library/item-count'
 
 interface LibraryCountProps {
-  /** How many images there are in all, on every page. */
+  /** Names the count for assistive technology. */
+  label: string
+  names: ItemNames
+  /** How many there are in all, on every page. */
   total: number
   /** How many of them are selected. */
   selected: number
-  /** Whether there may be more than are known yet, so all of them cannot be selected. */
-  loading: boolean
+  /** Whether all of them can be selected; not while there may be more than are known yet. */
+  canSelectAll: boolean
   allSelected: boolean
   onSelectAll: () => void
   onClear: () => void
 }
 
-/** How many images there are and are selected, on every page, and the way to select them all. */
+/** How many items a list has and are selected, on every page, and the way to select them all. */
 export function LibraryCount({
+  label,
+  names,
   total,
   selected,
-  loading,
+  canSelectAll,
   allSelected,
   onSelectAll,
   onClear,
@@ -25,13 +31,13 @@ export function LibraryCount({
   if (total === 0) return null
   const text =
     selected > 1
-      ? `${selected.toLocaleString('en')} of ${imagesText(total)} selected`
-      : imagesText(total)
+      ? `${selected.toLocaleString('en')} of ${countText(total, names)} selected`
+      : countText(total, names)
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p
         role="status"
-        aria-label="Images"
+        aria-label={label}
         className="text-body-md text-muted-foreground"
       >
         {text}
@@ -42,7 +48,7 @@ export function LibraryCount({
         </Button>
       ) : (
         total > 1 &&
-        !loading && (
+        canSelectAll && (
           <Button variant="ghost" size="xs" onClick={onSelectAll}>
             Select all {total.toLocaleString('en')}
           </Button>

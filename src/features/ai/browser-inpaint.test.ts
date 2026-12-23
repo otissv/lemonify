@@ -127,7 +127,7 @@ describe('Object removal in the browser (AI tools decisions 16, 17 and 20)', () 
       areaAt(5, 5),
       (fraction) => seen.push(fraction),
     )
-    expect(fetched).toEqual(['/api/onnx-models/tiny-lama/m.onnx'])
+    expect(fetched).toEqual(['/api/v1/ai-models/tiny-lama/m.onnx'])
     expect(created).toEqual([CONTENT])
     expect(fed).toEqual([['image', 'mask']])
     expect(fill).toMatchObject({ left: 4, top: 4, width: 4, height: 4 })

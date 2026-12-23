@@ -67,7 +67,7 @@ Agreed on 2026-12-01; decisions 14 to 19 added the same day.
 ## 2. Images for the browser
 
 - [x] Tests first: an uploaded image gets a preview copy (lossless WebP, longest side at most 2560 px), made once and named by its content, and an AI result gets one too (decision 4) (decision 20, where are preview copies kept?); the copy is served with a long cache lifetime.
-- [x] The preview copy, made in the CPU workers at upload and for each AI result, and its routes (`GET /api/preview-copies/sources/<id>` and `GET /api/preview-copies/results/<key>`), in the render cache as `preview-copy` (`PreviewCopyService`, `PreviewCopyHandler`). Copy jobs are not counted toward a User's limit on waiting jobs. Preview copies are not put in `.lemon` files (decision 22).
+- [x] The preview copy, made in the CPU workers at upload and for each AI result, and its routes (`GET /api/v1/preview-copies/images/<id>` and `GET /api/v1/preview-copies/ai-results/<key>`), in the render cache as `preview-copy` (`PreviewCopyService`, `PreviewCopyHandler`). Copy jobs are not counted toward a User's limit on waiting jobs. Preview copies are not put in `.lemon` files (decision 22).
 
 ## 3. Planning in the browser
 

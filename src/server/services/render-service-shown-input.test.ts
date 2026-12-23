@@ -56,12 +56,10 @@ async function previewKey(
   sourceId?: string,
 ): Promise<string | undefined> {
   const done = await run(
-    await t.app.renders.requestWorkflowPreview(
-      t.ann,
-      workflowId,
+    await t.app.renders.requestWorkflowPreview(t.ann, workflowId, {
       nodeId,
       sourceId,
-    ),
+    }),
   )
   if (done.result?.kind !== JobKind.WorkflowPreview) {
     throw new Error('wrong result')
@@ -113,20 +111,17 @@ describe('the input image a workflow’s pictures show', () => {
     const first = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      CANVAS_NODE_ID,
-      red.id,
+      { nodeId: CANVAS_NODE_ID, sourceId: red.id },
     )
     const again = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      CANVAS_NODE_ID,
-      red.id,
+      { nodeId: CANVAS_NODE_ID, sourceId: red.id },
     )
     const other = await t.app.renders.requestWorkflowPreview(
       t.ann,
       workflow.id,
-      CANVAS_NODE_ID,
-      blue.id,
+      { nodeId: CANVAS_NODE_ID, sourceId: blue.id },
     )
 
     expect(again.id).toBe(first.id)
@@ -141,12 +136,10 @@ describe('the input image a workflow’s pictures show', () => {
     const other = await t.uploadImage(t.ann, '#00ff00', 'green.png')
 
     await expect(
-      t.app.renders.requestWorkflowPreview(
-        t.ann,
-        workflow.id,
-        INPUTS_NODE_ID,
-        other.id,
-      ),
+      t.app.renders.requestWorkflowPreview(t.ann, workflow.id, {
+        nodeId: INPUTS_NODE_ID,
+        sourceId: other.id,
+      }),
     ).rejects.toThrow(ValidationError)
     await expect(
       t.app.renders.requestWorkflowThumbnails(t.ann, workflow.id, {

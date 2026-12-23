@@ -4,17 +4,17 @@ import { NOTHING_TO_REMOVE } from '@/features/ai/object-area'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 
 const queueObjectRemoval = vi.fn()
-const objectRemovalLayerPicture = vi.fn()
+const layerPicture = vi.fn()
 const addObjectRemovalFill = vi.fn()
 const followJob = vi.fn()
 const cancelJob = vi.fn()
 const browserInpaint = vi.fn()
 
-vi.mock('@/features/ai/object-removal-functions', () => ({
+vi.mock('@/features/ai/object-removal-client', () => ({
   queueObjectRemoval,
-  objectRemovalLayerPicture,
   addObjectRemovalFill,
 }))
+vi.mock('@/features/ai/layer-picture-client', () => ({ layerPicture }))
 vi.mock('@/features/jobs/follow-job', () => ({ followJob }))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob }))
 vi.mock('@/features/ai/browser-inpaint', () => ({ browserInpaint }))
@@ -48,7 +48,7 @@ describe('Object removal on the website (AI tools decisions 17 and 19)', () => {
       state: JobState.Done,
       error: null,
     })
-    objectRemovalLayerPicture.mockResolvedValue({
+    layerPicture.mockResolvedValue({
       picture: 'png',
       left: 10,
       top: 20,
@@ -73,9 +73,7 @@ describe('Object removal on the website (AI tools decisions 17 and 19)', () => {
       new AbortController().signal,
       (phase, fraction) => seen.push([phase, fraction]),
     )
-    expect(queueObjectRemoval).toHaveBeenCalledWith({
-      data: { ...PLACE, area: AREA },
-    })
+    expect(queueObjectRemoval).toHaveBeenCalledWith({ ...PLACE, area: AREA })
     expect(followJob).toHaveBeenCalledWith(
       'job-1',
       expect.any(AbortSignal),
@@ -121,12 +119,14 @@ describe('Object removal on the website (AI tools decisions 17 and 19)', () => {
       new AbortController().signal,
       () => {},
     )
-    expect(objectRemovalLayerPicture).toHaveBeenCalledWith({ data: PLACE })
+    expect(layerPicture).toHaveBeenCalledWith(PLACE)
     const greys = browserInpaint.mock.calls[0]?.[4] as Uint8Array
     expect([...greys].filter((grey) => grey > 0)).toHaveLength(4)
     expect(greys[1 * 4 + 1]).toBe(255)
     expect(addObjectRemovalFill).toHaveBeenCalledWith({
-      data: { request: { ...PLACE, area: AREA }, fill: 'b64:2' },
+      ...PLACE,
+      area: AREA,
+      fill: 'b64:2',
     })
     expect(queueObjectRemoval).not.toHaveBeenCalled()
   })

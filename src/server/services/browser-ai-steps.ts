@@ -7,7 +7,7 @@ import type { OutputInfo } from 'sharp'
 import { aiStandIn, AiStandInKind } from '@/features/ai/ai-stand-ins'
 import { AI_TOOLS } from '@/features/ai/ai-tools'
 import { BROWSER_AI_TOOLS } from '@/features/ai/ai-run-place'
-import type { AiStepResultSave } from '@/features/ai/browser-ai-step'
+import { AiStepResultSaveSchema } from '@/features/ai/browser-ai-step'
 import type { AiWork } from '@/features/ai/ai-tools'
 import { awaitingPlan } from '@/features/pipeline/plan/plan-pipeline'
 import type {
@@ -26,6 +26,8 @@ import type { DocumentPlanner } from '../render/document-planner.ts'
 import type { ImageEngine } from '../tools/image-engine.ts'
 import { fileNameForFormat } from '../tools/image-formats.ts'
 import { withWorkDirectory } from '../tools/work-directory.ts'
+import { checkedInput } from './checked-input.ts'
+import { pictureBytes } from './picture-bytes.ts'
 import type { ResultService } from './result-service.ts'
 import type { UsedItems } from './used-items.ts'
 
@@ -35,6 +37,7 @@ const ALREADY_RUN = 'That AI step has already run.'
 const EARLIER_FIRST = 'Run the earlier AI steps first.'
 const CHANGED =
   'The picture before the step changed while it ran. Run it again.'
+const BAD_RESULT = 'That result cannot be kept.'
 const NOT_A_PICTURE = 'The result is not a PNG picture.'
 
 export interface BrowserAiStepsDeps {
@@ -93,17 +96,19 @@ export class BrowserAiSteps {
   }
 
   /** Keeps what the browser worked out as the step's Result, and tells the tabs the picture changed. */
-  async save(
-    actor: Actor,
-    request: AiStepResultSave,
-    png: Uint8Array,
-  ): Promise<{ resultId: string }> {
+  async save(actor: Actor, input: unknown): Promise<{ resultId: string }> {
+    const { documentId, stepId, key, result } = checkedInput(
+      AiStepResultSaveSchema,
+      input,
+      BAD_RESULT,
+    )
+    const png = pictureBytes(result)
     const { record, plan, waiting } = await this.#waiting(
       actor,
-      request.documentId,
-      request.stepId,
+      documentId,
+      stepId,
     )
-    if (waiting.key !== request.key) throw new ConflictError(CHANGED)
+    if (waiting.key !== key) throw new ConflictError(CHANGED)
     const { results, usedItems, changes } = this.#deps
     await results.assertWithinQuota(actor)
     const resultId = await withWorkDirectory(

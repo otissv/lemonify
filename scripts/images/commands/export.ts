@@ -58,8 +58,7 @@ Options:
       const queued = await app.renders.requestExport(
         actor,
         options.documentId,
-        settings,
-        options.width,
+        { settings, width: options.width },
       )
       const done = await waitForJob(app, actor, queued.id)
       if (done.result?.kind !== JobKind.Export) {

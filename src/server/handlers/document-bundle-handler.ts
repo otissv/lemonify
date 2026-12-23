@@ -33,6 +33,7 @@ export class DocumentBundleHandler {
 
   import({ actor, headers, body }: HandlerContext): Promise<DocumentView> {
     const bytes = numberIn(headers?.['content-length'])
-    return this.#bundles.importUpload(actor, { body, bytes })
+    const mediaType = headers?.['content-type']
+    return this.#bundles.importUpload(actor, { mediaType, body, bytes })
   }
 }

@@ -10,7 +10,7 @@ interface ListSortProps<TSort extends string> {
   label: string
   value: TSort
   /** What each order is called, in the order they are offered. */
-  names: Readonly<Record<TSort, string>>
+  names: Readonly<Partial<Record<TSort, string>>>
   onSort: (sort: TSort) => void
 }
 

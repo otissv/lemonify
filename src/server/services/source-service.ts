@@ -2,17 +2,17 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 
 import type { SourceSummary } from '@/features/documents/document'
-import {
-  MAX_REFUSALS_SHOWN,
-  RefusedBecause,
-} from '@/features/sources/deleted-images'
+import { RefusedBecause } from '@/features/sources/deleted-images'
 import type {
   DeletedImages,
   RefusedImage,
 } from '@/features/sources/deleted-images'
 import {
+  MAX_REFUSALS_SHOWN,
+  lookUpQuerySchema,
+} from '@/features/lists/selection'
+import {
   imageListQuerySchema,
-  imageLookupSchema,
   imageSelectionSchema,
   isDescending,
 } from '@/features/sources/image-requests'
@@ -194,7 +194,7 @@ export class SourceService {
 
   /** The images asked for by id, in that order; one that is not there, or not the person's, is left out. */
   async lookUp(actor: Actor, input: unknown): Promise<SourceSummary[]> {
-    const { ids } = checkedInput(imageLookupSchema, input, BAD_IDS)
+    const { ids } = checkedInput(lookUpQuerySchema, input, BAD_IDS)
     const records = await this.#deps.sources.findMany(actor.userId, ids)
     const known = new Map(records.map((record) => [record.id, record]))
     const found: SourceSummary[] = []

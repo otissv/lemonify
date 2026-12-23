@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -17,8 +18,8 @@ import {
   LutGridSchema,
 } from '@/features/luts/lut-export'
 import type { LeftOutStep } from '@/features/luts/lut-export'
-import { exportLut } from '@/features/luts/lut-functions'
 import { lutFileUrl } from '@/features/luts/lut-url'
+import { exportLutOptions } from '@/features/luts/luts-queries'
 import { settlePipeline } from '@/features/pipeline/pipeline-sync'
 import { errorMessage } from '@/lib/error-message'
 
@@ -27,12 +28,6 @@ const FORMAT_LABELS: Readonly<Record<LutFormat, string>> = {
   [LutFormat.Cube]: '.cube',
   [LutFormat.Hald]: 'Hald PNG',
 }
-
-type ExportState =
-  | { kind: 'idle' }
-  | { kind: 'exporting' }
-  | { kind: 'done'; name: string; leftOut: ReadonlyArray<LeftOutStep> }
-  | { kind: 'failed'; error: string }
 
 function download(href: string): void {
   const link = document.createElement('a')
@@ -70,7 +65,9 @@ export function LutExportOptions({
   const ids = { heading: useId(), grid: useId(), format: useId() }
   const [grid, setGrid] = useState<(typeof LUT_GRIDS)[number]>(DEFAULT_LUT_GRID)
   const [format, setFormat] = useState<LutFormat>(LutFormat.Cube)
-  const [state, setState] = useState<ExportState>({ kind: 'idle' })
+  const made = useMutation(
+    exportLutOptions(useQueryClient(), documentId, settlePipeline),
+  )
 
   function handleGridChange(value: string): void {
     const chosen = LutGridSchema.safeParse(Number(value))
@@ -82,17 +79,13 @@ export function LutExportOptions({
     if (chosen.success) setFormat(chosen.data)
   }
 
+  /** The file downloads even when the person has gone elsewhere by then. */
   async function handleExport(): Promise<void> {
-    setState({ kind: 'exporting' })
     try {
-      await settlePipeline(documentId)
-      const { lut, leftOut } = await exportLut({
-        data: { documentId, grid, format },
-      })
+      const { lut } = await made.mutateAsync({ grid, format })
       download(lutFileUrl(lut.id, format))
-      setState({ kind: 'done', name: lut.name, leftOut })
-    } catch (caught) {
-      setState({ kind: 'failed', error: errorMessage(caught, EXPORT_FAILED) })
+    } catch {
+      // Said below, from `made.error`.
     }
   }
 
@@ -141,23 +134,23 @@ export function LutExportOptions({
       )}
       <Button
         size="sm"
-        disabled={state.kind === 'exporting'}
+        disabled={made.isPending}
         onClick={() => void handleExport()}
       >
-        {state.kind === 'exporting' ? 'Exporting…' : 'Export LUT'}
+        {made.isPending ? 'Exporting…' : 'Export LUT'}
       </Button>
       <p
         role="status"
         className="text-caption wrap-break-word text-muted-foreground"
       >
-        {state.kind === 'done'
-          ? `Saved to your library as ${state.name} and downloading.`
+        {made.data
+          ? `Saved to your library as ${made.data.lut.name} and downloading.`
           : ''}
       </p>
-      {state.kind === 'done' && <LeftOutList steps={state.leftOut} />}
-      {state.kind === 'failed' && (
+      {made.data && <LeftOutList steps={made.data.leftOut} />}
+      {made.error !== null && (
         <p role="alert" className="text-caption text-destructive">
-          {state.error}
+          {errorMessage(made.error, EXPORT_FAILED)}
         </p>
       )}
     </section>

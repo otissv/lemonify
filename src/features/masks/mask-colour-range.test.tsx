@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Mask, MaskStep } from '@/features/masks/mask'
-import { colourRangeMaskPart } from '@/features/masks/colour-range-functions'
+import { colourRangeMaskPart } from '@/features/masks/colour-range-client'
 import { MaskColourRange } from '@/features/masks/mask-colour-range'
 
-vi.mock('@/features/masks/colour-range-functions', () => ({
+vi.mock('@/features/masks/colour-range-client', () => ({
   colourRangeMaskPart: vi.fn(),
 }))
 
@@ -61,13 +61,11 @@ describe("Color Range in a mask's options (masks decision 13)", () => {
     })
     expect(onAdded).toHaveBeenCalledTimes(1)
     expect(colourRangeMaskPart).toHaveBeenCalledWith({
-      data: {
-        documentId: 'doc',
-        stepId: 'mask',
-        fromId: 'sea',
-        range: { colours: ['#ffffff'], fuzziness: 40 },
-        join: { mode: 'subtract', strength: 100 },
-      },
+      documentId: 'doc',
+      stepId: 'mask',
+      fromId: 'sea',
+      range: { colours: ['#ffffff'], fuzziness: 40 },
+      join: { mode: 'subtract', strength: 100 },
     })
   })
 

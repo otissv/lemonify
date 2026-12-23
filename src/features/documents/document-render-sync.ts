@@ -13,10 +13,10 @@ import {
   requestAiStep,
   requestPreview,
   requestThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { NO_WEBGPU, runsInBrowser } from '@/features/ai/ai-run-place'
 import type { AiWork } from '@/features/ai/ai-tools'
-import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-client'
 import { runAiStepInBrowser } from '@/features/ai/browser-ai-step-run'
 import { webGpuAvailable } from '@/features/ai/browser-onnx'
 import type { AiRun } from '@/features/documents/document-render'
@@ -26,7 +26,6 @@ import { nextPendingAiStep } from '@/features/documents/pending-ai-steps'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
-import { useLibraryStore } from '@/store/library-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 
@@ -83,9 +82,7 @@ export async function refreshPreview(
     error: undefined,
   })
   try {
-    const queued = await requestPreview({
-      data: previewRequest(documentId, view),
-    })
+    const queued = await requestPreview(previewRequest(documentId, view))
     const ended = await waitForJob(queued.id, signal)
     if (ended === undefined || ended.state === JobState.Cancelled) return
     const { result } = ended
@@ -127,7 +124,7 @@ function failPreview(documentId: string, error: string): void {
 function thumbnailRequest(
   documentId: string,
   ask: ServerThumbnailAsk | undefined,
-): Parameters<typeof requestThumbnails>[0]['data'] {
+): Parameters<typeof requestThumbnails>[0] {
   if (ask !== undefined) {
     return {
       documentId,
@@ -154,9 +151,7 @@ export async function refreshThumbnails(
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    const queued = await requestThumbnails({
-      data: thumbnailRequest(documentId, ask),
-    })
+    const queued = await requestThumbnails(thumbnailRequest(documentId, ask))
     const ended = await waitForJob(queued.id, signal)
     const result = ended?.result
     if (ended?.state !== JobState.Done || result?.kind !== JobKind.Thumbnail) {
@@ -220,7 +215,7 @@ async function runOneAiStep(
     progress: 0,
   })
   try {
-    const tool = await pendingAiStepTool({ data: { documentId, stepId } })
+    const tool = await pendingAiStepTool({ documentId, stepId })
     const ui = useUiStore.getState()
     if (runsInBrowser(tool.tool, ui.aiRunPlace, ui.aiToolRunChoices))
       return await runInBrowser(documentId, stepId, tool, signal)
@@ -236,7 +231,7 @@ async function runOnServer(
   stepId: string,
   signal: AbortSignal,
 ): Promise<boolean> {
-  const queued = await requestAiStep({ data: { documentId, stepId } })
+  const queued = await requestAiStep({ documentId, stepId })
   const ended = await followJob(queued.id, signal, (job) => {
     usePipelineStore.getState().setAiRun(documentId, {
       jobId: job.id,
@@ -300,7 +295,7 @@ async function runInBrowser(
 
 function finishRun(documentId: string): false {
   usePipelineStore.getState().setAiRun(documentId, undefined)
-  void useLibraryStore.getState().refreshResults()
+  usePipelineStore.getState().resultsChanged()
   return false
 }
 

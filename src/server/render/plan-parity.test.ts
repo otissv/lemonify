@@ -198,9 +198,12 @@ function comparable(plan: PipelinePlan): unknown {
     text
       .replace(/memory:\/\/([0-9a-f]{64})/g, 'image:$1')
       .replace(/memory-results:\/\/([0-9a-f]{64})/g, 'result:$1')
-      .replace(/\/api\/preview-copies\/results\/([0-9a-f]{64})/g, 'result:$1')
       .replace(
-        /\/api\/preview-copies\/sources\/([^"]+)/g,
+        /\/api\/v1\/preview-copies\/ai-results\/([0-9a-f]{64})/g,
+        'result:$1',
+      )
+      .replace(
+        /\/api\/v1\/preview-copies\/images\/([^"]+)/g,
         (_, id: string) => `image:${hashes.get(decodeURIComponent(id))}`,
       ),
   )

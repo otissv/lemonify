@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { ClickPromptSchema } from '@/features/ai/click-prompt'
+import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import {
   SELECTION_MODES,
   StrengthSchema,
@@ -32,3 +33,9 @@ export const ClickSelectRequestSchema = ClickSelectTargetSchema.extend({
   strength: StrengthSchema,
 })
 export type ClickSelectRequest = z.input<typeof ClickSelectRequestSchema>
+
+/** What a browser worked out for such a request: a one-channel PNG the size of the pixel layer's own pixels. */
+export const ClickSelectMatteSchema = ClickSelectRequestSchema.extend({
+  matte: PictureBase64Schema,
+})
+export type ClickSelectMatte = z.input<typeof ClickSelectMatteSchema>

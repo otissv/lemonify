@@ -14,8 +14,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { runArchiveUrl, sourceImageUrl } from '@/features/documents/image-urls'
-import { resultUrl } from '@/features/results/result'
+import {
+  resultDownloadUrl,
+  runArchiveUrl,
+  sourceImageUrl,
+} from '@/features/documents/image-urls'
 import { useImageNames } from '@/features/sources/use-images'
 import { RunProgress } from '@/features/workflows/runs/run-progress'
 import {
@@ -65,7 +68,7 @@ function RunItemRow({
       {item.resultIds.map((resultId, index) => (
         <a
           key={resultId}
-          href={resultUrl(resultId)}
+          href={resultDownloadUrl(resultId)}
           download
           aria-label={
             item.resultIds.length === 1

@@ -13,6 +13,7 @@ const ANSWERED = [
   'keybindings.changed',
   'sources.changed',
   'captions.changed',
+  'luts.changed',
 ] as const
 
 type AnsweredEvent = Extract<RealtimeEvent, { type: (typeof ANSWERED)[number] }>

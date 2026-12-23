@@ -16,7 +16,7 @@ import type { TestApp } from '../testing/test-app.ts'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
 const WAIT_MS = 3000
-const FIRST = { level: 0, column: 0, row: 0 }
+const FIRST = '0_0_0'
 
 let t: TestApp
 
@@ -99,7 +99,7 @@ describe('preview copies (decision 4)', () => {
     const limit = Date.now() + WAIT_MS
     let keys: string[] = []
     while (keys.length === 0 && Date.now() < limit) {
-      const results = await t.app.results.list(t.ann, {
+      const results = await t.app.results.kept(t.ann, {
         kind: ResultKind.AiStep,
       })
       keys = results.map(({ key }) => key)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
 import {
   Dialog,
@@ -7,8 +7,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { listCredits } from '@/features/credits/credits-functions'
-import type { CreditedModel } from '@/lib/images/model-credit'
+import { creditsQuery } from '@/features/credits/credits-query'
+import type { CreditedModel } from '@/lib/images/credited-model'
 import { useUiStore } from '@/store/ui-store'
 
 const LINK =
@@ -54,34 +54,14 @@ export function CreditsList({ credits }: CreditsListProps): React.JSX.Element {
   )
 }
 
-type CreditsState = ReadonlyArray<CreditedModel> | 'loading' | 'failed'
-
-/** The credits, loaded the first time the dialog opens. */
-function useCredits(open: boolean): CreditsState {
-  const [credits, setCredits] = useState<CreditsState>('loading')
-  const needed = open && credits === 'loading'
-  useEffect(() => {
-    if (!needed) return
-    let current = true
-    listCredits()
-      .then((loaded) => {
-        if (current) setCredits(loaded)
-      })
-      .catch(() => {
-        if (current) setCredits('failed')
-      })
-    return () => {
-      current = false
-    }
-  }, [needed])
-  return credits
-}
-
 /** Help > Credits: the standard LUTs and models whose licence requires credit (AI tools decision 8). */
 export function CreditsDialog(): React.JSX.Element {
   const open = useUiStore((state) => state.creditsOpen)
   const setOpen = useUiStore((state) => state.setCreditsOpen)
-  const credits = useCredits(open)
+  const { data: credits, isError } = useQuery({
+    ...creditsQuery,
+    enabled: open,
+  })
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-2xl">
@@ -93,12 +73,12 @@ export function CreditsDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          {credits === 'failed' && (
+          {isError && (
             <p role="alert" className="text-caption text-destructive">
               The credits could not be loaded.
             </p>
           )}
-          {Array.isArray(credits) && <CreditsList credits={credits} />}
+          {credits !== undefined && <CreditsList credits={credits} />}
         </div>
       </DialogContent>
     </Dialog>

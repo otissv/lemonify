@@ -45,6 +45,14 @@ export const ColourRangeJoinSchema = z.strictObject({
 })
 export type ColourRangeJoin = z.output<typeof ColourRangeJoinSchema>
 
+/** The part Color Range adds to a step's mask, from the colours of pixel layer `fromId`. */
+export const ColourRangePartSchema = z.strictObject({
+  fromId: z.string().min(1),
+  range: ColourRangeSchema,
+  join: ColourRangeJoinSchema,
+})
+export type ColourRangePart = z.input<typeof ColourRangePartSchema>
+
 type Rgb = readonly [number, number, number]
 
 function rgbOf(colour: string): Rgb {

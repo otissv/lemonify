@@ -57,6 +57,20 @@ const DAMAGED_IMAGE =
   'An image of this document is damaged, so the document cannot be saved as a file.'
 const UNSAFE_FILE_NAME_CHARACTERS = /[\\/:*?"<>|]/g
 
+/** A document file as a request brought it; nothing in it is checked yet. */
+type DocumentUpload = {
+  mediaType: unknown
+  body: unknown
+  /** How large the request says it is. */
+  bytes: number | undefined
+}
+
+function isDocumentFileType(mediaType: unknown): boolean {
+  if (typeof mediaType !== 'string') return false
+  const type = mediaType.split(';')[0]?.trim().toLowerCase()
+  return type === DOCUMENT_FILE_MEDIA_TYPE
+}
+
 /** What a file holds under `objects/<hash>`: an image or result read from its file, or a Portrait focus depth read from its document's store. */
 type StoredObject =
   | { file: string; bytes: number }
@@ -371,8 +385,9 @@ export class DocumentBundleService {
   /** Makes a document from the file a request brought; `bytes` is how large it says it is, so one too large is refused before it is read. */
   async importUpload(
     actor: Actor,
-    { body, bytes }: { body: unknown; bytes: number | undefined },
+    { mediaType, body, bytes }: DocumentUpload,
   ): Promise<DocumentView> {
+    if (!isDocumentFileType(mediaType)) throw new ValidationError(NOT_A_FILE)
     if (bytes !== undefined && bytes > this.#deps.maxBundleBytes) {
       throw new LimitError(TOO_LARGE_TO_IMPORT)
     }

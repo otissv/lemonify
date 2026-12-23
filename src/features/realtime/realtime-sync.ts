@@ -5,8 +5,6 @@ import {
   refreshUsedNames,
 } from '@/features/pipeline/pipeline-sync'
 import { forgetItem } from '@/store/forget-item'
-import { useLibraryStore } from '@/store/library-store'
-import { useLutStore } from '@/store/lut-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import { createListRefresher } from '@/features/realtime/list-refresher'
@@ -47,6 +45,10 @@ export type RealtimeSyncOptions = {
   /** A workflow run started, got further, ended or was deleted: reads that run again. */
   runChanged: (runId: string) => Promise<void>
   keybindingsChanged: () => Promise<void>
+  /** LUTs were added to the library or deleted from it. */
+  lutsChanged: () => Promise<void>
+  /** AI results, exports or the images of runs were made or deleted. */
+  resultsChanged: () => Promise<void>
   openItemId: () => string | undefined
   /** Moves away from a document or workflow that no longer exists. */
   leaveItem: (deleted: VisitedItem) => void
@@ -118,7 +120,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'luts.changed':
           planInputCache.forgetLuts()
-          void useLutStore.getState().refresh()
+          if (event.tab !== options.tab) void options.lutsChanged()
           return
         case 'search.changed':
           void options.images.searchChanged()
@@ -164,7 +166,8 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'results.changed':
           planInputCache.forgetAiResults()
-          void useLibraryStore.getState().refreshResults()
+          usePipelineStore.getState().resultsChanged()
+          void options.resultsChanged()
           return
         case 'job.finished':
           jobEnded(event.jobId)
@@ -176,10 +179,9 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
     async catchUp() {
       planInputCache.forgetChangeable()
       jobsMayHaveEnded()
+      usePipelineStore.getState().resultsChanged()
       await Promise.all([
         options.readAgain(),
-        useLibraryStore.getState().refreshResults(),
-        useLutStore.getState().refresh(),
         ...Object.keys(usePipelineStore.getState().sessions).map((id) =>
           reconcile(id),
         ),

@@ -1,4 +1,4 @@
-import { onlyImage } from '@/features/library/chosen-images'
+import { onlyItem } from '@/features/library/list-choice'
 import type { ChosenImages } from '@/features/library/chosen-images'
 import {
   CaptionEditAction,
@@ -25,7 +25,7 @@ export function LibraryDetails({
   chosen,
   choice,
 }: LibraryDetailsProps): React.JSX.Element {
-  const single = onlyImage(chosen)
+  const single = onlyItem(chosen)
   const usage = useSourceUsage(single?.id)
   const { caption, save } = useImageCaption(single?.id)
 

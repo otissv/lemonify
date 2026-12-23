@@ -1,4 +1,3 @@
-import { errorsMiddleware } from '@/server/http/middleware'
 import {
   createCsrfMiddleware,
   createMiddleware,
@@ -9,8 +8,8 @@ import {
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
- * Applies to every request the app handles, pages, API routes and server
- * functions alike, so no endpoint can forget it. A request that changes data
+ * Applies to every request the app handles, pages and the API alike, so no
+ * endpoint can forget it. A request that changes data
  * must come from this site: its Sec-Fetch-Site says same-origin, or its
  * Origin is one of the trusted origins. Requests with none of those headers
  * are not made by a browser, so they cannot be a cross-site forgery, and the
@@ -77,8 +76,7 @@ const securityHeaderSettings = createServerOnlyFn(
 )
 
 /**
- * Gives every response the hardening headers, pages, API routes and server
- * functions alike. The nonce goes into the request context so the router can
+ * Gives every response the hardening headers, pages and the API alike. The nonce goes into the request context so the router can
  * put it on the scripts it renders, which is what the CSP allows to run.
  */
 const securityHeaders = createMiddleware({ type: 'request' }).server(
@@ -105,5 +103,4 @@ const securityHeaders = createMiddleware({ type: 'request' }).server(
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [requestIds, securityHeaders, csrf],
-  functionMiddleware: [errorsMiddleware],
 }))

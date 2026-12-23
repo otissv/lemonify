@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useColourPickStore } from '@/features/colour/colour-pick'
-import { colourRangeShape } from '@/features/masks/colour-range-functions'
+import { colourRangeShape } from '@/features/masks/colour-range-client'
 import type { SelectionShape } from '@/features/painting/selection'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
@@ -14,7 +14,7 @@ import { editSelection } from './painting-actions'
 vi.mock('./painting-actions', () => ({
   editSelection: vi.fn().mockReturnValue(''),
 }))
-vi.mock('@/features/masks/colour-range-functions', () => ({
+vi.mock('@/features/masks/colour-range-client', () => ({
   colourRangeShape: vi.fn(),
 }))
 
@@ -51,11 +51,9 @@ describe('Color Range on a selection, from the Select menu (masks decision 13)',
       })
     })
     expect(colourRangeShape).toHaveBeenCalledWith({
-      data: {
-        documentId: 'doc',
-        layerId: 'layer',
-        range: { colours: ['#ffffff'], fuzziness: 40 },
-      },
+      documentId: 'doc',
+      layerId: 'layer',
+      range: { colours: ['#ffffff'], fuzziness: 40 },
     })
     expect(useUiStore.getState().colourRange).toBeUndefined()
   })

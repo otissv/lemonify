@@ -36,7 +36,7 @@ import {
 
 const IMAGE = {
   contentHash: 'c'.repeat(64),
-  path: '/api/preview-copies/sources/image',
+  path: '/api/v1/preview-copies/images/image',
   width: 30,
   height: 20,
 }

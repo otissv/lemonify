@@ -26,7 +26,8 @@ afterEach(async () => {
 })
 
 async function firstStandard() {
-  const [lut] = await t.app.luts.standard()
+  const { items } = await t.app.luts.standard({ limit: 1 })
+  const [lut] = items
   if (lut === undefined) throw new Error('No standard LUT.')
   return lut
 }
@@ -35,7 +36,7 @@ describe('standard LUTs on the composed app', () => {
   it('ship with the database, and their files are unpacked when read', async () => {
     const lut = await firstStandard()
 
-    expect(await t.app.luts.standard()).toHaveLength(842)
+    expect((await t.app.luts.standard()).total).toBe(842)
     expect(await t.app.luts.load(t.bob, lut.id)).toMatchObject({
       dimension: 3,
       size: 17,
@@ -86,6 +87,6 @@ describe('standard LUTs on the composed app', () => {
     const imported = await t.app.bundles.importDocument(t.bob, file)
 
     expect(stepLutIds(imported.document.pipeline.steps)).toEqual([lut.id])
-    expect(await t.app.luts.list(t.bob)).toEqual([])
+    expect((await t.app.luts.list(t.bob)).total).toBe(0)
   })
 })

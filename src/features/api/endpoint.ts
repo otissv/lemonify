@@ -12,10 +12,14 @@ export const RATE_LIMIT_POLICY_HEADER = 'RateLimit-Policy'
 export const RATE_LIMIT_HEADER = 'RateLimit'
 export const RETRY_AFTER_HEADER = 'Retry-After'
 
+/** What an endpoint for someone who is signed in can answer with. */
+export const SIGNED_IN_CODES = [
+  'sign_in_required',
+] as const satisfies ReadonlyArray<ErrorCode>
+
 /** What any endpoint can answer with. */
 export const SHARED_CODES = [
   'unreadable_request',
-  'sign_in_required',
   'rate_limited',
   'internal_error',
   'unavailable',
@@ -59,10 +63,18 @@ export type EndpointRoute = Omit<Route, 'method' | 'path' | 'spec'> & {
   summary: string
   /** How it counts against the rate limits; `default` when left out. */
   kind?: RequestKind
+  /** Whether it answers someone who is not signed in too. */
+  isPublic?: boolean
+  /** Whether what it answers never changes, so a browser may keep it. */
+  isImmutable?: boolean
 }
 
 /** What the server reads of an endpoint beside its address. */
-export type EndpointMeta = { kind: RequestKind }
+export type EndpointMeta = {
+  kind: RequestKind
+  isPublic: boolean
+  isImmutable: boolean
+}
 
 /** Whether a request with this method makes or starts something, so it takes an Idempotency-Key. */
 export function isRepeatable(method: string | undefined): boolean {
@@ -70,11 +82,12 @@ export function isRepeatable(method: string | undefined): boolean {
 }
 
 function codesOf(
-  method: EndpointRoute['method'],
+  { method, isPublic }: { method: EndpointRoute['method']; isPublic: boolean },
   own: ReadonlyArray<ErrorCode>,
 ): ErrorCode[] {
   return [
     ...SHARED_CODES,
+    ...(isPublic ? [] : SIGNED_IN_CODES),
     ...(method === 'GET' ? [] : CHANGE_CODES),
     ...(isRepeatable(method) ? REPEAT_CODES : []),
     ...own,
@@ -164,14 +177,24 @@ function withHeaders(
  * own; those every endpoint has are added.
  */
 export function endpoint(
-  { kind = 'default', ...route }: EndpointRoute,
+  {
+    kind = 'default',
+    isPublic = false,
+    isImmutable = false,
+    ...route
+  }: EndpointRoute,
   codes: ReadonlyArray<ErrorCode> = [],
 ): Endpoint {
   return oc
-    .$meta<EndpointMeta>({ kind })
+    .$meta<EndpointMeta>({ kind, isPublic, isImmutable })
     .route({
       ...route,
-      spec: (operation) => withHeaders(operation, route.method),
+      spec: (operation) => ({
+        ...withHeaders(operation, route.method),
+        ...(isPublic ? { security: [] } : {}),
+      }),
     })
-    .errors(errorsOf(codesOf(route.method, codes))) as unknown as Endpoint
+    .errors(
+      errorsOf(codesOf({ method: route.method, isPublic }, codes)),
+    ) as unknown as Endpoint
 }

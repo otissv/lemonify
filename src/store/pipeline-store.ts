@@ -38,6 +38,8 @@ interface PipelineStateData {
   aiRuns: Keyed<AiRun>
   /** How many times something the layers of each pipeline use, at any depth, has changed: its picture is asked for again when this does. */
   pictureVersions: Keyed<number>
+  /** How many times an AI result was made or deleted: pictures that may show one are asked for again when this rises. */
+  resultsVersion: number
   nextOperationId: number
 }
 
@@ -69,6 +71,8 @@ interface PipelineStateActions {
   setAiRun: (id: string, run: AiRun | undefined) => void
   /** Something the pipeline's layers use changed, so its pictures are out of date. */
   pictureChanged: (id: string) => void
+  /** An AI result was made or deleted. */
+  resultsChanged: () => void
   /** Drops the session and everything rendered from it. */
   forgetPipeline: (id: string) => void
 }
@@ -81,6 +85,7 @@ export const INITIAL_PIPELINE_STATE: Readonly<PipelineStateData> = {
   thumbnails: {},
   aiRuns: {},
   pictureVersions: {},
+  resultsVersion: 0,
   nextOperationId: 1,
 }
 
@@ -274,6 +279,9 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
         [id]: (pictureVersions[id] ?? 0) + 1,
       },
     }))
+  },
+  resultsChanged: () => {
+    set(({ resultsVersion }) => ({ resultsVersion: resultsVersion + 1 }))
   },
   forgetPipeline: (id) => {
     set((state) => ({

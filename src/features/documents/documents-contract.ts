@@ -19,6 +19,7 @@ import {
   newDocumentSchema,
 } from '@/features/documents/document-requests'
 import { pageSchema } from '@/features/lists/list-query'
+import { LutExportSchema, exportedLutSchema } from '@/features/luts/lut-export'
 import {
   drawingPartParams,
   PlanInputsSchema,
@@ -233,6 +234,23 @@ export const documentsContract = {
       z.object({ params: idParams, body: describedInput(embeddedLayerSchema) }),
     )
     .output(describedOutput(EmbeddedDocumentStepSchema)),
+  exportLut: endpoint(
+    {
+      ...DOCUMENTS,
+      ...CREATED,
+      method: 'POST',
+      path: '/documents/{id}/lut-exports',
+      summary: 'Makes a LUT of a document’s colour steps',
+      description:
+        'The LUT is kept in your library under the document’s name; read it as a file at /luts/{id}/file. Steps a LUT cannot hold, such as blur and masked steps, are left out and listed with the reason. For a Hald PNG, the nearest square grid is used.',
+      kind: 'queue',
+    },
+    ['invalid_input', 'not_found'],
+  )
+    .input(
+      z.object({ params: idParams, body: describedInput(LutExportSchema) }),
+    )
+    .output(exportedLutSchema),
 }
 
 export const drawingContract = {

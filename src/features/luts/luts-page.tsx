@@ -1,28 +1,27 @@
 import { RiUploadLine } from '@remixicon/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useCallback, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Page } from '@/features/keybindings/actions'
 import { SidebarPanel } from '@/features/app/sidebar-panel'
+import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
-import { LibraryDropZone } from '@/features/library/library-drop-zone'
-import { LibraryScrollEnd } from '@/features/library/library-scroll-end'
-import { useStandardLutPages } from '@/features/luts/use-standard-lut-pages'
+import { LUT_NAMES } from '@/features/library/item-count'
 import {
-  NO_SELECTION,
-  atLeastOne,
-  keepExisting,
-  onlyAnchor,
-  selectAll,
-  selectImage,
-} from '@/features/library/library-selection'
-import type { SelectMode } from '@/features/library/library-selection'
+  LibraryActionBar,
+  LibraryActionButton,
+} from '@/features/library/library-action-button'
+import { LibraryCount } from '@/features/library/library-count'
+import { LibraryDropZone } from '@/features/library/library-drop-zone'
 import { LibraryUploads } from '@/features/library/library-uploads'
+import { ListPager } from '@/features/lists/list-pager'
+import { ListSearch } from '@/features/lists/list-search'
+import { ListSort } from '@/features/lists/list-sort'
+import { OWN_VIEW } from '@/features/luts/lut-collection'
+import { LutCollectionNav } from '@/features/luts/lut-collection-nav'
 import { LutDetails } from '@/features/luts/lut-details'
 import { LutGrid } from '@/features/luts/lut-grid'
-import { OWN_LUTS, OWN_VIEW } from '@/features/luts/lut-collection'
-import { LutCollectionNav } from '@/features/luts/lut-collection-nav'
-import type { LutView } from '@/features/luts/lut-collection'
+import { lutSortNames } from '@/features/luts/lut-list'
 import {
   LutPreviewPicturePicker,
   PREVIEW_SAMPLE,
@@ -33,15 +32,17 @@ import {
   LutTileSourceContext,
   useLutTileSource,
 } from '@/features/luts/lut-tile-source'
-import {
-  LibraryActionBar,
-  LibraryActionButton,
-} from '@/features/library/library-action-button'
-import type { LutSummary } from '@/features/luts/lut.schema'
-import { LutsStatus, useLutStore } from '@/store/lut-store'
+import { lutCategoriesQuery } from '@/features/luts/luts-queries'
+import type { LutCategory } from '@/features/luts/standard-catalogue'
+import { useLutChoice } from '@/features/luts/use-lut-choice'
+import { useLutImports } from '@/features/luts/use-lut-imports'
+import { useLutsView } from '@/features/luts/use-luts-view'
+import type { LutsView } from '@/features/luts/use-luts-view'
+import { useLutImportStore } from '@/store/upload-store'
 
 const IMPORT_LABEL = 'Import LUTs…'
 const ACCEPTED = '.cube,.png'
+const NO_CATEGORIES: ReadonlyArray<LutCategory> = []
 
 function LutImportButton({
   onFiles,
@@ -76,87 +77,60 @@ function LutImportButton({
   )
 }
 
-/** The LUTs shown in the order selected. */
-function selectedLuts(
-  luts: ReadonlyArray<LutSummary>,
-  ids: ReadonlyArray<string>,
-): LutSummary[] {
-  const selected: LutSummary[] = []
-  for (const id of ids) {
-    const found = luts.find((lut) => lut.id === id)
-    if (found !== undefined) selected.push(found)
-  }
-  return selected
+/** Why no LUT is on screen. */
+function emptyText({
+  shown,
+  loading,
+  isOwn,
+  isFirstPage,
+  search,
+}: LutsView): string | undefined {
+  if (loading || shown === undefined || shown.items.length > 0) return undefined
+  if (!isFirstPage) return 'There are no LUTs on this page.'
+  if (search.trim() !== '') return `No LUTs match “${search.trim()}”.`
+  return isOwn ? 'You have no LUTs yet.' : 'There are no LUTs here.'
 }
 
-/** The selection over the LUTs shown, which always holds one when any are shown: the first at the start, and whichever is left when the rest go. */
-function useLutSelection(luts: ReadonlyArray<LutSummary>) {
-  const [selection, setSelection] = useState(NO_SELECTION)
-  const shownIds = useMemo(() => luts.map(({ id }) => id), [luts])
-  useEffect(() => {
-    setSelection((current) =>
-      atLeastOne(keepExisting(current, shownIds), shownIds),
-    )
-  }, [shownIds])
-  const select = useCallback(
-    (id: string, mode: SelectMode) => {
-      setSelection((current) =>
-        atLeastOne(selectImage(current, shownIds, id, mode), shownIds),
-      )
-    },
-    [shownIds],
-  )
-  const all = useCallback(() => {
-    setSelection((current) => selectAll(current, shownIds))
-  }, [shownIds])
-  const keepAnchor = useCallback(() => {
-    setSelection((current) => atLeastOne(onlyAnchor(current), shownIds))
-  }, [shownIds])
-  return { ids: selection.ids, select, all, keepAnchor }
-}
-
-/** The LUTs page (LUT decisions 6 and 10): the User's LUTs, to import, look over and delete, and the standard LUTs to look over. */
+/**
+ * The LUTs page (LUT decisions 6 and 10): the User's LUTs, to import, look
+ * over and delete, and the standard LUTs to look over, a page at a time. Which
+ * LUTs, their search, order and page are kept in the page's address, and so is
+ * that all of the User's own are selected (decisions 20 and 21 of the API
+ * design).
+ */
 export function LutsPage(): React.JSX.Element {
-  const { luts: own, status, error, imports } = useLutStore()
-  const [view, setView] = useState<LutView>(OWN_VIEW)
-  const { collection } = view
-  const shipped = useStandardLutPages(
-    collection === OWN_LUTS ? undefined : view,
-  )
+  const view = useLutsView()
+  const { shown, isFirstPage, setView } = view
+  const choice = useLutChoice(view)
+  const { data: categories = NO_CATEGORIES } = useQuery(lutCategoriesQuery)
   const [previewPicture, setPreviewPicture] = useState(PREVIEW_SAMPLE)
   const previewImage = usePreviewImage(previewPicture)
   const { source: tileSource, error: previewError } = useLutTileSource(
     previewPictureUrl(previewImage),
   )
-  const categories = useLutStore((state) => state.categories)
-  const loadCategories = useLutStore((state) => state.loadCategories)
-  const luts = collection === OWN_LUTS ? own : shipped.luts
-  const handleScrollEnd = useCallback(
-    () => void shipped.loadMore(),
-    [shipped.loadMore],
-  )
-  const load = useLutStore((state) => state.load)
-  const importFiles = useLutStore((state) => state.importFiles)
-  const clearImports = useLutStore((state) => state.clearFinishedImports)
-  useEffect(() => {
-    void load()
-    void loadCategories()
-  }, [load, loadCategories])
-  const selection = useLutSelection(luts)
-  const selectedIds = useMemo(() => new Set(selection.ids), [selection.ids])
+  const imports = useLutImportStore((state) => state.items)
+  const clearImports = useLutImportStore((state) => state.clearFinished)
+  const importFiles = useLutImports()
+  const luts = shown?.items ?? []
+  const nothing = emptyText(view)
+  const isBare = nothing !== undefined && isFirstPage && view.search === ''
   const handleFiles = useCallback(
     (files: ReadonlyArray<File>) => {
       setView(OWN_VIEW)
-      void importFiles(files)
+      importFiles(files)
     },
-    [importFiles],
+    [importFiles, setView],
   )
+
+  function handleFirstPage(): void {
+    view.goTo({})
+  }
 
   return (
     <div className="@container relative flex size-full flex-col">
       <KeyBindings page={Page.Luts} />
       <SidebarPanel label="LUT properties">
-        <LutDetails selected={selectedLuts(luts, selection.ids)} />
+        <LutDetails key={choice.version} chosen={choice.chosen} />
         <LibraryActionBar label="LUT actions">
           <LutImportButton onFiles={handleFiles} />
           <LutPreviewPicturePicker
@@ -169,7 +143,7 @@ export function LutsPage(): React.JSX.Element {
         <aside className="w-56 shrink-0 overflow-y-auto border-r px-2 py-4">
           <LutCollectionNav
             categories={categories}
-            value={view}
+            value={view.view}
             onChange={setView}
           />
         </aside>
@@ -180,10 +154,29 @@ export function LutsPage(): React.JSX.Element {
           className="min-h-0 min-w-0 flex-1 overflow-y-auto"
         >
           <div className="flex flex-col gap-4 px-6 py-6">
+            {!isBare && (
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="min-w-48 flex-1">
+                  <ListSearch
+                    label="Search LUTs"
+                    value={view.search}
+                    onSearch={view.setSearch}
+                  />
+                </div>
+                <div className="w-40">
+                  <ListSort
+                    label="Sort LUTs"
+                    value={view.sort}
+                    names={lutSortNames(view.view)}
+                    onSort={view.setSort}
+                  />
+                </div>
+              </div>
+            )}
             <LibraryUploads items={imports} onClearFinished={clearImports} />
-            {error !== null && (
+            {view.error !== null && (
               <p role="alert" className="text-body-md text-destructive">
-                {error}
+                {view.error}
               </p>
             )}
             {previewError !== null && (
@@ -191,34 +184,41 @@ export function LutsPage(): React.JSX.Element {
                 {previewError}
               </p>
             )}
-            {collection === OWN_LUTS &&
-              status === LutsStatus.Ready &&
-              luts.length === 0 && (
-                <p role="status" className="text-body-md text-muted-foreground">
-                  You have no LUTs yet.
-                </p>
-              )}
+            {nothing !== undefined && (
+              <p role="status" className="text-body-md text-muted-foreground">
+                {nothing}
+              </p>
+            )}
+            <LibraryCount
+              label="LUT count"
+              names={LUT_NAMES}
+              total={shown?.total ?? 0}
+              selected={choice.chosen.count}
+              canSelectAll={view.isOwn && !view.loading}
+              allSelected={view.isOwn && view.allSelected}
+              onSelectAll={choice.selectEvery}
+              onClear={choice.narrow}
+            />
             <LutTileSourceContext value={tileSource}>
               <LutGrid
                 luts={luts}
-                selectedIds={selectedIds}
-                onSelect={selection.select}
-                onSelectAll={selection.all}
-                onClearSelection={selection.keepAnchor}
+                selectedIds={choice.chosenIds}
+                onSelect={choice.select}
+                onSelectAll={choice.selectEvery}
+                onClearSelection={choice.narrow}
               />
             </LutTileSourceContext>
-            {shipped.hasMore && (
-              <LibraryScrollEnd onReach={handleScrollEnd}>
-                Loading LUTs…
-              </LibraryScrollEnd>
+            {shown && (
+              <ListPager
+                label="Pages of LUTs"
+                page={shown}
+                onGoTo={view.goTo}
+              />
             )}
-            {shipped.error !== null && (
-              <div role="alert" className="flex items-center gap-2">
-                <p className="text-body-md text-destructive">{shipped.error}</p>
-                <Button variant="secondary" size="sm" onClick={handleScrollEnd}>
-                  Try again
-                </Button>
-              </div>
+            {!isFirstPage && (view.error !== null || luts.length === 0) && (
+              <Button variant="secondary" size="sm" onClick={handleFirstPage}>
+                Show the first page
+              </Button>
             )}
           </div>
         </LibraryDropZone>

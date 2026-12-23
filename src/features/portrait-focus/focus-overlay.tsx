@@ -1,6 +1,6 @@
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
 import { usePreview } from '@/features/pipeline/use-preview'
-import { portraitFocusAt } from '@/features/portrait-focus/portrait-focus-functions'
+import { portraitFocusAt } from '@/features/portrait-focus/portrait-focus-client'
 import { errorMessage } from '@/lib/error-message'
 import { useUiStore } from '@/store/ui-store'
 
@@ -28,11 +28,9 @@ export function FocusOverlay({
     const x = ((event.clientX - rect.left) / rect.width) * canvas.width
     const y = ((event.clientY - rect.top) / rect.height) * canvas.height
     if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return
-    portraitFocusAt({ data: { documentId, stepId, x, y } }).catch(
-      (error: unknown) => {
-        useUiStore.getState().setLiveNotice(errorMessage(error, FAILED))
-      },
-    )
+    portraitFocusAt({ documentId, stepId, x, y }).catch((error: unknown) => {
+      useUiStore.getState().setLiveNotice(errorMessage(error, FAILED))
+    })
   }
 
   return (

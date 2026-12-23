@@ -14,7 +14,7 @@ import {
   ColourRangeFields,
   NEW_COLOUR,
 } from '@/features/masks/colour-range-fields'
-import { colourRangeShape } from '@/features/masks/colour-range-functions'
+import { colourRangeShape } from '@/features/masks/colour-range-client'
 import { SHAPE_JOIN_CHOICES } from '@/features/masks/colour-range-join'
 import { MaskChoice } from '@/features/masks/mask-fields'
 import { editSelection } from '@/features/painting/painting-actions'
@@ -59,11 +59,9 @@ export function ColourRangeDialog(): React.JSX.Element | null {
       setWorking(true)
       try {
         const shape = await colourRangeShape({
-          data: {
-            documentId: request.documentId,
-            layerId: request.stepId,
-            range,
-          },
+          documentId: request.documentId,
+          layerId: request.stepId,
+          range,
         })
         const refused = editSelection(request.documentId, request.stepId, {
           shape: { mode, shape, strength: FULL_STRENGTH },

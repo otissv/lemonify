@@ -2,14 +2,8 @@ import { z } from 'zod'
 
 import { MAX_DOCUMENTS_AT_ONCE } from '../../../src/server/services/chosen-images-service.ts'
 import { defineAppCommand } from '../app-command.ts'
-import {
-  CHOSEN_FLAGS,
-  CHOSEN_HELP,
-  CHOSEN_LIMIT,
-  CHOSEN_SHAPE,
-  CHOSEN_SYNOPSIS,
-  withChosen,
-} from './chosen-images.ts'
+import { CHOSEN_HELP, CHOSEN_SYNOPSIS, withChosen } from './chosen-images.ts'
+import { CHOSEN_FLAGS, CHOSEN_LIMIT, CHOSEN_SHAPE } from './chosen-items.ts'
 
 export const documentCreateEachCommand = defineAppCommand({
   name: 'document create-each',

@@ -1,6 +1,10 @@
 import { stat } from 'node:fs/promises'
 import type { Readable } from 'node:stream'
 
+import type { Page } from '@/features/lists/list-query'
+import type { ResultUsage, ResultView } from '@/features/results/result'
+import { resultListQuerySchema } from '@/features/results/result-requests'
+
 import { ResultKind } from '../dao/result-dao.ts'
 import type {
   ResultDao,
@@ -15,10 +19,13 @@ import { LimitError } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { ResultStore } from '../tools/result-store.ts'
 import { PreviewCopyOf } from '../jobs/job-types.ts'
+import { pageOf } from '../lists/page.ts'
+import { checkedInput } from './checked-input.ts'
 import type { DocumentCleanup } from './document-service.ts'
 import type { PreviewCopyRequests } from './preview-copy-service.ts'
 
 const MISSING = 'That result does not exist.'
+const BAD_LIST = 'That is not a way to list results.'
 const QUOTA_MESSAGE =
   'You have reached your storage limit for results. Delete results you no longer need and try again.'
 
@@ -45,6 +52,15 @@ export type NewResult = {
   file: string
   fileName: string
   mediaType: string
+}
+
+/** What the person may see of a Result. */
+export function toResultView({
+  ownerId: _owner,
+  key: _key,
+  ...visible
+}: ResultRecord): ResultView {
+  return visible
 }
 
 export type OpenedResult = {
@@ -126,7 +142,29 @@ export class ResultService implements DocumentCleanup {
       : undefined
   }
 
-  list(actor: Actor, filter: ResultFilter = {}): Promise<ResultRecord[]> {
+  /** A page of the person's Results, as asked for. */
+  async list(actor: Actor, input: unknown = {}): Promise<Page<ResultView>> {
+    const query = checkedInput(resultListQuerySchema, input, BAD_LIST)
+    const { kind, documentId, runId } = query
+    const filter: ResultFilter = {
+      ...(kind === undefined ? {} : { kind }),
+      ...(documentId === undefined ? {} : { documentId }),
+      ...(runId === undefined ? {} : { workflowRunId: runId }),
+    }
+    const page = await pageOf(
+      { ...query, q: '' },
+      {
+        descending: query.sort === 'newest',
+        find: (request) =>
+          this.#deps.results.listPage(actor.userId, filter, request),
+        positionOf: ({ id, createdAt }) => ({ key: createdAt, id }),
+      },
+    )
+    return { ...page, items: page.items.map(toResultView) }
+  }
+
+  /** Every Result that fits, newest first, for the services that work through them. */
+  kept(actor: Actor, filter: ResultFilter = {}): Promise<ResultRecord[]> {
     return this.#deps.results.list(actor.userId, filter)
   }
 
@@ -144,8 +182,13 @@ export class ResultService implements DocumentCleanup {
     }
   }
 
-  async usedBytes(actor: Actor): Promise<number> {
-    return this.#deps.results.sumBytes(actor.userId)
+  /** How much space the person's Results take, and how much they may. */
+  async usage(actor: Actor): Promise<ResultUsage> {
+    const { results, maxBytesPerUser } = this.#deps
+    return {
+      usedBytes: await results.sumBytes(actor.userId),
+      maxBytes: maxBytesPerUser,
+    }
   }
 
   /** Forgets a Result. Its file goes with the next sweep. */

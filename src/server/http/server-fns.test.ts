@@ -1,46 +1,35 @@
 // @vitest-environment node
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const SOURCE_ROOT = path.resolve(__dirname, '..', '..')
-const CHAINS = [
-  'PROTECTED_CHAIN',
-  'PUBLIC_CHAIN',
-  'protectedChain(',
-  'publicChain(',
-]
+const SOURCE = path.resolve('src')
+const THIS_TEST = path.join('server', 'http', 'server-fns.test.ts')
+const WAY_AROUND = /\bcreateServerFn\b/
 
-function sourceFiles(dir: string): string[] {
-  const files: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = path.join(dir, entry)
-    if (statSync(full).isDirectory()) files.push(...sourceFiles(full))
-    else if (/\.(ts|tsx)$/.test(entry) && !/\.test\./.test(entry))
-      files.push(full)
-  }
-  return files
-}
-
-describe('server functions', () => {
-  it('each list one of the middleware chains, so the checks cannot be forgotten', () => {
-    const offenders: string[] = []
-    let count = 0
-    for (const file of sourceFiles(SOURCE_ROOT)) {
-      const text = readFileSync(file, 'utf8')
-      for (const match of text.matchAll(/createServerFn\(\{[^}]*\}\)/g)) {
-        count += 1
-        const after = text.slice(
-          match.index + match[0].length,
-          match.index + match[0].length + 80,
-        )
-        if (!CHAINS.some((chain) => after.includes(`.middleware(${chain}`))) {
-          offenders.push(`${path.relative(SOURCE_ROOT, file)}: ${match[0]}`)
-        }
-      }
-    }
-    expect(count).toBeGreaterThan(0)
+describe('the website', () => {
+  it('reaches the server only through the API, so an app can do all that it does', () => {
+    const files = readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
+    const offenders = files.filter(
+      (file) =>
+        /\.tsx?$/.test(file) &&
+        file !== THIS_TEST &&
+        WAY_AROUND.test(readFileSync(path.join(SOURCE, file), 'utf8')),
+    )
+    expect(files.length).toBeGreaterThan(0)
     expect(offenders).toEqual([])
+  })
+
+  it('has no route under /api beside the API and signing in', () => {
+    const routes = readdirSync(path.join(SOURCE, 'routes', 'api'), {
+      recursive: true,
+      encoding: 'utf8',
+    }).filter((file) => file.endsWith('.ts'))
+    expect(routes.sort()).toEqual([
+      '$.ts',
+      path.join('auth', '$.ts'),
+      'v1.$.ts',
+    ])
   })
 })

@@ -102,7 +102,7 @@ export function textDaoContract(
 
     it('names each owner waiting with their own script, or the default', () =>
       using(create, async ({ texts }) => {
-        await texts.setScript('bea', GREEK, T0)
+        await texts.setScript('bea', { script: GREEK, updatedAt: T0 }, null)
         const owners = await texts.ownersWaiting(LATIN)
         expect(
           owners.sort((a, b) => a.ownerId.localeCompare(b.ownerId)),
@@ -140,11 +140,24 @@ export function textDaoContract(
 
     it('remembers the script each person chose, and replaces it', () =>
       using(create, async ({ texts }) => {
+        const greek = { script: GREEK, updatedAt: T0 }
+        const latin = { script: LATIN, updatedAt: T1 }
         expect(await texts.scriptOf('ann')).toBeNull()
-        await texts.setScript('ann', GREEK, T0)
-        await texts.setScript('ann', LATIN, T1)
-        expect(await texts.scriptOf('ann')).toBe(LATIN)
+        expect(await texts.setScript('ann', greek, null)).toBe(true)
+        expect(await texts.setScript('ann', latin, T0)).toBe(true)
+        expect(await texts.scriptOf('ann')).toEqual(latin)
         expect(await texts.scriptOf('bea')).toBeNull()
+      }))
+
+    it('keeps only the first of two choices made on the same one', () =>
+      using(create, async ({ texts }) => {
+        const greek = { script: GREEK, updatedAt: T0 }
+        const latin = { script: LATIN, updatedAt: T1 }
+        expect(await texts.setScript('ann', greek, T1)).toBe(false)
+        expect(await texts.setScript('ann', greek, null)).toBe(true)
+        expect(await texts.setScript('ann', latin, null)).toBe(false)
+        expect(await texts.setScript('ann', latin, T1)).toBe(false)
+        expect(await texts.scriptOf('ann')).toEqual(greek)
       }))
 
     it("deletes a picture's text with the picture", () =>

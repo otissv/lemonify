@@ -10,7 +10,6 @@ import {
   DELETED_NOTICE,
   createRealtimeSync,
 } from '@/features/realtime/realtime-sync'
-import { useLibraryStore } from '@/store/library-store'
 import { useUiStore } from '@/store/ui-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
@@ -31,25 +30,18 @@ vi.mock('@/features/documents/browser-plan-inputs', () => ({
   planInputCache: {
     forgetAiResults: vi.fn(),
     forgetImages: vi.fn(),
+    forgetLuts: vi.fn(),
     forgetItem: vi.fn(),
     forgetChangeable: vi.fn(),
   },
 }))
 
-const realRefreshResults = useLibraryStore.getState().refreshResults
-const refreshResults = vi.fn()
-
 beforeEach(() => {
   resetStores()
-  refreshResults.mockResolvedValue(undefined)
-  useLibraryStore.setState({ refreshResults })
   vi.mocked(reconcilePipeline).mockResolvedValue(undefined)
 })
 
 afterEach(() => {
-  useLibraryStore.setState({
-    refreshResults: realRefreshResults,
-  })
   vi.resetAllMocks()
 })
 
@@ -75,6 +67,8 @@ describe('createRealtimeSync', () => {
       },
       runChanged: vi.fn().mockResolvedValue(undefined),
       keybindingsChanged: vi.fn().mockResolvedValue(undefined),
+      lutsChanged: vi.fn().mockResolvedValue(undefined),
+      resultsChanged: vi.fn().mockResolvedValue(undefined),
       openItemId: () => open,
       leaveItem: vi.fn(),
     }
@@ -89,6 +83,15 @@ describe('createRealtimeSync', () => {
     expect(documents.changed).toHaveBeenCalledTimes(1)
     expect(refreshUsedNames).toHaveBeenCalledWith('document')
     expect(workflows.changed).not.toHaveBeenCalled()
+  })
+
+  it('reads the LUTs again when another tab or the server changed them', () => {
+    const { sync, lutsChanged } = make()
+
+    sync.handle({ type: 'luts.changed', tab: TAB })
+    expect(lutsChanged).not.toHaveBeenCalled()
+    sync.handle({ type: 'luts.changed' })
+    expect(lutsChanged).toHaveBeenCalledTimes(1)
   })
 
   it('reads only the workflows again when they change', () => {
@@ -251,12 +254,13 @@ describe('createRealtimeSync', () => {
     expect(images.usageChanged).toHaveBeenCalledTimes(6)
   })
 
-  it('makes lists of results read again', () => {
-    const { sync } = make()
+  it('makes the results read again, and pictures that may show one asked for again', () => {
+    const { sync, resultsChanged } = make()
 
     sync.handle({ type: 'results.changed' })
 
-    expect(refreshResults).toHaveBeenCalledTimes(1)
+    expect(resultsChanged).toHaveBeenCalledTimes(1)
+    expect(usePipelineStore.getState().resultsVersion).toBe(1)
   })
 
   it('marks the picture of a document or workflow out of date when something its layers use changed', () => {
@@ -300,12 +304,12 @@ describe('createRealtimeSync', () => {
   })
 
   it('does nothing for a heartbeat', () => {
-    const { sync, readAgain } = make()
+    const { sync, readAgain, resultsChanged } = make()
 
     sync.handle({ type: 'heartbeat' })
 
     expect(readAgain).not.toHaveBeenCalled()
-    expect(refreshResults).not.toHaveBeenCalled()
+    expect(resultsChanged).not.toHaveBeenCalled()
   })
 
   describe('a document deleted elsewhere', () => {
@@ -377,7 +381,7 @@ describe('createRealtimeSync', () => {
 
       expect(readAgain).toHaveBeenCalledTimes(1)
       expect(reconcilePipeline).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
-      expect(refreshResults).toHaveBeenCalledTimes(1)
+      expect(usePipelineStore.getState().resultsVersion).toBe(1)
       expect(planInputCache.forgetChangeable).toHaveBeenCalledTimes(1)
       expect(jobsMayHaveEnded).toHaveBeenCalledTimes(1)
     })

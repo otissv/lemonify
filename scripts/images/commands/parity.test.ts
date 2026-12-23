@@ -1,7 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
-import { AiToolRegistry } from '../../../src/server/ai/ai-tool-registry.ts'
+import { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
+import { AuthService } from '../../../src/server/services/auth-service.ts'
+import { CreditService } from '../../../src/server/services/credit-service.ts'
+import { RealtimeService } from '../../../src/server/services/realtime-service.ts'
 import { WorkflowChangeSchema } from '../../../src/features/workflows/workflow-change.ts'
 import { DocumentChangeSchema } from '../../../src/features/pipeline/document-change.ts'
 import { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
@@ -13,6 +16,7 @@ import { ColourRangeService } from '../../../src/server/services/colour-range-se
 import { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
 import { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
 import { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import { LayerPictureService } from '../../../src/server/services/layer-picture-service.ts'
 import { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
 import { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
@@ -35,6 +39,9 @@ import { WorkflowService } from '../../../src/server/services/workflow-service.t
 import { COMMANDS } from './index.ts'
 import {
   AI_TOOL_COMMANDS,
+  AUTH_COMMANDS,
+  CREDIT_COMMANDS,
+  REALTIME_COMMANDS,
   BUNDLE_COMMANDS,
   CHOSEN_IMAGES_COMMANDS,
   CREATE_FROM_COMMANDS,
@@ -46,6 +53,7 @@ import {
   TRANSPARENCY_MASK_COMMANDS,
   ONNX_MASK_COMMANDS,
   CLICK_SELECT_COMMANDS,
+  LAYER_PICTURE_COMMANDS,
   OBJECT_REMOVAL_COMMANDS,
   PORTRAIT_FOCUS_COMMANDS,
   BROWSER_AI_STEP_COMMANDS,
@@ -103,6 +111,7 @@ const SERVICES: ReadonlyArray<
   ['OnnxMaskService', OnnxMaskService, ONNX_MASK_COMMANDS],
   ['ClickSelectService', ClickSelectService, CLICK_SELECT_COMMANDS],
   ['ObjectRemovalService', ObjectRemovalService, OBJECT_REMOVAL_COMMANDS],
+  ['LayerPictureService', LayerPictureService, LAYER_PICTURE_COMMANDS],
   ['PortraitFocusService', PortraitFocusService, PORTRAIT_FOCUS_COMMANDS],
   ['BrowserAiSteps', BrowserAiSteps, BROWSER_AI_STEP_COMMANDS],
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
@@ -123,7 +132,10 @@ const SERVICES: ReadonlyArray<
   ['PreviewCopyService', PreviewCopyService, PREVIEW_COPY_COMMANDS],
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],
   ['UserService', UserService, USER_COMMANDS],
-  ['AiToolRegistry', AiToolRegistry, AI_TOOL_COMMANDS],
+  ['AiToolService', AiToolService, AI_TOOL_COMMANDS],
+  ['AuthService', AuthService, AUTH_COMMANDS],
+  ['CreditService', CreditService, CREDIT_COMMANDS],
+  ['RealtimeService', RealtimeService, REALTIME_COMMANDS],
 ]
 
 const registered = COMMANDS.map(({ name }) => name)

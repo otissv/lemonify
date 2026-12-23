@@ -4,7 +4,6 @@ import type { Knex } from 'knex'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
 
-import type { AiToolRegistry } from './ai/ai-tool-registry.ts'
 import type { AiEngine, AiStepEngine } from './ai/ai-engine.ts'
 import type { AuthGateway } from './auth/auth-gateway.ts'
 import { resolveAuthSecret } from './auth/auth-secret.ts'
@@ -24,18 +23,38 @@ import { ResendEmailSender } from './email/email-sender.ts'
 import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
 import type { Handlers } from './handlers/handlers.ts'
+import { AiToolHandler } from './handlers/ai-tool-handler.ts'
+import { AuthHandler } from './handlers/auth-handler.ts'
 import { CaptionHandler } from './handlers/caption-handler.ts'
 import { ChosenImagesHandler } from './handlers/chosen-images-handler.ts'
 import { CreateFromHandler } from './handlers/create-from-handler.ts'
+import { CreditHandler } from './handlers/credit-handler.ts'
 import { DocumentBundleHandler } from './handlers/document-bundle-handler.ts'
 import { DocumentHandler } from './handlers/document-handler.ts'
 import { JobHandler } from './handlers/job-handler.ts'
 import { KeybindingHandler } from './handlers/keybinding-handler.ts'
+import { LutExportHandler } from './handlers/lut-export-handler.ts'
+import { LutHandler } from './handlers/lut-handler.ts'
+import { OnnxModelHandler } from './handlers/onnx-model-handler.ts'
+import { RealtimeHandler } from './handlers/realtime-handler.ts'
 import { RenderHandler } from './handlers/render-handler.ts'
 import { SearchHandler } from './handlers/search-handler.ts'
 import { SourceHandler } from './handlers/source-handler.ts'
 import { TextReadingHandler } from './handlers/text-reading-handler.ts'
+import { UserHandler } from './handlers/user-handler.ts'
 import { WorkflowHandler } from './handlers/workflow-handler.ts'
+import { BrowserAiStepHandler } from './handlers/browser-ai-step-handler.ts'
+import { ClickSelectHandler } from './handlers/click-select-handler.ts'
+import { ColourRangeHandler } from './handlers/colour-range-handler.ts'
+import { LayerPictureHandler } from './handlers/layer-picture-handler.ts'
+import { MaskHandler } from './handlers/mask-handler.ts'
+import { ObjectRemovalHandler } from './handlers/object-removal-handler.ts'
+import { OnnxMaskHandler } from './handlers/onnx-mask-handler.ts'
+import { PaintBucketHandler } from './handlers/paint-bucket-handler.ts'
+import { PortraitFocusHandler } from './handlers/portrait-focus-handler.ts'
+import { PreviewCopyHandler } from './handlers/preview-copy-handler.ts'
+import { ResultHandler } from './handlers/result-handler.ts'
+import { TransparencyMaskHandler } from './handlers/transparency-mask-handler.ts'
 import { ChannelClient } from './channel/channel-client.ts'
 import type { ChangePublisher } from './realtime/change-publisher.ts'
 import { RealtimeHub } from './realtime/hub.ts'
@@ -44,14 +63,18 @@ import { TabPublisher } from './realtime/tab-publisher.ts'
 import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
+import { AiToolService } from './services/ai-tool-service.ts'
+import { AuthService } from './services/auth-service.ts'
 import { ChosenImagesService } from './services/chosen-images-service.ts'
 import { CreateFromService } from './services/create-from-service.ts'
+import { CreditService } from './services/credit-service.ts'
 import type { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
 import { ColourRangeService } from './services/colour-range-service.ts'
 import { TransparencyMaskService } from './services/transparency-mask-service.ts'
 import { OnnxMaskService } from './services/onnx-mask-service.ts'
 import { ClickSelectService } from './services/click-select-service.ts'
+import { LayerPictureService } from './services/layer-picture-service.ts'
 import { ObjectRemovalService } from './services/object-removal-service.ts'
 import type { BrowserAiSteps } from './services/browser-ai-steps.ts'
 import { OnnxModelService } from './services/onnx-model-service.ts'
@@ -74,6 +97,7 @@ import type { LutService } from './services/lut-service.ts'
 import type { LutExportService } from './services/lut-export-service.ts'
 import { IdempotencyService } from './services/idempotency-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
+import { RealtimeService } from './services/realtime-service.ts'
 import { UserService } from './services/user-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
 import type { ImageEngine } from './tools/image-engine.ts'
@@ -104,8 +128,6 @@ export type App = {
   config: Config
   database: Knex
   auth: AuthGateway
-  /** Whether accounts are confirmed and passwords reset by email. */
-  emailEnabled: boolean
   users: UserService
   sources: SourceService
   /** The LUTs in each person's library, which LUT steps look the picture up in. */
@@ -153,7 +175,8 @@ export type App = {
   idempotency: IdempotencyService
   /** What the API calls: one handler for each service, over the same services. */
   handlers: Handlers
-  aiTools: AiToolRegistry
+  /** The AI tools and the models each offers. */
+  aiTools: AiToolService
   /** The open tabs of this web server, which the realtime server connects. */
   realtime: RealtimeHub
   /** Where the services say what changed; the web server passes on what other processes tell it here too. */
@@ -383,6 +406,7 @@ export async function createApp(
     registry: aiTools,
     jobs,
   })
+  const layerPictures = new LayerPictureService(core.fills)
   const portraitFocus = new PortraitFocusService({
     depths: core.portraitDepths,
     documents,
@@ -437,6 +461,7 @@ export async function createApp(
     registry: aiTools,
     clock,
   })
+  const aiToolOffers = new AiToolService(aiTools)
   const running = core.scheduler
   if (isWebServer) {
     workers = new WorkerSupervisor({
@@ -485,7 +510,6 @@ export async function createApp(
     config,
     database,
     auth,
-    emailEnabled: email !== null,
     users,
     sources,
     luts,
@@ -515,20 +539,40 @@ export async function createApp(
     keybindings,
     idempotency,
     handlers: {
+      browserAiSteps: new BrowserAiStepHandler(core.browserAiSteps),
+      clickSelect: new ClickSelectHandler(clickSelect),
+      colourRange: new ColourRangeHandler(colourRange),
+      layerPictures: new LayerPictureHandler(layerPictures),
+      masks: new MaskHandler(masks),
+      objectRemoval: new ObjectRemovalHandler(objectRemoval),
+      onnxMasks: new OnnxMaskHandler(onnxMasks),
+      paintBucket: new PaintBucketHandler(paintBucket),
+      portraitFocus: new PortraitFocusHandler(portraitFocus),
+      previewCopies: new PreviewCopyHandler(previewCopies),
+      results: new ResultHandler(results),
+      transparencyMasks: new TransparencyMaskHandler(transparencyMasks),
+      aiTools: new AiToolHandler(aiToolOffers),
+      auth: new AuthHandler(new AuthService({ emailEnabled: email !== null })),
       bundles: new DocumentBundleHandler(bundles),
       captions: new CaptionHandler(core.captions),
       chosenImages: new ChosenImagesHandler(chosenImages),
       createFrom: new CreateFromHandler(createFrom),
+      credits: new CreditHandler(new CreditService()),
       documents: new DocumentHandler(documents),
       jobs: new JobHandler(jobs),
       keybindings: new KeybindingHandler(keybindings),
+      lutExports: new LutExportHandler(lutExports),
+      luts: new LutHandler(luts),
+      onnxModels: new OnnxModelHandler(onnxModels),
+      realtime: new RealtimeHandler(new RealtimeService(config.realtime.url)),
       renders: new RenderHandler(renders),
       search: new SearchHandler(core.search),
       sources: new SourceHandler(sources),
       texts: new TextReadingHandler(core.texts),
+      users: new UserHandler(users),
       workflows: new WorkflowHandler(workflows),
     },
-    aiTools,
+    aiTools: aiToolOffers,
     realtime,
     changes,
     workers,

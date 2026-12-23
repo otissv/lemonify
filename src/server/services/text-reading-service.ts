@@ -1,5 +1,8 @@
 import { WorkerPool } from '@/features/ai/ai-tools'
-import { PictureTextState } from '@/features/sources/picture-text'
+import {
+  PictureTextState,
+  textScriptChangeSchema,
+} from '@/features/sources/picture-text'
 import type {
   PictureTextView,
   TextScriptChoice,
@@ -10,17 +13,28 @@ import type { JobDao } from '../dao/job-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { TextDao, TextRecord } from '../dao/text-dao.ts'
 import type { Actor } from '../domain/actor.ts'
-import { isoNow } from '../domain/clock.ts'
+import { changeTime } from '../domain/clock.ts'
 import type { Clock } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import { ValidationError } from '../errors.ts'
+import { ConflictError, ValidationError } from '../errors.ts'
 import type { Logger } from '../http/logger.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
+import { checkedInput } from './checked-input.ts'
 import type { JobService } from './job-service.ts'
 import type { NewPictureRequests } from './new-picture-requests.ts'
 
 const MISSING = 'That image does not exist.'
+const NOT_A_CHOICE = 'That is not a choice of script.'
+const OUT_OF_DATE =
+  'Another script was chosen somewhere else. Look at it again, then choose.'
+
+function outOfDate(): ConflictError {
+  return new ConflictError(OUT_OF_DATE, {
+    code: 'out_of_date',
+    field: 'revision',
+  })
+}
 
 export type TextReadingServiceDependencies = {
   sources: SourceDao
@@ -105,22 +119,42 @@ export class TextReadingService implements NewPictureRequests {
 
   /** The script the person reads text in, and the scripts they can choose. */
   async script(actor: Actor): Promise<TextScriptView> {
+    const { texts, defaultScript, scripts } = this.#deps
+    const chosen = await texts.scriptOf(actor.userId)
     return {
-      script: await this.#scriptOf(actor.userId),
-      scripts: [...this.#deps.scripts],
+      script: chosen?.script ?? defaultScript,
+      updatedAt: chosen?.updatedAt ?? null,
+      scripts: [...scripts],
     }
   }
 
-  /** Keeps the person's script and has their library read again in it (decision 93). */
-  async setScript(actor: Actor, script: string): Promise<TextScriptView> {
+  /**
+   * Keeps the person's script and has their library read again in it (decision
+   * 93). The input names the revision (`updatedAt`) it was chosen on, and is
+   * refused when another was chosen since.
+   */
+  async setScript(actor: Actor, input: unknown): Promise<TextScriptView> {
     const { scripts, texts, changes, clock } = this.#deps
+    const { script, revision } = checkedInput(
+      textScriptChangeSchema,
+      input,
+      NOT_A_CHOICE,
+    )
     if (!scripts.some(({ id }) => id === script)) {
       const known = scripts.map(({ id }) => id).join(', ')
-      throw new ValidationError(`Choose one of these scripts: ${known}.`)
+      throw new ValidationError(`Choose one of these scripts: ${known}.`, {
+        field: 'script',
+      })
     }
-    if ((await this.#scriptOf(actor.userId)) === script)
-      return this.script(actor)
-    await texts.setScript(actor.userId, script, isoNow(clock))
+    const held = await this.script(actor)
+    if (held.updatedAt !== revision) throw outOfDate()
+    if (held.script === script) return held
+    const isKept = await texts.setScript(
+      actor.userId,
+      { script, updatedAt: changeTime(clock, revision) },
+      revision,
+    )
+    if (!isKept) throw outOfDate()
     changes.publish(actor.userId, { type: 'texts.changed' })
     await this.#queueLibrary(actor.userId, script)
     return this.script(actor)
@@ -128,7 +162,8 @@ export class TextReadingService implements NewPictureRequests {
 
   async #scriptOf(ownerId: string): Promise<string> {
     return (
-      (await this.#deps.texts.scriptOf(ownerId)) ?? this.#deps.defaultScript
+      (await this.#deps.texts.scriptOf(ownerId))?.script ??
+      this.#deps.defaultScript
     )
   }
 

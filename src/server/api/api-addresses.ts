@@ -3,7 +3,13 @@ import { isContractProcedure } from '@orpc/contract'
 
 import type { RequestKind } from '@/features/api/request-kind'
 
-export type Address = { method: string; path: string; kind: RequestKind }
+export type Address = {
+  method: string
+  path: string
+  kind: RequestKind
+  /** Whether what it answers never changes. */
+  isImmutable: boolean
+}
 
 const KINDS: ReadonlySet<unknown> = new Set<RequestKind>([
   'default',
@@ -26,7 +32,8 @@ export function addressesOf(contract: AnyContractRouter): Address[] {
     if (method === undefined || path === undefined || !isRequestKind(kind)) {
       throw new Error('An endpoint must be made with endpoint().')
     }
-    return [{ method, path, kind }]
+    const isImmutable = 'isImmutable' in meta && meta.isImmutable === true
+    return [{ method, path, kind, isImmutable }]
   }
   return Object.values(contract).flatMap(addressesOf)
 }

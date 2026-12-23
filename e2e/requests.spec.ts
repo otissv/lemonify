@@ -17,7 +17,9 @@ const ACCOUNT = SCRATCH_ACCOUNTS.requests
 const manifest: Manifest = JSON.parse(
   readFileSync(ACCOUNT.manifestFile, 'utf8'),
 )
-const DATA_ADDRESS = /\/(_serverFn|api\/v1)\//
+const DATA_ADDRESS = /\/api\/v1\//
+const PICTURE_ADDRESS =
+  /\/(renders|pictures|preview-copies)\/|\/images\/[^/]+\/file$/
 /** Long enough for a live update to arrive and be answered with a read. */
 const QUIET_MS = 1500
 
@@ -41,7 +43,7 @@ async function askedDuring(
   const asked: string[] = []
   const note = (request: { method(): string; url(): string }): void => {
     const { pathname } = new URL(request.url())
-    if (DATA_ADDRESS.test(pathname)) {
+    if (DATA_ADDRESS.test(pathname) && !PICTURE_ADDRESS.test(pathname)) {
       asked.push(`${request.method()} ${pathname}`)
     }
   }
@@ -153,17 +155,19 @@ test('opening a library image asks once for each thing the new page needs', asyn
   })
 
   // What uses the image chosen, which the new document now does.
-  const usage = /^GET \/api\/v1\/images\/[^/]+\/usage$/
-  expect(asked.filter((request) => usage.test(request))).toHaveLength(1)
-  expect(
-    asked.filter(
-      (request) => request.includes('/api/v1/') && !usage.test(request),
-    ),
-  ).toEqual([
-    'POST /api/v1/documents',
-    'GET /api/v1/documents',
-    expect.stringMatching(/^GET \/api\/v1\/documents\/[^/]+\/drawing$/),
-  ])
-  // The session and the AI tools, which move to the API with their resources.
+  const usage = expect.stringMatching(/^GET \/api\/v1\/images\/[^/]+\/usage$/)
+  const drawing = expect.stringMatching(
+    /^GET \/api\/v1\/documents\/[^/]+\/drawing$/,
+  )
   expect(asked).toHaveLength(6)
+  expect(asked).toEqual(
+    expect.arrayContaining([
+      'POST /api/v1/documents',
+      'GET /api/v1/documents',
+      'GET /api/v1/users/me',
+      'GET /api/v1/ai-tools',
+      usage,
+      drawing,
+    ]),
+  )
 })

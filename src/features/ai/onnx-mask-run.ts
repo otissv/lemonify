@@ -7,11 +7,8 @@ import {
   encodedMatte,
 } from '@/features/ai/browser-pictures'
 import type { OnnxMaskRequest } from '@/features/ai/onnx-mask'
-import {
-  addOnnxMask,
-  onnxMaskLayerPicture,
-  queueOnnxMask,
-} from '@/features/ai/onnx-mask-functions'
+import { addOnnxMask, queueOnnxMask } from '@/features/ai/onnx-mask-client'
+import { layerPicture } from '@/features/ai/layer-picture-client'
 import { cancelJob } from '@/features/jobs/jobs-client'
 import { followJob } from '@/features/jobs/follow-job'
 import {
@@ -46,7 +43,7 @@ async function onServer(
   signal: AbortSignal,
   onProgress: OnnxMaskProgress,
 ): Promise<void> {
-  const queued = await queueOnnxMask({ data: request })
+  const queued = await queueOnnxMask(request)
   const stop = (): void => {
     void cancelJob(queued.id)
   }
@@ -73,11 +70,9 @@ async function inBrowser(
       : findOnnxModel(request.tool, request.model, OnnxRunsOn.Browser)
   if (model === undefined)
     throw new OnnxMaskError(`There is no model "${request.model}".`)
-  const picture = await onnxMaskLayerPicture({
-    data: {
-      documentId: request.documentId,
-      layerId: request.fromId ?? request.stepId,
-    },
+  const { picture } = await layerPicture({
+    documentId: request.documentId,
+    layerId: request.fromId ?? request.stepId,
   })
   const pixels = await decodedPixels(bytesOf(picture))
   if (signal.aborted) return
@@ -92,7 +87,7 @@ async function inBrowser(
   if (signal.aborted) return
   onProgress(OnnxMaskPhase.Working, 1)
   const matte = await encodedMatte(greys, pixels.width, pixels.height)
-  await addOnnxMask({ data: { request, matte: base64Of(matte) } })
+  await addOnnxMask({ ...request, matte: base64Of(matte) })
 }
 
 /**

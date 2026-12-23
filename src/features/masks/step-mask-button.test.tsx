@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { HIDE_ALL, asStepMask } from '@/features/masks/mask'
 import { StepMaskButton } from '@/features/masks/step-mask-button'
-import { transparencyMask } from '@/features/masks/transparency-mask-functions'
+import { transparencyMask } from '@/features/masks/transparency-mask-client'
 import { maskFromSelection } from '@/features/painting/painting-actions'
 import { setOwnMask } from '@/features/pipeline/pipeline-actions'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 
-vi.mock('@/features/masks/transparency-mask-functions', () => ({
+vi.mock('@/features/masks/transparency-mask-client', () => ({
   transparencyMask: vi.fn(),
 }))
 vi.mock('@/features/painting/painting-actions', async (original) => ({

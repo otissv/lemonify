@@ -4,15 +4,22 @@ import { defaultUpscaleScale } from '@/lib/images/upscale-scale'
 import type { PinnedModel } from '@/lib/images/upscale-models'
 
 /** What the browser needs to know about a model; download details stay on the server. */
-export type UpscaleModelSummary = Pick<
-  PinnedModel,
-  'name' | 'category' | 'description' | 'scales' | 'noise'
+export const upscaleModelSchema = z.object({
+  name: z.string(),
+  category: z.enum(['upscale', 'descreen', 'artifact-removal']),
+  description: z.string(),
+  scales: z.array(z.number()),
+  noise: z.array(z.number()).nullable(),
+}) satisfies z.ZodType<
+  Pick<PinnedModel, 'name' | 'category' | 'description' | 'scales' | 'noise'>
 >
+export type UpscaleModelSummary = z.infer<typeof upscaleModelSchema>
 
-export interface UpscaleCatalogue {
-  defaultModel: string
-  models: ReadonlyArray<UpscaleModelSummary>
-}
+export const upscaleCatalogueSchema = z.object({
+  defaultModel: z.string(),
+  models: z.array(upscaleModelSchema).readonly(),
+})
+export type UpscaleCatalogue = z.infer<typeof upscaleCatalogueSchema>
 
 export const MIN_UPSCALE_PASSES = 1
 export const MAX_UPSCALE_PASSES = 3

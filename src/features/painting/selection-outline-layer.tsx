@@ -17,7 +17,7 @@ import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { findStep } from '@/features/pipeline/pipeline'
 import { usePreview } from '@/features/pipeline/use-preview'
-import { selectionOutlineImage } from '@/features/painting/select-functions'
+import { selectionOutlineImage } from '@/features/masks/mask-client'
 import { StrokeClipSchema } from '@/features/painting/stroke'
 import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/masked-picture'
 import { useStableValue } from '@/lib/use-stable-value'
@@ -75,9 +75,7 @@ function useServerOutline(
     if (local) return
     let current = true
     const clip = StrokeClipSchema.parse(canvasClip(canvas, frame))
-    void selectionOutlineImage({
-      data: { selection, clip, longestSide: OUTLINE_SIDE },
-    })
+    void selectionOutlineImage({ selection, clip, longestSide: OUTLINE_SIDE })
       .then(async (drawn) => {
         const bytes = Uint8Array.from(atob(drawn.png), (char) =>
           char.charCodeAt(0),

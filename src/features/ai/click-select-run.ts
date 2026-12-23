@@ -15,10 +15,10 @@ import type { ClickPrompt } from '@/features/ai/click-prompt'
 import type { ClickSelectTarget } from '@/features/ai/click-select'
 import {
   addClickSelectMatte,
-  clickSelectLayerPicture,
   queueClickSelect,
   queueClickSelectPreview,
-} from '@/features/ai/click-select-functions'
+} from '@/features/ai/click-select-client'
+import { layerPicture } from '@/features/ai/layer-picture-client'
 import { maskPreviewUrl } from '@/features/documents/image-urls'
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/jobs-client'
@@ -116,7 +116,7 @@ export class ClickSelectRun {
   ): Promise<void> {
     const request = { ...this.#place, prompt, ...join }
     if (!this.#browser) {
-      const queued = await queueClickSelect({ data: request })
+      const queued = await queueClickSelect(request)
       const done = cancelOnAbort(queued.id, signal)
       try {
         const ended = await followJob(queued.id, signal, (job) =>
@@ -136,7 +136,7 @@ export class ClickSelectRun {
       selection.width,
       selection.height,
     )
-    await addClickSelectMatte({ data: { request, matte: base64Of(matte) } })
+    await addClickSelectMatte({ ...request, matte: base64Of(matte) })
   }
 
   /** Reads the layer's pixels again on the next preview, as after the layer changed. */
@@ -156,9 +156,7 @@ export class ClickSelectRun {
     prompt: ClickPrompt,
     signal: AbortSignal,
   ): Promise<SelectionGreys | undefined> {
-    const queued = await queueClickSelectPreview({
-      data: { ...this.#place, prompt },
-    })
+    const queued = await queueClickSelectPreview({ ...this.#place, prompt })
     const done = cancelOnAbort(queued.id, signal)
     try {
       const ended = await waitForJob(queued.id, signal)
@@ -213,8 +211,9 @@ export class ClickSelectRun {
   }
 
   #layerPixels(): Promise<LayerPixels> {
-    this.#picture ??= clickSelectLayerPicture({
-      data: { documentId: this.#place.documentId, layerId: this.#place.fromId },
+    this.#picture ??= layerPicture({
+      documentId: this.#place.documentId,
+      layerId: this.#place.fromId,
     }).then(async ({ picture, left, top }) => ({
       pixels: await decodedPixels(bytesOf(picture)),
       left,

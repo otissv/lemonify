@@ -2,11 +2,19 @@ import type { Readable } from 'node:stream'
 
 import { stepsBefore, stepsThrough } from '@/features/pipeline/step-input'
 import { thumbnailStepIds } from '@/features/pipeline/step-thumbnails'
-import { ExportSettingsSchema } from '@/features/export/export-settings'
 import type {
   ExportFormat,
   ExportSettings,
 } from '@/features/export/export-settings'
+import {
+  exportRequestSchema,
+  previewRequestSchema,
+  thumbnailsRequestSchema,
+  workflowPreviewRequestSchema,
+  workflowThumbnailsRequestSchema,
+  workflowTilesRequestSchema,
+} from '@/features/render/render-requests'
+import type { ClearedResults } from '@/features/render/render-requests'
 import { writableExportFormats } from '@/features/export/server/export-formats'
 
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
@@ -37,10 +45,11 @@ import { exportFormatOptions } from '../tools/image-engine.ts'
 import {
   RENDER_MEDIA_TYPE,
   RenderKind,
+  SHOWN_RENDER_KINDS,
   isRenderKey,
 } from '../tools/render-store.ts'
 import type { RenderStore } from '../tools/render-store.ts'
-import { StoredPyramids } from '../tools/stored-pyramids.ts'
+import { StoredPyramids, tileAddressOf } from '../tools/stored-pyramids.ts'
 import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import { RenderError } from '../tools/render-error.ts'
 import { checkedInput } from './checked-input.ts'
@@ -49,35 +58,21 @@ import type { JobView } from '@/features/jobs/job-view'
 import { toView } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
 import { WorkerPool } from '@/features/ai/ai-tools'
-import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
+import type { PyramidInfo } from '@/lib/images/tile-pyramid'
 
 const BAD_PART = 'That is not something a document is drawn with.'
 const MISSING_DOCUMENT = 'That image does not exist.'
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RENDER = 'That picture is not available. Request it again.'
 
-const ONE_STEP_VIEW =
-  'Ask for the picture before a step or through it, not both.'
+const NOT_A_PICTURE = 'That is not a picture that can be asked for.'
+const BAD_EXPORT = 'The export settings are not valid.'
 const NO_SUCH_STEP = 'The document has no such step.'
 const NO_SUCH_NODE = 'The workflow has no such node.'
 const NOT_AN_AI_STEP = 'That step is not an AI step that is switched on.'
 const ALREADY_RUN = 'This AI step has already been run.'
 const EARLIER_FIRST = 'Run the earlier AI steps first.'
 const NO_MAX = Number.MAX_SAFE_INTEGER
-
-export type PreviewOptions = {
-  /** Show the picture this step acts on instead of the whole Pipeline. */
-  beforeStepId?: string
-  /** Show the picture this step leaves, with the steps after it left out. Not together with `beforeStepId`. */
-  throughStepId?: string
-}
-
-export type ThumbnailOptions = {
-  stepIds?: ReadonlyArray<string>
-  beforeStepIds?: ReadonlyArray<string>
-  /** Steps whose picture through them to keep as tiles, for the browser engines to draw the small pictures after them on (decision 36 of the browser preview to-do). */
-  tileStepIds?: ReadonlyArray<string>
-}
 
 function sameIds(
   asked: ReadonlyArray<string> | undefined,
@@ -108,29 +103,6 @@ export type OpenedRender = {
   mediaType: string
 }
 
-export type ClearedResults = {
-  removed: number
-}
-
-/**
- * Asks for pictures of a Document. Nothing here renders inline: every request
- * checks ownership, queues a Job and returns it, so a slow render never holds
- * a web request and the same rules apply to the website and the CLI.
- */
-/** Which input image a workflow's pictures show, and which nodes get thumbnails; each left out means the last image added, or every node. */
-export type WorkflowPictureOptions = {
-  nodeIds?: ReadonlyArray<string>
-  /** Nodes whose full-size picture is kept as tiles for the browser engines (decision 37 of the browser preview to-do). */
-  tileNodeIds?: ReadonlyArray<string>
-  sourceId?: string
-}
-
-/** The full-size workflow picture the browser engines draw on: through which node, with which input image. */
-export type WorkflowTilesOptions = {
-  throughStepId: string
-  sourceId?: string
-}
-
 const NOT_AN_INPUT_IMAGE =
   "That image is not one of the workflow's input images."
 
@@ -154,6 +126,11 @@ function requireInputImage(
   }
 }
 
+/**
+ * Asks for pictures of a Document. Nothing here renders inline: every request
+ * checks ownership, queues a Job and returns it, so a slow render never holds
+ * a web request and the same rules apply to the website and the CLI.
+ */
 export class RenderService {
   readonly #deps: RenderServiceDependencies
   readonly #pyramids: StoredPyramids
@@ -172,9 +149,9 @@ export class RenderService {
   requestPreview(
     actor: Actor,
     documentId: string,
-    options: PreviewOptions = {},
+    input: unknown = {},
   ): Promise<JobView> {
-    return this.#preview(actor, documentId, options, false)
+    return this.#preview(actor, documentId, input, false)
   }
 
   /**
@@ -186,22 +163,23 @@ export class RenderService {
   requestPictureTiles(
     actor: Actor,
     documentId: string,
-    options: PreviewOptions = {},
+    input: unknown = {},
   ): Promise<JobView> {
-    return this.#preview(actor, documentId, options, true)
+    return this.#preview(actor, documentId, input, true)
   }
 
   async #preview(
     actor: Actor,
     documentId: string,
-    options: PreviewOptions,
+    input: unknown,
     tiles: boolean,
   ): Promise<JobView> {
+    const { beforeStepId, throughStepId } = checkedInput(
+      previewRequestSchema,
+      input,
+      NOT_A_PICTURE,
+    )
     const document = await this.#owned(actor, documentId)
-    const { beforeStepId, throughStepId } = options
-    if (beforeStepId !== undefined && throughStepId !== undefined) {
-      throw new ValidationError(ONE_STEP_VIEW)
-    }
     if (
       (beforeStepId !== undefined &&
         stepsBefore(document.pipeline, beforeStepId) === undefined) ||
@@ -254,8 +232,9 @@ export class RenderService {
   async requestThumbnails(
     actor: Actor,
     documentId: string,
-    options: ThumbnailOptions = {},
+    input: unknown = {},
   ): Promise<JobView> {
+    const options = checkedInput(thumbnailsRequestSchema, input, NOT_A_PICTURE)
     const document = await this.#owned(actor, documentId)
     const ids = options.stepIds ?? thumbnailStepIds(document.pipeline.steps)
     const beforeIds = options.beforeStepIds ?? []
@@ -316,8 +295,13 @@ export class RenderService {
   async requestWorkflowThumbnails(
     actor: Actor,
     workflowId: string,
-    options: WorkflowPictureOptions = {},
+    input: unknown = {},
   ): Promise<JobView> {
+    const options = checkedInput(
+      workflowThumbnailsRequestSchema,
+      input,
+      NOT_A_PICTURE,
+    )
     const { nodeIds, sourceId } = options
     const workflow = await this.#ownedWorkflow(actor, workflowId)
     requireInputImage(workflow, sourceId)
@@ -365,12 +349,16 @@ export class RenderService {
    * image or revision replaces older ones (latest wins); asking again for the
    * same returns the Job already queued.
    */
-  requestWorkflowPreview(
+  async requestWorkflowPreview(
     actor: Actor,
     workflowId: string,
-    nodeId: string,
-    sourceId?: string,
+    input: unknown,
   ): Promise<JobView> {
+    const { nodeId, sourceId } = checkedInput(
+      workflowPreviewRequestSchema,
+      input,
+      NOT_A_PICTURE,
+    )
     return this.#workflowPreview(actor, workflowId, nodeId, sourceId, false)
   }
 
@@ -381,16 +369,21 @@ export class RenderService {
    * to-do). Latest wins among these only, so it never cancels the picture
    * shown beside the diagram, nor is cancelled by it.
    */
-  requestWorkflowPictureTiles(
+  async requestWorkflowPictureTiles(
     actor: Actor,
     workflowId: string,
-    options: WorkflowTilesOptions,
+    input: unknown,
   ): Promise<JobView> {
+    const { throughStepId, sourceId } = checkedInput(
+      workflowTilesRequestSchema,
+      input,
+      NOT_A_PICTURE,
+    )
     return this.#workflowPreview(
       actor,
       workflowId,
-      options.throughStepId,
-      options.sourceId,
+      throughStepId,
+      sourceId,
       true,
     )
   }
@@ -488,15 +481,15 @@ export class RenderService {
   async requestExport(
     actor: Actor,
     documentId: string,
-    settings: ExportSettings,
-    width?: number,
+    input: unknown,
   ): Promise<JobView> {
+    const { settings, width } = checkedInput(
+      exportRequestSchema,
+      input,
+      BAD_EXPORT,
+    )
     const document = await this.#owned(actor, documentId)
-    const checked = ExportSettingsSchema.safeParse(settings)
-    if (!checked.success) {
-      throw new ValidationError('The export settings are not valid.')
-    }
-    this.#checkOptions(checked.data)
+    this.#checkOptions(settings)
     requireCompletePlan(
       await this.#deps.planner.plan(document),
       document.pipeline,
@@ -509,7 +502,7 @@ export class RenderService {
           kind: JobKind.Export,
           documentId,
           revision: document.revision,
-          settings: checked.data,
+          settings,
           width,
         },
         pool: WorkerPool.Cpu,
@@ -553,7 +546,7 @@ export class RenderService {
   async fetch(
     actor: Actor,
     documentId: string,
-    kind: RenderKind,
+    kind: string,
     key: string,
   ): Promise<OpenedRender> {
     await this.#owned(actor, documentId)
@@ -580,13 +573,13 @@ export class RenderService {
     actor: Actor,
     documentId: string,
     key: string,
-    tile: TileAddress,
+    tile: string,
   ): Promise<EncodedTile> {
     await this.#owned(actor, documentId)
     const encoded = await this.#pyramids.tile(
       RenderKind.PreviewTiles,
       this.#renderKey(key),
-      tile,
+      tileAddressOf(tile),
     )
     if (encoded === undefined) throw new NotFoundError(MISSING_RENDER)
     return encoded
@@ -612,13 +605,13 @@ export class RenderService {
     actor: Actor,
     workflowId: string,
     key: string,
-    tile: TileAddress,
+    tile: string,
   ): Promise<EncodedTile> {
     await this.#ownedWorkflow(actor, workflowId)
     const encoded = await this.#pyramids.tile(
       RenderKind.PreviewTiles,
       this.#renderKey(key),
-      tile,
+      tileAddressOf(tile),
     )
     if (encoded === undefined) throw new NotFoundError(MISSING_RENDER)
     return encoded
@@ -634,22 +627,19 @@ export class RenderService {
   async fetchWorkflow(
     actor: Actor,
     workflowId: string,
-    kind: RenderKind,
+    kind: string,
     key: string,
   ): Promise<OpenedRender> {
     await this.#ownedWorkflow(actor, workflowId)
     return this.#openRender(kind, key)
   }
 
-  async #openRender(kind: RenderKind, key: string): Promise<OpenedRender> {
+  /** Only the kinds a page shows are given out. */
+  async #openRender(asked: string, key: string): Promise<OpenedRender> {
     const { renders } = this.#deps
-    let found: string | undefined
-    try {
-      found = await renders.find(kind, key)
-    } catch (error) {
-      if (error instanceof TypeError) throw new NotFoundError(MISSING_RENDER)
-      throw error
-    }
+    const kind = SHOWN_RENDER_KINDS.find((each) => each === asked)
+    if (kind === undefined) throw new NotFoundError(MISSING_RENDER)
+    const found = await renders.find(kind, this.#renderKey(key))
     if (found === undefined) throw new NotFoundError(MISSING_RENDER)
     return { stream: renders.open(kind, key), mediaType: RENDER_MEDIA_TYPE }
   }
@@ -708,7 +698,7 @@ export class RenderService {
     })
     const used = new Set<string>()
     for (const { key } of plan.aiSteps) used.add(key)
-    const stored = await this.#deps.results.list(actor, {
+    const stored = await this.#deps.results.kept(actor, {
       documentId,
       kind: ResultKind.AiStep,
     })

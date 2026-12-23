@@ -36,7 +36,7 @@ const AI_FIRST = 'Run the AI steps before Portrait focus first.'
 const NOT_AN_IMAGE = 'The depth is not an image.'
 const NO_DEPTH = 'Work out the depth first.'
 const OFF_CANVAS = 'That point is not on the canvas.'
-const NO_SUCH_DEPTH = 'That depth does not exist.'
+export const NO_SUCH_DEPTH = 'That depth does not exist.'
 const MAX_GREY = 255
 
 export interface PortraitDepthsDeps {
@@ -116,7 +116,7 @@ export class PortraitDepths {
   /** Keeps a depth, nearest white, with the document and gives it to the step with the key of the picture it was worked out from. */
   async save(
     actor: Actor,
-    request: PortraitDepthSave,
+    request: Omit<PortraitDepthSave, 'depth'>,
     png: Uint8Array,
   ): Promise<DocumentView> {
     await this.target(actor, request.documentId, request.stepId)

@@ -1,56 +1,59 @@
 import { z } from 'zod'
 
 import { ResultKind } from '../../../src/server/dao/result-dao.ts'
-import type { ResultRecord } from '../../../src/server/dao/result-dao.ts'
+import { RESULT_SORTS } from '../../../src/features/results/result-requests.ts'
+import { toResultView } from '../../../src/server/services/result-service.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { saveResult } from '../save-result.ts'
+import {
+  PAGE_FLAGS,
+  PAGE_SHAPE,
+  PAGE_SYNOPSIS,
+  pageHelp,
+} from './list-flags.ts'
 
 const id = z.string().min(1)
 
-function summary(record: ResultRecord) {
-  return {
-    id: record.id,
-    kind: record.kind,
-    fileName: record.fileName,
-    mediaType: record.mediaType,
-    bytes: record.bytes,
-    documentId: record.documentId,
-    stepId: record.stepId,
-    workflowRunId: record.workflowRunId,
-    createdAt: record.createdAt,
-  }
-}
+const text = z.string().optional()
 
 export const resultListCommand = defineAppCommand({
   name: 'result list',
-  summary: 'List your results',
-  synopsis: '[--document <id>] [--run <id>] [--kind <kind>]',
-  help: `Lists the images that cost work or that you asked for: AI step results,
-exports and workflow run images. Newest first.
+  summary: 'List your results, a page at a time',
+  synopsis: `[--document <id>] [--run <id>] [--kind <kind>] ${PAGE_SYNOPSIS}`,
+  help: `Lists a page of the images that cost work or that you asked for: AI step
+results, exports and workflow run images. Newest first. Prints next and
+previous, the cursors of the pages beside it, or null at an end of the list,
+and how much space all your results take of what you may use.
 
 Options:
   --document <id>      Only this document's results
   --run <id>           Only this workflow run's results
-  --kind <kind>        ${Object.values(ResultKind).join(', ')}`,
+  --kind <kind>        ${Object.values(ResultKind).join(', ')}
+${pageHelp(`${RESULT_SORTS.join(' (the default) or ')}, by when they were made`)}`,
   shape: {
-    document: id.optional(),
-    run: id.optional(),
-    kind: z.enum(ResultKind).optional(),
+    document: text,
+    run: text,
+    kind: text,
+    ...PAGE_SHAPE,
   },
   flags: {
     document: { type: 'string' },
     run: { type: 'string' },
     kind: { type: 'string' },
+    ...PAGE_FLAGS,
   },
   async run({ app, actor, options }) {
-    const found = await app.results.list(actor, {
-      documentId: options.document,
-      workflowRunId: options.run,
-      kind: options.kind,
+    const { document, run, ...page } = options
+    const { items, next, previous } = await app.results.list(actor, {
+      ...page,
+      documentId: document,
+      runId: run,
     })
     return {
-      results: found.map(summary),
-      usedBytes: await app.results.usedBytes(actor),
+      results: items,
+      next,
+      previous,
+      usage: await app.results.usage(actor),
     }
   },
 })
@@ -63,7 +66,7 @@ export const resultShowCommand = defineAppCommand({
   shape: { id },
   positionals: ['id'],
   async run({ app, actor, options }) {
-    return { result: summary(await app.results.get(actor, options.id)) }
+    return { result: toResultView(await app.results.get(actor, options.id)) }
   },
 })
 

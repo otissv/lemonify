@@ -1,11 +1,13 @@
 import type { Knex } from 'knex'
 
+import type { PageRequest } from '../../lists/page.ts'
 import type {
   ResultDao,
   ResultFilter,
   ResultKind,
   ResultRecord,
 } from '../result-dao.ts'
+import { pageRows } from './page-rows.ts'
 
 type ResultRow = {
   id: string
@@ -75,7 +77,7 @@ export class PostgresResultDao implements ResultDao {
     return row === undefined ? null : toRecord(row)
   }
 
-  async list(ownerId: string, filter: ResultFilter): Promise<ResultRecord[]> {
+  #filtered(ownerId: string, filter: ResultFilter): Knex.QueryBuilder {
     const query = this.#database('results').where({ owner_id: ownerId })
     if (filter.documentId !== undefined)
       query.andWhere({ document_id: filter.documentId })
@@ -83,9 +85,26 @@ export class PostgresResultDao implements ResultDao {
       query.andWhere({ workflow_run_id: filter.workflowRunId })
     }
     if (filter.kind !== undefined) query.andWhere({ kind: filter.kind })
-    const rows: ResultRow[] = await query
+    return query
+  }
+
+  async list(ownerId: string, filter: ResultFilter): Promise<ResultRecord[]> {
+    const rows: ResultRow[] = await this.#filtered(ownerId, filter)
       .orderBy('created_at', 'desc')
-      .orderBy('id', 'asc')
+      .orderBy('id', 'desc')
+    return rows.map(toRecord)
+  }
+
+  async listPage(
+    ownerId: string,
+    filter: ResultFilter,
+    request: PageRequest,
+  ): Promise<ResultRecord[]> {
+    const rows = await pageRows<ResultRow>(
+      this.#filtered(ownerId, filter),
+      { key: 'created_at', id: 'id' },
+      request,
+    )
     return rows.map(toRecord)
   }
 

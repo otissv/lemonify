@@ -1,4 +1,7 @@
-import type { AiToolRegistry } from '../../../src/server/ai/ai-tool-registry.ts'
+import type { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
+import type { AuthService } from '../../../src/server/services/auth-service.ts'
+import type { CreditService } from '../../../src/server/services/credit-service.ts'
+import type { RealtimeService } from '../../../src/server/services/realtime-service.ts'
 import type { WorkflowChange } from '../../../src/features/workflows/workflow-change.ts'
 import type { DocumentChange } from '../../../src/features/pipeline/document-change.ts'
 import type { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
@@ -12,6 +15,7 @@ import type { ColourRangeService } from '../../../src/server/services/colour-ran
 import type { TransparencyMaskService } from '../../../src/server/services/transparency-mask-service.ts'
 import type { OnnxMaskService } from '../../../src/server/services/onnx-mask-service.ts'
 import type { ClickSelectService } from '../../../src/server/services/click-select-service.ts'
+import type { LayerPictureService } from '../../../src/server/services/layer-picture-service.ts'
 import type { ObjectRemovalService } from '../../../src/server/services/object-removal-service.ts'
 import type { PortraitFocusService } from '../../../src/server/services/portrait-focus-service.ts'
 import type { BrowserAiSteps } from '../../../src/server/services/browser-ai-steps.ts'
@@ -124,7 +128,8 @@ import {
   sourceTextScriptCommand,
   sourceUsageCommand,
 } from './source.ts'
-import { userListCommand } from './user.ts'
+import { creditsCommand } from './credits.ts'
+import { userListCommand, userShowCommand } from './user.ts'
 import {
   workflowCancelCommand,
   workflowCreateCommand,
@@ -278,10 +283,6 @@ export const ONNX_MASK_COMMANDS = {
     documentStepPersonSelectionCommand,
     documentStepFaceSelectionCommand,
   ],
-  layerPicture: {
-    internal:
-      "gives the browser a layer's pixels when the website's Browser switch works a matte, depth or sky out there (AI tools decisions 7, 22 and 32); the CLI always works it out on the server (decision 4)",
-  },
   addMatte: {
     internal:
       "adds a matte or depth the browser worked out (AI tools decisions 7 and 22); the CLI's commands add the server's the same way",
@@ -294,10 +295,6 @@ export const CLICK_SELECT_COMMANDS = {
     screenOnly:
       "shows on the canvas what the clicks select so far while the person clicks (AI tools decision 13); nothing is saved, and the CLI's command adds the selection in one go",
   },
-  layerPicture: {
-    internal:
-      "gives the browser a layer's pixels when the website's Browser switch selects there (AI tools decision 7); the CLI always selects on the server (decision 4)",
-  },
   addMatte: {
     internal:
       "adds what the browser selected (AI tools decision 7); the CLI's command adds the server's selection the same way",
@@ -306,16 +303,18 @@ export const CLICK_SELECT_COMMANDS = {
 
 export const OBJECT_REMOVAL_COMMANDS = {
   queue: [documentStepRemoveObjectCommand],
-  layerPicture: {
-    internal:
-      "gives the browser a layer's pixels when the website's Browser switch fills there (AI tools decision 17); the CLI always fills on the server (decision 4)",
-  },
   addFill: {
     internal:
       "adds what the browser filled (AI tools decision 17); the CLI's command adds the server's fill the same way",
   },
 } as const satisfies Record<keyof ObjectRemovalService, Coverage>
 
+export const LAYER_PICTURE_COMMANDS = {
+  picture: {
+    internal:
+      "gives the browser a layer's pixels when the website's Browser switch runs an AI tool there (AI tools decisions 7, 17, 22 and 32); the CLI always runs it on the server (decision 4)",
+  },
+} as const satisfies Record<keyof LayerPictureService, Coverage>
 export const PORTRAIT_FOCUS_COMMANDS = {
   add: [documentStepPortraitFocusAddCommand],
   queueDepth: [
@@ -386,23 +385,20 @@ export const SOURCE_COMMANDS = {
 
 export const LUT_COMMANDS = {
   import: [lutImportCommand],
+  receive: [lutImportCommand],
   add: [lutImportCommand, lutExportCommand],
   list: [lutListCommand],
   standard: [lutListCommand],
   categories: [lutCategoriesCommand],
-  standardPage: {
-    screenOnly:
-      'pages the standard LUTs as the Library page scrolls; `lut list` lists them all',
+  held: { internal: 'which LUTs a document file brings are already there' },
+  lookUp: {
+    screenOnly: "names the LUTs a page shows; 'lut list' lists them by name",
   },
   usage: [lutUsageCommand],
   delete: [lutDeleteCommand],
-  deleteMany: [lutDeleteCommand],
   file: [lutExportCommand],
   get: { internal: 'other methods look a LUT up by id' },
   load: { internal: 'reads a stored LUT to write it as a file' },
-  open: {
-    screenOnly: 'serves the LUT the browser engines draw with',
-  },
   sweepOrphans: BACKGROUND,
 } as const satisfies Record<keyof LutService, Coverage>
 
@@ -445,7 +441,10 @@ export const RESULT_COMMANDS = {
   get: [resultShowCommand],
   open: [resultSaveCommand],
   delete: [resultDeleteCommand],
-  usedBytes: [resultListCommand],
+  kept: {
+    internal: 'every result that fits, for the services that work through them',
+  },
+  usage: [resultListCommand],
   assertWithinQuota: { internal: 'checked before a result is stored' },
   record: { internal: 'stores what a finished job made' },
   find: { internal: 'looks for a result a job would make again' },
@@ -603,12 +602,25 @@ export const IDEMPOTENCY_COMMANDS = {
 
 export const USER_COMMANDS = {
   list: [userListCommand],
+  me: [userShowCommand],
   resolveActor: { internal: 'how a command picks the user it acts as' },
 } as const satisfies Record<keyof UserService, Coverage>
 
 export const AI_TOOL_COMMANDS = {
   list: [aiToolsCommand],
   catalogue: [aiCatalogueCommand],
-  get: { internal: 'the services look a tool up to run or batch it' },
-  close: { internal: 'the app frees the loaded models when it shuts down' },
-} as const satisfies Record<keyof AiToolRegistry, Coverage>
+} as const satisfies Record<keyof AiToolService, Coverage>
+
+export const AUTH_COMMANDS = {
+  options: {
+    screenOnly: 'what the sign-in page shows; a command acts as --user',
+  },
+} as const satisfies Record<keyof AuthService, Coverage>
+
+export const CREDIT_COMMANDS = {
+  list: [creditsCommand],
+} as const satisfies Record<keyof CreditService, Coverage>
+
+export const REALTIME_COMMANDS = {
+  address: { screenOnly: 'where an open tab hears what changed' },
+} as const satisfies Record<keyof RealtimeService, Coverage>

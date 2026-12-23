@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ResultDao, ResultRecord } from '../result-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
+import type { ResultDao, ResultFilter, ResultRecord } from '../result-dao.ts'
 
 export type ResultFixture = {
   dao: ResultDao
@@ -78,6 +79,54 @@ export function resultDaoContract(
       expect(
         (await dao.list('ann', { kind: 'export' })).map((r) => r.id),
       ).toEqual(['b'])
+      await close()
+    })
+
+    it('gives a page of them in either order, from either side of a place', async () => {
+      const { dao, seedUser, seedDocument, close } = await create()
+      await seedUser('ann')
+      await seedUser('bea')
+      await seedDocument('doc-1', 'ann')
+      const inDocument = { documentId: 'doc-1' }
+      await dao.insert(result({ id: 'a', key: 'a', createdAt: T0 }))
+      await dao.insert(
+        result({ id: 'b', key: 'b', createdAt: T1, ...inDocument }),
+      )
+      await dao.insert(
+        result({ id: 'c', key: 'c', createdAt: T1, ...inDocument }),
+      )
+      await dao.insert(result({ id: 'd', key: 'd', ownerId: 'bea' }))
+      const idsOf = async (
+        filter: ResultFilter,
+        request: PageRequest,
+      ): Promise<string[]> =>
+        (await dao.listPage('ann', filter, request)).map(({ id }) => id)
+      const position = { key: T1, id: 'b' }
+
+      expect(await idsOf({}, { limit: 2, descending: true })).toEqual([
+        'c',
+        'b',
+      ])
+      expect(await idsOf({}, { limit: 2, descending: false })).toEqual([
+        'a',
+        'b',
+      ])
+      expect(
+        await idsOf(
+          {},
+          { limit: 5, descending: true, from: { position, backwards: false } },
+        ),
+      ).toEqual(['a'])
+      expect(
+        await idsOf(
+          {},
+          { limit: 5, descending: true, from: { position, backwards: true } },
+        ),
+      ).toEqual(['c'])
+      expect(await idsOf(inDocument, { limit: 5, descending: true })).toEqual([
+        'c',
+        'b',
+      ])
       await close()
     })
 

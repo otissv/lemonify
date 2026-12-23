@@ -175,8 +175,8 @@ describe('Face restoration in the browser (AI tools decision 44)', () => {
       signal: new AbortController().signal,
     })
     expect(fetched.sort()).toEqual([
-      '/api/onnx-models/tiny-faces/r.onnx',
-      '/api/onnx-models/tiny-faces/y.onnx',
+      '/api/v1/ai-models/tiny-faces/r.onnx',
+      '/api/v1/ai-models/tiny-faces/y.onnx',
     ])
     expect(created.sort()).toEqual(['restoreformer', 'yunet'])
     expect(asked).toEqual([detectorOutputNames(), ['2701']])

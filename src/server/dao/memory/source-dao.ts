@@ -10,17 +10,14 @@ import type {
   SourceRecord,
   WordMatch,
 } from '../source-dao.ts'
+import { nameKey } from './name-key.ts'
 import { pageItems } from './page-rows.ts'
 import type { MemoryStore } from './store.ts'
-
-const DIGITS = 20
 
 function keyOf(source: SourceRecord, sort: ImageSort): string | number {
   if (sort === 'largest') return source.bytes
   if (sort !== 'name') return source.createdAt
-  return source.fileName
-    .toLowerCase()
-    .replace(/\d+/g, (number) => number.padStart(DIGITS, '0'))
+  return nameKey(source.fileName)
 }
 
 export class MemorySourceDao implements SourceDao {

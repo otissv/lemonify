@@ -8,7 +8,7 @@ import {
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
-import { onlyImage } from '@/features/library/chosen-images'
+import { onlyItem } from '@/features/library/list-choice'
 import type { ChosenImages } from '@/features/library/chosen-images'
 import {
   LibraryActionBar,
@@ -105,7 +105,7 @@ export function LibraryActions({
 }: LibraryActionsProps): React.JSX.Element {
   const actions = useLibraryActions(chosen)
   const navigate = useNavigate()
-  const only = onlyImage(chosen)
+  const only = onlyItem(chosen)
   const [asking, setAsking] = useState<Asking | undefined>(undefined)
   const reasonId = useId()
   const blocked = inUse(usage)

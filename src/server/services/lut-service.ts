@@ -1,13 +1,32 @@
 import path from 'node:path'
-import type { Readable } from 'node:stream'
+import { Readable } from 'node:stream'
 import sharp from 'sharp'
+import type { z } from 'zod'
+
+import type { ListQuery } from '@/features/lists/list-query'
+import {
+  MAX_REFUSALS_SHOWN,
+  lookUpQuerySchema,
+} from '@/features/lists/selection'
+import { LutRefusedBecause } from '@/features/luts/deleted-luts'
+import type { DeletedLuts, RefusedLut } from '@/features/luts/deleted-luts'
 
 import { parseCube, writeCube } from '@/features/luts/cube-file'
 import { lutFromHald, lutToHald } from '@/features/luts/hald'
 import { LutFormat } from '@/features/luts/lut-export'
 import { LutFileError, decodeLut, encodeLut } from '@/features/luts/lut'
 import type { Lut } from '@/features/luts/lut'
-import type { LutSummary } from '@/features/luts/lut.schema'
+import {
+  lutFileQuerySchema,
+  lutListQuerySchema,
+  lutSelectionSchema,
+  standardLutListQuerySchema,
+} from '@/features/luts/lut-requests'
+import type {
+  LutSort,
+  StandardLutListQuery,
+} from '@/features/luts/lut-requests'
+import type { LutPage, LutSummary } from '@/features/luts/lut.schema'
 import { categoriesOf } from '@/features/luts/standard-catalogue'
 import type {
   LutCategory,
@@ -16,32 +35,30 @@ import type {
 } from '@/features/luts/standard-catalogue'
 
 import type { DocumentDao } from '../dao/document-dao.ts'
-import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
-import type { LutDao, LutRecord, LutShelf } from '../dao/lut-dao.ts'
+import {
+  LUT_IN_USE_MESSAGE,
+  MISSING_LUT_MESSAGE,
+  canUseLut,
+} from '../dao/lut-dao.ts'
+import type { LutDao, LutOrder, LutRecord, LutsAsked } from '../dao/lut-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
-import {
-  ConflictError,
-  ErrorKind,
-  LimitError,
-  NotFoundError,
-  ValidationError,
-  isAppError,
-} from '../errors.ts'
+import { LimitError, NotFoundError, ValidationError } from '../errors.ts'
+import { guardLutUpload } from '../http/upload-guard.ts'
+import type { ReceivedUpload } from '../http/upload-guard.ts'
+import { pageOf } from '../lists/page.ts'
+import { selectedIds, wordsOf } from '../lists/selected.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { SourceStore } from '../tools/source-store.ts'
+import { checkedInput } from './checked-input.ts'
 import { cleanFileName } from './source-service.ts'
 import { namedUsers } from './used-items.ts'
 import type { NamedItem } from '@/features/pipeline/named-item'
 
-/** How many standard LUTs one page of the Library page's list holds. */
-export const STANDARD_LUT_PAGE = 48
 /** The largest LUT file that is read: a cube of 129 points a side is under 60 MB. */
 export const MAX_LUT_FILE_BYTES = 64 * 1024 * 1024
-/** The most LUTs one request may delete. */
-export const MAX_LUTS_PER_DELETE = 1000
 /** The side of the largest Hald image, level 11, squared. */
 const MAX_HALD_PIXELS = 1331 * 1331
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -49,7 +66,20 @@ const NOT_TEXT = 'A LUT file is a cube text file or a Hald PNG image.'
 const BAD_PNG = 'The PNG image could not be read.'
 const KEEPS_STANDARD = 'Standard LUTs cannot be deleted.'
 const NOTHING_TO_DELETE = 'Choose at least one LUT to delete.'
-const TOO_MANY_TO_DELETE = `Delete at most ${MAX_LUTS_PER_DELETE} LUTs at once.`
+const BAD_LIST = 'That is not a way to list LUTs.'
+const BAD_IDS = 'Ask for 1 to 100 LUTs by id.'
+const BAD_FORMAT = 'A LUT is written as cube or hald.'
+/** How many LUTs one statement deletes. */
+const DELETE_BATCH = 500
+const STORED_MEDIA_TYPE = 'application/octet-stream'
+
+const ORDERS: Readonly<
+  Record<LutSort, { order: LutOrder; descending: boolean }>
+> = {
+  newest: { order: 'createdAt', descending: true },
+  oldest: { order: 'createdAt', descending: false },
+  name: { order: 'name', descending: false },
+}
 
 export type LutServiceDependencies = {
   luts: LutDao
@@ -65,27 +95,15 @@ export type LutServiceDependencies = {
   catalogue: StandardCatalogue
 }
 
-export type OpenedLut = {
-  stream: Readable
-  name: string
-  bytes: number
-}
-
-/** A LUT written out as a file to save. */
+/** A LUT as a file: as it is kept, or written out in a format to save. */
 export type LutFile = {
   fileName: string
   mediaType: string
-  bytes: Buffer
+  bytes: number
+  stream: Readable
+  /** Whether it is the LUT as it is kept, which never changes. */
+  isStored: boolean
 }
-
-/** Why one LUT of a delete was not deleted. */
-export type RefusedLut = {
-  id: string
-  kind: typeof ErrorKind.NotFound | typeof ErrorKind.Conflict
-  reason: string
-}
-
-export type DeletedLuts = { deleted: string[]; refused: RefusedLut[] }
 
 export function toLutSummary(lut: LutRecord): LutSummary {
   const { id, name, category, subcategory, description } = lut
@@ -185,23 +203,13 @@ async function haldFile(lut: Lut): Promise<Buffer> {
       .toBuffer()
   } catch (error) {
     if (!(error instanceof LutFileError)) throw error
-    throw new ValidationError(error.message, { cause: error })
+    throw new ValidationError(error.message, { cause: error, field: 'format' })
   }
 }
 
 /** The name a LUT is listed by: its file's name without the extension. */
 function lutName(fileName: string): string {
   return path.parse(cleanFileName(fileName)).name
-}
-
-function refusalOf(id: string, error: unknown): RefusedLut {
-  if (
-    isAppError(error) &&
-    (error.kind === ErrorKind.NotFound || error.kind === ErrorKind.Conflict)
-  ) {
-    return { id, kind: error.kind, reason: error.message }
-  }
-  throw error
 }
 
 function inUseMessage(users: ReadonlyArray<NamedItem>): string {
@@ -220,6 +228,15 @@ export class LutService {
 
   constructor(deps: LutServiceDependencies) {
     this.#deps = deps
+  }
+
+  /** Adds a LUT a request brought, once what the request says of it holds. */
+  async receive(actor: Actor, received: ReceivedUpload): Promise<LutSummary> {
+    const { body, fileName } = guardLutUpload(
+      received,
+      this.#deps.maxUploadBytes,
+    )
+    return toLutSummary(await this.import(actor, body, fileName))
   }
 
   /** Adds the LUT a cube file or Hald PNG holds (LUT decision 7). */
@@ -271,19 +288,58 @@ export class LutService {
     }
   }
 
-  list(actor: Actor): Promise<LutRecord[]> {
-    return this.#deps.luts.listByOwner(actor.userId)
+  /** Which of these LUTs the person's library has already, by content hash. */
+  held(actor: Actor, hashes: ReadonlyArray<string>): Promise<Set<string>> {
+    return this.#deps.luts.heldHashes(actor.userId, hashes)
   }
 
-  /** The standard LUTs, the same for every User, by category and name; only those of a category or subcategory when asked. */
-  async standard(shelf: Partial<LutShelf> = {}): Promise<LutRecord[]> {
-    this.#checkShelf(shelf)
-    const { category, subcategory } = shelf
-    const found: LutRecord[] = []
-    for (const lut of await this.#deps.luts.listStandard()) {
-      if (category !== undefined && lut.category !== category) continue
-      if (subcategory !== undefined && lut.subcategory !== subcategory) continue
-      found.push(lut)
+  /** A page of the person's own LUTs. `input` is what the list takes, still to be checked. */
+  async list(actor: Actor, input: unknown = {}): Promise<LutPage> {
+    const query = checkedInput(lutListQuerySchema, input, BAD_LIST)
+    const { order, descending } = ORDERS[query.sort]
+    const asked = { ownerId: actor.userId, words: wordsOf(query.q) }
+    return this.#page(query, asked, order, descending)
+  }
+
+  /** A page of the standard LUTs, the same for every User. */
+  async standard(input: unknown = {}): Promise<LutPage> {
+    const query = checkedInput(standardLutListQuerySchema, input, BAD_LIST)
+    const { q, category, subcategory } = query
+    this.#checkShelf(query)
+    const asked = { ownerId: null, words: wordsOf(q), category, subcategory }
+    const isDescending = query.sort === 'name_descending'
+    // A cursor belongs to its shelf as it does to its search.
+    const within = JSON.stringify([q, category, subcategory])
+    return this.#page({ ...query, q: within }, asked, 'name', isDescending)
+  }
+
+  async #page(
+    query: ListQuery,
+    asked: LutsAsked,
+    order: LutOrder,
+    descending: boolean,
+  ): Promise<LutPage> {
+    const { luts } = this.#deps
+    const page = await pageOf(query, {
+      descending,
+      find: (request) => luts.listPage(asked, order, request),
+      positionOf: ({ lut, key }) => ({ key, id: lut.id }),
+    })
+    return {
+      ...page,
+      items: page.items.map(({ lut }) => toLutSummary(lut)),
+      total: await luts.count(asked),
+    }
+  }
+
+  /** The LUTs asked for by id, in that order; one that is not there, or someone else's, is left out. */
+  async lookUp(actor: Actor, input: unknown): Promise<LutSummary[]> {
+    const { ids } = checkedInput(lookUpQuerySchema, input, BAD_IDS)
+    const known = await this.#byId(actor, ids)
+    const found: LutSummary[] = []
+    for (const id of new Set(ids)) {
+      const lut = known.get(id)
+      if (lut !== undefined) found.push(toLutSummary(lut))
     }
     return found
   }
@@ -291,22 +347,6 @@ export class LutService {
   /** The categories and subcategories the standard LUTs are filed under. */
   categories(): LutCategory[] {
     return categoriesOf(this.#deps.catalogue)
-  }
-
-  /** One page of a shelf of standard LUTs, and the name the next starts after. */
-  async standardPage(
-    shelf: LutShelf,
-    after?: string,
-  ): Promise<{ luts: LutRecord[]; next: string | null }> {
-    this.#checkShelf(shelf)
-    const found = await this.#deps.luts.listStandardPage(
-      shelf,
-      after,
-      STANDARD_LUT_PAGE + 1,
-    )
-    const luts = found.slice(0, STANDARD_LUT_PAGE)
-    const last = found.length > luts.length ? luts.at(-1) : undefined
-    return { luts, next: last?.name ?? null }
   }
 
   async get(actor: Actor, id: string): Promise<LutRecord> {
@@ -317,32 +357,48 @@ export class LutService {
     return lut
   }
 
-  /** The stored LUT, as the browser engines read it. */
-  async open(actor: Actor, id: string): Promise<OpenedLut> {
-    const lut = await this.get(actor, id)
-    return {
-      stream: await this.#deps.store.open(lut.contentHash),
-      name: lut.name,
-      bytes: lut.bytes,
-    }
+  async load(actor: Actor, id: string): Promise<Lut> {
+    const { contentHash, bytes } = await this.get(actor, id)
+    return this.#read(contentHash, bytes)
   }
 
-  async load(actor: Actor, id: string): Promise<Lut> {
-    const { stream, bytes } = await this.open(actor, id)
+  async #read(contentHash: string, bytes: number): Promise<Lut> {
+    const stream = await this.#deps.store.open(contentHash)
     return decodeLut(await readAll(stream, bytes))
   }
 
-  /** The LUT as a cube file or Hald PNG (LUT decision 3). */
-  async file(actor: Actor, id: string, format: LutFormat): Promise<LutFile> {
-    const { name, ownerId } = await this.get(actor, id)
-    const lut = await this.load(actor, id)
-    if (format === LutFormat.Hald) {
-      const bytes = await haldFile(lut)
-      return { fileName: `${name}.png`, mediaType: 'image/png', bytes }
+  /** The LUT as it is kept, which the drawing engines read, or as a cube file or Hald PNG when `input` names the format (LUT decision 3). */
+  async file(actor: Actor, id: string, input: unknown = {}): Promise<LutFile> {
+    const { format } = checkedInput(lutFileQuerySchema, input, BAD_FORMAT)
+    const lut = await this.get(actor, id)
+    const { name, contentHash, bytes } = lut
+    if (format !== undefined) return this.#written(lut, format)
+    return {
+      fileName: `${name}.lut`,
+      mediaType: STORED_MEDIA_TYPE,
+      bytes,
+      stream: await this.#deps.store.open(contentHash),
+      isStored: true,
     }
-    const comments = ownerId === null ? this.#creditOf(id) : []
-    const bytes = Buffer.from(writeCube(lut, name, comments), 'utf8')
-    return { fileName: `${name}.cube`, mediaType: 'text/plain', bytes }
+  }
+
+  async #written(
+    { id, ownerId, name, contentHash, bytes }: LutRecord,
+    format: LutFormat,
+  ): Promise<LutFile> {
+    const lut = await this.#read(contentHash, bytes)
+    const isHald = format === LutFormat.Hald
+    const credit = ownerId === null ? this.#creditOf(id) : []
+    const written = isHald
+      ? await haldFile(lut)
+      : Buffer.from(writeCube(lut, name, credit), 'utf8')
+    return {
+      fileName: `${name}.${isHald ? 'png' : 'cube'}`,
+      mediaType: isHald ? 'image/png' : 'text/plain',
+      bytes: written.byteLength,
+      stream: Readable.from([written]),
+      isStored: false,
+    }
   }
 
   /** The User's documents and workflows that use the LUT now. */
@@ -351,36 +407,82 @@ export class LutService {
     return this.#usersOf(actor.userId, id)
   }
 
-  /** Forgets a LUT nothing uses, naming what uses it otherwise; its file goes with the next sweep. */
-  async delete(actor: Actor, id: string): Promise<void> {
-    await this.#delete(actor, id)
-    this.#changed(actor)
-  }
-
-  /** Deletes each LUT, as `delete` does, and says why each one it could not delete was refused. */
-  async deleteMany(
-    actor: Actor,
-    ids: ReadonlyArray<string>,
-  ): Promise<DeletedLuts> {
-    const unique = [...new Set(ids)]
-    if (unique.length === 0) throw new ValidationError(NOTHING_TO_DELETE)
-    if (unique.length > MAX_LUTS_PER_DELETE) {
-      throw new ValidationError(TOO_MANY_TO_DELETE)
-    }
-    const result: DeletedLuts = { deleted: [], refused: [] }
+  /**
+   * Forgets each chosen LUT nothing uses (see `usage`), and says why each
+   * other one was left. `input` says which, by id or as all of the person's
+   * own. Their files go with the next sweep.
+   */
+  async delete(actor: Actor, input: unknown): Promise<DeletedLuts> {
+    const selection = checkedInput(lutSelectionSchema, input, NOTHING_TO_DELETE)
+    const ids = await this.#chosen(actor, selection)
+    const { luts } = this.#deps
+    const left: string[] = []
+    let deleted = 0
     try {
-      for (const id of unique) {
-        try {
-          await this.#delete(actor, id)
-          result.deleted.push(id)
-        } catch (error) {
-          result.refused.push(refusalOf(id, error))
-        }
+      for (let start = 0; start < ids.length; start += DELETE_BATCH) {
+        const batch = ids.slice(start, start + DELETE_BATCH)
+        const gone = new Set(await luts.deleteUnused(actor.userId, batch))
+        deleted += gone.size
+        for (const id of batch) if (!gone.has(id)) left.push(id)
       }
     } finally {
-      if (result.deleted.length > 0) this.#changed(actor)
+      if (deleted > 0) this.#changed(actor)
     }
-    return result
+    const refusals = await this.#refusals(
+      actor,
+      left.slice(0, MAX_REFUSALS_SHOWN),
+    )
+    return { deleted, refused: left.length, refusals }
+  }
+
+  async #chosen(
+    actor: Actor,
+    selection: z.output<typeof lutSelectionSchema>,
+  ): Promise<string[]> {
+    if ('ids' in selection) return [...new Set(selection.ids)]
+    const { q = '', sort } = selection
+    const { order, descending } = ORDERS[sort]
+    const asked = { ownerId: actor.userId, words: wordsOf(q) }
+    const found = await this.#deps.luts.matching(asked, order, descending)
+    return selectedIds(found, selection, 'LUTs')
+  }
+
+  async #refusals(
+    actor: Actor,
+    ids: ReadonlyArray<string>,
+  ): Promise<RefusedLut[]> {
+    const known = await this.#byId(actor, ids)
+    const refusals: RefusedLut[] = []
+    for (const id of ids) {
+      refusals.push({ id, ...(await this.#refusalOf(actor, known.get(id))) })
+    }
+    return refusals
+  }
+
+  async #refusalOf(
+    actor: Actor,
+    lut: LutRecord | undefined,
+  ): Promise<Omit<RefusedLut, 'id'>> {
+    if (lut === undefined) {
+      const because = LutRefusedBecause.Missing
+      return { name: null, because, reason: MISSING_LUT_MESSAGE }
+    }
+    const { id, name, ownerId } = lut
+    if (ownerId === null) {
+      const because = LutRefusedBecause.Standard
+      return { name, because, reason: KEEPS_STANDARD }
+    }
+    const users = await this.#usersOf(actor.userId, id)
+    const reason = users.length === 0 ? LUT_IN_USE_MESSAGE : inUseMessage(users)
+    return { name, because: LutRefusedBecause.InUse, reason }
+  }
+
+  async #byId(
+    actor: Actor,
+    ids: ReadonlyArray<string>,
+  ): Promise<Map<string, LutRecord>> {
+    const found = await this.#deps.luts.findUsable(actor.userId, ids)
+    return new Map(found.map((lut) => [lut.id, lut]))
   }
 
   /** Removes stored files no LUT points at and that are older than the grace period. */
@@ -398,7 +500,10 @@ export class LutService {
     return removed
   }
 
-  #checkShelf({ category, subcategory }: Partial<LutShelf>): void {
+  #checkShelf({
+    category,
+    subcategory,
+  }: Pick<StandardLutListQuery, 'category' | 'subcategory'>): void {
     const categories = this.categories()
     const chosen = categories.filter(
       ({ id }) => category === undefined || id === category,
@@ -422,22 +527,6 @@ export class LutService {
     const entry = luts.find((lut) => lut.id === id)
     const source = entry === undefined ? undefined : sources[entry.source]
     return source === undefined ? [] : creditComments(source)
-  }
-
-  /** The check names what uses the LUT; the database has the last word, so a late user is read again to name it. */
-  async #delete(actor: Actor, id: string): Promise<void> {
-    const { ownerId } = await this.get(actor, id)
-    if (ownerId === null) throw new ConflictError(KEEPS_STANDARD)
-    const users = await this.#usersOf(actor.userId, id)
-    if (users.length > 0) throw new ConflictError(inUseMessage(users))
-    try {
-      await this.#deps.luts.delete(id)
-    } catch (error) {
-      if (!(isAppError(error) && error.kind === ErrorKind.Conflict)) throw error
-      const late = await this.#usersOf(actor.userId, id)
-      if (late.length === 0) throw error
-      throw new ConflictError(inUseMessage(late), { cause: error })
-    }
   }
 
   async #usersOf(ownerId: string, id: string): Promise<NamedItem[]> {

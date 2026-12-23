@@ -1,12 +1,17 @@
 import { ConflictError } from '../../errors.ts'
-import { LUT_IN_USE_MESSAGE, planStandardSync } from '../lut-dao.ts'
+import { LUT_IN_USE_MESSAGE, canUseLut, planStandardSync } from '../lut-dao.ts'
 import type {
   LutDao,
+  LutListItem,
+  LutOrder,
   LutRecord,
-  LutShelf,
+  LutsAsked,
   StandardLutRecord,
   UserLutRecord,
 } from '../lut-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
+import { nameKey } from './name-key.ts'
+import { pageItems } from './page-rows.ts'
 import type { MemoryStore } from './store.ts'
 
 export class MemoryLutDao implements LutDao {
@@ -35,40 +40,67 @@ export class MemoryLutDao implements LutDao {
     return this.#store.luts.get(id) ?? null
   }
 
-  async listByOwner(ownerId: string): Promise<LutRecord[]> {
-    return [...this.#store.luts.values()]
-      .filter((lut) => lut.ownerId === ownerId)
-      .sort(
-        (a, b) =>
-          b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+  /** The LUTs of a list, in no order. */
+  #asked({ ownerId, words, category, subcategory }: LutsAsked): LutRecord[] {
+    return [...this.#store.luts.values()].filter((lut) => {
+      const name = lut.name.toLowerCase()
+      return (
+        lut.ownerId === ownerId &&
+        (category === undefined || lut.category === category) &&
+        (subcategory === undefined || lut.subcategory === subcategory) &&
+        words.every((word) => name.includes(word.toLowerCase()))
       )
+    })
   }
 
-  async listStandard(): Promise<LutRecord[]> {
-    return [...this.#store.luts.values()]
-      .filter((lut) => lut.ownerId === null)
-      .sort(
-        (a, b) =>
-          String(a.category).localeCompare(String(b.category)) ||
-          a.name.localeCompare(b.name, 'en'),
-      )
+  async listPage(
+    asked: LutsAsked,
+    order: LutOrder,
+    request: PageRequest,
+  ): Promise<LutListItem[]> {
+    const items = this.#asked(asked).map((lut) => ({
+      lut,
+      key: order === 'name' ? nameKey(lut.name) : lut.createdAt,
+    }))
+    return pageItems(items, ({ lut, key }) => ({ key, id: lut.id }), request)
   }
 
-  async listStandardPage(
-    { category, subcategory }: LutShelf,
-    after: string | undefined,
-    limit: number,
+  async count(asked: LutsAsked): Promise<number> {
+    return this.#asked(asked).length
+  }
+
+  async matching(
+    asked: LutsAsked,
+    order: LutOrder,
+    descending: boolean,
+  ): Promise<string[]> {
+    const limit = Number.MAX_SAFE_INTEGER
+    const all = await this.listPage(asked, order, { limit, descending })
+    return all.map(({ lut }) => lut.id)
+  }
+
+  async findUsable(
+    userId: string,
+    ids: ReadonlyArray<string>,
   ): Promise<LutRecord[]> {
-    const page: LutRecord[] = []
-    for (const lut of await this.listStandard()) {
-      if (page.length === limit) break
-      if (lut.category !== category) continue
-      if (subcategory !== undefined && lut.subcategory !== subcategory) continue
-      if (after === undefined || lut.name.localeCompare(after, 'en') > 0) {
-        page.push(lut)
-      }
+    const found: LutRecord[] = []
+    for (const id of new Set(ids)) {
+      const lut = await this.findById(id)
+      if (canUseLut(lut, userId)) found.push(lut)
     }
-    return page
+    return found
+  }
+
+  async heldHashes(
+    ownerId: string,
+    hashes: ReadonlyArray<string>,
+  ): Promise<Set<string>> {
+    const held = this.#asked({ ownerId, words: [] })
+    return new Set(
+      held
+        .map(({ contentHash }) => contentHash)
+        .filter((hash) => hashes.includes(hash)),
+    )
   }
 
   async findStandardByHash(contentHash: string): Promise<LutRecord | null> {
@@ -83,9 +115,22 @@ export class MemoryLutDao implements LutDao {
     this.#store.luts.delete(id)
   }
 
+  async deleteUnused(
+    ownerId: string,
+    ids: ReadonlyArray<string>,
+  ): Promise<string[]> {
+    const deleted: string[] = []
+    for (const { id, ownerId: owner } of await this.findUsable(ownerId, ids)) {
+      if (owner === null || this.#isUsed(id)) continue
+      this.#store.luts.delete(id)
+      deleted.push(id)
+    }
+    return deleted
+  }
+
   async syncStandard(luts: ReadonlyArray<StandardLutRecord>): Promise<void> {
     const { added, changed, dropped } = planStandardSync(
-      await this.listStandard(),
+      this.#asked({ ownerId: null, words: [] }),
       luts,
     )
     for (const id of dropped) {

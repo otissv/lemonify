@@ -4,13 +4,15 @@ import { useEffect } from 'react'
 
 import { createRealtimeClient } from '@/features/realtime/realtime-client'
 import type { RealtimeClient } from '@/features/realtime/realtime-client'
-import { getRealtimeUrl } from '@/features/realtime/realtime-functions'
+import { realtimeAddressQuery } from '@/features/realtime/realtime-address-query'
 import { createRealtimeSync } from '@/features/realtime/realtime-sync'
 import { RealtimeStatus } from '@/features/realtime/realtime-client'
 import { readAllAgain } from '@/features/auth/session-query'
 import { documentAfterDelete } from '@/features/app/document-after-delete'
 import { documentLists } from '@/features/documents/documents-queries'
 import { keybindingsChanged } from '@/features/keybindings/keybindings-queries'
+import { lutsChanged } from '@/features/luts/luts-queries'
+import { resultsChanged } from '@/features/results/results-queries'
 import {
   captionsChanged,
   imageSearchChanged,
@@ -65,6 +67,8 @@ export function useRealtime(): void {
       },
       runChanged: (runId) => runChanged(queryClient, runId),
       keybindingsChanged: () => keybindingsChanged(queryClient),
+      lutsChanged: () => lutsChanged(queryClient),
+      resultsChanged: () => resultsChanged(queryClient),
       openItemId: () => itemIdFromPath(router.state.location.pathname),
       leaveItem: (deleted) => {
         const nextId =
@@ -88,8 +92,9 @@ export function useRealtime(): void {
       client?.retryNow()
     }
 
-    getRealtimeUrl()
-      .then((url) => {
+    queryClient
+      .fetchQuery(realtimeAddressQuery)
+      .then(({ url }) => {
         if (stopped) return
         client = createRealtimeClient({
           url,

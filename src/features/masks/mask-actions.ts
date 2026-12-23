@@ -7,7 +7,7 @@ import {
   withMaskStep,
 } from '@/features/masks/mask'
 import type { MaskStep, StepMask } from '@/features/masks/mask'
-import { transferredMask } from '@/features/masks/mask-functions'
+import { transferredMask } from '@/features/masks/mask-client'
 import type { CarriedMask, Stroke } from '@/features/painting/stroke'
 import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import {
@@ -51,7 +51,7 @@ export async function transferMask(
   move: boolean,
 ): Promise<string> {
   try {
-    const mask = await transferredMask({ data: { documentId, fromId, toId } })
+    const mask = await transferredMask({ documentId, fromId, toId })
     await applyEdit(documentId, {
       type: 'set-masks',
       masks: [

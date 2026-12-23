@@ -10,6 +10,7 @@ import { guardAddress } from '../http/guard.ts'
 import type { HttpRuntime } from '../http/guard.ts'
 import { withHeaders } from '../limits/limit-headers.ts'
 import { inRequest, withTab } from '../http/request-scope.ts'
+import { KEPT_FOREVER } from '../http/stream-response.ts'
 import { StreamedFile } from '../http/streamed-file.ts'
 import type { ApiContext } from './api-base.ts'
 import {
@@ -20,9 +21,6 @@ import {
   wrongMethod,
 } from './api-failure.ts'
 import { endpointsAt } from './api-addresses.ts'
-
-/** The bodies that are files, which go to the handler as they arrive. */
-const FILE_TYPE = /^(image\/|application\/(octet-stream|zip)\b)/
 
 export type Api = {
   handle(request: Request, address: string): Promise<Response>
@@ -43,11 +41,10 @@ export function serveApi<TContract extends AnyContractRouter>(
     customErrorResponseBodyEncoder: encodeFailure,
     rootInterceptors: [
       (options) => {
-        const { request } = options.context
+        const { request, kind } = options.context
         const { body } = request
-        const type = request.headers.get('content-type') ?? ''
-        if (body === null || !FILE_TYPE.test(type)) return options.next()
-        // oRPC would read the whole file into memory first.
+        if (body === null || kind !== 'upload') return options.next()
+        // The body is a file, whatever its type says; oRPC would read all of it into memory first.
         return options.next({
           ...options,
           request: { ...options.request, body: async () => body },
@@ -80,7 +77,8 @@ export function serveApi<TContract extends AnyContractRouter>(
     const { method, url } = request
     const path = new URL(url).pathname.slice(API_PREFIX.length)
     const here = endpointsAt(contract, path)
-    const kind = here.find((each) => each.method === method)?.kind ?? 'default'
+    const endpoint = here.find((each) => each.method === method)
+    const kind = endpoint?.kind ?? 'default'
     try {
       await guardAddress(
         guard,
@@ -97,7 +95,11 @@ export function serveApi<TContract extends AnyContractRouter>(
     })
     // oRPC would read the whole file into memory first.
     if (context.file !== undefined) return context.file.response()
-    if (matched) return response
+    if (matched) {
+      if (response.ok && endpoint?.isImmutable === true)
+        headers.set('Cache-Control', KEPT_FOREVER)
+      return response
+    }
     return here.length === 0
       ? nothingHere()
       : wrongMethod(here.map((each) => each.method))

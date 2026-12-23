@@ -7,7 +7,7 @@ import {
   editSelection,
   setSelection,
 } from '@/features/painting/painting-actions'
-import { wandArea } from '@/features/painting/select-functions'
+import { wandArea } from '@/features/painting/paint-bucket-client'
 import type {
   SelectionShape,
   SelectionShapeMode,
@@ -388,14 +388,12 @@ export function WandOverlay({
     finding.current = true
     try {
       const area = await wandArea({
-        data: {
-          documentId,
-          stepId,
-          request: {
-            at,
-            tolerance: settings.tolerance,
-            contiguous: settings.contiguous,
-          },
+        documentId,
+        stepId,
+        request: {
+          at,
+          tolerance: settings.tolerance,
+          contiguous: settings.contiguous,
         },
       })
       setNotice(selectShape(documentId, stepId, { kind: 'area', area }, mode))

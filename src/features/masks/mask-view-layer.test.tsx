@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { asStepMask } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
-import { maskViewImage } from '@/features/masks/mask-functions'
+import { maskViewImage } from '@/features/masks/mask-client'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
@@ -21,7 +21,7 @@ import {
 
 import { MaskViewLayer } from './mask-view-layer'
 
-vi.mock('@/features/masks/mask-functions', () => ({
+vi.mock('@/features/masks/mask-client', () => ({
   transferredMask: vi.fn(),
   maskViewImage: vi.fn(),
 }))
@@ -211,13 +211,13 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     render(<MaskViewLayer documentId={DOCUMENT_ID} />)
 
     await waitFor(() => {
-      expect(maskViewImage).toHaveBeenCalledWith({
-        data: expect.objectContaining({
+      expect(maskViewImage).toHaveBeenCalledWith(
+        expect.objectContaining({
           documentId: DOCUMENT_ID,
           stepId: id,
           of: 'mask',
         }),
-      })
+      )
     })
   })
 

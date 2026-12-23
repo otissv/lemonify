@@ -2,8 +2,10 @@ import { z } from 'zod'
 
 import { ClickPromptSchema } from '@/features/ai/click-prompt'
 import { StoredAreaSchema } from '@/features/ai/object-area'
-import { UpscaleSettingsSchema } from '@/features/upscale/upscale-settings'
-import type { UpscaleCatalogue } from '@/features/upscale/upscale-settings'
+import {
+  UpscaleSettingsSchema,
+  upscaleCatalogueSchema,
+} from '@/features/upscale/upscale-settings'
 
 /** The ids of the AI tools a Step can run. Adding a tool adds an id, a settings schema and a row in `AI_TOOLS`. */
 export enum AiToolId {
@@ -40,12 +42,13 @@ export enum AiOutput {
   StepInput = 'step-input',
 }
 
-export interface AiToolSummary {
-  id: AiToolId
-  label: string
-  pool: WorkerPool
-  output: AiOutput
-}
+export const aiToolSummarySchema = z.object({
+  id: z.enum(AiToolId),
+  label: z.string(),
+  pool: z.enum(WorkerPool),
+  output: z.enum(AiOutput),
+})
+export type AiToolSummary = z.infer<typeof aiToolSummarySchema>
 
 /** What the client and the server both know about each AI tool; the engine and batching live in the server's registry. */
 export const AI_TOOLS: Readonly<Record<AiToolId, AiToolSummary>> = {
@@ -342,57 +345,59 @@ export type AiToolSettings =
 export type AiContent<Step extends { tool: unknown; settings: unknown }> =
   Step extends unknown ? Pick<Step, 'tool' | 'settings'> : never
 
+const namedModelSchema = z.object({ name: z.string(), description: z.string() })
+
 /** One model Denoise or Face restoration offers. */
-export interface NamedModelSummary {
-  name: string
-  description: string
+export type NamedModelSummary = z.infer<typeof namedModelSchema>
+
+function namedModelsSchema<TTool extends AiToolId>(tool: TTool) {
+  return z.object({
+    tool: z.literal(tool),
+    defaultModel: z.string(),
+    models: z.array(namedModelSchema).readonly(),
+  })
 }
+
+const denoiseCatalogueSchema = namedModelsSchema(AiToolId.Denoise)
+const faceRestoreCatalogueSchema = namedModelsSchema(AiToolId.FaceRestore)
+const colouriseCatalogueSchema = namedModelsSchema(AiToolId.Colourise)
+const lowLightCatalogueSchema = namedModelsSchema(AiToolId.LowLight)
 
 /** Denoise's models and which one a new step starts with. */
-export interface DenoiseCatalogue {
-  tool: AiToolId.Denoise
-  defaultModel: string
-  models: ReadonlyArray<NamedModelSummary>
-}
-
+export type DenoiseCatalogue = z.infer<typeof denoiseCatalogueSchema>
 /** Face restoration's models and which one a new step starts with. */
-export interface FaceRestoreCatalogue {
-  tool: AiToolId.FaceRestore
-  defaultModel: string
-  models: ReadonlyArray<NamedModelSummary>
-}
-
+export type FaceRestoreCatalogue = z.infer<typeof faceRestoreCatalogueSchema>
 /** Colourise's models and which one a new step starts with. */
-export interface ColouriseCatalogue {
-  tool: AiToolId.Colourise
-  defaultModel: string
-  models: ReadonlyArray<NamedModelSummary>
-}
-
+export type ColouriseCatalogue = z.infer<typeof colouriseCatalogueSchema>
 /** Low-light enhance's models and which one a new step starts with. */
-export interface LowLightCatalogue {
-  tool: AiToolId.LowLight
-  defaultModel: string
-  models: ReadonlyArray<NamedModelSummary>
-}
+export type LowLightCatalogue = z.infer<typeof lowLightCatalogueSchema>
 
 /** One model Deblur offers: the kind of blur it takes away. */
-export interface DeblurModelSummary extends NamedModelSummary {
-  blur: DeblurBlur
-}
+const deblurModelSchema = namedModelSchema.extend({ blur: z.enum(DeblurBlur) })
+export type DeblurModelSummary = z.infer<typeof deblurModelSchema>
 
 /** Deblur's models, one for each kind of blur, and the blur a new step starts with (AI tools decisions 65 and 66). */
-export interface DeblurCatalogue {
-  tool: AiToolId.Deblur
-  defaultBlur: DeblurBlur
-  models: ReadonlyArray<DeblurModelSummary>
-}
+const deblurCatalogueSchema = z.object({
+  tool: z.literal(AiToolId.Deblur),
+  defaultBlur: z.enum(DeblurBlur),
+  models: z.array(deblurModelSchema).readonly(),
+})
+export type DeblurCatalogue = z.infer<typeof deblurCatalogueSchema>
 
 /** The models an AI step's tool offers and which one a new step starts with, named by the tool so each tool's own kind of model can be told apart. Upscale's models say which scales and noise levels they support. */
-export type AiCatalogue =
-  | ({ tool: AiToolId.Upscale } & UpscaleCatalogue)
-  | DenoiseCatalogue
-  | FaceRestoreCatalogue
-  | ColouriseCatalogue
-  | DeblurCatalogue
-  | LowLightCatalogue
+export const aiCatalogueSchema = z.discriminatedUnion('tool', [
+  upscaleCatalogueSchema.extend({ tool: z.literal(AiToolId.Upscale) }),
+  denoiseCatalogueSchema,
+  faceRestoreCatalogueSchema,
+  colouriseCatalogueSchema,
+  deblurCatalogueSchema,
+  lowLightCatalogueSchema,
+])
+export type AiCatalogue = z.infer<typeof aiCatalogueSchema>
+
+/** An AI tool the server can run, with the models it offers when it is one that adds a step. */
+export const aiToolOfferSchema = z.object({
+  tool: aiToolSummarySchema,
+  catalogue: aiCatalogueSchema.nullable(),
+})
+export type AiToolOffer = z.infer<typeof aiToolOfferSchema>

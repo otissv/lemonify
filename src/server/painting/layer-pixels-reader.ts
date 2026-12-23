@@ -10,6 +10,7 @@ import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { findStep } from '@/features/pipeline/pipeline'
 import type { Pipeline } from '@/features/pipeline/pipeline'
+import { withMaskImages } from '@/features/pipeline/plan/stroke-images'
 import type { DocumentDao } from '../dao/document-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -24,6 +25,8 @@ import type { SourceStore } from '../tools/source-store.ts'
 
 const MISSING_STEP = 'That step is not in the pipeline.'
 const IMAGE_GONE = 'This image is no longer available.'
+const SELECTION_IMAGE_GONE =
+  'An image that a selection painted under reads is no longer available.'
 
 /** What reading a pixel layer's own pixels needs: its strokes, and its owner's images. */
 export interface LayerPixelsDeps {
@@ -64,16 +67,19 @@ async function imageOf(
 
 async function paintingOf(
   deps: LayerPixelsDeps,
+  actor: Actor,
   documentId: string,
   layer: PixelLayerStep,
-): Promise<PaintStroke[]> {
+): Promise<ReadonlyArray<PaintStroke>> {
   const head = layer.painting?.head
   if (head === undefined) return []
   const chain = await deps.documents.strokeChain(documentId, head)
   if (chain.length === 0) throw new ValidationError(PAINTING_GONE)
   const strokes: PaintStroke[] = []
   for (const { stroke, digest } of chain) strokes.push({ stroke, digest })
-  return strokes
+  const readable = await withMaskImages(strokes, ownedImage(actor.userId, deps))
+  if (readable === undefined) throw new ValidationError(SELECTION_IMAGE_GONE)
+  return readable
 }
 
 /**
@@ -89,7 +95,7 @@ export async function readLayerPixels(
   layer: PixelLayerStep,
 ): Promise<ReadLayer> {
   const image = await imageOf(deps, actor, layer)
-  const painting = await paintingOf(deps, documentId, layer)
+  const painting = await paintingOf(deps, actor, documentId, layer)
   const settings = layerSettingsOf(layer)
   const raster = await layerPixels(canvas, image, painting, settings)
   return { image, raster, frame: layerFrame(canvas, image, settings) }

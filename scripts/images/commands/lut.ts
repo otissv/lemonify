@@ -1,7 +1,6 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { Readable } from 'node:stream'
 
 import { z } from 'zod'
 
@@ -11,13 +10,26 @@ import {
   LutFormat,
   LutFormatSchema,
 } from '../../../src/features/luts/lut-export.ts'
-import { ValidationError } from '../../../src/server/errors.ts'
-import {
-  MAX_LUTS_PER_DELETE,
-  toLutSummary,
-} from '../../../src/server/services/lut-service.ts'
+import { LutRefusedBecause } from '../../../src/features/luts/deleted-luts.ts'
+import { ErrorKind, ValidationError } from '../../../src/server/errors.ts'
+import { toLutSummary } from '../../../src/server/services/lut-service.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { writeAtomically } from '../save-result.ts'
+import {
+  CHOSEN_FLAGS,
+  CHOSEN_LIMIT,
+  CHOSEN_SHAPE,
+  chosenHelp,
+  chosenSynopsis,
+  selectionOf,
+} from './chosen-items.ts'
+import {
+  LIST_FLAGS,
+  LIST_SHAPE,
+  LIST_SYNOPSIS,
+  listHelp,
+  listQuery,
+} from './list-flags.ts'
 
 const id = z.string().min(1)
 
@@ -47,36 +59,45 @@ Importing the same LUT again returns the same one.`,
 
 export const lutListCommand = defineAppCommand({
   name: 'lut list',
-  summary: 'List your LUTs',
-  synopsis: '[--standard] [--category <id>] [--subcategory <id>]',
-  help: `Lists the LUTs in your library, newest first. With --standard, lists
-instead the standard LUTs that ship with Lemonify, which every User can use in
-a LUT step and nobody can delete, each with its name, category, subcategory
-and description. \`lut categories\` lists the categories and subcategories, and
-\`credits\` says who made the LUTs.
+  summary: 'List your LUTs, or the standard ones, a page at a time',
+  synopsis: `[--standard] [--category <id>] [--subcategory <id>] ${LIST_SYNOPSIS}`,
+  help: `Lists a page of the LUTs in your library. With --standard, lists instead the
+standard LUTs that ship with Lemonify, which every User can use in a LUT step
+and nobody can delete, each with its name, category, subcategory and
+description. \`lut categories\` lists the categories and subcategories, and
+\`credits\` says who made the LUTs. Prints total, how many there are in all, and
+next and previous, the cursors of the pages beside it, or null at an end of the
+list.
 
 Options:
-  --standard           List the standard LUTs, by category and name
+  --standard           List the standard LUTs
   --category <id>      List one category of standard LUTs
-  --subcategory <id>   List one subcategory, of that category or of all`,
+  --subcategory <id>   List one subcategory, of that category or of all
+${listHelp({
+  search: 'List those whose name holds every word of <text>',
+  sort: 'newest (the default), oldest or name; for the standard LUTs, name (the default) or name_descending',
+})}`,
   shape: {
     standard: z.boolean().default(false),
     category: id.optional(),
     subcategory: id.optional(),
+    ...LIST_SHAPE,
   },
   flags: {
     standard: { type: 'boolean' },
     category: { type: 'string' },
     subcategory: { type: 'string' },
+    ...LIST_FLAGS,
   },
   async run({ app, actor, options }) {
     const { standard, category, subcategory } = options
-    if (!standard && category === undefined && subcategory === undefined) {
-      const own = await app.luts.list(actor)
-      return { luts: own.map(toLutSummary) }
-    }
-    const luts = await app.luts.standard({ category, subcategory })
-    return { luts: luts.map(toLutSummary) }
+    const isStandard =
+      standard || category !== undefined || subcategory !== undefined
+    const query = listQuery(options)
+    const { items, ...page } = isStandard
+      ? await app.luts.standard({ ...query, category, subcategory })
+      : await app.luts.list(actor, query)
+    return { luts: items, ...page }
   },
 })
 
@@ -108,18 +129,28 @@ A LUT is deleted only when this list is empty.`,
 export const lutDeleteCommand = defineAppCommand({
   name: 'lut delete',
   summary: 'Delete LUTs nothing uses',
-  synopsis: '<id> [<id>…]',
-  help: `Deletes each LUT, at most ${MAX_LUTS_PER_DELETE} at once. A LUT that a document
-or a workflow uses (see \`lut usage\`), or that is not yours, is refused with
-the reason; the others are still deleted. Prints the ids deleted and each
-refusal, and exits with the code of the first refusal (3 not found, 4 in
-use), or 0 when every LUT was deleted.`,
-  shape: { ids: z.array(id).min(1).max(MAX_LUTS_PER_DELETE) },
+  synopsis: chosenSynopsis('lutId'),
+  help: `Deletes each LUT named, ${CHOSEN_LIMIT}, or with --all every one of yours.
+A LUT that a document or a workflow uses (see \`lut usage\`), that ships with
+Lemonify, or that is not yours, is refused; the others are still deleted. Prints
+how many were deleted and refused, and the first refusals with their reasons,
+and exits with the code of the first (3 not found, 4 in use or a standard LUT),
+or 0 when every LUT was deleted.
+
+Options:
+${chosenHelp({ id: 'lutId', one: 'LUT', command: 'lut list --search' })}`,
+  shape: CHOSEN_SHAPE,
   variadic: 'ids',
+  flags: CHOSEN_FLAGS,
   async run({ app, actor, options }) {
-    return app.luts.deleteMany(actor, options.ids)
+    return app.luts.delete(actor, selectionOf(options, 'LUTs'))
   },
-  failure: (result) => result.refused[0]?.kind,
+  failure: ({ refusals: [first] }) => {
+    if (first === undefined) return undefined
+    return first.because === LutRefusedBecause.Missing
+      ? ErrorKind.NotFound
+      : ErrorKind.Conflict
+  },
 })
 
 export const lutExportCommand = defineAppCommand({
@@ -159,17 +190,8 @@ Options:
       grid,
       format,
     })
-    const file = await app.luts.file(actor, exported.lut.id, format)
-    const written = await writeAtomically(
-      out,
-      file.fileName,
-      Readable.from([file.bytes]),
-    )
-    return {
-      path: written,
-      bytes: file.bytes.byteLength,
-      lut: toLutSummary(exported.lut),
-      leftOut: exported.leftOut,
-    }
+    const file = await app.luts.file(actor, exported.lut.id, { format })
+    const written = await writeAtomically(out, file.fileName, file.stream)
+    return { path: written, bytes: file.bytes, ...exported }
   },
 })

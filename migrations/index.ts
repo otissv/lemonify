@@ -21,6 +21,8 @@ import { databaseIdentityMigration } from './20261223000100-database-identity.ts
 import { workflowListMigration } from './20261223000200-workflow-list.ts'
 import { jobListMigration } from './20261223000300-job-list.ts'
 import { imageListMigration } from './20261224000100-image-list.ts'
+import { lutListMigration } from './20261224000200-lut-list.ts'
+import { resultListMigration } from './20261224000300-result-list.ts'
 
 export type Migration = {
   name: string
@@ -51,4 +53,6 @@ export const MIGRATIONS: readonly Migration[] = [
   workflowListMigration,
   jobListMigration,
   imageListMigration,
+  lutListMigration,
+  resultListMigration,
 ]

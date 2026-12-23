@@ -41,19 +41,6 @@ export interface MaskViewPicture {
   greys: Uint8Array<ArrayBuffer>
 }
 
-/** A mask's greys as the server draws them for a mask only it can read: where they lie in the mask's space, and the greys as a one-channel PNG in base64. */
-export interface DrawnMaskView {
-  box: Box
-  scale: number
-  width: number
-  height: number
-  png: string
-}
-
-/** What the canvas shows a mask of while it is edited: a step's own mask or a mask layer's, or a pixel layer's selection in Quick Mask. */
-export const MASK_VIEW_OF = ['mask', 'selection'] as const
-export type MaskViewOf = (typeof MASK_VIEW_OF)[number]
-
 /** The selection that covers what a mask shows, in the mask's own space (the canvas's size): the mask loaded whole, as Load mask as selection loads one. `painting` carries the strokes of its painting, which only the server reads. */
 export function maskViewSelection(
   mask: Mask,

@@ -12,8 +12,10 @@ import type {
   SourceRecord,
   WordMatch,
 } from '../source-dao.ts'
+import { HOLDS_WORDS } from './holds-words.ts'
 import { pageRows } from './page-rows.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
+import { retryWhileLinked } from './retry-while-linked.ts'
 
 type SourceRow = {
   id: string
@@ -26,14 +28,6 @@ type SourceRow = {
   height: number
   created_at: string
 }
-
-const DELETE_ATTEMPTS = 5
-
-/** Whether a column holds every one of the words; one with nothing in it holds none. */
-const HOLDS_WORDS = `(
-  select coalesce(bool_and(strpos(lower(coalesce(??, '')), word) > 0), true)
-  from unnest(?::text[]) as word
-)`
 
 const SORT_COLUMNS: Record<ImageSort, string> = {
   newest: 'created_at',
@@ -192,39 +186,23 @@ export class PostgresSourceDao implements SourceDao {
     return rows.map(({ id, found_by }) => ({ id, by: found_by }))
   }
 
-  /**
-   * A document or workflow may be given an image between the look at what uses
-   * it and its delete, which then fails as a whole; the next try sees the use.
-   */
   async deleteUnused(
     ownerId: string,
     ids: ReadonlyArray<string>,
   ): Promise<string[]> {
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        return await this.#deleteUnusedNow(ownerId, ids)
-      } catch (error) {
-        if (!isForeignKeyViolation(error)) throw error
-        if (attempt === DELETE_ATTEMPTS) {
-          throw new ConflictError(SOURCE_IN_USE_MESSAGE, { cause: error })
-        }
-      }
-    }
-  }
-
-  async #deleteUnusedNow(
-    ownerId: string,
-    ids: ReadonlyArray<string>,
-  ): Promise<string[]> {
-    const { rows } = await this.#database.raw<{ rows: Array<{ id: string }> }>(
-      `delete from sources s
-       where s.owner_id = ? and s.id = any(?::text[])
-         and not exists (select 1 from document_operands d where d.source_id = s.id)
-         and not exists (select 1 from workflow_operands w where w.source_id = s.id)
-       returning s.id`,
-      [ownerId, [...ids]],
-    )
-    return rows.map(({ id }) => id)
+    return retryWhileLinked(SOURCE_IN_USE_MESSAGE, async () => {
+      const { rows } = await this.#database.raw<{
+        rows: Array<{ id: string }>
+      }>(
+        `delete from sources s
+         where s.owner_id = ? and s.id = any(?::text[])
+           and not exists (select 1 from document_operands d where d.source_id = s.id)
+           and not exists (select 1 from workflow_operands w where w.source_id = s.id)
+         returning s.id`,
+        [ownerId, [...ids]],
+      )
+      return rows.map(({ id }) => id)
+    })
   }
 
   async delete(id: string): Promise<void> {

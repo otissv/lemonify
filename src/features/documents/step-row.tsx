@@ -286,7 +286,7 @@ export function StepRow({
         </div>
       )}
       {maskSteps}
-      <div className="flex items-center justify-end gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1">
         {status.running && (
           <Button
             variant="secondary"

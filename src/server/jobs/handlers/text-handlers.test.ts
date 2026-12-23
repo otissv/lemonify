@@ -173,7 +173,7 @@ describe('ReadTextHandler (AI tools decisions 94 and 95)', () => {
 
   it("reads the library again with the person's new script, replacing the old text", async () => {
     await texts.put('src-1', LATIN, 'Old', '')
-    await texts.setScript('ann', ENGLISH, '')
+    await texts.setScript('ann', { script: ENGLISH, updatedAt: '' }, null)
     const report = await runOne(item(reading(undefined, ENGLISH)))
     expect(report.outcome).toMatchObject({ result: { worked: 3 } })
     expect(await texts.find('src-1')).toMatchObject({
@@ -183,7 +183,7 @@ describe('ReadTextHandler (AI tools decisions 94 and 95)', () => {
   })
 
   it("does nothing for a script that is no longer the person's", async () => {
-    await texts.setScript('ann', ENGLISH, '')
+    await texts.setScript('ann', { script: ENGLISH, updatedAt: '' }, null)
     expect((await runOne(item(reading()))).outcome).toMatchObject({
       result: { worked: 0 },
     })

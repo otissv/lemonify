@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import {
   PortraitDepthSchema,
   PortraitFocusSettingsSchema,
@@ -29,6 +30,8 @@ export const PortraitDepthSaveSchema = z.strictObject({
   documentId: id,
   stepId: id,
   from: PortraitDepthSchema.shape.from,
+  /** The depth as a PNG, nearest white. */
+  depth: PictureBase64Schema,
 })
 export type PortraitDepthSave = z.input<typeof PortraitDepthSaveSchema>
 
@@ -40,3 +43,12 @@ export const PortraitFocusAtSchema = z.strictObject({
   y: z.number().nonnegative(),
 })
 export type PortraitFocusAt = z.input<typeof PortraitFocusAtSchema>
+
+/** The picture a Portrait focus step blurs, for a browser to work the depth out from (decision 28). */
+export const pictureBeforeSchema = z.object({
+  /** A PNG in base64. */
+  picture: z.string(),
+  /** Names the picture; it goes back with the depth. */
+  from: z.string(),
+})
+export type PictureBefore = z.infer<typeof pictureBeforeSchema>

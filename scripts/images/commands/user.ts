@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { parseWithSchema } from '../../../src/lib/images/validation.ts'
 import type { UserRecord } from '../../../src/server/dao/user-dao.ts'
+import { defineAppCommand } from '../app-command.ts'
 import { withApp } from '../app-session.ts'
 import { PROGRAM, defineCommand, parseCliArgs } from '../cli.ts'
 import type { ArgsOptions, ParsedCommand } from '../cli.ts'
@@ -47,4 +48,17 @@ export const userListCommand = defineCommand({
   parse,
   run,
   format,
+})
+
+export const userShowCommand = defineAppCommand({
+  name: 'user show',
+  summary: 'Print the user the commands act as',
+  synopsis: '',
+  help: `Prints the user every command that works on a user's images acts as: the one
+named by --user or LEMONIFY_USER, or the only user.`,
+  shape: {},
+  async run({ app, actor }) {
+    return { user: await app.users.me(actor) }
+  },
+  format: ({ user }) => `${user.name}  ${user.email}`,
 })

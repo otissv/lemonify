@@ -33,12 +33,8 @@ import {
   FROM_DOCUMENT_SHAPE,
   workflowFromDocumentCommand,
 } from './create-from.ts'
-import {
-  CHOSEN_FLAGS,
-  CHOSEN_HELP,
-  CHOSEN_SHAPE,
-  withChosen,
-} from './chosen-images.ts'
+import { CHOSEN_HELP, withChosen } from './chosen-images.ts'
+import { CHOSEN_FLAGS, CHOSEN_SHAPE } from './chosen-items.ts'
 import {
   LIST_FLAGS,
   LIST_SHAPE,

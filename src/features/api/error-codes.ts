@@ -41,7 +41,7 @@ export const ERROR_CODES = {
   selection_changed: {
     status: 409,
     meaning:
-      'All the images were chosen, and they are not as many as count says. Read the list again, then choose.',
+      'All of them were chosen, and they are not as many as count says. Read the list again, then choose.',
   },
   key_in_use: {
     status: 409,

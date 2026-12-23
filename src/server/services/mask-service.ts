@@ -1,5 +1,4 @@
 import sharp from 'sharp'
-import { z } from 'zod'
 
 import { maskPainting } from '@/features/masks/mask-reads'
 import type { MaskReads } from '@/features/masks/mask-reads'
@@ -8,21 +7,17 @@ import { transferredMask } from '@/features/masks/mask-transfer'
 import type { StepMask } from '@/features/masks/mask'
 import { maskOf, stepsSourceIds } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
+import { maskViewPicture, maskViewSelection } from '@/features/masks/mask-view'
 import {
-  MASK_VIEW_OF,
-  maskViewPicture,
-  maskViewSelection,
-} from '@/features/masks/mask-view'
-import type { DrawnMaskView, MaskViewOf } from '@/features/masks/mask-view'
-import { SelectionSchema } from '@/features/painting/selection'
+  maskViewRequestSchema,
+  outlineRequestSchema,
+} from '@/features/masks/mask-requests'
 import type { Selection, SelectionShape } from '@/features/painting/selection'
 import {
-  MAX_OUTLINE_SIDE,
   selectionOutline,
   selectionOutlineScale,
 } from '@/features/painting/selection-outline'
-import type { DrawnOutline } from '@/features/painting/selection-outline'
-import { StrokeClipSchema } from '@/features/painting/stroke'
+import type { DrawnMask, MaskViewOf } from '@/features/masks/mask-requests'
 import { InvalidChangeError } from '@/features/pipeline/document-change'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { findStep, PipelineStepKind } from '@/features/pipeline/pipeline'
@@ -35,6 +30,8 @@ import { ValidationError } from '../errors.ts'
 import { ownedImage } from '../render/used-pictures.ts'
 import { loadedMaskInputs } from '../tools/loaded-mask-inputs.ts'
 import type { SourceStore } from '../tools/source-store.ts'
+
+import { checkedInput } from './checked-input.ts'
 
 const MISSING_DOCUMENT = 'Document not found.'
 
@@ -50,17 +47,9 @@ export interface MaskServiceDeps {
   sourceStore: SourceStore
 }
 
-const OUTLINE_REQUEST = z.object({
-  selection: SelectionSchema,
-  clip: StrokeClipSchema,
-  longestSide: z.number().int().min(1).max(MAX_OUTLINE_SIDE),
-})
 const IMAGE_GONE = 'An image the selection reads is no longer available.'
-const VIEW_REQUEST = z.object({
-  of: z.enum(MASK_VIEW_OF),
-  clip: StrokeClipSchema,
-  longestSide: z.number().int().min(1).max(MAX_OUTLINE_SIDE),
-})
+const BAD_OUTLINE = 'That selection outline cannot be drawn.'
+const BAD_VIEW = 'That mask cannot be shown.'
 const MISSING_STEP = 'That step is not in the pipeline.'
 const NO_MASK_TO_SHOW = 'That step has no mask to show.'
 const QUICK_MASK_PIXEL_LAYER = 'Quick Mask works on a pixel layer only.'
@@ -154,28 +143,20 @@ export class MaskService {
    * shared outline code, as the browser draws every other selection's edge,
    * for the screen only.
    */
-  async selectionOutline(
-    actor: Actor,
-    selection: Selection,
-    clip: ReadonlyArray<readonly [number, number]>,
-    longestSide: number,
-  ): Promise<DrawnOutline> {
-    const asked = OUTLINE_REQUEST.safeParse({ selection, clip, longestSide })
-    if (!asked.success)
-      throw new ValidationError('That selection outline cannot be drawn.')
-    const paths = await this.#imagePaths(actor, asked.data.selection)
-    const scale = selectionOutlineScale(asked.data.clip, asked.data.longestSide)
+  async selectionOutline(actor: Actor, input: unknown): Promise<DrawnMask> {
+    const { selection, clip, longestSide } = checkedInput(
+      outlineRequestSchema,
+      input,
+      BAD_OUTLINE,
+    )
+    const paths = await this.#imagePaths(actor, selection)
+    const scale = selectionOutlineScale(clip, longestSide)
     const inputsOf = await loadedMaskInputs(
-      asked.data.selection.steps,
+      selection.steps,
       { x: scale, y: scale },
       (sourceId) => paths.get(sourceId),
     )
-    const outline = selectionOutline(
-      asked.data.selection,
-      asked.data.clip,
-      asked.data.longestSide,
-      inputsOf,
-    )
+    const outline = selectionOutline(selection, clip, longestSide, inputsOf)
     const png = await sharp(Buffer.from(outline.data.buffer), {
       raw: { width: outline.width, height: outline.height, channels: 4 },
     })
@@ -202,17 +183,18 @@ export class MaskService {
     actor: Actor,
     documentId: string,
     stepId: string,
-    of: MaskViewOf,
-    clip: ReadonlyArray<readonly [number, number]>,
-    longestSide: number,
-  ): Promise<DrawnMaskView> {
-    const asked = VIEW_REQUEST.safeParse({ of, clip, longestSide })
-    if (!asked.success) throw new ValidationError('That mask cannot be shown.')
+    input: unknown,
+  ): Promise<DrawnMask> {
+    const { of, clip, longestSide } = checkedInput(
+      maskViewRequestSchema,
+      input,
+      BAD_VIEW,
+    )
     const record = await this.#owned(actor, documentId)
     const step = findStep(record.pipeline, stepId)?.step
     if (step === undefined) throw new ValidationError(MISSING_STEP)
-    const selection = await this.#viewedSelection(record, step, asked.data.of)
-    const scale = selectionOutlineScale(asked.data.clip, asked.data.longestSide)
+    const selection = await this.#viewedSelection(record, step, of)
+    const scale = selectionOutlineScale(clip, longestSide)
     const paths =
       selection === undefined
         ? new Map<string, string>()
@@ -222,12 +204,7 @@ export class MaskService {
       { x: scale, y: scale },
       (sourceId) => paths.get(sourceId),
     )
-    const picture = maskViewPicture(
-      selection,
-      asked.data.clip,
-      asked.data.longestSide,
-      inputsOf,
-    )
+    const picture = maskViewPicture(selection, clip, longestSide, inputsOf)
     const png = await sharp(Buffer.from(picture.greys.buffer), {
       raw: { width: picture.width, height: picture.height, channels: 1 },
     })

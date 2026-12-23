@@ -7,10 +7,11 @@ import {
   REPEAT_CODES,
   REQUEST_ID_HEADER,
   SHARED_CODES,
+  SIGNED_IN_CODES,
 } from '@/features/api/endpoint'
 import { failureSchema } from '@/features/api/failure'
 
-import { isAt } from '../api/api-addresses.ts'
+import { addressesOf, isAt } from '../api/api-addresses.ts'
 import type { Api } from '../api/api-server.ts'
 import { SHARED } from '../api/api-schemas.ts'
 import { describeApi } from '../api/openapi-document.ts'
@@ -20,6 +21,7 @@ const JSON_TYPE = 'application/json'
 /** Codes any endpoint can answer with; the shared checks have tests of their own. */
 const COMMON: ReadonlySet<string> = new Set([
   ...SHARED_CODES,
+  ...SIGNED_IN_CODES,
   ...CHANGE_CODES,
   ...REPEAT_CODES,
 ])
@@ -108,11 +110,14 @@ export class DescribedApi {
     return response
   }
 
-  /** What the document promises of the endpoints under these addresses and no test had answered: each endpoint's success and each of its own codes. */
-  untried(...addresses: string[]): string[] {
+  /** What the document promises of these parts of the contract and no test had answered: each endpoint's success and each of its own codes. */
+  untried(...parts: AnyContractRouter[]): string[] {
+    const names = new Set(
+      parts.flatMap(addressesOf).map(({ method, path }) => `${method} ${path}`),
+    )
     const untried: string[] = []
-    for (const { name, path, responses } of this.#operations) {
-      if (!addresses.some((address) => path.startsWith(address))) continue
+    for (const { name, responses } of this.#operations) {
+      if (!names.has(name)) continue
       for (const [status, response] of Object.entries(responses)) {
         if (Number(status) < FIRST_ERROR_STATUS) {
           if (!this.#seen.has(`${name} ${status}`)) {

@@ -6,7 +6,7 @@ Tabs of the same account stay in step. When one tab saves, undoes, redoes, renam
 
 Uploading a new image to the library or deleting one sends `sources.changed` (`SourceService`; uploading an image the person already has sends nothing, and a delete of several images sends one event when at least one went). The tab that made the change knows it from the reply, so the event names that tab, which passes over it. Any other tab reads the page of images it shows again, keeping the old one on screen meanwhile and once however many changes arrive while it reads, and the library page lets go of a selected image that is gone, so an image deleted with `source delete` never stays on screen to be acted on. What uses an image (the details panel's "Used by", and whether Delete is allowed) is read again whenever a document or workflow changes or is made or deleted, as those events say, since any of them may start or stop using an image.
 
-Importing, exporting or deleting a LUT sends `luts.changed` (`LutService`; adding a LUT the person already has sends nothing). A tab that has shown the LUTs reads the list again and the browser engines forget what they knew of LUTs, so a step whose LUT was added or removed is drawn anew.
+Importing, exporting or deleting a LUT sends `luts.changed` (`LutService`; adding a LUT the person already has sends nothing). A tab showing LUTs reads its lists again, unless it made the change itself and learned of it from the reply, and the browser engines forget what they knew of LUTs, so a step whose LUT was added or removed is drawn anew.
 
 ## What a tab does with an event
 

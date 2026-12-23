@@ -15,12 +15,250 @@ export function createApiRouter({
   ...checks
 }: ApiDependencies): Router<typeof apiContract, ApiContext> {
   const { identify, once } = apiMiddleware(checks)
-  const api = implement(apiContract)
-    .$context<ApiContext>()
-    .use(identify)
-    .use(once)
-  const { documents, drawing, images, jobs, keybindings, runs, workflows } = api
-  return api.router({
+  const open = implement(apiContract).$context<ApiContext>()
+  const api = open.use(identify).use(once)
+  const {
+    aiLayerTools,
+    aiModels,
+    aiSteps,
+    aiTools,
+    credits,
+    documents,
+    drawing,
+    exportFormats,
+    images,
+    jobs,
+    keybindings,
+    layerTools,
+    luts,
+    portraitFocus,
+    previewCopies,
+    realtime,
+    renders,
+    results,
+    runs,
+    textScript,
+    users,
+    workflowRenders,
+    workflows,
+  } = api
+  // Only these answer someone who is not signed in.
+  const { auth } = open
+  return open.router({
+    auth: {
+      options: auth.options.handler(() => handlers.auth.options()),
+    },
+    users: {
+      me: users.me.handler(({ context: { actor } }) =>
+        handlers.users.me({ actor }),
+      ),
+    },
+    aiModels: {
+      file: aiModels.file.handler(({ input }) =>
+        handlers.onnxModels.file(input),
+      ),
+    },
+    aiTools: { list: aiTools.list.handler(() => handlers.aiTools.list()) },
+    credits: { list: credits.list.handler(() => handlers.credits.list()) },
+    exportFormats: {
+      list: exportFormats.list.handler(() => handlers.renders.exportFormats()),
+    },
+    realtime: {
+      address: realtime.address.handler(() => handlers.realtime.address()),
+    },
+    textScript: {
+      get: textScript.get.handler(({ context: { actor } }) =>
+        handlers.texts.script({ actor }),
+      ),
+      save: textScript.save.handler(({ context: { actor }, input }) =>
+        handlers.texts.saveScript({ actor, body: input }),
+      ),
+    },
+    aiLayerTools: {
+      clickSelect: aiLayerTools.clickSelect.handler(
+        ({ context: { actor }, input }) =>
+          handlers.clickSelect.queue({ actor, ...input }),
+      ),
+      previewClickSelect: aiLayerTools.previewClickSelect.handler(
+        ({ context: { actor }, input }) =>
+          handlers.clickSelect.preview({ actor, ...input }),
+      ),
+      addClickSelect: aiLayerTools.addClickSelect.handler(
+        ({ context: { actor }, input }) =>
+          handlers.clickSelect.add({ actor, ...input }),
+      ),
+      makeMask: aiLayerTools.makeMask.handler(({ context: { actor }, input }) =>
+        handlers.onnxMasks.queue({ actor, ...input }),
+      ),
+      addMask: aiLayerTools.addMask.handler(({ context: { actor }, input }) =>
+        handlers.onnxMasks.add({ actor, ...input }),
+      ),
+      removeObject: aiLayerTools.removeObject.handler(
+        ({ context: { actor }, input }) =>
+          handlers.objectRemoval.queue({ actor, ...input }),
+      ),
+      addFill: aiLayerTools.addFill.handler(({ context: { actor }, input }) =>
+        handlers.objectRemoval.add({ actor, ...input }),
+      ),
+    },
+    aiSteps: {
+      run: aiSteps.run.handler(({ context: { actor }, input }) =>
+        handlers.renders.runAiStep({ actor, ...input }),
+      ),
+      work: aiSteps.work.handler(({ context: { actor }, input }) =>
+        handlers.browserAiSteps.work({ actor, ...input }),
+      ),
+      picture: aiSteps.picture.handler(({ context: { actor }, input }) =>
+        handlers.browserAiSteps.picture({ actor, ...input }),
+      ),
+      save: aiSteps.save.handler(({ context: { actor }, input }) =>
+        handlers.browserAiSteps.save({ actor, ...input }),
+      ),
+    },
+    layerTools: {
+      bucketStroke: layerTools.bucketStroke.handler(
+        ({ context: { actor }, input }) =>
+          handlers.paintBucket.stroke({ actor, ...input }),
+      ),
+      wandArea: layerTools.wandArea.handler(({ context: { actor }, input }) =>
+        handlers.paintBucket.wandArea({ actor, ...input }),
+      ),
+      colourRangeSelection: layerTools.colourRangeSelection.handler(
+        ({ context: { actor }, input }) =>
+          handlers.colourRange.selection({ actor, ...input }),
+      ),
+      colourRangePart: layerTools.colourRangePart.handler(
+        ({ context: { actor }, input }) =>
+          handlers.colourRange.maskPart({ actor, ...input }),
+      ),
+      transparencyMask: layerTools.transparencyMask.handler(
+        ({ context: { actor }, input }) =>
+          handlers.transparencyMasks.mask({ actor, ...input }),
+      ),
+      maskAsSelection: layerTools.maskAsSelection.handler(
+        ({ context: { actor }, input }) =>
+          handlers.masks.asSelection({ actor, ...input }),
+      ),
+      maskForStep: layerTools.maskForStep.handler(
+        ({ context: { actor }, input }) =>
+          handlers.masks.forStep({ actor, ...input }),
+      ),
+      maskView: layerTools.maskView.handler(({ context: { actor }, input }) =>
+        handlers.masks.view({ actor, ...input }),
+      ),
+      selectionOutline: layerTools.selectionOutline.handler(
+        ({ context: { actor }, input }) =>
+          handlers.masks.outline({ actor, ...input }),
+      ),
+      layerPicture: layerTools.layerPicture.handler(
+        ({ context: { actor }, input }) =>
+          handlers.layerPictures.picture({ actor, ...input }),
+      ),
+    },
+    portraitFocus: {
+      workOutDepth: portraitFocus.workOutDepth.handler(
+        ({ context: { actor }, input }) =>
+          handlers.portraitFocus.queueDepth({ actor, ...input }),
+      ),
+      addDepth: portraitFocus.addDepth.handler(
+        ({ context: { actor }, input }) =>
+          handlers.portraitFocus.addDepth({ actor, ...input }),
+      ),
+      pictureBefore: portraitFocus.pictureBefore.handler(
+        ({ context: { actor }, input }) =>
+          handlers.portraitFocus.pictureBefore({ actor, ...input }),
+      ),
+      focusAt: portraitFocus.focusAt.handler(({ context: { actor }, input }) =>
+        handlers.portraitFocus.focusAt({ actor, ...input }),
+      ),
+      depth: portraitFocus.depth.handler(({ context: { actor }, input }) =>
+        handlers.portraitFocus.depth({ actor, ...input }),
+      ),
+    },
+    previewCopies: {
+      image: previewCopies.image.handler(
+        ({ context: { actor }, input, signal }) =>
+          handlers.previewCopies.image({ actor, signal, ...input }),
+      ),
+      imageTile: previewCopies.imageTile.handler(
+        ({ context: { actor }, input, signal }) =>
+          handlers.previewCopies.imageTile({ actor, signal, ...input }),
+      ),
+      result: previewCopies.result.handler(
+        ({ context: { actor }, input, signal }) =>
+          handlers.previewCopies.result({ actor, signal, ...input }),
+      ),
+      resultTile: previewCopies.resultTile.handler(
+        ({ context: { actor }, input, signal }) =>
+          handlers.previewCopies.resultTile({ actor, signal, ...input }),
+      ),
+    },
+    renders: {
+      preview: renders.preview.handler(({ context: { actor }, input }) =>
+        handlers.renders.preview({ actor, ...input }),
+      ),
+      pictureTiles: renders.pictureTiles.handler(
+        ({ context: { actor }, input }) =>
+          handlers.renders.pictureTiles({ actor, ...input }),
+      ),
+      thumbnails: renders.thumbnails.handler(({ context: { actor }, input }) =>
+        handlers.renders.thumbnails({ actor, ...input }),
+      ),
+      export: renders.export.handler(({ context: { actor }, input }) =>
+        handlers.renders.export({ actor, ...input }),
+      ),
+      clearUnused: renders.clearUnused.handler(
+        ({ context: { actor }, input }) =>
+          handlers.renders.clearUnused({ actor, ...input }),
+      ),
+      render: renders.render.handler(({ context: { actor }, input }) =>
+        handlers.renders.render({ actor, ...input }),
+      ),
+      picture: renders.picture.handler(({ context: { actor }, input }) =>
+        handlers.renders.picture({ actor, ...input }),
+      ),
+      tile: renders.tile.handler(({ context: { actor }, input }) =>
+        handlers.renders.tile({ actor, ...input }),
+      ),
+    },
+    results: {
+      list: results.list.handler(({ context: { actor }, input }) =>
+        handlers.results.list({ actor, ...input }),
+      ),
+      usage: results.usage.handler(({ context: { actor } }) =>
+        handlers.results.usage({ actor }),
+      ),
+      file: results.file.handler(({ context: { actor }, input }) =>
+        handlers.results.file({ actor, ...input }),
+      ),
+      delete: results.delete.handler(({ context: { actor }, input }) =>
+        handlers.results.delete({ actor, ...input }),
+      ),
+    },
+    workflowRenders: {
+      preview: workflowRenders.preview.handler(
+        ({ context: { actor }, input }) =>
+          handlers.renders.workflowPreview({ actor, ...input }),
+      ),
+      pictureTiles: workflowRenders.pictureTiles.handler(
+        ({ context: { actor }, input }) =>
+          handlers.renders.workflowPictureTiles({ actor, ...input }),
+      ),
+      thumbnails: workflowRenders.thumbnails.handler(
+        ({ context: { actor }, input }) =>
+          handlers.renders.workflowThumbnails({ actor, ...input }),
+      ),
+      render: workflowRenders.render.handler(({ context: { actor }, input }) =>
+        handlers.renders.workflowRender({ actor, ...input }),
+      ),
+      picture: workflowRenders.picture.handler(
+        ({ context: { actor }, input }) =>
+          handlers.renders.workflowPicture({ actor, ...input }),
+      ),
+      tile: workflowRenders.tile.handler(({ context: { actor }, input }) =>
+        handlers.renders.workflowTile({ actor, ...input }),
+      ),
+    },
     documents: {
       list: documents.list.handler(({ context: { actor }, input }) =>
         handlers.documents.list({ actor, ...input }),
@@ -67,6 +305,9 @@ export function createApiRouter({
       embeddedLayer: documents.embeddedLayer.handler(
         ({ context: { actor }, input }) =>
           handlers.createFrom.documentLayer({ actor, ...input }),
+      ),
+      exportLut: documents.exportLut.handler(({ context: { actor }, input }) =>
+        handlers.lutExports.document({ actor, ...input }),
       ),
     },
     drawing: {
@@ -125,6 +366,30 @@ export function createApiRouter({
       ),
       save: keybindings.save.handler(({ context: { actor }, input }) =>
         handlers.keybindings.save({ actor, body: input }),
+      ),
+    },
+    luts: {
+      list: luts.list.handler(({ context: { actor }, input }) =>
+        handlers.luts.list({ actor, ...input }),
+      ),
+      import: luts.import.handler(({ context: { actor }, input }) =>
+        handlers.luts.import({ actor, ...input }),
+      ),
+      standard: luts.standard.handler(({ context: { actor }, input }) =>
+        handlers.luts.standard({ actor, ...input }),
+      ),
+      categories: luts.categories.handler(() => handlers.luts.categories()),
+      lookUp: luts.lookUp.handler(({ context: { actor }, input }) =>
+        handlers.luts.lookUp({ actor, ...input }),
+      ),
+      delete: luts.delete.handler(({ context: { actor }, input }) =>
+        handlers.luts.delete({ actor, ...input }),
+      ),
+      file: luts.file.handler(({ context: { actor }, input }) =>
+        handlers.luts.file({ actor, ...input }),
+      ),
+      usage: luts.usage.handler(({ context: { actor }, input }) =>
+        handlers.luts.usage({ actor, ...input }),
       ),
     },
     jobs: {

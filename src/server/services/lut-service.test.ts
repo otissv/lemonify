@@ -1,6 +1,9 @@
+import { text } from 'node:stream/consumers'
 import sharp from 'sharp'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { DEFAULT_PAGE_SIZE } from '@/features/lists/list-query'
+import { LutRefusedBecause } from '@/features/luts/deleted-luts'
 import { writeCube } from '@/features/luts/cube-file'
 import { lutToHald } from '@/features/luts/hald'
 import { encodeLut, identityLut } from '@/features/luts/lut'
@@ -11,12 +14,7 @@ import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryLutDao } from '../dao/memory/lut-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
-import {
-  ConflictError,
-  LimitError,
-  NotFoundError,
-  ValidationError,
-} from '../errors'
+import { LimitError, NotFoundError, ValidationError } from '../errors'
 import {
   FixedClock,
   MemorySourceStore,
@@ -28,7 +26,7 @@ import { pipelineOf } from '@/test/pipelines'
 import { seedStandardLuts } from '../dao/memory/standard-luts'
 import { STANDARD_CATALOGUE } from '../tools/standard-catalogue'
 import { catalogueFixture, entryFixture } from '@/test/standard-catalogue'
-import { LutService, STANDARD_LUT_PAGE } from './lut-service'
+import { LutService } from './lut-service'
 
 const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
@@ -126,7 +124,7 @@ describe('LutService.import', () => {
     const again = await service.import(ANN, bytesOf(CUBE), 'b.cube')
 
     expect(again.id).toBe('lut-1')
-    expect(await service.list(ANN)).toHaveLength(1)
+    expect((await service.list(ANN)).total).toBe(1)
     expect(changes.eventsFor('ann')).toHaveLength(1)
   })
 
@@ -144,7 +142,7 @@ describe('LutService.import', () => {
 
     await expect(imported).rejects.toThrow(ValidationError)
     await expect(imported).rejects.toThrow(message)
-    expect(await service.list(ANN)).toEqual([])
+    expect((await service.list(ANN)).total).toBe(0)
     expect(store.files.size).toBe(0)
   })
 
@@ -175,8 +173,17 @@ describe('LutService usage and delete', () => {
     expect(await service.usage(ANN, lut.id)).toEqual([
       { kind: 'document', id: 'doc-1', name: 'Poster' },
     ])
-    await expect(service.delete(ANN, lut.id)).rejects.toThrow(ConflictError)
-    await expect(service.delete(ANN, lut.id)).rejects.toThrow('"Poster"')
+    const { deleted, refusals } = await service.delete(ANN, { ids: [lut.id] })
+    expect(deleted).toBe(0)
+    expect(refusals).toEqual([
+      {
+        id: lut.id,
+        name: 'a',
+        because: LutRefusedBecause.InUse,
+        reason: expect.stringContaining('"Poster"'),
+      },
+    ])
+    expect((await service.list(ANN)).total).toBe(1)
   })
 
   it('keeps each User to their own LUTs', async () => {
@@ -185,12 +192,17 @@ describe('LutService usage and delete', () => {
     for (const refused of [
       service.get(BEA, lut.id),
       service.load(BEA, lut.id),
-      service.open(BEA, lut.id),
+      service.file(BEA, lut.id),
       service.usage(BEA, lut.id),
-      service.delete(BEA, lut.id),
     ]) {
       await expect(refused).rejects.toThrow(NotFoundError)
     }
+    expect(await service.delete(BEA, { ids: [lut.id] })).toMatchObject({
+      deleted: 0,
+      refusals: [{ name: null, because: LutRefusedBecause.Missing }],
+    })
+    expect(await service.lookUp(BEA, { ids: lut.id })).toEqual([])
+    expect((await service.list(ANN)).total).toBe(1)
   })
 
   it('deletes several, saying why each other one stays', async () => {
@@ -203,20 +215,48 @@ describe('LutService usage and delete', () => {
     await useIn(used.id)
     changes.clear()
 
-    const result = await service.deleteMany(ANN, [used.id, free.id, 'none'])
+    const result = await service.delete(ANN, {
+      ids: [used.id, free.id, 'none', free.id],
+    })
 
-    expect(result.deleted).toEqual([free.id])
-    expect(result.refused.map(({ id, kind }) => [id, kind])).toEqual([
-      [used.id, 'conflict'],
-      ['none', 'not-found'],
+    expect(result).toMatchObject({ deleted: 1, refused: 2 })
+    expect(result.refusals.map(({ id, because }) => [id, because])).toEqual([
+      [used.id, LutRefusedBecause.InUse],
+      ['none', LutRefusedBecause.Missing],
     ])
     expect(changes.eventsFor('ann')).toEqual([{ type: 'luts.changed' }])
-    await expect(service.deleteMany(ANN, [])).rejects.toThrow(ValidationError)
+    await expect(service.delete(ANN, { ids: [] })).rejects.toThrow(
+      ValidationError,
+    )
+  })
+
+  it('deletes all a search finds, unless they are not as many as were seen', async () => {
+    const kept = await service.import(ANN, bytesOf(CUBE), 'warm film.cube')
+    for (const [size, name] of [
+      [3, 'warm.cube'],
+      [4, 'cold.cube'],
+    ] as const) {
+      const cube = writeCube(identityLut(size), 't')
+      await service.import(ANN, bytesOf(cube), name)
+    }
+    const warm = { all: true, q: 'warm', except: [kept.id] }
+
+    await expect(
+      service.delete(ANN, { ...warm, count: 2 }),
+    ).rejects.toMatchObject({ code: 'selection_changed' })
+    expect((await service.list(ANN)).total).toBe(3)
+
+    expect(await service.delete(ANN, { ...warm, count: 1 })).toMatchObject({
+      deleted: 1,
+      refused: 0,
+    })
+    const { items } = await service.list(ANN, { sort: 'name' })
+    expect(items.map(({ name }) => name)).toEqual(['cold', 'warm film'])
   })
 
   it('removes the file of a deleted LUT at the next sweep', async () => {
     const lut = await service.import(ANN, bytesOf(CUBE), 'a.cube')
-    await service.delete(ANN, lut.id)
+    await service.delete(ANN, { ids: [lut.id] })
     clock.advance(2 * HOUR)
 
     expect(await service.sweepOrphans(HOUR)).toBe(1)
@@ -224,22 +264,31 @@ describe('LutService usage and delete', () => {
   })
 })
 
-describe('LutService.standardPage over many', () => {
-  it(`gives ${STANDARD_LUT_PAGE} at a time until the last`, async () => {
+describe('LutService.standard over many', () => {
+  it('gives a page at a time until the last', async () => {
     seedStandardLuts(memory)
     const names: string[] = []
     let after: string | undefined
+    let total = 0
     do {
-      const page = await service.standardPage({ category: 'cinematic' }, after)
-      expect(page.luts.length).toBeLessThanOrEqual(STANDARD_LUT_PAGE)
-      for (const { name } of page.luts) names.push(name)
+      const page = await service.standard({ category: 'cinematic', after })
+      expect(page.items.length).toBeLessThanOrEqual(DEFAULT_PAGE_SIZE)
+      for (const { name } of page.items) names.push(name)
       after = page.next ?? undefined
+      total = page.total
     } while (after !== undefined)
 
-    const all = (await service.standard()).filter(
-      ({ category }) => category === 'cinematic',
-    )
-    expect(names).toEqual(all.map(({ name }) => name))
+    expect(names).toHaveLength(total)
+    expect(new Set(names).size).toBe(total)
+  })
+
+  it('refuses a cursor of another category', async () => {
+    seedStandardLuts(memory)
+    const { next } = await service.standard({ category: 'cinematic', limit: 1 })
+
+    await expect(
+      service.standard({ category: 'color-moods', after: next }),
+    ).rejects.toMatchObject({ code: 'invalid_cursor' })
   })
 })
 
@@ -272,31 +321,19 @@ describe('LutService standard LUTs', () => {
   it('lists them for everyone, apart from each library', async () => {
     const id = await ship()
 
-    expect((await service.standard()).map((lut) => lut.id)).toEqual([id])
-    expect(await service.list(ANN)).toEqual([])
-  })
-
-  it('pages a category, naming where the next page starts', async () => {
-    await ship()
-    const shelf = { category: 'cinematic' }
-
-    expect(await service.standardPage(shelf)).toEqual({
-      luts: await service.standard(),
-      next: null,
-    })
-    expect(await service.standardPage(shelf, 'Fry')).toEqual({
-      luts: [],
-      next: null,
-    })
+    const { items } = await service.standard()
+    expect(items.map((lut) => lut.id)).toEqual([id])
+    expect((await service.list(ANN)).total).toBe(0)
   })
 
   it('lists one category or subcategory when asked', async () => {
     await ship()
 
+    const category = 'cinematic'
     expect(
-      await service.standard({ category: 'cinematic', subcategory: 'warm' }),
-    ).toHaveLength(1)
-    expect(await service.standard({ category: 'cinematic' })).toHaveLength(1)
+      await service.standard({ category, subcategory: 'warm' }),
+    ).toMatchObject({ total: 1 })
+    expect(await service.standard({ category })).toMatchObject({ total: 1 })
   })
 
   it.each([
@@ -331,12 +368,17 @@ describe('LutService standard LUTs', () => {
   it('refuses to delete one', async () => {
     const id = await ship()
 
-    await expect(service.delete(ANN, id)).rejects.toThrow(ConflictError)
-    const result = await service.deleteMany(ANN, [id])
-    expect(result.refused).toEqual([
-      { id, kind: 'conflict', reason: 'Standard LUTs cannot be deleted.' },
+    const { refusals } = await service.delete(ANN, { ids: [id] })
+    expect(refusals).toEqual([
+      {
+        id,
+        name: 'Fry',
+        because: LutRefusedBecause.Standard,
+        reason: 'Standard LUTs cannot be deleted.',
+      },
     ])
-    expect(await service.standard()).toHaveLength(1)
+    await service.delete(ANN, { all: true })
+    expect((await service.standard()).total).toBe(1)
     expect(changes.eventsFor('ann')).toEqual([])
   })
 
@@ -350,7 +392,7 @@ describe('LutService standard LUTs', () => {
     )
 
     expect(lut.id).toBe(id)
-    expect(await service.list(ANN)).toEqual([])
+    expect((await service.list(ANN)).total).toBe(0)
     expect(changes.eventsFor('ann')).toEqual([])
   })
 
@@ -358,12 +400,13 @@ describe('LutService standard LUTs', () => {
     const id = await ship()
     const own = await service.import(ANN, bytesOf(CUBE), 'a.cube')
 
-    const shipped = await service.file(ANN, id, 'cube')
-    const mine = await service.file(ANN, own.id, 'cube')
+    const shipped = await service.file(ANN, id, { format: 'cube' })
+    const mine = await service.file(ANN, own.id, { format: 'cube' })
 
-    expect(String(shipped.bytes)).toMatch(/^# Based on a LUT by Q-DDL /m)
-    expect(String(shipped.bytes)).toMatch(/^# Licensed under CC BY 4\.0 /m)
-    expect(String(mine.bytes)).not.toContain('Q-DDL')
+    const credited = await text(shipped.stream)
+    expect(credited).toMatch(/^# Based on a LUT by Q-DDL /m)
+    expect(credited).toMatch(/^# Licensed under CC BY 4\.0 /m)
+    expect(await text(mine.stream)).not.toContain('Q-DDL')
   })
 
   it('keeps its file through the sweep', async () => {

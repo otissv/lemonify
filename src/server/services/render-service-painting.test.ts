@@ -88,9 +88,11 @@ describe('a painted layer in previews, exports and small pictures', () => {
     await run(await t.app.renders.requestPreview(t.ann, documentId))
     await run(
       await t.app.renders.requestExport(t.ann, documentId, {
-        format: ExportFormat.Png,
-        options: {},
-        keepMetadata: false,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
       }),
     )
 

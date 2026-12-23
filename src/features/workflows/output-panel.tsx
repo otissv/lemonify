@@ -12,13 +12,14 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { ExportFieldControl } from '@/features/export/export-field'
 import {
-  EXPORT_FORMAT_LABELS,
-  ExportFormat,
   defaultExportSettings,
   visibleExportFields,
 } from '@/features/export/export-settings'
-import type { ExportOptionValue } from '@/features/export/export-settings'
-import { useExportFormats } from '@/features/export/use-export-formats'
+import type {
+  ExportFormat,
+  ExportOptionValue,
+} from '@/features/export/export-settings'
+import { ExportFormatSelect } from '@/features/export/export-format-select'
 import { OutputWidths } from '@/features/workflows/output-widths'
 import { outputFileNames } from '@/features/workflows/output-settings'
 import type { OutputSettings } from '@/features/workflows/output-settings'
@@ -40,10 +41,6 @@ const SIZE_LABELS: Readonly<Record<SizeMode, string>> = {
   [SizeMode.Widths]: 'Responsive widths',
 }
 
-function isExportFormat(value: string): value is ExportFormat {
-  return Object.values<string>(ExportFormat).includes(value)
-}
-
 function isSizeMode(value: string): value is SizeMode {
   return Object.values<string>(SizeMode).includes(value)
 }
@@ -52,13 +49,11 @@ function FormatFields({
   settings,
   onChange,
 }: Pick<OutputPanelProps, 'settings' | 'onChange'>): React.JSX.Element {
-  const formats = useExportFormats()
-  const formatId = useId()
+  const metadataId = useId()
   const fields = visibleExportFields(settings.format, settings.options)
 
-  function handleFormatChange(value: string): void {
-    if (!isExportFormat(value) || value === settings.format) return
-    const { format, options } = defaultExportSettings(value)
+  function handleFormatChange(chosen: ExportFormat): void {
+    const { format, options } = defaultExportSettings(chosen)
     onChange({ ...settings, format, options })
   }
 
@@ -72,21 +67,10 @@ function FormatFields({
 
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <Label id={formatId}>Format</Label>
-        <Select value={settings.format} onValueChange={handleFormatChange}>
-          <SelectTrigger aria-labelledby={formatId} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {formats.map((format) => (
-              <SelectItem key={format} value={format}>
-                {EXPORT_FORMAT_LABELS[format]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <ExportFormatSelect
+        value={settings.format}
+        onChange={handleFormatChange}
+      />
       {fields.map((field) => (
         <ExportFieldControl
           key={`${settings.format}-${field.name}`}
@@ -96,9 +80,9 @@ function FormatFields({
         />
       ))}
       <div className="flex items-center justify-between gap-3">
-        <Label htmlFor={`${formatId}-metadata`}>Keep metadata</Label>
+        <Label htmlFor={metadataId}>Keep metadata</Label>
         <Switch
-          id={`${formatId}-metadata`}
+          id={metadataId}
           checked={settings.keepMetadata}
           onCheckedChange={handleMetadataChange}
         />

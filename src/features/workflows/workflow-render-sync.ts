@@ -3,7 +3,7 @@ import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestWorkflowPreview,
   requestWorkflowThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { errorMessage } from '@/lib/error-message'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
@@ -22,7 +22,7 @@ function thumbnailRequest(
   workflowId: string,
   sourceId: string | undefined,
   ask: ServerThumbnailAsk | undefined,
-): Parameters<typeof requestWorkflowThumbnails>[0]['data'] {
+): Parameters<typeof requestWorkflowThumbnails>[0] {
   return {
     workflowId,
     ...(sourceId === undefined ? {} : { sourceId }),
@@ -46,9 +46,9 @@ export async function refreshWorkflowThumbnails(
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    const queued = await requestWorkflowThumbnails({
-      data: thumbnailRequest(workflowId, sourceId, ask),
-    })
+    const queued = await requestWorkflowThumbnails(
+      thumbnailRequest(workflowId, sourceId, ask),
+    )
     const ended = await waitForJob(queued.id, signal)
     const result = ended?.result
     if (
@@ -76,12 +76,11 @@ export async function loadWorkflowNodePreview(
   signal: AbortSignal,
 ): Promise<NodePreviewOutcome | undefined> {
   try {
-    const queued = await requestWorkflowPreview({
-      data:
-        sourceId === undefined
-          ? { workflowId, nodeId }
-          : { workflowId, nodeId, sourceId },
-    })
+    const queued = await requestWorkflowPreview(
+      sourceId === undefined
+        ? { workflowId, nodeId }
+        : { workflowId, nodeId, sourceId },
+    )
     const ended = await waitForJob(queued.id, signal)
     if (ended === undefined) return undefined
     const result = ended.result

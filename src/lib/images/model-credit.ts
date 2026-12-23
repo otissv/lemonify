@@ -1,5 +1,6 @@
 import { onnxModelManifest } from '../ai/onnx-catalogue.ts'
 import { modelManifest } from './upscale-models.ts'
+import type { CreditedModel } from './credited-model.ts'
 import type { ModelLicence, ModelLicenceName } from '../models/pinned.ts'
 
 /**
@@ -18,17 +19,6 @@ const CREDIT_LICENCES: Readonly<
     label: 'CC BY 4.0',
     url: 'https://creativecommons.org/licenses/by/4.0/',
   },
-}
-
-export interface CreditedModel {
-  name: string
-  description: string
-  author: string
-  licence: string
-  licenceUrl: string
-  source: string
-  /** What was changed from the work as published; absent when it is used as published. */
-  changes?: string
 }
 
 interface LicensedModel {

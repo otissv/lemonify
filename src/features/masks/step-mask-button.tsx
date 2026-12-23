@@ -194,7 +194,10 @@ export function StepMaskButton({
         menuSide="bottom"
       />
       {transparency.problem !== '' && (
-        <span role="alert" className="text-caption text-destructive">
+        <span
+          role="alert"
+          className="order-last basis-full text-caption text-destructive"
+        >
           {transparency.problem}
         </span>
       )}

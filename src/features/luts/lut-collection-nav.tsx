@@ -6,8 +6,9 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion'
-import { OWN_LUTS, OWN_LUTS_LABEL } from '@/features/luts/lut-collection'
-import type { LutView } from '@/features/luts/lut-collection'
+import { OWN_LUTS_LABEL } from '@/features/luts/lut-collection'
+import type { LutView } from '@/features/luts/luts-queries'
+import { OWN_LUTS } from '@/features/luts/standard-catalogue'
 import type { LutCategory } from '@/features/luts/standard-catalogue'
 import { cn } from '@/lib/utils'
 

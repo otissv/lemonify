@@ -1,4 +1,8 @@
-import { TILE_SIZE, pyramidLevels } from '@/lib/images/tile-pyramid'
+import {
+  TILE_SIZE,
+  TileAddressSchema,
+  pyramidLevels,
+} from '@/lib/images/tile-pyramid'
 import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 
 import { NotFoundError } from '../errors.ts'
@@ -8,6 +12,13 @@ import type { RenderKind, RenderStore } from './render-store.ts'
 export const TILE_MEDIA_TYPE = 'image/webp'
 
 const NO_TILE = 'That tile does not exist.'
+
+/** A tile named `level_column_row` in an address; a name that is not one is missing. */
+export function tileAddressOf(name: string): TileAddress {
+  const parsed = TileAddressSchema.safeParse(name)
+  if (!parsed.success) throw new NotFoundError(NO_TILE)
+  return parsed.data
+}
 
 /** A tile as the browser is sent it. */
 export interface EncodedTile {

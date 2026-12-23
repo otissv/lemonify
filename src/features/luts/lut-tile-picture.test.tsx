@@ -84,7 +84,7 @@ describe('LutTilePicture', () => {
     show(true)
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
     expect(tile).toHaveBeenCalledWith(
-      '/api/luts/a%20b',
+      '/api/v1/luts/a%20b/file',
       expect.any(AbortSignal),
     )
     const [image] = put.mock.calls[0] ?? []

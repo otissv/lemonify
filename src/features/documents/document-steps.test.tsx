@@ -32,7 +32,7 @@ import type { PipelineStep } from '@/features/pipeline/pipeline'
 import {
   requestPreview,
   requestThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 import { JobState } from '@/server/jobs/job-types'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
@@ -68,7 +68,7 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   deleteWorkflow: vi.fn(),
   freeWorkflowName: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
@@ -377,7 +377,7 @@ describe('DocumentSteps', () => {
         list.querySelector('[data-slot="step-thumbnail"]'),
       ).toHaveAttribute(
         'src',
-        `/api/documents/${DOCUMENT_ID}/renders/thumbnail/abc`,
+        `/api/v1/documents/${DOCUMENT_ID}/renders/thumbnail/abc`,
       )
     })
   })
@@ -413,7 +413,7 @@ describe('DocumentSteps', () => {
         ...list.querySelectorAll('[data-slot="step-thumbnail"]'),
       ].map((image) => image.getAttribute('src'))
       expect(sources).toEqual([
-        `/api/documents/${DOCUMENT_ID}/renders/thumbnail/median`,
+        `/api/v1/documents/${DOCUMENT_ID}/renders/thumbnail/median`,
         'blob:blur',
       ])
     })
@@ -445,8 +445,8 @@ describe('DocumentSteps', () => {
           image.getAttribute('src'),
         )
         expect(sources).toEqual([
-          `/api/documents/${DOCUMENT_ID}/renders/thumbnail/after`,
-          `/api/documents/${DOCUMENT_ID}/renders/thumbnail/before`,
+          `/api/v1/documents/${DOCUMENT_ID}/renders/thumbnail/after`,
+          `/api/v1/documents/${DOCUMENT_ID}/renders/thumbnail/before`,
         ])
       })
       expect(

@@ -6,7 +6,7 @@ import { creditsCommand } from './credits.ts'
 import { schemaCommand } from './schema.ts'
 import { sharpCommand } from './sharp.ts'
 import { upscaleCommand } from './upscale.ts'
-import { userListCommand } from './user.ts'
+import { userListCommand, userShowCommand } from './user.ts'
 import {
   documentCreateCommand,
   documentDeleteCommand,
@@ -129,6 +129,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   formatsCommand,
   schemaCommand,
   userListCommand,
+  userShowCommand,
   keysListCommand,
   keysSetCommand,
   keysUnsetCommand,

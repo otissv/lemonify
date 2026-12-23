@@ -5,7 +5,7 @@ import { JobKind, JobState } from '@/server/jobs/job-types'
 const calls: string[] = []
 const queueClickSelect = vi.fn()
 const queueClickSelectPreview = vi.fn()
-const clickSelectLayerPicture = vi.fn()
+const layerPicture = vi.fn()
 const addClickSelectMatte = vi.fn()
 const waitForJob = vi.fn()
 const followJob = vi.fn()
@@ -13,12 +13,12 @@ const cancelJob = vi.fn()
 const browserSegment = vi.fn()
 const forgetBrowserPictures = vi.fn()
 
-vi.mock('@/features/ai/click-select-functions', () => ({
+vi.mock('@/features/ai/click-select-client', () => ({
   queueClickSelect,
   queueClickSelectPreview,
-  clickSelectLayerPicture,
   addClickSelectMatte,
 }))
+vi.mock('@/features/ai/layer-picture-client', () => ({ layerPicture }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob, followJob }))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob }))
 vi.mock('@/features/ai/browser-segment', () => ({
@@ -78,7 +78,7 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
       }),
     )
     followJob.mockResolvedValue({ ...job(JobState.Done), kind: JobKind.AiMask })
-    clickSelectLayerPicture.mockResolvedValue({
+    layerPicture.mockResolvedValue({
       picture: 'png',
       left: 1,
       top: 0,
@@ -99,10 +99,11 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
       () => {},
     )
     expect(queueClickSelectPreview).toHaveBeenCalledWith({
-      data: { ...TARGET, prompt: CLICK },
+      ...TARGET,
+      prompt: CLICK,
     })
     expect(calls).toEqual([
-      `/api/documents/doc/renders/mask-preview/${'a'.repeat(64)}`,
+      `/api/v1/documents/doc/renders/mask-preview/${'a'.repeat(64)}`,
     ])
     expect(shown).toEqual({
       greys: Uint8Array.of(1, 2, 3, 4),
@@ -145,7 +146,10 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
       () => {},
     )
     expect(queueClickSelect).toHaveBeenCalledWith({
-      data: { ...TARGET, prompt: CLICK, mode: 'subtract', strength: 50 },
+      ...TARGET,
+      prompt: CLICK,
+      mode: 'subtract',
+      strength: 50,
     })
     expect(followJob).toHaveBeenCalled()
   })
@@ -159,9 +163,10 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
       () => {},
     )
     await run.preview(CLICK, new AbortController().signal, () => {})
-    expect(clickSelectLayerPicture).toHaveBeenCalledTimes(1)
-    expect(clickSelectLayerPicture).toHaveBeenCalledWith({
-      data: { documentId: 'doc', layerId: 'layer' },
+    expect(layerPicture).toHaveBeenCalledTimes(1)
+    expect(layerPicture).toHaveBeenCalledWith({
+      documentId: 'doc',
+      layerId: 'layer',
     })
     expect(browserSegment).toHaveBeenCalledTimes(3)
     expect(shown).toEqual({
@@ -186,10 +191,11 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
       () => {},
     )
     expect(addClickSelectMatte).toHaveBeenCalledWith({
-      data: {
-        request: { ...TARGET, prompt: CLICK, mode: 'add', strength: 100 },
-        matte: 'b64:5',
-      },
+      ...TARGET,
+      prompt: CLICK,
+      mode: 'add',
+      strength: 100,
+      matte: 'b64:5',
     })
     expect(queueClickSelect).not.toHaveBeenCalled()
   })
@@ -199,7 +205,7 @@ describe('Click to select on the website (AI tools decisions 7 and 13)', () => {
     await run.preview(CLICK, new AbortController().signal, () => {})
     run.forgetLayer()
     await run.preview(CLICK, new AbortController().signal, () => {})
-    expect(clickSelectLayerPicture).toHaveBeenCalledTimes(2)
+    expect(layerPicture).toHaveBeenCalledTimes(2)
     expect(browserSegment).toHaveBeenCalledTimes(2)
   })
 

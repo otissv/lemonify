@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { MemoryResultDao } from '../dao/memory/result-dao'
-import { LimitError, NotFoundError } from '../errors'
+import { LimitError, NotFoundError, ValidationError } from '../errors'
 import {
   FixedClock,
   MemoryResultStore,
@@ -88,7 +88,7 @@ describe('ResultService.record', () => {
       }),
     ).rejects.toThrow('The storage is away.')
 
-    expect(await service.list(ANN)).toEqual([])
+    expect(await service.kept(ANN)).toEqual([])
     expect(publisher.eventsFor('ann')).toEqual([])
   })
 
@@ -194,8 +194,8 @@ describe('ResultService reads', () => {
       fileName: 'a.png',
       mediaType: 'image/png',
     })
-    expect(await service.list(BEA)).toEqual([])
-    expect((await service.list(ANN)).map((r) => r.id)).toEqual([record.id])
+    expect(await service.kept(BEA)).toEqual([])
+    expect((await service.kept(ANN)).map((r) => r.id)).toEqual([record.id])
     await expect(service.get(BEA, record.id)).rejects.toThrow(NotFoundError)
     await expect(service.open(BEA, record.id)).rejects.toThrow(NotFoundError)
     const opened = await service.open(ANN, record.id)
@@ -204,7 +204,64 @@ describe('ResultService reads', () => {
       mediaType: 'image/png',
       bytes: 3,
     })
-    expect(await service.usedBytes(ANN)).toBe(3)
+    expect(await service.usage(ANN)).toEqual({
+      usedBytes: 3,
+      maxBytes: 100,
+    })
+  })
+})
+
+describe('the pages of a person’s Results', () => {
+  async function record(
+    name: string,
+    more: Partial<Parameters<ResultService['record']>[1]> = {},
+  ): Promise<string> {
+    clock.advance(1000)
+    const { id } = await service.record(ANN, {
+      kind: 'export',
+      file: file(name, name),
+      fileName: name,
+      mediaType: 'image/png',
+      ...more,
+    })
+    return id
+  }
+
+  it('go from the newest to the oldest and back, without the key or the owner', async () => {
+    const a = await record('a')
+    const b = await record('b')
+    const c = await record('c')
+
+    const first = await service.list(ANN, { limit: 2 })
+    expect(first.items.map(({ id }) => id)).toEqual([c, b])
+    expect(first.previous).toBeNull()
+    expect(first.items[0]).not.toHaveProperty('key')
+    expect(first.items[0]).not.toHaveProperty('ownerId')
+
+    const second = await service.list(ANN, { limit: 2, after: first.next })
+    expect(second.items.map(({ id }) => id)).toEqual([a])
+    expect(second.next).toBeNull()
+
+    const back = await service.list(ANN, { limit: 2, before: second.previous })
+    expect(back.items.map(({ id }) => id)).toEqual([c, b])
+  })
+
+  it('hold only the kind, document or run asked for, and only the person’s own', async () => {
+    const step = await record('a', { kind: 'ai-step', documentId: 'doc-1' })
+    const run = await record('b', { workflowRunId: 'run-1' })
+
+    const idsOf = async (query: object): Promise<string[]> =>
+      (await service.list(ANN, query)).items.map(({ id }) => id)
+    expect(await idsOf({ kind: 'ai-step' })).toEqual([step])
+    expect(await idsOf({ documentId: 'doc-1' })).toEqual([step])
+    expect(await idsOf({ runId: 'run-1' })).toEqual([run])
+    expect((await service.list(BEA)).items).toEqual([])
+  })
+
+  it('are refused for a kind there is none of', async () => {
+    await expect(service.list(ANN, { kind: 'gone' })).rejects.toThrow(
+      ValidationError,
+    )
   })
 })
 
@@ -217,7 +274,10 @@ describe('ResultService deletion', () => {
       mediaType: 'image/png',
     })
     await service.delete(ANN, record.id)
-    expect(await service.usedBytes(ANN)).toBe(0)
+    expect(await service.usage(ANN)).toEqual({
+      usedBytes: 0,
+      maxBytes: 100,
+    })
     expect(store.files.has(record.key)).toBe(true)
     await expect(service.delete(BEA, record.id)).rejects.toThrow(NotFoundError)
   })
@@ -238,7 +298,7 @@ describe('ResultService deletion', () => {
       mediaType: 'image/png',
     })
     await service.onDocumentDeleted(ANN, 'doc-1')
-    expect((await service.list(ANN)).map((r) => r.kind)).toEqual(['export'])
+    expect((await service.kept(ANN)).map((r) => r.kind)).toEqual(['export'])
   })
 
   it('sweeps old files that no Result points at', async () => {

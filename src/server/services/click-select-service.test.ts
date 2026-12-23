@@ -41,6 +41,7 @@ import { DocumentService } from './document-service'
 import { JobService } from './job-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
 import { MatteMasks } from './matte-masks'
+import { base64Of } from '../handlers/base64.ts'
 import { UsedItems } from './used-items'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -434,30 +435,21 @@ describe('Click to select previews (decision 13)', () => {
 })
 
 describe('Click to select in the browser (AI tools decision 7)', () => {
-  it("gives the layer's own pixels as a PNG, and adds the mask the browser worked out as Apply on the server does", async () => {
+  it('adds the mask the browser worked out as Apply on the server does', async () => {
     const layer = createPixelLayerStep(await picture())
     const document = await documentWith([layer])
-    const {
-      picture: png,
-      left,
-      top,
-    } = await service.layerPicture(ANN, document.id, layer.id)
-    expect(await sharp(png).metadata()).toMatchObject({
-      width: WIDTH,
-      height: HEIGHT,
-    })
-    expect({ left, top }).toEqual({ left: 0, top: 0 })
     const greys = Uint8Array.from(leftHalf(WIDTH, HEIGHT))
     const matte = await sharp(greys, {
       raw: { width: WIDTH, height: HEIGHT, channels: 1 },
     })
       .png()
       .toBuffer()
-    const after = await service.addMatte(
-      ANN,
-      { documentId: document.id, stepId: layer.id, prompt: CLICK },
-      matte,
-    )
+    const after = await service.addMatte(ANN, {
+      documentId: document.id,
+      stepId: layer.id,
+      prompt: CLICK,
+      matte: base64Of(matte),
+    })
     expect(after.pipeline.steps[0]?.mask?.steps).toHaveLength(1)
     expect(uploads).toEqual([CLICK_SELECT_IMAGE])
   })
@@ -471,11 +463,12 @@ describe('Click to select in the browser (AI tools decision 7)', () => {
       .png()
       .toBuffer()
     await expect(
-      service.addMatte(
-        ANN,
-        { documentId: document.id, stepId: layer.id, prompt: CLICK },
-        matte,
-      ),
+      service.addMatte(ANN, {
+        documentId: document.id,
+        stepId: layer.id,
+        prompt: CLICK,
+        matte: base64Of(matte),
+      }),
     ).rejects.toThrow(ValidationError)
   })
 })

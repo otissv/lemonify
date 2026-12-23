@@ -25,7 +25,7 @@ const CANVAS = canvasOfSize(64, 48)
 const SOURCE = '2b0c1d64-6f5e-4c0f-9a51-6d1b3c9e7a10'
 const IMAGE = {
   contentHash: 'c'.repeat(64),
-  path: '/api/preview-copies/sources/image',
+  path: '/api/v1/preview-copies/images/image',
   width: 8,
   height: 8,
 }
@@ -193,7 +193,7 @@ describe('the browser draws a step through its own mask (masks decisions 3, 7 an
     }
     const withResult: PlanLookups = {
       ...lookups,
-      aiResultPath: async () => '/api/preview-copies/results/r',
+      aiResultPath: async () => '/api/v1/preview-copies/ai-results/r',
     }
 
     const drawn = await browserPlan(

@@ -32,8 +32,8 @@ const LutsResult = z.object({
 })
 const DeleteOutcome = z.object({
   result: z.object({
-    deleted: z.array(z.string()),
-    refused: z.array(z.object({ id: z.string(), kind: z.string() })),
+    deleted: z.number(),
+    refusals: z.array(z.object({ id: z.string(), because: z.string() })),
   }),
 })
 const ExportResult = z.object({
@@ -142,9 +142,10 @@ test('keeps a LUT a document uses, on both front doors', async ({ page }) => {
 
   const refused = await images(E2E_STORE, ['lut', 'delete', id, ...USER])
   expect(refused.code).toBe(4)
-  expect(DeleteOutcome.parse(refused.json).result.refused).toEqual([
-    { id, kind: 'conflict' },
-  ])
+  expect(DeleteOutcome.parse(refused.json).result).toEqual({
+    deleted: 0,
+    refusals: [{ id, because: 'lut_in_use' }],
+  })
 
   await page.goto('/luts')
   await page.waitForLoadState('networkidle')
@@ -215,6 +216,31 @@ test('offers the standard LUTs, which cannot be deleted', async ({ page }) => {
   await expect(
     details(page).getByRole('button', { name: 'Delete' }),
   ).toBeHidden()
+})
+
+test('searches the standard LUTs and pages through them, kept in the address', async ({
+  page,
+}) => {
+  await page.goto('/luts?collection=cinematic')
+  await page.waitForLoadState('networkidle')
+  const tiles = page
+    .getByRole('list', { name: 'LUTs' })
+    .getByRole('button', { name: /^Select / })
+  const first = await tiles.first().getAttribute('title')
+  if (first === null) throw new Error('No standard LUT.')
+
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page).toHaveURL(/after=/)
+  await expect(tiles.first()).not.toHaveAttribute('title', first)
+
+  await page.getByRole('searchbox', { name: 'Search LUTs' }).fill(first)
+  await expect(page).toHaveURL(/q=/)
+  await expect(tiles.first()).toHaveAttribute('title', first)
+  await page.reload()
+  await expect(tiles.first()).toHaveAttribute('title', first)
+  await expect(
+    page.getByRole('searchbox', { name: 'Search LUTs' }),
+  ).toHaveValue(first)
 })
 
 test('deletes a LUT nothing uses, and an open tab lets go of it', async ({

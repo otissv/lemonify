@@ -1,4 +1,6 @@
+import type { PageRequest } from '../../lists/page.ts'
 import type { ResultDao, ResultFilter, ResultRecord } from '../result-dao.ts'
+import { pageItems } from './page-rows.ts'
 
 export class MemoryResultDao implements ResultDao {
   readonly #results = new Map<string, ResultRecord>()
@@ -18,21 +20,35 @@ export class MemoryResultDao implements ResultDao {
     return matches[0] ?? null
   }
 
+  #filtered(ownerId: string, filter: ResultFilter): ResultRecord[] {
+    return [...this.#results.values()].filter(
+      (result) =>
+        result.ownerId === ownerId &&
+        (filter.documentId === undefined ||
+          result.documentId === filter.documentId) &&
+        (filter.workflowRunId === undefined ||
+          result.workflowRunId === filter.workflowRunId) &&
+        (filter.kind === undefined || result.kind === filter.kind),
+    )
+  }
+
   async list(ownerId: string, filter: ResultFilter): Promise<ResultRecord[]> {
-    return [...this.#results.values()]
-      .filter(
-        (result) =>
-          result.ownerId === ownerId &&
-          (filter.documentId === undefined ||
-            result.documentId === filter.documentId) &&
-          (filter.workflowRunId === undefined ||
-            result.workflowRunId === filter.workflowRunId) &&
-          (filter.kind === undefined || result.kind === filter.kind),
-      )
-      .sort(
-        (a, b) =>
-          b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
-      )
+    return this.#filtered(ownerId, filter).sort(
+      (a, b) =>
+        b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
+    )
+  }
+
+  async listPage(
+    ownerId: string,
+    filter: ResultFilter,
+    request: PageRequest,
+  ): Promise<ResultRecord[]> {
+    return pageItems(
+      this.#filtered(ownerId, filter),
+      ({ id, createdAt }) => ({ key: createdAt, id }),
+      request,
+    )
   }
 
   async delete(id: string): Promise<void> {

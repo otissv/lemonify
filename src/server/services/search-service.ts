@@ -27,6 +27,7 @@ import type {
   SimilarImages,
 } from '@/features/sources/search-match'
 import { pageOfWhole } from '../lists/page.ts'
+import { selectedIds, wordsOf } from '../lists/selected.ts'
 import { checkedInput } from './checked-input.ts'
 import { toSourceSummary } from './source-summary.ts'
 
@@ -45,8 +46,6 @@ const MISSING = 'That image does not exist.'
 const BAD_SEARCH = 'That is not a way to search images.'
 const NOT_READY = 'Search by meaning is not ready yet. Try again in a moment.'
 const FAILED = 'Search by meaning failed.'
-const SELECTION_CHANGED =
-  'There are not as many images as when you chose them all. Look at them again, then choose.'
 const PICTURE_WAITING =
   'This image is still being prepared for search. Try again in a moment.'
 const PICTURE_UNREADABLE =
@@ -74,10 +73,6 @@ export type SearchServiceDependencies = {
   logger: Logger
   /** How long a search waits for its text to be worked out. */
   waitMs: number
-}
-
-function wordsOf(text: string): string[] {
-  return text.split(/\s+/).filter(Boolean)
 }
 
 /**
@@ -187,16 +182,11 @@ export class SearchService implements NewPictureRequests {
             matches: await this.#deps.sources.matching(actor.userId, [], sort),
           }
         : await this.#found(actor, { q, sort, meaning: true }, signal)
-    const left = new Set(except)
-    const ids: string[] = []
-    for (const { id } of matches) if (!left.has(id)) ids.push(id)
-    if (count !== undefined && count !== ids.length) {
-      throw new ConflictError(SELECTION_CHANGED, {
-        code: 'selection_changed',
-        field: 'count',
-      })
-    }
-    return ids
+    return selectedIds(
+      matches.map(({ id }) => id),
+      { except, count },
+      'images',
+    )
   }
 
   async #found(

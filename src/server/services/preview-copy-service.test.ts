@@ -34,7 +34,7 @@ const NOW = '2026-12-01T00:00:00.000Z'
 const WAIT_MS = 300
 const COPY_SIZE = { width: 40, height: 30 }
 const COPY_PIXEL = [200, 100, 50, 255]
-const FIRST_TILE = { level: 0, column: 0, row: 0 }
+const FIRST_TILE = '0_0_0'
 const COPY_INFO = { ...COPY_SIZE, tileSize: TILE_SIZE }
 
 /** What the CPU worker does with a preview copy Job in these tests. */
@@ -338,12 +338,12 @@ describe('PreviewCopyService.sourceTile', () => {
   it('answers a tile the copy does not have as missing', async () => {
     await storeCopy(HASH)
 
-    await expect(
-      service.sourceTile(ANN, source.id, { level: 0, column: 1, row: 0 }),
-    ).rejects.toThrow(new NotFoundError('That tile does not exist.'))
-    await expect(
-      service.sourceTile(ANN, source.id, { level: 1, column: 0, row: 0 }),
-    ).rejects.toThrow(new NotFoundError('That tile does not exist.'))
+    await expect(service.sourceTile(ANN, source.id, '0_1_0')).rejects.toThrow(
+      new NotFoundError('That tile does not exist.'),
+    )
+    await expect(service.sourceTile(ANN, source.id, '1_0_0')).rejects.toThrow(
+      new NotFoundError('That tile does not exist.'),
+    )
   })
 })
 

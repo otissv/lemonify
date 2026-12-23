@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useId, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -14,43 +15,15 @@ import type {
   TextScriptChoice,
   TextScriptView,
 } from '@/features/sources/picture-text'
-import { setTextScript, textScript } from '@/features/sources/text-functions'
+import {
+  saveTextScriptOptions,
+  textScriptQuery,
+} from '@/features/sources/text-script-queries'
 import { errorMessage } from '@/lib/error-message'
 import { useUiStore } from '@/store/ui-store'
 
 const LOAD_FAILED = 'The scripts could not be loaded.'
 const SAVE_FAILED = 'The script could not be saved.'
-
-type ScriptState =
-  | { state: 'loading' }
-  | { state: 'ready'; view: TextScriptView }
-  | { state: 'failed'; error: string }
-
-/** The person's script and the scripts they can choose, loaded each time the dialog opens. */
-function useTextScript(open: boolean): ScriptState {
-  const [script, setScript] = useState<ScriptState>({ state: 'loading' })
-  useEffect(() => {
-    if (!open) return
-    let current = true
-    setScript({ state: 'loading' })
-    textScript().then(
-      (view) => {
-        if (current) setScript({ state: 'ready', view })
-      },
-      (caught: unknown) => {
-        if (current)
-          setScript({
-            state: 'failed',
-            error: errorMessage(caught, LOAD_FAILED),
-          })
-      },
-    )
-    return () => {
-      current = false
-    }
-  }, [open])
-  return script
-}
 
 interface ScriptChoicesProps {
   scripts: ReadonlyArray<TextScriptChoice>
@@ -99,23 +72,15 @@ export function ScriptForm({
   onSaved,
 }: ScriptFormProps): React.JSX.Element {
   const [chosen, setChosen] = useState(view.script)
-  const [saving, setSaving] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  const save = useMutation(saveTextScriptOptions(useQueryClient()))
+  const { mutate } = save
 
   const handleSubmit = useCallback(
-    async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
+    (event: React.FormEvent<HTMLFormElement>): void => {
       event.preventDefault()
-      setSaving(true)
-      try {
-        await setTextScript({ data: { script: chosen } })
-        onSaved()
-      } catch (caught) {
-        setProblem(errorMessage(caught, SAVE_FAILED))
-      } finally {
-        setSaving(false)
-      }
+      mutate(chosen, { onSuccess: onSaved })
     },
-    [chosen, onSaved],
+    [chosen, mutate, onSaved],
   )
 
   return (
@@ -125,12 +90,12 @@ export function ScriptForm({
         value={chosen}
         onValueChange={setChosen}
       />
-      {problem !== null && (
+      {save.isError && (
         <p role="alert" className="text-body-sm text-destructive">
-          {problem}
+          {errorMessage(save.error, SAVE_FAILED)}
         </p>
       )}
-      <Button type="submit" className="self-end" disabled={saving}>
+      <Button type="submit" className="self-end" disabled={save.isPending}>
         Save
       </Button>
     </form>
@@ -145,7 +110,7 @@ export function ScriptForm({
 export function TextScriptDialog(): React.JSX.Element {
   const open = useUiStore((state) => state.textScriptOpen)
   const setOpen = useUiStore((state) => state.setTextScriptOpen)
-  const script = useTextScript(open)
+  const script = useQuery({ ...textScriptQuery, enabled: open })
   const handleSaved = useCallback((): void => {
     setOpen(false)
   }, [setOpen])
@@ -162,18 +127,18 @@ export function TextScriptDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          {script.state === 'loading' && (
+          {script.isPending && (
             <p className="text-body-sm text-muted-foreground">
               Loading the scripts…
             </p>
           )}
-          {script.state === 'failed' && (
+          {script.isError && (
             <p role="alert" className="text-body-sm text-destructive">
-              {script.error}
+              {errorMessage(script.error, LOAD_FAILED)}
             </p>
           )}
-          {script.state === 'ready' && (
-            <ScriptForm view={script.view} onSaved={handleSaved} />
+          {script.data !== undefined && (
+            <ScriptForm view={script.data} onSaved={handleSaved} />
           )}
         </div>
       </DialogContent>

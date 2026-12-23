@@ -15,26 +15,10 @@ import { Route as LutsRouteImport } from './routes/luts'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
-import { Route as ApiLutsRouteImport } from './routes/api/luts'
 import { Route as DocumentsIdRouteImport } from './routes/documents.$id'
 import { Route as WorkflowsIdRouteImport } from './routes/workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiLutsIdRouteImport } from './routes/api/luts.$id'
-import { Route as ApiPortraitDepthsDigestRouteImport } from './routes/api/portrait-depths.$digest'
-import { Route as ApiResultsIdRouteImport } from './routes/api/results.$id'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
-import { Route as ApiLutsIdFormatRouteImport } from './routes/api/luts.$id.$format'
-import { Route as ApiOnnxModelsNameFileRouteImport } from './routes/api/onnx-models.$name.$file'
-import { Route as ApiPreviewCopiesResultsKeyInfoRouteImport } from './routes/api/preview-copies.results.$key.info'
-import { Route as ApiPreviewCopiesSourcesIdInfoRouteImport } from './routes/api/preview-copies.sources.$id.info'
-import { Route as ApiDocumentsIdPicturesKeyInfoRouteImport } from './routes/api/documents.$id.pictures.$key.info'
-import { Route as ApiDocumentsIdRendersKindKeyRouteImport } from './routes/api/documents.$id.renders.$kind.$key'
-import { Route as ApiPreviewCopiesResultsKeyTilesTileRouteImport } from './routes/api/preview-copies.results.$key.tiles.$tile'
-import { Route as ApiPreviewCopiesSourcesIdTilesTileRouteImport } from './routes/api/preview-copies.sources.$id.tiles.$tile'
-import { Route as ApiWorkflowsIdPicturesKeyInfoRouteImport } from './routes/api/workflows.$id.pictures.$key.info'
-import { Route as ApiWorkflowsIdRendersKindKeyRouteImport } from './routes/api/workflows.$id.renders.$kind.$key'
-import { Route as ApiDocumentsIdPicturesKeyTilesTileRouteImport } from './routes/api/documents.$id.pictures.$key.tiles.$tile'
-import { Route as ApiWorkflowsIdPicturesKeyTilesTileRouteImport } from './routes/api/workflows.$id.pictures.$key.tiles.$tile'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -66,11 +50,6 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiLutsRoute = ApiLutsRouteImport.update({
-  id: '/api/luts',
-  path: '/api/luts',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DocumentsIdRoute = DocumentsIdRouteImport.update({
   id: '/documents/$id',
   path: '/documents/$id',
@@ -86,96 +65,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiLutsIdRoute = ApiLutsIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => ApiLutsRoute,
-} as any)
-const ApiPortraitDepthsDigestRoute = ApiPortraitDepthsDigestRouteImport.update({
-  id: '/api/portrait-depths/$digest',
-  path: '/api/portrait-depths/$digest',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiResultsIdRoute = ApiResultsIdRouteImport.update({
-  id: '/api/results/$id',
-  path: '/api/results/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiLutsIdFormatRoute = ApiLutsIdFormatRouteImport.update({
-  id: '/$format',
-  path: '/$format',
-  getParentRoute: () => ApiLutsIdRoute,
-} as any)
-const ApiOnnxModelsNameFileRoute = ApiOnnxModelsNameFileRouteImport.update({
-  id: '/api/onnx-models/$name/$file',
-  path: '/api/onnx-models/$name/$file',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPreviewCopiesResultsKeyInfoRoute =
-  ApiPreviewCopiesResultsKeyInfoRouteImport.update({
-    id: '/api/preview-copies/results/$key/info',
-    path: '/api/preview-copies/results/$key/info',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPreviewCopiesSourcesIdInfoRoute =
-  ApiPreviewCopiesSourcesIdInfoRouteImport.update({
-    id: '/api/preview-copies/sources/$id/info',
-    path: '/api/preview-copies/sources/$id/info',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiDocumentsIdPicturesKeyInfoRoute =
-  ApiDocumentsIdPicturesKeyInfoRouteImport.update({
-    id: '/api/documents/$id/pictures/$key/info',
-    path: '/api/documents/$id/pictures/$key/info',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiDocumentsIdRendersKindKeyRoute =
-  ApiDocumentsIdRendersKindKeyRouteImport.update({
-    id: '/api/documents/$id/renders/$kind/$key',
-    path: '/api/documents/$id/renders/$kind/$key',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPreviewCopiesResultsKeyTilesTileRoute =
-  ApiPreviewCopiesResultsKeyTilesTileRouteImport.update({
-    id: '/api/preview-copies/results/$key/tiles/$tile',
-    path: '/api/preview-copies/results/$key/tiles/$tile',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiPreviewCopiesSourcesIdTilesTileRoute =
-  ApiPreviewCopiesSourcesIdTilesTileRouteImport.update({
-    id: '/api/preview-copies/sources/$id/tiles/$tile',
-    path: '/api/preview-copies/sources/$id/tiles/$tile',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkflowsIdPicturesKeyInfoRoute =
-  ApiWorkflowsIdPicturesKeyInfoRouteImport.update({
-    id: '/api/workflows/$id/pictures/$key/info',
-    path: '/api/workflows/$id/pictures/$key/info',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkflowsIdRendersKindKeyRoute =
-  ApiWorkflowsIdRendersKindKeyRouteImport.update({
-    id: '/api/workflows/$id/renders/$kind/$key',
-    path: '/api/workflows/$id/renders/$kind/$key',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiDocumentsIdPicturesKeyTilesTileRoute =
-  ApiDocumentsIdPicturesKeyTilesTileRouteImport.update({
-    id: '/api/documents/$id/pictures/$key/tiles/$tile',
-    path: '/api/documents/$id/pictures/$key/tiles/$tile',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ApiWorkflowsIdPicturesKeyTilesTileRoute =
-  ApiWorkflowsIdPicturesKeyTilesTileRouteImport.update({
-    id: '/api/workflows/$id/pictures/$key/tiles/$tile',
-    path: '/api/workflows/$id/pictures/$key/tiles/$tile',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -184,26 +78,10 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/api/luts': typeof ApiLutsRouteWithChildren
   '/documents/$id': typeof DocumentsIdRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/luts/$id': typeof ApiLutsIdRouteWithChildren
-  '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
-  '/api/results/$id': typeof ApiResultsIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
-  '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
-  '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
-  '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
-  '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
-  '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
-  '/api/documents/$id/renders/$kind/$key': typeof ApiDocumentsIdRendersKindKeyRoute
-  '/api/preview-copies/results/$key/tiles/$tile': typeof ApiPreviewCopiesResultsKeyTilesTileRoute
-  '/api/preview-copies/sources/$id/tiles/$tile': typeof ApiPreviewCopiesSourcesIdTilesTileRoute
-  '/api/workflows/$id/pictures/$key/info': typeof ApiWorkflowsIdPicturesKeyInfoRoute
-  '/api/workflows/$id/renders/$kind/$key': typeof ApiWorkflowsIdRendersKindKeyRoute
-  '/api/documents/$id/pictures/$key/tiles/$tile': typeof ApiDocumentsIdPicturesKeyTilesTileRoute
-  '/api/workflows/$id/pictures/$key/tiles/$tile': typeof ApiWorkflowsIdPicturesKeyTilesTileRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -212,26 +90,10 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/api/luts': typeof ApiLutsRouteWithChildren
   '/documents/$id': typeof DocumentsIdRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/luts/$id': typeof ApiLutsIdRouteWithChildren
-  '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
-  '/api/results/$id': typeof ApiResultsIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
-  '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
-  '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
-  '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
-  '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
-  '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
-  '/api/documents/$id/renders/$kind/$key': typeof ApiDocumentsIdRendersKindKeyRoute
-  '/api/preview-copies/results/$key/tiles/$tile': typeof ApiPreviewCopiesResultsKeyTilesTileRoute
-  '/api/preview-copies/sources/$id/tiles/$tile': typeof ApiPreviewCopiesSourcesIdTilesTileRoute
-  '/api/workflows/$id/pictures/$key/info': typeof ApiWorkflowsIdPicturesKeyInfoRoute
-  '/api/workflows/$id/renders/$kind/$key': typeof ApiWorkflowsIdRendersKindKeyRoute
-  '/api/documents/$id/pictures/$key/tiles/$tile': typeof ApiDocumentsIdPicturesKeyTilesTileRoute
-  '/api/workflows/$id/pictures/$key/tiles/$tile': typeof ApiWorkflowsIdPicturesKeyTilesTileRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -241,26 +103,10 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/api/$': typeof ApiSplatRoute
-  '/api/luts': typeof ApiLutsRouteWithChildren
   '/documents/$id': typeof DocumentsIdRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/luts/$id': typeof ApiLutsIdRouteWithChildren
-  '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
-  '/api/results/$id': typeof ApiResultsIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
-  '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
-  '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
-  '/api/preview-copies/results/$key/info': typeof ApiPreviewCopiesResultsKeyInfoRoute
-  '/api/preview-copies/sources/$id/info': typeof ApiPreviewCopiesSourcesIdInfoRoute
-  '/api/documents/$id/pictures/$key/info': typeof ApiDocumentsIdPicturesKeyInfoRoute
-  '/api/documents/$id/renders/$kind/$key': typeof ApiDocumentsIdRendersKindKeyRoute
-  '/api/preview-copies/results/$key/tiles/$tile': typeof ApiPreviewCopiesResultsKeyTilesTileRoute
-  '/api/preview-copies/sources/$id/tiles/$tile': typeof ApiPreviewCopiesSourcesIdTilesTileRoute
-  '/api/workflows/$id/pictures/$key/info': typeof ApiWorkflowsIdPicturesKeyInfoRoute
-  '/api/workflows/$id/renders/$kind/$key': typeof ApiWorkflowsIdRendersKindKeyRoute
-  '/api/documents/$id/pictures/$key/tiles/$tile': typeof ApiDocumentsIdPicturesKeyTilesTileRoute
-  '/api/workflows/$id/pictures/$key/tiles/$tile': typeof ApiWorkflowsIdPicturesKeyTilesTileRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -271,26 +117,10 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/api/$'
-    | '/api/luts'
     | '/documents/$id'
     | '/workflows/$id'
     | '/api/auth/$'
-    | '/api/luts/$id'
-    | '/api/portrait-depths/$digest'
-    | '/api/results/$id'
     | '/api/v1/$'
-    | '/api/luts/$id/$format'
-    | '/api/onnx-models/$name/$file'
-    | '/api/preview-copies/results/$key/info'
-    | '/api/preview-copies/sources/$id/info'
-    | '/api/documents/$id/pictures/$key/info'
-    | '/api/documents/$id/renders/$kind/$key'
-    | '/api/preview-copies/results/$key/tiles/$tile'
-    | '/api/preview-copies/sources/$id/tiles/$tile'
-    | '/api/workflows/$id/pictures/$key/info'
-    | '/api/workflows/$id/renders/$kind/$key'
-    | '/api/documents/$id/pictures/$key/tiles/$tile'
-    | '/api/workflows/$id/pictures/$key/tiles/$tile'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -299,26 +129,10 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/api/$'
-    | '/api/luts'
     | '/documents/$id'
     | '/workflows/$id'
     | '/api/auth/$'
-    | '/api/luts/$id'
-    | '/api/portrait-depths/$digest'
-    | '/api/results/$id'
     | '/api/v1/$'
-    | '/api/luts/$id/$format'
-    | '/api/onnx-models/$name/$file'
-    | '/api/preview-copies/results/$key/info'
-    | '/api/preview-copies/sources/$id/info'
-    | '/api/documents/$id/pictures/$key/info'
-    | '/api/documents/$id/renders/$kind/$key'
-    | '/api/preview-copies/results/$key/tiles/$tile'
-    | '/api/preview-copies/sources/$id/tiles/$tile'
-    | '/api/workflows/$id/pictures/$key/info'
-    | '/api/workflows/$id/renders/$kind/$key'
-    | '/api/documents/$id/pictures/$key/tiles/$tile'
-    | '/api/workflows/$id/pictures/$key/tiles/$tile'
   id:
     | '__root__'
     | '/'
@@ -327,26 +141,10 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sign-in'
     | '/api/$'
-    | '/api/luts'
     | '/documents/$id'
     | '/workflows/$id'
     | '/api/auth/$'
-    | '/api/luts/$id'
-    | '/api/portrait-depths/$digest'
-    | '/api/results/$id'
     | '/api/v1/$'
-    | '/api/luts/$id/$format'
-    | '/api/onnx-models/$name/$file'
-    | '/api/preview-copies/results/$key/info'
-    | '/api/preview-copies/sources/$id/info'
-    | '/api/documents/$id/pictures/$key/info'
-    | '/api/documents/$id/renders/$kind/$key'
-    | '/api/preview-copies/results/$key/tiles/$tile'
-    | '/api/preview-copies/sources/$id/tiles/$tile'
-    | '/api/workflows/$id/pictures/$key/info'
-    | '/api/workflows/$id/renders/$kind/$key'
-    | '/api/documents/$id/pictures/$key/tiles/$tile'
-    | '/api/workflows/$id/pictures/$key/tiles/$tile'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -356,24 +154,10 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   ApiSplatRoute: typeof ApiSplatRoute
-  ApiLutsRoute: typeof ApiLutsRouteWithChildren
   DocumentsIdRoute: typeof DocumentsIdRoute
   WorkflowsIdRoute: typeof WorkflowsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiPortraitDepthsDigestRoute: typeof ApiPortraitDepthsDigestRoute
-  ApiResultsIdRoute: typeof ApiResultsIdRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
-  ApiOnnxModelsNameFileRoute: typeof ApiOnnxModelsNameFileRoute
-  ApiPreviewCopiesResultsKeyInfoRoute: typeof ApiPreviewCopiesResultsKeyInfoRoute
-  ApiPreviewCopiesSourcesIdInfoRoute: typeof ApiPreviewCopiesSourcesIdInfoRoute
-  ApiDocumentsIdPicturesKeyInfoRoute: typeof ApiDocumentsIdPicturesKeyInfoRoute
-  ApiDocumentsIdRendersKindKeyRoute: typeof ApiDocumentsIdRendersKindKeyRoute
-  ApiPreviewCopiesResultsKeyTilesTileRoute: typeof ApiPreviewCopiesResultsKeyTilesTileRoute
-  ApiPreviewCopiesSourcesIdTilesTileRoute: typeof ApiPreviewCopiesSourcesIdTilesTileRoute
-  ApiWorkflowsIdPicturesKeyInfoRoute: typeof ApiWorkflowsIdPicturesKeyInfoRoute
-  ApiWorkflowsIdRendersKindKeyRoute: typeof ApiWorkflowsIdRendersKindKeyRoute
-  ApiDocumentsIdPicturesKeyTilesTileRoute: typeof ApiDocumentsIdPicturesKeyTilesTileRoute
-  ApiWorkflowsIdPicturesKeyTilesTileRoute: typeof ApiWorkflowsIdPicturesKeyTilesTileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -420,13 +204,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/luts': {
-      id: '/api/luts'
-      path: '/api/luts'
-      fullPath: '/api/luts'
-      preLoaderRoute: typeof ApiLutsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/documents/$id': {
       id: '/documents/$id'
       path: '/documents/$id'
@@ -448,27 +225,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/luts/$id': {
-      id: '/api/luts/$id'
-      path: '/$id'
-      fullPath: '/api/luts/$id'
-      preLoaderRoute: typeof ApiLutsIdRouteImport
-      parentRoute: typeof ApiLutsRoute
-    }
-    '/api/portrait-depths/$digest': {
-      id: '/api/portrait-depths/$digest'
-      path: '/api/portrait-depths/$digest'
-      fullPath: '/api/portrait-depths/$digest'
-      preLoaderRoute: typeof ApiPortraitDepthsDigestRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/results/$id': {
-      id: '/api/results/$id'
-      path: '/api/results/$id'
-      fullPath: '/api/results/$id'
-      preLoaderRoute: typeof ApiResultsIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/v1/$': {
       id: '/api/v1/$'
       path: '/api/v1/$'
@@ -476,115 +232,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/luts/$id/$format': {
-      id: '/api/luts/$id/$format'
-      path: '/$format'
-      fullPath: '/api/luts/$id/$format'
-      preLoaderRoute: typeof ApiLutsIdFormatRouteImport
-      parentRoute: typeof ApiLutsIdRoute
-    }
-    '/api/onnx-models/$name/$file': {
-      id: '/api/onnx-models/$name/$file'
-      path: '/api/onnx-models/$name/$file'
-      fullPath: '/api/onnx-models/$name/$file'
-      preLoaderRoute: typeof ApiOnnxModelsNameFileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/preview-copies/results/$key/info': {
-      id: '/api/preview-copies/results/$key/info'
-      path: '/api/preview-copies/results/$key/info'
-      fullPath: '/api/preview-copies/results/$key/info'
-      preLoaderRoute: typeof ApiPreviewCopiesResultsKeyInfoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/preview-copies/sources/$id/info': {
-      id: '/api/preview-copies/sources/$id/info'
-      path: '/api/preview-copies/sources/$id/info'
-      fullPath: '/api/preview-copies/sources/$id/info'
-      preLoaderRoute: typeof ApiPreviewCopiesSourcesIdInfoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/documents/$id/pictures/$key/info': {
-      id: '/api/documents/$id/pictures/$key/info'
-      path: '/api/documents/$id/pictures/$key/info'
-      fullPath: '/api/documents/$id/pictures/$key/info'
-      preLoaderRoute: typeof ApiDocumentsIdPicturesKeyInfoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/documents/$id/renders/$kind/$key': {
-      id: '/api/documents/$id/renders/$kind/$key'
-      path: '/api/documents/$id/renders/$kind/$key'
-      fullPath: '/api/documents/$id/renders/$kind/$key'
-      preLoaderRoute: typeof ApiDocumentsIdRendersKindKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/preview-copies/results/$key/tiles/$tile': {
-      id: '/api/preview-copies/results/$key/tiles/$tile'
-      path: '/api/preview-copies/results/$key/tiles/$tile'
-      fullPath: '/api/preview-copies/results/$key/tiles/$tile'
-      preLoaderRoute: typeof ApiPreviewCopiesResultsKeyTilesTileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/preview-copies/sources/$id/tiles/$tile': {
-      id: '/api/preview-copies/sources/$id/tiles/$tile'
-      path: '/api/preview-copies/sources/$id/tiles/$tile'
-      fullPath: '/api/preview-copies/sources/$id/tiles/$tile'
-      preLoaderRoute: typeof ApiPreviewCopiesSourcesIdTilesTileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workflows/$id/pictures/$key/info': {
-      id: '/api/workflows/$id/pictures/$key/info'
-      path: '/api/workflows/$id/pictures/$key/info'
-      fullPath: '/api/workflows/$id/pictures/$key/info'
-      preLoaderRoute: typeof ApiWorkflowsIdPicturesKeyInfoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workflows/$id/renders/$kind/$key': {
-      id: '/api/workflows/$id/renders/$kind/$key'
-      path: '/api/workflows/$id/renders/$kind/$key'
-      fullPath: '/api/workflows/$id/renders/$kind/$key'
-      preLoaderRoute: typeof ApiWorkflowsIdRendersKindKeyRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/documents/$id/pictures/$key/tiles/$tile': {
-      id: '/api/documents/$id/pictures/$key/tiles/$tile'
-      path: '/api/documents/$id/pictures/$key/tiles/$tile'
-      fullPath: '/api/documents/$id/pictures/$key/tiles/$tile'
-      preLoaderRoute: typeof ApiDocumentsIdPicturesKeyTilesTileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/workflows/$id/pictures/$key/tiles/$tile': {
-      id: '/api/workflows/$id/pictures/$key/tiles/$tile'
-      path: '/api/workflows/$id/pictures/$key/tiles/$tile'
-      fullPath: '/api/workflows/$id/pictures/$key/tiles/$tile'
-      preLoaderRoute: typeof ApiWorkflowsIdPicturesKeyTilesTileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
-
-interface ApiLutsIdRouteChildren {
-  ApiLutsIdFormatRoute: typeof ApiLutsIdFormatRoute
-}
-
-const ApiLutsIdRouteChildren: ApiLutsIdRouteChildren = {
-  ApiLutsIdFormatRoute: ApiLutsIdFormatRoute,
-}
-
-const ApiLutsIdRouteWithChildren = ApiLutsIdRoute._addFileChildren(
-  ApiLutsIdRouteChildren,
-)
-
-interface ApiLutsRouteChildren {
-  ApiLutsIdRoute: typeof ApiLutsIdRouteWithChildren
-}
-
-const ApiLutsRouteChildren: ApiLutsRouteChildren = {
-  ApiLutsIdRoute: ApiLutsIdRouteWithChildren,
-}
-
-const ApiLutsRouteWithChildren =
-  ApiLutsRoute._addFileChildren(ApiLutsRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -593,28 +242,10 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   ApiSplatRoute: ApiSplatRoute,
-  ApiLutsRoute: ApiLutsRouteWithChildren,
   DocumentsIdRoute: DocumentsIdRoute,
   WorkflowsIdRoute: WorkflowsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiPortraitDepthsDigestRoute: ApiPortraitDepthsDigestRoute,
-  ApiResultsIdRoute: ApiResultsIdRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
-  ApiOnnxModelsNameFileRoute: ApiOnnxModelsNameFileRoute,
-  ApiPreviewCopiesResultsKeyInfoRoute: ApiPreviewCopiesResultsKeyInfoRoute,
-  ApiPreviewCopiesSourcesIdInfoRoute: ApiPreviewCopiesSourcesIdInfoRoute,
-  ApiDocumentsIdPicturesKeyInfoRoute: ApiDocumentsIdPicturesKeyInfoRoute,
-  ApiDocumentsIdRendersKindKeyRoute: ApiDocumentsIdRendersKindKeyRoute,
-  ApiPreviewCopiesResultsKeyTilesTileRoute:
-    ApiPreviewCopiesResultsKeyTilesTileRoute,
-  ApiPreviewCopiesSourcesIdTilesTileRoute:
-    ApiPreviewCopiesSourcesIdTilesTileRoute,
-  ApiWorkflowsIdPicturesKeyInfoRoute: ApiWorkflowsIdPicturesKeyInfoRoute,
-  ApiWorkflowsIdRendersKindKeyRoute: ApiWorkflowsIdRendersKindKeyRoute,
-  ApiDocumentsIdPicturesKeyTilesTileRoute:
-    ApiDocumentsIdPicturesKeyTilesTileRoute,
-  ApiWorkflowsIdPicturesKeyTilesTileRoute:
-    ApiWorkflowsIdPicturesKeyTilesTileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

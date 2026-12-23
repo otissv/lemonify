@@ -8,7 +8,7 @@ import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestWorkflowPictureTiles,
   requestWorkflowPreview,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
 import { createPipeline, createSharpStep } from '@/features/pipeline/pipeline'
@@ -26,7 +26,7 @@ import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestWorkflowPreview: vi.fn(),
   requestWorkflowPictureTiles: vi.fn(),
 }))
@@ -133,7 +133,7 @@ describe('WorkflowNodePreview', () => {
     const picture = await screen.findByRole('img', { name: 'Output' })
     expect(picture).toHaveAttribute(
       'src',
-      `/api/workflows/${WORKFLOW_ID}/renders/preview/${KEY}`,
+      `/api/v1/workflows/${WORKFLOW_ID}/renders/preview/${KEY}`,
     )
     expect(screen.getByRole('application', { name: 'Canvas' })).toBeVisible()
     const toolbar = screen.getByRole('toolbar', { name: 'Preview view' })
@@ -144,10 +144,8 @@ describe('WorkflowNodePreview', () => {
       screen.getByRole('button', { name: 'Move the picture left' }),
     )
     expect(requestWorkflowPreview).toHaveBeenCalledWith({
-      data: {
-        workflowId: WORKFLOW_ID,
-        nodeId: 'output',
-      },
+      workflowId: WORKFLOW_ID,
+      nodeId: 'output',
     })
   })
 
@@ -198,10 +196,8 @@ describe('WorkflowNodePreview', () => {
 
     await waitFor(() => {
       expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
-        data: {
-          workflowId: WORKFLOW_ID,
-          nodeId: 'canvas',
-        },
+        workflowId: WORKFLOW_ID,
+        nodeId: 'canvas',
       })
     })
   })
@@ -312,11 +308,9 @@ describe('WorkflowNodePreview while a browser engine draws (decision 37 of the b
 
     await waitFor(() =>
       expect(requestWorkflowPictureTiles).toHaveBeenCalledWith({
-        data: {
-          workflowId: WORKFLOW_ID,
-          throughStepId: median.id,
-          sourceId: SOURCE,
-        },
+        workflowId: WORKFLOW_ID,
+        throughStepId: median.id,
+        sourceId: SOURCE,
       }),
     )
     expect(enginePreview()?.status).toBe(PreviewStatus.Rendering)

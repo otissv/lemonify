@@ -28,7 +28,11 @@ function sources(over: Partial<LutTileSources> = {}): LutTileSources {
 }
 
 const SAMPLE = { type: LutTileRequestType.Sample, id: 1, url: '/sample' }
-const RENDER = { type: LutTileRequestType.Render, id: 2, path: '/api/luts/a' }
+const RENDER = {
+  type: LutTileRequestType.Render,
+  id: 2,
+  path: '/api/v1/luts/a/file',
+}
 
 describe('LutTileRenderer', () => {
   it('says when a sample is read', async () => {

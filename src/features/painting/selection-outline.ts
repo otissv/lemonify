@@ -71,18 +71,6 @@ function onEdge(
   )
 }
 
-/** The most pixels across an outline the server draws. */
-export const MAX_OUTLINE_SIDE = 4096
-
-/** A selection's edge as the server draws it for a selection only it can read (masks decision 16): where it lies in the layer's coordinates, and the picture of the edge as a PNG in base64. */
-export interface DrawnOutline {
-  box: Box
-  scale: number
-  width: number
-  height: number
-  png: string
-}
-
 /** The scale an outline is worked out at: the layer's part on the canvas at no more than `longestSide` pixels across. */
 export function selectionOutlineScale(
   clip: ReadonlyArray<readonly [number, number]>,

@@ -14,13 +14,13 @@ import {
 } from '@/test/document-fixtures'
 
 import { BucketOverlay } from './bucket-overlay'
-import { bucketStroke } from './paint-bucket-functions'
+import { bucketStroke } from './paint-bucket-client'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock('./paint-bucket-functions', () => ({
+vi.mock('./paint-bucket-client', () => ({
   bucketStroke: vi.fn(),
 }))
 
@@ -98,17 +98,15 @@ describe('the paint bucket on the canvas (painting decisions 35 and 40)', () => 
     })
 
     expect(bucketStroke).toHaveBeenCalledWith({
-      data: {
-        documentId: DOCUMENT_ID,
-        stepId: LAYER.id,
-        request: {
-          id: expect.any(String),
-          colour: '#00ff00',
-          opacity: 80,
-          at: [2.5, 3.5],
-          tolerance: 40,
-          contiguous: false,
-        },
+      documentId: DOCUMENT_ID,
+      stepId: LAYER.id,
+      request: {
+        id: expect.any(String),
+        colour: '#00ff00',
+        opacity: 80,
+        at: [2.5, 3.5],
+        tolerance: 40,
+        contiguous: false,
       },
     })
     const edits = vi.mocked(applyEdit).mock.calls.map(([, edit]) => edit)

@@ -47,7 +47,7 @@ import { LUT_VERSION } from '@/features/render-engine/versions/lut-version'
 const CANVAS = canvasOfSize(5120, 2560)
 const IMAGE = {
   contentHash: 'c'.repeat(64),
-  path: '/api/preview-copies/sources/image',
+  path: '/api/v1/preview-copies/images/image',
   width: 800,
   height: 600,
 }
@@ -245,7 +245,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
       (await planPipeline(CANVAS, [], lookups())).baseKey,
       [ai],
     )
-    const result = '/api/preview-copies/results/result'
+    const result = '/api/v1/preview-copies/ai-results/result'
 
     const drawn = await plan(
       [ai, flip],
@@ -412,7 +412,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
       ...lookups(),
       lut: async () => ({
         contentHash: 'a'.repeat(64),
-        path: '/api/luts/grade',
+        path: '/api/v1/luts/grade/file',
       }),
     }
 
@@ -422,7 +422,7 @@ describe('the browser’s plan of what it draws (decisions 5 to 8 and 27 of the 
     expect(drawn.steps).toMatchObject([
       {
         stepId: step.id,
-        step: { kind: 'lut', lut: '/api/luts/grade', input: 'srgb' },
+        step: { kind: 'lut', lut: '/api/v1/luts/grade/file', input: 'srgb' },
         version: LUT_VERSION,
       },
     ])

@@ -114,7 +114,7 @@ async function queuedWorkflowPictures(): Promise<string[]> {
   const preview = await t.app.renders.requestWorkflowPreview(
     t.ann,
     workflow.id,
-    sharpen.id,
+    { nodeId: sharpen.id },
   )
   const thumbnails = await t.app.renders.requestWorkflowThumbnails(
     t.ann,

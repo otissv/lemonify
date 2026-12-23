@@ -65,7 +65,7 @@ export class ReadTextHandler implements JobHandler {
         const { payload } = job
         if (payload.kind !== JobKind.ReadText) throw new WrongJobKindError(job)
         const current =
-          (await this.#deps.texts.scriptOf(job.ownerId)) ??
+          (await this.#deps.texts.scriptOf(job.ownerId))?.script ??
           this.#deps.defaultScript
         if (payload.script !== current) return worked(0)
         const count =

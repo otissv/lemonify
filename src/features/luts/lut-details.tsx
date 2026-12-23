@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import {
@@ -12,30 +12,51 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { LUT_NAMES, countText } from '@/features/library/item-count'
 import { Fact, UsedBy } from '@/features/library/library-facts'
+import { onlyItem } from '@/features/library/list-choice'
 import { lutShape } from '@/features/luts/lut-grid'
 import { usageOf } from '@/features/library/use-source-usage'
 import type { SourceUsage } from '@/features/library/use-source-usage'
-import { lutUsageQuery } from '@/features/luts/luts-queries'
+import type { DeletedLuts } from '@/features/luts/deleted-luts'
+import type { LutSelection } from '@/features/luts/lut-requests'
+import {
+  deleteLutsOptions,
+  lutCategoriesQuery,
+  lutUsageQuery,
+} from '@/features/luts/luts-queries'
+import type { ChosenLuts } from '@/features/luts/use-lut-choice'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { errorMessage } from '@/lib/error-message'
 import { formatSize } from '@/lib/format-size'
-import { useLutStore } from '@/store/lut-store'
 
 const USAGE_FAILED = 'What uses this LUT could not be found.'
 const DELETE_FAILED = 'The LUTs could not be deleted.'
 const IN_USE =
   'Remove it from the documents and workflows that use it before deleting it.'
 
-function countText(count: number): string {
-  return count === 1 ? '1 LUT' : `${count} LUTs`
+function refusalLines({ refused, refusals }: DeletedLuts): string[] {
+  const lines: string[] = []
+  for (const { id, name, reason } of refusals) {
+    lines.push(`${name ?? id} was not deleted: ${reason}`)
+  }
+  const more = refused - refusals.length
+  if (more > 0)
+    lines.push(`${countText(more, LUT_NAMES)} more were not deleted.`)
+  return lines
+}
+
+/** What a delete asks for; the order they are shown in makes no difference to it. */
+function deleteOf({ selection }: ChosenLuts): LutSelection {
+  if ('ids' in selection) return selection
+  const { sort: _sort, ...all } = selection
+  return all
 }
 
 /** The category and subcategory a standard LUT is filed under. */
 function LutShelfFacts({ lut }: { lut: LutSummary }): React.JSX.Element | null {
-  const category = useLutStore((state) =>
-    state.categories.find(({ id }) => id === lut.category),
-  )
+  const { data: categories } = useQuery(lutCategoriesQuery)
+  const category = categories?.find(({ id }) => id === lut.category)
   if (category === undefined) return null
   const subcategory = category.subcategories.find(
     ({ id }) => id === lut.subcategory,
@@ -70,19 +91,17 @@ function LutFacts({ lut }: { lut: LutSummary }): React.JSX.Element {
 }
 
 interface DeleteLutsDialogProps {
-  luts: ReadonlyArray<LutSummary>
+  chosen: ChosenLuts
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
 }
 
 function DeleteLutsDialog({
-  luts,
+  chosen,
   onOpenChange,
   onConfirm,
 }: DeleteLutsDialogProps): React.JSX.Element {
-  const [only] = luts
-  const what =
-    luts.length === 1 && only !== undefined ? only.name : countText(luts.length)
+  const what = onlyItem(chosen)?.name ?? countText(chosen.count, LUT_NAMES)
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -103,34 +122,27 @@ function DeleteLutsDialog({
 }
 
 interface LutDeleteProps {
-  selected: ReadonlyArray<LutSummary>
+  chosen: ChosenLuts
   blocked: boolean
-  onProblems: (problems: ReadonlyArray<string>) => void
+  onDelete: () => void
 }
 
-/** Deletes the selected LUTs after asking, and passes on why each one kept was kept. */
+/** Deletes the selected LUTs after asking. */
 function LutDelete({
-  selected,
+  chosen,
   blocked,
-  onProblems,
+  onDelete,
 }: LutDeleteProps): React.JSX.Element {
-  const removeMany = useLutStore((state) => state.removeMany)
   const [asking, setAsking] = useState(false)
   const reasonId = useId()
 
-  async function deleteSelected(): Promise<void> {
+  function handleAsk(): void {
+    setAsking(true)
+  }
+
+  function handleConfirm(): void {
     setAsking(false)
-    onProblems([])
-    const ids: string[] = []
-    for (const { id } of selected) ids.push(id)
-    try {
-      const { refused } = await removeMany(ids)
-      const reasons: string[] = []
-      for (const { reason } of refused) reasons.push(reason)
-      onProblems(reasons)
-    } catch (caught) {
-      onProblems([errorMessage(caught, DELETE_FAILED)])
-    }
+    onDelete()
   }
 
   return (
@@ -140,7 +152,7 @@ function LutDelete({
         size="sm"
         disabled={blocked}
         aria-describedby={blocked ? reasonId : undefined}
-        onClick={() => setAsking(true)}
+        onClick={handleAsk}
       >
         Delete
       </Button>
@@ -151,9 +163,9 @@ function LutDelete({
       )}
       {asking && (
         <DeleteLutsDialog
-          luts={selected}
+          chosen={chosen}
           onOpenChange={setAsking}
-          onConfirm={() => void deleteSelected()}
+          onConfirm={handleConfirm}
         />
       )}
     </>
@@ -161,7 +173,7 @@ function LutDelete({
 }
 
 interface LutDetailsProps {
-  selected: ReadonlyArray<LutSummary>
+  chosen: ChosenLuts
 }
 
 /** The documents and workflows that use one LUT; none is read without a LUT. */
@@ -173,13 +185,26 @@ function useLutUsage(id: string | undefined): SourceUsage | undefined {
   return id === undefined ? undefined : usageOf(usage, USAGE_FAILED)
 }
 
-/** The selected LUTs' details; with one, also what uses it. */
-export function LutDetails({ selected }: LutDetailsProps): React.JSX.Element {
-  const single = selected.length === 1 ? selected[0] : undefined
+function problemsOf(
+  deleted: DeletedLuts | undefined,
+  error: Error | null,
+): string[] {
+  if (error !== null) return [errorMessage(error, DELETE_FAILED)]
+  return deleted === undefined ? [] : refusalLines(deleted)
+}
+
+/** The selected LUTs' details; with one, also what uses it. The delete is kept here, so why some were kept is still said once the others have gone. */
+export function LutDetails({ chosen }: LutDetailsProps): React.JSX.Element {
+  const single = onlyItem(chosen)
   const usage = useLutUsage(single?.id)
-  const [problems, setProblems] = useState<ReadonlyArray<string>>([])
+  const remove = useMutation(deleteLutsOptions(useQueryClient()))
+  const problems = problemsOf(remove.data, remove.error)
   const blocked = usage?.state === 'ready' && usage.users.length > 0
-  const deletable = selected.every(({ category }) => category === null)
+  const deletable = chosen.items.every(({ category }) => category === null)
+
+  function handleDelete(): void {
+    remove.mutate(deleteOf(chosen))
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -190,7 +215,7 @@ export function LutDetails({ selected }: LutDetailsProps): React.JSX.Element {
           ))}
         </div>
       )}
-      {selected.length === 0 ? (
+      {chosen.count === 0 ? (
         <p className="text-body-md text-muted-foreground">
           There are no LUTs here.
         </p>
@@ -198,7 +223,7 @@ export function LutDetails({ selected }: LutDetailsProps): React.JSX.Element {
         <>
           {single === undefined ? (
             <h2 className="text-title-md font-medium">
-              {countText(selected.length)} selected
+              {countText(chosen.count, LUT_NAMES)} selected
             </h2>
           ) : (
             <LutFacts lut={single} />
@@ -206,9 +231,9 @@ export function LutDetails({ selected }: LutDetailsProps): React.JSX.Element {
           {usage && <UsedBy usage={usage} subject="LUT" />}
           {deletable && (
             <LutDelete
-              selected={selected}
+              chosen={chosen}
               blocked={blocked}
-              onProblems={setProblems}
+              onDelete={handleDelete}
             />
           )}
         </>

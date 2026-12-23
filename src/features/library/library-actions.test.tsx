@@ -49,7 +49,7 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   deleteWorkflow: vi.fn(),
   freeWorkflowName: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn().mockReturnValue(new Promise(() => undefined)),
   requestThumbnails: vi.fn().mockReturnValue(new Promise(() => undefined)),
   requestAiStep: vi.fn(),

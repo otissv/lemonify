@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { apiContract } from '@/features/api/contract'
 import type { Page } from '@/features/lists/list-query'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { createWorkflowLayerStep } from '@/features/pipeline/layer-kinds'
@@ -26,13 +27,13 @@ beforeEach(async () => {
 })
 
 afterAll(() => {
-  const madeWithDocuments = ['/workflows/from-document', 'embedded-layers']
-  const untried = harness.api.untried('/workflows', '/runs')
-  expect(
-    untried.filter(
-      (endpoint) => !madeWithDocuments.some((part) => endpoint.includes(part)),
-    ),
-  ).toEqual([])
+  // The documents' test tries the two that need a document too.
+  const {
+    fromDocument: _fromDocument,
+    embeddedLayer: _embeddedLayer,
+    ...workflows
+  } = apiContract.workflows
+  expect(harness.api.untried(workflows, apiContract.runs)).toEqual([])
 })
 
 type Answer = { status: number; body: unknown }

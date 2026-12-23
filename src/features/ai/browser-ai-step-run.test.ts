@@ -8,14 +8,14 @@ import {
 import {
   aiStepPicture,
   saveAiStepResult,
-} from '@/features/ai/browser-ai-step-functions'
+} from '@/features/ai/browser-ai-step-client'
 import { browserColourise } from '@/features/ai/browser-colourise'
 import { browserTiledModel } from '@/features/ai/browser-tiled-model'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
 import { browserMatte } from '@/features/ai/browser-onnx'
 import { decodedPixels, encodedPicture } from '@/features/ai/browser-pictures'
 
-vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+vi.mock('@/features/ai/browser-ai-step-client', () => ({
   aiStepPicture: vi.fn(),
   saveAiStepResult: vi.fn(),
 }))
@@ -72,7 +72,8 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
     const steps = run()
     await runAiStepInBrowser(DENOISE, steps)
     expect(aiStepPicture).toHaveBeenCalledWith({
-      data: { documentId: 'd1', stepId: 's1' },
+      documentId: 'd1',
+      stepId: 's1',
     })
     const [model, pixels, width, height, progress] =
       vi.mocked(browserTiledModel).mock.calls[0] ?? []
@@ -82,10 +83,10 @@ describe('an AI step worked out in this browser (AI tools decision 38)', () => {
     expect(progress).toBe(steps)
     expect(encodedPicture).toHaveBeenCalledWith(new Uint8Array(8).fill(7), 2, 1)
     expect(saveAiStepResult).toHaveBeenCalledWith({
-      data: {
-        request: { documentId: 'd1', stepId: 's1', key: KEY },
-        result: 'AQID',
-      },
+      documentId: 'd1',
+      stepId: 's1',
+      key: KEY,
+      result: 'AQID',
     })
   })
 
@@ -248,10 +249,10 @@ describe("a Subject (AI) resize's matte worked out in this browser (AI tools dec
       1,
     )
     expect(saveAiStepResult).toHaveBeenCalledWith({
-      data: {
-        request: { documentId: 'd1', stepId: 's1', key: KEY },
-        result: 'AQID',
-      },
+      documentId: 'd1',
+      stepId: 's1',
+      key: KEY,
+      result: 'AQID',
     })
   })
 

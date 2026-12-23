@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
-/** The most refusals a delete describes; it counts all of them. */
-export const MAX_REFUSALS_SHOWN = 100
+import { MAX_REFUSALS_SHOWN } from '@/features/lists/selection'
 
 export enum RefusedBecause {
   Missing = 'not_found',

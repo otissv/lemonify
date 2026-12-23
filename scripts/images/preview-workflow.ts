@@ -44,12 +44,10 @@ export async function writeWorkflowPreview(
 ): Promise<WorkflowPreviewPicture> {
   formatFor(destination)
   const nodeId = options.nodeId ?? OUTPUT_NODE_ID
-  const queued = await app.renders.requestWorkflowPreview(
-    actor,
-    workflowId,
+  const queued = await app.renders.requestWorkflowPreview(actor, workflowId, {
     nodeId,
-    options.sourceId,
-  )
+    sourceId: options.sourceId,
+  })
   const done = await waitForJob(app, actor, queued.id)
   if (done.result?.kind !== JobKind.WorkflowPreview) {
     throw new Error('The preview finished without a result.')

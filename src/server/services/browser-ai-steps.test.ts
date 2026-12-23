@@ -37,6 +37,7 @@ import { testSourceStore } from '../testing/test-source-store'
 import { BrowserAiSteps } from './browser-ai-steps'
 import { DocumentService } from './document-service'
 import { ResultService } from './result-service'
+import { base64Of } from '../handlers/base64.ts'
 import { UsedItems } from './used-items'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -224,11 +225,12 @@ describe('an AI step worked out in the browser (AI tools decision 38)', () => {
       denoise,
     ])
     const { key } = await service.picture(ANN, document.id, denoise.id)
-    const saved = await service.save(
-      ANN,
-      { documentId: document.id, stepId: denoise.id, key },
-      await greyPng(WIDTH, HEIGHT),
-    )
+    const saved = await service.save(ANN, {
+      documentId: document.id,
+      stepId: denoise.id,
+      key,
+      result: base64Of(await greyPng(WIDTH, HEIGHT)),
+    })
     expect(saved.resultId).toMatch(/^res/)
     expect(await pendingIds(document.id)).toEqual([])
     expect(changes.eventsFor(ANN.userId).length).toBeGreaterThan(0)
@@ -242,22 +244,24 @@ describe('an AI step worked out in the browser (AI tools decision 38)', () => {
     ])
     const { key } = await service.picture(ANN, document.id, denoise.id)
     await expect(
-      service.save(
-        ANN,
-        { documentId: document.id, stepId: denoise.id, key },
-        await greyPng(WIDTH / 2, HEIGHT),
-      ),
+      service.save(ANN, {
+        documentId: document.id,
+        stepId: denoise.id,
+        key,
+        result: base64Of(await greyPng(WIDTH / 2, HEIGHT)),
+      }),
     ).rejects.toThrow(
       new ValidationError(
         'The result is 20 × 20, not the 40 × 20 the step gives.',
       ),
     )
     await expect(
-      service.save(
-        ANN,
-        { documentId: document.id, stepId: denoise.id, key },
-        new TextEncoder().encode('not a picture'),
-      ),
+      service.save(ANN, {
+        documentId: document.id,
+        stepId: denoise.id,
+        key,
+        result: base64Of(new TextEncoder().encode('not a picture')),
+      }),
     ).rejects.toThrow(new ValidationError('The result is not a PNG picture.'))
   })
 
@@ -274,11 +278,12 @@ describe('an AI step worked out in the browser (AI tools decision 38)', () => {
       index: 1,
     })
     await expect(
-      service.save(
-        ANN,
-        { documentId: document.id, stepId: denoise.id, key },
-        await greyPng(WIDTH, HEIGHT),
-      ),
+      service.save(ANN, {
+        documentId: document.id,
+        stepId: denoise.id,
+        key,
+        result: base64Of(await greyPng(WIDTH, HEIGHT)),
+      }),
     ).rejects.toThrow(ConflictError)
   })
 
@@ -300,11 +305,12 @@ describe('an AI step worked out in the browser (AI tools decision 38)', () => {
       new ValidationError('Run the earlier AI steps first.'),
     )
     const { key } = await service.picture(ANN, two.id, first.id)
-    await service.save(
-      ANN,
-      { documentId: two.id, stepId: first.id, key },
-      await greyPng(WIDTH, HEIGHT),
-    )
+    await service.save(ANN, {
+      documentId: two.id,
+      stepId: first.id,
+      key,
+      result: base64Of(await greyPng(WIDTH, HEIGHT)),
+    })
     await expect(service.picture(ANN, two.id, first.id)).rejects.toThrow(
       ConflictError,
     )
@@ -381,11 +387,12 @@ describe('a Subject (AI) resize worked out in the browser (AI tools decisions 58
       resize,
     ])
     const { key } = await service.picture(ANN, document.id, resize.id)
-    await service.save(
-      ANN,
-      { documentId: document.id, stepId: resize.id, key },
-      await leftHalfMatte(),
-    )
+    await service.save(ANN, {
+      documentId: document.id,
+      stepId: resize.id,
+      key,
+      result: base64Of(await leftHalfMatte()),
+    })
     expect(await pendingIds(document.id)).toEqual([])
 
     const record = await documentDao.findById(document.id)
@@ -405,11 +412,12 @@ describe('a Subject (AI) resize worked out in the browser (AI tools decisions 58
     ])
     const { key } = await service.picture(ANN, document.id, resize.id)
     await expect(
-      service.save(
-        ANN,
-        { documentId: document.id, stepId: resize.id, key },
-        await greyPng(HEIGHT, HEIGHT),
-      ),
+      service.save(ANN, {
+        documentId: document.id,
+        stepId: resize.id,
+        key,
+        result: base64Of(await greyPng(HEIGHT, HEIGHT)),
+      }),
     ).rejects.toThrow(
       new ValidationError(
         'The result is 20 × 20, not the 40 × 20 the step gives.',

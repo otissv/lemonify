@@ -253,8 +253,9 @@ class BundleImport {
   /** Puts each LUT of the file in the User's library; one already there is used as it is. */
   async #addLuts(): Promise<Map<string, string>> {
     const { luts } = this.#deps
-    const kept = new Set(
-      (await luts.list(this.#actor)).map(({ contentHash }) => contentHash),
+    const kept = await luts.held(
+      this.#actor,
+      this.#manifest.luts.map(({ hash }) => hash),
     )
     const ids = new Map<string, string>()
     for (const entry of this.#manifest.luts) {
@@ -329,7 +330,8 @@ class BundleImport {
       }
       await this.#used?.undo()
       for (const id of this.#addedLutIds) {
-        await luts.delete(this.#actor, id)
+        const { refusals } = await luts.delete(this.#actor, { ids: [id] })
+        for (const { reason } of refusals) this.#logNotUndone(reason)
       }
       for (const id of this.#addedSourceIds) {
         const { refusals } = await sources.delete(this.#actor, { ids: [id] })

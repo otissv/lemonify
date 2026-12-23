@@ -22,7 +22,6 @@ import {
 } from '@/features/pipeline/pipeline'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
-import { strokeSourceIds } from '@/features/masks/stroke-sources'
 import type { StepMask } from '@/features/masks/mask'
 import type {
   AiStep,
@@ -52,6 +51,7 @@ import type {
   PlanLayer,
   PlanLut,
 } from '@/features/pipeline/plan/plan-steps'
+import { withMaskImages } from '@/features/pipeline/plan/stroke-images'
 import { identityOf, walkPipeline } from '@/features/pipeline/plan/plan-walk'
 import type {
   PlannedClip,
@@ -289,29 +289,6 @@ type PaintingPlan =
   | { state: 'gone' }
   | { state: 'images-gone' }
   | { state: 'ready'; strokes: ReadonlyArray<PaintStroke>; digest: string }
-
-/** The strokes with the library images of each carried mask resolved to files (masks decision 16), or undefined when one is gone. */
-async function withMaskImages(
-  strokes: ReadonlyArray<PaintStroke>,
-  imageOf: ImageLookup,
-): Promise<ReadonlyArray<PaintStroke> | undefined> {
-  const resolved: PaintStroke[] = []
-  for (const paint of strokes) {
-    const ids = strokeSourceIds(paint.stroke)
-    if (ids.length === 0) {
-      resolved.push(paint)
-      continue
-    }
-    const maskImages: Record<string, string> = {}
-    for (const id of ids) {
-      const image = await imageOf(id)
-      if (image === undefined) return undefined
-      maskImages[id] = image.path
-    }
-    resolved.push({ ...paint, maskImages })
-  }
-  return resolved
-}
 
 /** The strokes of a pixel layer's painting; gone when they are not all stored. */
 async function planPainting(

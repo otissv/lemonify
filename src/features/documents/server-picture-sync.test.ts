@@ -9,13 +9,13 @@ import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPictureTiles,
   requestWorkflowPictureTiles,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/features/jobs/job-view'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPictureTiles: vi.fn(),
   requestWorkflowPictureTiles: vi.fn(),
 }))
@@ -72,7 +72,8 @@ describe('the server picture the browser engine draws on, kept as tiles (decisio
     await refreshServerPicture('doc', 'step-3', SIGNAL)
 
     expect(requestPictureTiles).toHaveBeenCalledWith({
-      data: { documentId: 'doc', throughStepId: 'step-3' },
+      documentId: 'doc',
+      throughStepId: 'step-3',
     })
     expect(picture()).toEqual({
       status: PreviewStatus.Ready,
@@ -164,7 +165,9 @@ describe('the server picture of a workflow diagram node the engine draws on (dec
     await refreshWorkflowPicture('wf', 'median', 'source-1', SIGNAL)
 
     expect(requestWorkflowPictureTiles).toHaveBeenCalledWith({
-      data: { workflowId: 'wf', throughStepId: 'median', sourceId: 'source-1' },
+      workflowId: 'wf',
+      throughStepId: 'median',
+      sourceId: 'source-1',
     })
     expect(useBrowserPictureStore.getState().serverPictures.wf).toEqual({
       status: PreviewStatus.Ready,
@@ -183,7 +186,8 @@ describe('the server picture of a workflow diagram node the engine draws on (dec
     await refreshWorkflowPicture('wf', 'median', undefined, SIGNAL)
 
     expect(requestWorkflowPictureTiles).toHaveBeenCalledWith({
-      data: { workflowId: 'wf', throughStepId: 'median' },
+      workflowId: 'wf',
+      throughStepId: 'median',
     })
     expect(useBrowserPictureStore.getState().serverPictures.wf?.status).toBe(
       PreviewStatus.Failed,

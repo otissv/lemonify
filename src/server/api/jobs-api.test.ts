@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { apiContract } from '@/features/api/contract'
 import { WorkerPool } from '@/features/ai/ai-tools'
 import type { JobView } from '@/features/jobs/job-view'
 import type { Page } from '@/features/lists/list-query'
@@ -21,7 +22,7 @@ beforeEach(async () => {
 })
 
 afterAll(() => {
-  expect(harness.api.untried('/jobs')).toEqual([])
+  expect(harness.api.untried(apiContract.jobs)).toEqual([])
 })
 
 async function queue(documentId: string, actor = ANN): Promise<string> {

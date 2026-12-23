@@ -11,7 +11,7 @@ import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPreview,
   requestThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
@@ -41,7 +41,7 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   deleteWorkflow: vi.fn(),
   freeWorkflowName: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),

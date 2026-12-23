@@ -224,7 +224,7 @@ describe('RunsPanel', () => {
       expect(within(images).getByText('Waiting')).toBeVisible()
       expect(
         within(images).getByRole('link', { name: 'Download a.png' }),
-      ).toHaveAttribute('href', '/api/results/res-a')
+      ).toHaveAttribute('href', '/api/v1/results/res-a/file')
 
       await user.click(within(detail).getByRole('button', { name: 'Stop' }))
       expect(cancelRun).toHaveBeenCalledWith('run-1')

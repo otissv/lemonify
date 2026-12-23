@@ -87,17 +87,14 @@ ${PREVIEW_HELP}`,
       const { app, actor } = context
       const current = await app.documents.get(actor, options.documentId)
       const step = requireStep(current, options.stepId)
-      const part = await app.colourRange.maskPart(
-        actor,
-        current.id,
-        step.id,
-        options.from,
-        {
+      const part = await app.colourRange.maskPart(actor, current.id, step.id, {
+        fromId: options.from,
+        range: {
           colours: options.colours,
           fuzziness: options.fuzziness ?? DEFAULT_FUZZINESS,
         },
-        { mode: options.mode, strength: options.strength },
-      )
+        join: { mode: options.mode, strength: options.strength },
+      })
       const document = await app.documents.change(
         actor,
         current.id,

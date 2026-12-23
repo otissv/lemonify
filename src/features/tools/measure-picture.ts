@@ -1,6 +1,6 @@
 import { waitForJob } from '@/features/jobs/follow-job'
 import type { PictureSize } from '@/features/pipeline/canvas'
-import { requestPreview } from '@/features/render/render-functions'
+import { requestPreview } from '@/features/render/renders-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 
 /**
@@ -14,10 +14,8 @@ export async function pictureSizeAfter(
   signal: AbortSignal,
 ): Promise<PictureSize | undefined> {
   const queued = await requestPreview({
-    data: {
-      documentId,
-      ...(stepId === undefined ? {} : { throughStepId: stepId }),
-    },
+    documentId,
+    ...(stepId === undefined ? {} : { throughStepId: stepId }),
   })
   const ended = await waitForJob(queued.id, signal)
   const result = ended?.result

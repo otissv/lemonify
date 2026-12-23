@@ -8,8 +8,9 @@ import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { DocumentView } from '@/features/documents/document'
-import { asStepMask, REVEAL_ALL } from '@/features/masks/mask'
+import { asStepMask, maskOf, REVEAL_ALL } from '@/features/masks/mask'
 import type { StepMask } from '@/features/masks/mask'
+import type { Selection } from '@/features/painting/selection'
 import type { Stroke } from '@/features/painting/stroke'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
@@ -190,6 +191,54 @@ describe('a mask from transparency (masks decision 24)', () => {
     expect([greys[0], greys[WIDTH / 2], greys[WIDTH - 1]]).toEqual([
       255, 128, 255,
     ])
+  })
+
+  it('reads a painting made inside a selection that an image makes, as Color Range does', async () => {
+    const layer = createPixelLayerStep(await bands())
+    const view = await documentWith([layer])
+    const mask = maskOf(await service.mask(ANN, view.id, layer.id))
+    const selection: Selection = {
+      steps: [
+        {
+          op: 'shape',
+          mode: 'add',
+          strength: 100,
+          shape: {
+            kind: 'mask',
+            mask: { mask, canvas: { width: WIDTH, height: HEIGHT } },
+          },
+        },
+      ],
+    }
+    const selected = await documents.change(ANN, view.id, view.revision, {
+      type: 'set-selection',
+      stepId: layer.id,
+      selection,
+    })
+    const everywhere: Stroke['clip'] = [
+      [0, 0],
+      [WIDTH, 0],
+      [WIDTH, HEIGHT],
+      [0, HEIGHT],
+    ]
+    await documents.change(ANN, view.id, selected.revision, {
+      type: 'add-stroke',
+      stepId: layer.id,
+      stroke: {
+        id: randomUUID(),
+        tool: 'fill',
+        colour: '#00ff00',
+        opacity: 100,
+        outline: everywhere,
+        clip: everywhere,
+        selection,
+      },
+    })
+
+    const greys = await greysOf(await service.mask(ANN, view.id, layer.id))
+
+    expect([greys[0], greys[WIDTH - 1]]).toEqual([255, 0])
+    expect(greys[WIDTH / 2]).toBeGreaterThan(128)
   })
 
   it('is saved as one change, which undo takes back', async () => {

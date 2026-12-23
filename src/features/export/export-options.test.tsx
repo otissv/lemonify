@@ -1,17 +1,16 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { drawWithServerPreviews } from '@/test/server-previews'
 
-import { getExportFormats } from '@/features/export/export-functions'
+import { exportFormatsQuery } from '@/features/export/export-formats-query'
 import { ExportFormat } from '@/features/export/export-settings'
 import { ExportOptions } from '@/features/export/export-options'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { followJob } from '@/features/jobs/follow-job'
-import { requestExport } from '@/features/render/render-functions'
+import { requestExport } from '@/features/render/renders-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/features/jobs/job-view'
-import { useLibraryStore } from '@/store/library-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { PreviewStatus } from '@/features/documents/document-render'
 import {
@@ -19,12 +18,10 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/export/export-functions', () => ({
-  getExportFormats: vi.fn(),
-}))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestExport: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ followJob: vi.fn() }))
@@ -46,14 +43,19 @@ function job(state: JobState, resultId?: string, error?: string): JobView {
   }
 }
 
+function renderOptions(): void {
+  renderWithQuery(<ExportOptions documentId={DOCUMENT_ID} />, (client) => {
+    client.setQueryData(exportFormatsQuery.queryKey, [
+      ExportFormat.Original,
+      ExportFormat.Webp,
+    ])
+  })
+}
+
 describe('ExportOptions', () => {
   beforeEach(() => {
     drawWithServerPreviews()
     resetStores()
-    vi.mocked(getExportFormats).mockResolvedValue([
-      ExportFormat.Original,
-      ExportFormat.Webp,
-    ])
     loadDocumentIntoEditor(documentView())
     usePipelineStore.getState().setPreview(DOCUMENT_ID, {
       status: PreviewStatus.Ready,
@@ -78,22 +80,19 @@ describe('ExportOptions', () => {
       },
     )
     const user = userEvent.setup()
-    render(<ExportOptions documentId={DOCUMENT_ID} />)
+    renderOptions()
 
     await user.type(screen.getByLabelText('Width (pixels)'), '640')
     await user.click(screen.getByRole('button', { name: 'Export' }))
 
     await waitFor(() => {
-      expect(clicked).toEqual(['/api/results/result-9'])
+      expect(clicked).toEqual(['/api/v1/results/result-9/file'])
     })
     expect(requestExport).toHaveBeenCalledWith({
-      data: {
-        documentId: DOCUMENT_ID,
-        settings: expect.objectContaining({ format: ExportFormat.Original }),
-        width: 640,
-      },
+      documentId: DOCUMENT_ID,
+      settings: expect.objectContaining({ format: ExportFormat.Original }),
+      width: 640,
     })
-    expect(useLibraryStore.getState().resultsVersion).toBe(1)
     expect(screen.getByRole('status')).toHaveTextContent('downloading')
   })
 
@@ -103,7 +102,7 @@ describe('ExportOptions', () => {
       job(JobState.Failed, undefined, 'The image is too large.'),
     )
     const user = userEvent.setup()
-    render(<ExportOptions documentId={DOCUMENT_ID} />)
+    renderOptions()
 
     await user.click(screen.getByRole('button', { name: 'Export' }))
 
@@ -114,7 +113,7 @@ describe('ExportOptions', () => {
 
   it('refuses a width that is not a whole number without asking the server', async () => {
     const user = userEvent.setup()
-    render(<ExportOptions documentId={DOCUMENT_ID} />)
+    renderOptions()
 
     await user.type(screen.getByLabelText('Width (pixels)'), '12.5')
     await user.click(screen.getByRole('button', { name: 'Export' }))
@@ -132,7 +131,7 @@ describe('ExportOptions', () => {
       outOfDateDepthIds: [],
       problems: [],
     })
-    render(<ExportOptions documentId={DOCUMENT_ID} />)
+    renderOptions()
 
     expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent('Run the AI steps')

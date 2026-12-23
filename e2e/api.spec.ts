@@ -42,10 +42,7 @@ const KeybindingsSchema = z.object({
 })
 const DocumentSchema = z.object({ id: z.string(), name: z.string() })
 
-const ImportedLutSchema = z.object({
-  data: z.array(z.object({ id: z.string(), name: z.string() })),
-  error: z.literal(''),
-})
+const ImportedLutSchema = z.object({ id: z.string(), name: z.string() })
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 })
 
@@ -87,16 +84,16 @@ async function expectFailure(
 function ownedFiles(): ReadonlyArray<string> {
   return [
     `/api/v1/images/${sourceId}/file`,
-    `/api/preview-copies/sources/${sourceId}/info`,
-    `/api/preview-copies/sources/${sourceId}/tiles/0_0_0`,
+    `/api/v1/preview-copies/images/${sourceId}`,
+    `/api/v1/preview-copies/images/${sourceId}/tiles/0_0_0`,
     documentRender,
     `/api/v1/documents/${documentId}/file`,
-    `/api/results/${resultId}`,
+    `/api/v1/results/${resultId}/file`,
     `/api/v1/runs/${runId}/file`,
     workflowRender,
-    `/api/luts/${lutId}`,
-    `/api/luts/${lutId}/cube`,
-    `/api/luts/${lutId}/hald`,
+    `/api/v1/luts/${lutId}/file`,
+    `/api/v1/luts/${lutId}/file?format=cube`,
+    `/api/v1/luts/${lutId}/file?format=hald`,
   ]
 }
 
@@ -235,9 +232,9 @@ test('GET /api/v1/images/<id>/file gives the image as it was uploaded, safely', 
   expect(response.headers()['cache-control']).toMatch(/^private,.*immutable/)
 })
 
-test('GET /api/preview-copies/sources/<id>/info and /tiles/<tile> give the image in lossless tiles the browser draws from, kept for a long time', async () => {
-  const base = `/api/preview-copies/sources/${sourceId}`
-  const info = await owner.get(`${base}/info`)
+test('GET /api/v1/preview-copies/images/<id> and its /tiles/<tile> give the image in lossless tiles the browser draws from, kept for a long time', async () => {
+  const base = `/api/v1/preview-copies/images/${sourceId}`
+  const info = await owner.get(base)
   expect(info.status()).toBe(200)
   expect(info.headers()['cache-control']).toMatch(/^private,.*immutable/)
   expect(await info.json()).toEqual({ width: 48, height: 32, tileSize: 512 })
@@ -264,34 +261,34 @@ test('GET /api/preview-copies/sources/<id>/info and /tiles/<tile> give the image
   }
 })
 
-test('GET /api/preview-copies/results/<key>/info and /tiles/<tile> answer a key with no AI result as missing', async () => {
+test('GET /api/v1/preview-copies/ai-results/<key> and its /tiles/<tile> answer a key with no AI result as missing', async () => {
   for (const key of ['f'.repeat(64), 'not-a-key']) {
-    for (const part of ['info', 'tiles/0_0_0']) {
+    for (const part of ['', '/tiles/0_0_0']) {
       expect(
         await expectFailure(
-          await owner.get(`/api/preview-copies/results/${key}/${part}`),
+          await owner.get(`/api/v1/preview-copies/ai-results/${key}${part}`),
           404,
         ),
       ).toBe('That AI result does not exist.')
     }
   }
   await expectFailure(
-    await visitor.get(`/api/preview-copies/results/${'f'.repeat(64)}/info`),
+    await visitor.get(`/api/v1/preview-copies/ai-results/${'f'.repeat(64)}`),
     401,
   )
 })
 
-test('GET /api/documents/<id>/pictures/<key>/info and /tiles/<tile> answer a picture that was never made as missing', async () => {
-  const base = `/api/documents/${documentId}/pictures/${'f'.repeat(64)}`
-  for (const part of ['info', 'tiles/0_0_0']) {
-    expect(await expectFailure(await owner.get(`${base}/${part}`), 404)).toBe(
+test('GET /api/v1/documents/<id>/pictures/<key> and its /tiles/<tile> answer a picture that was never made as missing', async () => {
+  const base = `/api/v1/documents/${documentId}/pictures/${'f'.repeat(64)}`
+  for (const part of ['', '/tiles/0_0_0']) {
+    expect(await expectFailure(await owner.get(`${base}${part}`), 404)).toBe(
       'That picture is not available. Request it again.',
     )
   }
-  await expectFailure(await visitor.get(`${base}/info`), 401)
+  await expectFailure(await visitor.get(base), 401)
 })
 
-test('GET /api/documents/<id>/renders/<kind>/<key> gives the picture the editor shows', async () => {
+test('GET /api/v1/documents/<id>/renders/<kind>/<key> gives the picture the editor shows', async () => {
   const response = await owner.get(documentRender)
   expect(response.status()).toBe(200)
   expect(response.headers()['content-type']).toBe('image/webp')
@@ -324,7 +321,7 @@ test('GET /api/v1/documents/<id>/file and POST /api/v1/documents/import take a d
       data: file,
       headers: { 'Content-Type': 'application/json' },
     }),
-    400,
+    422,
   )
   await expectFailure(
     await owner.post('/api/v1/documents/import', {
@@ -342,7 +339,7 @@ test('GET /api/v1/documents/<id>/file and POST /api/v1/documents/import take a d
   )
 })
 
-test('GET /api/results/<id> and /api/v1/runs/<id>/file give a run’s images', async ({
+test('GET /api/v1/results/<id>/file and /api/v1/runs/<id>/file give a run’s images', async ({
   browser,
 }, testInfo) => {
   const name = uniqueName(testInfo, 'Api run')
@@ -375,7 +372,7 @@ test('GET /api/results/<id> and /api/v1/runs/<id>/file give a run’s images', a
   runId = finished.id
   resultId = finished.items[0]?.resultIds[0] ?? ''
 
-  const result = await owner.get(`/api/results/${resultId}`)
+  const result = await owner.get(`/api/v1/results/${resultId}/file`)
   expect(result.status()).toBe(200)
   expect(result.headers()).toMatchObject({
     'content-type': 'image/png',
@@ -400,7 +397,7 @@ test('GET /api/results/<id> and /api/v1/runs/<id>/file give a run’s images', a
   const page = await browser.newPage({ storageState: OWNER.authFile })
   await page.goto(`/workflows/${workflowId}`)
   // Median has no browser version, so its node picture is the server's (decision 37).
-  const picture = page.locator('img[src*="/api/workflows/"]').first()
+  const picture = page.locator('img[src*="/api/v1/workflows/"]').first()
   await picture.waitFor({ timeout: RUN_TIMEOUT })
   workflowRender = (await picture.getAttribute('src')) ?? ''
   await page.close()
@@ -436,32 +433,37 @@ test('GET /api/results/<id> and /api/v1/runs/<id>/file give a run’s images', a
   await expectFailure(await owner.get(`/api/v1/runs/${failedRunId}/file`), 422)
 })
 
-test('POST /api/luts keeps a LUT for its owner, and the LUT routes give it back', async () => {
+test('POST /api/v1/luts keeps a LUT for its owner, and the LUT routes give it back', async () => {
   const data = Buffer.from(cubeFile(4, (value) => value))
   const headers = { 'X-File-Name': 'api.cube' }
-  await expectFailure(await visitor.post('/api/luts', { data, headers }), 401)
   await expectFailure(
-    await owner.post('/api/luts', {
+    await visitor.post('/api/v1/luts', { data, headers }),
+    401,
+  )
+  await expectFailure(
+    await owner.post('/api/v1/luts', {
       data: Buffer.from('not a LUT'),
       headers,
     }),
     422,
   )
 
-  const imported = await owner.post('/api/luts', { data, headers })
+  const imported = await owner.post('/api/v1/luts', { data, headers })
   expect(imported.status()).toBe(201)
-  const [lut] = ImportedLutSchema.parse(await imported.json()).data
-  lutId = lut?.id ?? ''
+  lutId = ImportedLutSchema.parse(await imported.json()).id
 
-  const stored = await owner.get(`/api/luts/${lutId}`)
+  const stored = await owner.get(`/api/v1/luts/${lutId}/file`)
   expect(stored.status()).toBe(200)
   expect(stored.headers()['content-type']).toBe('application/octet-stream')
-  const cube = await owner.get(`/api/luts/${lutId}/cube`)
+  const cube = await owner.get(`/api/v1/luts/${lutId}/file?format=cube`)
   expect(cube.headers()['content-disposition']).toContain('api.cube')
   expect(await cube.text()).toContain('LUT_3D_SIZE 4')
-  const hald = await owner.get(`/api/luts/${lutId}/hald`)
+  const hald = await owner.get(`/api/v1/luts/${lutId}/file?format=hald`)
   expect(hald.headers()['content-type']).toBe('image/png')
-  await expectFailure(await owner.get(`/api/luts/${lutId}/3dl`), 404)
+  await expectFailure(
+    await owner.get(`/api/v1/luts/${lutId}/file?format=3dl`),
+    422,
+  )
 })
 
 test('every file route refuses someone who is not signed in', async () => {
@@ -488,11 +490,8 @@ test('every file route answers another User as if the file did not exist', async
 
 test('the routes take only the methods they have, and say which', async () => {
   for (const [method, route, allowed] of [
-    ['POST', `/api/preview-copies/sources/${sourceId}/info`, 'GET'],
-    ['POST', `/api/results/${resultId}`, 'GET'],
-    ['GET', '/api/luts', 'POST'],
-    ['DELETE', `/api/luts/${lutId}`, 'GET'],
-    ['POST', `/api/luts/${lutId}/cube`, 'GET'],
+    ['POST', `/api/v1/preview-copies/images/${sourceId}`, 'GET'],
+    ['POST', `/api/v1/results/${resultId}/file`, 'GET'],
   ] as const) {
     const response = await owner.fetch(route, { method })
     expect(response.headers()['allow'], `${method} ${route}`).toBe(allowed)

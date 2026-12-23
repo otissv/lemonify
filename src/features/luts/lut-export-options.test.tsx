@@ -1,12 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { exportLut } from '@/features/luts/lut-functions'
 import { LutExportOptions } from '@/features/luts/lut-export-options'
+import { exportLut } from '@/test/luts-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import { settlePipeline } from '@/features/pipeline/pipeline-sync'
 
-vi.mock('@/features/luts/lut-functions', () => ({ exportLut: vi.fn() }))
+vi.mock('@/features/luts/luts-client', () => import('@/test/luts-client'))
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   settlePipeline: vi.fn(),
 }))
@@ -39,22 +40,21 @@ describe('exporting a LUT from a document', () => {
   })
 
   it('saves the edits, exports on the grid and format chosen, downloads the file and lists what was left out', async () => {
-    vi.mocked(exportLut).mockResolvedValue({
+    exportLut.mockResolvedValue({
       lut: LUT,
       leftOut: [{ stepId: 's', name: 'Blur', reason: 'It has a mask.' }],
     })
     const clicked = clickedLinks()
     const user = userEvent.setup()
-    render(<LutExportOptions documentId="doc" />)
+    renderWithQuery(<LutExportOptions documentId="doc" />)
 
     await user.click(screen.getByRole('button', { name: 'Export LUT' }))
 
+    await waitFor(() => expect(clicked).toHaveLength(1))
     expect(settlePipeline).toHaveBeenCalledWith('doc')
-    expect(exportLut).toHaveBeenCalledWith({
-      data: { documentId: 'doc', grid: 33, format: 'cube' },
-    })
-    expect(clicked).toEqual(['/api/luts/lut-1/cube'])
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect(exportLut).toHaveBeenCalledWith('doc', { grid: 33, format: 'cube' })
+    expect(clicked).toEqual(['/api/v1/luts/lut-1/file?format=cube'])
+    expect(screen.getByRole('status')).toHaveTextContent(
       'Saved to your library as Poster',
     )
     expect(screen.getByRole('listitem')).toHaveTextContent(
@@ -63,9 +63,9 @@ describe('exporting a LUT from a document', () => {
   })
 
   it('says why an export failed', async () => {
-    vi.mocked(exportLut).mockRejectedValue(new Error('No room.'))
+    exportLut.mockRejectedValue(new Error('No room.'))
     const user = userEvent.setup()
-    render(<LutExportOptions documentId="doc" />)
+    renderWithQuery(<LutExportOptions documentId="doc" />)
 
     await user.click(screen.getByRole('button', { name: 'Export LUT' }))
 

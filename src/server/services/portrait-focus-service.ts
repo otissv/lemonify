@@ -13,28 +13,24 @@ import {
   PortraitFocusAddSchema,
   PortraitFocusAtSchema,
 } from '@/features/portrait-focus/portrait-focus-requests'
-import type {
-  PortraitDepthRequest,
-  PortraitDepthSave,
-  PortraitFocusAdd,
-  PortraitFocusAt,
-} from '@/features/portrait-focus/portrait-focus-requests'
+import type { PortraitFocusAdd } from '@/features/portrait-focus/portrait-focus-requests'
 import {
   OnnxRunsOn,
   defaultOnnxModel,
   findOnnxModel,
 } from '@/lib/ai/onnx-catalogue'
-import type { z } from 'zod'
-import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { Actor } from '../domain/actor.ts'
-import { ValidationError } from '../errors.ts'
+import { NotFoundError, ValidationError } from '../errors.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import type { DocumentService } from './document-service.ts'
+import { checkedInput } from './checked-input.ts'
 import { toView } from './job-service.ts'
 import type { JobService } from './job-service.ts'
 import type { JobView } from '@/features/jobs/job-view'
+import { pictureBytes } from './picture-bytes.ts'
+import { NO_SUCH_DEPTH } from './portrait-depths.ts'
 import type { PortraitDepths } from './portrait-depths.ts'
 
 const NO_PLACE = 'There is no group or embedded document layer with that id.'
@@ -47,16 +43,7 @@ export interface PortraitFocusServiceDeps {
   jobs: JobService
 }
 
-function checked<Schema extends z.ZodType>(
-  schema: Schema,
-  value: unknown,
-): z.output<Schema> {
-  const parsed = schema.safeParse(value)
-  if (parsed.success) return parsed.data
-  throw new ValidationError(
-    writtenIssueMessage(parsed.error, 'That request is not valid.'),
-  )
-}
+const INVALID = 'That request is not valid.'
 
 function modelName(asked: string | undefined): string {
   const tool = AiToolId.DepthMap
@@ -86,15 +73,16 @@ export class PortraitFocusService {
     actor: Actor,
     request: PortraitFocusAdd,
   ): Promise<{ document: DocumentView; stepId: string }> {
-    const asked = checked(PortraitFocusAddSchema, request)
+    const asked = checkedInput(PortraitFocusAddSchema, request, INVALID)
     const { documents } = this.#deps
     const current = await documents.get(actor, asked.documentId)
     const siblings = childSteps(current.pipeline, asked.parentId)
     if (siblings === undefined) throw new ValidationError(NO_PLACE)
-    const settings = checked(PortraitFocusSettingsSchema, {
-      ...DEFAULT_PORTRAIT_FOCUS_SETTINGS,
-      ...asked.settings,
-    })
+    const settings = checkedInput(
+      PortraitFocusSettingsSchema,
+      { ...DEFAULT_PORTRAIT_FOCUS_SETTINGS, ...asked.settings },
+      INVALID,
+    )
     const step = createPortraitFocusStep(settings)
     const document = await documents.change(
       actor,
@@ -111,11 +99,8 @@ export class PortraitFocusService {
   }
 
   /** Queues the Job that works the step's depth out on the server's GPU, for a new step and for Work out again alike. */
-  async queueDepth(
-    actor: Actor,
-    request: PortraitDepthRequest,
-  ): Promise<JobView> {
-    const asked = checked(PortraitDepthRequestSchema, request)
+  async queueDepth(actor: Actor, input: unknown): Promise<JobView> {
+    const asked = checkedInput(PortraitDepthRequestSchema, input, INVALID)
     const model = modelName(asked.model)
     const { depths, registry, jobs } = this.#deps
     const { record, step } = await depths.target(
@@ -155,24 +140,25 @@ export class PortraitFocusService {
   }
 
   /** Saves a depth the browser worked out, as the server's Job would. */
-  saveDepth(
-    actor: Actor,
-    request: PortraitDepthSave,
-    png: Uint8Array,
-  ): Promise<DocumentView> {
-    const asked = checked(PortraitDepthSaveSchema, request)
-    return this.#deps.depths.save(actor, asked, png)
+  async saveDepth(actor: Actor, input: unknown): Promise<DocumentView> {
+    const { depth, ...asked } = checkedInput(
+      PortraitDepthSaveSchema,
+      input,
+      INVALID,
+    )
+    return this.#deps.depths.save(actor, asked, pictureBytes(depth))
   }
 
   /** One of the actor's depths as a grey PNG, by its digest (AI tools decision 40); another User's is never found. */
-  depthPicture(actor: Actor, digest: string): Promise<Uint8Array> {
-    const asked = checked(DepthDigestSchema, digest)
-    return this.#deps.depths.ownedPicture(actor, asked)
+  async depthPicture(actor: Actor, digest: string): Promise<Uint8Array> {
+    if (!DepthDigestSchema.safeParse(digest).success)
+      throw new NotFoundError(NO_SUCH_DEPTH)
+    return this.#deps.depths.ownedPicture(actor, digest)
   }
 
   /** Sets the focus to the depth at a point of the canvas: a click on the canvas, or the CLI's `--focus-at`. */
-  async focusAt(actor: Actor, request: PortraitFocusAt): Promise<DocumentView> {
-    const asked = checked(PortraitFocusAtSchema, request)
+  async focusAt(actor: Actor, input: unknown): Promise<DocumentView> {
+    const asked = checkedInput(PortraitFocusAtSchema, input, INVALID)
     const { depths } = this.#deps
     const focus = await depths.depthAt(actor, asked)
     return depths.change(actor, asked.documentId, asked.stepId, (step) => ({

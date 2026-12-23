@@ -1,12 +1,12 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 
-import { getSessionFn } from '@/features/auth/session-functions'
-import type { Actor } from '@/server/domain/actor'
+import type { Me } from '@/features/auth/auth-view'
+import { getMe } from '@/features/auth/me-client'
 
 const sessionQuery = queryOptions({
   queryKey: ['session'],
-  queryFn: () => getSessionFn(),
+  queryFn: () => getMe(),
 })
 
 /** The page each tab last asked who is signed in for. */
@@ -20,7 +20,7 @@ const askedFor = new WeakMap<QueryClient, string>()
 export function signedInActor(
   client: QueryClient,
   { pathname, preload }: { pathname: string; preload: boolean },
-): Promise<Actor | null> {
+): Promise<Me | null> {
   const isVisit = !preload && askedFor.get(client) !== pathname
   if (isVisit) askedFor.set(client, pathname)
   return client.fetchQuery({

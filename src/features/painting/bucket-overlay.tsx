@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
 import { canvasToLayer } from '@/features/painting/layer-space'
-import { bucketStroke } from '@/features/painting/paint-bucket-functions'
+import { bucketStroke } from '@/features/painting/paint-bucket-client'
 import { paintStroke } from '@/features/painting/painting-actions'
 import { useLayerFrame } from '@/features/painting/use-layer-frame'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -42,11 +42,9 @@ export function BucketOverlay({
     finding.current = true
     try {
       const stroke = await bucketStroke({
-        data: {
-          documentId,
-          stepId,
-          request: { id: crypto.randomUUID(), ...settings, at },
-        },
+        documentId,
+        stepId,
+        request: { id: crypto.randomUUID(), ...settings, at },
       })
       setNotice('')
       await paintStroke(documentId, stepId, stroke)

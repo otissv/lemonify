@@ -3,14 +3,20 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setLibrary } from '@/test/images-client'
-import { listDocuments } from '@/features/documents/documents-client'
 import {
+  CURVE,
+  FILM,
+  FRY,
+  ICE,
   deleteLuts,
   getLutUsage,
   listLuts,
-  listStandardCategories,
-  listStandardLutPage,
-} from '@/features/luts/lut-functions'
+  listStandardLuts,
+  setLuts,
+  setStandardLuts,
+} from '@/test/luts-client'
+import { listDocuments } from '@/features/documents/documents-client'
+import { LutRefusedBecause } from '@/features/luts/deleted-luts'
 import { LUT_TILE_SIZE } from '@/features/luts/lut-tile'
 import {
   LutTileReplyType,
@@ -47,13 +53,7 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   deleteWorkflow: vi.fn(),
   freeWorkflowName: vi.fn(),
 }))
-vi.mock('@/features/luts/lut-functions', () => ({
-  listLuts: vi.fn(),
-  listStandardCategories: vi.fn(),
-  listStandardLutPage: vi.fn(),
-  deleteLuts: vi.fn(),
-  getLutUsage: vi.fn(),
-}))
+vi.mock('@/features/luts/luts-client', () => import('@/test/luts-client'))
 vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
 vi.mock('@/features/luts/lut-tile-worker-start', () => ({
   startLutTileWorker: vi.fn(),
@@ -86,45 +86,6 @@ class FakeTileWorker implements LutTileWorkerLike {
 
 let tileWorker = new FakeTileWorker()
 const put = vi.fn()
-
-const FILM = {
-  id: 'film',
-  category: null,
-  subcategory: null,
-  description: null,
-  name: 'Film',
-  dimension: 3 as const,
-  size: 33,
-  bytes: 2048,
-  createdAt: '2026-01-02T00:00:00.000Z',
-}
-const FRY = {
-  ...FILM,
-  id: 'standard-fry',
-  name: 'Fry',
-  size: 17,
-  category: 'color-moods',
-  subcategory: 'warm',
-  description: 'Warm cast.',
-}
-const CATEGORIES = [
-  {
-    id: 'color-moods',
-    label: 'Colour moods',
-    subcategories: [
-      { id: 'warm', label: 'Warm' },
-      { id: 'cool', label: 'Cool' },
-    ],
-  },
-]
-const CURVE = {
-  ...FILM,
-  id: 'curve',
-  name: 'Curve',
-  dimension: 1 as const,
-  size: 1024,
-  createdAt: '2026-01-01T00:00:00.000Z',
-}
 
 const observers = new Set<FakeObserver>()
 
@@ -160,9 +121,9 @@ beforeEach(() => {
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
   setLibrary()
-  vi.mocked(listLuts).mockResolvedValue([FILM, CURVE])
-  vi.mocked(listStandardCategories).mockResolvedValue(CATEGORIES)
-  vi.mocked(listStandardLutPage).mockResolvedValue({ luts: [FRY], next: null })
+  localStorage.clear()
+  setLuts(FILM, CURVE)
+  setStandardLuts(FRY, ICE)
   vi.stubGlobal('IntersectionObserver', FakeObserver)
   vi.stubGlobal(
     'ImageData',
@@ -184,12 +145,13 @@ beforeEach(() => {
   tileWorker = new FakeTileWorker()
   vi.mocked(startLutTileWorker).mockReturnValue(tileWorker)
   observers.clear()
-  vi.mocked(getLutUsage).mockResolvedValue([])
 })
 
-async function openLuts(): Promise<ReturnType<typeof userEvent.setup>> {
+async function openLuts(
+  address = '/luts',
+): Promise<ReturnType<typeof userEvent.setup>> {
   const user = userEvent.setup()
-  await renderApp('/luts')
+  await renderApp(address)
   await screen.findByRole('list', { name: 'LUTs' })
   return user
 }
@@ -225,8 +187,8 @@ describe('the LUTs page (LUT decision 6)', () => {
       ({ type }) => type === LutTileRequestType.Render,
     )
     expect(renders.map((each) => 'path' in each && each.path)).toEqual([
-      '/api/luts/film',
-      '/api/luts/curve',
+      '/api/v1/luts/film/file',
+      '/api/v1/luts/curve/file',
     ])
     const [image] = put.mock.calls[0] ?? []
     expect(image).toMatchObject({ width: LUT_TILE_SIZE, height: LUT_TILE_SIZE })
@@ -370,7 +332,7 @@ describe('the LUTs page (LUT decision 6)', () => {
   })
 
   it('shows what uses a LUT and keeps it from being deleted', async () => {
-    vi.mocked(getLutUsage).mockResolvedValue([
+    getLutUsage.mockResolvedValue([
       { kind: 'document', id: 'doc', name: 'Poster' },
     ])
     const user = await openLuts()
@@ -385,36 +347,143 @@ describe('the LUTs page (LUT decision 6)', () => {
     ).toBeDisabled()
   })
 
-  it('deletes the selected LUTs after asking', async () => {
-    vi.mocked(deleteLuts).mockResolvedValue({
-      deleted: ['film'],
-      refused: [{ id: 'curve', kind: 'conflict', reason: 'Curve is in use.' }],
-    })
-    const user = await openLuts()
-
-    await user.click(screen.getByRole('checkbox', { name: 'Select Film' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Select Curve' }))
+  async function confirmDelete(
+    user: ReturnType<typeof userEvent.setup>,
+  ): Promise<void> {
     await user.click(within(details()).getByRole('button', { name: 'Delete' }))
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', {
         name: 'Delete',
       }),
     )
+  }
 
-    expect(deleteLuts).toHaveBeenCalledWith({
-      data: { ids: ['film', 'curve'] },
+  it('deletes the selected LUTs after asking, and says why one was kept', async () => {
+    deleteLuts.mockImplementation(async () => {
+      setLuts(CURVE)
+      return {
+        deleted: 1,
+        refused: 1,
+        refusals: [
+          {
+            id: 'curve',
+            name: 'Curve',
+            because: LutRefusedBecause.InUse,
+            reason: 'It is in use.',
+          },
+        ],
+      }
     })
-    expect(await screen.findByText('Curve is in use.')).toBeVisible()
+    const user = await openLuts()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select Curve' }))
+    await confirmDelete(user)
+
+    expect(deleteLuts).toHaveBeenCalledWith({ ids: ['film', 'curve'] })
+    expect(
+      await screen.findByText('Curve was not deleted: It is in use.'),
+    ).toBeVisible()
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Select Film' })).toBeNull(),
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Select Curve' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('says why nothing was deleted, and shows the LUTs again', async () => {
+    deleteLuts.mockRejectedValue(new Error('Offline.'))
+    setLuts(FILM)
+    const user = await openLuts()
+
+    await confirmDelete(user)
+
+    expect(await screen.findByText('Offline.')).toBeVisible()
+    expect(
+      await screen.findByRole('button', { name: 'Select Film' }),
+    ).toBeVisible()
+  })
+
+  it('deletes all a search finds, on whichever page, but for one taken out', async () => {
+    const many = Array.from({ length: 60 }, (_, index) => ({
+      ...FILM,
+      id: `film-${index}`,
+      name: `Film ${index}`,
+    }))
+    setLuts(CURVE, ...many)
+    const user = await openLuts('/luts?q=film')
+
+    await user.click(screen.getByRole('button', { name: 'Select all 60' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Film 3' }))
+    expect(
+      within(details()).getByRole('heading', { name: '59 LUTs selected' }),
+    ).toBeVisible()
+    await confirmDelete(user)
+
+    await waitFor(() =>
+      expect(deleteLuts).toHaveBeenCalledWith({
+        all: true,
+        q: 'film',
+        except: ['film-3'],
+        count: 59,
+      }),
     )
   })
 
   it('says when there are none', async () => {
-    vi.mocked(listLuts).mockResolvedValue([])
+    setLuts()
     await renderApp('/luts')
 
     expect(await screen.findByText('You have no LUTs yet.')).toBeVisible()
+  })
+
+  it('says why the LUTs could not be loaded', async () => {
+    listLuts.mockRejectedValue(new Error('Offline.'))
+    await renderApp('/luts')
+
+    expect(await screen.findByText('Offline.')).toBeVisible()
+  })
+})
+
+describe('finding LUTs', () => {
+  it('searches and sorts them, kept in the address and for the next visit', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderApp('/luts')
+    await screen.findByRole('list', { name: 'LUTs' })
+
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search LUTs' }),
+      'curve',
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Select Film' })).toBeNull(),
+    )
+    expect(router.state.location.search).toMatchObject({ q: 'curve' })
+
+    await user.click(screen.getByRole('combobox', { name: 'Sort LUTs' }))
+    await user.click(await screen.findByRole('option', { name: 'Name' }))
+    await waitFor(() =>
+      expect(listLuts).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: 'curve', sort: 'name' }),
+        expect.anything(),
+      ),
+    )
+
+    await act(() => router.navigate({ to: '/library' }))
+    await act(() => router.navigate({ to: '/luts' }))
+    expect(router.state.location.search).toMatchObject({
+      q: 'curve',
+      sort: 'name',
+    })
+  })
+
+  it('says when none match', async () => {
+    await renderApp('/luts?q=nothing')
+
+    expect(await screen.findByText('No LUTs match “nothing”.')).toBeVisible()
+    expect(screen.getByRole('searchbox', { name: 'Search LUTs' })).toHaveValue(
+      'nothing',
+    )
   })
 })
 
@@ -437,7 +506,9 @@ describe('the standard LUTs on the LUTs page', () => {
 
     await choose(user, 'Colour moods')
 
-    expect(screen.getByRole('button', { name: 'Select Fry' })).toBeVisible()
+    expect(
+      await screen.findByRole('button', { name: 'Select Fry' }),
+    ).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Select Film' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Q-DDL' })).toBeNull()
   })
@@ -484,17 +555,16 @@ describe('the standard LUTs on the LUTs page', () => {
     ).toHaveAttribute('aria-current', 'true')
 
     await waitFor(() =>
-      expect(listStandardLutPage).toHaveBeenLastCalledWith({
-        data: { category: 'color-moods', subcategory: 'cool' },
-      }),
+      expect(screen.queryByRole('button', { name: 'Select Fry' })).toBeNull(),
     )
+    expect(screen.getByRole('button', { name: 'Select Ice' })).toBeVisible()
   })
 
   it('say what they do to colour and where they are filed', async () => {
     const user = await openLuts()
     await choose(user, 'Colour moods')
 
-    await user.click(screen.getByRole('button', { name: 'Select Fry' }))
+    await user.click(await screen.findByRole('button', { name: 'Select Fry' }))
 
     expect(within(details()).getByText('Warm cast.')).toBeVisible()
     expect(within(details()).getByText('Colour moods')).toBeVisible()
@@ -505,7 +575,7 @@ describe('the standard LUTs on the LUTs page', () => {
     const user = await openLuts()
     await choose(user, 'Colour moods')
 
-    await user.click(screen.getByRole('button', { name: 'Select Fry' }))
+    await user.click(await screen.findByRole('button', { name: 'Select Fry' }))
 
     expect(within(details()).getByText('Standard LUT')).toBeVisible()
     expect(
@@ -514,7 +584,11 @@ describe('the standard LUTs on the LUTs page', () => {
   })
 
   it('give way to your own LUTs when one is imported', async () => {
-    vi.mocked(uploadLut).mockResolvedValue({ ...FILM, id: 'new', name: 'New' })
+    vi.mocked(uploadLut).mockImplementation(async () => {
+      const made = { ...FILM, id: 'new', name: 'New' }
+      setLuts(made, FILM)
+      return made
+    })
     const user = await openLuts()
     await choose(user, 'Colour moods')
 
@@ -529,46 +603,58 @@ describe('the standard LUTs on the LUTs page', () => {
   })
 })
 
-describe('scrolling through a category of standard LUTs', () => {
-  const next = { ...FRY, id: 'standard-gomez', name: 'Gomez' }
+describe('a category of standard LUTs', () => {
+  const MANY = Array.from({ length: 50 }, (_, index) => ({
+    ...FRY,
+    id: `standard-${index}`,
+    name: `Mood ${String(index).padStart(2, '0')}`,
+  }))
 
-  async function openMoods(): Promise<void> {
-    const user = await openLuts()
-    await choose(user, 'Colour moods')
-    await screen.findByRole('button', { name: 'Select Fry' })
-  }
-
-  it('asks for one page, and the next only at the end of the list', async () => {
-    vi.mocked(listStandardLutPage)
-      .mockResolvedValueOnce({ luts: [FRY], next: 'Fry' })
-      .mockResolvedValueOnce({ luts: [next], next: null })
-    await openMoods()
-
-    expect(listStandardLutPage).toHaveBeenCalledTimes(1)
-    scrollToEnd()
+  it('is opened by its address, and read a page at a time, each page once', async () => {
+    setStandardLuts(...MANY)
+    const user = await openLuts('/luts?collection=color-moods')
 
     expect(
-      await screen.findByRole('button', { name: 'Select Gomez' }),
+      within(collections()).getByRole('button', { name: 'All' }),
+    ).toHaveAttribute('aria-current', 'true')
+    expect(screen.queryByRole('button', { name: 'Select Mood 48' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(
+      await screen.findByRole('button', { name: 'Select Mood 48' }),
     ).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Select Fry' })).toBeVisible()
-    expect(listStandardLutPage).toHaveBeenLastCalledWith({
-      data: { category: 'color-moods', after: 'Fry' },
-    })
-    scrollToEnd()
-    expect(listStandardLutPage).toHaveBeenCalledTimes(2)
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(
+      await screen.findByRole('button', { name: 'Select Mood 00' }),
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Select all/ })).toBeNull()
   })
 
-  it('says why a page failed, and reads it again when asked', async () => {
-    vi.mocked(listStandardLutPage)
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ luts: [FRY], next: null })
+  it('keeps its own search, apart from the person’s own LUTs', async () => {
+    const user = await openLuts('/luts?collection=color-moods')
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Search LUTs' }),
+      'ice',
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Select Fry' })).toBeNull(),
+    )
+
+    await choose(user, 'My LUTs')
+    expect(
+      await screen.findByRole('button', { name: 'Select Film' }),
+    ).toBeVisible()
+    expect(screen.getByRole('searchbox', { name: 'Search LUTs' })).toHaveValue(
+      '',
+    )
+  })
+
+  it('says why it could not be loaded', async () => {
+    listStandardLuts.mockRejectedValue(new Error('Offline.'))
     const user = await openLuts()
     await choose(user, 'Colour moods')
 
-    await user.click(await screen.findByRole('button', { name: 'Try again' }))
-
-    expect(
-      await screen.findByRole('button', { name: 'Select Fry' }),
-    ).toBeVisible()
+    expect(await screen.findByText('Offline.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Select Film' })).toBeNull()
   })
 })

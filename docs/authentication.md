@@ -1,6 +1,6 @@
 # Authentication
 
-People sign up and sign in on the website with an email address and a password. Better Auth owns accounts, passwords and sessions; its tables come from the migrations, so there is one migration history. A session is an HTTP-only cookie named `lemonify.session_token`, and every server function and API route identifies the caller through the `AuthGateway` interface, so services never depend on Better Auth directly.
+People sign up and sign in on the website with an email address and a password. Better Auth owns accounts, passwords and sessions; its tables come from the migrations, so there is one migration history. A session is an HTTP-only cookie named `lemonify.session_token`, and the API identifies the caller of every request through the `AuthGateway` interface, so services never depend on Better Auth directly.
 
 ## Email through Resend
 

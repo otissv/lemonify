@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { apiContract } from '@/features/api/contract'
 import type {
   ImagePage,
   ImageSearchPage,
@@ -29,7 +30,7 @@ beforeEach(async () => {
 })
 
 afterAll(() => {
-  expect(harness.api.untried('/images')).toEqual([])
+  expect(harness.api.untried(apiContract.images)).toEqual([])
 })
 
 async function listed(query = ''): Promise<ImagePage> {

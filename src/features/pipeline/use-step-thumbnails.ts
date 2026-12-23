@@ -17,7 +17,6 @@ import {
   useEngineStatus,
 } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
-import { useLibraryStore } from '@/store/library-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
 export const THUMBNAIL_DELAY_MS = 300
@@ -157,7 +156,7 @@ export function useStepThumbnails(documentId: string, active: boolean): void {
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
   )
-  const resultsVersion = useLibraryStore((state) => state.resultsVersion)
+  const resultsVersion = usePipelineStore((state) => state.resultsVersion)
   const settled = session !== undefined && session.pending.length === 0
   const revision = session?.confirmed.revision
   const pictureVersion = usePipelineStore(

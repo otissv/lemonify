@@ -180,7 +180,11 @@ describe('the edge of a selection whose loaded mask only the server can read (ma
   it('is drawn by the server as the browser draws any other, as a picture', async () => {
     const { service } = await setUp([])
 
-    const outline = await service.selectionOutline(ANN, PAINTED_RIGHT, CLIP, 40)
+    const outline = await service.selectionOutline(ANN, {
+      selection: PAINTED_RIGHT,
+      clip: CLIP,
+      longestSide: 40,
+    })
 
     expect(outline).toMatchObject({
       box: { left: 0, top: 0, right: 40, bottom: 20 },
@@ -235,7 +239,11 @@ describe('the edge of a selection whose loaded mask only the server can read (ma
     }
 
     await expect(
-      service.selectionOutline(ANN, foreign, CLIP, 40),
+      service.selectionOutline(ANN, {
+        selection: foreign,
+        clip: CLIP,
+        longestSide: 40,
+      }),
     ).rejects.toThrow(ValidationError)
   })
 })
@@ -282,14 +290,11 @@ describe('seeing a mask while it is edited, for a mask only the server can read 
       },
     })
 
-    const drawn = await service.maskView(
-      ANN,
-      view.id,
-      maskLayer.id,
-      'mask',
-      CLIP,
-      40,
-    )
+    const drawn = await service.maskView(ANN, view.id, maskLayer.id, {
+      of: 'mask',
+      clip: CLIP,
+      longestSide: 40,
+    })
 
     expect(drawn).toMatchObject({
       box: { left: 0, top: 0, right: 40, bottom: 20 },
@@ -306,14 +311,11 @@ describe('seeing a mask while it is edited, for a mask only the server can read 
     const layer = createPixelLayerStep()
     const { view, service } = await setUp([layer])
 
-    const drawn = await service.maskView(
-      ANN,
-      view.id,
-      layer.id,
-      'selection',
-      CLIP,
-      40,
-    )
+    const drawn = await service.maskView(ANN, view.id, layer.id, {
+      of: 'selection',
+      clip: CLIP,
+      longestSide: 40,
+    })
 
     expect((await greysOf(drawn.png)).every((grey) => grey === 0)).toBe(true)
   })
@@ -347,14 +349,11 @@ describe('seeing a mask while it is edited, for a mask only the server can read 
       selection: quickMaskSelection(painted),
     })
 
-    const drawn = await service.maskView(
-      ANN,
-      view.id,
-      layer.id,
-      'selection',
-      CLIP,
-      40,
-    )
+    const drawn = await service.maskView(ANN, view.id, layer.id, {
+      of: 'selection',
+      clip: CLIP,
+      longestSide: 40,
+    })
 
     const greys = await greysOf(drawn.png)
     expect(greys[10 * 40 + 20]).toBe(255)
@@ -367,13 +366,25 @@ describe('seeing a mask while it is edited, for a mask only the server can read 
     const { view, service } = await setUp([layer, blur])
 
     await expect(
-      service.maskView(ANN, view.id, layer.id, 'mask', CLIP, 40),
+      service.maskView(ANN, view.id, layer.id, {
+        of: 'mask',
+        clip: CLIP,
+        longestSide: 40,
+      }),
     ).rejects.toThrow(/has no mask/)
     await expect(
-      service.maskView(ANN, view.id, blur.id, 'selection', CLIP, 40),
+      service.maskView(ANN, view.id, blur.id, {
+        of: 'selection',
+        clip: CLIP,
+        longestSide: 40,
+      }),
     ).rejects.toThrow(ValidationError)
     await expect(
-      service.maskView(BEA, view.id, layer.id, 'selection', CLIP, 40),
+      service.maskView(BEA, view.id, layer.id, {
+        of: 'selection',
+        clip: CLIP,
+        longestSide: 40,
+      }),
     ).rejects.toThrow(NotFoundError)
   })
 })

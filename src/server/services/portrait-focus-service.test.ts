@@ -52,6 +52,7 @@ import { JobService } from './job-service'
 import { PortraitDepths } from './portrait-depths'
 import { PortraitFocusService } from './portrait-focus-service'
 import { ResultService } from './result-service'
+import { base64Of } from '../handlers/base64.ts'
 import { UsedItems } from './used-items'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -494,11 +495,12 @@ describe('working the depth out in the browser (decision 28)', () => {
     })
       .png()
       .toBuffer()
-    const saved = await service.saveDepth(
-      ANN,
-      { documentId: document.id, stepId: focus.id, from: before.from },
-      depth,
-    )
+    const saved = await service.saveDepth(ANN, {
+      documentId: document.id,
+      stepId: focus.id,
+      from: before.from,
+      depth: base64Of(depth),
+    })
     expect(focusStep(saved).depth?.from).toBe(before.from)
     expect(await depthSteps(document.id)).toEqual([
       expect.objectContaining({ outOfDate: false }),
@@ -509,11 +511,12 @@ describe('working the depth out in the browser (decision 28)', () => {
     const focus = createPortraitFocusStep()
     const document = await documentWith([focus])
     await expect(
-      service.saveDepth(
-        ANN,
-        { documentId: document.id, stepId: focus.id, from: 'a'.repeat(64) },
-        new Uint8Array([1, 2, 3]),
-      ),
+      service.saveDepth(ANN, {
+        documentId: document.id,
+        stepId: focus.id,
+        from: 'a'.repeat(64),
+        depth: base64Of(new Uint8Array([1, 2, 3])),
+      }),
     ).rejects.toThrow(ValidationError)
   })
 })

@@ -4,7 +4,7 @@ import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import { useLayerTarget } from '@/features/layer-tools/use-layer-target'
 import { maskOf } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
-import { maskViewImage } from '@/features/masks/mask-functions'
+import { maskViewImage } from '@/features/masks/mask-client'
 import type { MaskPixels } from '@/features/masks/mask-image'
 import {
   maskAlonePixels,
@@ -165,13 +165,11 @@ function useMaskGreys({
     if (local) return
     let current = true
     void maskViewImage({
-      data: {
-        documentId,
-        stepId: asked.step.id,
-        of: asked.of,
-        clip: StrokeClipSchema.parse(asked.clip),
-        longestSide,
-      },
+      documentId,
+      stepId: asked.step.id,
+      of: asked.of,
+      clip: StrokeClipSchema.parse(asked.clip),
+      longestSide,
     })
       .then(async (drawn) => {
         const greys = await greysOfPng(drawn.png)

@@ -10,9 +10,9 @@ import { NOTHING_TO_REMOVE, rasterArea } from '@/features/ai/object-area'
 import type { ObjectArea } from '@/features/ai/object-area'
 import {
   addObjectRemovalFill,
-  objectRemovalLayerPicture,
   queueObjectRemoval,
-} from '@/features/ai/object-removal-functions'
+} from '@/features/ai/object-removal-client'
+import { layerPicture } from '@/features/ai/layer-picture-client'
 import { followJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/jobs-client'
 import { defaultInpaintModel } from '@/lib/ai/inpaint-catalogue'
@@ -77,7 +77,7 @@ export class ObjectRemovalRun {
   ): Promise<void> {
     const request = { ...this.#place, area }
     if (!this.#browser) {
-      const queued = await queueObjectRemoval({ data: request })
+      const queued = await queueObjectRemoval(request)
       const done = cancelOnAbort(queued.id, signal)
       try {
         const ended = await followJob(queued.id, signal, (job) =>
@@ -90,9 +90,7 @@ export class ObjectRemovalRun {
       }
       return
     }
-    const { picture, left, top } = await objectRemovalLayerPicture({
-      data: this.#place,
-    })
+    const { picture, left, top } = await layerPicture(this.#place)
     if (signal.aborted) return
     const pixels = await decodedPixels(bytesOf(picture))
     const greys = rasterArea(area, {
@@ -114,6 +112,6 @@ export class ObjectRemovalRun {
     if (signal.aborted) return
     onProgress(ObjectRemovalPhase.Working, 1)
     const png = await encodedPicture(fill.data, fill.width, fill.height)
-    await addObjectRemovalFill({ data: { request, fill: base64Of(png) } })
+    await addObjectRemovalFill({ ...request, fill: base64Of(png) })
   }
 }

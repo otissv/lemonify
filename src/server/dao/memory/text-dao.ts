@@ -1,5 +1,10 @@
 import type { SourceRecord } from '../source-dao.ts'
-import type { OwnerWaiting, TextDao, TextRecord } from '../text-dao.ts'
+import type {
+  ChosenScript,
+  OwnerWaiting,
+  TextDao,
+  TextRecord,
+} from '../text-dao.ts'
 import type { MemoryStore } from './store.ts'
 
 function oldestFirst(a: SourceRecord, b: SourceRecord): number {
@@ -59,7 +64,7 @@ export class MemoryTextDao implements TextDao {
     for (const source of this.#store.sources.values()) {
       if (owners.has(source.ownerId)) continue
       const script =
-        this.#store.textScripts.get(source.ownerId) ?? defaultScript
+        this.#store.textScripts.get(source.ownerId)?.script ?? defaultScript
       if (this.#store.texts.get(source.id)?.script !== script)
         owners.set(source.ownerId, script)
     }
@@ -68,11 +73,18 @@ export class MemoryTextDao implements TextDao {
     return waiting
   }
 
-  async scriptOf(ownerId: string): Promise<string | null> {
+  async scriptOf(ownerId: string): Promise<ChosenScript | null> {
     return this.#store.textScripts.get(ownerId) ?? null
   }
 
-  async setScript(ownerId: string, script: string, _at: string): Promise<void> {
-    this.#store.textScripts.set(ownerId, script)
+  async setScript(
+    ownerId: string,
+    chosen: ChosenScript,
+    expected: string | null,
+  ): Promise<boolean> {
+    const held = this.#store.textScripts.get(ownerId)
+    if ((held?.updatedAt ?? null) !== expected) return false
+    this.#store.textScripts.set(ownerId, { ...chosen })
+    return true
   }
 }

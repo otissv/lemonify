@@ -23,8 +23,8 @@ import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import { MaskAddWay } from '@/features/masks/mask-add-ways'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
-import { requestAiStep } from '@/features/render/render-functions'
-import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
+import { requestAiStep } from '@/features/render/renders-client'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-client'
 import { StepOptions } from '@/features/tools/step-options'
 import { JobState } from '@/server/jobs/job-types'
 import {
@@ -52,14 +52,14 @@ vi.mock('@/features/documents/documents-client', () => ({
   updateDocument: vi.fn(),
   deleteDocument: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
-vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+vi.mock('@/features/ai/browser-ai-step-client', () => ({
   pendingAiStepTool: vi.fn(),
 }))
 
@@ -1162,7 +1162,8 @@ describe('StepOptions', () => {
       await user.click(await screen.findByRole('button', { name: 'Run' }))
 
       expect(requestAiStep).toHaveBeenCalledWith({
-        data: { documentId: DOCUMENT_ID, stepId: step.id },
+        documentId: DOCUMENT_ID,
+        stepId: step.id,
       })
     })
 
@@ -1218,7 +1219,8 @@ describe('StepOptions', () => {
       await user.click(await screen.findByRole('button', { name: 'Run' }))
 
       expect(requestAiStep).toHaveBeenCalledWith({
-        data: { documentId: DOCUMENT_ID, stepId: step.id },
+        documentId: DOCUMENT_ID,
+        stepId: step.id,
       })
     })
 

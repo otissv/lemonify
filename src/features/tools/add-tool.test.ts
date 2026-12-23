@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { waitForJob } from '@/features/jobs/follow-job'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
-import { requestPreview } from '@/features/render/render-functions'
+import { requestPreview } from '@/features/render/renders-client'
 import { NOT_MEASURED, addTool } from '@/features/tools/add-tool'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/features/jobs/job-view'
@@ -17,7 +17,7 @@ import {
 vi.mock('@/features/pipeline/pipeline-actions', () => ({
   addStepAfter: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
@@ -109,7 +109,8 @@ describe('addTool', () => {
       )
     })
     expect(requestPreview).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, throughStepId: 'layer-1' },
+      documentId: DOCUMENT_ID,
+      throughStepId: 'layer-1',
     })
   })
 
@@ -125,9 +126,7 @@ describe('addTool', () => {
     await vi.waitFor(() => {
       expect(addStepAfter).toHaveBeenCalled()
     })
-    expect(requestPreview).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID },
-    })
+    expect(requestPreview).toHaveBeenCalledWith({ documentId: DOCUMENT_ID })
   })
 
   it('adds a resize with its size left to fill when the picture cannot be measured', async () => {

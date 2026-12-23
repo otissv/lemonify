@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { forgetItem } from '@/store/forget-item'
-import { useLibraryStore } from '@/store/library-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
@@ -18,14 +17,12 @@ describe('forgetItem', () => {
     usePipelineStore.getState().confirmDocument(documentView([], 'd1'), true)
     useUiStore.getState().selectStep('w1', 's')
     useUiStore.getState().visitItem({ id: 'w1', kind: 'workflow' })
-    useLibraryStore.setState({ results: { w1: [] } })
 
     forgetItem('w1')
 
     expect(usePipelineStore.getState().sessions.w1).toBeUndefined()
     expect(useUiStore.getState().selectedSteps.w1).toBeUndefined()
     expect(useUiStore.getState().visitTrail).toEqual([])
-    expect(useLibraryStore.getState().results.w1).toBeUndefined()
     expect(usePipelineStore.getState().sessions.d1).toBeDefined()
   })
 })

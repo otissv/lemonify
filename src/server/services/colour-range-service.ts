@@ -1,21 +1,17 @@
 import {
-  ColourRangeJoinSchema,
+  ColourRangePartSchema,
   ColourRangeSchema,
   colourRangeGreys,
 } from '@/features/masks/colour-range'
-import type {
-  ColourRange,
-  ColourRangeJoin,
-} from '@/features/masks/colour-range'
+import type { ColourRange } from '@/features/masks/colour-range'
 import { canvasSize } from '@/features/masks/loaded-mask-shape'
 import type { MaskStep } from '@/features/masks/mask'
 import type { SelectionShape } from '@/features/painting/selection'
 import { CarriedMaskSchema } from '@/features/painting/stroke'
 import { pixelLayerIn } from '../painting/layer-pixels-reader.ts'
 import type { Actor } from '../domain/actor.ts'
-import { ValidationError } from '../errors.ts'
+import { checkedInput } from './checked-input.ts'
 import type { MaskPartPlacer, MaskPartTarget } from './mask-part-placer.ts'
-import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 /** The name Color Range's mask images are saved to the library under. */
 const IMAGE_NAME = 'colour-range.png'
@@ -25,21 +21,7 @@ export interface ColourRangeServiceDeps {
   placer: MaskPartPlacer
 }
 
-function checkedRange(range: unknown): ColourRange {
-  const checked = ColourRangeSchema.safeParse(range)
-  if (checked.success) return checked.data
-  throw new ValidationError(
-    writtenIssueMessage(checked.error, 'That colour range is not valid.'),
-  )
-}
-
-function checkedJoin(join: unknown): ColourRangeJoin {
-  const joining = ColourRangeJoinSchema.safeParse(join)
-  if (joining.success) return joining.data
-  throw new ValidationError(
-    writtenIssueMessage(joining.error, 'Say how the part joins the mask.'),
-  )
-}
+const INVALID = 'That colour range is not valid.'
 
 function greysOf(target: MaskPartTarget, range: ColourRange): Uint8Array {
   const { data, width, height } = target.raster
@@ -67,9 +49,9 @@ export class ColourRangeService {
     actor: Actor,
     documentId: string,
     layerId: string,
-    range: ColourRange,
+    input: unknown,
   ): Promise<SelectionShape> {
-    const asked = checkedRange(range)
+    const asked = checkedInput(ColourRangeSchema, input, INVALID)
     const { placer } = this.#deps
     const record = await placer.owned(actor, documentId)
     const layer = pixelLayerIn(record.pipeline, layerId)
@@ -106,20 +88,15 @@ export class ColourRangeService {
     actor: Actor,
     documentId: string,
     stepId: string,
-    fromId: string,
-    range: ColourRange,
-    join: ColourRangeJoin,
+    input: unknown,
   ): Promise<MaskStep> {
-    const asked = checkedRange(range)
-    const joining = checkedJoin(join)
+    const { fromId, range, join } = checkedInput(
+      ColourRangePartSchema,
+      input,
+      INVALID,
+    )
     const { placer } = this.#deps
     const target = await placer.target(actor, documentId, stepId, fromId)
-    return placer.part(
-      actor,
-      target,
-      greysOf(target, asked),
-      joining,
-      IMAGE_NAME,
-    )
+    return placer.part(actor, target, greysOf(target, range), join, IMAGE_NAME)
   }
 }

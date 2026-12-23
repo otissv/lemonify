@@ -163,7 +163,7 @@ describe('Click to select in the browser (AI tools decisions 7, 12 and 13)', () 
     )
     expect(fetched.sort()).toEqual(
       ['d.onnx', 'd.onnx_data', 'e.onnx', 'e.onnx_data'].map(
-        (name) => `/api/onnx-models/tiny/${name}`,
+        (name) => `/api/v1/ai-models/tiny/${name}`,
       ),
     )
     expect(created).toEqual([

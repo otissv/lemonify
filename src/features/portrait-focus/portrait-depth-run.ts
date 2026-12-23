@@ -12,7 +12,7 @@ import {
   portraitPictureBefore,
   queuePortraitDepth,
   savePortraitDepth,
-} from '@/features/portrait-focus/portrait-focus-functions'
+} from '@/features/portrait-focus/portrait-focus-client'
 import { OnnxRunsOn, defaultOnnxModel } from '@/lib/ai/onnx-catalogue'
 import { JobState } from '@/server/jobs/job-types'
 
@@ -45,7 +45,7 @@ async function onServer(
   signal: AbortSignal,
   onProgress: DepthRunProgress,
 ): Promise<void> {
-  const queued = await queuePortraitDepth({ data: target })
+  const queued = await queuePortraitDepth(target)
   const stop = (): void => {
     void cancelJob(queued.id)
   }
@@ -67,7 +67,7 @@ async function inBrowser(
   onProgress: DepthRunProgress,
 ): Promise<void> {
   const model = defaultOnnxModel(AiToolId.DepthMap, OnnxRunsOn.Browser)
-  const before = await portraitPictureBefore({ data: target })
+  const before = await portraitPictureBefore(target)
   const pixels = await decodedPixels(bytesOf(before.picture))
   if (signal.aborted) return
   onProgress(DepthRunPhase.Downloading, 0)
@@ -82,10 +82,9 @@ async function inBrowser(
   onProgress(DepthRunPhase.Working, 1)
   const depth = await encodedMatte(greys, pixels.width, pixels.height)
   await savePortraitDepth({
-    data: {
-      request: { ...target, from: before.from },
-      depth: base64Of(depth),
-    },
+    ...target,
+    from: before.from,
+    depth: base64Of(depth),
   })
 }
 

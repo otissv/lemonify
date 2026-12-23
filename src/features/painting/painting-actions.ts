@@ -8,7 +8,7 @@ import type {
   SelectionEdit,
   SelectionShapeMode,
 } from '@/features/painting/selection'
-import { loadedMaskShape } from '@/features/painting/select-functions'
+import { loadedMaskShape } from '@/features/masks/mask-client'
 import { strokeUnderSelection } from '@/features/painting/selection-strokes'
 import type { Stroke } from '@/features/painting/stroke'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -91,9 +91,7 @@ export async function loadMaskAsSelection(
   strength: number,
 ): Promise<string> {
   try {
-    const shape = await loadedMaskShape({
-      data: { documentId, stepId, layerId },
-    })
+    const shape = await loadedMaskShape({ documentId, stepId, layerId })
     return editSelection(documentId, layerId, {
       shape: { mode, shape, strength },
     })

@@ -2,7 +2,7 @@ import type { CaptionRecord } from '../caption-dao.ts'
 import type { LutRecord } from '../lut-dao.ts'
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
-import type { TextRecord } from '../text-dao.ts'
+import type { ChosenScript, TextRecord } from '../text-dao.ts'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
 
 /** The data the in-memory DAOs share, so a Source knows which Documents and Workflows use it. */
@@ -25,7 +25,7 @@ export class MemoryStore {
   /** The text read in each Source, by Source id (AI tools decisions 92 to 98). */
   readonly texts = new Map<string, TextRecord>()
   /** The script each person reads text with, by owner id (AI tools decision 93). */
-  readonly textScripts = new Map<string, string>()
+  readonly textScripts = new Map<string, ChosenScript>()
   readonly luts = new Map<string, LutRecord>()
   /** The LUTs each Document and each Workflow uses, by its id. */
   readonly documentLuts = new Map<string, Set<string>>()

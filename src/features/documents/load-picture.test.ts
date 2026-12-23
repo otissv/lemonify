@@ -24,9 +24,12 @@ describe('loading a picture the browser engine draws from, kept as tiles', () =>
     )
     vi.stubGlobal('fetch', fetch)
 
-    const size = await loadPictureInfo('/api/preview-copies/results/k', SIGNAL)
+    const size = await loadPictureInfo(
+      '/api/v1/preview-copies/ai-results/k',
+      SIGNAL,
+    )
 
-    expect(fetch).toHaveBeenCalledWith('/api/preview-copies/results/k/info', {
+    expect(fetch).toHaveBeenCalledWith('/api/v1/preview-copies/ai-results/k', {
       signal: SIGNAL,
       credentials: 'same-origin',
     })

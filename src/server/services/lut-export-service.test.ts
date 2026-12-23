@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { buffer, text } from 'node:stream/consumers'
 
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -130,7 +131,7 @@ describe('exporting a document as a LUT', () => {
 
     expect(exported.leftOut).toEqual([])
     expect(exported.lut).toMatchObject({ name: 'Poster', size: 33 })
-    expect(await luts.list(ANN)).toHaveLength(1)
+    expect((await luts.list(ANN)).total).toBe(1)
     expectColours(
       await luts.load(ANN, exported.lut.id),
       (r, g, b) => [r, g, b],
@@ -186,13 +187,13 @@ describe('exporting a document as a LUT', () => {
     })
     expect(lut.size).toBe(36)
 
-    const file = await luts.file(ANN, lut.id, 'hald')
+    const file = await luts.file(ANN, lut.id, { format: 'hald' })
 
     expect(file).toMatchObject({
       fileName: 'Poster.png',
       mediaType: 'image/png',
     })
-    const { data, info } = await sharp(file.bytes)
+    const { data, info } = await sharp(await buffer(file.stream))
       .toColourspace('rgb16')
       .raw({ depth: 'ushort' })
       .toBuffer({ resolveWithObject: true })
@@ -248,15 +249,15 @@ describe('exporting a document as a LUT', () => {
   it('writes the LUT as a cube file', async () => {
     const { lut } = await service.export(ANN, await document(), { grid: 17 })
 
-    const file = await luts.file(ANN, lut.id, 'cube')
+    const file = await luts.file(ANN, lut.id, { format: 'cube' })
 
     expect(file.fileName).toBe('Poster.cube')
-    expect(parseCube(file.bytes.toString('utf8')).size).toBe(17)
+    expect(parseCube(await text(file.stream)).size).toBe(17)
   })
 
   it('refuses a Hald file of a LUT whose grid is not square', async () => {
     const kept = await luts.add(ANN, identityLut(3), 'odd')
-    await expect(luts.file(ANN, kept.id, 'hald')).rejects.toThrow(
+    await expect(luts.file(ANN, kept.id, { format: 'hald' })).rejects.toThrow(
       ValidationError,
     )
   })
@@ -267,6 +268,6 @@ describe('exporting a document as a LUT', () => {
     await expect(service.export(ANN, id, { grid: 20 })).rejects.toThrow(
       ValidationError,
     )
-    expect(await luts.list(ANN)).toEqual([])
+    expect((await luts.list(ANN)).total).toBe(0)
   })
 })

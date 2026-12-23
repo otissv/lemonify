@@ -32,6 +32,21 @@ function addUser(users: MemoryUserDao, id: string, name: string): void {
   })
 }
 
+describe('UserService.me', () => {
+  it('says who the person is, and refuses an account that is gone', async () => {
+    const { service, users } = setup()
+    addUser(users, 'a', 'Ann')
+    expect(await service.me({ userId: 'a', name: 'Ann' })).toEqual({
+      id: 'a',
+      name: 'Ann',
+      email: 'a@example.com',
+    })
+    await expect(
+      service.me({ userId: 'gone', name: 'Gone' }),
+    ).rejects.toMatchObject({ code: 'sign_in_required' })
+  })
+})
+
 describe('UserService.resolveActor', () => {
   it('creates one local User when there are no Users, with a password nobody sees', async () => {
     const { service, signUps } = setup()

@@ -45,6 +45,8 @@ import { JobService } from './job-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
 import { ObjectFills } from './object-fills'
 import { ObjectRemovalService } from './object-removal-service'
+import { base64Of } from '../handlers/base64.ts'
+import { LayerPictureService } from './layer-picture-service.ts'
 import { UsedItems } from './used-items'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -394,14 +396,14 @@ describe('Object removal (AI tools decisions 16 to 20)', () => {
       }),
     ).rejects.toThrow()
     await expect(
-      service.layerPicture(BEA, document.id, layer.id),
+      new LayerPictureService(fills).picture(BEA, document.id, layer.id),
     ).rejects.toThrow()
   })
 
   it("gives the browser the layer's own pixels and adds the fill it worked out the same way", async () => {
     const layer = createPixelLayerStep(await redPicture(40, 20))
     const document = await documentWith({ width: 40, height: 20 }, [layer])
-    const { picture, left, top } = await service.layerPicture(
+    const { picture, left, top } = await new LayerPictureService(fills).picture(
       ANN,
       document.id,
       layer.id,
@@ -423,11 +425,12 @@ describe('Object removal (AI tools decisions 16 to 20)', () => {
     })
       .png()
       .toBuffer()
-    await service.addFill(
-      ANN,
-      { documentId: document.id, layerId: layer.id, area: AREA },
-      fill,
-    )
+    await service.addFill(ANN, {
+      documentId: document.id,
+      layerId: layer.id,
+      area: AREA,
+      fill: base64Of(fill),
+    })
     const added = await addedLayer(document.id, layer.id)
     const { data } = await rgbaOfSource(added.sourceId ?? '')
     expect(pixelAt(data, 40, 16, 13)).toEqual([0, 255, 0, 255])
@@ -443,11 +446,12 @@ describe('Object removal (AI tools decisions 16 to 20)', () => {
       .png()
       .toBuffer()
     await expect(
-      service.addFill(
-        ANN,
-        { documentId: document.id, layerId: layer.id, area: AREA },
-        wrong,
-      ),
+      service.addFill(ANN, {
+        documentId: document.id,
+        layerId: layer.id,
+        area: AREA,
+        fill: base64Of(wrong),
+      }),
     ).rejects.toThrow(ValidationError)
   })
 

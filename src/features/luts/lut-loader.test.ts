@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { encodeLut, identityLut, LutFileError } from '@/features/luts/lut'
 import { LutLoader } from '@/features/luts/lut-loader'
 
-const PATH = '/api/luts/one'
+const PATH = '/api/v1/luts/one/file'
 
 function answer(): Promise<Response> {
   return Promise.resolve(

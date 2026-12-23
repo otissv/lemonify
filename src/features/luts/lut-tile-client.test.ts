@@ -61,9 +61,9 @@ describe('LutTileClient', () => {
 
   it('gives the pixels the worker drew for a LUT', async () => {
     const { client, worker } = started()
-    const tile = client.tile('/api/luts/a', never)
+    const tile = client.tile('/api/v1/luts/a/file', never)
     expect(worker.sent).toEqual([
-      { type: LutTileRequestType.Render, id: 0, path: '/api/luts/a' },
+      { type: LutTileRequestType.Render, id: 0, path: '/api/v1/luts/a/file' },
     ])
     worker.reply({
       type: LutTileReplyType.Rendered,
@@ -75,8 +75,8 @@ describe('LutTileClient', () => {
 
   it('matches each answer to its ask when they come back out of order', async () => {
     const { client, worker } = started()
-    const first = client.tile('/api/luts/a', never)
-    const second = client.tile('/api/luts/b', never)
+    const first = client.tile('/api/v1/luts/a/file', never)
+    const second = client.tile('/api/v1/luts/b/file', never)
     worker.reply({
       type: LutTileReplyType.Rendered,
       id: 1,
@@ -93,7 +93,7 @@ describe('LutTileClient', () => {
 
   it('rejects a render the worker failed', async () => {
     const { client, worker } = started()
-    const tile = client.tile('/api/luts/a', never)
+    const tile = client.tile('/api/v1/luts/a/file', never)
     worker.reply({
       type: LutTileReplyType.Failed,
       id: 0,
@@ -105,7 +105,7 @@ describe('LutTileClient', () => {
   it('stops a render the caller no longer wants, and tells the worker', async () => {
     const { client, worker } = started()
     const controller = new AbortController()
-    const tile = client.tile('/api/luts/a', controller.signal)
+    const tile = client.tile('/api/v1/luts/a/file', controller.signal)
     controller.abort()
     await expect(tile).rejects.toThrow()
     expect(worker.sent.at(-1)).toEqual({
@@ -117,7 +117,7 @@ describe('LutTileClient', () => {
   it('ignores the answer to a render it stopped', async () => {
     const { client, worker } = started()
     const controller = new AbortController()
-    const tile = client.tile('/api/luts/a', controller.signal)
+    const tile = client.tile('/api/v1/luts/a/file', controller.signal)
     controller.abort()
     await expect(tile).rejects.toThrow()
     expect(() =>
@@ -134,21 +134,21 @@ describe('LutTileClient', () => {
     const controller = new AbortController()
     controller.abort()
     await expect(
-      client.tile('/api/luts/a', controller.signal),
+      client.tile('/api/v1/luts/a/file', controller.signal),
     ).rejects.toThrow()
     expect(worker.sent).toEqual([])
   })
 
   it('fails what is waiting when the worker breaks', async () => {
     const { client, worker } = started()
-    const tile = client.tile('/api/luts/a', never)
+    const tile = client.tile('/api/v1/luts/a/file', never)
     worker.onerror?.(new ErrorEvent('error', { message: 'boom' }))
     await expect(tile).rejects.toThrow('The LUT pictures could not be drawn.')
   })
 
   it('frees the worker and fails what is waiting when it is destroyed', async () => {
     const { client, worker } = started()
-    const tile = client.tile('/api/luts/a', never)
+    const tile = client.tile('/api/v1/luts/a/file', never)
     client.destroy()
     expect(worker.terminated).toBe(true)
     await expect(tile).rejects.toThrow()
@@ -157,7 +157,7 @@ describe('LutTileClient', () => {
   it('refuses new asks once destroyed', async () => {
     const { client } = started()
     client.destroy()
-    await expect(client.tile('/api/luts/a', never)).rejects.toThrow()
+    await expect(client.tile('/api/v1/luts/a/file', never)).rejects.toThrow()
     await expect(client.setSample('/sample')).rejects.toThrow()
   })
 
@@ -166,7 +166,7 @@ describe('LutTileClient', () => {
     await expect(client.setSample('/sample')).rejects.toThrow(
       'This browser cannot draw the LUT pictures.',
     )
-    await expect(client.tile('/api/luts/a', never)).rejects.toThrow(
+    await expect(client.tile('/api/v1/luts/a/file', never)).rejects.toThrow(
       'This browser cannot draw the LUT pictures.',
     )
   })

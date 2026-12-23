@@ -8,7 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { onlyImage } from '@/features/library/chosen-images'
+import { onlyItem } from '@/features/library/list-choice'
 import type { ChosenImages } from '@/features/library/chosen-images'
 import { imagesText } from '@/features/library/image-count'
 
@@ -24,7 +24,7 @@ export function DeleteImagesDialog({
   onOpenChange,
   onConfirm,
 }: DeleteImagesDialogProps): React.JSX.Element {
-  const what = onlyImage(chosen)?.fileName ?? imagesText(chosen.count)
+  const what = onlyItem(chosen)?.fileName ?? imagesText(chosen.count)
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>

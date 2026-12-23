@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { AiToolId } from '@/features/ai/ai-tools'
+import { PictureBase64Schema } from '@/features/ai/picture-base64'
 import {
   SELECTION_MODES,
   StrengthSchema,
@@ -61,3 +62,9 @@ export const OnnxMaskRequestSchema = z.strictObject({
   strength: StrengthSchema,
 })
 export type OnnxMaskRequest = z.input<typeof OnnxMaskRequestSchema>
+
+/** What a browser worked out for such a request: a one-channel PNG the size of the pixel layer's own pixels. */
+export const OnnxMaskMatteSchema = OnnxMaskRequestSchema.extend({
+  matte: PictureBase64Schema,
+})
+export type OnnxMaskMatte = z.input<typeof OnnxMaskMatteSchema>

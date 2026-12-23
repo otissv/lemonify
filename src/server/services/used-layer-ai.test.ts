@@ -179,7 +179,7 @@ describe('an AI step inside a workflow layer', () => {
 
     expect(cleared.removed).toBe(0)
     expect(
-      await t.app.results.list(t.ann, { kind: ResultKind.AiStep }),
+      await t.app.results.kept(t.ann, { kind: ResultKind.AiStep }),
     ).toHaveLength(2)
     expect((await previewOf(poster.id)).pendingStepIds).toEqual([])
   })

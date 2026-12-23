@@ -26,6 +26,7 @@ import { workDir } from '../config/config.ts'
 import { isTerminal } from '../jobs/job-types.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
+import { base64Of } from '../handlers/base64.ts'
 import { pipelineOf } from '@/test/pipelines'
 
 const SETTINGS = { model: 'm', scale: 4, iterations: 1, tta: false } as const
@@ -149,9 +150,11 @@ describe('DocumentBundleService', () => {
 
     await expect(
       t.app.renders.requestExport(t.bob, imported.document.id, {
-        format: ExportFormat.Png,
-        options: {},
-        keepMetadata: false,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
       }),
     ).resolves.toBeDefined()
   })
@@ -204,9 +207,11 @@ describe('DocumentBundleService', () => {
     })
     await expect(
       t.app.renders.requestExport(t.bob, imported.document.id, {
-        format: ExportFormat.Png,
-        options: {},
-        keepMetadata: false,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
       }),
     ).resolves.toBeDefined()
   })
@@ -422,6 +427,28 @@ describe('DocumentBundleService', () => {
     expect(imported.summary.results.imported).toBe(1)
   })
 
+  it('refuses an upload whose type is not a document file’s, before reading it', async () => {
+    const { created } = await makeDocument()
+    const { stream } = await t.app.bundles.openExport(t.ann, created.id)
+    const bytes = Buffer.concat(await stream.toArray())
+    const upload = (mediaType: unknown) => {
+      const body = new Blob([new Uint8Array(bytes)]).stream()
+      return t.app.bundles.importUpload(t.bob, {
+        mediaType,
+        body,
+        bytes: bytes.length,
+      })
+    }
+
+    for (const type of ['application/json', 'application/zipped', undefined])
+      await expect(upload(type)).rejects.toThrow(
+        'Send the document file as the body, with the type application/zip.',
+      )
+    expect(await upload('Application/ZIP; charset=binary')).toMatchObject({
+      name: 'Collage',
+    })
+  })
+
   it('refuses a document file larger than the limit', async () => {
     await t.close()
     t = await createTestApp({ LEMONIFY_MAX_BUNDLE_BYTES: '10' })
@@ -555,7 +582,7 @@ describe('DocumentBundleService', () => {
     async function nothingKept(): Promise<void> {
       expect((await t.app.documents.list(t.bob)).items).toEqual([])
       expect((await t.app.sources.list(t.bob)).items).toEqual([])
-      expect(await t.app.results.list(t.bob)).toEqual([])
+      expect(await t.app.results.kept(t.bob)).toEqual([])
     }
 
     type Entries = Array<Record<string, unknown>>
@@ -887,11 +914,12 @@ describe('DocumentBundleService', () => {
       })
         .png()
         .toBuffer()
-      const saved = await t.app.portraitFocus.saveDepth(
-        t.ann,
-        { documentId: created.id, stepId: focus.id, from: 'a'.repeat(64) },
-        depth,
-      )
+      const saved = await t.app.portraitFocus.saveDepth(t.ann, {
+        documentId: created.id,
+        stepId: focus.id,
+        from: 'a'.repeat(64),
+        depth: base64Of(depth),
+      })
       const step = saved.pipeline.steps.find(({ id }) => id === focus.id)
       if (step?.kind !== 'portrait-focus' || step.depth === undefined)
         throw new Error('No depth.')

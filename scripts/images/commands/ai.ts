@@ -74,7 +74,8 @@ export const aiToolsCommand = defineAppCommand({
   help: `Lists the AI tools the server can run, as the Tools panel's AI group shows\nthem. Add one to a document with 'document step add <id> --ai <tool>'.`,
   shape: {},
   async run({ app }) {
-    return { tools: app.aiTools.list() }
+    const offers = await app.aiTools.list()
+    return { tools: offers.map(({ tool }) => tool) }
   },
   format: formatTools,
 })

@@ -18,7 +18,7 @@ import {
   requestPreview,
   requestThumbnails,
   requestWorkflowThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import {
   deleteWorkflow,
   getWorkflow,
@@ -52,7 +52,7 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   updateWorkflow: vi.fn(),
   freeWorkflowName: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestWorkflowThumbnails: vi.fn(),

@@ -51,18 +51,18 @@ export function ImageFacts({
 
 /** How many images are selected, and their file sizes together when all are on screen. */
 export function SelectionFacts({
-  chosen: { count, images },
+  chosen: { count, items },
 }: {
   chosen: ChosenImages
 }): React.JSX.Element {
   let bytes = 0
-  for (const image of images) bytes += image.bytes
+  for (const image of items) bytes += image.bytes
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-title-md font-medium">
         {imagesText(count)} selected
       </h2>
-      {images.length === count && (
+      {items.length === count && (
         <dl className="flex flex-col gap-1 text-body-md">
           <Fact term="File size" value={formatSize(bytes)} />
         </dl>

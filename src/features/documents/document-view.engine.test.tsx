@@ -22,7 +22,7 @@ import {
   requestPictureTiles,
   requestPreview,
   requestThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import type {
   ImageSupply,
@@ -83,7 +83,7 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   deleteWorkflow: vi.fn(),
   freeWorkflowName: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestPictureTiles: vi.fn(),
   requestThumbnails: vi.fn(),
@@ -226,7 +226,8 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     )
     expect(requestPreview).not.toHaveBeenCalled()
     expect(requestPictureTiles).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, throughStepId: MEDIAN.id },
+      documentId: DOCUMENT_ID,
+      throughStepId: MEDIAN.id,
     })
     expect(screen.queryByText('Updating…')).not.toBeInTheDocument()
   })

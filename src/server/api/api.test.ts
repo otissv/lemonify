@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 
 import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
@@ -18,13 +19,41 @@ const BASE_URL = API_URL
 const KEYBINDINGS_URL = `${BASE_URL}/keybindings`
 const NOTHING_CHANGED: KeybindingsFile = { version: 1, bindings: {} }
 
+/** The test that has every endpoint of each part of the API answer all it promises. */
+const TRIED_IN: Record<keyof typeof apiContract, string> = {
+  aiLayerTools: 'pictures-and-tools-api',
+  aiModels: 'server-facts-api',
+  aiSteps: 'pictures-and-tools-api',
+  aiTools: 'server-facts-api',
+  auth: 'account-api',
+  credits: 'server-facts-api',
+  documents: 'documents-api',
+  drawing: 'documents-api',
+  exportFormats: 'server-facts-api',
+  images: 'images-api',
+  jobs: 'jobs-api',
+  keybindings: 'api',
+  layerTools: 'pictures-and-tools-api',
+  luts: 'luts-api',
+  portraitFocus: 'pictures-and-tools-api',
+  previewCopies: 'pictures-and-tools-api',
+  realtime: 'server-facts-api',
+  renders: 'pictures-and-tools-api',
+  results: 'results-api',
+  runs: 'workflows-api',
+  textScript: 'text-script-api',
+  users: 'account-api',
+  workflowRenders: 'pictures-and-tools-api',
+  workflows: 'workflows-api',
+}
+
 let harness: ApiHarness
 
 /** What the tests had each endpoint answer, so nothing its document promises is left untried. */
 const answered = new Set<string>()
 
 afterAll(() => {
-  expect(harness.api.untried('/keybindings')).toEqual([])
+  expect(harness.api.untried(apiContract.keybindings)).toEqual([])
 })
 
 beforeEach(async () => {
@@ -272,7 +301,12 @@ describe('the OpenAPI document', () => {
         else expect(JSON.stringify(requestBody)).toContain('"schema"')
       }
     }
-    expect(withoutBody).toEqual(['jobs.cancel', 'runs.cancel'])
+    expect(withoutBody.sort()).toEqual([
+      'aiSteps.run',
+      'jobs.cancel',
+      'layerTools.transparencyMask',
+      'runs.cancel',
+    ])
   })
 
   it('has every change to something name the revision it was made on, and be refused when that is out of date', async () => {
@@ -300,19 +334,11 @@ describe('the OpenAPI document', () => {
     expect(JSON.stringify(refused)).toContain('changed since the revision')
   })
 
-  it('has the answers of every endpoint tried by a test', async () => {
-    const { paths } = await describeApi(apiContract)
-    const tried = [
-      '/documents',
-      '/drawing',
-      '/images',
-      '/jobs',
-      '/keybindings',
-      '/runs',
-      '/workflows',
-    ]
-    for (const path of Object.keys(paths ?? {})) {
-      expect(tried).toContain(`/${path.split('/')[1]}`)
+  it('has the answers of every endpoint tried by a test', () => {
+    for (const [part, name] of Object.entries(TRIED_IN)) {
+      const test = readFileSync(path.join(__dirname, `${name}.test.ts`), 'utf8')
+      const [, afterwards] = test.split('afterAll(')
+      expect(afterwards, name).toContain(`apiContract.${part}`)
     }
   })
 

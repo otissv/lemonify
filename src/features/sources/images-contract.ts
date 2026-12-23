@@ -4,13 +4,13 @@ import { describedInput, idParams } from '@/features/api/described'
 import { endpoint } from '@/features/api/endpoint'
 import { fileAnswerSchema, fileBodySchema } from '@/features/api/file-body'
 import { sourceSummarySchema } from '@/features/documents/document'
+import { lookUpQuerySchema } from '@/features/lists/selection'
 import { namedItemSchema } from '@/features/pipeline/named-item'
 import { captionViewSchema } from '@/features/sources/caption'
 import { deletedImagesSchema } from '@/features/sources/deleted-images'
 import {
   captionChangeSchema,
   imageListQuerySchema,
-  imageLookupSchema,
   imageSearchQuerySchema,
   imageSelectionSchema,
 } from '@/features/sources/image-requests'
@@ -92,7 +92,7 @@ export const imagesContract = {
     },
     ['invalid_input'],
   )
-    .input(z.object({ query: describedInput(imageLookupSchema) }))
+    .input(z.object({ query: describedInput(lookUpQuerySchema) }))
     .output(z.array(sourceSummarySchema)),
   delete: endpoint(
     {

@@ -11,43 +11,75 @@ import { MemoryIdempotencyDao } from '../dao/memory/idempotency-dao.ts'
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemoryKeybindingDao } from '../dao/memory/keybinding-dao.ts'
 import { MemoryLutDao } from '../dao/memory/lut-dao.ts'
+import { MemoryResultDao } from '../dao/memory/result-dao.ts'
 import { MemorySearchDao } from '../dao/memory/search-dao.ts'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
 import type { SourceRecord } from '../dao/source-dao.ts'
 import { MemoryStore } from '../dao/memory/store.ts'
 import { MemoryTextDao } from '../dao/memory/text-dao.ts'
+import { MemoryUserDao } from '../dao/memory/user-dao.ts'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { systemClock, uuidGenerator } from '../domain/clock.ts'
+import { AiToolHandler } from '../handlers/ai-tool-handler.ts'
+import { AuthHandler } from '../handlers/auth-handler.ts'
 import { CaptionHandler } from '../handlers/caption-handler.ts'
 import { ChosenImagesHandler } from '../handlers/chosen-images-handler.ts'
 import { CreateFromHandler } from '../handlers/create-from-handler.ts'
+import { CreditHandler } from '../handlers/credit-handler.ts'
 import { DocumentBundleHandler } from '../handlers/document-bundle-handler.ts'
 import { DocumentHandler } from '../handlers/document-handler.ts'
 import { JobHandler } from '../handlers/job-handler.ts'
 import { KeybindingHandler } from '../handlers/keybinding-handler.ts'
+import { LutExportHandler } from '../handlers/lut-export-handler.ts'
+import { LutHandler } from '../handlers/lut-handler.ts'
+import { OnnxModelHandler } from '../handlers/onnx-model-handler.ts'
+import { RealtimeHandler } from '../handlers/realtime-handler.ts'
 import { RenderHandler } from '../handlers/render-handler.ts'
 import { SearchHandler } from '../handlers/search-handler.ts'
 import { SourceHandler } from '../handlers/source-handler.ts'
 import { TextReadingHandler } from '../handlers/text-reading-handler.ts'
+import { UserHandler } from '../handlers/user-handler.ts'
 import { WorkflowHandler } from '../handlers/workflow-handler.ts'
+import { BrowserAiStepHandler } from '../handlers/browser-ai-step-handler.ts'
+import { ClickSelectHandler } from '../handlers/click-select-handler.ts'
+import { ColourRangeHandler } from '../handlers/colour-range-handler.ts'
+import { LayerPictureHandler } from '../handlers/layer-picture-handler.ts'
+import { MaskHandler } from '../handlers/mask-handler.ts'
+import { ObjectRemovalHandler } from '../handlers/object-removal-handler.ts'
+import { OnnxMaskHandler } from '../handlers/onnx-mask-handler.ts'
+import { PaintBucketHandler } from '../handlers/paint-bucket-handler.ts'
+import { PortraitFocusHandler } from '../handlers/portrait-focus-handler.ts'
+import { PreviewCopyHandler } from '../handlers/preview-copy-handler.ts'
+import { ResultHandler } from '../handlers/result-handler.ts'
+import { TransparencyMaskHandler } from '../handlers/transparency-mask-handler.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
+import { AiToolService } from '../services/ai-tool-service.ts'
+import type { AiToolList } from '../services/ai-tool-service.ts'
+import { AuthService } from '../services/auth-service.ts'
 import { CaptionService } from '../services/caption-service.ts'
 import { ChosenImagesService } from '../services/chosen-images-service.ts'
 import { CreateFromService } from '../services/create-from-service.ts'
+import { CreditService } from '../services/credit-service.ts'
 import { DocumentService } from '../services/document-service.ts'
 import { IdempotencyService } from '../services/idempotency-service.ts'
 import { JobService } from '../services/job-service.ts'
 import { KeybindingService } from '../services/keybinding-service.ts'
+import { LutService } from '../services/lut-service.ts'
+import { RealtimeService } from '../services/realtime-service.ts'
+import { ResultService } from '../services/result-service.ts'
 import { SearchService } from '../services/search-service.ts'
 import { SourceService } from '../services/source-service.ts'
 import { TextReadingService } from '../services/text-reading-service.ts'
 import { UsedItems } from '../services/used-items.ts'
+import { UserService } from '../services/user-service.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
+import { STANDARD_CATALOGUE } from '../tools/standard-catalogue.ts'
 import { DescribedApi } from './described-api.ts'
 import {
   FakeImageInspector,
+  MemoryResultStore,
   MemorySourceStore,
   RecordingPreviewCopies,
   RecordingPublisher,
@@ -57,6 +89,11 @@ import { unused } from './unused.ts'
 export const API_URL = 'http://localhost/api/v1'
 const ADDRESS = '127.0.0.1'
 export const DEFAULT_SCRIPT = 'latin'
+const SCRIPTS = [
+  { id: DEFAULT_SCRIPT, name: 'Latin', languages: 'English, French' },
+  { id: 'greek', name: 'Greek', languages: 'Greek' },
+]
+export const REALTIME_URL = 'ws://localhost:4001'
 export const SEARCH_MODEL = 'search'
 /** Nothing works a search text out here, so a search by meaning soon gives up. */
 const SEARCH_WAIT_MS = 20
@@ -64,8 +101,27 @@ const NO_LIMIT = Number.MAX_SAFE_INTEGER
 
 /** What a test can stand in for; the services that need files or the database in one piece are not made here. */
 export type ApiStandIns = {
+  aiTools?: AiToolList
   bundles?: ConstructorParameters<typeof DocumentBundleHandler>[0]
-  renders?: ConstructorParameters<typeof RenderHandler>[0]
+  lutExports?: ConstructorParameters<typeof LutExportHandler>[0]
+  onnxModels?: ConstructorParameters<typeof OnnxModelHandler>[0]
+  renders?: Partial<ConstructorParameters<typeof RenderHandler>[0]>
+  browserAiSteps?: Partial<
+    ConstructorParameters<typeof BrowserAiStepHandler>[0]
+  >
+  clickSelect?: Partial<ConstructorParameters<typeof ClickSelectHandler>[0]>
+  colourRange?: Partial<ConstructorParameters<typeof ColourRangeHandler>[0]>
+  layerPictures?: Partial<ConstructorParameters<typeof LayerPictureHandler>[0]>
+  masks?: Partial<ConstructorParameters<typeof MaskHandler>[0]>
+  objectRemoval?: Partial<ConstructorParameters<typeof ObjectRemovalHandler>[0]>
+  onnxMasks?: Partial<ConstructorParameters<typeof OnnxMaskHandler>[0]>
+  paintBucket?: Partial<ConstructorParameters<typeof PaintBucketHandler>[0]>
+  portraitFocus?: Partial<ConstructorParameters<typeof PortraitFocusHandler>[0]>
+  previewCopies?: Partial<ConstructorParameters<typeof PreviewCopyHandler>[0]>
+  transparencyMasks?: Partial<
+    ConstructorParameters<typeof TransparencyMaskHandler>[0]
+  >
+  resultByteLimit?: number
   strokeByteLimit?: number
   uploadByteLimit?: number
   waitingJobLimit?: number
@@ -81,10 +137,15 @@ export class ApiHarness {
   readonly keybindings = new MemoryKeybindingDao()
   readonly sources = new MemorySourceDao(this.store)
   readonly imageFiles = new MemorySourceStore()
+  readonly luts = new MemoryLutDao(this.store)
+  readonly lutFiles = new MemorySourceStore()
   /** What search by meaning compares, under `SEARCH_MODEL`. */
   readonly numbers = new MemorySearchDao(this.store)
   readonly captions = new MemoryCaptionDao(this.store)
   readonly texts = new MemoryTextDao(this.store)
+  readonly results = new MemoryResultDao()
+  readonly resultFiles = new MemoryResultStore()
+  readonly users = new MemoryUserDao()
   api: DescribedApi
   workflows: WorkflowService = unused('workflows')
   jobs: JobService = unused('jobs')
@@ -108,16 +169,30 @@ export class ApiHarness {
   }
 
   #dependencies({
+    aiTools = unused('aiTools'),
     bundles = unused('bundles'),
-    renders = unused('renders'),
+    lutExports = unused('lutExports'),
+    onnxModels = unused('onnxModels'),
+    renders = {},
+    browserAiSteps = {},
+    clickSelect = {},
+    colourRange = {},
+    layerPictures = {},
+    masks = {},
+    objectRemoval = {},
+    onnxMasks = {},
+    paintBucket = {},
+    portraitFocus = {},
+    previewCopies = {},
+    transparencyMasks = {},
+    resultByteLimit = NO_LIMIT,
     strokeByteLimit = NO_LIMIT,
     uploadByteLimit = NO_LIMIT,
     waitingJobLimit = NO_LIMIT,
   }: ApiStandIns): Parameters<typeof createApi>[0] {
-    const { changes, sources, store } = this
+    const { changes, luts, sources, store } = this
     const documentDao = new MemoryDocumentDao(store)
     const workflowDao = new MemoryWorkflowDao(store)
-    const luts = new MemoryLutDao(store)
     const usedItems = new UsedItems({
       documents: documentDao,
       workflows: workflowDao,
@@ -145,13 +220,22 @@ export class ApiHarness {
       maxWaitingPerUser: waitingJobLimit,
       onQueued: () => undefined,
     })
+    const results = new ResultService({
+      results: this.results,
+      store: this.resultFiles,
+      clock: systemClock,
+      ids: uuidGenerator,
+      maxBytesPerUser: resultByteLimit,
+      changes,
+      previewCopies: new RecordingPreviewCopies(),
+    })
     const workflows = new WorkflowService({
       ...shared,
       workflows: workflowDao,
       jobs,
       jobDao,
       registry: new AiToolRegistry([]),
-      results: unused('results'),
+      results,
       workRoot: path.join(tmpdir(), 'lemonify-api-tests'),
     })
     this.workflows = workflows
@@ -195,6 +279,8 @@ export class ApiHarness {
         clock: systemClock,
       }),
       handlers: {
+        aiTools: new AiToolHandler(new AiToolService(aiTools)),
+        auth: new AuthHandler(new AuthService({ emailEnabled: true })),
         bundles: new DocumentBundleHandler(bundles),
         captions: new CaptionHandler(
           new CaptionService({
@@ -209,6 +295,7 @@ export class ApiHarness {
         createFrom: new CreateFromHandler(
           new CreateFromService({ documents, workflows, sources }),
         ),
+        credits: new CreditHandler(new CreditService()),
         documents: new DocumentHandler(documents),
         jobs: new JobHandler(jobs),
         keybindings: new KeybindingHandler(
@@ -218,16 +305,59 @@ export class ApiHarness {
             changes,
           }),
         ),
-        renders: new RenderHandler(renders),
+        lutExports: new LutExportHandler(lutExports),
+        luts: new LutHandler(
+          new LutService({
+            luts,
+            documents: documentDao,
+            workflows: workflowDao,
+            store: this.lutFiles,
+            clock: systemClock,
+            ids: uuidGenerator,
+            maxUploadBytes: uploadByteLimit,
+            changes,
+            catalogue: STANDARD_CATALOGUE,
+          }),
+        ),
+        onnxModels: new OnnxModelHandler(onnxModels),
+        realtime: new RealtimeHandler(new RealtimeService(REALTIME_URL)),
+        renders: new RenderHandler(unused('renders', renders)),
+        results: new ResultHandler(results),
+        browserAiSteps: new BrowserAiStepHandler(
+          unused('browserAiSteps', browserAiSteps),
+        ),
+        clickSelect: new ClickSelectHandler(unused('clickSelect', clickSelect)),
+        colourRange: new ColourRangeHandler(unused('colourRange', colourRange)),
+        layerPictures: new LayerPictureHandler(
+          unused('layerPictures', layerPictures),
+        ),
+        masks: new MaskHandler(unused('masks', masks)),
+        objectRemoval: new ObjectRemovalHandler(
+          unused('objectRemoval', objectRemoval),
+        ),
+        onnxMasks: new OnnxMaskHandler(unused('onnxMasks', onnxMasks)),
+        paintBucket: new PaintBucketHandler(unused('paintBucket', paintBucket)),
+        portraitFocus: new PortraitFocusHandler(
+          unused('portraitFocus', portraitFocus),
+        ),
+        previewCopies: new PreviewCopyHandler(
+          unused('previewCopies', previewCopies),
+        ),
+        transparencyMasks: new TransparencyMaskHandler(
+          unused('transparencyMasks', transparencyMasks),
+        ),
         search: new SearchHandler(search),
         sources: new SourceHandler(images),
         texts: new TextReadingHandler(
           new TextReadingService({
             ...background,
             texts: this.texts,
-            scripts: [],
+            scripts: SCRIPTS,
             defaultScript: DEFAULT_SCRIPT,
           }),
+        ),
+        users: new UserHandler(
+          new UserService({ users: this.users, auth: unused('auth') }),
         ),
         workflows: new WorkflowHandler(workflows),
       },

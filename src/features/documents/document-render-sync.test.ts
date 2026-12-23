@@ -8,7 +8,7 @@ import {
 } from '@/features/documents/document-render-sync'
 import { AiRunPlace, NO_WEBGPU } from '@/features/ai/ai-run-place'
 import { AiToolId } from '@/features/ai/ai-tools'
-import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
+import { pendingAiStepTool } from '@/features/ai/browser-ai-step-client'
 import { runAiStepInBrowser } from '@/features/ai/browser-ai-step-run'
 import { webGpuAvailable } from '@/features/ai/browser-onnx'
 import { followJob, waitForJob } from '@/features/jobs/follow-job'
@@ -19,10 +19,9 @@ import {
   requestAiStep,
   requestPreview,
   requestThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/features/jobs/job-view'
-import { useLibraryStore } from '@/store/library-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { PreviewStatus } from '@/features/documents/document-render'
@@ -36,7 +35,7 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
@@ -49,7 +48,7 @@ vi.mock('@/features/jobs/follow-job', () => ({
   waitForJob: vi.fn(),
 }))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
-vi.mock('@/features/ai/browser-ai-step-functions', () => ({
+vi.mock('@/features/ai/browser-ai-step-client', () => ({
   pendingAiStepTool: vi.fn(),
 }))
 vi.mock('@/features/ai/browser-ai-step-run', () => ({
@@ -153,7 +152,8 @@ describe('refreshPreview', () => {
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
       expect(requestPreview).toHaveBeenCalledWith({
-        data: { documentId: DOCUMENT_ID, beforeStepId: extract.id },
+        documentId: DOCUMENT_ID,
+        beforeStepId: extract.id,
       })
       expect(usePipelineStore.getState().previews[DOCUMENT_ID]).toMatchObject({
         size: { width: 500, height: 400 },
@@ -169,7 +169,8 @@ describe('refreshPreview', () => {
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
       expect(requestPreview).toHaveBeenCalledWith({
-        data: { documentId: DOCUMENT_ID, throughStepId: extract.id },
+        documentId: DOCUMENT_ID,
+        throughStepId: extract.id,
       })
       expect(usePipelineStore.getState().previews[DOCUMENT_ID]).toMatchObject({
         size: { width: 300, height: 200 },
@@ -185,7 +186,7 @@ describe('refreshPreview', () => {
       await refreshPreview(DOCUMENT_ID, SIGNAL)
 
       for (const [call] of vi.mocked(requestPreview).mock.calls) {
-        expect(call.data.beforeStepId).toBeUndefined()
+        expect(call.beforeStepId).toBeUndefined()
       }
       expect(
         usePipelineStore.getState().previews[DOCUMENT_ID]?.view,
@@ -269,7 +270,8 @@ describe('refreshThumbnails', () => {
     await refreshThumbnails(DOCUMENT_ID, undefined, SIGNAL)
 
     expect(requestThumbnails).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, beforeStepIds: [extract.id] },
+      documentId: DOCUMENT_ID,
+      beforeStepIds: [extract.id],
     })
     expect(usePipelineStore.getState().thumbnails[DOCUMENT_ID]).toEqual(
       thumbnails,
@@ -302,7 +304,8 @@ describe('refreshThumbnails', () => {
     await refreshThumbnails(DOCUMENT_ID, ask, SIGNAL)
 
     expect(requestThumbnails).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, ...ask },
+      documentId: DOCUMENT_ID,
+      ...ask,
     })
     expect(usePipelineStore.getState().thumbnails[DOCUMENT_ID]).toEqual(
       thumbnails,
@@ -346,7 +349,8 @@ describe('runPendingAiSteps', () => {
       })
       await runPendingAiSteps('d1')
       expect(pendingAiStepTool).toHaveBeenCalledWith({
-        data: { documentId: 'd1', stepId: 'a' },
+        documentId: 'd1',
+        stepId: 'a',
       })
       expect(vi.mocked(runAiStepInBrowser).mock.calls[0]?.[0]).toEqual(
         DENOISE_TOOL,
@@ -357,7 +361,7 @@ describe('runPendingAiSteps', () => {
         { stepId: 'a', state: JobState.Running, progress: 0.25 },
       ])
       expect(usePipelineStore.getState().aiRuns.d1).toBeUndefined()
-      expect(useLibraryStore.getState().resultsVersion).toBe(1)
+      expect(usePipelineStore.getState().resultsVersion).toBe(1)
     })
 
     it('runs a tool that runs only on the server there', async () => {
@@ -422,8 +426,8 @@ describe('runPendingAiSteps', () => {
       .mockResolvedValueOnce('a')
       .mockResolvedValueOnce('b')
       .mockResolvedValueOnce(undefined)
-    vi.mocked(requestAiStep).mockImplementation(({ data }) =>
-      Promise.resolve(job(JobKind.AiStep, JobState.Waiting, null, data.stepId)),
+    vi.mocked(requestAiStep).mockImplementation(({ stepId }) =>
+      Promise.resolve(job(JobKind.AiStep, JobState.Waiting, null, stepId)),
     )
     vi.mocked(followJob).mockResolvedValue(
       job(JobKind.AiStep, JobState.Done, {
@@ -436,7 +440,7 @@ describe('runPendingAiSteps', () => {
 
     const ran = vi
       .mocked(requestAiStep)
-      .mock.calls.map(([{ data }]) => data.stepId)
+      .mock.calls.map(([{ stepId }]) => stepId)
     expect(ran).toEqual(['a', 'b'])
     expect(nextPendingAiStep).toHaveBeenCalledWith('d1')
     expect(requestPreview).not.toHaveBeenCalled()
@@ -451,8 +455,8 @@ describe('runPendingAiSteps', () => {
       outOfDateDepthIds: [],
       problems: [],
     })
-    vi.mocked(requestAiStep).mockImplementation(({ data }) =>
-      Promise.resolve(job(JobKind.AiStep, JobState.Waiting, null, data.stepId)),
+    vi.mocked(requestAiStep).mockImplementation(({ stepId }) =>
+      Promise.resolve(job(JobKind.AiStep, JobState.Waiting, null, stepId)),
     )
     vi.mocked(requestPreview).mockResolvedValue(
       job(JobKind.Preview, JobState.Waiting),
@@ -482,10 +486,10 @@ describe('runPendingAiSteps', () => {
     await runPendingAiSteps('d1')
     const ran = vi
       .mocked(requestAiStep)
-      .mock.calls.map(([{ data }]) => data.stepId)
+      .mock.calls.map(([{ stepId }]) => stepId)
     expect(ran).toEqual(['a', 'b'])
     expect(usePipelineStore.getState().aiRuns.d1).toBeUndefined()
-    expect(useLibraryStore.getState().resultsVersion).toBe(2)
+    expect(usePipelineStore.getState().resultsVersion).toBe(2)
   })
 
   it('stops and shows the reason when a step fails', async () => {

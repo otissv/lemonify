@@ -231,7 +231,7 @@ describe('running a workflow', () => {
     const done = await runFinished(run.id)
     expect(done.state).toBe(RunState.Done)
     expect(done.progress).toBe(1)
-    const results = await t.app.results.list(t.ann, { workflowRunId: run.id })
+    const results = await t.app.results.kept(t.ann, { workflowRunId: run.id })
     expect(results.map(({ fileName }) => fileName).sort()).toEqual([
       'a.webp',
       'b.webp',
@@ -270,7 +270,7 @@ describe('running a workflow', () => {
     const definition = withOutput(definitionOf([source.id]), settings)
     const { run } = await startRun(definition)
     expect((await runFinished(run.id)).state).toBe(RunState.Done)
-    const results = await t.app.results.list(t.ann, { workflowRunId: run.id })
+    const results = await t.app.results.kept(t.ann, { workflowRunId: run.id })
     expect(results.map(({ fileName }) => fileName).sort()).toEqual([
       'cat-1024.webp',
       'cat-480.webp',
@@ -310,7 +310,7 @@ describe('running a workflow', () => {
       kinds.filter((kind) => kind === EngineTargetKind.Export),
     ).toHaveLength(2)
     expect(
-      await t.app.results.list(t.ann, { workflowRunId: run.id }),
+      await t.app.results.kept(t.ann, { workflowRunId: run.id }),
     ).toHaveLength(2)
   })
 
@@ -507,7 +507,7 @@ describe('running a workflow', () => {
     const done = await runFinished(run.id)
     expect(done.state).toBe(RunState.Failed)
     expect(done.errors).toEqual(['The GPU ran out of memory'])
-    expect(await t.app.results.list(t.ann, { workflowRunId: run.id })).toEqual(
+    expect(await t.app.results.kept(t.ann, { workflowRunId: run.id })).toEqual(
       [],
     )
   })
@@ -625,13 +625,13 @@ describe('running a workflow', () => {
     await t.app.scheduler.start()
     await runFinished(run.id)
     expect(
-      await t.app.results.list(t.ann, { workflowRunId: run.id }),
+      await t.app.results.kept(t.ann, { workflowRunId: run.id }),
     ).toHaveLength(1)
     await t.app.workflows.deleteRun(t.ann, run.id)
     await expect(t.app.workflows.getRun(t.ann, run.id)).rejects.toBeInstanceOf(
       NotFoundError,
     )
-    expect(await t.app.results.list(t.ann)).toEqual([])
+    expect(await t.app.results.kept(t.ann)).toEqual([])
   })
 
   it('keeps a run and its Results after the Workflow is deleted', async () => {
@@ -642,7 +642,7 @@ describe('running a workflow', () => {
     const kept = await t.app.workflows.getRun(t.ann, run.id)
     expect(kept.workflowId).toBeNull()
     expect(
-      await t.app.results.list(t.ann, { workflowRunId: run.id }),
+      await t.app.results.kept(t.ann, { workflowRunId: run.id }),
     ).toHaveLength(1)
   })
 })

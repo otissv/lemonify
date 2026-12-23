@@ -24,12 +24,9 @@ import {
 import { SourceService, cleanFileName } from './source-service'
 import { pipelineOf } from '@/test/pipelines'
 import { PreviewCopyOf } from '../jobs/job-types'
-import {
-  MAX_REFUSALS_SHOWN,
-  RefusedBecause,
-} from '@/features/sources/deleted-images'
+import { RefusedBecause } from '@/features/sources/deleted-images'
 import type { DeletedImages } from '@/features/sources/deleted-images'
-import { MAX_NAMED_IMAGES } from '@/features/sources/image-requests'
+import { MAX_NAMED_ITEMS, MAX_REFUSALS_SHOWN } from '@/features/lists/selection'
 import type { Actor } from '../domain/actor'
 import type { SearchService } from './search-service'
 
@@ -381,7 +378,7 @@ describe('SourceService.delete of images in use', () => {
 
   it('refuses to delete nothing, more than 1,000 by name, and a mix of names and all', async () => {
     const many = Array.from(
-      { length: MAX_NAMED_IMAGES + 1 },
+      { length: MAX_NAMED_ITEMS + 1 },
       (_, index) => `id-${index}`,
     )
     for (const input of [

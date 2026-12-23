@@ -24,7 +24,7 @@ Each picture is worked out once, by a background job (decision 80). Uploading a 
 
 ## Where it runs
 
-Search by meaning runs only on the server (decision 84): the pictures' numbers are kept there, and running the text model in the browser would save about 0.2 s a search for a 1.1 GB download. The search box asks the server through the `searchLibrary`, `similarImages` and `searchWaiting` server functions in `src/features/sources/search-functions.ts`.
+Search by meaning runs only on the server (decision 84): the pictures' numbers are kept there, and running the text model in the browser would save about 0.2 s a search for a 1.1 GB download. The search box asks the server through `GET /api/v1/images/search`, `/images/{id}/similar` and `/images/search/waiting` (`SearchHandler` over `SearchService`).
 
 ## Setting up
 

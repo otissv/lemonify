@@ -224,7 +224,7 @@ describe('a document file with layers that use other items', () => {
     expect(imported.summary.results).toMatchObject({ imported: 1 })
     const layer = imported.document.pipeline.steps[0]
     if (layer?.kind !== 'document-layer') throw new Error('not a layer')
-    const [result] = await t.app.results.list(t.bob)
+    const [result] = await t.app.results.kept(t.bob)
     expect(result).toMatchObject({
       documentId: layer.documentId,
       stepId: upscale.id,
@@ -232,7 +232,7 @@ describe('a document file with layers that use other items', () => {
 
     await t.app.documents.delete(t.bob, imported.document.id)
 
-    expect(await t.app.results.list(t.bob)).toHaveLength(1)
+    expect(await t.app.results.kept(t.bob)).toHaveLength(1)
   })
 
   it('carries the Result of each use of a workflow used twice, and import keeps both', async () => {
@@ -266,7 +266,7 @@ describe('a document file with layers that use other items', () => {
 
     expect(exported.results).toBe(2)
     expect(imported.summary.results).toMatchObject({ imported: 2 })
-    const results = await t.app.results.list(t.bob)
+    const results = await t.app.results.kept(t.bob)
     expect(results.map(({ documentId }) => documentId)).toEqual([
       imported.document.id,
       imported.document.id,
@@ -287,8 +287,8 @@ describe('a document file with LUT steps', () => {
 
     const imported = await t.app.bundles.importDocument(t.bob, target)
 
-    const [theirs] = await t.app.luts.list(t.bob)
-    expect(theirs).toMatchObject({
+    const [theirs] = (await t.app.luts.list(t.bob)).items
+    expect(await t.app.luts.get(t.bob, theirs?.id ?? '')).toMatchObject({
       name: 'Warm',
       contentHash: lut.contentHash,
     })

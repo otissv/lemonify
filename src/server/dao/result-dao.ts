@@ -1,3 +1,5 @@
+import type { PageRequest } from '../lists/page.ts'
+
 export const ResultKind = {
   AiStep: 'ai-step',
   Export: 'export',
@@ -34,6 +36,12 @@ export interface ResultDao {
   findByKey(ownerId: string, key: string): Promise<ResultRecord | null>
   /** Newest first. */
   list(ownerId: string, filter: ResultFilter): Promise<ResultRecord[]>
+  /** The asked-for page of them, in the order they were made. */
+  listPage(
+    ownerId: string,
+    filter: ResultFilter,
+    request: PageRequest,
+  ): Promise<ResultRecord[]>
   delete(id: string): Promise<void>
   /** Removes every Result of a Document. */
   deleteForDocument(documentId: string): Promise<void>

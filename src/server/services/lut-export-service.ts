@@ -5,21 +5,21 @@ import sharp from 'sharp'
 import { bakeGrid, bakedLut } from '@/features/luts/lut-bake'
 import type { BakeGrid } from '@/features/luts/lut-bake'
 import { exportedSize, LutExportSchema } from '@/features/luts/lut-export'
-import type { LeftOutStep } from '@/features/luts/lut-export'
+import type { ExportedLut, LeftOutStep } from '@/features/luts/lut-export'
 import { lutExportSteps } from '@/features/pipeline/lut-export-steps'
 import { planSteps } from '@/features/pipeline/pipeline'
 import type { LeafStep } from '@/features/pipeline/pipeline'
 import { pipelineStepLabel } from '@/features/pipeline/step-problems'
 
 import type { DocumentDao, DocumentRecord } from '../dao/document-dao.ts'
-import type { LutRecord } from '../dao/lut-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import { ValidationError } from '../errors.ts'
 import type { DocumentPlanner } from '../render/document-planner.ts'
 import { EngineTargetKind } from '../tools/image-engine.ts'
 import type { ImageEngine } from '../tools/image-engine.ts'
 import { withWorkDirectory } from '../tools/work-directory.ts'
+import { checkedInput } from './checked-input.ts'
+import { toLutSummary } from './lut-service.ts'
 import type { LutService } from './lut-service.ts'
 
 const MISSING_DOCUMENT = 'That image does not exist.'
@@ -32,14 +32,6 @@ export type LutExportServiceDependencies = {
   engine: ImageEngine
   luts: LutService
   workRoot: string
-}
-
-/** What the person asks for; checked against `LutExportSchema`, whose defaults fill what is absent. */
-export type LutExportRequest = { grid?: number; format?: string }
-
-export type ExportedLut = {
-  lut: LutRecord
-  leftOut: LeftOutStep[]
 }
 
 type Baked = { pixels: Uint8Array; leftOut: LeftOutStep[] }
@@ -56,26 +48,26 @@ export class LutExportService {
     this.#deps = deps
   }
 
+  /** `input` is what the person asks for, still to be checked. */
   async export(
     actor: Actor,
     documentId: string,
-    request: LutExportRequest,
+    input: unknown,
   ): Promise<ExportedLut> {
-    const options = LutExportSchema.safeParse(request)
-    if (!options.success) throw new ValidationError(BAD_OPTIONS)
+    const options = checkedInput(LutExportSchema, input, BAD_OPTIONS)
     const document = requireOwned(
       actor,
       await this.#deps.documents.findById(documentId),
       MISSING_DOCUMENT,
     )
-    const grid = bakeGrid(exportedSize(options.data))
+    const grid = bakeGrid(exportedSize(options))
     const { pixels, leftOut } = await this.#bake(document, grid)
     const lut = await this.#deps.luts.add(
       actor,
       bakedLut(grid, pixels),
       document.name,
     )
-    return { lut, leftOut }
+    return { lut: toLutSummary(lut), leftOut }
   }
 
   /** The grid's pixels after the document's colour steps, and the steps left out. */

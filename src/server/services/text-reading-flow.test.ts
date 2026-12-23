@@ -63,7 +63,10 @@ describe('text reading, from upload to search (AI tools decisions 92 to 98)', ()
       read_at: new Date().toISOString(),
     })
 
-    await t.app.texts.setScript(t.ann, 'english')
+    await t.app.texts.setScript(t.ann, {
+      revision: null,
+      script: 'english',
+    })
     expect(await t.app.texts.text(t.ann, photo.id)).toMatchObject({
       state: PictureTextState.Waiting,
       text: `Text of ${photo.contentHash} in latin`,

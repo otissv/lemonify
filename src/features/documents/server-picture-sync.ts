@@ -4,7 +4,7 @@ import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPictureTiles,
   requestWorkflowPictureTiles,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 import { errorMessage } from '@/lib/error-message'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { JobKind, JobState } from '@/server/jobs/job-types'
@@ -105,7 +105,7 @@ export function refreshServerPicture(
     documentId,
     throughStepId,
     {
-      queue: () => requestPictureTiles({ data: { documentId, throughStepId } }),
+      queue: () => requestPictureTiles({ documentId, throughStepId }),
       pictureOf: (result) =>
         result?.kind === JobKind.Preview
           ? {
@@ -130,12 +130,11 @@ export function refreshWorkflowPicture(
     throughStepId,
     {
       queue: () =>
-        requestWorkflowPictureTiles({
-          data:
-            sourceId === undefined
-              ? { workflowId, throughStepId }
-              : { workflowId, throughStepId, sourceId },
-        }),
+        requestWorkflowPictureTiles(
+          sourceId === undefined
+            ? { workflowId, throughStepId }
+            : { workflowId, throughStepId, sourceId },
+        ),
       pictureOf: (result) => {
         if (result?.kind !== JobKind.WorkflowPreview) return undefined
         const { picture } = result

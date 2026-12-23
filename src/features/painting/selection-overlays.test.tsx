@@ -12,7 +12,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { editSelection, setSelection } from './painting-actions'
-import { wandArea } from './select-functions'
+import { wandArea } from '@/features/painting/paint-bucket-client'
 import {
   LassoOverlay,
   PolygonLassoOverlay,
@@ -25,7 +25,7 @@ vi.mock('./painting-actions', () => ({
   setSelection: vi.fn(),
 }))
 
-vi.mock('./select-functions', () => ({
+vi.mock('@/features/painting/paint-bucket-client', () => ({
   wandArea: vi.fn(),
 }))
 
@@ -207,11 +207,9 @@ describe('the selection tools on the canvas (painting decisions 37, 38 and 41)',
     })
 
     expect(wandArea).toHaveBeenCalledWith({
-      data: {
-        documentId: DOCUMENT_ID,
-        stepId: LAYER.id,
-        request: { at: [2.5, 3.5], tolerance: 32, contiguous: true },
-      },
+      documentId: DOCUMENT_ID,
+      stepId: LAYER.id,
+      request: { at: [2.5, 3.5], tolerance: 32, contiguous: true },
     })
     expect(editSelection).toHaveBeenCalledWith(DOCUMENT_ID, LAYER.id, {
       shape: { mode: 'new', shape: { kind: 'area', area }, strength: 100 },

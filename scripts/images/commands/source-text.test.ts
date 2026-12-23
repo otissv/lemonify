@@ -54,6 +54,7 @@ describe('source text-script (AI tools decision 93)', () => {
     expect(
       sourceTextScriptCommand.format({
         script: 'greek',
+        updatedAt: null,
         scripts: [
           { id: 'latin', name: 'Latin', languages: 'English' },
           { id: 'greek', name: 'Greek', languages: 'Greek' },

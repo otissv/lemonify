@@ -1,3 +1,5 @@
+import type { ZodError } from 'zod'
+
 import {
   BucketAreaError,
   BucketAreaProblem,
@@ -15,12 +17,7 @@ import {
   WandRequestSchema,
   strokeProblem,
 } from '@/features/painting/stroke'
-import type {
-  BucketRequest,
-  BucketStroke,
-  Stroke,
-  WandRequest,
-} from '@/features/painting/stroke'
+import type { BucketStroke, Stroke } from '@/features/painting/stroke'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import type { DocumentDao } from '../dao/document-dao.ts'
 import type { SourceDao } from '../dao/source-dao.ts'
@@ -32,6 +29,8 @@ import {
   pixelLayerIn,
   readLayerPixels,
 } from '../painting/layer-pixels-reader.ts'
+
+import { fieldsOf } from './checked-input.ts'
 
 const MISSING_DOCUMENT = 'Document not found.'
 
@@ -60,10 +59,10 @@ export class PaintBucketService {
     actor: Actor,
     documentId: string,
     stepId: string,
-    request: BucketRequest,
+    input: unknown,
   ): Promise<BucketStroke> {
-    const asked = BucketRequestSchema.safeParse(request)
-    if (!asked.success) throw new ValidationError(requestProblem(request))
+    const asked = BucketRequestSchema.safeParse(input)
+    if (!asked.success) throw new ValidationError(requestProblem(input))
     const found = await this.#found(actor, documentId, stepId, asked.data)
     const stroke: BucketStroke = {
       tool: 'bucket',
@@ -79,10 +78,10 @@ export class PaintBucketService {
     actor: Actor,
     documentId: string,
     stepId: string,
-    request: WandRequest,
+    input: unknown,
   ): Promise<BucketArea> {
-    const asked = WandRequestSchema.safeParse(request)
-    if (!asked.success) throw new ValidationError(wandProblem(request))
+    const asked = WandRequestSchema.safeParse(input)
+    if (!asked.success) throw new ValidationError(wandProblem(asked.error))
     const found = await this.#found(actor, documentId, stepId, asked.data)
     if (found.area instanceof BucketAreaError)
       throw new ValidationError(WAND_MESSAGES[found.area.problem])
@@ -144,7 +143,7 @@ function bucketArea({ area }: FoundArea): BucketArea {
 }
 
 /** What is wrong with a request, at its field, as a stroke's problem is named. */
-function requestProblem(request: BucketRequest): string {
+function requestProblem(input: unknown): string {
   const filler = { top: 0, rows: [] }
   const clip = [
     [0, 0],
@@ -153,14 +152,18 @@ function requestProblem(request: BucketRequest): string {
     [0, 1],
   ]
   return (
-    strokeProblem({ ...request, tool: 'bucket', area: filler, clip }) ??
-    'That bucket fill is not valid.'
+    strokeProblem({
+      ...fieldsOf(input),
+      tool: 'bucket',
+      area: filler,
+      clip,
+    }) ?? 'That bucket fill is not valid.'
   )
 }
 
 /** What is wrong with a magic wand request, at its field, as a stroke's problem is named. */
-function wandProblem(request: WandRequest): string {
-  const issue = WandRequestSchema.safeParse(request).error?.issues[0]
+function wandProblem(error: ZodError): string {
+  const [issue] = error.issues
   if (issue === undefined) return 'That magic wand request is not valid.'
   const field = issue.path.length === 0 ? 'request' : issue.path.join('.')
   return `${field}: ${issue.message}`

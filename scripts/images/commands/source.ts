@@ -15,14 +15,8 @@ import {
 import { MAX_CAPTION_LENGTH } from '../../../src/features/sources/caption.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { withWorkers } from '../job-workers.ts'
-import {
-  CHOSEN_FLAGS,
-  CHOSEN_HELP,
-  CHOSEN_LIMIT,
-  CHOSEN_SHAPE,
-  CHOSEN_SYNOPSIS,
-  withChosen,
-} from './chosen-images.ts'
+import { CHOSEN_HELP, CHOSEN_SYNOPSIS, withChosen } from './chosen-images.ts'
+import { CHOSEN_FLAGS, CHOSEN_LIMIT, CHOSEN_SHAPE } from './chosen-items.ts'
 import {
   PAGE_FLAGS,
   PAGE_SHAPE,
@@ -200,8 +194,12 @@ first time anyone uses it.`,
   shape: { script: z.string().min(1).max(64).optional() },
   positionals: ['script'],
   async run({ app, actor, options }) {
-    if (options.script === undefined) return app.texts.script(actor)
-    return app.texts.setScript(actor, options.script)
+    const held = await app.texts.script(actor)
+    if (options.script === undefined) return held
+    return app.texts.setScript(actor, {
+      revision: held.updatedAt,
+      script: options.script,
+    })
   },
   format: ({ script, scripts }) =>
     scripts

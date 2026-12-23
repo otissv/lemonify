@@ -26,8 +26,6 @@ export type GuardedRequest = {
 }
 
 export type GuardOptions = {
-  /** Whether a signed-in User is needed; if so the User is returned. */
-  requireActor: boolean
   limit: RequestKind
   /** The work it causes, when that differs from what a request of its kind usually does. */
   cost?: number
@@ -71,7 +69,7 @@ export function guardAddress(
 export async function guardUser(
   runtime: HttpRuntime,
   { headers, answer }: GuardedRequest,
-  { limit, cost = WORK_COSTS[limit] }: Omit<GuardOptions, 'requireActor'>,
+  { limit, cost = WORK_COSTS[limit] }: GuardOptions,
 ): Promise<Actor> {
   const actor = await runtime.auth.getActor(headers)
   if (actor === null) throw new UnauthorizedError()
@@ -79,14 +77,4 @@ export async function guardUser(
   if (cost > 0) charges.push({ kind: 'work', cost })
   await take(runtime, `user:${actor.userId}`, charges, answer)
   return actor
-}
-
-/** Both checks, for server functions and the routes outside `/api/v1`. */
-export async function guardRequest(
-  runtime: HttpRuntime,
-  request: GuardedRequest,
-  options: GuardOptions,
-): Promise<Actor | null> {
-  await guardAddress(runtime, request, options.limit)
-  return options.requireActor ? guardUser(runtime, request, options) : null
 }

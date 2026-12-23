@@ -10,12 +10,12 @@ Every route goes through all four layers: API, handler, service, DAO. Every item
 - [x] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent. No endpoint takes a file yet; the test has one of its own.
 - [x] Request bodies in the OpenAPI document: a schema whose outer check hides its shape, such as `keybindingsFileSchema`, comes out blank, so its shape is described and a test fails when a body has none.
 - [x] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs.
-- [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`. The context, keyboard shortcuts, documents, workflows with their runs, and jobs are done; each other handler comes with its endpoints.
+- [x] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`.
 - [x] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
 - [x] A test that fails when services call each other in a circle (decision 17).
-- [ ] All validation in the services; the `.validator()` calls go with the server functions.
-- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). The documents, workflows, runs and jobs use them; every other list follows with its endpoints.
-- [x] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document. Codes for the other services are added with their endpoints.
+- [x] All validation in the services; the `.validator()` calls went with the server functions.
+- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). Every paged list uses them.
+- [x] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document. Every endpoint of section 4 has its codes.
 - [x] **Safe retries:** a request that makes or starts something takes an idempotency key; sending it again with the same key gives the first answer and does nothing twice. The keys are kept in the database for a set time.
 - [x] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included. A test fails when a `PUT` or `PATCH` endpoint does not.
 - [x] **Versioning rule,** written in the design: what counts as a breaking change to `/api/v1`, and how long an old version keeps working. What counts as breaking is checked by a test; an old version works for 6 months (decision 27).
@@ -55,16 +55,17 @@ Launched on one server, but nothing may depend on there being only one (decision
 
 Each through all four layers, with the website moved to it and its server functions and old routes removed.
 
-- [ ] Users and sign-in options.
+- [x] Users and sign-in options. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
 - [x] Keyboard shortcuts.
-- [ ] AI tools with their models, in one answer; AI model files.
-- [x] Workflows, their runs and jobs. The workflow list sends summaries, and a name is refused when another of the person's workflows has it. A run is read again when a live update says so, not every second. Checked by the unit tests and the end-to-end runs of 2026-12-23.- [x] Library images, search, captions and text; select all means all, by search and not by a list of ids (decision 21), and is refused when there are not as many as the person saw. Checked by the unit tests and the end-to-end runs of 2026-12-23.
-- [ ] LUTs, and LUT export.
-- [ ] Results, and export formats.
-- [ ] Renders, pictures, tiles and preview copies.
-- [ ] The layer tools: paint bucket and wand, masks, Color Range, transparency masks, click to select, AI masks, object removal, portrait focus, AI steps in the browser.
-- [ ] Credits, the text reading script and the live updates address.
-- [ ] No server function is left, and `server-fns.test.ts` fails if one is added.
+- [x] AI tools with their models, in one answer; AI model files. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
+- [x] Workflows, their runs and jobs. The workflow list sends summaries, and a name is refused when another of the person's workflows has it. A run is read again when a live update says so, not every second. Checked by the unit tests and the end-to-end runs of 2026-12-23.
+- [x] Library images, search, captions and text; select all means all, by search and not by a list of ids (decision 21), and is refused when there are not as many as the person saw. Checked by the unit tests and the end-to-end runs of 2026-12-23.
+- [x] LUTs, and LUT export. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
+- [x] Results, and export formats. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
+- [x] Renders, pictures, tiles and preview copies. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
+- [x] The layer tools: paint bucket and wand, masks, Color Range, transparency masks, click to select, AI masks, object removal, portrait focus, AI steps in the browser. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
+- [x] Credits, the text reading script and the live updates address. Checked by the unit tests, the end-to-end specs these touch and the browser on 2026-12-23.
+- [x] No server function is left, and `server-fns.test.ts` fails if one is added.
 
 ## 5. API keys
 

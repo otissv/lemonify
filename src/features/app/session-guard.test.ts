@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { guardSession } from '@/features/app/session-guard'
 
-const ACTOR = { userId: 'u1', name: 'Ann' }
+const ACTOR = { id: 'u1', name: 'Ann', email: 'ann@example.com' }
 
 function redirectTarget(run: () => void): string | null {
   try {

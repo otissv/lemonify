@@ -19,7 +19,7 @@ const SIZE = { width: 64, height: 48 }
 function lutStep(blend?: StepBlend): PlanEngineStep {
   return {
     kind: 'lut',
-    lut: '/api/luts/one',
+    lut: '/api/v1/luts/one/file',
     input: LutInput.Srgb,
     ...(blend === undefined ? {} : { blend }),
   }

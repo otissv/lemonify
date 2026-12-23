@@ -1,7 +1,7 @@
-import type { AiToolOffer } from '@/features/ai/ai-functions'
 import type {
   AiCatalogue,
   AiToolId,
+  AiToolOffer,
   AiToolSummary,
 } from '@/features/ai/ai-tools'
 

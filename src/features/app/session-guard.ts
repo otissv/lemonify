@@ -1,6 +1,6 @@
 import { redirect } from '@tanstack/react-router'
 
-import type { Actor } from '@/server/domain/actor'
+import type { Me } from '@/features/auth/auth-view'
 
 export const SIGN_IN_PATH = '/sign-in'
 export const RESET_PASSWORD_PATH = '/reset-password'
@@ -15,8 +15,8 @@ const SIGNED_OUT_PATHS: ReadonlySet<string> = new Set([
  * Where a visitor must go for the page they asked for: nobody signed in
  * goes to the sign-in page, and a signed-in User never sees it.
  */
-export function guardSession(actor: Actor | null, pathname: string): void {
+export function guardSession(me: Me | null, pathname: string): void {
   const signedOutPage = SIGNED_OUT_PATHS.has(pathname)
-  if (actor === null && !signedOutPage) throw redirect({ to: SIGN_IN_PATH })
-  if (actor !== null && signedOutPage) throw redirect({ to: '/' })
+  if (me === null && !signedOutPage) throw redirect({ to: SIGN_IN_PATH })
+  if (me !== null && signedOutPage) throw redirect({ to: '/' })
 }

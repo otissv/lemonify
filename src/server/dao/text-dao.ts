@@ -6,6 +6,9 @@ export type TextRecord = {
   readAt: string
 }
 
+/** The script an owner chose, and when. */
+export type ChosenScript = { script: string; updatedAt: string }
+
 /** An owner with a picture not yet read with their script, and that script. */
 export type OwnerWaiting = { ownerId: string; script: string }
 
@@ -30,6 +33,15 @@ export interface TextDao {
   /** Every owner with a picture not read with their script, and that script. */
   ownersWaiting(defaultScript: string): Promise<OwnerWaiting[]>
   /** The script the owner chose; null when they have not chosen one. */
-  scriptOf(ownerId: string): Promise<string | null>
-  setScript(ownerId: string, script: string, at: string): Promise<void>
+  scriptOf(ownerId: string): Promise<ChosenScript | null>
+  /**
+   * Keeps the owner's choice, if the one held is still the one made at
+   * `expected` (null: there is none). Returns whether it was kept; of two made
+   * on the same one, only the first is.
+   */
+  setScript(
+    ownerId: string,
+    chosen: ChosenScript,
+    expected: string | null,
+  ): Promise<boolean>
 }

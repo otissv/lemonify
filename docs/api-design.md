@@ -68,22 +68,22 @@ Middleware works out who is asking and puts the user, and whether they may only 
 - A key or an agent cannot make API keys, approve agents or change the account; only the signed-in person can.
 - The installed Better Auth (1.7.25) has neither an API key nor an OAuth server plugin in its own package. Check its separate packages before building either.
 
-### How far today's code is from this
+### How the layers are kept
 
-| Layer   | Today                                                                                                                                                   | To change                                |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| API     | 99 server functions, and 23 route files under `src/routes/api`, one of them Better Auth's and one the 404                                               | One API layer instead of two             |
-| Handler | Missing. The work is written inside each server function and route: some reshape the answer, and `getJobs` calls its service once for each job          | A handler class for each service         |
-| Service | Classes already, built in `src/server/composition.ts`. Validation is split: 83 `.validator()` calls in the server functions, and again in many services | All validation in the service            |
-| DAO     | Classes already, behind interfaces, one for each resource. Outside them only Better Auth, migrations and startup touch the database                     | Queries that read only what a list shows |
+| Layer   | Where                                                                                  | What a test refuses                                            |
+| ------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| API     | `src/features/*/*-contract.ts` and `src/server/api`, behind `src/routes/api/v1.$.ts`   | A server function, or another route under `/api` but sign-in's |
+| Handler | `src/server/handlers`, a class for each service                                        | A method that calls anything but one method of its service     |
+| Service | `src/server/services`, built in `src/server/composition.ts`                            | Services that call each other in a circle                      |
+| DAO     | `src/server/dao`, behind interfaces; only Better Auth, migrations and startup are apart | A query anywhere else                                          |
 
-Fourteen services call another service, mostly `JobService` to queue work (decision 17). Credits, sign-in options and the live updates address have no service of their own.
+A service takes what it is asked as it was sent and checks it against its Zod schema, so the API and the CLI are held to the same rules.
 
 ## What each route needs
 
 "On open" is what the route needs to show itself. "When used" is asked for only when that part is opened or chosen.
 
-| Route                 | On open                                                                                                                        | When used                                                                                | Loaded today without being used                                               |
+| Route                 | On open                                                                                                                        | When used                                                                                | Loaded before without being used                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Every signed-in route | Who you are, keyboard shortcuts, the live updates address                                                                      | Credits; text reading script                                                             |                                                                               |
 | `/`                   | The 8 newest documents and 5 newest workflows, as summaries                                                                    | Library images, for "Open library image"                                                 | Every document and workflow, the workflows in full                            |
@@ -104,16 +104,16 @@ One handler for each service. "Summary" means only what a list shows.
 
 ### Users and settings
 
-| Endpoint                                         | Handler → service                                     | Returns                                                              |
-| ------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------------------- |
-| `GET /users/me`                                  | `UserHandler` → `UserService`                         | Id, name, email                                                      |
-| `GET /auth/options`, `/auth/*`                   | `AuthHandler` → `AuthService` (new, over Better Auth) | Whether email is on; sign-in, sign-up, reset                         |
-| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService` (new)               | Each key's name, access and when it was last used; the new key, once |
-| `GET /agents`, `DELETE /agents/{id}`             | `AgentAccessHandler` → `AgentAccessService` (new)     | The agents the person approved                                       |
-| `GET`, `PUT /keybindings`                        | `KeybindingHandler` → `KeybindingService`             | The shortcuts in force                                               |
-| `GET`, `PUT /text-script`                        | `TextReadingHandler` → `TextReadingService`           | The script text is read in, and the choices                          |
-| `GET /realtime`                                  | `RealtimeHandler` → `RealtimeService` (new)           | Where to connect for live updates                                    |
-| `GET /credits`                                   | `CreditHandler` → `CreditService` (new)               | Who made the models and LUTs                                         |
+| Endpoint                                         | Handler → service                                 | Returns                                                              |
+| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------- |
+| `GET /users/me`                                  | `UserHandler` → `UserService`                     | Id, name, email                                                      |
+| `GET /auth/options`, `/auth/*`                   | `AuthHandler` → `AuthService` (over Better Auth)  | Whether email is on; sign-in, sign-up, reset                         |
+| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService` (new)           | Each key's name, access and when it was last used; the new key, once |
+| `GET /agents`, `DELETE /agents/{id}`             | `AgentAccessHandler` → `AgentAccessService` (new) | The agents the person approved                                       |
+| `GET`, `PUT /keybindings`                        | `KeybindingHandler` → `KeybindingService`         | The shortcuts in force                                               |
+| `GET`, `PUT /text-script`                        | `TextReadingHandler` → `TextReadingService`       | The script text is read in, and the choices                          |
+| `GET /realtime`                                  | `RealtimeHandler` → `RealtimeService`             | Where to connect for live updates                                    |
+| `GET /credits`                                   | `CreditHandler` → `CreditService`                 | Who made the models and LUTs                                         |
 
 ### Documents
 
@@ -135,27 +135,28 @@ One handler for each service. "Summary" means only what a list shows.
 | `GET /documents/{id}/drawing`                                                                                                                      | `RenderHandler` → `RenderService`           | Everything needed to draw it: image sizes, strokes, which AI results exist, LUTs |
 | `GET /drawing/{kind}/{id}`                                                                                                                         | same                                        | One such thing, when something new is used                                       |
 | `POST /documents/{id}/previews`, `/thumbnails`, `/picture-tiles`, `/ai-steps/{stepId}/runs`, `/exports`, and the first three for `/workflows/{id}` | same                                        | The queued job                                                                   |
-| `GET` a render, a picture's size or one of its tiles, for a document or workflow                                                                   | same                                        | The picture                                                                      |
+| `GET /documents/{id}/renders/{kind}/{key}`, `/pictures/{key}` and `/pictures/{key}/tiles/{tile}`, and the same for `/workflows/{id}`               | same                                        | The picture; a picture's size; one of its tiles                                  |
 | `DELETE /documents/{id}/unused-results`                                                                                                            | same                                        | How many were removed                                                            |
 | `GET /export-formats`                                                                                                                              | same                                        | The formats this server can write                                                |
-| `GET /preview-copies/{sources or results}/{id}` and its tiles                                                                                      | `PreviewCopyHandler` → `PreviewCopyService` | The size, or a tile                                                              |
+| `GET /preview-copies/images/{id}`, `GET /preview-copies/ai-results/{key}`, and their `/tiles/{tile}`                                               | `PreviewCopyHandler` → `PreviewCopyService` | The size, or a tile                                                              |
 | `POST /documents/{id}/lut-exports`                                                                                                                 | `LutExportHandler` → `LutExportService`     | The LUT, and the steps it left out                                               |
 
 ### Layer tools
 
-All under `/documents/{id}`. They work something out from a layer's pixels; the four AI ones can also do the work in the browser and send back the result.
+`…` is `/documents/{id}`. They work something out from a layer's pixels. The AI ones either queue a job on the server or, under `/made`, take what a model in the browser made.
 
-| What                                                                                                | Handler → service                                     |
-| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Paint bucket stroke, magic wand area                                                                | `PaintBucketHandler` → `PaintBucketService`           |
-| Selection outline, mask view, load a mask as a selection, copy or move a mask                       | `MaskHandler` → `MaskService`                         |
-| Color Range as a selection or a mask part                                                           | `ColourRangeHandler` → `ColourRangeService`           |
-| Mask from transparency                                                                              | `TransparencyMaskHandler` → `TransparencyMaskService` |
-| Click to select: queue, preview, the layer's picture, add the matte                                 | `ClickSelectHandler` → `ClickSelectService`           |
-| Remove background, sky, face, person and depth masks: queue, the layer's picture, add the matte     | `OnnxMaskHandler` → `OnnxMaskService`                 |
-| Object removal: queue, the layer's picture, add the fill                                            | `ObjectRemovalHandler` → `ObjectRemovalService`       |
-| Portrait focus: queue the depth, the picture before, save the depth, focus at a point, read a depth | `PortraitFocusHandler` → `PortraitFocusService`       |
-| AI steps in the browser: which tool, the picture before, save the result                            | `BrowserAiStepHandler` → `BrowserAiSteps`             |
+| Endpoint                                                                                                                                          | Handler → service                                     | Returns                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `POST …/layers/{layerId}/bucket-strokes`, `…/layers/{layerId}/wand-areas`                                                                         | `PaintBucketHandler` → `PaintBucketService`           | The stroke; the area                                                           |
+| `GET …/steps/{stepId}/mask/as-selection-on/{layerId}`, `…/mask/as-mask-of/{toId}`, `POST …/steps/{stepId}/mask-views`, `POST /selection-outlines` | `MaskHandler` → `MaskService`                         | The mask as a selection, or for another layer; the mask or the selection drawn |
+| `POST …/layers/{layerId}/colour-range-selections`, `…/steps/{stepId}/colour-range-parts`                                                          | `ColourRangeHandler` → `ColourRangeService`           | A selection; a part of a mask                                                  |
+| `POST …/layers/{layerId}/transparency-masks`                                                                                                      | `TransparencyMaskHandler` → `TransparencyMaskService` | The mask                                                                       |
+| `GET …/layers/{layerId}/picture`                                                                                                                  | `LayerPictureHandler` → `LayerPictureService`         | The layer's own pixels, for a model in the browser                             |
+| `POST …/steps/{stepId}/click-selections`, `…/click-selections/previews`, `…/click-selections/made`                                                | `ClickSelectHandler` → `ClickSelectService`           | A job; a job; the document with the browser's matte added                      |
+| `POST …/steps/{stepId}/ai-masks`, `…/ai-masks/made`                                                                                               | `OnnxMaskHandler` → `OnnxMaskService`                 | A job; the document with the browser's matte added                             |
+| `POST …/layers/{layerId}/object-removals`, `…/object-removals/made`                                                                               | `ObjectRemovalHandler` → `ObjectRemovalService`       | A job; the document with the browser's fill added                              |
+| `POST …/steps/{stepId}/depths`, `…/depths/made`, `…/focus-points`, `GET …/steps/{stepId}/picture-before`, `GET /portrait-depths/{digest}`         | `PortraitFocusHandler` → `PortraitFocusService`       | A job; the document; the picture before; a depth                               |
+| `GET …/ai-steps/{stepId}`, `…/picture`, `POST …/ai-steps/{stepId}/results`                                                                        | `BrowserAiStepHandler` → `BrowserAiSteps`             | Which tool and settings; the picture before; the saved result                  |
 
 ### Workflows, runs and jobs
 
@@ -176,39 +177,43 @@ A run outlives its workflow, so its address does not name one. Each run keeps it
 
 ### Library, results and LUTs
 
-| Endpoint                                                                                          | Handler → service                             | Returns                                                                               |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `GET /images?sort&limit&after&before`                                                             | `SourceHandler` → `SourceService`             | A page of summaries, and how many there are: id, file name, type, size, width, height |
-| `GET /images/look-up?ids`, `GET /images/{id}`                                                     | same                                          | Up to 100 images by id, for their names; one image                                    |
-| `POST /images`, `GET /images/{id}/file`, `GET /images/{id}/usage`                                 | same                                          | The image; its file; what uses it                                                     |
-| `POST /images/delete`                                                                             | same                                          | How many were deleted and refused, and why the first 100 were refused                 |
-| `GET /images/search?q&meaning`, `/images/{id}/similar`, `/images/search/waiting`                  | `SearchHandler` → `SearchService`             | A page of matches, and how many there are; how many wait to be indexed                |
-| `POST /documents/from-images`, `POST /workflows/{id}/images`, `POST /workflows/{id}/runs`         | `ChosenImagesHandler` → `ChosenImagesService` | The new documents, at most 100; the workflow; the started run                         |
-| `GET`, `PUT /images/{id}/caption`                                                                 | `CaptionHandler` → `CaptionService`           | The caption                                                                           |
-| `GET /images/{id}/text`                                                                           | `TextReadingHandler` → `TextReadingService`   | The text read in it                                                                   |
-| `GET /results?documentId`, `GET /results/usage`, `GET /results/{id}/file`, `DELETE /results/{id}` | `ResultHandler` → `ResultService`             | AI results and exports; space used; the file                                          |
-| `GET /luts`, `GET /luts/standard?category&limit&after`, `GET /luts/categories`                    | `LutHandler` → `LutService`                   | Pages of summaries; every category                                                    |
-| `POST /luts`, `GET /luts/{id}/file?format`, `GET /luts/{id}/usage`, `POST /luts/delete`           | same                                          | The LUT; its file; what uses it; which were deleted or refused                        |
+| Endpoint                                                                                                                             | Handler → service                             | Returns                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /images?sort&limit&after&before`                                                                                                | `SourceHandler` → `SourceService`             | A page of summaries, and how many there are: id, file name, type, size, width, height |
+| `GET /images/look-up?ids`, `GET /images/{id}`                                                                                        | same                                          | Up to 100 images by id, for their names; one image                                    |
+| `POST /images`, `GET /images/{id}/file`, `GET /images/{id}/usage`                                                                    | same                                          | The image; its file; what uses it                                                     |
+| `POST /images/delete`                                                                                                                | same                                          | How many were deleted and refused, and why the first 100 were refused                 |
+| `GET /images/search?q&meaning`, `/images/{id}/similar`, `/images/search/waiting`                                                     | `SearchHandler` → `SearchService`             | A page of matches, and how many there are; how many wait to be indexed                |
+| `POST /documents/from-images`, `POST /workflows/{id}/images`, `POST /workflows/{id}/runs`                                            | `ChosenImagesHandler` → `ChosenImagesService` | The new documents, at most 100; the workflow; the started run                         |
+| `GET`, `PUT /images/{id}/caption`                                                                                                    | `CaptionHandler` → `CaptionService`           | The caption                                                                           |
+| `GET /images/{id}/text`                                                                                                              | `TextReadingHandler` → `TextReadingService`   | The text read in it                                                                   |
+| `GET /results?kind&documentId&runId&sort&limit&after&before`, `GET /results/usage`, `GET /results/{id}/file`, `DELETE /results/{id}` | `ResultHandler` → `ResultService`             | A page of AI results, exports and run images; space used; the file                    |
+| `GET /luts?q&sort&limit&after&before`, `GET /luts/standard?category&subcategory&q&sort`                                              | `LutHandler` → `LutService`                   | A page of summaries, and how many there are                                           |
+| `GET /luts/categories`, `GET /luts/look-up?ids`                                                                                      | same                                          | Every category; up to 100 LUTs by id, for their names                                 |
+| `POST /luts`, `GET /luts/{id}/file?format`, `GET /luts/{id}/usage`                                                                   | same                                          | The LUT; its file, as it is kept without `format`; what uses it                       |
+| `POST /luts/delete`                                                                                                                  | same                                          | How many were deleted and refused, and why the first 100 were refused                 |
 
-Several images are chosen in one way everywhere (decision 21): `{ ids }`, at most 1,000, or `{ all: true, q, sort, except, count }`, every image `q` finds or the whole library, but for those taken out. `count` is how many the person saw, and the request is refused with `selection_changed` when they are not as many now, so nothing is deleted that was never on the list; the website always sends it. The server works out which they are, so the browser never sends or needs the ids of images it has not loaded.
+Several images, or several LUTs, are chosen in one way everywhere (decision 21): `{ ids }`, at most 1,000, or `{ all: true, q, sort, except, count }`, every one `q` finds or the whole library, but for those taken out. `count` is how many the person saw, and the request is refused with `selection_changed` when they are not as many now, so nothing is deleted that was never on the list; the website always sends it. The server works out which they are, so the browser never sends or needs the ids of those it has not loaded.
+
+Each category and subcategory of the standard LUTs is a list of its own on the website: `collection` and `subcategory` in the page's address say which is shown, and each keeps its own search, order and page.
 
 The library page asks for a search twice: with `meaning=false`, which answers at once, and with it, which can wait for the model.
 
 ### AI tools
 
-| Endpoint                       | Handler → service                                          | Returns                                   |
-| ------------------------------ | ---------------------------------------------------------- | ----------------------------------------- |
-| `GET /ai-tools`                | `AiToolHandler` → `AiToolService` (today `AiToolRegistry`) | Every tool with its models, in one answer |
-| `GET /ai-models/{name}/{file}` | `OnnxModelHandler` → `OnnxModelService`                    | A model file the browser runs             |
+| Endpoint                       | Handler → service                       | Returns                                   |
+| ------------------------------ | --------------------------------------- | ----------------------------------------- |
+| `GET /ai-tools`                | `AiToolHandler` → `AiToolService`       | Every tool with its models, in one answer |
+| `GET /ai-models/{name}/{file}` | `OnnxModelHandler` → `OnnxModelService` | A model file the browser runs             |
 
 ## What an endpoint returns
 
 - A list returns summaries. The full item comes only when one is opened.
-- A list that grows with use is paged by cursor (decision 19): `?limit&after=<cursor>` asks for a page, and the answer carries the cursor of the next one, or none at the end. A cursor names the last item by what the list is sorted on and its id, so an image added or deleted while someone scrolls neither repeats nor skips one. The standard LUTs already work this way (`LutService.standardPage`).
+- A list that grows with use is paged by cursor (decision 19): `?limit&after=<cursor>` asks for a page, and the answer carries the cursor of the next one, or none at the end. A cursor names the last item by what the list is sorted on and its id, so an image added or deleted while someone scrolls neither repeats nor skips one.
 - Sorting, filtering and searching a paged list happen in the database, since the browser no longer holds the whole list. The URL of the page holds them, so reload, back and forward keep them and a view can be linked (decision 20).
 - Every route has searching, sorting and paging, kept the same way (decision 20): a change by the person sets the URL and localStorage, what is in the URL is used first, and a page opened without any uses what was saved. Opening a link does not change what is saved.
 - The place in a paged list is its cursor. It belongs to one search and sort, so changing either starts again from the first page. A list opened part way through can also be read backwards, with `?before=<cursor>`, to reach what comes before.
-- A list is one database query that reads only what it shows. The document list works this way; `WorkflowService.list` still sends every workflow in full with its undo history.
+- A list is one database query that reads only what it shows. Undo history and the steps themselves are never part of it.
 - A change returns the document or workflow as it now is, which holds everything its list shows, so the tab that made it updates that row and does not read the list again (decision 7 of the server data to-do).
 
 ### Searching, sorting and paging on every route
@@ -234,10 +239,10 @@ Every paged list takes the same parameters, `?q&sort&limit&after&before`, checke
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Library images, library search and similar images, documents, workflows, a workflow's runs, results, the person's LUTs, the standard LUTs | LUT categories, AI tools with their models, export formats, keyboard shortcuts, credits, text reading scripts |
 
-What relies on having the whole list today, and has to change with paging:
+What relied on having the whole list, and changed with paging:
 
-- The library sorts by date, name or size in the browser. The database sorts instead. The sort stays saved in localStorage as well as being in the URL (decision 20, and decision 1 of the [UI persistence to-do](ui-persistence-todo.md)).
-- "Select all" selects the images shown. It becomes a choice of its own in the URL (decision 20) that means every image the search finds, or the whole library with no search, loaded or not (decision 21). An action on it sends the search and any images taken out of the selection, not a list of ids, and the server works out which images they are. The page shows how many that is, and deleting asks first with that number.
+- The library sorted by date, name or size in the browser. The database sorts now. The sort stays saved in localStorage as well as being in the URL (decision 20, and decision 1 of the [UI persistence to-do](ui-persistence-todo.md)).
+- "Select all" selected the images shown. It is now a choice of its own in the URL (decision 20) that means every image the search finds, or the whole library with no search, loaded or not (decision 21). An action on it sends the search and any images taken out of the selection, not a list of ids, and the server works out which images they are. The page shows how many that is, and deleting asks first with that number.
 - Documents and workflows are searched in the database, documents by name and original file name, and a move names the document it goes before or after, so it needs no more than the page on screen.
 - The names of images, documents and workflows used by a layer were looked up in the whole lists. They now come with the document or workflow that uses them, in `used`.
 
@@ -320,9 +325,9 @@ An old version keeps working for 6 months after the version that replaces it (de
 
 ## What the screens would ask for
 
-Not counting pictures. "First" is with nothing in the cache; "again" is moving there later in the same tab. Today's numbers were measured on 2026-12-21; the others are what this design should give.
+Not counting pictures. "First" is with nothing in the cache; "again" is moving there later in the same tab. "Before" was measured on 2026-12-21; the others are what this design should give.
 
-| Action                             | Today        | First                                      | Again                          |
+| Action                             | Before       | First                                      | Again                          |
 | ---------------------------------- | ------------ | ------------------------------------------ | ------------------------------ |
 | Open a document from the sidebar   | 13           | 3: document, drawing, AI tools             | 2, or 0 for one already opened |
 | Open a workflow from the home page | Not measured | 4: workflow, runs, workflow list, AI tools | 2, or 0 for one already opened |

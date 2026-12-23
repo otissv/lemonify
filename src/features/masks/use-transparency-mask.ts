@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 
-import { transparencyMask } from '@/features/masks/transparency-mask-functions'
+import { transparencyMask } from '@/features/masks/transparency-mask-client'
 import { setOwnMask } from '@/features/pipeline/pipeline-actions'
 import { errorMessage } from '@/lib/error-message'
 
@@ -21,7 +21,7 @@ export function useTransparencyMask(
   const run = useCallback(async (): Promise<boolean> => {
     setProblem('')
     try {
-      const mask = await transparencyMask({ data: { documentId, layerId } })
+      const mask = await transparencyMask({ documentId, layerId })
       setOwnMask(documentId, layerId, mask)
       return true
     } catch (error) {

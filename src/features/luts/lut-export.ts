@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { haldLevelFor } from '@/features/luts/hald'
+import { LutSummarySchema } from '@/features/luts/lut.schema'
 
 /** The grid sizes an export offers (LUT decision 2). */
 export const LUT_GRIDS = [17, 33, 65] as const
@@ -20,7 +21,19 @@ export const LutExportSchema = z.strictObject({
 export type LutExportOptions = z.infer<typeof LutExportSchema>
 
 /** A step an exported LUT does not hold, and why (LUT decision 1). */
-export type LeftOutStep = { stepId: string; name: string; reason: string }
+export const leftOutStepSchema = z.object({
+  stepId: z.string(),
+  name: z.string(),
+  reason: z.string(),
+})
+export type LeftOutStep = z.infer<typeof leftOutStepSchema>
+
+/** A LUT made of a document's colour steps, kept in the library, and the steps it does not hold. */
+export const exportedLutSchema = z.object({
+  lut: LutSummarySchema,
+  leftOut: z.array(leftOutStepSchema),
+})
+export type ExportedLut = z.infer<typeof exportedLutSchema>
 
 /** The grid the exported LUT is worked out on: a Hald image holds only square sizes, so it takes the nearest. */
 export function exportedSize(options: LutExportOptions): number {

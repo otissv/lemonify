@@ -267,9 +267,11 @@ describe('what a worker changes', () => {
       const document = await newDocument()
       return (
         await t.app.renders.requestExport(t.ann, document.id, {
-          format: ExportFormat.Png,
-          options: {},
-          keepMetadata: false,
+          settings: {
+            format: ExportFormat.Png,
+            options: {},
+            keepMetadata: false,
+          },
         })
       ).id
     })()

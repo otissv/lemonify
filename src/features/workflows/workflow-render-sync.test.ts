@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { waitForJob } from '@/features/jobs/follow-job'
-import { requestWorkflowThumbnails } from '@/features/render/render-functions'
+import { requestWorkflowThumbnails } from '@/features/render/renders-client'
 import { refreshWorkflowThumbnails } from '@/features/workflows/workflow-render-sync'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/features/jobs/job-view'
@@ -9,7 +9,7 @@ import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestWorkflowThumbnails: vi.fn(),
   requestWorkflowPreview: vi.fn(),
 }))
@@ -65,12 +65,10 @@ describe('the small pictures the server makes of a workflow diagram', () => {
     )
 
     expect(requestWorkflowThumbnails).toHaveBeenCalledWith({
-      data: {
-        workflowId: WORKFLOW_ID,
-        sourceId: 'source-1',
-        nodeIds: ['median'],
-        tileNodeIds: ['median'],
-      },
+      workflowId: WORKFLOW_ID,
+      sourceId: 'source-1',
+      nodeIds: ['median'],
+      tileNodeIds: ['median'],
     })
     expect(usePipelineStore.getState().thumbnails[WORKFLOW_ID]).toEqual([
       { stepId: 'median', key: 'a'.repeat(64) },
@@ -84,7 +82,7 @@ describe('the small pictures the server makes of a workflow diagram', () => {
     await refreshWorkflowThumbnails(WORKFLOW_ID, undefined, undefined, SIGNAL)
 
     expect(requestWorkflowThumbnails).toHaveBeenCalledWith({
-      data: { workflowId: WORKFLOW_ID },
+      workflowId: WORKFLOW_ID,
     })
     expect(
       useBrowserPictureStore.getState().thumbnailTiles[WORKFLOW_ID],

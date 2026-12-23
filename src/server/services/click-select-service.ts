@@ -1,15 +1,14 @@
+import type { z } from 'zod'
+
 import { promptFits, shiftedPrompt } from '@/features/ai/click-prompt'
 import type { ClickPrompt } from '@/features/ai/click-prompt'
 import { AiToolId } from '@/features/ai/ai-tools'
 import type { ClickSelectSettings } from '@/features/ai/ai-tools'
 import {
   CLICK_SELECT_IMAGE,
+  ClickSelectMatteSchema,
   ClickSelectRequestSchema,
   ClickSelectTargetSchema,
-} from '@/features/ai/click-select'
-import type {
-  ClickSelectRequest,
-  ClickSelectTarget,
 } from '@/features/ai/click-select'
 import type { DocumentView } from '@/features/documents/document'
 import {
@@ -21,12 +20,15 @@ import type { Actor } from '../domain/actor.ts'
 import { ValidationError } from '../errors.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import type { JobPayload } from '../jobs/job-types.ts'
+import { checkedInput } from './checked-input.ts'
 import { toView } from './job-service.ts'
 import type { JobService } from './job-service.ts'
 import type { JobView } from '@/features/jobs/job-view'
+import { pictureBytes } from './picture-bytes.ts'
 import type { MaskPartTarget } from './mask-part-placer.ts'
 import type { MatteMasks } from './matte-masks.ts'
-import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
+
+type ClickSelectAsked = z.output<typeof ClickSelectTargetSchema>
 
 const TOOL: AiToolId.ClickSelect = AiToolId.ClickSelect
 
@@ -42,29 +44,10 @@ const INVALID = 'That request is not valid.'
 const OFF_THE_LAYER =
   "A click or the box lies outside the layer's pixels. Click on the picture of the layer."
 
-/** A pixel layer's own pixels, and where they start in the layer's coordinates. */
-export interface LayerPicture {
-  picture: Uint8Array
-  left: number
-  top: number
-}
-
 export interface ClickSelectServiceDeps {
   mattes: MatteMasks
   registry: AiToolRegistry
   jobs: JobService
-}
-
-function checkedTarget(request: ClickSelectTarget) {
-  const result = ClickSelectTargetSchema.safeParse(request)
-  if (result.success) return result.data
-  throw new ValidationError(writtenIssueMessage(result.error, INVALID))
-}
-
-function checkedRequest(request: ClickSelectRequest) {
-  const result = ClickSelectRequestSchema.safeParse(request)
-  if (result.success) return result.data
-  throw new ValidationError(writtenIssueMessage(result.error, INVALID))
 }
 
 function modelName(asked: string | undefined): string {
@@ -94,8 +77,8 @@ export class ClickSelectService {
   }
 
   /** Queues the Job that works out what the clicks select and adds it to the mask, as `document step click-select` and Apply do. */
-  async queue(actor: Actor, request: ClickSelectRequest): Promise<JobView> {
-    const asked = checkedRequest(request)
+  async queue(actor: Actor, input: unknown): Promise<JobView> {
+    const asked = checkedInput(ClickSelectRequestSchema, input, INVALID)
     const { target, prompt } = await this.#target(actor, asked)
     return this.#enqueue(actor, target, {
       kind: JobKind.AiMask,
@@ -105,11 +88,8 @@ export class ClickSelectService {
   }
 
   /** Queues a preview of what the clicks select, which changes nothing; its result names the render the page shows. */
-  async queuePreview(
-    actor: Actor,
-    request: ClickSelectTarget,
-  ): Promise<JobView> {
-    const asked = checkedTarget(request)
+  async queuePreview(actor: Actor, input: unknown): Promise<JobView> {
+    const asked = checkedInput(ClickSelectTargetSchema, input, INVALID)
     const { target, prompt } = await this.#target(actor, asked)
     return this.#enqueue(actor, target, {
       kind: JobKind.AiMaskPreview,
@@ -117,28 +97,12 @@ export class ClickSelectService {
     })
   }
 
-  /** A pixel layer's own pixels as an RGBA PNG, and where they start in the layer's coordinates, for the browser to select on. */
-  async layerPicture(
-    actor: Actor,
-    documentId: string,
-    layerId: string,
-  ): Promise<LayerPicture> {
-    const { mattes } = this.#deps
-    const target = await mattes.target(actor, documentId, layerId, layerId)
-    const { left, top } = target.raster
-    return { picture: await mattes.picture(target), left, top }
-  }
-
   /** Adds what the browser selected, a one-channel PNG of the layer's pixels' size, to the step's mask. */
-  async addMatte(
-    actor: Actor,
-    request: ClickSelectRequest,
-    png: Uint8Array,
-  ): Promise<DocumentView> {
-    const asked = checkedRequest(request)
+  async addMatte(actor: Actor, input: unknown): Promise<DocumentView> {
+    const asked = checkedInput(ClickSelectMatteSchema, input, INVALID)
     const { mattes } = this.#deps
     const { target } = await this.#target(actor, asked)
-    const greys = await mattes.greysOf(target, png)
+    const greys = await mattes.greysOf(target, pictureBytes(asked.matte))
     return mattes.apply(
       actor,
       target,
@@ -151,7 +115,7 @@ export class ClickSelectService {
   /** The checked target, and the prompt moved from the layer's coordinates to its pixels, which must lie on them. */
   async #target(
     actor: Actor,
-    asked: ReturnType<typeof checkedTarget>,
+    asked: ClickSelectAsked,
   ): Promise<{ target: MaskPartTarget; prompt: ClickPrompt }> {
     const target = await this.#deps.mattes.target(
       actor,

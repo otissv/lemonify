@@ -181,9 +181,11 @@ describe('AI steps in groups', () => {
 
     await expect(
       t.app.renders.requestExport(t.ann, document.id, {
-        format: ExportFormat.Png,
-        options: {},
-        keepMetadata: false,
+        settings: {
+          format: ExportFormat.Png,
+          options: {},
+          keepMetadata: false,
+        },
       }),
     ).rejects.toBeInstanceOf(ValidationError)
   })
@@ -275,9 +277,11 @@ describe('embedded document layers', () => {
     await embeddedDocument(document.id, [createSharpStep('flip')])
 
     const job = await t.app.renders.requestExport(t.ann, document.id, {
-      format: ExportFormat.Png,
-      options: {},
-      keepMetadata: false,
+      settings: {
+        format: ExportFormat.Png,
+        options: {},
+        keepMetadata: false,
+      },
     })
 
     expect(job.kind).toBe(JobKind.Export)

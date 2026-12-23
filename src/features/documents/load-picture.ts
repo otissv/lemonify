@@ -1,4 +1,4 @@
-import { pictureInfoUrl, pictureTileUrl } from '@/features/documents/image-urls'
+import { pictureTileUrl } from '@/features/documents/image-urls'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { PyramidInfoSchema } from '@/lib/images/tile-pyramid'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
@@ -22,11 +22,13 @@ export async function loadPictureInfo(
   picture: string,
   signal: AbortSignal,
 ): Promise<PictureSize> {
-  const url = pictureInfoUrl(picture)
-  const response = await fetched(url, signal)
+  const response = await fetched(picture, signal)
   const info = PyramidInfoSchema.safeParse(await response.json())
   if (!info.success) {
-    throw new PictureLoadError(url, 'the answer is not the size of a picture')
+    throw new PictureLoadError(
+      picture,
+      'the answer is not the size of a picture',
+    )
   }
   return { width: info.data.width, height: info.data.height }
 }

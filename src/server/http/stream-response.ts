@@ -13,6 +13,9 @@ export type FileToStream = {
 
 const A_YEAR_SECONDS = 31_536_000
 
+/** Lets the browser of the person who asked keep an answer that never changes. */
+export const KEPT_FOREVER = `private, max-age=${A_YEAR_SECONDS}, immutable`
+
 /** `Content-Disposition` for a download: ASCII fallback plus the real name, both safe against header injection. */
 export function attachment(fileName: string): string {
   const fallback = fileName.replace(/[^\x20-\x7e]|["\\%;]/g, '_')
@@ -29,9 +32,7 @@ export function streamResponse(file: FileToStream): Response {
     'Content-Type': file.mediaType,
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
-    'Cache-Control': file.immutable
-      ? `private, max-age=${A_YEAR_SECONDS}, immutable`
-      : 'private, no-cache',
+    'Cache-Control': file.immutable ? KEPT_FOREVER : 'private, no-cache',
   })
   if (file.bytes !== undefined)
     headers.set('Content-Length', String(file.bytes))

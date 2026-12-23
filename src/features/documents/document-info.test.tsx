@@ -27,7 +27,7 @@ vi.mock('@/features/documents/documents-client', () => ({
   updateDocument: vi.fn(),
   deleteDocument: vi.fn(),
 }))
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestPreview: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import { credits } from '../../../src/features/credits/credits.ts'
-import type { CreditedModel } from '../../../src/lib/images/model-credit.ts'
+import type { CreditedModel } from '../../../src/lib/images/credited-model.ts'
+import { CreditService } from '../../../src/server/services/credit-service.ts'
 import { PROGRAM, defineCommand, parseCliArgs } from '../cli.ts'
 import type { ArgsOptions, ParsedCommand } from '../cli.ts'
 
@@ -35,7 +35,7 @@ function parse(argv: readonly string[]): ParsedCommand<CreditsOptions> {
 }
 
 async function run(_options: CreditsOptions): Promise<CreditedModel[]> {
-  return credits()
+  return new CreditService().list()
 }
 
 function format(credits: CreditedModel[]): string {

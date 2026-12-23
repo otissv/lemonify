@@ -1,5 +1,5 @@
 import { WorkerPool } from '@/features/ai/ai-tools'
-import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
+import type { PyramidInfo } from '@/lib/images/tile-pyramid'
 
 import type { JobDao } from '../dao/job-dao.ts'
 import { ResultKind } from '../dao/result-dao.ts'
@@ -19,7 +19,7 @@ import {
 import type { JobRecord, PreviewCopyImage } from '../jobs/job-types.ts'
 import { RenderKind } from '../tools/render-store.ts'
 import type { RenderStore } from '../tools/render-store.ts'
-import { StoredPyramids } from '../tools/stored-pyramids.ts'
+import { StoredPyramids, tileAddressOf } from '../tools/stored-pyramids.ts'
 import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import type { JobService } from './job-service.ts'
 import type { JobView } from '@/features/jobs/job-view'
@@ -114,12 +114,13 @@ export class PreviewCopyService implements PreviewCopyRequests {
   async sourceTile(
     actor: Actor,
     sourceId: string,
-    tile: TileAddress,
+    tile: string,
     signal?: AbortSignal,
   ): Promise<EncodedTile> {
+    const address = tileAddressOf(tile)
     const wanted = await this.#sourceWanted(actor, sourceId)
     return this.#ready(actor, wanted, signal, () =>
-      this.#pyramids.tile(RenderKind.PreviewCopy, wanted.key, tile),
+      this.#pyramids.tile(RenderKind.PreviewCopy, wanted.key, address),
     )
   }
 
@@ -139,12 +140,13 @@ export class PreviewCopyService implements PreviewCopyRequests {
   async resultTile(
     actor: Actor,
     key: string,
-    tile: TileAddress,
+    tile: string,
     signal?: AbortSignal,
   ): Promise<EncodedTile> {
+    const address = tileAddressOf(tile)
     const wanted = await this.#resultWanted(actor, key)
     return this.#ready(actor, wanted, signal, () =>
-      this.#pyramids.tile(RenderKind.PreviewCopy, wanted.key, tile),
+      this.#pyramids.tile(RenderKind.PreviewCopy, wanted.key, address),
     )
   }
 

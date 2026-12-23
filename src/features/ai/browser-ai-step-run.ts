@@ -3,7 +3,7 @@ import type { AiWork } from '@/features/ai/ai-tools'
 import {
   aiStepPicture,
   saveAiStepResult,
-} from '@/features/ai/browser-ai-step-functions'
+} from '@/features/ai/browser-ai-step-client'
 import { browserColourise } from '@/features/ai/browser-colourise'
 import { browserTiledModel } from '@/features/ai/browser-tiled-model'
 import { browserFaceRestore } from '@/features/ai/browser-face-restore'
@@ -199,7 +199,7 @@ export async function runAiStepInBrowser(
   run: BrowserAiStepRun,
 ): Promise<void> {
   const place = { documentId: run.documentId, stepId: run.stepId }
-  const { picture, key } = await aiStepPicture({ data: place })
+  const { picture, key } = await aiStepPicture(place)
   run.signal.throwIfAborted()
   const decoded = await decodedPixels(bytesOf(picture))
   const result = await workedOut(
@@ -217,7 +217,5 @@ export async function runAiStepInBrowser(
   )
   const png = await encodedPicture(result.pixels, result.width, result.height)
   run.signal.throwIfAborted()
-  await saveAiStepResult({
-    data: { request: { ...place, key }, result: base64Of(png) },
-  })
+  await saveAiStepResult({ ...place, key, result: base64Of(png) })
 }

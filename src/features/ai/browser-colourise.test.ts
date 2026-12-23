@@ -138,7 +138,7 @@ describe('Colourise in the browser (AI tools decisions 62 and 63)', () => {
       onWork: (fraction) => work.push(fraction),
       signal: new AbortController().signal,
     })
-    expect(fetched).toEqual(['/api/onnx-models/tiny-ddcolor/m.onnx'])
+    expect(fetched).toEqual(['/api/v1/ai-models/tiny-ddcolor/m.onnx'])
     expect(created).toEqual([CONTENT])
     expect(fed).toEqual([[1, 3, SIZE, SIZE]])
     expect(result).toHaveLength(40 * 8 * 4)

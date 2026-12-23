@@ -196,9 +196,13 @@ describe('Color Range in the core, for the website and the CLI alike (masks deci
     }
     const view = await documentWith([layer])
 
-    const part = await service.maskPart(ANN, view.id, layer.id, layer.id, RED, {
-      mode: 'subtract',
-      strength: 60,
+    const part = await service.maskPart(ANN, view.id, layer.id, {
+      fromId: layer.id,
+      range: RED,
+      join: {
+        mode: 'subtract',
+        strength: 60,
+      },
     })
 
     expect(part).toMatchObject({
@@ -215,9 +219,13 @@ describe('Color Range in the core, for the website and the CLI alike (masks deci
     const view = await documentWith([layer, maskLayer])
 
     const part = imagePart(
-      await service.maskPart(ANN, view.id, maskLayer.id, layer.id, RED, {
-        mode: 'add',
-        strength: 100,
+      await service.maskPart(ANN, view.id, maskLayer.id, {
+        fromId: layer.id,
+        range: RED,
+        join: {
+          mode: 'add',
+          strength: 100,
+        },
       }),
     )
 
@@ -238,9 +246,13 @@ describe('Color Range in the core, for the website and the CLI alike (masks deci
     const view = await documentWith([first, second, blur])
 
     await expect(
-      service.maskPart(ANN, view.id, first.id, second.id, RED, {
-        mode: 'add',
-        strength: 100,
+      service.maskPart(ANN, view.id, first.id, {
+        fromId: second.id,
+        range: RED,
+        join: {
+          mode: 'add',
+          strength: 100,
+        },
       }),
     ).rejects.toThrow(ValidationError)
     await expect(

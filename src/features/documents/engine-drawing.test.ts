@@ -198,15 +198,15 @@ describe('where the engine picture starts from', () => {
       DOC_PICTURES,
       plan({
         kind: BrowserStartKind.Image,
-        path: '/api/preview-copies/results/k',
+        path: '/api/v1/preview-copies/ai-results/k',
       }),
       undefined,
     )
 
     expect(start).toEqual({
       kind: StartSourceKind.Tiled,
-      picture: '/api/preview-copies/results/k',
-      key: 'image:/api/preview-copies/results/k',
+      picture: '/api/v1/preview-copies/ai-results/k',
+      key: 'image:/api/v1/preview-copies/ai-results/k',
     })
   })
 
@@ -332,7 +332,7 @@ describe('drawing the engine picture in tiles (section 5.1 of the browser previe
   })
 
   it('reads the size of a picture it does not know yet', async () => {
-    const path = '/api/preview-copies/results/k'
+    const path = '/api/v1/preview-copies/ai-results/k'
     const read = pictures({ [path]: { width: 30, height: 20 } })
 
     const frame = await draw(

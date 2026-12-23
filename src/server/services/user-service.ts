@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto'
 
+import type { Me } from '../../features/auth/auth-view.ts'
 import type { AuthGateway } from '../auth/auth-gateway.ts'
 import type { UserDao, UserRecord } from '../dao/user-dao.ts'
 import type { Actor } from '../domain/actor.ts'
-import { NotFoundError, ValidationError } from '../errors.ts'
+import { NotFoundError, UnauthorizedError, ValidationError } from '../errors.ts'
 
 export const LOCAL_USER = {
   name: 'local',
@@ -18,7 +19,7 @@ type UserServiceDependencies = {
 }
 
 /**
- * Who the CLI acts as. Users sign up on the website; the CLI picks one of
+ * Who a person is, and who the CLI acts as. Users sign up on the website; the CLI picks one of
  * them, and only on a machine with no Users at all does it create the one
  * local User, with a password nobody ever sees.
  */
@@ -33,6 +34,13 @@ export class UserService {
 
   list(): Promise<UserRecord[]> {
     return this.#users.list()
+  }
+
+  async me({ userId }: Actor): Promise<Me> {
+    const user = await this.#users.findById(userId)
+    // The session was read a moment ago, so the account went in between.
+    if (user === null) throw new UnauthorizedError()
+    return { id: user.id, name: user.name, email: user.email }
   }
 
   async resolveActor(userName?: string): Promise<Actor> {

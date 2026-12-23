@@ -2,7 +2,12 @@ import type { Knex } from 'knex'
 import { z } from 'zod'
 
 import { DataIntegrityError } from '../../errors.ts'
-import type { OwnerWaiting, TextDao, TextRecord } from '../text-dao.ts'
+import type {
+  ChosenScript,
+  OwnerWaiting,
+  TextDao,
+  TextRecord,
+} from '../text-dao.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
 
 const rowSchema = z.object({
@@ -118,19 +123,35 @@ export class PostgresTextDao implements TextDao {
     return owners
   }
 
-  async scriptOf(ownerId: string): Promise<string | null> {
-    const row: { script: string } | undefined = await this.#database(
-      'user_text_scripts',
-    )
-      .where({ owner_id: ownerId })
-      .first('script')
-    return row?.script ?? null
+  async scriptOf(ownerId: string): Promise<ChosenScript | null> {
+    const row: { script: string; updated_at: string } | undefined =
+      await this.#database('user_text_scripts')
+        .where({ owner_id: ownerId })
+        .first('script', 'updated_at')
+    return row === undefined
+      ? null
+      : { script: row.script, updatedAt: row.updated_at }
   }
 
-  async setScript(ownerId: string, script: string, at: string): Promise<void> {
-    await this.#database('user_text_scripts')
-      .insert({ owner_id: ownerId, script, updated_at: at })
+  async setScript(
+    ownerId: string,
+    { script, updatedAt }: ChosenScript,
+    expected: string | null,
+  ): Promise<boolean> {
+    const row = { script, updated_at: updatedAt }
+    if (expected !== null) {
+      const changed = await this.#database('user_text_scripts')
+        .where({ owner_id: ownerId, updated_at: expected })
+        .update(row)
+      return changed === 1
+    }
+    const created: Array<{ owner_id: string }> = await this.#database(
+      'user_text_scripts',
+    )
+      .insert({ owner_id: ownerId, ...row })
       .onConflict('owner_id')
-      .merge(['script', 'updated_at'])
+      .ignore()
+      .returning('owner_id')
+    return created.length === 1
   }
 }

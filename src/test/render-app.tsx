@@ -25,23 +25,30 @@ import {
   loadDocumentList,
   openSavedDocumentList,
 } from '@/features/documents/document-list-route'
+import type { Me } from '@/features/auth/auth-view'
+import { exportFormatsQuery } from '@/features/export/export-formats-query'
+import { ExportFormat } from '@/features/export/export-settings'
 import { keybindingsQuery } from '@/features/keybindings/keybindings-queries'
 import { listsInAddress, namesInAddress } from '@/features/lists/list-params'
 import { LibraryPage } from '@/features/library/library-page'
 import { loadLibrary, openSavedLibrary } from '@/features/library/library-route'
 import { librarySearch } from '@/features/library/library-search'
 import { LutsPage } from '@/features/luts/luts-page'
+import { loadLuts, lutsSearch, openSavedLuts } from '@/features/luts/luts-route'
 import { AI_CATALOGUES, AI_TOOLS_OFFERED } from '@/test/document-fixtures'
 import {
   loadWorkflowList,
   openSavedWorkflowList,
 } from '@/features/workflows/workflow-list-route'
 import { WorkflowPage } from '@/features/workflows/workflow-page'
-import type { Actor } from '@/server/domain/actor'
 
-export const TEST_ACTOR: Actor = { userId: 'user-1', name: 'Ann' }
+export const TEST_ACTOR: Me = {
+  id: 'user-1',
+  name: 'Ann',
+  email: 'ann@example.com',
+}
 
-let sessionActor: Actor | null = TEST_ACTOR
+let sessionActor: Me | null = TEST_ACTOR
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   validateSearch: listsInAddress(...ROOT_LISTS),
@@ -89,6 +96,10 @@ const libraryRoute = createRoute({
 const lutsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/luts',
+  validateSearch: lutsSearch,
+  beforeLoad: ({ location }) => openSavedLuts(location.search),
+  loader: ({ context, location }) =>
+    loadLuts(context.queryClient, location.search),
   component: LutsPage,
 })
 
@@ -127,10 +138,14 @@ function WorkflowRoutePage(): React.JSX.Element {
 /** Renders the app layout and pages in a memory router, like the real route tree. */
 export async function renderApp(
   path = '/',
-  actor: Actor | null = TEST_ACTOR,
+  actor: Me | null = TEST_ACTOR,
 ): Promise<{ router: AnyRouter; queryClient: QueryClient }> {
   sessionActor = actor
   const queryClient = createQueryClient()
+  queryClient.setQueryData(
+    exportFormatsQuery.queryKey,
+    Object.values(ExportFormat),
+  )
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       indexRoute,

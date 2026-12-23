@@ -52,6 +52,7 @@ import { MatteMasks } from './matte-masks'
 import { OnnxMaskService } from './onnx-mask-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
 import { DocumentService } from './document-service'
+import { base64Of } from '../handlers/base64.ts'
 import { UsedItems } from './used-items'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -567,11 +568,12 @@ describe('Depth map (AI tools decisions 21 to 23)', () => {
     })
       .png()
       .toBuffer()
-    await service.addMatte(
-      ANN,
-      { tool: AiToolId.DepthMap, documentId: document.id, stepId: layer.id },
-      depth,
-    )
+    await service.addMatte(ANN, {
+      tool: AiToolId.DepthMap,
+      documentId: document.id,
+      stepId: layer.id,
+      matte: base64Of(depth),
+    })
     expect(uploads).toEqual([DEPTH_MAP_IMAGE])
   })
 })
@@ -636,15 +638,12 @@ describe('Sky selection (AI tools decisions 31 to 34)', () => {
     })
       .png()
       .toBuffer()
-    await service.addMatte(
-      ANN,
-      {
-        tool: AiToolId.SkySelection,
-        documentId: document.id,
-        stepId: layer.id,
-      },
-      sky,
-    )
+    await service.addMatte(ANN, {
+      tool: AiToolId.SkySelection,
+      documentId: document.id,
+      stepId: layer.id,
+      matte: base64Of(sky),
+    })
     expect(uploads).toEqual([SKY_SELECTION_IMAGE])
   })
 })
@@ -714,7 +713,9 @@ describe('Person selection (AI tools decisions 46 to 48)', () => {
       documentId: document.id,
       stepId: layer.id,
     } as const
-    await expect(service.addMatte(ANN, request, people)).rejects.toThrow(
+    await expect(
+      service.addMatte(ANN, { ...request, matte: base64Of(people) }),
+    ).rejects.toThrow(
       new ValidationError('Person selection runs only on the server.'),
     )
     expect(uploads).toEqual([])
@@ -764,30 +765,17 @@ describe('Face selection (AI tools decisions 50 to 54)', () => {
     })
       .png()
       .toBuffer()
-    await service.addMatte(
-      ANN,
-      {
-        tool: AiToolId.FaceSelection,
-        documentId: document.id,
-        stepId: layer.id,
-      },
-      faces,
-    )
+    await service.addMatte(ANN, {
+      tool: AiToolId.FaceSelection,
+      documentId: document.id,
+      stepId: layer.id,
+      matte: base64Of(faces),
+    })
     expect(uploads).toEqual([FACE_SELECTION_IMAGE])
   })
 })
 
 describe('Remove background worked out in the browser (decision 7)', () => {
-  it("gives the browser the layer's own pixels", async () => {
-    const layer = createPixelLayerStep(await halves())
-    const document = await documentWith([layer])
-    const picture = await service.layerPicture(ANN, document.id, layer.id)
-    const { info } = await sharp(picture)
-      .raw()
-      .toBuffer({ resolveWithObject: true })
-    expect([info.width, info.height, info.channels]).toEqual([WIDTH, HEIGHT, 4])
-  })
-
   it("adds the browser's matte to the mask as the server's would be", async () => {
     const layer = createPixelLayerStep(await halves())
     const document = await documentWith([layer])
@@ -796,15 +784,12 @@ describe('Remove background worked out in the browser (decision 7)', () => {
     })
       .png()
       .toBuffer()
-    const after = await service.addMatte(
-      ANN,
-      {
-        tool: AiToolId.RemoveBackground,
-        documentId: document.id,
-        stepId: layer.id,
-      },
-      matte,
-    )
+    const after = await service.addMatte(ANN, {
+      tool: AiToolId.RemoveBackground,
+      documentId: document.id,
+      stepId: layer.id,
+      matte: base64Of(matte),
+    })
     const part = imagePart(after.pipeline.steps[0]?.mask?.steps[0] as MaskStep)
     expect([...(await greysOf(part.image.sourceId))]).toEqual(
       leftHalf(WIDTH, HEIGHT),
@@ -820,15 +805,12 @@ describe('Remove background worked out in the browser (decision 7)', () => {
       .png()
       .toBuffer()
     await expect(
-      service.addMatte(
-        ANN,
-        {
-          tool: AiToolId.RemoveBackground,
-          documentId: document.id,
-          stepId: layer.id,
-        },
-        matte,
-      ),
+      service.addMatte(ANN, {
+        tool: AiToolId.RemoveBackground,
+        documentId: document.id,
+        stepId: layer.id,
+        matte: base64Of(matte),
+      }),
     ).rejects.toThrow(ValidationError)
   })
 })

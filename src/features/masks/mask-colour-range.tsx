@@ -7,7 +7,7 @@ import {
   ColourRangeFields,
   NEW_COLOUR,
 } from '@/features/masks/colour-range-fields'
-import { colourRangeMaskPart } from '@/features/masks/colour-range-functions'
+import { colourRangeMaskPart } from '@/features/masks/colour-range-client'
 import { JOIN_CHOICES } from '@/features/masks/colour-range-join'
 import { maskIssue, withAddedMaskStep } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
@@ -54,13 +54,11 @@ export function MaskColourRange({
     setWorking(true)
     try {
       const part = await colourRangeMaskPart({
-        data: {
-          documentId,
-          stepId,
-          fromId,
-          range,
-          join: { mode, strength: FULL_STRENGTH },
-        },
+        documentId,
+        stepId,
+        fromId,
+        range,
+        join: { mode, strength: FULL_STRENGTH },
       })
       const next = withAddedMaskStep(mask, part)
       const refused = maskIssue(next)

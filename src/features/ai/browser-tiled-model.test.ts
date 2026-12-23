@@ -125,7 +125,7 @@ describe('a square-by-square model in the browser, as Denoise and Deblur run (AI
       onWork: (fraction) => tiles.push(fraction),
       signal: new AbortController().signal,
     })
-    expect(fetched).toEqual(['/api/onnx-models/tiny-scunet/m.onnx'])
+    expect(fetched).toEqual(['/api/v1/ai-models/tiny-scunet/m.onnx'])
     expect(created).toEqual([CONTENT])
     expect(fed).toEqual([
       [1, 3, TILE, TILE],
@@ -172,8 +172,8 @@ describe('a square-by-square model in the browser, as Denoise and Deblur run (AI
         },
       )
     expect(fetched).toEqual([
-      `/api/onnx-models/${motion.name}/m.onnx`,
-      `/api/onnx-models/${focus.name}/m.onnx`,
+      `/api/v1/ai-models/${motion.name}/m.onnx`,
+      `/api/v1/ai-models/${focus.name}/m.onnx`,
     ])
     expect(created).toHaveLength(2)
   })

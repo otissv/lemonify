@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setLibrary } from '@/test/images-client'
 import { AiToolId, AI_TOOLS } from '@/features/ai/ai-tools'
-import { getExportFormats } from '@/features/export/export-functions'
+import { exportFormatsQuery } from '@/features/export/export-formats-query'
 import { ExportFormat } from '@/features/export/export-settings'
-import { listResults } from '@/features/results/result-functions'
+import { listResults } from '@/features/results/results-client'
 import { uploadSource } from '@/features/documents/upload-source'
 import type { AiCatalogue } from '@/features/ai/ai-tools'
 import type { AiToolEntry } from '@/features/workflows/ai-tool-entries'
@@ -53,7 +53,7 @@ import { WorkflowPage } from '@/features/workflows/workflow-page'
 import {
   requestWorkflowPreview,
   requestWorkflowThumbnails,
-} from '@/features/render/render-functions'
+} from '@/features/render/renders-client'
 
 import {
   WorkflowChangeSchema,
@@ -98,15 +98,11 @@ vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
 }))
 
-vi.mock('@/features/results/result-functions', () => ({
+vi.mock('@/features/results/results-client', () => ({
   listResults: vi.fn(),
 }))
 
-vi.mock('@/features/export/export-functions', () => ({
-  getExportFormats: vi.fn(),
-}))
-
-vi.mock('@/features/render/render-functions', () => ({
+vi.mock('@/features/render/renders-client', () => ({
   requestWorkflowThumbnails: vi.fn(),
   requestWorkflowPreview: vi.fn(),
 }))
@@ -262,6 +258,14 @@ async function renderPage(workflow: Workflow): Promise<Workflow> {
   seedServer(workflow)
   const { queryClient } = renderWithQuery(
     <WorkflowPage id={workflow.id} aiTools={AI_TOOL_ENTRIES} />,
+    (client) => {
+      client.setQueryData(exportFormatsQuery.queryKey, [
+        ExportFormat.Original,
+        ExportFormat.Jpeg,
+        ExportFormat.Png,
+        ExportFormat.Webp,
+      ])
+    },
   )
   await screen.findByRole('dialog', { name: 'Tools' })
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
@@ -363,15 +367,13 @@ function stepKinds(): string[] {
 describe('WorkflowPage', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(getExportFormats).mockResolvedValue([
-      ExportFormat.Original,
-      ExportFormat.Jpeg,
-      ExportFormat.Png,
-      ExportFormat.Webp,
-    ])
     setLibrary(PHOTO_A, PHOTO_B)
     vi.mocked(listRuns).mockResolvedValue(runPage())
-    vi.mocked(listResults).mockResolvedValue([])
+    vi.mocked(listResults).mockResolvedValue({
+      items: [],
+      next: null,
+      previous: null,
+    })
     vi.mocked(requestWorkflowThumbnails).mockReturnValue(new Promise(() => {}))
     vi.mocked(requestWorkflowPreview).mockReturnValue(new Promise(() => {}))
     installServer()
@@ -454,10 +456,8 @@ describe('WorkflowPage', () => {
       const workflow = await renderPage(createWorkflow('Test'))
       await waitFor(() => {
         expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
-          data: {
-            workflowId: workflow.id,
-            nodeId: 'output',
-          },
+          workflowId: workflow.id,
+          nodeId: 'output',
         })
       })
 
@@ -465,10 +465,8 @@ describe('WorkflowPage', () => {
 
       await waitFor(() => {
         expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
-          data: {
-            workflowId: workflow.id,
-            nodeId: 'canvas',
-          },
+          workflowId: workflow.id,
+          nodeId: 'canvas',
         })
       })
     })
@@ -902,11 +900,9 @@ describe('WorkflowPage', () => {
       const workflow = await renderPage(withInputs(createWorkflow('Test')))
       await waitFor(() => {
         expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
-          data: {
-            workflowId: workflow.id,
-            nodeId: 'output',
-            sourceId: 'src-b',
-          },
+          workflowId: workflow.id,
+          nodeId: 'output',
+          sourceId: 'src-b',
         })
       })
 
@@ -915,16 +911,15 @@ describe('WorkflowPage', () => {
       expect(frame('a.jpg')).toHaveAttribute('aria-selected', 'true')
       await waitFor(() => {
         expect(requestWorkflowPreview).toHaveBeenLastCalledWith({
-          data: {
-            workflowId: workflow.id,
-            nodeId: 'output',
-            sourceId: 'src-a',
-          },
+          workflowId: workflow.id,
+          nodeId: 'output',
+          sourceId: 'src-a',
         })
       })
       await waitFor(() => {
         expect(requestWorkflowThumbnails).toHaveBeenLastCalledWith({
-          data: { workflowId: workflow.id, sourceId: 'src-a' },
+          workflowId: workflow.id,
+          sourceId: 'src-a',
         })
       })
     })
@@ -1856,7 +1851,7 @@ describe('WorkflowPage', () => {
 
       expect(
         within(detail).getByRole('link', { name: 'Download a.jpg' }),
-      ).toHaveAttribute('href', '/api/results/res-1')
+      ).toHaveAttribute('href', '/api/v1/results/res-1/file')
       expect(
         within(detail).getByRole('link', { name: 'Download all' }),
       ).toHaveAttribute('href', '/api/v1/runs/run-1/file')

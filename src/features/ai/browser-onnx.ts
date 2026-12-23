@@ -26,7 +26,7 @@ export class BrowserModelError extends Error {
 
 /** Where this browser gets a model's file: from this site, which serves the server's copy checked against its pinned fingerprint (AI tools decision 11). */
 export function browserModelAddress(model: string, file: string): string {
-  return `/api/onnx-models/${encodeURIComponent(model)}/${encodeURIComponent(file)}`
+  return `/api/v1/ai-models/${encodeURIComponent(model)}/${encodeURIComponent(file)}`
 }
 
 /** Where one part of a model's file is kept in this browser's cache. */
