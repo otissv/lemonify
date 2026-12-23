@@ -1,9 +1,12 @@
+import { useQuery } from '@tanstack/react-query'
 import { useId } from 'react'
 
 import { PictureTextState } from '@/features/sources/picture-text'
 import type { PictureTextView } from '@/features/sources/picture-text'
-import { useImageText } from '@/features/library/use-image-text'
-import { useLibraryStore } from '@/store/library-store'
+import { imageTextQuery } from '@/features/sources/images-queries'
+import { errorMessage } from '@/lib/error-message'
+
+const LOAD_FAILED = 'The text in this image could not be shown.'
 
 /** A titled part of an image's details holding the text read in it. */
 export function TextSection({
@@ -59,25 +62,18 @@ export function ImageText({
 }: {
   sourceId: string
 }): React.JSX.Element {
-  const version = useLibraryStore((state) => state.textVersion)
-  const text = useImageText(sourceId, version)
-  if (text.state === 'loading')
-    return (
-      <TextSection>
-        <TextNote>Loading the text…</TextNote>
-      </TextSection>
-    )
-  if (text.state === 'failed')
-    return (
-      <TextSection>
-        <p role="alert" className="text-body-md text-destructive">
-          {text.error}
-        </p>
-      </TextSection>
-    )
+  const { data, error } = useQuery(imageTextQuery(sourceId))
   return (
     <TextSection>
-      <TextShown text={text.text} />
+      {data !== undefined ? (
+        <TextShown text={data} />
+      ) : error === null ? (
+        <TextNote>Loading the text…</TextNote>
+      ) : (
+        <p role="alert" className="text-body-md text-destructive">
+          {errorMessage(error, LOAD_FAILED)}
+        </p>
+      )}
     </TextSection>
   )
 }

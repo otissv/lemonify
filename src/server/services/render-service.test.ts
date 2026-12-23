@@ -893,7 +893,10 @@ describe('exports', () => {
     const view = await t.app.documents.get(t.ann, document.id)
     const sourceId = view.source?.id
     if (sourceId === undefined) throw new Error('The document has no picture.')
-    await t.app.captions.write(t.ann, sourceId, 'A grey cat on a mat.')
+    await t.app.captions.write(t.ann, sourceId, {
+      revision: null,
+      text: 'A grey cat on a mat.',
+    })
     const done = await run(
       await t.app.renders.requestExport(t.ann, document.id, JPEG),
     )
@@ -1061,9 +1064,11 @@ describe('ownership', () => {
       ),
       t.app.renders.clearUnusedResults(t.bob, document.id),
     ]
-    for (const request of requests) {
-      await expect(request).rejects.toBeInstanceOf(NotFoundError)
-    }
+    await Promise.all(
+      requests.map((request) =>
+        expect(request).rejects.toBeInstanceOf(NotFoundError),
+      ),
+    )
   })
 
   it('never shows one User’s Job or Result to another', async () => {
@@ -1549,9 +1554,11 @@ describe('the full-size workflow pictures the browser engines draw on (decision 
         first,
       ),
     ]
-    for (const request of requests) {
-      await expect(request).rejects.toBeInstanceOf(NotFoundError)
-    }
+    await Promise.all(
+      requests.map((request) =>
+        expect(request).rejects.toBeInstanceOf(NotFoundError),
+      ),
+    )
   })
 })
 

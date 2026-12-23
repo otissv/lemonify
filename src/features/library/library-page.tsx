@@ -1,151 +1,90 @@
-import { getRouteApi } from '@tanstack/react-router'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 
-import type { SourceSummary } from '@/features/documents/document'
-import { LibraryDetails } from '@/features/library/library-details'
+import { Button } from '@/components/ui/button'
+import { SidebarPanel } from '@/features/app/sidebar-panel'
 import { Page } from '@/features/keybindings/actions'
+import { useImageChoice } from '@/features/library/chosen-images'
+import { LibraryCount } from '@/features/library/library-count'
+import { LibraryDetails } from '@/features/library/library-details'
 import { LibraryFrame } from '@/features/library/library-frame'
 import { LibraryImages } from '@/features/library/library-images'
-import { SidebarPanel } from '@/features/app/sidebar-panel'
 import { LibraryStatus } from '@/features/library/library-parts'
 import {
   SearchNotices,
   SimilarHeading,
 } from '@/features/library/library-search-parts'
-import {
-  NO_SELECTION,
-  atLeastOne,
-  keepExisting,
-  onlyAnchor,
-  selectAll,
-  selectImage,
-} from '@/features/library/library-selection'
-import type { SelectMode } from '@/features/library/library-selection'
 import { LibraryToolbar } from '@/features/library/library-toolbar'
 import { LibraryUploads } from '@/features/library/library-uploads'
-import { searchedSources, shownSources } from '@/features/library/library-view'
-import type { LibrarySort } from '@/features/library/library-view'
-import { useLibraryQuery } from '@/features/library/use-library-query'
-import {
-  libraryAsk,
-  sameAsk,
-  useLibrarySearch,
-} from '@/features/library/use-library-search'
-import type {
-  LibraryAsk,
-  LibrarySearchState,
-} from '@/features/library/use-library-search'
-import { useLibrarySources } from '@/features/library/use-library-sources'
-import { useUiStore } from '@/store/ui-store'
+import { useLibraryUploads } from '@/features/library/use-library-uploads'
+import { useLibraryView } from '@/features/library/use-library-view'
+import type { LibraryView } from '@/features/library/use-library-view'
+import { ListPager } from '@/features/lists/list-pager'
+import type { PagePlace } from '@/features/lists/list-pager'
+import { imageQuery } from '@/features/sources/images-queries'
 import { useUploadStore } from '@/store/upload-store'
 
-const libraryRoute = getRouteApi('/library')
-
-function idsOf(sources: ReadonlyArray<SourceSummary>): string[] {
-  const ids: string[] = []
-  for (const { id } of sources) ids.push(id)
-  return ids
-}
-
-/** The selected images, in the order they were selected in. */
-function selectedSources(
-  sources: ReadonlyArray<SourceSummary>,
-  ids: ReadonlyArray<string>,
-): SourceSummary[] {
-  const selected: SourceSummary[] = []
-  for (const id of ids) {
-    const found = sources.find((source) => source.id === id)
-    if (found !== undefined) selected.push(found)
+/** Why no image is on screen, when the library itself is not empty. */
+function emptyText({
+  shown,
+  loading,
+  search,
+  similarId,
+  isFirstPage,
+}: LibraryView): string | undefined {
+  if (loading) {
+    return search === '' || (shown?.items.length ?? 0) > 0
+      ? undefined
+      : 'Searching…'
   }
-  return selected
+  if (shown === undefined || shown.items.length > 0) return undefined
+  if (similarId !== undefined) return 'No other images are like it yet.'
+  if (!isFirstPage) return 'There are no images on this page.'
+  return search === '' ? undefined : `No images match “${search.trim()}”.`
+}
+
+function SimilarTo({
+  id,
+  onShowAll,
+}: {
+  id: string
+  onShowAll: () => void
+}): React.JSX.Element {
+  const { data } = useQuery(imageQuery(id))
+  return (
+    <SimilarHeading
+      fileName={data?.fileName ?? 'this image'}
+      onShowAll={onShowAll}
+    />
+  )
 }
 
 /**
- * The images to show: what the server's search found once it has answered
- * what is asked now (AI tools decision 81), and until then those whose file
- * name matches, as the page showed before searching moved to the server.
- */
-function imagesShown(
-  sources: ReadonlyArray<SourceSummary>,
-  query: string,
-  sort: LibrarySort,
-  ask: LibraryAsk,
-  search: LibrarySearchState,
-): SourceSummary[] {
-  const answered = search.matches !== undefined && sameAsk(search.answered, ask)
-  if (ask.kind === 'similar')
-    return answered && search.matches !== undefined
-      ? searchedSources(sources, search.matches, sort)
-      : []
-  if (ask.kind === 'search' && answered && search.matches !== undefined)
-    return searchedSources(sources, search.matches, sort)
-  return shownSources(sources, query, sort)
-}
-
-/**
- * The library page: the User's uploaded images, to search, sort, upload to
- * and look after. Its floating panel holds the menu and the selected images'
- * details. What is selected, searched and sorted is screen-only: the search is
- * kept in the page address, the sort in this browser, and the selection
- * nowhere (UI persistence decisions 1 to 3). Only images
- * shown can be selected, so a search lets go of the ones it hides, and an
- * image deleted elsewhere goes from the selection with the list.
+ * The library page: the User's uploaded images, a page at a time, to search,
+ * sort, upload to and look after. The sidebar holds the selected images'
+ * details. What is searched, sorted and on which page is kept in the page's
+ * address, and so is that all of them are selected (decisions 20 and 21 of the
+ * API design); any other selection is only of images on screen, so one that a
+ * search hides or that was deleted elsewhere leaves it.
  */
 export function LibraryPage(): React.JSX.Element {
-  const { sources, error, empty } = useLibrarySources()
+  const view = useLibraryView()
+  const { shown, similarId, isFirstPage } = view
+  const choice = useImageChoice(view)
   const uploads = useUploadStore((state) => state.items)
-  const addUploads = useUploadStore((state) => state.add)
   const clearFinishedUploads = useUploadStore((state) => state.clearFinished)
-  const [query, handleQueryChange] = useLibraryQuery()
-  const navigate = libraryRoute.useNavigate()
-  const similarId = libraryRoute.useSearch({
-    select: (search) => search.similar,
-  })
-  const ask = useMemo(() => libraryAsk(query, similarId), [query, similarId])
-  const search = useLibrarySearch(ask)
-  const similarTo = sources.find(({ id }) => id === similarId)
-  const sort = useUiStore((state) => state.librarySort)
-  const setSort = useUiStore((state) => state.setLibrarySort)
-  const [selection, setSelection] = useState(NO_SELECTION)
-  /** Raised each time the person chooses images, so what the last action said goes; a selection that only shrinks keeps it. */
-  const [choice, setChoice] = useState(0)
-  const shown = useMemo(
-    () => imagesShown(sources, query, sort, ask, search),
-    [sources, query, sort, ask, search],
-  )
-  const handleShowAll = useCallback(() => {
-    void navigate({ search: {}, replace: false })
-  }, [navigate])
-  const shownIds = useMemo(() => idsOf(shown), [shown])
-  const selected = useMemo(
-    () => selectedSources(sources, selection.ids),
-    [sources, selection.ids],
-  )
-  const selectedIds = useMemo(() => new Set(selection.ids), [selection.ids])
+  const addUploads = useLibraryUploads()
+  const images = shown?.items ?? []
+  const isEmpty =
+    !view.loading && shown?.total === 0 && view.search === '' && isFirstPage
+  const nothing = emptyText(view)
 
-  useEffect(() => {
-    setSelection((current) =>
-      atLeastOne(keepExisting(current, shownIds), shownIds),
-    )
-  }, [shownIds])
+  function handleGoTo(place: PagePlace): void {
+    view.goTo(place)
+  }
 
-  const handleSelect = useCallback(
-    (id: string, mode: SelectMode) => {
-      setSelection((current) =>
-        atLeastOne(selectImage(current, shownIds, id, mode), shownIds),
-      )
-      setChoice((current) => current + 1)
-    },
-    [shownIds],
-  )
-  const handleSelectAll = useCallback(() => {
-    setSelection((current) => selectAll(current, shownIds))
-    setChoice((current) => current + 1)
-  }, [shownIds])
-  const handleKeepAnchor = useCallback(() => {
-    setSelection((current) => atLeastOne(onlyAnchor(current), shownIds))
-    setChoice((current) => current + 1)
-  }, [shownIds])
+  function handleFirstPage(): void {
+    view.goTo({})
+  }
 
   return (
     <LibraryFrame
@@ -156,60 +95,54 @@ export function LibraryPage(): React.JSX.Element {
       onFiles={addUploads}
       panel={
         <SidebarPanel label="Image properties">
-          <LibraryDetails selected={selected} choice={choice} />
+          <LibraryDetails chosen={choice.chosen} choice={choice.version} />
         </SidebarPanel>
       }
     >
       <LibraryToolbar
-        query={query}
-        sort={sort}
-        onQueryChange={handleQueryChange}
-        onSortChange={setSort}
+        query={view.search}
+        sort={view.sort}
+        onQueryChange={view.setSearch}
+        onSortChange={view.setSort}
         onFiles={addUploads}
       />
       <LibraryUploads items={uploads} onClearFinished={clearFinishedUploads} />
-      <LibraryStatus error={error} empty={empty} />
+      <LibraryStatus
+        error={view.error}
+        empty={isEmpty && similarId === undefined}
+      />
       {similarId !== undefined && (
-        <SimilarHeading
-          fileName={similarTo?.fileName ?? 'this image'}
-          onShowAll={handleShowAll}
-        />
+        <SimilarTo id={similarId} onShowAll={view.showAll} />
       )}
-      <SearchNotices
-        waiting={search.waiting}
-        notice={sameAsk(search.answered, ask) ? search.notice : null}
-        error={sameAsk(search.answered, ask) ? search.error : null}
+      <SearchNotices waiting={view.waiting} notice={shown?.notice ?? null} />
+      {nothing !== undefined && (
+        <p role="status" className="text-body-md text-muted-foreground">
+          {nothing}
+        </p>
+      )}
+      <LibraryCount
+        total={shown?.total ?? 0}
+        selected={choice.chosen.count}
+        loading={view.loading}
+        allSelected={view.allSelected}
+        onSelectAll={choice.selectEvery}
+        onClear={choice.narrow}
       />
-      {ask.kind === 'search' &&
-        !sameAsk(search.answered, ask) &&
-        shown.length === 0 && (
-          <p role="status" className="text-body-md text-muted-foreground">
-            Searching…
-          </p>
-        )}
-      {ask.kind === 'search' &&
-        sameAsk(search.answered, ask) &&
-        sources.length > 0 &&
-        shown.length === 0 && (
-          <p role="status" className="text-body-md text-muted-foreground">
-            No images match “{query.trim()}”.
-          </p>
-        )}
-      {ask.kind === 'similar' &&
-        sameAsk(search.answered, ask) &&
-        search.error === null &&
-        shown.length === 0 && (
-          <p role="status" className="text-body-md text-muted-foreground">
-            No other images are like it yet.
-          </p>
-        )}
       <LibraryImages
-        sources={shown}
-        selectedIds={selectedIds}
-        onSelect={handleSelect}
-        onSelectAll={handleSelectAll}
-        onClearSelection={handleKeepAnchor}
+        sources={images}
+        selectedIds={choice.chosenIds}
+        onSelect={choice.select}
+        onSelectAll={choice.selectEvery}
+        onClearSelection={choice.narrow}
       />
+      {shown && (
+        <ListPager label="Pages of images" page={shown} onGoTo={handleGoTo} />
+      )}
+      {!isFirstPage && (view.error !== null || images.length === 0) && (
+        <Button variant="secondary" size="sm" onClick={handleFirstPage}>
+          Show the first page
+        </Button>
+      )}
     </LibraryFrame>
   )
 }

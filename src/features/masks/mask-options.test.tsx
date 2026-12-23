@@ -1,10 +1,16 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { renderWithQuery } from '@/test/render-with-query'
 import type { Mask } from '@/features/masks/mask'
 import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { MaskOptions, MaskStepList } from '@/features/masks/mask-options'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 const RECT: Mask['steps'][number] = {
   op: 'shape',
@@ -15,7 +21,7 @@ const RECT: Mask['steps'][number] = {
 
 function show(mask: Mask) {
   const onChange = vi.fn()
-  render(
+  renderWithQuery(
     <MaskOptions mask={mask} onChange={onChange}>
       <LibraryMaskAdder />
       <MaskStepList mask={mask} onChange={onChange} label="Mask steps" />
@@ -26,7 +32,7 @@ function show(mask: Mask) {
 
 describe("a mask's options (masks section 2)", () => {
   it('lists no steps themselves: the sidebar does (masks decision 27)', () => {
-    render(
+    renderWithQuery(
       <MaskOptions
         mask={{ density: 100, steps: [{ op: 'invert' }] }}
         onChange={vi.fn()}

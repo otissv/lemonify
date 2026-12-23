@@ -29,6 +29,7 @@ import {
   inputLayerSchema,
   inputLayersQuerySchema,
 } from '@/features/workflows/create-from-requests'
+import { documentsFromImagesSchema } from '@/features/sources/image-requests'
 import { EmbeddedDocumentStepSchema } from '@/features/pipeline/pipeline'
 
 const DETAILED = { inputStructure: 'detailed' } as const
@@ -175,6 +176,20 @@ export const documentsContract = {
       }),
     )
     .output(document),
+  fromImages: endpoint(
+    {
+      ...DOCUMENTS,
+      ...CREATED,
+      method: 'POST',
+      path: '/documents/from-images',
+      summary: 'Makes a document of each of several images',
+      description:
+        'Name the images in ids, or send all for every image q finds, or the whole library without q, but for those in except. At most 100 at once, and none when one of them is missing.',
+    },
+    ['invalid_input', 'not_found', 'selection_changed'],
+  )
+    .input(z.object({ body: describedInput(documentsFromImagesSchema) }))
+    .output(z.array(documentSummarySchema)),
   fromWorkflow: endpoint(
     {
       ...DOCUMENTS,

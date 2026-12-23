@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SourceDao } from '../source-dao.ts'
+import { MatchedBy } from '@/features/sources/search-match'
 import type { TextDao } from '../text-dao.ts'
 import { source } from './library-dao.contract.ts'
 
@@ -115,18 +116,26 @@ export function textDaoContract(
         expect(await texts.ownersWaiting(LATIN)).toEqual([])
       }))
 
-    it("gives the owner's non-empty text, whichever script read it", () =>
-      using(create, async ({ texts }) => {
-        await texts.put('src-1', LATIN, 'One', T0)
-        await texts.put('src-2', LATIN, '', T0)
-        await texts.put('src-3', GREEK, 'Τρία', T0)
-        await texts.put('bea-1', LATIN, 'Bea', T0)
-        expect(await texts.textsOf('ann')).toEqual(
-          new Map([
-            ['src-1', 'One'],
-            ['src-3', 'Τρία'],
-          ]),
+    it('finds the pictures whose read text holds every word, whichever script read it, after those found by name', () =>
+      using(create, async ({ texts, sources }) => {
+        await texts.put('src-1', LATIN, 'Closed on Monday', T0)
+        await texts.put('src-3', GREEK, 'Δευτέρα monday closed', T0)
+        await texts.put('src-2', LATIN, 'Monday', T0)
+        await texts.put('bea-1', LATIN, 'Closed Monday', T0)
+        await sources.insert(
+          source({
+            id: 'named',
+            fileName: 'closed-monday.png',
+            contentHash: 'hash-named',
+          }),
         )
+        expect(
+          await sources.matching('ann', ['monday', 'closed'], 'oldest'),
+        ).toEqual([
+          { id: 'named', by: MatchedBy.Name },
+          { id: 'src-1', by: MatchedBy.Text },
+          { id: 'src-3', by: MatchedBy.Text },
+        ])
       }))
 
     it('remembers the script each person chose, and replaces it', () =>

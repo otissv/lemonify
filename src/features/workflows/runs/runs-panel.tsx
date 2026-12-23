@@ -80,7 +80,7 @@ export function RunsPanel({
     remove.reset()
     await settlePipeline(workflowId)
     start.mutate(
-      { workflowId, sourceIds },
+      { workflowId, images: { ids: sourceIds } },
       {
         onSuccess: () => {
           setPlace({})
@@ -169,7 +169,6 @@ export function RunsPanel({
           run={run}
           name={runName(run)}
           inputs={inputs}
-          imageName={imageName}
           onRun={handleRun}
           onStop={handleStop}
           onDelete={handleDelete}

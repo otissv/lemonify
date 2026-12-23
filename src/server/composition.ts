@@ -24,12 +24,17 @@ import { ResendEmailSender } from './email/email-sender.ts'
 import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
 import type { Handlers } from './handlers/handlers.ts'
+import { CaptionHandler } from './handlers/caption-handler.ts'
+import { ChosenImagesHandler } from './handlers/chosen-images-handler.ts'
 import { CreateFromHandler } from './handlers/create-from-handler.ts'
 import { DocumentBundleHandler } from './handlers/document-bundle-handler.ts'
 import { DocumentHandler } from './handlers/document-handler.ts'
 import { JobHandler } from './handlers/job-handler.ts'
 import { KeybindingHandler } from './handlers/keybinding-handler.ts'
 import { RenderHandler } from './handlers/render-handler.ts'
+import { SearchHandler } from './handlers/search-handler.ts'
+import { SourceHandler } from './handlers/source-handler.ts'
+import { TextReadingHandler } from './handlers/text-reading-handler.ts'
 import { WorkflowHandler } from './handlers/workflow-handler.ts'
 import { ChannelClient } from './channel/channel-client.ts'
 import type { ChangePublisher } from './realtime/change-publisher.ts'
@@ -39,6 +44,7 @@ import { TabPublisher } from './realtime/tab-publisher.ts'
 import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
+import { ChosenImagesService } from './services/chosen-images-service.ts'
 import { CreateFromService } from './services/create-from-service.ts'
 import type { DocumentService } from './services/document-service.ts'
 import { MaskService } from './services/mask-service.ts'
@@ -140,6 +146,8 @@ export type App = {
   workflows: WorkflowService
   /** Makes a workflow from a document and a document from a workflow. */
   createFrom: CreateFromService
+  /** What is done with several library images at once. */
+  chosenImages: ChosenImagesService
   keybindings: KeybindingService
   /** Does a request to the API once, however often it is sent. */
   idempotency: IdempotencyService
@@ -403,6 +411,12 @@ export async function createApp(
     workflows,
     sources: daos.sources,
   })
+  const chosenImages = new ChosenImagesService({
+    sources: daos.sources,
+    search: core.search,
+    documents,
+    workflows,
+  })
   const keybindings = new KeybindingService({
     keybindings: new PostgresKeybindingDao(database),
     clock,
@@ -497,15 +511,21 @@ export async function createApp(
     jobs,
     workflows,
     createFrom,
+    chosenImages,
     keybindings,
     idempotency,
     handlers: {
       bundles: new DocumentBundleHandler(bundles),
+      captions: new CaptionHandler(core.captions),
+      chosenImages: new ChosenImagesHandler(chosenImages),
       createFrom: new CreateFromHandler(createFrom),
       documents: new DocumentHandler(documents),
       jobs: new JobHandler(jobs),
       keybindings: new KeybindingHandler(keybindings),
       renders: new RenderHandler(renders),
+      search: new SearchHandler(core.search),
+      sources: new SourceHandler(sources),
+      texts: new TextReadingHandler(core.texts),
       workflows: new WorkflowHandler(workflows),
     },
     aiTools,

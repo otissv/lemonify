@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import { listDocuments } from '@/features/documents/documents-client'
 import {
   getKeybindings,
@@ -13,14 +14,17 @@ import {
 } from '@/features/keybindings/keybindings-view'
 import { keybindingsFileSchema } from '@/features/keybindings/keybindings-file'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
-import { listSources } from '@/features/sources/source-functions'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 import { useUiStore } from '@/store/ui-store'
 import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 import { workflowPage } from '@/test/workflow-fixtures'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
@@ -32,10 +36,6 @@ vi.mock('@/features/documents/documents-client', () => ({
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
   updateDocument: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
@@ -69,10 +69,9 @@ function press(code: string, init: KeyboardEventInit = {}): void {
 describe('the shortcuts dialog', () => {
   beforeEach(() => {
     resetStores()
-    useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
   })
 
   afterEach(() => {

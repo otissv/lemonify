@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
 
-import {
-  imageCaption,
-  writeImageCaption,
-} from '@/features/sources/caption-functions'
 import type { CaptionView } from '@/features/sources/caption'
+import {
+  imageCaptionQuery,
+  writeCaptionOptions,
+} from '@/features/sources/images-queries'
 import { errorMessage } from '@/lib/error-message'
 
 const LOAD_FAILED = 'The caption could not be read.'
 const SAVE_FAILED = 'The caption could not be saved.'
 const NO_IMAGE = 'Choose one image to write its caption.'
+const NO_ID = ''
 
 export type ImageCaptionState =
   | { state: 'loading' }
@@ -22,54 +24,34 @@ export type ImageCaption = {
   save: (text: string) => Promise<string | null>
 }
 
-/**
- * An image's caption (AI tools decisions 88 and 89), read again whenever
- * `version` changes: when the model or another tab wrote one. With no image
- * it reads nothing and stays loading.
- */
-export function useImageCaption(
-  sourceId: string | undefined,
-  version: number,
-): ImageCaption {
-  const [caption, setCaption] = useState<ImageCaptionState>({
-    state: 'loading',
+/** An image's caption (AI tools decisions 88 and 89). With no image it reads nothing and stays loading. */
+export function useImageCaption(sourceId: string | undefined): ImageCaption {
+  const id = sourceId ?? NO_ID
+  const { data, error } = useQuery({
+    ...imageCaptionQuery(id),
+    enabled: sourceId !== undefined,
   })
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for the caption again
-  useEffect(() => {
-    setCaption({ state: 'loading' })
-    if (sourceId === undefined) return
-    let current = true
-    imageCaption({ data: { id: sourceId } }).then(
-      (view) => {
-        if (current) setCaption({ state: 'ready', caption: view })
-      },
-      (caught: unknown) => {
-        if (current)
-          setCaption({
-            state: 'failed',
-            error: errorMessage(caught, LOAD_FAILED),
-          })
-      },
-    )
-    return () => {
-      current = false
-    }
-  }, [sourceId, version])
+  const { mutateAsync } = useMutation(writeCaptionOptions(useQueryClient(), id))
 
   const save = useCallback(
     async (text: string): Promise<string | null> => {
       if (sourceId === undefined) return NO_IMAGE
       try {
-        const view = await writeImageCaption({ data: { id: sourceId, text } })
-        setCaption({ state: 'ready', caption: view })
+        await mutateAsync(text)
         return null
       } catch (caught) {
         return errorMessage(caught, SAVE_FAILED)
       }
     },
-    [sourceId],
+    [mutateAsync, sourceId],
   )
 
-  return { caption, save }
+  if (data !== undefined) {
+    return { caption: { state: 'ready', caption: data }, save }
+  }
+  if (error !== null) {
+    const reason = errorMessage(error, LOAD_FAILED)
+    return { caption: { state: 'failed', error: reason }, save }
+  }
+  return { caption: { state: 'loading' }, save }
 }

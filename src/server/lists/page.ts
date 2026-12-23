@@ -120,3 +120,30 @@ export async function pageOf<T>(
     previous: hasPrevious ? writeCursor(query, positionOf(first)) : null,
   }
 }
+
+/**
+ * One page of a list that is worked out whole. A cursor finds its item again
+ * by id, and by its place in the list once the item is gone.
+ */
+export async function pageOfWhole<T>(
+  query: ListQuery,
+  whole: ReadonlyArray<T>,
+  idOf: (item: T) => string,
+): Promise<Page<T>> {
+  const placed = whole.map((item, place) => ({ item, place }))
+  const page = await pageOf(query, {
+    descending: false,
+    find: async ({ limit, from }) => {
+      if (from === undefined) return placed.slice(0, limit)
+      const { position, backwards } = from
+      const found = whole.findIndex((item) => idOf(item) === position.id)
+      const isGone = found === -1
+      const place = isGone ? Number(position.key) || 0 : found
+      if (backwards) return placed.slice(Math.max(0, place - limit), place)
+      const start = isGone ? place : place + 1
+      return placed.slice(start, start + limit)
+    },
+    positionOf: ({ item, place }) => ({ key: place, id: idOf(item) }),
+  })
+  return { ...page, items: page.items.map(({ item }) => item) }
+}

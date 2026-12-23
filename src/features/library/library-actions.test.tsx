@@ -1,78 +1,47 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { SourceSummary } from '@/features/documents/document'
 import {
   createDocument,
+  createDocumentsFromImages,
   getDocument,
   listDocuments,
 } from '@/features/documents/documents-client'
 import {
-  deleteSources,
-  getSourceUsage,
-  listSources,
-} from '@/features/sources/source-functions'
-import {
-  changeWorkflow,
+  addWorkflowImages,
   getWorkflow,
   listWorkflows,
   runWorkflow,
 } from '@/features/workflows/workflows-client'
 import { RunState } from '@/features/workflows/workflow-run'
 import type { RunView } from '@/features/workflows/workflow-run'
+import { RefusedBecause } from '@/features/sources/deleted-images'
+import type { DeletedImages } from '@/features/sources/deleted-images'
 import { resetStores } from '@/store/reset-stores'
-import { filterByQuery } from '@/features/app/sidebar-search'
-import {
-  searchLibrary,
-  searchWaiting,
-  similarImages,
-} from '@/features/sources/search-functions'
-import { MatchedBy } from '@/features/sources/search-match'
+import { summaryOf } from '@/features/documents/document'
 import { documentView, documentPage } from '@/test/document-fixtures'
+import { deleteImages, libraryImage, setLibrary } from '@/test/images-client'
 import { renderApp } from '@/test/render-app'
 import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
+  createDocumentsFromImages: vi.fn(),
   updateDocument: vi.fn(),
   deleteDocument: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-  deleteSources: vi.fn(),
-  getSourceUsage: vi.fn(),
-}))
-vi.mock('@/features/sources/caption-functions', () => ({
-  imageCaption: vi.fn(async ({ data }: { data: { id: string } }) => ({
-    sourceId: data.id,
-    state: 'waiting',
-    text: null,
-    writtenBy: null,
-  })),
-  writeImageCaption: vi.fn(),
-}))
-vi.mock('@/features/sources/text-functions', () => ({
-  imageText: vi.fn(async ({ data }: { data: { id: string } }) => ({
-    sourceId: data.id,
-    state: 'waiting',
-    text: null,
-  })),
-  textScript: vi.fn(),
-  setTextScript: vi.fn(),
-}))
-vi.mock('@/features/sources/search-functions', () => ({
-  searchLibrary: vi.fn(),
-  similarImages: vi.fn(),
-  searchWaiting: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   getWorkflow: vi.fn(),
+  addWorkflowImages: vi.fn(),
   changeWorkflow: vi.fn(),
   runWorkflow: vi.fn(),
   listRuns: vi.fn(),
@@ -90,20 +59,9 @@ vi.mock('@/features/jobs/follow-job', () => ({
 }))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 
-function source(id: string, fileName: string): SourceSummary {
-  return {
-    id,
-    fileName,
-    mediaType: 'image/png',
-    bytes: 10,
-    width: 4,
-    height: 3,
-  }
-}
-
-const CAT = source('cat', 'cat.png')
-const DOG = source('dog', 'dog.png')
-const OWL = source('owl', 'owl.png')
+const CAT = libraryImage('cat', 'cat.png')
+const DOG = libraryImage('dog', 'dog.png')
+const OWL = libraryImage('owl', 'owl.png')
 
 const THUMBNAILS = {
   ...workflowView('flow-1', 'Thumbnails'),
@@ -144,7 +102,7 @@ function run(id: string): RunView {
     id,
     workflowId: 'flow-1',
     state: RunState.Running,
-    sourceIds: ['cat'],
+    sourceIds: ['cat', 'dog'],
     items: [],
     jobs: {
       total: 1,
@@ -160,50 +118,62 @@ function run(id: string): RunView {
   } as unknown as RunView
 }
 
-/** The server's search as far as file names go, over the library the server lists, with no meaning matches. */
-function nameSearch() {
-  return async ({ data }: { data: { q: string } }) => ({
-    matches: filterByQuery(await listSources(), data.q, ({ fileName }) => [
-      fileName,
-    ]).map((found) => ({ source: found, by: MatchedBy.Name, score: null })),
-    waiting: 0,
-    notice: null,
-  })
-}
-
 beforeEach(() => {
   resetStores()
-  vi.mocked(searchWaiting).mockResolvedValue(0)
-  vi.mocked(searchLibrary).mockImplementation(nameSearch())
-  vi.mocked(similarImages).mockResolvedValue({
-    matches: [],
-    waiting: 0,
-    notice: null,
-  })
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue(
     workflowPage(THUMBNAILS, WATERMARK),
   )
-  vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
-  vi.mocked(getSourceUsage).mockResolvedValue([])
+  setLibrary(CAT, DOG, OWL)
 })
 
 afterEach(() => {
   vi.resetAllMocks()
 })
 
+function refusedToDelete(id: string, deleted: number): DeletedImages {
+  return {
+    deleted,
+    refused: 1,
+    refusals: [
+      {
+        id,
+        fileName: `${id}.png`,
+        because: RefusedBecause.InUse,
+        reason: 'In use.',
+      },
+    ],
+  }
+}
+
+async function confirmDelete(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<void> {
+  await user.click(within(details()).getByRole('button', { name: 'Delete' }))
+  await user.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Delete',
+    }),
+  )
+}
+
 describe('deleting from the library page', () => {
   it('asks first, deletes the selected images, and names each one that was kept and why', async () => {
-    vi.mocked(deleteSources).mockResolvedValue({
-      deleted: ['dog'],
-      refused: [
-        {
-          id: 'cat',
-          kind: 'conflict',
-          reason:
-            'This image is used by the workflow "Thumbnails". Remove it from there first.',
-        },
-      ],
+    deleteImages.mockImplementation(async () => {
+      setLibrary(CAT, OWL)
+      return {
+        deleted: 1,
+        refused: 1,
+        refusals: [
+          {
+            id: 'cat',
+            fileName: 'cat.png',
+            because: RefusedBecause.InUse,
+            reason:
+              'This image is used by the workflow "Thumbnails". Remove it from there first.',
+          },
+        ],
+      }
     })
     const user = await openWith('cat.png', 'dog.png')
 
@@ -214,9 +184,7 @@ describe('deleting from the library page', () => {
     expect(confirm).toHaveTextContent('This cannot be undone.')
     await user.click(within(confirm).getByRole('button', { name: 'Delete' }))
 
-    expect(deleteSources).toHaveBeenCalledWith({
-      data: { ids: ['cat', 'dog'] },
-    })
+    expect(deleteImages).toHaveBeenCalledWith({ ids: ['cat', 'dog'] })
     expect(await within(details()).findByRole('alert')).toHaveTextContent(
       'cat.png was not deleted: This image is used by the workflow "Thumbnails". Remove it from there first.',
     )
@@ -227,6 +195,50 @@ describe('deleting from the library page', () => {
     })
     expect(
       within(details()).getByRole('heading', { name: 'cat.png' }),
+    ).toBeVisible()
+  })
+
+  it('says why, and selects it again, when an image taken off the screen comes back', async () => {
+    let answer: () => void = () => undefined
+    deleteImages.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => {
+            setLibrary(CAT, DOG)
+            resolve(refusedToDelete('dog', 1))
+          }
+        }),
+    )
+    const user = await openWith('dog.png', 'owl.png')
+    await confirmDelete(user)
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Select dog.png' }),
+      ).not.toBeInTheDocument()
+    })
+
+    act(() => answer())
+
+    expect(await within(details()).findByRole('alert')).toHaveTextContent(
+      'dog.png was not deleted: In use.',
+    )
+    expect(
+      within(details()).getByRole('heading', { name: 'dog.png' }),
+    ).toBeVisible()
+  })
+
+  it('says why when the only image there is could not be deleted', async () => {
+    setLibrary(CAT)
+    deleteImages.mockResolvedValue(refusedToDelete('cat', 0))
+    const user = await openWith('cat.png')
+    await within(details()).findByText('Nothing uses this image.')
+    await confirmDelete(user)
+
+    expect(await within(details()).findByRole('alert')).toHaveTextContent(
+      'cat.png was not deleted: In use.',
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Select cat.png' }),
     ).toBeVisible()
   })
 
@@ -241,12 +253,12 @@ describe('deleting from the library page', () => {
       ).getByRole('button', { name: 'Cancel' }),
     )
 
-    expect(deleteSources).not.toHaveBeenCalled()
+    expect(deleteImages).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Select dog.png' })).toBeVisible()
   })
 
   it('says why the delete failed and keeps every image', async () => {
-    vi.mocked(deleteSources).mockRejectedValue(new Error('Offline.'))
+    deleteImages.mockRejectedValue(new Error('Offline.'))
     const user = await openWith('dog.png', 'owl.png')
 
     await user.click(within(details()).getByRole('button', { name: 'Delete' }))
@@ -259,7 +271,9 @@ describe('deleting from the library page', () => {
     expect(await within(details()).findByRole('alert')).toHaveTextContent(
       'Offline.',
     )
-    expect(screen.getByRole('button', { name: 'Select owl.png' })).toBeVisible()
+    expect(
+      await screen.findByRole('button', { name: 'Select owl.png' }),
+    ).toBeVisible()
   })
 })
 
@@ -291,9 +305,10 @@ describe('opening an image as a new document', () => {
       dog: documentView([], '00000000-0000-4000-8000-000000000051', 'dog'),
       owl: documentView([], '00000000-0000-4000-8000-000000000052', 'owl'),
     }
-    vi.mocked(createDocument).mockImplementation(async (data) =>
-      'sourceId' in data && data.sourceId === 'dog' ? made.dog : made.owl,
-    )
+    vi.mocked(createDocumentsFromImages).mockResolvedValue([
+      summaryOf(made.dog),
+      summaryOf(made.owl),
+    ])
     const user = await openWith('dog.png', 'owl.png')
     expect(
       within(details()).queryByRole('button', { name: 'Open as new document' }),
@@ -303,10 +318,9 @@ describe('opening an image as a new document', () => {
       within(details()).getByRole('button', { name: 'Open as new documents' }),
     )
 
-    expect(vi.mocked(createDocument).mock.calls).toEqual([
-      [{ sourceId: 'dog' }],
-      [{ sourceId: 'owl' }],
-    ])
+    expect(createDocumentsFromImages).toHaveBeenCalledExactlyOnceWith({
+      ids: ['dog', 'owl'],
+    })
     expect(await within(details()).findByRole('status')).toHaveTextContent(
       'Made 2 new documents.',
     )
@@ -324,14 +338,10 @@ describe('opening an image as a new document', () => {
     expect(routerRef.current?.state.location.pathname).toBe('/library')
   })
 
-  it('says which images it could not make a document of, and keeps the ones it made', async () => {
-    const dog = documentView([], '00000000-0000-4000-8000-000000000051', 'dog')
-    vi.mocked(createDocument).mockImplementation(async (data) => {
-      if ('sourceId' in data && data.sourceId === 'owl') {
-        throw new Error('That image does not exist.')
-      }
-      return dog
-    })
+  it('says why none could be made', async () => {
+    vi.mocked(createDocumentsFromImages).mockRejectedValue(
+      new Error('Choose at most 100 images.'),
+    )
     const user = await openWith('dog.png', 'owl.png')
 
     await user.click(
@@ -339,22 +349,25 @@ describe('opening an image as a new document', () => {
     )
 
     expect(await within(details()).findByRole('alert')).toHaveTextContent(
-      'owl.png was not opened: That image does not exist.',
+      'Choose at most 100 images.',
     )
-    expect(within(details()).getByRole('status')).toHaveTextContent(
-      'Made 1 new document.',
-    )
-    expect(
-      within(details()).getByRole('link', { name: 'Open dog' }),
-    ).toHaveAttribute('href', `/documents/${dog.id}`)
+    expect(within(details()).queryByRole('status')).toBeNull()
   })
 })
 
 describe('what the last action said', () => {
   it('goes when another image is chosen, and stays while the refused images stay selected', async () => {
-    vi.mocked(deleteSources).mockResolvedValue({
-      deleted: [],
-      refused: [{ id: 'dog', kind: 'conflict', reason: 'In use.' }],
+    deleteImages.mockResolvedValue({
+      deleted: 0,
+      refused: 1,
+      refusals: [
+        {
+          id: 'dog',
+          fileName: 'dog.png',
+          because: RefusedBecause.InUse,
+          reason: 'In use.',
+        },
+      ],
     })
     const user = await openWith('dog.png')
     await within(details()).findByText('Nothing uses this image.')
@@ -378,7 +391,11 @@ describe('adding images to a workflow', () => {
   it('adds the selected images to the chosen workflow’s input images, from its latest version', async () => {
     const latest = { ...WATERMARK, revision: 7, inputs: ['cat', 'other'] }
     vi.mocked(getWorkflow).mockResolvedValue(latest)
-    vi.mocked(changeWorkflow).mockResolvedValue({ ...latest, revision: 8 })
+    vi.mocked(addWorkflowImages).mockResolvedValue({
+      ...latest,
+      revision: 8,
+      inputs: ['cat', 'other', 'dog', 'owl'],
+    })
     const user = await openWith('dog.png', 'owl.png')
 
     await user.click(
@@ -394,12 +411,8 @@ describe('adding images to a workflow', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add' }))
 
     await waitFor(() => {
-      expect(changeWorkflow).toHaveBeenCalledWith('flow-2', {
-        revision: 7,
-        change: {
-          type: 'set-inputs',
-          sourceIds: ['cat', 'other', 'dog', 'owl'],
-        },
+      expect(addWorkflowImages).toHaveBeenCalledWith('flow-2', 7, {
+        ids: ['dog', 'owl'],
       })
     })
     expect(getWorkflow).toHaveBeenCalledWith('flow-2')
@@ -413,6 +426,7 @@ describe('adding images to a workflow', () => {
 
   it('changes nothing when the workflow has the images already', async () => {
     vi.mocked(getWorkflow).mockResolvedValue(THUMBNAILS)
+    vi.mocked(addWorkflowImages).mockResolvedValue(THUMBNAILS)
     const user = await openWith('cat.png')
 
     await user.click(
@@ -426,12 +440,11 @@ describe('adding images to a workflow', () => {
     expect(await within(details()).findByRole('status')).toHaveTextContent(
       'Thumbnails has these images already.',
     )
-    expect(changeWorkflow).not.toHaveBeenCalled()
   })
 
   it('stays open and says why the images could not be added', async () => {
     vi.mocked(getWorkflow).mockResolvedValue(THUMBNAILS)
-    vi.mocked(changeWorkflow).mockRejectedValue(
+    vi.mocked(addWorkflowImages).mockRejectedValue(
       new Error('This workflow was changed somewhere else.'),
     )
     const user = await openWith('owl.png')
@@ -463,7 +476,7 @@ describe('running a workflow on the selected images', () => {
 
     await waitFor(() => {
       expect(runWorkflow).toHaveBeenCalledWith('flow-1', {
-        sourceIds: ['cat', 'dog'],
+        ids: ['cat', 'dog'],
       })
     })
     const notice = await within(details()).findByRole('status')

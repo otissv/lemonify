@@ -19,6 +19,7 @@ import type {
   PlanInputQuery,
   PlanInputs,
 } from '@/features/pipeline/plan/plan-inputs'
+import type { ImageSelection } from '@/features/sources/image-requests'
 import type {
   InputLayerCandidate,
   documentFromWorkflowSchema,
@@ -44,6 +45,13 @@ export function createDocument(
   body: z.input<typeof newDocumentSchema>,
 ): Promise<DocumentView> {
   return appApi.documents.create({ body })
+}
+
+/** Makes a document of each of the images. */
+export function createDocumentsFromImages(
+  images: ImageSelection,
+): Promise<DocumentSummary[]> {
+  return appApi.documents.fromImages({ body: { images } })
 }
 
 export function updateDocument(

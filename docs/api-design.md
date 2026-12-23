@@ -167,7 +167,6 @@ All under `/documents/{id}`. They work something out from a layer's pixels; the 
 | `GET /workflows/{id}`                                                       | same                                  | The workflow, its input images' names and sizes, revision, nearest undo and redo |
 | `PATCH`, `DELETE /workflows/{id}`                                           | same                                  | The summary; nothing                                                             |
 | `POST /workflows/{id}/changes`, `/undo`, `/redo`                            | same                                  | The workflow as it is now                                                        |
-| `POST /workflows/{id}/runs`                                                 | same                                  | The started run                                                                  |
 | `GET /runs?workflowId&q&sort&limit&after&before`                            | same                                  | A page of runs, of one workflow or all                                           |
 | `GET`, `DELETE /runs/{id}`, `POST /runs/{id}/cancel`, `GET /runs/{id}/file` | same                                  | The run; its images as a zip                                                     |
 | `GET /jobs?state&kind&documentId&runId&sort&limit&after&before`             | `JobHandler` → `JobService`           | A page of jobs                                                                   |
@@ -177,16 +176,23 @@ A run outlives its workflow, so its address does not name one. Each run keeps it
 
 ### Library, results and LUTs
 
-| Endpoint                                                                                          | Handler → service                           | Returns                                                                   |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------- |
-| `GET /images?sort&limit&after`                                                                    | `SourceHandler` → `SourceService`           | A page of summaries: id, file name, type, size, width, height             |
-| `POST /images`, `GET /images/{id}/file`, `GET /images/{id}/usage`, `POST /images/delete`          | same                                        | The image; its file; what uses it; which were deleted or refused, and why |
-| `GET /images/search`, `/images/{id}/similar`, `/images/search/waiting`                            | `SearchHandler` → `SearchService`           | A page of matches; how many wait to be indexed                            |
-| `GET`, `PUT /images/{id}/caption`                                                                 | `CaptionHandler` → `CaptionService`         | The caption                                                               |
-| `GET /images/{id}/text`                                                                           | `TextReadingHandler` → `TextReadingService` | The text read in it                                                       |
-| `GET /results?documentId`, `GET /results/usage`, `GET /results/{id}/file`, `DELETE /results/{id}` | `ResultHandler` → `ResultService`           | AI results and exports; space used; the file                              |
-| `GET /luts`, `GET /luts/standard?category&limit&after`, `GET /luts/categories`                    | `LutHandler` → `LutService`                 | Pages of summaries; every category                                        |
-| `POST /luts`, `GET /luts/{id}/file?format`, `GET /luts/{id}/usage`, `POST /luts/delete`           | same                                        | The LUT; its file; what uses it; which were deleted or refused            |
+| Endpoint                                                                                          | Handler → service                             | Returns                                                                               |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /images?sort&limit&after&before`                                                             | `SourceHandler` → `SourceService`             | A page of summaries, and how many there are: id, file name, type, size, width, height |
+| `GET /images/look-up?ids`, `GET /images/{id}`                                                     | same                                          | Up to 100 images by id, for their names; one image                                    |
+| `POST /images`, `GET /images/{id}/file`, `GET /images/{id}/usage`                                 | same                                          | The image; its file; what uses it                                                     |
+| `POST /images/delete`                                                                             | same                                          | How many were deleted and refused, and why the first 100 were refused                 |
+| `GET /images/search?q&meaning`, `/images/{id}/similar`, `/images/search/waiting`                  | `SearchHandler` → `SearchService`             | A page of matches, and how many there are; how many wait to be indexed                |
+| `POST /documents/from-images`, `POST /workflows/{id}/images`, `POST /workflows/{id}/runs`         | `ChosenImagesHandler` → `ChosenImagesService` | The new documents, at most 100; the workflow; the started run                         |
+| `GET`, `PUT /images/{id}/caption`                                                                 | `CaptionHandler` → `CaptionService`           | The caption                                                                           |
+| `GET /images/{id}/text`                                                                           | `TextReadingHandler` → `TextReadingService`   | The text read in it                                                                   |
+| `GET /results?documentId`, `GET /results/usage`, `GET /results/{id}/file`, `DELETE /results/{id}` | `ResultHandler` → `ResultService`             | AI results and exports; space used; the file                                          |
+| `GET /luts`, `GET /luts/standard?category&limit&after`, `GET /luts/categories`                    | `LutHandler` → `LutService`                   | Pages of summaries; every category                                                    |
+| `POST /luts`, `GET /luts/{id}/file?format`, `GET /luts/{id}/usage`, `POST /luts/delete`           | same                                          | The LUT; its file; what uses it; which were deleted or refused                        |
+
+Several images are chosen in one way everywhere (decision 21): `{ ids }`, at most 1,000, or `{ all: true, q, sort, except, count }`, every image `q` finds or the whole library, but for those taken out. `count` is how many the person saw, and the request is refused with `selection_changed` when they are not as many now, so nothing is deleted that was never on the list; the website always sends it. The server works out which they are, so the browser never sends or needs the ids of images it has not loaded.
+
+The library page asks for a search twice: with `meaning=false`, which answers at once, and with it, which can wait for the model.
 
 ### AI tools
 

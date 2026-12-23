@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 
 import { createDocument } from '@/features/documents/documents-client'
-import { uploadSource } from '@/features/documents/upload-source'
 import { useShowNewDocument } from '@/features/documents/use-new-document'
+import { useUploadImage } from '@/features/sources/use-upload-image'
 import { errorMessage } from '@/lib/error-message'
 
 const OPEN_FAILED = 'The image could not be opened.'
@@ -21,6 +21,7 @@ export interface OpenImage {
 
 export function useOpenImage(): OpenImage {
   const show = useShowNewDocument()
+  const upload = useUploadImage()
   const inputRef = useRef<HTMLInputElement>(null)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +35,7 @@ export function useOpenImage(): OpenImage {
       setOpening(true)
       setError(null)
       try {
-        const source = await uploadSource(file)
+        const source = await upload(file)
         await show(await createDocument({ sourceId: source.id }))
       } catch (caught) {
         setError(errorMessage(caught, OPEN_FAILED))
@@ -42,7 +43,7 @@ export function useOpenImage(): OpenImage {
         setOpening(false)
       }
     },
-    [show],
+    [show, upload],
   )
 
   const handleChange = useCallback(

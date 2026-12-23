@@ -35,7 +35,10 @@ describe('the library parts', () => {
     expect(list).toHaveClass('grid-cols-5')
     const item = within(list).getByRole('listitem')
     expect(item).toHaveTextContent('a.png')
-    expect(item.querySelector('img')).toHaveAttribute('src', '/api/sources/a')
+    expect(item.querySelector('img')).toHaveAttribute(
+      'src',
+      '/api/v1/images/a/file',
+    )
   })
 
   it('hand the click, with its keys, to the caller, and say when the picture is pressed', async () => {

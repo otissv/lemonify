@@ -21,6 +21,9 @@ const USER = ['--user', ACCOUNT.user.name]
 test.use({ storageState: ACCOUNT.authFile })
 test.describe.configure({ mode: 'serial', timeout: 120_000 })
 
+/** The server captions, reads and indexes every image the run added before those of this spec. */
+const INDEXING_TIMEOUT = 600_000
+
 const UsageResult = z.object({
   users: z.array(
     z.object({
@@ -33,9 +36,15 @@ const UsageResult = z.object({
 const DeleteOutcome = z.object({
   command: z.literal('source delete'),
   result: z.object({
-    deleted: z.array(z.string()),
-    refused: z.array(
-      z.object({ id: z.string(), kind: z.string(), reason: z.string() }),
+    deleted: z.number(),
+    refused: z.number(),
+    refusals: z.array(
+      z.object({
+        id: z.string(),
+        fileName: z.string().nullable(),
+        because: z.string(),
+        reason: z.string(),
+      }),
     ),
   }),
 })
@@ -70,6 +79,22 @@ async function openLibrary(page: Page): Promise<void> {
   ).toBeVisible()
 }
 
+/** What a search finds by name comes first; the images closest to it in meaning, which depend on the model, follow. */
+async function expectFirst(
+  page: Page,
+  ...fileNames: ReadonlyArray<string>
+): Promise<void> {
+  const pictures = grid(page).getByRole('button')
+  for (const [place, fileName] of fileNames.entries()) {
+    await expect(pictures.nth(place)).toHaveAccessibleName(`Select ${fileName}`)
+  }
+}
+
+async function sortByName(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'Sort images' }).click()
+  await page.getByRole('option', { name: 'Name' }).click()
+}
+
 async function sourceId(fileName: string): Promise<string> {
   const { sources } = await cliResult(
     E2E_STORE,
@@ -102,11 +127,15 @@ test.describe('an empty library', () => {
     const outcome = await images(E2E_STORE, [
       'source',
       'delete',
-      ...sources.map(({ id }) => id),
+      '--all',
       ...EMPTY_USER,
     ])
 
-    expect(DeleteOutcome.parse(outcome.json).result.refused).toEqual([])
+    expect(DeleteOutcome.parse(outcome.json).result).toEqual({
+      deleted: sources.length,
+      refused: 0,
+      refusals: [],
+    })
     await expect(page.getByText('Your library is empty.')).toBeVisible()
     await expect(grid(page).getByRole('listitem')).toHaveCount(0)
   })
@@ -163,15 +192,20 @@ test('opens from the home page and Alt+L, and uploads images chosen and dropped'
 
 test('searches and sorts, and shows one image’s details', async ({ page }) => {
   await openLibrary(page)
-  await page.getByRole('searchbox', { name: 'Search the library' }).fill('re')
-  await expect(grid(page).getByRole('listitem')).toHaveCount(2)
-  await page.getByRole('searchbox', { name: 'Search the library' }).fill('')
-  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('Name')
-  const names = await grid(page)
-    .getByRole('listitem')
-    .locator('span')
-    .allTextContents()
-  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  const all = await grid(page).getByRole('listitem').count()
+  await page.getByRole('searchbox', { name: 'Search images' }).fill('re')
+  await expectFirst(page, 'green.png', 'red.png')
+  await page.getByRole('searchbox', { name: 'Search images' }).fill('')
+  await expect(grid(page).getByRole('listitem')).toHaveCount(all)
+  await sortByName(page)
+  await expect(page).toHaveURL(/[?&]sort=name(&|$)/)
+  await expect(async () => {
+    const names = await grid(page)
+      .getByRole('listitem')
+      .locator('span')
+      .allTextContents()
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)))
+  }).toPass()
 
   await grid(page).getByRole('button', { name: 'Select red.png' }).click()
   await expect(
@@ -184,22 +218,22 @@ test('searches and sorts, and shows one image’s details', async ({ page }) => 
   ).toBeVisible()
 })
 
-test('keeps the search in the address and the sort in this browser after a reload (UI persistence decisions 1 to 3)', async ({
+test('keeps the search and the sort in the address, so they are there after a reload (decision 20 of the API design)', async ({
   page,
 }) => {
   await openLibrary(page)
-  await page.getByRole('searchbox', { name: 'Search the library' }).fill('re')
+  await page.getByRole('searchbox', { name: 'Search images' }).fill('re')
   await expect(page).toHaveURL(/[?&]q=re(&|$)/)
-  await page.getByRole('combobox', { name: 'Sort by' }).selectOption('Name')
+  await sortByName(page)
   await grid(page).getByRole('button', { name: 'Select red.png' }).click()
 
   await page.reload()
   await expect(
-    page.getByRole('searchbox', { name: 'Search the library' }),
+    page.getByRole('searchbox', { name: 'Search images' }),
   ).toHaveValue('re')
-  await expect(grid(page).getByRole('listitem')).toHaveCount(2)
-  await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue(
-    'name',
+  await expectFirst(page, 'green.png', 'red.png')
+  await expect(page.getByRole('combobox', { name: 'Sort images' })).toHaveText(
+    'Name',
   )
   await expect(
     details(page).getByRole('heading', { name: 'red.png' }),
@@ -323,10 +357,11 @@ test('deletes images nothing uses, keeps the others with the reason, on both fro
   const green = await sourceId('green.png')
   const refused = await images(E2E_STORE, ['source', 'delete', green, ...USER])
   expect(refused.code).toBe(4)
-  expect(DeleteOutcome.parse(refused.json).result.refused).toEqual([
+  expect(DeleteOutcome.parse(refused.json).result.refusals).toEqual([
     {
       id: green,
-      kind: 'conflict',
+      fileName: 'green.png',
+      because: 'image_in_use',
       reason: `This image is used by the workflow "${FLOW}". Remove it from there first.`,
     },
   ])
@@ -353,4 +388,57 @@ test('deletes images nothing uses, keeps the others with the reason, on both fro
   )
   expect(sources.map(({ id }) => id)).not.toContain(added.source.id)
   expect(sources.map(({ id }) => id)).toContain(green)
+})
+
+test('selects every image a search finds, and deletes them but for those taken out', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(INDEXING_TIMEOUT + 60_000)
+  const folder = testInfo.outputPath()
+  for (const [name, colour] of [
+    ['zzheap-1.png', '#551144'],
+    ['zzheap-2.png', '#661144'],
+  ] as const) {
+    await cliResult(
+      E2E_STORE,
+      ['source', 'add', await picture(folder, name, colour), ...USER],
+      z.object({ source: z.object({ id: z.string() }) }),
+    )
+  }
+  await openLibrary(page)
+  // What a search finds by meaning can still change until every image is prepared.
+  await expect(page.getByText(/still being prepared/)).toBeHidden({
+    timeout: INDEXING_TIMEOUT,
+  })
+  await page.getByRole('searchbox', { name: 'Search images' }).fill('zzheap')
+  await expectFirst(page, 'zzheap-2.png', 'zzheap-1.png')
+
+  await page.getByRole('button', { name: /^Select all \d+$/ }).click()
+  await expect(page).toHaveURL(/[?&]select=all(&|$)/)
+  const others = grid(page).getByRole('button', {
+    name: /^Select (?!zzheap)/,
+  })
+  for (const other of await others.all()) {
+    await other.click({ modifiers: ['ControlOrMeta'] })
+  }
+  await expect(
+    details(page).getByRole('heading', { name: '2 images selected' }),
+  ).toBeVisible()
+  await details(page).getByRole('button', { name: 'Delete' }).click()
+  await page
+    .getByRole('alertdialog', { name: 'Delete 2 images?' })
+    .getByRole('button', { name: 'Delete' })
+    .click()
+
+  await expect(
+    grid(page).getByRole('button', { name: /^Select zzheap/ }),
+  ).toHaveCount(0)
+  const { sources } = await cliResult(
+    E2E_STORE,
+    ['source', 'list', ...USER],
+    SourcesResult,
+  )
+  const names = sources.map(({ fileName }) => fileName)
+  expect(names).toContain('green.png')
+  expect(names.filter((name) => name.startsWith('zzheap'))).toEqual([])
 })

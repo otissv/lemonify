@@ -1,24 +1,20 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import { uploadSource } from '@/features/documents/upload-source'
-import { listSources } from '@/features/sources/source-functions'
 import { SharpOptionsForm } from '@/features/workflows/sharp-options-form'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-}))
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
 }))
@@ -73,13 +69,13 @@ function Harness({
 
 function show(op: string, initial: Options = {}): void {
   latest = initial
-  render(<Harness op={op} initial={initial} />)
+  renderWithQuery(<Harness op={op} initial={initial} />)
 }
 
 describe('option controls', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
   })
 
   afterEach(() => {
@@ -572,7 +568,7 @@ describe('option controls', () => {
     })
 
     it('shows what undo restores in the grid', () => {
-      const { rerender } = render(
+      const { rerender } = renderWithQuery(
         <SharpOptionsForm
           op="affine"
           options={{
@@ -631,7 +627,7 @@ describe('option controls', () => {
     })
 
     it('uses one of your images', async () => {
-      vi.mocked(listSources).mockResolvedValue([ONE])
+      setLibrary(ONE)
       const user = userEvent.setup()
       show('boolean')
 
@@ -646,7 +642,7 @@ describe('option controls', () => {
     })
 
     it('removes the image', async () => {
-      vi.mocked(listSources).mockResolvedValue([MASK])
+      setLibrary(MASK)
       const user = userEvent.setup()
       show('boolean', { operand: 'src-mask' })
 
@@ -658,7 +654,7 @@ describe('option controls', () => {
     })
 
     it('collects several images for join channel', async () => {
-      vi.mocked(listSources).mockResolvedValue([ONE, TWO])
+      setLibrary(ONE, TWO)
       const user = userEvent.setup()
       show('joinChannel', { images: ['src-one', 'src-two'] })
 

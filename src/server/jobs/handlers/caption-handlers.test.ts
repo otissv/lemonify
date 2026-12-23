@@ -144,7 +144,7 @@ describe('CaptionPicturesHandler (AI tools decisions 86 and 88)', () => {
   })
 
   it("never captions a picture again, so a person's caption stays", async () => {
-    await captions.write('src-2', 'Mine.', '2026-12-01T00:00:00.000Z')
+    await captions.write('src-2', 'Mine.', '2026-12-01T00:00:00.000Z', null)
     const report = await runOne(item(pictures('src-2')))
     expect(report.outcome).toMatchObject({ result: { worked: 0 } })
     expect(engine.pictures).toEqual([])

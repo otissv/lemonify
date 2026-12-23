@@ -1,7 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 
 import { addUsedLayer } from '@/features/create-from/add-used-layer'
-import { ChoiceField } from '@/features/create-from/choice-field'
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { ItemChooser } from '@/features/create-from/item-chooser'
 import type { UsedLayerDialogProps } from '@/features/create-from/document-layer-dialog'
@@ -21,7 +20,7 @@ export function WorkflowLayerDialog({
   const setCreateFrom = useUiStore((state) => state.setCreateFrom)
   const workflows = useWorkflowChoices(itemId)
   const images = useImageChoices()
-  const [sourceId, setSourceId] = useState(NO_IMAGE)
+  const sourceId = images.chosen.value
   const { chosen } = workflows
 
   const handleOpenChange = useCallback(
@@ -51,18 +50,16 @@ export function WorkflowLayerDialog({
       title="Add workflow layer"
       description="Adds a layer that draws the workflow on the image you choose, at the size its canvas gives. It changes when the workflow does."
       submitLabel="Add"
-      problem={workflows.problem}
+      problem={workflows.problem ?? images.problem}
       busy={workflows.loading || chosen === undefined}
       onOpenChange={handleOpenChange}
       onSubmit={handleSubmit}
     >
       <ItemChooser label="Workflow" plural="workflows" items={workflows} />
-      <ChoiceField
+      <ItemChooser
         label="Image for its input layer"
-        value={sourceId}
-        choices={images}
-        disabled={false}
-        onChange={setSourceId}
+        plural="images"
+        items={images}
       />
     </CreateFromShell>
   )

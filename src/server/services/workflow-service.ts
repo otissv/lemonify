@@ -74,7 +74,6 @@ import type { UsedItems } from './used-items.ts'
 import type { Page } from '@/features/lists/list-query'
 import {
   freeNameQuerySchema,
-  newRunSchema,
   newWorkflowSchema,
   runListQuerySchema,
   workflowDetailsSchema,
@@ -92,7 +91,7 @@ import { checkedInput } from './checked-input.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { JobService } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
-import { toSourceSummary } from './source-service.ts'
+import { toSourceSummary } from './source-summary.ts'
 
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RUN = 'That run does not exist.'
@@ -104,7 +103,6 @@ const BAD_LIST = 'That is not a way to list workflows.'
 const BAD_RUN_LIST = 'That is not a way to list runs.'
 const BAD_NAME = 'That name is not valid.'
 const BAD_EDIT = 'That change is not valid.'
-const BAD_RUN = 'Those are not images to run the workflow on.'
 const NOTHING_TO_UNDO = 'There is nothing to undo.'
 const NOTHING_TO_REDO = 'There is nothing to redo.'
 const CANCEL_PASSES = 3
@@ -409,12 +407,6 @@ export class WorkflowService {
       workflowId: id,
     })
     this.#announce(actor.userId)
-  }
-
-  /** Starts the run a request asks for. */
-  startRun(actor: Actor, id: string, input: unknown): Promise<RunView> {
-    const { sourceIds } = checkedInput(newRunSchema, input, BAD_RUN)
-    return this.run(actor, id, sourceIds === undefined ? {} : { sourceIds })
   }
 
   /**

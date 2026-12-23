@@ -246,7 +246,10 @@ describe('running a workflow', () => {
 
   it("writes each input image's caption into its outputs as their alt text (AI tools decision 90)", async () => {
     const a = await t.uploadImage(t.ann, '#111111', 'a.png')
-    await t.app.captions.write(t.ann, a.id, 'A dark square.')
+    await t.app.captions.write(t.ann, a.id, {
+      revision: null,
+      text: 'A dark square.',
+    })
     const { run } = await startRun(
       definitionOf([a.id], createSharpStep('flip')),
     )
@@ -522,7 +525,7 @@ describe('running a workflow', () => {
       type: 'set-inputs',
       sourceIds: [keep.id],
     })
-    await t.app.sources.delete(t.ann, gone.id)
+    await t.app.sources.delete(t.ann, { ids: [gone.id] })
     await t.app.scheduler.start()
     const done = await runFinished(run.id)
     expect(done.state).toBe(RunState.Failed)

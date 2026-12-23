@@ -1,65 +1,52 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceSummary } from '@/features/documents/document'
 import { listDocuments } from '@/features/documents/documents-client'
-import {
-  getSourceUsage,
-  listSources,
-} from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflows-client'
-import { useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
-import { filterByQuery } from '@/features/app/sidebar-search'
-import {
-  searchLibrary,
-  searchWaiting,
-  similarImages,
-} from '@/features/sources/search-functions'
-import { MatchedBy } from '@/features/sources/search-match'
-import type { LibrarySearchResults } from '@/features/sources/search-match'
-import { useUiStore } from '@/store/ui-store'
 import { documentPage } from '@/test/document-fixtures'
+import {
+  byMeaning,
+  byName,
+  deleteImages,
+  getImageUsage,
+  getSearchWaiting,
+  libraryImage,
+  listImages,
+  listSimilarImages,
+  searchImages,
+  setLibrary,
+} from '@/test/images-client'
 import { renderApp } from '@/test/render-app'
-import { LibrarySort } from '@/features/library/library-view'
+import { uploadSource } from '@/features/documents/upload-source'
+import {
+  imageSearchChanged,
+  imagesChanged,
+  usageChanged,
+} from '@/features/sources/images-queries'
+import type { ImageSearchPage } from '@/features/sources/search-match'
 import { workflowPage } from '@/test/workflow-fixtures'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+vi.mock('@/features/documents/upload-source', () => ({ uploadSource: vi.fn() }))
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   createDocument: vi.fn(),
   updateDocument: vi.fn(),
   deleteDocument: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-  deleteSources: vi.fn(),
-  getSourceUsage: vi.fn(),
-}))
-vi.mock('@/features/sources/caption-functions', () => ({
-  imageCaption: vi.fn(async ({ data }: { data: { id: string } }) => ({
-    sourceId: data.id,
-    state: 'waiting',
-    text: null,
-    writtenBy: null,
-  })),
-  writeImageCaption: vi.fn(),
-}))
-vi.mock('@/features/sources/text-functions', () => ({
-  imageText: vi.fn(async ({ data }: { data: { id: string } }) => ({
-    sourceId: data.id,
-    state: 'waiting',
-    text: null,
-  })),
-  textScript: vi.fn(),
-  setTextScript: vi.fn(),
-}))
-vi.mock('@/features/sources/search-functions', () => ({
-  searchLibrary: vi.fn(),
-  similarImages: vi.fn(),
-  searchWaiting: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
@@ -71,20 +58,17 @@ vi.mock('@/features/workflows/workflows-client', () => ({
   freeWorkflowName: vi.fn(),
 }))
 
-function source(id: string, fileName: string, bytes = 2048): SourceSummary {
-  return {
-    id,
-    fileName,
-    mediaType: 'image/png',
-    bytes,
-    width: 640,
-    height: 480,
-  }
+const CAT = {
+  ...libraryImage('cat', 'cat.png', 3 * 1024 * 1024),
+  width: 640,
+  height: 480,
 }
-
-const CAT = source('cat', 'cat.png', 3 * 1024 * 1024)
-const DOG = source('dog', 'dog.jpg', 1024)
-const OWL = source('owl', 'owl.png', 5 * 1024)
+const DOG = {
+  ...libraryImage('dog', 'dog.jpg', 1024),
+  width: 640,
+  height: 480,
+}
+const OWL = libraryImage('owl', 'owl.png', 5 * 1024)
 
 function grid(): HTMLElement {
   return screen.getByRole('list', { name: 'Images' })
@@ -119,30 +103,52 @@ async function openLibrary(): Promise<ReturnType<typeof userEvent.setup>> {
   return user
 }
 
-/** The server's search as far as file names go, over the library the server lists, with no meaning matches. */
-function nameSearch() {
-  return async ({ data }: { data: { q: string } }) => ({
-    matches: filterByQuery(await listSources(), data.q, ({ fileName }) => [
-      fileName,
-    ]).map((found) => ({ source: found, by: MatchedBy.Name, score: null })),
+function searchBox(): HTMLElement {
+  return screen.getByRole('searchbox', { name: 'Search images' })
+}
+
+/** Types a search and waits for the images it finds. */
+async function searchFor(
+  user: ReturnType<typeof userEvent.setup>,
+  words: string,
+  ...found: ReadonlyArray<string>
+): Promise<void> {
+  await user.clear(searchBox())
+  if (words !== '') await user.type(searchBox(), words)
+  await waitFor(() => expect(shownNames()).toEqual(found))
+}
+
+async function sortBy(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+  ...shown: ReadonlyArray<string>
+): Promise<void> {
+  await user.click(screen.getByRole('combobox', { name: 'Sort images' }))
+  await user.click(await screen.findByRole('option', { name }))
+  await waitFor(() => expect(shownNames()).toEqual(shown))
+}
+
+function found(
+  items: ImageSearchPage['items'],
+  over: Partial<ImageSearchPage> = {},
+): ImageSearchPage {
+  return {
+    items,
+    total: items.length,
+    next: null,
+    previous: null,
     waiting: 0,
     notice: null,
-  })
+    ...over,
+  }
 }
 
 beforeEach(() => {
   resetStores()
-  vi.mocked(searchWaiting).mockResolvedValue(0)
-  vi.mocked(searchLibrary).mockImplementation(nameSearch())
-  vi.mocked(similarImages).mockResolvedValue({
-    matches: [],
-    waiting: 0,
-    notice: null,
-  })
+  localStorage.clear()
+  setLibrary(CAT, DOG, OWL)
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
-  vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
-  vi.mocked(getSourceUsage).mockResolvedValue([])
 })
 
 afterEach(() => {
@@ -197,13 +203,13 @@ describe('the library page', () => {
   })
 
   it('says when the library is empty', async () => {
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
     await renderApp('/library')
     expect(await screen.findByText('Your library is empty.')).toBeVisible()
   })
 
   it('says why the library could not be read', async () => {
-    vi.mocked(listSources).mockRejectedValue(new Error('Offline.'))
+    listImages.mockRejectedValue(new Error('Offline.'))
     await renderApp('/library')
     expect(await screen.findByRole('alert')).toHaveTextContent('Offline.')
   })
@@ -211,50 +217,30 @@ describe('the library page', () => {
   it('searches by file name and sorts by date, name or size', async () => {
     const user = await openLibrary()
 
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'png',
-    )
-    expect(shownNames()).toEqual(['cat.png', 'owl.png'])
-    await user.clear(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-    )
+    await searchFor(user, 'png', 'cat.png', 'owl.png')
+    await searchFor(user, '', 'cat.png', 'dog.jpg', 'owl.png')
 
-    const sort = screen.getByRole('combobox', { name: 'Sort by' })
-    expect(screen.queryByText('Sort by')).toBeNull()
-    await user.selectOptions(sort, 'Largest first')
-    expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
-    await user.selectOptions(sort, 'Name')
-    expect(shownNames()).toEqual(['cat.png', 'dog.jpg', 'owl.png'])
-    await user.selectOptions(sort, 'Oldest first')
-    expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
+    await sortBy(user, 'Largest first', 'cat.png', 'owl.png', 'dog.jpg')
+    await sortBy(user, 'Name', 'cat.png', 'dog.jpg', 'owl.png')
+    await sortBy(user, 'Oldest first', 'owl.png', 'dog.jpg', 'cat.png')
   })
 
-  it('keeps the search in the page address, so it is there again after a reload (UI persistence decision 2)', async () => {
+  it('keeps the search, order and page in the address, so they are there again after a reload (decision 20 of the API design)', async () => {
     const user = userEvent.setup()
     const { router } = await renderApp('/library')
     await screen.findByRole('button', { name: 'Select cat.png' })
 
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'png',
-    )
-    await waitFor(() => {
-      expect(router.state.location.search).toEqual({ q: 'png' })
-    })
-    await user.clear(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-    )
-    await waitFor(() => {
-      expect(router.state.location.search).toEqual({})
-    })
+    await searchFor(user, 'png', 'cat.png', 'owl.png')
+    expect(router.state.location.search).toEqual({ q: 'png' })
+    await sortBy(user, 'Oldest first', 'owl.png', 'cat.png')
+    expect(router.state.location.search).toEqual({ q: 'png', sort: 'oldest' })
+    await searchFor(user, '', 'owl.png', 'dog.jpg', 'cat.png')
+    expect(router.state.location.search).toEqual({ sort: 'oldest' })
   })
 
   it('keeps every letter typed quickly, before the address has caught up', async () => {
     const { router } = await renderApp('/library')
-    const box = await screen.findByRole('searchbox', {
-      name: 'Search the library',
-    })
+    const box = await screen.findByRole('searchbox', { name: 'Search images' })
 
     for (const text of ['o', 'ow', 'owl']) {
       fireEvent.change(box, { target: { value: text } })
@@ -265,7 +251,7 @@ describe('the library page', () => {
       expect(router.state.location.search).toEqual({ q: 'owl' })
     })
     expect(box).toHaveValue('owl')
-    expect(shownNames()).toEqual(['owl.png'])
+    await waitFor(() => expect(shownNames()).toEqual(['owl.png']))
   })
 
   it('follows the address when it changes, as on back and forward', async () => {
@@ -275,10 +261,9 @@ describe('the library page', () => {
     await act(async () => {
       await router.navigate({ to: '/library', search: { q: 'dog' } })
     })
+    await screen.findByRole('button', { name: 'Select dog.jpg' })
 
-    expect(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-    ).toHaveValue('dog')
+    expect(searchBox()).toHaveValue('dog')
     expect(shownNames()).toEqual(['dog.jpg'])
   })
 
@@ -286,9 +271,7 @@ describe('the library page', () => {
     await renderApp('/library?q=owl')
     await screen.findByRole('button', { name: 'Select owl.png' })
 
-    expect(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-    ).toHaveValue('owl')
+    expect(searchBox()).toHaveValue('owl')
     expect(shownNames()).toEqual(['owl.png'])
   })
 
@@ -309,24 +292,21 @@ describe('the library page', () => {
     expect(router.state.location.search).toEqual({})
   })
 
-  it('remembers the sort chosen (UI persistence decision 1)', async () => {
-    useUiStore.getState().setLibrarySort(LibrarySort.Largest)
+  it('opens with the search and order chosen last in this browser', async () => {
     const user = await openLibrary()
-    expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
+    await sortBy(user, 'Largest first', 'cat.png', 'owl.png', 'dog.jpg')
+    cleanup()
 
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Sort by' }),
-      'Name',
-    )
-    expect(useUiStore.getState().librarySort).toBe(LibrarySort.Name)
+    const { router } = await renderApp('/library')
+
+    await screen.findByRole('button', { name: 'Select owl.png' })
+    expect(router.state.location.search).toEqual({ sort: 'largest' })
+    expect(shownNames()).toEqual(['cat.png', 'owl.png', 'dog.jpg'])
   })
 
   it('says when no image matches the search', async () => {
     const user = await openLibrary()
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'zebra',
-    )
+    await user.type(searchBox(), 'zebra')
     expect(await screen.findByText('No images match “zebra”.')).toHaveAttribute(
       'role',
       'status',
@@ -335,18 +315,42 @@ describe('the library page', () => {
 })
 
 describe('search by meaning (AI tools decisions 80 to 83)', () => {
-  it('says it is searching, not that nothing matches, until the server answers', async () => {
-    let answer: (results: LibrarySearchResults) => void = () => undefined
-    vi.mocked(searchLibrary).mockReturnValue(
-      new Promise((resolve) => {
-        answer = resolve
-      }),
+  it('shows what the words find at once, then the images found by meaning too', async () => {
+    let answer: (page: ImageSearchPage) => void = () => undefined
+    searchImages.mockImplementation(({ meaning }) =>
+      meaning
+        ? new Promise((resolve) => {
+            answer = resolve
+          })
+        : Promise.resolve(found([byName(OWL)])),
     )
     const user = await openLibrary()
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'zebra',
+    await searchFor(user, 'owl', 'owl.png')
+
+    act(() => {
+      answer(found([byName(OWL), byMeaning(DOG, 0.2), byMeaning(CAT, 0.18)]))
+    })
+
+    await waitFor(() => {
+      expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
+    })
+    expect(searchImages).toHaveBeenCalledWith(
+      { q: 'owl', sort: 'newest', limit: 100, meaning: true },
+      expect.anything(),
     )
+  })
+
+  it('says it is searching, not that nothing matches, until the whole answer is there', async () => {
+    let answer: (page: ImageSearchPage) => void = () => undefined
+    searchImages.mockImplementation(({ meaning }) =>
+      meaning
+        ? new Promise((resolve) => {
+            answer = resolve
+          })
+        : Promise.resolve(found([])),
+    )
+    const user = await openLibrary()
+    await user.type(searchBox(), 'zebra')
     expect(await screen.findByText('Searching…')).toHaveAttribute(
       'role',
       'status',
@@ -354,43 +358,19 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
     expect(screen.queryByText('No images match “zebra”.')).toBeNull()
 
     act(() => {
-      answer({ matches: [], waiting: 0, notice: null })
+      answer(found([]))
     })
     expect(await screen.findByText('No images match “zebra”.')).toBeVisible()
     expect(screen.queryByText('Searching…')).toBeNull()
   })
 
-  it('shows the name matches first, then the images the server found by meaning', async () => {
-    vi.mocked(searchLibrary).mockResolvedValue({
-      matches: [
-        { source: OWL, by: MatchedBy.Name, score: null },
-        { source: DOG, by: MatchedBy.Meaning, score: 0.2 },
-        { source: CAT, by: MatchedBy.Meaning, score: 0.18 },
-      ],
-      waiting: 0,
-      notice: null,
-    })
-    const user = await openLibrary()
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'owl',
-    )
-
-    await waitFor(() => {
-      expect(shownNames()).toEqual(['owl.png', 'dog.jpg', 'cat.png'])
-    })
-    expect(vi.mocked(searchLibrary)).toHaveBeenLastCalledWith({
-      data: { q: 'owl' },
-    })
-  })
-
   it('says how many images are still being prepared, and why meaning matches are missing', async () => {
-    vi.mocked(searchWaiting).mockResolvedValue(2)
-    vi.mocked(searchLibrary).mockResolvedValue({
-      matches: [],
-      waiting: 1,
-      notice: 'Search by meaning is not ready yet. Try again in a moment.',
-    })
+    getSearchWaiting.mockResolvedValue({ waiting: 2 })
+    searchImages.mockResolvedValue(
+      found([], {
+        notice: 'Search by meaning is not ready yet. Try again in a moment.',
+      }),
+    )
     const user = await openLibrary()
     expect(
       await screen.findByText(
@@ -398,32 +378,24 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
       ),
     ).toHaveAttribute('role', 'status')
 
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'zebra',
-    )
+    await user.type(searchBox(), 'zebra')
     expect(
       await screen.findByText(
-        '1 image is still being prepared for search by meaning.',
-      ),
-    ).toBeVisible()
-    expect(
-      screen.getByText(
         'Search by meaning is not ready yet. Try again in a moment.',
       ),
     ).toBeVisible()
   })
 
   it('reads the waiting count again when pictures were worked out', async () => {
-    vi.mocked(searchWaiting).mockResolvedValueOnce(3).mockResolvedValue(0)
-    await openLibrary()
+    getSearchWaiting
+      .mockResolvedValueOnce({ waiting: 3 })
+      .mockResolvedValue({ waiting: 0 })
+    const { queryClient } = await renderApp('/library')
     await screen.findByText(
       '3 images are still being prepared for search by meaning.',
     )
 
-    act(() => {
-      useLibraryStore.getState().noteSearchChanged()
-    })
+    await act(() => imageSearchChanged(queryClient))
 
     await waitFor(() => {
       expect(
@@ -433,13 +405,9 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
   })
 
   it('shows the images most like the one selected, kept in the address, and goes back to every image', async () => {
-    vi.mocked(similarImages).mockResolvedValue({
-      matches: [
-        { source: OWL, by: MatchedBy.Meaning, score: 0.9 },
-        { source: DOG, by: MatchedBy.Meaning, score: 0.4 },
-      ],
+    listSimilarImages.mockResolvedValue({
+      items: [byMeaning(OWL, 0.9), byMeaning(DOG, 0.4)],
       waiting: 0,
-      notice: null,
     })
     const user = userEvent.setup()
     const { router } = await renderApp('/library')
@@ -458,15 +426,31 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
       expect(shownNames()).toEqual(['owl.png', 'dog.jpg'])
     })
     expect(router.state.location.search).toEqual({ similar: 'cat' })
-    expect(vi.mocked(similarImages)).toHaveBeenCalledWith({
-      data: { id: 'cat' },
-    })
+    expect(listSimilarImages).toHaveBeenCalledWith('cat', expect.anything())
 
     await user.click(screen.getByRole('button', { name: 'Show all images' }))
     await waitFor(() => {
       expect(shownNames()).toHaveLength(3)
     })
-    expect(router.state.location.search).toEqual({})
+    expect(router.state.location.search).not.toHaveProperty('similar')
+  })
+
+  it('leaves the images like one for a search of the whole library', async () => {
+    listSimilarImages.mockResolvedValue({
+      items: [byMeaning(OWL, 0.9)],
+      waiting: 0,
+    })
+    const user = userEvent.setup()
+    const { router } = await renderApp('/library?similar=cat')
+    await screen.findByRole('button', { name: 'Select owl.png' })
+
+    await searchFor(user, 'dog', 'dog.jpg')
+
+    expect(router.state.location.search).toMatchObject({ q: 'dog' })
+    expect(router.state.location.search).not.toHaveProperty('similar')
+    expect(
+      screen.queryByRole('heading', { name: 'Images like cat.png' }),
+    ).toBeNull()
   })
 
   it('offers More like this for one image only', async () => {
@@ -483,7 +467,7 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
   })
 
   it('says why the images like one could not be shown', async () => {
-    vi.mocked(similarImages).mockRejectedValue(
+    listSimilarImages.mockRejectedValue(
       new Error(
         'This image is still being prepared for search. Try again in a moment.',
       ),
@@ -493,6 +477,104 @@ describe('search by meaning (AI tools decisions 80 to 83)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'This image is still being prepared for search. Try again in a moment.',
     )
+  })
+})
+
+describe('more images than a page holds', () => {
+  const MANY = Array.from({ length: 250 }, (_, index) =>
+    libraryImage(`i${index}`, `photo-${index}.png`),
+  )
+
+  beforeEach(() => setLibrary(...MANY))
+
+  async function openMany(path = '/library') {
+    const user = userEvent.setup()
+    const { router } = await renderApp(path)
+    await screen.findByRole('list', { name: 'Images' })
+    return { user, router }
+  }
+
+  it('shows a page at a time, with the page in the address and how many there are in all', async () => {
+    const { user, router } = await openMany()
+    expect(await screen.findByText('250 images')).toBeVisible()
+    expect(shownNames()).toHaveLength(100)
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    await screen.findByRole('button', { name: 'Select photo-100.png' })
+    expect(router.state.location.search).toEqual({ after: '100' })
+    expect(shownNames()).toHaveLength(100)
+  })
+
+  it('selects every image on every page, not only those on screen (decision 21 of the API design)', async () => {
+    const { user, router } = await openMany()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Select all 250' }),
+    )
+
+    expect(
+      await within(details()).findByRole('heading', {
+        name: '250 images selected',
+      }),
+    ).toBeVisible()
+    expect(router.state.location.search).toEqual({ select: 'all' })
+    await user.click(screen.getByRole('button', { name: 'Select photo-3.png' }))
+    await waitFor(() => {
+      expect(router.state.location.search).not.toHaveProperty('select')
+    })
+  })
+
+  it('offers all of a search only once it knows everything the search finds', async () => {
+    const [first, second, third] = MANY
+    if (!first || !second || !third) throw new Error('There are no images.')
+    let answer: (page: ImageSearchPage) => void = () => undefined
+    searchImages.mockImplementation(({ meaning }) =>
+      meaning
+        ? new Promise((resolve) => {
+            answer = resolve
+          })
+        : Promise.resolve(found([byName(first), byName(second)])),
+    )
+    await openMany('/library?q=photo&select=all')
+    await waitFor(() => expect(shownNames()).toHaveLength(2))
+    expect(screen.queryByRole('button', { name: /^Select all/ })).toBeNull()
+    expect(
+      within(details()).getByRole('heading', { name: 'photo-0.png' }),
+    ).toBeVisible()
+
+    act(() => {
+      answer(found([byName(first), byName(second), byMeaning(third, 0.2)]))
+    })
+
+    expect(
+      await within(details()).findByRole('heading', {
+        name: '3 images selected',
+      }),
+    ).toBeVisible()
+  })
+
+  it('takes one image out of all of them, and deletes the rest by the search and not by their ids', async () => {
+    const { user } = await openMany('/library?q=photo-1')
+    await user.click(await screen.findByRole('button', { name: /^Select all/ }))
+    await toggle(user, 'Select photo-1.png')
+    await user.click(within(details()).getByRole('button', { name: 'Delete' }))
+    await user.click(
+      within(
+        await screen.findByRole('alertdialog', { name: 'Delete 110 images?' }),
+      ).getByRole('button', { name: 'Delete' }),
+    )
+
+    await waitFor(() => {
+      expect(deleteImages).toHaveBeenCalledWith({
+        all: true,
+        q: 'photo-1',
+        sort: 'newest',
+        except: ['i1'],
+        count: 110,
+      })
+    })
+    await waitFor(() => expect(shownNames()).toEqual(['photo-1.png']))
   })
 })
 
@@ -558,17 +640,12 @@ describe('selecting images', () => {
     await user.click(screen.getByRole('button', { name: 'Select cat.png' }))
     await toggle(user, 'Select dog.jpg')
 
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'cat',
-    )
+    await searchFor(user, 'cat', 'cat.png')
 
     expect(
       within(details()).getByRole('heading', { name: 'cat.png' }),
     ).toBeVisible()
-    await user.clear(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-    )
+    await searchFor(user, '', 'cat.png', 'dog.jpg', 'owl.png')
     expect(
       screen.getByRole('button', { name: 'Select dog.jpg' }),
     ).toHaveAttribute('aria-pressed', 'false')
@@ -576,10 +653,7 @@ describe('selecting images', () => {
 
   it('selects with the keyboard: Ctrl+A for every image shown, Shift for a run, Ctrl to add one, Escape for the last one chosen', async () => {
     const user = await openLibrary()
-    await user.type(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-      'png',
-    )
+    await searchFor(user, 'png', 'cat.png', 'owl.png')
 
     screen.getByRole('button', { name: 'Select cat.png' }).focus()
     await user.keyboard('{Control>}a{/Control}')
@@ -592,9 +666,7 @@ describe('selecting images', () => {
       within(details()).getByRole('heading', { name: 'cat.png' }),
     ).toBeVisible()
 
-    await user.clear(
-      screen.getByRole('searchbox', { name: 'Search the library' }),
-    )
+    await searchFor(user, '', 'cat.png', 'dog.jpg', 'owl.png')
     screen.getByRole('button', { name: 'Select cat.png' }).focus()
     await user.keyboard('{Enter}')
     screen.getByRole('button', { name: 'Select owl.png' }).focus()
@@ -615,7 +687,7 @@ describe('selecting images', () => {
 
 describe('what uses an image', () => {
   it('lists the documents and workflows that use it, as links, and keeps Delete off with the reason', async () => {
-    vi.mocked(getSourceUsage).mockResolvedValue([
+    getImageUsage.mockResolvedValue([
       { kind: 'document', id: 'doc-1', name: 'Poster' },
       { kind: 'workflow', id: 'flow-1', name: 'Thumbnails' },
     ])
@@ -633,7 +705,7 @@ describe('what uses an image', () => {
     ])
     expect(links[0]).toHaveTextContent('Poster')
     expect(links[1]).toHaveTextContent('Thumbnails')
-    expect(getSourceUsage).toHaveBeenCalledWith({ data: { id: 'cat' } })
+    expect(getImageUsage).toHaveBeenCalledWith('cat', expect.anything())
     const remove = within(details()).getByRole('button', { name: 'Delete' })
     expect(remove).toBeDisabled()
     expect(remove).toHaveAccessibleDescription(
@@ -659,7 +731,7 @@ describe('what uses an image', () => {
   })
 
   it('says why what uses it could not be found', async () => {
-    vi.mocked(getSourceUsage).mockRejectedValue(new Error('Offline.'))
+    getImageUsage.mockRejectedValue(new Error('Offline.'))
     const user = await openLibrary()
     await user.click(screen.getByRole('button', { name: 'Select dog.jpg' }))
 
@@ -671,12 +743,15 @@ describe('what uses an image', () => {
 
 describe('changes made elsewhere', () => {
   it('shows images added and deleted in another tab or with the command line, and lets go of a deleted one', async () => {
-    const user = await openLibrary()
-    await user.click(screen.getByRole('button', { name: 'Select dog.jpg' }))
-    const FOX = source('fox', 'fox.png')
-    vi.mocked(listSources).mockResolvedValue([FOX, CAT, OWL])
+    const user = userEvent.setup()
+    const { queryClient } = await renderApp('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Select dog.jpg' }),
+    )
+    setLibrary(libraryImage('fox', 'fox.png'), CAT, OWL)
 
-    await act(() => useLibraryStore.getState().refreshSources())
+    await act(() => imagesChanged(queryClient))
+    await screen.findByRole('button', { name: 'Select fox.png' })
 
     expect(shownNames()).toEqual(['fox.png', 'cat.png', 'owl.png'])
     expect(
@@ -685,16 +760,17 @@ describe('changes made elsewhere', () => {
   })
 
   it('reads again what uses the selected image when documents or workflows change', async () => {
-    const user = await openLibrary()
-    await user.click(screen.getByRole('button', { name: 'Select dog.jpg' }))
+    const user = userEvent.setup()
+    const { queryClient } = await renderApp('/library')
+    await user.click(
+      await screen.findByRole('button', { name: 'Select dog.jpg' }),
+    )
     await within(details()).findByText('Nothing uses this image.')
-    vi.mocked(getSourceUsage).mockResolvedValue([
+    getImageUsage.mockResolvedValue([
       { kind: 'workflow', id: 'flow-1', name: 'Thumbnails' },
     ])
 
-    act(() => {
-      useLibraryStore.getState().noteUsageChanged()
-    })
+    await act(() => usageChanged(queryClient))
 
     expect(
       await within(details()).findByRole('link', { name: 'Thumbnails' }),
@@ -707,16 +783,10 @@ describe('changes made elsewhere', () => {
 
 describe('uploading', () => {
   it('shows how far each upload has got', async () => {
-    const upload = vi.fn(
-      (
-        _file: File,
-        onProgress?: (progress: { loaded: number; total: number }) => void,
-      ) => {
-        onProgress?.({ loaded: 1, total: 4 })
-        return new Promise<SourceSummary>(() => undefined)
-      },
-    )
-    useLibraryStore.setState({ upload })
+    vi.mocked(uploadSource).mockImplementation((_file, onProgress) => {
+      onProgress?.({ loaded: 1, total: 4 })
+      return new Promise<SourceSummary>(() => undefined)
+    })
     const user = await openLibrary()
 
     await user.upload(screen.getByLabelText('Upload images… file'), [
@@ -735,9 +805,7 @@ describe('uploading', () => {
   })
 
   it('keeps the uploads when the page is left and opened again', async () => {
-    useLibraryStore.setState({
-      upload: vi.fn().mockResolvedValue(source('new', 'new.png')),
-    })
+    vi.mocked(uploadSource).mockResolvedValue(libraryImage('new', 'new.png'))
     const user = userEvent.setup()
     const { router } = await renderApp('/library')
     await screen.findByRole('button', { name: 'Select cat.png' })
@@ -759,11 +827,9 @@ describe('uploading', () => {
   })
 
   it('uploads every image chosen, one after another, saying how each went', async () => {
-    const upload = vi
-      .fn()
-      .mockResolvedValueOnce(source('new', 'new.png'))
+    vi.mocked(uploadSource)
+      .mockResolvedValueOnce(libraryImage('new', 'new.png'))
       .mockRejectedValueOnce(new Error('That file is not an image.'))
-    useLibraryStore.setState({ upload })
     const user = await openLibrary()
 
     await user.upload(screen.getByLabelText('Upload images… file'), [
@@ -780,15 +846,14 @@ describe('uploading', () => {
     expect(within(uploads).getByText(/new\.png/)).toHaveTextContent(
       'new.png: Uploaded',
     )
-    expect(upload).toHaveBeenCalledTimes(2)
+    expect(uploadSource).toHaveBeenCalledTimes(2)
     expect(
       screen.getByRole('status', { name: 'Upload progress' }),
     ).toHaveTextContent('1 of 2 uploaded, 1 failed')
   })
 
   it('uploads images dropped on the page, and refuses what is not an image without sending it', async () => {
-    const upload = vi.fn().mockResolvedValue(source('new', 'new.png'))
-    useLibraryStore.setState({ upload })
+    vi.mocked(uploadSource).mockResolvedValue(libraryImage('new', 'new.png'))
     await openLibrary()
     const zone = screen.getByRole('region', { name: 'Library images' })
     const files = [
@@ -809,16 +874,14 @@ describe('uploading', () => {
     expect(within(uploads).getByText(/notes\.txt/)).toHaveTextContent(
       'notes.txt: Only images can be uploaded.',
     )
-    expect(upload).toHaveBeenCalledTimes(1)
+    expect(uploadSource).toHaveBeenCalledTimes(1)
     expect(
       screen.queryByText('Drop images to upload them'),
     ).not.toBeInTheDocument()
   })
 
   it('clears the finished uploads from the list', async () => {
-    useLibraryStore.setState({
-      upload: vi.fn().mockResolvedValue(source('new', 'new.png')),
-    })
+    vi.mocked(uploadSource).mockResolvedValue(libraryImage('new', 'new.png'))
     const user = await openLibrary()
     await user.upload(screen.getByLabelText('Upload images… file'), [
       new File(['a'], 'new.png', { type: 'image/png' }),

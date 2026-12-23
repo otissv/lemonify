@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 
 import { onlyMethods } from '@/server/http/api-methods'
 import { protectedRoute } from '@/server/http/route-guard'
-import { guardLutUpload } from '@/server/http/upload-guard'
+import { guardLutUpload, receivedUpload } from '@/server/http/upload-guard'
 import { toLutSummary } from '@/server/services/lut-service'
 
 const CREATED = 201
@@ -12,7 +12,10 @@ const importLut = protectedRoute<Record<string, never>>(
   'upload',
   async ({ request, actor, runtime }) => {
     const { app } = runtime
-    const upload = guardLutUpload(request, app.config.maxUploadBytes)
+    const upload = guardLutUpload(
+      receivedUpload(Object.fromEntries(request.headers), request.body),
+      app.config.maxUploadBytes,
+    )
     const lut = await app.luts.import(actor, upload.body, upload.fileName)
     return Response.json(
       { data: [toLutSummary(lut)], error: '' },

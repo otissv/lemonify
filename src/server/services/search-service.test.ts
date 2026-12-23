@@ -20,7 +20,7 @@ import type { JobRecord } from '../jobs/job-types.ts'
 import { FixedClock, SequenceIds } from '../testing/fakes.ts'
 import { JobService } from './job-service.ts'
 import { MAX_MATCHES, MatchedBy, SearchService } from './search-service.ts'
-import type { SearchResults } from './search-service.ts'
+import type { ImageMatch } from '@/features/sources/search-match'
 
 const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
@@ -99,8 +99,8 @@ async function addPicture(
   if (kept !== undefined) await search.put(id, MODEL, kept, NOW)
 }
 
-function ids(results: SearchResults): string[] {
-  return results.matches.map(({ source }) => source.id)
+function ids({ items }: { items: ImageMatch[] }): string[] {
+  return items.map(({ image }) => image.id)
 }
 
 beforeEach(() => {
@@ -132,8 +132,6 @@ beforeEach(() => {
   service = new SearchService({
     sources,
     search,
-    captions,
-    texts: pictureTexts,
     jobs,
     jobDao,
     model: MODEL,
@@ -191,7 +189,7 @@ describe('SearchService: working pictures out (AI tools decision 80)', () => {
     await addPicture('src-1', 'cat.png', undefined)
     await addPicture('src-2', 'dog.png', numbers(1))
     await addPicture('src-3', 'broken.png', null)
-    expect(await service.waiting(ANN)).toBe(1)
+    expect(await service.waiting(ANN)).toEqual({ waiting: 1 })
   })
 })
 
@@ -206,15 +204,15 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
   })
 
   it('shows name matches first, then pictures within 0.03 of the best meaning match, closest first, each once', async () => {
-    const results = await service.search(ANN, 'cat')
+    const results = await service.search(ANN, { q: 'cat' })
     expect(ids(results)).toEqual(['cat-named', 'cat-photo', 'cat-close'])
-    expect(results.matches.map(({ by }) => by)).toEqual([
+    expect(results.items.map(({ by }) => by)).toEqual([
       MatchedBy.Name,
       MatchedBy.Meaning,
       MatchedBy.Meaning,
     ])
-    expect(results.matches[1]?.score).toBeCloseTo(0.2, 5)
-    expect(results.matches[0]?.score).toBeNull()
+    expect(results.items[1]?.score).toBeCloseTo(0.2, 5)
+    expect(results.items[0]?.score).toBeNull()
     expect(results).toMatchObject({ waiting: 0, notice: null })
   })
 
@@ -225,16 +223,16 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
       'A grey Cat asleep on a sofa.',
       NOW,
     )
-    await captions.write('cat-named', 'A cat on a mat.', NOW)
+    await captions.write('cat-named', 'A cat on a mat.', NOW, null)
     await captions.putModel('cat-close', 'florence', null, NOW)
-    const results = await service.search(ANN, 'cat asleep')
-    expect(results.matches.slice(0, 1)).toEqual([
+    const results = await service.search(ANN, { q: 'cat asleep' })
+    expect(results.items.slice(0, 1)).toEqual([
       expect.objectContaining({ by: MatchedBy.Caption, score: null }),
     ])
     expect(ids(results)[0]).toBe('far')
-    const cats = await service.search(ANN, 'cat')
+    const cats = await service.search(ANN, { q: 'cat' })
     expect(ids(cats)).toEqual(['cat-named', 'far', 'cat-photo', 'cat-close'])
-    expect(cats.matches.map(({ by }) => by)).toEqual([
+    expect(cats.items.map(({ by }) => by)).toEqual([
       MatchedBy.Name,
       MatchedBy.Caption,
       MatchedBy.Meaning,
@@ -243,17 +241,17 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
   })
 
   it('shows read text matches after caption matches, each picture once (AI tools decision 96)', async () => {
-    await captions.write('far', 'A cat on a sign.', NOW)
+    await captions.write('far', 'A cat on a sign.', NOW, null)
     await pictureTexts.put('cat-close', 'latin', 'CAT CAFÉ\nopen daily', NOW)
     await pictureTexts.put('far', 'latin', 'cat', NOW)
-    const results = await service.search(ANN, 'cat café')
-    expect(results.matches[0]).toEqual(
+    const results = await service.search(ANN, { q: 'cat café' })
+    expect(results.items[0]).toEqual(
       expect.objectContaining({ by: MatchedBy.Text, score: null }),
     )
     expect(ids(results)[0]).toBe('cat-close')
-    const cats = await service.search(ANN, 'cat')
+    const cats = await service.search(ANN, { q: 'cat' })
     expect(
-      cats.matches.slice(0, 3).map(({ source, by }) => [source.id, by]),
+      cats.items.slice(0, 3).map(({ image, by }) => [image.id, by]),
     ).toEqual([
       ['cat-named', MatchedBy.Name],
       ['far', MatchedBy.Caption],
@@ -263,18 +261,18 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
 
   it("never finds another person's pictures", async () => {
     await captions.putModel('bea-cat', 'florence', 'A dog.', NOW)
-    expect(ids(await service.search(ANN, 'dog'))).not.toContain('bea-cat')
-    const results = await service.search(BEA, 'cat')
+    expect(ids(await service.search(ANN, { q: 'dog' }))).not.toContain(
+      'bea-cat',
+    )
+    const results = await service.search(BEA, { q: 'cat' })
     expect(ids(results)).toEqual(['bea-cat'])
   })
 
   it('shows the closest few for a search with no real match', async () => {
     texts.set('castle', numbers(5, 1, 6))
-    const results = await service.search(ANN, 'castle')
-    expect(results.matches.length).toBeGreaterThan(0)
-    expect(results.matches.every(({ by }) => by === MatchedBy.Meaning)).toBe(
-      true,
-    )
+    const results = await service.search(ANN, { q: 'castle' })
+    expect(results.items.length).toBeGreaterThan(0)
+    expect(results.items.every(({ by }) => by === MatchedBy.Meaning)).toBe(true)
   })
 
   it('shows at most 50 meaning matches', async () => {
@@ -286,14 +284,18 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
         'ann',
         5,
       )
-    const results = await service.search(ANN, 'cat')
-    const meaning = results.matches.filter(({ by }) => by === MatchedBy.Meaning)
+    const { items, total } = await service.search(ANN, {
+      q: 'cat',
+      limit: 100,
+    })
+    const meaning = items.filter(({ by }) => by === MatchedBy.Meaning)
     expect(meaning).toHaveLength(MAX_MATCHES)
+    expect(total).toBe(items.length)
   })
 
   it('works the text out once and keeps its numbers for the next search', async () => {
-    await service.search(ANN, 'cat')
-    await service.search(ANN, ' cat ')
+    await service.search(ANN, { q: 'cat' })
+    await service.search(ANN, { q: ' cat ' })
     const textJobs = (await jobDao.list('ann', {})).filter(
       ({ kind }) => kind === JobKind.SearchText,
     )
@@ -304,7 +306,7 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
     await addPicture('only', 'cat.png', undefined, 'cara')
     const results = await service.search(
       { userId: 'cara', name: 'Cara' },
-      'cat',
+      { q: 'cat' },
     )
     expect(ids(results)).toEqual(['only'])
     expect(results.waiting).toBe(1)
@@ -313,11 +315,11 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
 
   it('says why meaning matches are missing when the text could not be worked out', async () => {
     mode = 'fail'
-    const failed = await service.search(ANN, 'cat')
+    const failed = await service.search(ANN, { q: 'cat' })
     expect(ids(failed)).toEqual(['cat-named'])
     expect(failed.notice).toBe('Search by meaning failed.')
     mode = 'hold'
-    const waited = await service.search(ANN, 'kitten')
+    const waited = await service.search(ANN, { q: 'kitten' })
     expect(waited.notice).toBe(
       'Search by meaning is not ready yet. Try again in a moment.',
     )
@@ -329,10 +331,77 @@ describe('SearchService: search (AI tools decisions 81 and 82)', () => {
   })
 
   it('refuses an empty search or one over 200 characters', async () => {
-    await expect(service.search(ANN, '   ')).rejects.toThrow(ValidationError)
-    await expect(service.search(ANN, 'a'.repeat(201))).rejects.toThrow(
+    await expect(service.search(ANN, { q: '   ' })).rejects.toThrow(
       ValidationError,
     )
+    await expect(service.search(ANN, { q: 'a'.repeat(201) })).rejects.toThrow(
+      ValidationError,
+    )
+  })
+})
+
+describe('SearchService: pages and what a request chose', () => {
+  beforeEach(async () => {
+    texts.set('cat', numbers(0))
+    await addPicture('a', 'cat 10.png', numbers(1), 'ann', 1)
+    await addPicture('b', 'cat 2.png', numbers(2), 'ann', 2)
+    await addPicture('c', 'dog.png', numbers(0, 0.9), 'ann', 3)
+    await addPicture('d', 'cat 3.png', numbers(3), 'ann', 4)
+    await addPicture('bea-cat', 'cat.png', numbers(0), 'bea', 1)
+  })
+
+  it('sorts the name matches as asked and gives them a page at a time, the meaning matches last', async () => {
+    const asked = { q: 'cat', sort: 'name', limit: 2 }
+    const first = await service.search(ANN, asked)
+    expect(ids(first)).toEqual(['b', 'd'])
+    expect(first).toMatchObject({ total: 4, previous: null })
+    const second = await service.search(ANN, { ...asked, after: first.next })
+    expect(ids(second)).toEqual(['a', 'c'])
+    expect(second.next).toBeNull()
+    expect(
+      ids(await service.search(ANN, { ...asked, before: second.previous })),
+    ).toEqual(['b', 'd'])
+  })
+
+  it('goes on from where a deleted picture was', async () => {
+    const asked = { q: 'cat', sort: 'name', limit: 2 }
+    const { next } = await service.search(ANN, asked)
+    await sources.delete('d')
+    expect(ids(await service.search(ANN, { ...asked, after: next }))).toEqual([
+      'a',
+      'c',
+    ])
+  })
+
+  it('refuses a cursor of another search', async () => {
+    const { next } = await service.search(ANN, { q: 'cat', limit: 1 })
+    await expect(
+      service.search(ANN, { q: 'dog', limit: 1, after: next }),
+    ).rejects.toThrow(ValidationError)
+  })
+
+  it('takes the images named, all the search finds, or the whole library, without those left out', async () => {
+    expect(await service.chosen(ANN, { ids: ['a', 'b', 'a'] })).toEqual([
+      'a',
+      'b',
+    ])
+    const all = { all: true, sort: 'oldest', except: ['b'] } as const
+    const chosen = { ...all, except: [...all.except] }
+    expect(await service.chosen(ANN, chosen)).toEqual(['a', 'c', 'd'])
+    expect(await service.chosen(ANN, { ...chosen, q: 'cat' })).toEqual([
+      'a',
+      'd',
+      'c',
+    ])
+  })
+
+  it('refuses all of a search that no longer finds as many as the person saw', async () => {
+    const all = { all: true, sort: 'oldest', except: ['b'] } as const
+    const seen = { ...all, except: [...all.except] }
+    expect(await service.chosen(ANN, { ...seen, count: 3 })).toHaveLength(3)
+    await expect(
+      service.chosen(ANN, { ...seen, count: 2 }),
+    ).rejects.toMatchObject({ code: 'selection_changed', field: 'count' })
   })
 })
 
@@ -349,7 +418,7 @@ describe('SearchService: More like this (AI tools decision 83)', () => {
   it("ranks the person's other pictures by how close they are to this one, with no model run", async () => {
     const results = await service.similar(ANN, 'start')
     expect(ids(results)).toEqual(['near', 'far'])
-    expect(results.matches[0]?.score).toBeCloseTo(0.9, 5)
+    expect(results.items[0]?.score).toBeCloseTo(0.9, 5)
     expect(results.waiting).toBe(1)
     expect(await jobDao.list('ann', {})).toEqual([])
   })

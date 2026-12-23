@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import { signOut } from '@/features/auth/auth-client'
 import {
   changeDocument,
@@ -23,8 +24,6 @@ import {
   requestWorkflowPreview,
   requestWorkflowThumbnails,
 } from '@/features/render/render-functions'
-import { listSources } from '@/features/sources/source-functions'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import {
   getWorkflow,
   changeWorkflow,
@@ -48,6 +47,11 @@ import { pipelineOf } from '@/test/pipelines'
 import { workflowView, workflowPage, runPage } from '@/test/workflow-fixtures'
 import { resetStores } from '@/store/reset-stores'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -65,10 +69,6 @@ vi.mock('@/features/documents/download-document', () => ({
 }))
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
@@ -119,7 +119,6 @@ async function openMenu(
 describe('AppMenuBar', () => {
   beforeEach(() => {
     resetStores()
-    useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
@@ -206,7 +205,7 @@ describe('AppMenuBar', () => {
 
     it('opens a document on an image from the library', async () => {
       const opened = documentView([], DOCUMENT_ID, 'one.png')
-      vi.mocked(listSources).mockResolvedValue([opened.source])
+      setLibrary(opened.source)
       vi.mocked(createDocument).mockResolvedValue(opened)
       vi.mocked(getDocument).mockResolvedValue(opened)
       const user = userEvent.setup()
@@ -267,7 +266,7 @@ describe('AppMenuBar', () => {
     })
 
     it('opens the last document or workflow from Editor and Workflow in the View menu', async () => {
-      vi.mocked(listSources).mockResolvedValue([])
+      setLibrary()
       const user = userEvent.setup()
       const { router } = await renderApp('/luts')
 
@@ -285,7 +284,7 @@ describe('AppMenuBar', () => {
     })
 
     it('shows the LUTs page from the View menu', async () => {
-      vi.mocked(listSources).mockResolvedValue([])
+      setLibrary()
       const user = userEvent.setup()
       const { router } = await renderApp()
 
@@ -301,7 +300,7 @@ describe('AppMenuBar', () => {
     })
 
     it('shows the library page from the View menu', async () => {
-      vi.mocked(listSources).mockResolvedValue([])
+      setLibrary()
       const user = userEvent.setup()
       const { router } = await renderApp()
 
@@ -405,7 +404,7 @@ describe('AppMenuBar', () => {
       const view = documentView([BLUR])
       vi.mocked(getDocument).mockResolvedValue(view)
       echoChanges(vi.mocked(changeDocument), view)
-      vi.mocked(listSources).mockResolvedValue([OTHER])
+      setLibrary(OTHER)
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
       await screen.findByRole('dialog', { name: 'Tools' })
@@ -505,7 +504,7 @@ describe('AppMenuBar', () => {
       const view = documentView([BLUR])
       vi.mocked(getDocument).mockResolvedValue(view)
       echoChanges(vi.mocked(changeDocument), view)
-      vi.mocked(listSources).mockResolvedValue([OTHER])
+      setLibrary(OTHER)
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
       await screen.findByRole('dialog', { name: 'Tools' })
@@ -539,8 +538,8 @@ describe('AppMenuBar', () => {
       const view = documentView()
       vi.mocked(getDocument).mockResolvedValue(view)
       echoChanges(vi.mocked(changeDocument), view)
-      vi.mocked(listSources).mockResolvedValue([])
-      useLibraryStore.setState({ upload: vi.fn().mockResolvedValue(OTHER) })
+      setLibrary()
+      vi.mocked(uploadSource).mockResolvedValue(OTHER)
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
       await screen.findByRole('dialog', { name: 'Tools' })
@@ -770,7 +769,7 @@ describe('AppMenuBar', () => {
       const user = userEvent.setup()
       await renderApp(`/documents/${DOCUMENT_ID}`)
       await screen.findByRole('img', { name: 'one.png' })
-      const originalUrl = `/api/sources/source-${DOCUMENT_ID}`
+      const originalUrl = `/api/v1/images/source-${DOCUMENT_ID}/file`
       await screen.findByRole('dialog', { name: 'Tools' })
 
       const edit = await openMenu(user, 'Edit')

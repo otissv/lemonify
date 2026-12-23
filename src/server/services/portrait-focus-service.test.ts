@@ -359,7 +359,7 @@ describe('working the depth out on the server (decisions 25 and 28)', () => {
     const greys = await greysOf(document.id, depth?.digest ?? '')
     expect(greys[0]).toBe(255)
     expect(greys[WIDTH - 1]).toBe(0)
-    expect((await sources.listByOwner(ANN.userId)).length).toBe(1)
+    expect(await sources.countByOwner(ANN.userId)).toBe(1)
     expect(await depthSteps(document.id)).toEqual([
       { stepId: focus.id, key: depth?.from, outOfDate: false },
     ])

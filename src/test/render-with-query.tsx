@@ -7,13 +7,20 @@ import { createQueryClient } from '@/features/app/query-client'
 
 /** Renders a component that reads or changes server data, without the rest of the app. */
 export function renderWithQuery(
-  ui: React.ReactElement,
+  ui: React.ReactNode,
 ): RenderResult & { queryClient: QueryClient } {
   const queryClient = createQueryClient()
+
+  function provided(content: React.ReactNode): React.JSX.Element {
+    return (
+      <QueryClientProvider client={queryClient}>{content}</QueryClientProvider>
+    )
+  }
+
+  const rendered = render(provided(ui))
   return {
-    ...render(
-      <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
-    ),
+    ...rendered,
+    rerender: (next) => rendered.rerender(provided(next)),
     queryClient,
   }
 }

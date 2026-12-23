@@ -1,8 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { drawWithServerPreviews } from '@/test/server-previews'
 
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { catalogueFor } from '@/features/ai/ai-defaults'
 import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
@@ -21,8 +23,6 @@ import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import { MaskAddWay } from '@/features/masks/mask-add-ways'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
-import { listSources } from '@/features/sources/source-functions'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { requestAiStep } from '@/features/render/render-functions'
 import { pendingAiStepTool } from '@/features/ai/browser-ai-step-functions'
 import { StepOptions } from '@/features/tools/step-options'
@@ -39,6 +39,11 @@ import { useUiStore } from '@/store/ui-store'
 import { currentPipeline, usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+
 vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
@@ -53,9 +58,6 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-}))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 vi.mock('@/features/ai/browser-ai-step-functions', () => ({
   pendingAiStepTool: vi.fn(),
@@ -76,7 +78,9 @@ function showOptionsOf(step?: PipelineStep): void {
   echoChanges(vi.mocked(changeDocument), view)
   loadDocumentIntoEditor(view)
   if (step) addStepAfter(DOCUMENT_ID, step)
-  render(<StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />)
+  renderWithQuery(
+    <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+  )
 }
 
 describe('StepOptions', () => {
@@ -91,7 +95,7 @@ describe('StepOptions', () => {
 
   describe("a step's own mask", () => {
     beforeEach(() => {
-      vi.mocked(listSources).mockResolvedValue([])
+      setLibrary()
     })
 
     function showMasked(picked: boolean): PipelineStep {
@@ -244,14 +248,13 @@ describe('StepOptions', () => {
       useUiStore
         .getState()
         .selectStep(DOCUMENT_ID, baseLayer(view.source.id).id)
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
     }
 
     beforeEach(() => {
-      useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-      vi.mocked(listSources).mockResolvedValue([])
+      setLibrary()
     })
 
     it('shows its image under the heading Pixel layer', () => {
@@ -282,7 +285,7 @@ describe('StepOptions', () => {
         id: 'src-other',
         fileName: 'other.png',
       }
-      vi.mocked(listSources).mockResolvedValue([other])
+      setLibrary(other)
       const user = userEvent.setup()
       showOpenImage()
 
@@ -310,7 +313,7 @@ describe('StepOptions', () => {
     })
 
     it('puts the list of your images on the side of the upload button, in one group', async () => {
-      vi.mocked(listSources).mockResolvedValue([documentView().source])
+      setLibrary(documentView().source)
       showOpenImage()
 
       const group = screen.getByRole('group', { name: 'image' })
@@ -326,9 +329,7 @@ describe('StepOptions', () => {
   })
 
   describe('a step that uses a second image', () => {
-    beforeEach(() => {
-      useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-    })
+    beforeEach(() => {})
 
     it('offers every image in the library, not only those the document uses', async () => {
       const mask = {
@@ -336,13 +337,13 @@ describe('StepOptions', () => {
         id: 'src-mask',
         fileName: 'mask.png',
       }
-      vi.mocked(listSources).mockResolvedValue([mask])
+      setLibrary(mask)
       const view = documentView()
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
       const user = userEvent.setup()
       addStepAfter(DOCUMENT_ID, createSharpStep('boolean'))
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -376,7 +377,7 @@ describe('StepOptions', () => {
       })
       useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
       const user = userEvent.setup()
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -403,7 +404,7 @@ describe('StepOptions', () => {
       loadDocumentIntoEditor(view)
       useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
       const user = userEvent.setup()
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -432,7 +433,7 @@ describe('StepOptions', () => {
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
       useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
       return blur
@@ -490,7 +491,7 @@ describe('StepOptions', () => {
       const flip = createSharpStep('flip')
       loadDocumentIntoEditor(documentView([flip]))
       useUiStore.getState().selectStep(DOCUMENT_ID, flip.id)
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -502,8 +503,7 @@ describe('StepOptions', () => {
 
   describe('a layer', () => {
     beforeEach(() => {
-      useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-      vi.mocked(listSources).mockResolvedValue([])
+      setLibrary()
     })
 
     it('resets its placement and keeps its image', async () => {
@@ -536,7 +536,7 @@ describe('StepOptions', () => {
         ],
       })
       useUiStore.getState().selectStep(DOCUMENT_ID, layer.id)
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -553,13 +553,13 @@ describe('StepOptions', () => {
         id: 'src-other',
         fileName: 'other.png',
       }
-      vi.mocked(listSources).mockResolvedValue([other])
+      setLibrary(other)
       const view = documentView([empty])
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
       useUiStore.getState().selectStep(DOCUMENT_ID, empty.id)
       const user = userEvent.setup()
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -602,7 +602,7 @@ describe('StepOptions', () => {
       loadDocumentIntoEditor(view)
       useUiStore.getState().selectStep(DOCUMENT_ID, layer.id)
       const user = userEvent.setup()
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -625,7 +625,7 @@ describe('StepOptions', () => {
       loadDocumentIntoEditor(view)
       useUiStore.getState().selectStep(DOCUMENT_ID, layer.id)
       const user = userEvent.setup()
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
 
@@ -795,7 +795,7 @@ describe('StepOptions', () => {
       echoChanges(vi.mocked(changeDocument), view)
       loadDocumentIntoEditor(view)
       useUiStore.getState().selectStep(DOCUMENT_ID, selected.id)
-      render(
+      renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
       )
     }

@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import { listDocuments } from '@/features/documents/documents-client'
 import {
   deleteLuts,
@@ -19,12 +20,16 @@ import type { LutTileRequest } from '@/features/luts/lut-tile-protocol'
 import { startLutTileWorker } from '@/features/luts/lut-tile-worker-start'
 import type { LutTileWorkerLike } from '@/features/luts/lut-tile-client'
 import { uploadLut } from '@/features/luts/upload-lut'
-import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { workflowPage } from '@/test/workflow-fixtures'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
@@ -32,17 +37,6 @@ vi.mock('@/features/documents/documents-client', () => ({
   createDocument: vi.fn(),
   updateDocument: vi.fn(),
   deleteDocument: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-  deleteSources: vi.fn(),
-  getSourceUsage: vi.fn(),
-}))
-vi.mock('@/features/sources/search-functions', () => ({
-  searchLibrary: vi.fn(),
-  similarImages: vi.fn(),
-  searchWaiting: vi.fn(async () => 0),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
@@ -165,7 +159,7 @@ beforeEach(() => {
   resetStores()
   vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
-  vi.mocked(listSources).mockResolvedValue([])
+  setLibrary()
   vi.mocked(listLuts).mockResolvedValue([FILM, CURVE])
   vi.mocked(listStandardCategories).mockResolvedValue(CATEGORIES)
   vi.mocked(listStandardLutPage).mockResolvedValue({ luts: [FRY], next: null })
@@ -245,16 +239,14 @@ describe('the LUTs page (LUT decision 6)', () => {
   })
 
   it('pictures the LUTs on another picture when one is chosen', async () => {
-    vi.mocked(listSources).mockResolvedValue([
-      {
-        id: 'beach',
-        fileName: 'beach.jpg',
-        mediaType: 'image/jpeg',
-        bytes: 10,
-        width: 4,
-        height: 3,
-      },
-    ])
+    setLibrary({
+      id: 'beach',
+      fileName: 'beach.jpg',
+      mediaType: 'image/jpeg',
+      bytes: 10,
+      width: 4,
+      height: 3,
+    })
     const user = await openLuts()
     scrollToEnd()
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
@@ -271,7 +263,7 @@ describe('the LUTs page (LUT decision 6)', () => {
       expect(tileWorker.sent).toContainEqual({
         type: LutTileRequestType.Sample,
         id: expect.any(Number),
-        url: '/api/sources/beach',
+        url: '/api/v1/images/beach/file',
       }),
     )
     await waitFor(() => expect(put).toHaveBeenCalledTimes(4))

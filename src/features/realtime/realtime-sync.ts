@@ -9,46 +9,12 @@ import { useLibraryStore } from '@/store/library-store'
 import { useLutStore } from '@/store/lut-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
+import { createListRefresher } from '@/features/realtime/list-refresher'
+import type { ListRefresher } from '@/features/realtime/list-refresher'
 import type { RealtimeEvent } from '@/features/realtime/realtime-events'
 import type { VisitedItem } from '@/features/documents/visit-trail'
 
 export const DELETED_NOTICE = 'This was deleted in another tab or window.'
-
-export type ListRefresher = {
-  /** Reads the lists again. Asks that arrive while one read is running share one more read. */
-  request(): Promise<void>
-}
-
-/** Collapses a burst of "something changed" into as few reads as will leave the lists current. */
-export function createListRefresher(
-  invalidate: () => Promise<void> | void,
-): ListRefresher {
-  let running: Promise<void> | undefined
-  let again = false
-
-  async function run(): Promise<void> {
-    do {
-      again = false
-      try {
-        await invalidate()
-      } catch {
-        // The next change or reconnection reads again.
-      }
-    } while (again)
-    running = undefined
-  }
-
-  return {
-    request() {
-      if (running) {
-        again = true
-        return running
-      }
-      running = run()
-      return running
-    },
-  }
-}
 
 /** What a change made somewhere else does to one kind of list. */
 export type ListSync = {
@@ -58,6 +24,18 @@ export type ListSync = {
   edited: () => Promise<void>
 }
 
+/** What a change made somewhere else does to what is known of the library's images. */
+export type ImageSync = {
+  /** Some were added or deleted. */
+  changed: () => Promise<void>
+  /** Some were worked out for search by meaning. */
+  searchChanged: () => Promise<void>
+  captionsChanged: () => Promise<void>
+  textsChanged: () => Promise<void>
+  /** A document or workflow changed, and so perhaps what uses each image and LUT. */
+  usageChanged: () => Promise<void>
+}
+
 export type RealtimeSyncOptions = {
   /** This tab, whose own changes came with the replies to its requests. */
   tab: string
@@ -65,6 +43,7 @@ export type RealtimeSyncOptions = {
   readAgain: () => Promise<void>
   documents: ListSync
   workflows: ListSync
+  images: ImageSync
   /** A workflow run started, got further, ended or was deleted: reads that run again. */
   runChanged: (runId: string) => Promise<void>
   keybindingsChanged: () => Promise<void>
@@ -82,9 +61,6 @@ export type RealtimeSync = {
 /** What each realtime event does to this tab. Events only say what changed; the content is read through the usual authorised calls. */
 export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
   const runs = new Map<string, ListRefresher>()
-  const library = createListRefresher(() =>
-    useLibraryStore.getState().refreshSources(),
-  )
 
   /** Reads a run again; the images of one can end faster than it is read. */
   async function runChanged(runId: string): Promise<void> {
@@ -97,7 +73,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
 
   /** A document or workflow changed, so what uses each library image may have too. */
   function usageChanged(): void {
-    useLibraryStore.getState().noteUsageChanged()
+    void options.images.usageChanged()
   }
 
   function reconcile(
@@ -138,20 +114,20 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'sources.changed':
           planInputCache.forgetImages()
-          void library.request()
+          if (event.tab !== options.tab) void options.images.changed()
           return
         case 'luts.changed':
           planInputCache.forgetLuts()
           void useLutStore.getState().refresh()
           return
         case 'search.changed':
-          useLibraryStore.getState().noteSearchChanged()
+          void options.images.searchChanged()
           return
         case 'captions.changed':
-          useLibraryStore.getState().noteCaptionsChanged()
+          if (event.tab !== options.tab) void options.images.captionsChanged()
           return
         case 'texts.changed':
-          useLibraryStore.getState().noteTextsChanged()
+          void options.images.textsChanged()
           return
         case 'document.updated':
           usageChanged()
@@ -202,7 +178,6 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
       jobsMayHaveEnded()
       await Promise.all([
         options.readAgain(),
-        library.request(),
         useLibraryStore.getState().refreshResults(),
         useLutStore.getState().refresh(),
         ...Object.keys(usePipelineStore.getState().sessions).map((id) =>

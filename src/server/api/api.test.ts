@@ -305,6 +305,7 @@ describe('the OpenAPI document', () => {
     const tried = [
       '/documents',
       '/drawing',
+      '/images',
       '/jobs',
       '/keybindings',
       '/runs',

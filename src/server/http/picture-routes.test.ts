@@ -4,6 +4,8 @@ import path from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
+import { apiContract } from '@/features/api/contract'
+
 const API_ROUTES = path.resolve(__dirname, '..', '..', 'routes', 'api')
 const SERVES_A_PICTURE =
   /immutable: true|=>\s*(?:tileResponse|pyramidInfoResponse)\(/
@@ -19,7 +21,6 @@ describe('picture routes', () => {
         limits[file] = ROUTE_LIMIT.exec(text)?.[1]
     }
 
-    expect(Object.keys(limits)).toContain('sources.$id.ts')
     expect(Object.keys(limits)).toContain(
       'preview-copies.sources.$id.tiles.$tile.ts',
     )
@@ -27,5 +28,11 @@ describe('picture routes', () => {
       ([, limit]) => limit !== 'picture',
     )
     expect(offenders).toEqual([])
+  })
+
+  it('count the file of a library image as a picture too', () => {
+    expect(apiContract.images.file['~orpc'].meta).toMatchObject({
+      kind: 'picture',
+    })
   })
 })

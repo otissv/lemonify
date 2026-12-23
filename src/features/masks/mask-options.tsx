@@ -8,7 +8,7 @@ import {
   RiMoreLine,
 } from '@remixicon/react'
 import type { RemixiconComponentType } from '@remixicon/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -23,6 +23,7 @@ import {
   HIDE_ALL,
   REVEAL_ALL,
   maskIssue,
+  maskSourceIds,
   withAddedMaskStep,
   withMaskStep,
   withoutMaskStep,
@@ -38,11 +39,7 @@ import {
   isEditablePart,
 } from '@/features/masks/mask-part-fields'
 import { maskStepLabel } from '@/features/masks/mask-summary'
-import {
-  SourcesStatus,
-  sourceFileName,
-  useLibraryStore,
-} from '@/store/library-store'
+import { useImageNames } from '@/features/sources/use-images'
 import { PERCENT } from '@/lib/numbers'
 
 /** The mask's density, from 100% (hides fully) to 0% (hides nothing): the slider follows the pointer and the mask changes once, when it is let go or a value is typed, so a drag is one undo entry. */
@@ -166,23 +163,6 @@ function MaskStepRow({
   )
 }
 
-/** Names library images by id, reading the library first when the mask uses an image and it has not been read; live updates keep it current after. */
-function useImageNamesFor(mask: Mask): (sourceId: string) => string {
-  const sources = useLibraryStore((state) => state.sources)
-  const unread = useLibraryStore((state) => state.status === SourcesStatus.Idle)
-  const load = useLibraryStore((state) => state.load)
-  const usesImages = mask.steps.some((step) => step.op === 'image')
-
-  useEffect(() => {
-    if (usesImages && unread) void load()
-  }, [usesImages, unread, load])
-
-  return useCallback(
-    (sourceId: string): string => sourceFileName(sources, sourceId),
-    [sources],
-  )
-}
-
 interface MaskStepListProps {
   mask: Mask
   /** Sends the whole mask as one change. */
@@ -197,7 +177,7 @@ export function MaskStepList({
   onChange,
   label,
 }: MaskStepListProps): React.JSX.Element | null {
-  const nameOfImage = useImageNamesFor(mask)
+  const nameOfImage = useImageNames(useMemo(() => maskSourceIds(mask), [mask]))
   const handleRemove = useCallback(
     (index: number): void => {
       onChange(withoutMaskStep(mask, index))

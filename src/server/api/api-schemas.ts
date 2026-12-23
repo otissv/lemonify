@@ -36,6 +36,8 @@ import {
   WorkflowHistoryPatchSchema,
 } from '@/features/workflows/workflow-change'
 import { WorkflowDefinitionSchema } from '@/features/workflows/workflow'
+import { captionViewSchema } from '@/features/sources/caption'
+import { pictureTextViewSchema } from '@/features/sources/picture-text'
 import { jobViewSchema } from '@/features/jobs/job-view'
 import { runViewSchema } from '@/features/workflows/workflow-run'
 import { workflowSummarySchema } from '@/features/workflows/workflow-view'
@@ -52,6 +54,8 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   GroupMember: GroupMemberSchema,
   GroupStep: GroupStepSchema,
   Image: sourceSummarySchema,
+  ImageCaption: captionViewSchema,
+  ImageText: pictureTextViewSchema,
   Job: jobViewSchema,
   JsonValue: JsonValueSchema,
   Mask: MaskSchema,

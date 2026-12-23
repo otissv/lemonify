@@ -13,9 +13,14 @@ import {
 import { RunState, RunItemState } from '@/features/workflows/workflow-run'
 import type { RunView } from '@/features/workflows/workflow-run'
 import { resetStores } from '@/store/reset-stores'
+import { libraryImage, setLibrary } from '@/test/images-client'
 import { renderWithQuery } from '@/test/render-with-query'
 import { runPage } from '@/test/workflow-fixtures'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 vi.mock('@/features/workflows/workflows-client', () => ({
   getRun: vi.fn(),
   listRuns: vi.fn(),
@@ -83,6 +88,7 @@ async function renderPanel(
 
 beforeEach(() => {
   resetStores()
+  setLibrary(...INPUTS.map((id) => libraryImage(id)))
   vi.mocked(listRuns).mockResolvedValue(runPage())
 })
 
@@ -117,7 +123,7 @@ describe('RunsPanel', () => {
 
       await waitFor(() =>
         expect(runWorkflow).toHaveBeenCalledWith(WORKFLOW_ID, {
-          sourceIds: ['a', 'c'],
+          ids: ['a', 'c'],
         }),
       )
     })
@@ -257,7 +263,7 @@ describe('RunsPanel', () => {
       )
       await waitFor(() =>
         expect(runWorkflow).toHaveBeenLastCalledWith(WORKFLOW_ID, {
-          sourceIds: ['b'],
+          ids: ['b'],
         }),
       )
 
@@ -269,7 +275,7 @@ describe('RunsPanel', () => {
       )
       await waitFor(() =>
         expect(runWorkflow).toHaveBeenLastCalledWith(WORKFLOW_ID, {
-          sourceIds: ['a', 'b', 'c'],
+          ids: ['a', 'b', 'c'],
         }),
       )
 
@@ -344,7 +350,7 @@ describe('RunsPanel', () => {
 
       await waitFor(() =>
         expect(runWorkflow).toHaveBeenCalledWith(WORKFLOW_ID, {
-          sourceIds: ['c'],
+          ids: ['c'],
         }),
       )
     })

@@ -1,5 +1,6 @@
 import { CaptionAuthor } from '@/features/sources/caption'
 
+import { CaptionWrite } from '../caption-dao.ts'
 import type { CaptionDao, CaptionRecord } from '../caption-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
 import type { MemoryStore } from './store.ts'
@@ -33,8 +34,17 @@ export class MemoryCaptionDao implements CaptionDao {
     return true
   }
 
-  async write(sourceId: string, text: string, at: string): Promise<boolean> {
-    if (!this.#store.sources.has(sourceId)) return false
+  async write(
+    sourceId: string,
+    text: string,
+    at: string,
+    expected: string | null,
+  ): Promise<CaptionWrite> {
+    if (!this.#store.sources.has(sourceId)) return CaptionWrite.Gone
+    const kept = this.#store.captions.get(sourceId)
+    const current =
+      kept?.writtenBy === CaptionAuthor.Person ? kept.updatedAt : null
+    if (current !== expected) return CaptionWrite.OutOfDate
     this.#store.captions.set(sourceId, {
       sourceId,
       text,
@@ -42,22 +52,12 @@ export class MemoryCaptionDao implements CaptionDao {
       model: null,
       updatedAt: at,
     })
-    return true
+    return CaptionWrite.Written
   }
 
   async find(sourceId: string): Promise<CaptionRecord | null> {
     const kept = this.#store.captions.get(sourceId)
     return kept === undefined ? null : { ...kept }
-  }
-
-  async textsOf(ownerId: string): Promise<Map<string, string>> {
-    const texts = new Map<string, string>()
-    for (const source of this.#store.sources.values()) {
-      if (source.ownerId !== ownerId) continue
-      const text = this.#store.captions.get(source.id)?.text
-      if (text !== undefined && text !== null) texts.set(source.id, text)
-    }
-    return texts
   }
 
   #waitingSources(ownerId: string | undefined): SourceRecord[] {

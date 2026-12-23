@@ -166,7 +166,7 @@ describe('a document file with layers that use other items', () => {
     ).rejects.toThrow(ValidationError)
     expect((await t.app.documents.list(t.bob)).items).toEqual([])
     expect((await t.app.workflows.list(t.bob)).items).toEqual([])
-    expect(await t.app.sources.list(t.bob)).toEqual([])
+    expect((await t.app.sources.list(t.bob)).items).toEqual([])
   })
 
   it('refuses a file made before workflows had an input layer, whose used workflow has none, keeping nothing', async () => {
@@ -196,7 +196,7 @@ describe('a document file with layers that use other items', () => {
     ).rejects.toThrow(ValidationError)
     expect((await t.app.documents.list(t.bob)).items).toEqual([])
     expect((await t.app.workflows.list(t.bob)).items).toEqual([])
-    expect(await t.app.sources.list(t.bob)).toEqual([])
+    expect((await t.app.sources.list(t.bob)).items).toEqual([])
   })
 
   it('keeps the AI results of a used document with the new copy of it, so deleting the holder keeps them', async () => {

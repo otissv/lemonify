@@ -8,7 +8,8 @@ import {
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 
-import type { SourceSummary } from '@/features/documents/document'
+import { onlyImage } from '@/features/library/chosen-images'
+import type { ChosenImages } from '@/features/library/chosen-images'
 import {
   LibraryActionBar,
   LibraryActionButton,
@@ -86,10 +87,9 @@ function Problems({
 }
 
 interface LibraryActionsProps {
-  selected: ReadonlyArray<SourceSummary>
+  chosen: ChosenImages
   /** What uses the image, when one is selected. */
   usage: SourceUsage | undefined
-  onChanged: () => void
   /** What the panel shows above what the last action said, such as the images' facts. */
   children: React.ReactNode
   /** Actions that belong to what is shown, put first in the bar. */
@@ -98,15 +98,14 @@ interface LibraryActionsProps {
 
 /** The selected images' panel: what it shows, then what the last action said, and at the bottom a bar of what can be done with them. */
 export function LibraryActions({
-  selected,
+  chosen,
   usage,
-  onChanged,
   children,
   barActions,
 }: LibraryActionsProps): React.JSX.Element {
-  const actions = useLibraryActions(selected, onChanged)
+  const actions = useLibraryActions(chosen)
   const navigate = useNavigate()
-  const [only] = selected
+  const only = onlyImage(chosen)
   const [asking, setAsking] = useState<Asking | undefined>(undefined)
   const reasonId = useId()
   const blocked = inUse(usage)
@@ -157,43 +156,45 @@ export function LibraryActions({
         {actions.notice && <Notice notice={actions.notice} />}
         <Problems lines={actions.problems} />
       </div>
-      <LibraryActionBar label="Image actions">
-        {barActions}
-        <LibraryActionButton
-          label={
-            selected.length === 1
-              ? 'Open as new document'
-              : 'Open as new documents'
-          }
-          icon={RiFileAddLine}
-          onClick={handleOpen}
-        />
-        <LibraryActionButton
-          label="Add to workflow…"
-          icon={RiFlowChart}
-          onClick={() => setAsking(Asking.Add)}
-        />
-        <LibraryActionButton
-          label="Run workflow on these…"
-          icon={RiPlayLine}
-          onClick={() => setAsking(Asking.Run)}
-        />
-        {selected.length === 1 && (
+      {chosen.count > 0 && (
+        <LibraryActionBar label="Image actions">
+          {barActions}
           <LibraryActionButton
-            label="More like this"
-            icon={RiImageCircleLine}
-            onClick={handleMoreLikeThis}
+            label={
+              only !== undefined
+                ? 'Open as new document'
+                : 'Open as new documents'
+            }
+            icon={RiFileAddLine}
+            onClick={handleOpen}
           />
-        )}
-        <LibraryActionButton
-          label="Delete"
-          icon={RiDeleteBinLine}
-          destructive
-          disabled={blocked}
-          aria-describedby={blocked ? reasonId : undefined}
-          onClick={() => setAsking(Asking.Delete)}
-        />
-      </LibraryActionBar>
+          <LibraryActionButton
+            label="Add to workflow…"
+            icon={RiFlowChart}
+            onClick={() => setAsking(Asking.Add)}
+          />
+          <LibraryActionButton
+            label="Run workflow on these…"
+            icon={RiPlayLine}
+            onClick={() => setAsking(Asking.Run)}
+          />
+          {only !== undefined && (
+            <LibraryActionButton
+              label="More like this"
+              icon={RiImageCircleLine}
+              onClick={handleMoreLikeThis}
+            />
+          )}
+          <LibraryActionButton
+            label="Delete"
+            icon={RiDeleteBinLine}
+            destructive
+            disabled={blocked}
+            aria-describedby={blocked ? reasonId : undefined}
+            onClick={() => setAsking(Asking.Delete)}
+          />
+        </LibraryActionBar>
+      )}
       {asking === Asking.Add && (
         <WorkflowChoiceDialog
           title="Add to workflow"
@@ -214,7 +215,7 @@ export function LibraryActions({
       )}
       {asking === Asking.Delete && (
         <DeleteImagesDialog
-          images={selected}
+          chosen={chosen}
           onOpenChange={handleClosed}
           onConfirm={handleDelete}
         />

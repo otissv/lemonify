@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
 import { CaptionAuthor, CaptionState } from '@/features/sources/caption'
+import type { CaptionView } from '@/features/sources/caption'
 
 import { MemoryCaptionDao } from '../dao/memory/caption-dao.ts'
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
@@ -128,6 +129,7 @@ describe('CaptionService.caption (AI tools decisions 89 and 90)', () => {
       state: CaptionState.Written,
       text: 'A bridge.',
       writtenBy: CaptionAuthor.Model,
+      revision: null,
     })
   })
 
@@ -137,6 +139,7 @@ describe('CaptionService.caption (AI tools decisions 89 and 90)', () => {
       state: CaptionState.Waiting,
       text: null,
       writtenBy: null,
+      revision: null,
     })
     await captions.putModel('src-2', MODEL, null, NOW)
     expect(await service.caption(ANN, 'src-2')).toEqual({
@@ -144,6 +147,7 @@ describe('CaptionService.caption (AI tools decisions 89 and 90)', () => {
       state: CaptionState.None,
       text: null,
       writtenBy: CaptionAuthor.Model,
+      revision: null,
     })
   })
 
@@ -158,36 +162,33 @@ describe('CaptionService.caption (AI tools decisions 89 and 90)', () => {
 })
 
 describe('CaptionService.write (AI tools decision 89)', () => {
+  function write(text: string, actor = ANN): Promise<CaptionView> {
+    return service.write(actor, 'src-1', { revision: null, text })
+  }
+
   it("keeps the person's caption, trimmed, over the model's and tells their tabs", async () => {
     await captions.putModel('src-1', MODEL, 'A bridge.', NOW)
-    expect(
-      await service.write(ANN, 'src-1', '  The Golden Gate in fog.  '),
-    ).toEqual({
+    expect(await write('  The Golden Gate in fog.  ')).toEqual({
       sourceId: 'src-1',
       state: CaptionState.Written,
       text: 'The Golden Gate in fog.',
       writtenBy: CaptionAuthor.Person,
+      revision: expect.any(String),
     })
     expect(changes.eventsFor('ann')).toEqual([{ type: 'captions.changed' }])
     expect(changes.eventsFor('bea')).toEqual([])
   })
 
   it('writes a caption before the model has got to the picture, which the model then leaves alone', async () => {
-    await service.write(ANN, 'src-1', 'Mine.')
+    await write('Mine.')
     await captions.putModel('src-1', MODEL, 'The model.', NOW)
     expect((await service.caption(ANN, 'src-1')).text).toBe('Mine.')
   })
 
   it("refuses an empty or too long caption, and a picture that is not the person's", async () => {
-    await expect(service.write(ANN, 'src-1', '   ')).rejects.toBeInstanceOf(
-      ValidationError,
-    )
-    await expect(
-      service.write(ANN, 'src-1', 'x'.repeat(501)),
-    ).rejects.toBeInstanceOf(ValidationError)
-    await expect(service.write(BEA, 'src-1', 'Mine.')).rejects.toBeInstanceOf(
-      NotFoundError,
-    )
+    await expect(write('   ')).rejects.toBeInstanceOf(ValidationError)
+    await expect(write('x'.repeat(501))).rejects.toBeInstanceOf(ValidationError)
+    await expect(write('Mine.', BEA)).rejects.toBeInstanceOf(NotFoundError)
     expect(await captions.find('src-1')).toBeNull()
     expect(changes.sent).toEqual([])
   })

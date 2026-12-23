@@ -12,6 +12,7 @@ import type {
   DocumentDao,
   DocumentRecord,
 } from '../document-dao.ts'
+import type { ImageSort } from '@/features/sources/image-requests'
 import type { PageRequest } from '../../lists/page.ts'
 import type { SourceDao, SourceRecord } from '../source-dao.ts'
 
@@ -125,7 +126,7 @@ export function libraryDaoContract(
       )
       expect(again.created).toBe(false)
       expect(again.source.id).toBe('src-1')
-      expect(await sources.listByOwner('ann')).toHaveLength(1)
+      expect(await sources.countByOwner('ann')).toBe(1)
       await close()
     })
 
@@ -142,23 +143,101 @@ export function libraryDaoContract(
       await close()
     })
 
-    it('lists only the owner’s Sources, newest first', async () => {
+    it('gives a page of the owner’s Sources in each order', async () => {
       const { sources, seedUser, close } = await create()
       await seedUser('ann')
       await seedUser('bea')
-      await sources.insert(
-        source({ id: 'a', contentHash: 'h-a', createdAt: T0 }),
-      )
-      await sources.insert(
-        source({ id: 'b', contentHash: 'h-b', createdAt: T2 }),
-      )
+      const added: Array<Partial<SourceRecord>> = [
+        { id: 'a', fileName: 'img10.png', bytes: 30, createdAt: T0 },
+        { id: 'b', fileName: 'IMG2.png', bytes: 5_000_000_000, createdAt: T2 },
+        { id: 'c', fileName: 'art.png', bytes: 200, createdAt: T1 },
+        { id: 'd', fileName: 'img10.png', bytes: 30, createdAt: T1 },
+        { id: 'e', fileName: 'aaa.png', ownerId: 'bea' },
+      ]
+      for (const each of added) {
+        await sources.insert(source({ contentHash: `h-${each.id}`, ...each }))
+      }
+      const orders: Array<[ImageSort, boolean, string]> = [
+        ['newest', true, 'bdca'],
+        ['oldest', false, 'acdb'],
+        ['name', false, 'cbad'],
+        ['largest', true, 'bcda'],
+      ]
+      for (const [sort, descending, expected] of orders) {
+        const first = await sources.listPage('ann', sort, {
+          limit: 3,
+          descending,
+        })
+        const ids = first.map(({ source: { id } }) => id)
+        expect(ids.join('')).toBe(expected.slice(0, 3))
+        const last = first.at(1)
+        if (last === undefined) throw new Error('The page is too short.')
+        const position = { key: last.key, id: last.source.id }
+        const after = await sources.listPage('ann', sort, {
+          limit: 3,
+          descending,
+          from: { position, backwards: false },
+        })
+        expect(after.map(({ source: { id } }) => id).join('')).toBe(
+          expected.slice(2),
+        )
+        const before = await sources.listPage('ann', sort, {
+          limit: 3,
+          descending,
+          from: { position, backwards: true },
+        })
+        expect(before.map(({ source: { id } }) => id).join('')).toBe(
+          expected.slice(0, 1),
+        )
+      }
+      await close()
+    })
+
+    it('counts and finds the owner’s Sources by id', async () => {
+      const { sources, seedUser, close } = await create()
+      await seedUser('ann')
+      await seedUser('bea')
+      await sources.insert(source({ id: 'a', contentHash: 'h-a' }))
+      await sources.insert(source({ id: 'b', contentHash: 'h-b' }))
       await sources.insert(
         source({ id: 'c', contentHash: 'h-c', ownerId: 'bea' }),
       )
-      expect((await sources.listByOwner('ann')).map((s) => s.id)).toEqual([
-        'b',
-        'a',
+      expect(await sources.countByOwner('ann')).toBe(2)
+      const found = await sources.findMany('ann', ['b', 'c', 'gone'])
+      expect(found).toEqual([source({ id: 'b', contentHash: 'h-b' })])
+      expect(await sources.findMany('ann', [])).toEqual([])
+      expect(await sources.heldHashes('ann', ['h-b', 'h-c', 'none'])).toEqual(
+        new Set(['h-b']),
+      )
+      expect(await sources.heldHashes('ann', [])).toEqual(new Set())
+      await close()
+    })
+
+    it('deletes only the owner’s Sources that nothing uses', async () => {
+      const { sources, documents, seedUser, close } = await create()
+      await seedUser('ann')
+      await seedUser('bea')
+      for (const id of ['used', 'free', 'spare']) {
+        await sources.insert(source({ id, contentHash: `h-${id}` }))
+      }
+      await sources.insert(
+        source({ id: 'bea-1', contentHash: 'h-bea', ownerId: 'bea' }),
+      )
+      await documents.insert(
+        documentRecord({
+          pipeline: pipelineOf(createPixelLayerStep('used')),
+        }),
+        ['used'],
+      )
+      const deleted = await sources.deleteUnused('ann', [
+        'used',
+        'free',
+        'bea-1',
+        'gone',
       ])
+      expect(deleted).toEqual(['free'])
+      expect(await sources.countByOwner('ann')).toBe(2)
+      expect(await sources.countByOwner('bea')).toBe(1)
       await close()
     })
 

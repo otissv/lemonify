@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceSummary } from '@/features/documents/document'
-import { useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
 import { UploadState, useUploadStore } from '@/store/upload-store'
 
@@ -58,9 +57,8 @@ afterEach(() => {
 describe('uploads', () => {
   it('go one after another, each saying how it went', async () => {
     const { upload, calls } = pending()
-    useLibraryStore.setState({ upload })
 
-    useUploadStore.getState().add([image('a.png'), image('b.png')])
+    useUploadStore.getState().add([image('a.png'), image('b.png')], upload)
 
     await vi.waitFor(() => expect(calls).toHaveLength(1))
     expect(states()).toEqual([
@@ -84,9 +82,8 @@ describe('uploads', () => {
 
   it('say how far the one uploading has got, in whole percent', async () => {
     const { upload, calls } = pending()
-    useLibraryStore.setState({ upload })
 
-    useUploadStore.getState().add([image('a.png')])
+    useUploadStore.getState().add([image('a.png')], upload)
     await vi.waitFor(() => expect(calls).toHaveLength(1))
     calls[0]?.onProgress?.({ loaded: 1, total: 3 })
 
@@ -97,11 +94,10 @@ describe('uploads', () => {
 
   it('refuse what is not an image without sending it', () => {
     const { upload } = pending()
-    useLibraryStore.setState({ upload })
 
     useUploadStore
       .getState()
-      .add([new File(['x'], 'notes.txt', { type: 'text/plain' })])
+      .add([new File(['x'], 'notes.txt', { type: 'text/plain' })], upload)
 
     expect(upload).not.toHaveBeenCalled()
     expect(useUploadStore.getState().items).toEqual([
@@ -115,10 +111,9 @@ describe('uploads', () => {
 
   it('that finished come off the list, and those still to go stay', async () => {
     const { upload, calls } = pending()
-    useLibraryStore.setState({ upload })
     useUploadStore
       .getState()
-      .add([image('a.png'), image('b.png'), new File(['x'], 'c.txt')])
+      .add([image('a.png'), image('b.png'), new File(['x'], 'c.txt')], upload)
     await vi.waitFor(() => expect(calls).toHaveLength(1))
     calls[0]?.resolve(summary('a.png'))
     await vi.waitFor(() => expect(calls).toHaveLength(2))

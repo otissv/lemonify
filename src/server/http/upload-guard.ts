@@ -50,19 +50,47 @@ export function sniffMediaType(head: Uint8Array): SourceMediaType | undefined {
   return undefined
 }
 
-function declaredType(request: Request): SourceMediaType {
-  const header = request.headers.get('content-type') ?? ''
+/** An upload as its request brought it; nothing in it is checked yet. */
+export type ReceivedUpload = {
+  mediaType: unknown
+  /** Percent-encoded. */
+  fileName: unknown
+  bytes: unknown
+  body: unknown
+}
+
+/** What a request's headers, by lower-case name, and body say of the upload it brings. */
+export function receivedUpload(
+  headers: Readonly<Record<string, unknown>>,
+  body: unknown,
+): ReceivedUpload {
+  return {
+    mediaType: headers['content-type'],
+    fileName: headers[FILE_NAME_HEADER],
+    bytes: headers['content-length'],
+    body,
+  }
+}
+
+function bodyOf({ body }: ReceivedUpload): ReadableStream<Uint8Array> {
+  const stream = body instanceof Blob ? body.stream() : body
+  if (!(stream instanceof ReadableStream)) throw new ValidationError(NO_BODY)
+  return stream
+}
+
+function declaredType({ mediaType }: ReceivedUpload): SourceMediaType {
+  const header = typeof mediaType === 'string' ? mediaType : ''
   const type = header.split(';')[0]?.trim().toLowerCase() ?? ''
   if (!isSourceMediaType(type)) throw new ValidationError(WRONG_TYPE)
   return type
 }
 
-function declaredName(request: Request): string {
-  const raw = request.headers.get(FILE_NAME_HEADER)
-  if (raw === null || raw.trim() === '') throw new ValidationError(NO_NAME)
+function declaredName({ fileName }: ReceivedUpload): string {
+  if (typeof fileName !== 'string' || fileName.trim() === '')
+    throw new ValidationError(NO_NAME)
   let name: string
   try {
-    name = decodeURIComponent(raw)
+    name = decodeURIComponent(fileName)
   } catch {
     throw new ValidationError(NO_NAME)
   }
@@ -72,10 +100,9 @@ function declaredName(request: Request): string {
   return name
 }
 
-function declaredLength(request: Request, maxBytes: number): void {
-  const header = request.headers.get('content-length')
-  if (header === null) return
-  const length = Number(header)
+function declaredLength({ bytes }: ReceivedUpload, maxBytes: number): void {
+  if (typeof bytes !== 'string') return
+  const length = Number(bytes)
   if (Number.isFinite(length) && length > maxBytes) {
     throw new LimitError(TOO_LARGE)
   }
@@ -118,13 +145,12 @@ export type GuardedUpload = {
 
 /** Checks a LUT upload before it is read: a declared size within the limit and a name. What the bytes are is decided by the LUT service, which parses all of them. */
 export function guardLutUpload(
-  request: Request,
+  request: ReceivedUpload,
   maxBytes: number,
 ): GuardedUpload {
   const fileName = declaredName(request)
   declaredLength(request, maxBytes)
-  if (request.body === null) throw new ValidationError(NO_BODY)
-  return { fileName, body: request.body }
+  return { fileName, body: bodyOf(request) }
 }
 
 /**
@@ -135,10 +161,12 @@ export function guardLutUpload(
  * it after the first chunk. The size limit is enforced again by the store while
  * it reads, because a declared length can be wrong or missing.
  */
-export function guardUpload(request: Request, maxBytes: number): GuardedUpload {
+export function guardUpload(
+  request: ReceivedUpload,
+  maxBytes: number,
+): GuardedUpload {
   const type = declaredType(request)
   const fileName = declaredName(request)
   declaredLength(request, maxBytes)
-  if (request.body === null) throw new ValidationError(NO_BODY)
-  return { fileName, body: checked(request.body, type) }
+  return { fileName, body: checked(bodyOf(request), type) }
 }

@@ -2,13 +2,13 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import { CreateFromDialog } from '@/features/create-from/create-from-dialog'
 import { listDocuments } from '@/features/documents/documents-client'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
-import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 import { useUiStore } from '@/store/ui-store'
 import {
   DOCUMENT_ID,
@@ -19,6 +19,11 @@ import {
 } from '@/test/document-fixtures'
 import { renderWithQuery } from '@/test/render-with-query'
 import { workflowView, workflowPage } from '@/test/workflow-fixtures'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 vi.mock('@tanstack/react-router', () => ({
   useRouter: () => ({ invalidate: vi.fn() }),
@@ -56,18 +61,13 @@ beforeEach(() => {
   vi.mocked(listWorkflows).mockResolvedValue(
     workflowPage(workflowView('w1', 'Brand')),
   )
-  useLibraryStore.setState({
-    status: SourcesStatus.Ready,
-    sources: [
-      {
-        id: 'src-logo',
-        fileName: 'logo.png',
-        mediaType: 'image/png',
-        bytes: 1,
-        width: 8,
-        height: 8,
-      },
-    ],
+  setLibrary({
+    id: 'src-logo',
+    fileName: 'logo.png',
+    mediaType: 'image/png',
+    bytes: 1,
+    width: 8,
+    height: 8,
   })
 })
 

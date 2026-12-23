@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { LimitError, ValidationError } from '../errors.ts'
-import { guardUpload, sniffMediaType } from './upload-guard.ts'
+import { guardUpload, receivedUpload, sniffMediaType } from './upload-guard.ts'
+import type { ReceivedUpload } from './upload-guard.ts'
 
 const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2,
@@ -23,14 +24,8 @@ const TEXT = new TextEncoder().encode('This is not an image at all, sorry.')
 function request(
   body: BodyInit | null,
   headers: Record<string, string>,
-): Request {
-  return new Request('http://localhost/api/sources', {
-    method: 'POST',
-    body,
-    headers,
-    // @ts-expect-error Node needs this to send a stream body
-    duplex: 'half',
-  })
+): ReceivedUpload {
+  return receivedUpload(headers, new Response(body).body)
 }
 
 async function read(body: AsyncIterable<Uint8Array>): Promise<Uint8Array> {

@@ -11,6 +11,13 @@ import { readAllAgain } from '@/features/auth/session-query'
 import { documentAfterDelete } from '@/features/app/document-after-delete'
 import { documentLists } from '@/features/documents/documents-queries'
 import { keybindingsChanged } from '@/features/keybindings/keybindings-queries'
+import {
+  captionsChanged,
+  imageSearchChanged,
+  imageTextsChanged,
+  imagesChanged,
+  usageChanged,
+} from '@/features/sources/images-queries'
 import { runChanged } from '@/features/workflows/runs-queries'
 import { workflowLists } from '@/features/workflows/workflows-queries'
 import { TAB_ID } from '@/features/realtime/tab-id'
@@ -48,6 +55,13 @@ export function useRealtime(): void {
       workflows: {
         changed: () => workflowLists.changed(queryClient),
         edited: () => workflowLists.edited(queryClient),
+      },
+      images: {
+        changed: () => imagesChanged(queryClient),
+        searchChanged: () => imageSearchChanged(queryClient),
+        captionsChanged: () => captionsChanged(queryClient),
+        textsChanged: () => imageTextsChanged(queryClient),
+        usageChanged: () => usageChanged(queryClient),
       },
       runChanged: (runId) => runChanged(queryClient, runId),
       keybindingsChanged: () => keybindingsChanged(queryClient),

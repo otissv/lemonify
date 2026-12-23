@@ -38,11 +38,8 @@ import {
   stepSelection,
 } from '@/features/workflows/workflow-selection'
 import type { Selection } from '@/features/workflows/workflow-selection'
-import {
-  SourcesStatus,
-  sourceFileName,
-  useLibraryStore,
-} from '@/store/library-store'
+import { useImageNames } from '@/features/sources/use-images'
+import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 import { useShownName } from '@/features/lists/use-shown-name'
 import { workflowLists } from '@/features/workflows/workflows-queries'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
@@ -110,6 +107,21 @@ function PageMessage({
   )
 }
 
+const NO_IDS: ReadonlyArray<string> = []
+
+/** The images the diagram, the preview and the options name: the input images and those the layers draw. */
+function useNamedImages(workflow: Workflow | undefined): ReadonlyArray<string> {
+  const inputs = workflow?.inputs
+  const pipeline = workflow?.pipeline
+  return useMemo(
+    () =>
+      inputs === undefined || pipeline === undefined
+        ? NO_IDS
+        : [...inputs, ...pipelineOperandSourceIds(pipeline)],
+    [inputs, pipeline],
+  )
+}
+
 /** A workflow as a diagram on the left of the page, with the same floating panel a document has over it, and a side panel on the right, which takes half the width until its left border is dragged and shows either the large picture of the selected node or the workflow's runs. Selecting a node shows its options in the panel and its picture on the right, and tools are added there. It is held and edited in the store like a document: every change is one entry in its Edit history, shown at once and saved in order. */
 export function WorkflowPage({
   id,
@@ -119,9 +131,6 @@ export function WorkflowPage({
   const engine = useRenderEngine()
   useWorkflowThumbnails(id, session !== undefined)
   useWorkflowEngineThumbnails(id, drawsInBrowser(engine))
-  const sources = useLibraryStore((state) => state.sources)
-  const sourcesStatus = useLibraryStore((state) => state.status)
-  const loadSources = useLibraryStore((state) => state.load)
   const stepId = useUiStore((state) => state.selectedSteps[id])
   const focus = useUiStore((state) => state.workflowFocus[id])
   const setActiveTool = useUiStore((state) => state.setActiveTool)
@@ -141,12 +150,6 @@ export function WorkflowPage({
     visitItem({ id, kind: 'workflow' })
   }, [id, visitItem])
 
-  // The diagram, the preview and the runs name the input images, so the
-  // library is loaded with the page, not only when its options are opened.
-  useEffect(() => {
-    if (sourcesStatus === SourcesStatus.Idle) void loadSources()
-  }, [sourcesStatus, loadSources])
-
   const name = useShownName(
     workflowLists.detailsKey,
     id,
@@ -159,15 +162,11 @@ export function WorkflowPage({
         : { id, name, ...shownWorkflow(session) },
     [session, id, name],
   )
+  const imageName = useImageNames(useNamedImages(workflow))
   const selection = useMemo<Selection>(() => {
     if (focus !== undefined) return { kind: focus }
     return stepId === undefined ? NO_SELECTION : stepSelection(stepId)
   }, [focus, stepId])
-
-  const imageName = useCallback(
-    (sourceId: string): string => sourceFileName(sources, sourceId),
-    [sources],
-  )
 
   const handleSelect = useCallback(
     (next: Selection): void => {

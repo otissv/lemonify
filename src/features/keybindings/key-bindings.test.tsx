@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import {
   getDocument,
   listDocuments,
@@ -13,8 +14,6 @@ import {
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
-import { listSources } from '@/features/sources/source-functions'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { Tool, useUiStore } from '@/store/ui-store'
@@ -31,6 +30,11 @@ import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 import { workflowPage } from '@/test/workflow-fixtures'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -41,10 +45,6 @@ vi.mock('@/features/documents/documents-client', () => ({
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
   updateDocument: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
@@ -76,10 +76,9 @@ async function openDocument(): Promise<void> {
 describe('key bindings', () => {
   beforeEach(() => {
     resetStores()
-    useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
     vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
@@ -205,7 +204,7 @@ describe('key bindings', () => {
   })
 
   it('shows the library page with Alt+L, from home and from the library page itself', async () => {
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
     const { router } = await renderApp()
 
     press('KeyL', { altKey: true })

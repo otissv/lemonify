@@ -19,7 +19,7 @@ export function createApiRouter({
     .$context<ApiContext>()
     .use(identify)
     .use(once)
-  const { documents, drawing, jobs, keybindings, runs, workflows } = api
+  const { documents, drawing, images, jobs, keybindings, runs, workflows } = api
   return api.router({
     documents: {
       list: documents.list.handler(({ context: { actor }, input }) =>
@@ -56,6 +56,10 @@ export function createApiRouter({
         ({ context: { actor }, input }) =>
           handlers.createFrom.document({ actor, ...input }),
       ),
+      fromImages: documents.fromImages.handler(
+        ({ context: { actor }, input, signal }) =>
+          handlers.chosenImages.documents({ actor, signal, ...input }),
+      ),
       inputLayers: documents.inputLayers.handler(
         ({ context: { actor }, input }) =>
           handlers.createFrom.inputLayers({ actor, ...input }),
@@ -71,6 +75,48 @@ export function createApiRouter({
       ),
       part: drawing.part.handler(({ context: { actor }, input }) =>
         handlers.renders.drawingPart({ actor, ...input }),
+      ),
+    },
+    images: {
+      list: images.list.handler(({ context: { actor }, input }) =>
+        handlers.sources.list({ actor, ...input }),
+      ),
+      upload: images.upload.handler(({ context: { actor }, input }) =>
+        handlers.sources.upload({ actor, ...input }),
+      ),
+      search: images.search.handler(({ context: { actor }, input, signal }) =>
+        handlers.search.search({ actor, signal, ...input }),
+      ),
+      searchWaiting: images.searchWaiting.handler(({ context: { actor } }) =>
+        handlers.search.waiting({ actor }),
+      ),
+      lookUp: images.lookUp.handler(({ context: { actor }, input }) =>
+        handlers.sources.lookUp({ actor, ...input }),
+      ),
+      delete: images.delete.handler(({ context: { actor }, input, signal }) =>
+        handlers.sources.delete({ actor, signal, ...input }),
+      ),
+      get: images.get.handler(({ context: { actor }, input }) =>
+        handlers.sources.get({ actor, ...input }),
+      ),
+      file: images.file.handler(({ context: { actor }, input }) =>
+        handlers.sources.file({ actor, ...input }),
+      ),
+      usage: images.usage.handler(({ context: { actor }, input }) =>
+        handlers.sources.usage({ actor, ...input }),
+      ),
+      similar: images.similar.handler(({ context: { actor }, input }) =>
+        handlers.search.similar({ actor, ...input }),
+      ),
+      writeCaption: images.writeCaption.handler(
+        ({ context: { actor }, input }) =>
+          handlers.captions.write({ actor, ...input }),
+      ),
+      caption: images.caption.handler(({ context: { actor }, input }) =>
+        handlers.captions.get({ actor, ...input }),
+      ),
+      text: images.text.handler(({ context: { actor }, input }) =>
+        handlers.texts.get({ actor, ...input }),
       ),
     },
     keybindings: {
@@ -138,8 +184,12 @@ export function createApiRouter({
       redo: workflows.redo.handler(({ context: { actor }, input }) =>
         handlers.workflows.redo({ actor, ...input }),
       ),
-      run: workflows.run.handler(({ context: { actor }, input }) =>
-        handlers.workflows.run({ actor, ...input }),
+      run: workflows.run.handler(({ context: { actor }, input, signal }) =>
+        handlers.chosenImages.run({ actor, signal, ...input }),
+      ),
+      addImages: workflows.addImages.handler(
+        ({ context: { actor }, input, signal }) =>
+          handlers.chosenImages.addToWorkflow({ actor, signal, ...input }),
       ),
       fromDocument: workflows.fromDocument.handler(
         ({ context: { actor }, input }) =>

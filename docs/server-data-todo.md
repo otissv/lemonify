@@ -71,9 +71,9 @@ All agreed on 2026-12-22.
 
 ## 4. Library
 
-- [ ] Images, results and space used move from `library-store.ts` to queries; upload, delete and clear become mutations (decisions 2 and 6). Workflow runs are done.
+- [ ] Results and space used move from `library-store.ts` to queries, and `resultsVersion` goes; delete and clear become mutations (decisions 2 and 6). Images and workflow runs are done.
 - [ ] Lists on every route are read a page at a time by cursor, with search, sort and paging in the URL and saved in localStorage, and select all in the URL (decisions 19 to 21 of the [API design](api-design.md)).
-- [ ] What uses an image, captions, text in images and library search become queries. The counters that ask for them again (`usageVersion`, `searchVersion`, `captionVersion`, `textVersion`, `resultsVersion`) go, replaced by marking the query out of date.
+- [x] The library's images, what uses an image, captions, text in images and library search are queries, and upload, delete and writing a caption are mutations. The counters that asked for them again (`usageVersion`, `searchVersion`, `captionVersion`, `textVersion`) are gone, replaced by marking the query out of date.
 - [ ] `library-store.ts` is removed.
 
 ## 5. LUTs

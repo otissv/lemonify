@@ -77,7 +77,6 @@ import {
   clampSidebarWidth,
 } from '@/features/app/sidebar-width'
 import type { StepViewPart } from '@/features/overlay/step-view'
-import { LibrarySort, isLibrarySort } from '@/features/library/library-view'
 import {
   DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
   clampSidePanelShare,
@@ -192,8 +191,6 @@ interface UiStateData {
   sources: Readonly<Partial<Record<SampledTool, CloneSource>>>
   /** The tool whose "Set source" was pressed, whose next press on the canvas sets its source rather than drawing; undefined when none. Not saved. */
   pickingSource: SampledTool | undefined
-  /** How the library page orders the images. Kept in this browser. */
-  librarySort: LibrarySort
   /** Whether a width and height chain keeps their proportion; one setting for every such pair. Kept in this browser. */
   keepProportions: boolean
   /** Whether the screen shows debugging information, such as the canvas's frame rate. Set from the page address with `debug=true` or `debug=false`, and kept in this browser. */
@@ -303,7 +300,6 @@ interface UiStateActions {
   /** Has the tool's next press on the canvas set its source; undefined stops picking. */
   pickSourceFor: (tool: SampledTool | undefined) => void
   setDebug: (debug: boolean) => void
-  setLibrarySort: (sort: LibrarySort) => void
   setKeepProportions: (keep: boolean) => void
   setStepView: (documentId: string, part: StepViewPart) => void
   setShowOriginal: (documentId: string, show: boolean) => void
@@ -383,7 +379,6 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   sources: {},
   pickingSource: undefined,
   debug: false,
-  librarySort: LibrarySort.Newest,
   keepProportions: true,
   visitTrail: [],
   expandedItems: {},
@@ -440,7 +435,6 @@ type StoredPreferences = Pick<
   | 'clone'
   | 'heal'
   | 'debug'
-  | 'librarySort'
   | 'keepProportions'
   | 'panelCollapsed'
   | 'workflowSidePanelShare'
@@ -472,11 +466,6 @@ function mergePreferences(persisted: unknown, current: UiState): UiState {
     clone: storedCloneSettings(stored.clone),
     heal: storedHealSettings(stored.heal),
     debug: stored.debug === true,
-    librarySort:
-      typeof stored.librarySort === 'string' &&
-      isLibrarySort(stored.librarySort)
-        ? stored.librarySort
-        : INITIAL_UI_STATE.librarySort,
     keepProportions:
       typeof stored.keepProportions === 'boolean'
         ? stored.keepProportions
@@ -723,9 +712,6 @@ export const useUiStore = create<UiState>()(
       setDebug: (debug) => {
         set({ debug })
       },
-      setLibrarySort: (librarySort) => {
-        set({ librarySort })
-      },
       setKeepProportions: (keepProportions) => {
         set({ keepProportions })
       },
@@ -887,7 +873,6 @@ export const useUiStore = create<UiState>()(
         clone,
         heal,
         debug,
-        librarySort,
         keepProportions,
         panelCollapsed,
         workflowSidePanelShare,
@@ -908,7 +893,6 @@ export const useUiStore = create<UiState>()(
         clone,
         heal,
         debug,
-        librarySort,
         keepProportions,
         panelCollapsed,
         workflowSidePanelShare,

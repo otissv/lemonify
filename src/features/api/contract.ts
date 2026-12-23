@@ -4,6 +4,7 @@ import {
 } from '@/features/documents/documents-contract'
 import { jobsContract } from '@/features/jobs/jobs-contract'
 import { keybindingsContract } from '@/features/keybindings/keybindings-contract'
+import { imagesContract } from '@/features/sources/images-contract'
 import {
   runsContract,
   workflowsContract,
@@ -13,6 +14,7 @@ import {
 export const apiContract = {
   documents: documentsContract,
   drawing: drawingContract,
+  images: imagesContract,
   jobs: jobsContract,
   keybindings: keybindingsContract,
   runs: runsContract,

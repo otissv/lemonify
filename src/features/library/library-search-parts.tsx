@@ -25,8 +25,6 @@ interface SearchNoticesProps {
   waiting: number
   /** Why meaning matches are missing, or null. */
   notice: string | null
-  /** Why the search could not be done, or null. */
-  error: string | null
 }
 
 function waitingText(count: number): string {
@@ -39,9 +37,8 @@ function waitingText(count: number): string {
 export function SearchNotices({
   waiting,
   notice,
-  error,
 }: SearchNoticesProps): React.JSX.Element | null {
-  if (waiting === 0 && notice === null && error === null) return null
+  if (waiting === 0 && notice === null) return null
   return (
     <div className="flex flex-col gap-1">
       {waiting > 0 && (
@@ -52,11 +49,6 @@ export function SearchNotices({
       {notice !== null && (
         <p role="status" className="text-body-md text-muted-foreground">
           {notice}
-        </p>
-      )}
-      {error !== null && (
-        <p role="alert" className="text-body-md text-destructive">
-          {error}
         </p>
       )}
     </div>

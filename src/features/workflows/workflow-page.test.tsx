@@ -2,16 +2,15 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import { AiToolId, AI_TOOLS } from '@/features/ai/ai-tools'
 import { getExportFormats } from '@/features/export/export-functions'
 import { ExportFormat } from '@/features/export/export-settings'
 import { listResults } from '@/features/results/result-functions'
 import { uploadSource } from '@/features/documents/upload-source'
-import { listSources } from '@/features/sources/source-functions'
 import type { AiCatalogue } from '@/features/ai/ai-tools'
 import type { AiToolEntry } from '@/features/workflows/ai-tool-entries'
 import type { OutputSettings } from '@/features/workflows/output-settings'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { SidePanelTab, useUiStore } from '@/store/ui-store'
 import {
   CanvasSize,
@@ -72,6 +71,11 @@ import { resetStores } from '@/store/reset-stores'
 import { renderWithQuery } from '@/test/render-with-query'
 import { runPage } from '@/test/workflow-fixtures'
 
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+
 vi.mock('@/features/keybindings/key-bindings', () => ({
   KeyBindings: () => null,
 }))
@@ -92,9 +96,6 @@ vi.mock('@/features/workflows/workflows-client', () => ({
 
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
 }))
 
 vi.mock('@/features/results/result-functions', () => ({
@@ -259,8 +260,11 @@ function savedWorkflow(): Workflow {
 
 async function renderPage(workflow: Workflow): Promise<Workflow> {
   seedServer(workflow)
-  renderWithQuery(<WorkflowPage id={workflow.id} aiTools={AI_TOOL_ENTRIES} />)
+  const { queryClient } = renderWithQuery(
+    <WorkflowPage id={workflow.id} aiTools={AI_TOOL_ENTRIES} />,
+  )
   await screen.findByRole('dialog', { name: 'Tools' })
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
   return workflow
 }
 
@@ -345,7 +349,7 @@ async function addFromLibrary(
 
 /** The workflow taking both photos as inputs, with the library holding them so their names are known. */
 function withInputs(workflow: Workflow): Workflow {
-  useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
+  setLibrary(PHOTO_A, PHOTO_B)
   return { ...workflow, inputs: [PHOTO_A.id, PHOTO_B.id] }
 }
 
@@ -359,14 +363,13 @@ function stepKinds(): string[] {
 describe('WorkflowPage', () => {
   beforeEach(() => {
     resetStores()
-    useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(getExportFormats).mockResolvedValue([
       ExportFormat.Original,
       ExportFormat.Jpeg,
       ExportFormat.Png,
       ExportFormat.Webp,
     ])
-    vi.mocked(listSources).mockResolvedValue([PHOTO_A, PHOTO_B])
+    setLibrary(PHOTO_A, PHOTO_B)
     vi.mocked(listRuns).mockResolvedValue(runPage())
     vi.mocked(listResults).mockResolvedValue([])
     vi.mocked(requestWorkflowThumbnails).mockReturnValue(new Promise(() => {}))
@@ -881,7 +884,7 @@ describe('WorkflowPage', () => {
       ).toEqual(['a.jpg', 'b.png'])
       expect(frame('a.jpg').querySelector('img')).toHaveAttribute(
         'src',
-        '/api/sources/src-a',
+        '/api/v1/images/src-a/file',
       )
       expect(frame('b.png')).toHaveAttribute('aria-selected', 'true')
     })
@@ -937,7 +940,7 @@ describe('WorkflowPage', () => {
     })
 
     it('shows an image as soon as it is added', async () => {
-      useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
+      setLibrary(PHOTO_A, PHOTO_B)
       await renderPage({ ...createWorkflow('Test'), inputs: [PHOTO_B.id] })
       const panel = await selectInput()
 
@@ -977,7 +980,7 @@ describe('WorkflowPage', () => {
 
     it('shows the last remaining image once the shown one is removed', async () => {
       const user = userEvent.setup()
-      useLibraryStore.setState({ sources: [PHOTO_A, PHOTO_B] })
+      setLibrary(PHOTO_A, PHOTO_B)
       await renderPage({
         ...createWorkflow('Test'),
         inputs: [PHOTO_A.id, PHOTO_B.id, 'src-c'],
@@ -1771,7 +1774,7 @@ describe('WorkflowPage', () => {
 
       await waitFor(() => {
         expect(runWorkflow).toHaveBeenCalledWith(workflow.id, {
-          sourceIds: [PHOTO_A.id],
+          ids: [PHOTO_A.id],
         })
       })
       const saveOrder =

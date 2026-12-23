@@ -14,8 +14,11 @@ import {
   workflowFromDocumentSchema,
 } from '@/features/workflows/create-from-requests'
 import {
-  freeNameQuerySchema,
+  addImagesSchema,
   newRunSchema,
+} from '@/features/sources/image-requests'
+import {
+  freeNameQuerySchema,
   newWorkflowSchema,
   runListQuerySchema,
   workflowDetailsSchema,
@@ -152,6 +155,21 @@ export const workflowsContract = {
       z.object({ params: idParams, body: describedInput(workflowStepSchema) }),
     )
     .output(workflow),
+  addImages: endpoint(
+    {
+      ...WORKFLOWS,
+      method: 'POST',
+      path: '/workflows/{id}/images',
+      summary: 'Adds images of your library to its input images',
+      description:
+        'Name the images in ids, or send all for every image q finds, or the whole library without q, but for those in except. It is one step to undo.',
+    },
+    ['invalid_input', 'not_found', 'out_of_date', 'selection_changed'],
+  )
+    .input(
+      z.object({ params: idParams, body: describedInput(addImagesSchema) }),
+    )
+    .output(workflow),
   run: endpoint(
     {
       ...WORKFLOWS,
@@ -163,7 +181,7 @@ export const workflowsContract = {
         'The answer is the run as it starts. Read it again to see how far it is.',
       kind: 'ai',
     },
-    ['invalid_input', 'not_found', 'limit_reached'],
+    ['invalid_input', 'not_found', 'limit_reached', 'selection_changed'],
   )
     .input(z.object({ params: idParams, body: describedInput(newRunSchema) }))
     .output(runViewSchema),

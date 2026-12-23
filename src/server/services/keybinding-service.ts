@@ -16,7 +16,7 @@ import {
 import type { KeybindingsView } from '@/features/keybindings/keybindings-view'
 
 import type { KeybindingDao, KeybindingRecord } from '../dao/keybinding-dao.ts'
-import { isoNow } from '../domain/clock.ts'
+import { changeTime } from '../domain/clock.ts'
 import type { Clock } from '../domain/clock.ts'
 import type { Actor } from '../domain/actor.ts'
 import { ConflictError, ValidationError } from '../errors.ts'
@@ -58,13 +58,6 @@ function refusal(error: z.ZodError): ValidationError {
 
 function revisionOf(record: KeybindingRecord | null): string | null {
   return record?.updatedAt ?? null
-}
-
-/** Now, or just after the last change when that is not before now, so no two changes have the same time. */
-function changeTime(clock: Clock, last: string | null): string {
-  const now = isoNow(clock)
-  if (last === null || last < now) return now
-  return new Date(Date.parse(last) + 1).toISOString()
 }
 
 function sameKeys(a: readonly string[], b: readonly string[]): boolean {

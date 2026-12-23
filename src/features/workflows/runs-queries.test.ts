@@ -82,10 +82,10 @@ describe('starting a run', () => {
 
     await new MutationObserver(client, startRunOptions(client)).mutate({
       workflowId: 'w1',
-      sourceIds: ['a'],
+      images: { ids: ['a'] },
     })
 
-    expect(runWorkflow).toHaveBeenCalledWith('w1', { sourceIds: ['a'] })
+    expect(runWorkflow).toHaveBeenCalledWith('w1', { ids: ['a'] })
     expect(idsIn(NEWEST)).toEqual(['r2', 'r1'])
     expect(idsIn(OLDEST)).toEqual(['r1'])
     expect(idsIn(OTHER)).toEqual([])

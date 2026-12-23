@@ -60,6 +60,10 @@ import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { exportCommand, exportFormatsCommand } from './export.ts'
+import {
+  documentCreateEachCommand,
+  workflowAddSourcesCommand,
+} from './use-images.ts'
 import { jobCancelCommand, jobListCommand, jobShowCommand } from './job.ts'
 import {
   resultClearUnusedCommand,
@@ -72,6 +76,7 @@ import {
   sourceAddCommand,
   sourceDeleteCommand,
   sourceListCommand,
+  sourceShowCommand,
   sourceSearchCommand,
   sourceSimilarCommand,
   sourceCaptionCommand,
@@ -132,6 +137,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   keysImportCommand,
   sourceAddCommand,
   sourceListCommand,
+  sourceShowCommand,
   sourceSearchCommand,
   sourceSimilarCommand,
   sourceCaptionCommand,
@@ -146,6 +152,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   lutDeleteCommand,
   lutExportCommand,
   documentCreateCommand,
+  documentCreateEachCommand,
   documentListCommand,
   documentShowCommand,
   documentRenameCommand,
@@ -194,6 +201,7 @@ export const COMMANDS: readonly ImageCommand[] = [
   workflowShowCommand,
   workflowListCommand,
   workflowUpdateCommand,
+  workflowAddSourcesCommand,
   workflowRenameCommand,
   workflowUndoCommand,
   workflowRedoCommand,

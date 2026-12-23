@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { runArchiveUrl, sourceImageUrl } from '@/features/documents/image-urls'
 import { resultUrl } from '@/features/results/result'
+import { useImageNames } from '@/features/sources/use-images'
 import { RunProgress } from '@/features/workflows/runs/run-progress'
 import {
   ITEM_STATE_LABELS,
@@ -30,7 +31,6 @@ interface RunDetailProps {
   run: RunView
   name: string
   inputs: ReadonlyArray<string>
-  imageName: (sourceId: string) => string
   onRun: (sourceIds: string[]) => void
   onStop: (run: RunView) => void
   onDelete: (run: RunView) => void
@@ -153,7 +153,8 @@ function RunMenu({
 
 /** One run: how far it has got, why images failed, each image with its downloads, and what can be done with it. */
 export function RunDetail(props: RunDetailProps): React.JSX.Element {
-  const { run, name, imageName, onStop } = props
+  const { run, name, onStop } = props
+  const imageName = useImageNames(run.sourceIds)
   const headingId = useId()
   const running = run.state === RunState.Running
   const anyDone = run.items.some((item) => item.state === RunItemState.Done)

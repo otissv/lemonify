@@ -152,11 +152,18 @@ test('opening a library image asks once for each thing the new page needs', asyn
     await expectPictureShown(page)
   })
 
-  expect(asked.filter((request) => request.includes('/api/v1/'))).toEqual([
+  // What uses the image chosen, which the new document now does.
+  const usage = /^GET \/api\/v1\/images\/[^/]+\/usage$/
+  expect(asked.filter((request) => usage.test(request))).toHaveLength(1)
+  expect(
+    asked.filter(
+      (request) => request.includes('/api/v1/') && !usage.test(request),
+    ),
+  ).toEqual([
     'POST /api/v1/documents',
     'GET /api/v1/documents',
     expect.stringMatching(/^GET \/api\/v1\/documents\/[^/]+\/drawing$/),
   ])
-  // The session, the AI tools, and what uses the image, which move to the API with their resources.
+  // The session and the AI tools, which move to the API with their resources.
   expect(asked).toHaveLength(6)
 })

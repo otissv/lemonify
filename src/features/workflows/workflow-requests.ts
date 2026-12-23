@@ -1,10 +1,7 @@
 import { z } from 'zod'
 
 import { listQuerySchema } from '@/features/lists/list-query'
-import {
-  MAX_WORKFLOW_INPUTS,
-  WorkflowNameSchema,
-} from '@/features/workflows/workflow'
+import { WorkflowNameSchema } from '@/features/workflows/workflow'
 import { WorkflowChangeSchema } from '@/features/workflows/workflow-change'
 import { WORKFLOW_SORTS } from '@/features/workflows/workflow-view'
 
@@ -38,11 +35,6 @@ export const workflowStepSchema = z.strictObject({ revision })
 /** One edit, made on this revision. */
 export const workflowEditSchema = workflowStepSchema.extend({
   change: WorkflowChangeSchema,
-})
-
-/** A run over the chosen input images of the workflow, or all of them. */
-export const newRunSchema = z.strictObject({
-  sourceIds: z.array(id).max(MAX_WORKFLOW_INPUTS).optional(),
 })
 
 export const RUN_SORTS = ['newest', 'oldest'] as const

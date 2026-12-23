@@ -28,7 +28,8 @@ import {
 import { keybindingsQuery } from '@/features/keybindings/keybindings-queries'
 import { listsInAddress, namesInAddress } from '@/features/lists/list-params'
 import { LibraryPage } from '@/features/library/library-page'
-import { LibrarySearchSchema } from '@/features/library/library-search'
+import { loadLibrary, openSavedLibrary } from '@/features/library/library-route'
+import { librarySearch } from '@/features/library/library-search'
 import { LutsPage } from '@/features/luts/luts-page'
 import { AI_CATALOGUES, AI_TOOLS_OFFERED } from '@/test/document-fixtures'
 import {
@@ -78,7 +79,10 @@ const indexRoute = createRoute({
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/library',
-  validateSearch: LibrarySearchSchema,
+  validateSearch: librarySearch,
+  beforeLoad: ({ location }) => openSavedLibrary(location.search),
+  loader: ({ context, location }) =>
+    loadLibrary(context.queryClient, location.search),
   component: LibraryPage,
 })
 

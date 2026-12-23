@@ -25,7 +25,7 @@ describe('TabPublisher', () => {
       { type: 'documents.changed', tab: TAB },
       { type: 'workflows.changed', tab: TAB },
       { type: 'run.changed', runId: 'run-1', tab: TAB },
-      { type: 'sources.changed' },
+      { type: 'sources.changed', tab: TAB },
     ])
   })
 

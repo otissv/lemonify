@@ -1,16 +1,18 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceSummary } from '@/features/documents/document'
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
+import { uploadSource } from '@/features/documents/upload-source'
 import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
-import { listSources } from '@/features/sources/source-functions'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-}))
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+vi.mock('@/features/documents/upload-source', () => ({ uploadSource: vi.fn() }))
 
 const A: SourceSummary = {
   id: 'a',
@@ -22,8 +24,7 @@ const A: SourceSummary = {
 }
 
 beforeEach(() => {
-  useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-  vi.mocked(listSources).mockResolvedValue([A])
+  setLibrary(A)
 })
 
 afterEach(() => {
@@ -35,7 +36,7 @@ function show(
 ) {
   const onChoose = vi.fn().mockResolvedValue(undefined)
   const onOpenChange = vi.fn()
-  render(
+  renderWithQuery(
     <ImageLibraryDialog
       open
       onOpenChange={onOpenChange}
@@ -91,7 +92,7 @@ describe('ImageLibraryDialog', () => {
 
   it('offers an upload when it is given something to do with uploaded images, and hands them back', async () => {
     const uploaded: SourceSummary = { ...A, id: 'u', fileName: 'u.png' }
-    useLibraryStore.setState({ upload: vi.fn().mockResolvedValue(uploaded) })
+    vi.mocked(uploadSource).mockResolvedValue(uploaded)
     const { onChoose, onOpenChange } = show({
       uploadLabel: 'Upload from computer…',
     })

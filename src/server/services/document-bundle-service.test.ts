@@ -238,7 +238,7 @@ describe('DocumentBundleService', () => {
 
     expect(second.document.id).not.toBe(first.document.id)
     expect(second.summary.results).toMatchObject({ imported: 0, existing: 1 })
-    expect(await t.app.sources.list(t.bob)).toHaveLength(2)
+    expect((await t.app.sources.list(t.bob)).items).toHaveLength(2)
   })
 
   it('refuses to export a document that is not the User’s', async () => {
@@ -554,7 +554,7 @@ describe('DocumentBundleService', () => {
 
     async function nothingKept(): Promise<void> {
       expect((await t.app.documents.list(t.bob)).items).toEqual([])
-      expect(await t.app.sources.list(t.bob)).toEqual([])
+      expect((await t.app.sources.list(t.bob)).items).toEqual([])
       expect(await t.app.results.list(t.bob)).toEqual([])
     }
 
@@ -689,9 +689,9 @@ describe('DocumentBundleService', () => {
         ValidationError,
       )
 
-      expect((await t.app.sources.list(t.bob)).map(({ id }) => id)).toEqual([
-        own.id,
-      ])
+      expect(
+        (await t.app.sources.list(t.bob)).items.map(({ id }) => id),
+      ).toEqual([own.id])
     })
 
     it('refuses a file whose images add up to more than a document file may hold', async () => {

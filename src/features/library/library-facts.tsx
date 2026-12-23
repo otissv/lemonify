@@ -2,6 +2,8 @@ import { RiFlowChart, RiImageLine } from '@remixicon/react'
 import { Link } from '@tanstack/react-router'
 
 import type { SourceSummary } from '@/features/documents/document'
+import type { ChosenImages } from '@/features/library/chosen-images'
+import { imagesText } from '@/features/library/image-count'
 import type { SourceUsage } from '@/features/library/use-source-usage'
 import { formatSize } from '@/lib/format-size'
 import type { NamedItem } from '@/features/pipeline/named-item'
@@ -47,22 +49,24 @@ export function ImageFacts({
   )
 }
 
-/** How many images are selected, and their file sizes together. */
+/** How many images are selected, and their file sizes together when all are on screen. */
 export function SelectionFacts({
-  sources,
+  chosen: { count, images },
 }: {
-  sources: ReadonlyArray<SourceSummary>
+  chosen: ChosenImages
 }): React.JSX.Element {
   let bytes = 0
-  for (const source of sources) bytes += source.bytes
+  for (const image of images) bytes += image.bytes
   return (
     <div className="flex flex-col gap-2">
       <h2 className="text-title-md font-medium">
-        {sources.length} images selected
+        {imagesText(count)} selected
       </h2>
-      <dl className="flex flex-col gap-1 text-body-md">
-        <Fact term="File size" value={formatSize(bytes)} />
-      </dl>
+      {images.length === count && (
+        <dl className="flex flex-col gap-1 text-body-md">
+          <Fact term="File size" value={formatSize(bytes)} />
+        </dl>
+      )}
     </div>
   )
 }

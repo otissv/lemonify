@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 
 import {
@@ -13,12 +14,12 @@ import {
 import { Button } from '@/components/ui/button'
 import { Fact, UsedBy } from '@/features/library/library-facts'
 import { lutShape } from '@/features/luts/lut-grid'
-import { useUsage } from '@/features/library/use-source-usage'
-import { getLutUsage } from '@/features/luts/lut-functions'
+import { usageOf } from '@/features/library/use-source-usage'
+import type { SourceUsage } from '@/features/library/use-source-usage'
+import { lutUsageQuery } from '@/features/luts/luts-queries'
 import type { LutSummary } from '@/features/luts/lut.schema'
 import { errorMessage } from '@/lib/error-message'
 import { formatSize } from '@/lib/format-size'
-import { useLibraryStore } from '@/store/library-store'
 import { useLutStore } from '@/store/lut-store'
 
 const USAGE_FAILED = 'What uses this LUT could not be found.'
@@ -163,11 +164,19 @@ interface LutDetailsProps {
   selected: ReadonlyArray<LutSummary>
 }
 
-/** The selected LUTs' details; with one, also what uses it, read again when this page or another tab may have changed it. */
+/** The documents and workflows that use one LUT; none is read without a LUT. */
+function useLutUsage(id: string | undefined): SourceUsage | undefined {
+  const usage = useQuery({
+    ...lutUsageQuery(id ?? ''),
+    enabled: id !== undefined,
+  })
+  return id === undefined ? undefined : usageOf(usage, USAGE_FAILED)
+}
+
+/** The selected LUTs' details; with one, also what uses it. */
 export function LutDetails({ selected }: LutDetailsProps): React.JSX.Element {
-  const changed = useLibraryStore((state) => state.usageVersion)
   const single = selected.length === 1 ? selected[0] : undefined
-  const usage = useUsage(getLutUsage, USAGE_FAILED, single?.id, changed)
+  const usage = useLutUsage(single?.id)
   const [problems, setProblems] = useState<ReadonlyArray<string>>([])
   const blocked = usage?.state === 'ready' && usage.users.length > 0
   const deletable = selected.every(({ category }) => category === null)

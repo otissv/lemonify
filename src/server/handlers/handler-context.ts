@@ -6,6 +6,8 @@ export type HandlerContext = {
   query?: unknown
   headers?: Readonly<Record<string, unknown>>
   body?: unknown
+  /** Ends when the person asking has gone. */
+  signal?: AbortSignal | undefined
 }
 
 /** A request about one thing, which its address names. */

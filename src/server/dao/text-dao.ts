@@ -24,8 +24,6 @@ export interface TextDao {
     at: string,
   ): Promise<boolean>
   find(sourceId: string): Promise<TextRecord | null>
-  /** The owner's pictures' non-empty text, whichever script read it, by picture id. */
-  textsOf(ownerId: string): Promise<Map<string, string>>
   /** The owner's pictures not read with `script`, oldest first, at most `limit`. */
   waiting(ownerId: string, script: string, limit: number): Promise<string[]>
   countWaiting(ownerId: string, script: string): Promise<number>

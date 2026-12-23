@@ -1,16 +1,16 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import type { SourceSummary } from '@/features/documents/document'
-import { listSources } from '@/features/sources/source-functions'
 import { ImagePicker } from '@/features/workflows/fields/image-picker'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-}))
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 function source(index: number): SourceSummary {
   return {
@@ -26,8 +26,7 @@ function source(index: number): SourceSummary {
 const SEVEN = [1, 2, 3, 4, 5, 6, 7].map(source)
 
 beforeEach(() => {
-  useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-  vi.mocked(listSources).mockResolvedValue(SEVEN)
+  setLibrary(...SEVEN)
 })
 
 afterEach(() => {
@@ -44,7 +43,7 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>) {
 describe('ImagePicker', () => {
   it('lists the five most recently uploaded images, then the library', async () => {
     const user = userEvent.setup()
-    render(<ImagePicker label="image" onPick={() => {}} />)
+    renderWithQuery(<ImagePicker label="image" onPick={() => {}} />)
 
     const menu = await openMenu(user)
 
@@ -65,7 +64,7 @@ describe('ImagePicker', () => {
   it('picks a recent image', async () => {
     const onPick = vi.fn()
     const user = userEvent.setup()
-    render(<ImagePicker label="image" onPick={onPick} />)
+    renderWithQuery(<ImagePicker label="image" onPick={onPick} />)
 
     await user.click(
       within(await openMenu(user)).getByRole('menuitem', {
@@ -79,7 +78,7 @@ describe('ImagePicker', () => {
   it('opens the library for any image, and picks from it', async () => {
     const onPick = vi.fn()
     const user = userEvent.setup()
-    render(<ImagePicker label="image" onPick={onPick} />)
+    renderWithQuery(<ImagePicker label="image" onPick={onPick} />)
 
     await user.click(
       within(await openMenu(user)).getByRole('menuitem', {
@@ -95,7 +94,7 @@ describe('ImagePicker', () => {
   })
 
   it('names the upload button as asked', async () => {
-    render(
+    renderWithQuery(
       <ImagePicker
         label="image"
         uploadLabel="Replace image…"
@@ -109,9 +108,9 @@ describe('ImagePicker', () => {
   })
 
   it('offers only the library when there are no recent images', async () => {
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
     const user = userEvent.setup()
-    render(<ImagePicker label="image" onPick={() => {}} />)
+    renderWithQuery(<ImagePicker label="image" onPick={() => {}} />)
 
     const menu = await openMenu(user)
 

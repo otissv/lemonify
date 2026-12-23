@@ -11,6 +11,8 @@ const ANSWERED = [
   'workflow.updated',
   'run.changed',
   'keybindings.changed',
+  'sources.changed',
+  'captions.changed',
 ] as const
 
 type AnsweredEvent = Extract<RealtimeEvent, { type: (typeof ANSWERED)[number] }>

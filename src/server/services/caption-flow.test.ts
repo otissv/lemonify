@@ -49,15 +49,19 @@ describe('captions, from upload to search (AI tools decisions 85 to 90)', () => 
       state: CaptionState.Written,
       text: `A picture of ${photo.contentHash}.`,
       writtenBy: CaptionAuthor.Model,
+      revision: null,
     })
     expect(t.changes.eventsFor('ann')).toContainEqual({
       type: 'captions.changed',
     })
 
-    await t.app.captions.write(t.ann, photo.id, 'A blue lake at dawn.')
-    const results = await t.app.search.search(t.ann, 'lake dawn')
-    expect(results.matches[0]).toMatchObject({
-      source: { id: photo.id },
+    await t.app.captions.write(t.ann, photo.id, {
+      revision: null,
+      text: 'A blue lake at dawn.',
+    })
+    const results = await t.app.search.search(t.ann, { q: 'lake dawn' })
+    expect(results.items[0]).toMatchObject({
+      image: { id: photo.id },
       by: MatchedBy.Caption,
     })
   })
@@ -65,16 +69,25 @@ describe('captions, from upload to search (AI tools decisions 85 to 90)', () => 
   it("never shows a person another's caption, and forgets a picture's caption when it is deleted", async () => {
     const mine = await t.uploadImage(t.ann, '#336699', 'a.png')
     const theirs = await t.uploadImage(t.bob, '#993366', 'b.png')
-    await t.app.captions.write(t.bob, theirs.id, 'Bob only.')
+    await t.app.captions.write(t.bob, theirs.id, {
+      revision: null,
+      text: 'Bob only.',
+    })
     await expect(t.app.captions.caption(t.ann, theirs.id)).rejects.toThrow(
       'That image does not exist.',
     )
     await expect(
-      t.app.captions.write(t.ann, theirs.id, 'Mine now.'),
+      t.app.captions.write(t.ann, theirs.id, {
+        revision: null,
+        text: 'Mine now.',
+      }),
     ).rejects.toThrow('That image does not exist.')
 
-    await t.app.captions.write(t.ann, mine.id, 'A square.')
-    await t.app.sources.delete(t.ann, mine.id)
+    await t.app.captions.write(t.ann, mine.id, {
+      revision: null,
+      text: 'A square.',
+    })
+    await t.app.sources.delete(t.ann, { ids: [mine.id] })
     const row = await t.app
       .database('source_captions')
       .where({ source_id: mine.id })

@@ -27,11 +27,15 @@ export enum CaptionState {
 }
 
 /** A picture's caption, as the website and the command line show it (AI tools decisions 85 to 90). */
-export type CaptionView = {
-  sourceId: string
-  state: CaptionState
+export const captionViewSchema = z.object({
+  sourceId: z.string(),
+  state: z.enum(CaptionState),
   /** The caption; null unless `state` is `written`. */
-  text: string | null
+  text: z.string().nullable(),
   /** Null while waiting. */
-  writtenBy: CaptionAuthor | null
-}
+  writtenBy: z.enum(CaptionAuthor).nullable(),
+  /** What a change names; null until a person has written a caption, so the model's never gets in the way of theirs. */
+  revision: z.string().nullable(),
+})
+
+export type CaptionView = z.infer<typeof captionViewSchema>

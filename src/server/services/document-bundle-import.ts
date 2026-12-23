@@ -176,10 +176,9 @@ class BundleImport {
   }
 
   async run(): Promise<ImportedBundle> {
-    const kept = new Set(
-      (await this.#deps.sources.list(this.#actor)).map(
-        ({ contentHash }) => contentHash,
-      ),
+    const kept = await this.#deps.sources.held(
+      this.#actor,
+      this.#manifest.sources.map(({ hash }) => hash),
     )
     try {
       return await this.#build(kept)
@@ -323,7 +322,7 @@ class BundleImport {
 
   /** Removes what this import added. Images the User already had are kept; a failure here is logged and never hides the error that caused the undo. */
   async #undo(): Promise<void> {
-    const { documentService, sources, luts, logger } = this.#deps
+    const { documentService, sources, luts } = this.#deps
     try {
       if (this.#documentId !== undefined) {
         await documentService.delete(this.#actor, this.#documentId)
@@ -333,13 +332,18 @@ class BundleImport {
         await luts.delete(this.#actor, id)
       }
       for (const id of this.#addedSourceIds) {
-        await sources.delete(this.#actor, id)
+        const { refusals } = await sources.delete(this.#actor, { ids: [id] })
+        for (const { reason } of refusals) this.#logNotUndone(reason)
       }
     } catch (error) {
-      logger.error('document import could not be undone', {
-        userId: this.#actor.userId,
-        reason: error instanceof Error ? error.message : 'unknown',
-      })
+      this.#logNotUndone(error instanceof Error ? error.message : 'unknown')
     }
+  }
+
+  #logNotUndone(reason: string): void {
+    this.#deps.logger.error('document import could not be undone', {
+      userId: this.#actor.userId,
+      reason,
+    })
   }
 }

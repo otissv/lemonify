@@ -1,21 +1,27 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import type { SourceSummary } from '@/features/documents/document'
-import { createDocument } from '@/features/documents/documents-client'
-import { useAddNewDocument } from '@/features/documents/use-new-document'
+import { createDocumentsFromImages } from '@/features/documents/documents-client'
+import { documentLists } from '@/features/documents/documents-queries'
+import { onlyImage } from '@/features/library/chosen-images'
+import type { ChosenImages } from '@/features/library/chosen-images'
+import { imagesText } from '@/features/library/image-count'
 import { useOpenAsDocument } from '@/features/library/use-open-as-document'
 import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
-import { addInputsChange } from '@/features/workflows/workflow-edit'
+import type { DeletedImages } from '@/features/sources/deleted-images'
+import {
+  deleteImagesOptions,
+  imagesChanged,
+  usageChanged,
+} from '@/features/sources/images-queries'
 import { startRunOptions } from '@/features/workflows/runs-queries'
 import { workflowSummaryOf } from '@/features/workflows/workflow-view'
 import {
-  changeWorkflow,
+  addWorkflowImages,
   getWorkflow,
 } from '@/features/workflows/workflows-client'
 import { workflowLists } from '@/features/workflows/workflows-queries'
 import { errorMessage } from '@/lib/error-message'
-import { useLibraryStore } from '@/store/library-store'
 
 const OPEN_FAILED = 'The image could not be opened as a document.'
 const DELETE_FAILED = 'The images could not be deleted.'
@@ -43,128 +49,106 @@ export interface LibraryActions {
   deleteSelected: () => Promise<void>
 }
 
-/** "1 image", "3 images". */
-export function imagesText(count: number): string {
-  return count === 1 ? '1 image' : `${count} images`
-}
-
 function documentsText(count: number): string {
   return count === 1 ? '1 new document' : `${count} new documents`
 }
 
-function idsOf(sources: ReadonlyArray<SourceSummary>): string[] {
-  const ids: string[] = []
-  for (const { id } of sources) ids.push(id)
-  return ids
-}
-
-function refusalLines(
-  sources: ReadonlyArray<SourceSummary>,
-  refused: ReadonlyArray<{ id: string; reason: string }>,
-): string[] {
+function refusalLines({ refused, refusals }: DeletedImages): string[] {
   const lines: string[] = []
-  for (const { id, reason } of refused) {
-    const name = sources.find((source) => source.id === id)?.fileName ?? id
-    lines.push(`${name} was not deleted: ${reason}`)
+  for (const { id, fileName, reason } of refusals) {
+    lines.push(`${fileName ?? id} was not deleted: ${reason}`)
   }
+  const more = refused - refusals.length
+  if (more > 0) lines.push(`${imagesText(more)} more were not deleted.`)
   return lines
 }
 
 /**
- * What the library page can do with the selected images, each through the
- * same requests as everywhere else: open one as a document, add them
- * to a workflow's input images, run a workflow on them, or delete them.
- * `onChanged` is told when what uses the images may have changed.
+ * What the library page can do with the selected images, on whichever page
+ * they are, each through one request: open them as documents, add them to a
+ * workflow's input images, run a workflow on them, or delete them.
  */
-export function useLibraryActions(
-  selected: ReadonlyArray<SourceSummary>,
-  onChanged: () => void,
-): LibraryActions {
+export function useLibraryActions(chosen: ChosenImages): LibraryActions {
   const client = useQueryClient()
   const run = useMutation(startRunOptions(client))
+  const remove = useMutation(deleteImagesOptions(client))
   const open = useOpenAsDocument()
-  const addNew = useAddNewDocument()
-  const removeMany = useLibraryStore((state) => state.removeMany)
   const [notice, setNotice] = useState<LibraryNotice | undefined>(undefined)
   const [problems, setProblems] = useState<ReadonlyArray<string>>([])
-  const ids = idsOf(selected)
+  const { count, selection } = chosen
 
   function start(): void {
     setNotice(undefined)
     setProblems([])
   }
 
+  /** When all of them were chosen and it is refused, they may not be those on screen any more. */
+  async function forChosen<T>(request: Promise<T>): Promise<T> {
+    try {
+      return await request
+    } catch (error) {
+      if ('all' in selection) void imagesChanged(client)
+      throw error
+    }
+  }
+
   async function openAsDocuments(): Promise<void> {
-    const [only] = selected
-    if (only === undefined) return
     start()
-    if (selected.length === 1) {
-      try {
+    const only = onlyImage(chosen)
+    try {
+      if (only !== undefined) {
         await open(only.id)
-      } catch (caught) {
-        setProblems([errorMessage(caught, OPEN_FAILED)])
+        return
       }
-      return
-    }
-    const made: DocumentRef[] = []
-    const failed: string[] = []
-    for (const source of selected) {
-      try {
-        const document = await createDocument({ sourceId: source.id })
-        addNew(document)
-        made.push({ id: document.id, name: document.name })
-      } catch (caught) {
-        failed.push(
-          `${source.fileName} was not opened: ${errorMessage(caught, OPEN_FAILED)}`,
-        )
-      }
-    }
-    if (made.length > 0) {
-      onChanged()
+      const made = await forChosen(createDocumentsFromImages(selection))
+      for (const document of made) documentLists.add(client, document)
+      void usageChanged(client)
       setNotice({
         text: `Made ${documentsText(made.length)}.`,
         documents: made,
       })
+    } catch (caught) {
+      setProblems([errorMessage(caught, OPEN_FAILED)])
     }
-    setProblems(failed)
   }
 
   async function addToWorkflow(workflow: WorkflowRef): Promise<void> {
     start()
     const latest = await getWorkflow(workflow.id)
-    const change = addInputsChange(latest, ids)
-    if (change === undefined) {
+    const saved = await forChosen(
+      addWorkflowImages(latest.id, latest.revision, selection),
+    )
+    const added = saved.inputs.length - latest.inputs.length
+    if (added === 0) {
       setNotice({ text: `${latest.name} has these images already.` })
       return
     }
-    const saved = await changeWorkflow(latest.id, {
-      revision: latest.revision,
-      change,
-    })
     workflowLists.put(client, workflowSummaryOf(saved))
     void reconcilePipeline(saved.id, saved)
-    setNotice({ text: `Added ${imagesText(ids.length)} to ${latest.name}.` })
-    onChanged()
+    void usageChanged(client)
+    setNotice({ text: `Added ${imagesText(added)} to ${latest.name}.` })
   }
 
   async function runWorkflowOn(workflow: WorkflowRef): Promise<void> {
     start()
-    await run.mutateAsync({ workflowId: workflow.id, sourceIds: ids })
+    const started = await forChosen(
+      run.mutateAsync({ workflowId: workflow.id, images: selection }),
+    )
     setNotice({
-      text: `Started a run of ${workflow.name} on ${imagesText(ids.length)}.`,
+      text: `Started a run of ${workflow.name} on ${imagesText(started.sourceIds.length)}.`,
       run: workflow,
     })
   }
 
   async function deleteSelected(): Promise<void> {
     start()
+    setNotice({ text: `Deleting ${imagesText(count)}…` })
     try {
-      const outcome = await removeMany(ids)
-      setProblems(refusalLines(selected, outcome.refused))
+      setProblems(refusalLines(await remove.mutateAsync(selection)))
     } catch (caught) {
       setProblems([errorMessage(caught, DELETE_FAILED)])
     }
-    onChanged()
+    setNotice(undefined)
   }
 
   return {

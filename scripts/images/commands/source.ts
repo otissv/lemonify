@@ -4,20 +4,33 @@ import path from 'node:path'
 
 import { z } from 'zod'
 
-import { ValidationError } from '../../../src/server/errors.ts'
-import {
-  MAX_SOURCES_PER_DELETE,
-  toSourceSummary,
-} from '../../../src/server/services/source-service.ts'
-import { MAX_SEARCH_TEXT_LENGTH } from '../../../src/server/jobs/job-types.ts'
+import { ErrorKind, ValidationError } from '../../../src/server/errors.ts'
+import { toSourceSummary } from '../../../src/server/services/source-summary.ts'
+import { RefusedBecause } from '../../../src/features/sources/deleted-images.ts'
+import { MAX_SEARCH_LENGTH } from '../../../src/features/lists/list-query.ts'
 import {
   MAX_MATCHES,
   MEANING_MARGIN,
-  toSearchView,
 } from '../../../src/server/services/search-service.ts'
 import { MAX_CAPTION_LENGTH } from '../../../src/features/sources/caption.ts'
 import { defineAppCommand } from '../app-command.ts'
 import { withWorkers } from '../job-workers.ts'
+import {
+  CHOSEN_FLAGS,
+  CHOSEN_HELP,
+  CHOSEN_LIMIT,
+  CHOSEN_SHAPE,
+  CHOSEN_SYNOPSIS,
+  withChosen,
+} from './chosen-images.ts'
+import {
+  PAGE_FLAGS,
+  PAGE_SHAPE,
+  PAGE_SYNOPSIS,
+  pageHelp,
+} from './list-flags.ts'
+
+const SORTS = 'newest (the default), oldest, name or largest'
 
 export const sourceAddCommand = defineAppCommand({
   name: 'source add',
@@ -45,37 +58,68 @@ to it by id. Uploading the same image again returns the same source.`,
 
 export const sourceListCommand = defineAppCommand({
   name: 'source list',
-  summary: 'List your sources',
-  synopsis: '',
-  help: 'Lists your uploaded images, newest first.',
-  shape: {},
-  async run({ app, actor }) {
-    const sources = await app.sources.list(actor)
-    return { sources: sources.map(toSourceSummary) }
+  summary: 'List your sources, a page at a time',
+  synopsis: PAGE_SYNOPSIS,
+  help: `Lists a page of your uploaded images. Prints total, how many you have in all,
+and next and previous, the cursors of the pages beside it, or null at an end of
+the list.
+
+Options:
+${pageHelp(SORTS)}`,
+  shape: PAGE_SHAPE,
+  flags: PAGE_FLAGS,
+  async run({ app, actor, options }) {
+    const { items, ...page } = await app.sources.list(actor, options)
+    return { sources: items, ...page }
+  },
+})
+
+export const sourceShowCommand = defineAppCommand({
+  name: 'source show',
+  summary: 'Show one source',
+  synopsis: '<id>',
+  help: "Prints the source's file name, type, size in bytes, width and height.",
+  shape: { id: z.string().min(1) },
+  positionals: ['id'],
+  async run({ app, actor, options }) {
+    return { source: await app.sources.summary(actor, options.id) }
   },
 })
 
 export const sourceSearchCommand = defineAppCommand({
   name: 'source search',
   summary: 'Find your sources by file name, caption, text and meaning',
-  synopsis: '<text>',
-  help: `Finds your images whose file name holds every word of <text>, then those
-whose picture is close to <text> in meaning, worked out by the SigLIP 2 model on
-the CPU (AI tools decisions 77 to 82), those whose caption holds every word
-(decision 90), and those whose read text holds every word (decision 96). Name
-matches come first, then caption matches, then text matches, each newest first;
-meaning matches follow, closest first: those scoring within ${MEANING_MARGIN} of the best
-one, at most ${MAX_MATCHES}. Each match has "by" ("name", "caption", "text" or "meaning") and, for a meaning
-match, its "score" (1 at best). "waiting" is how many images are not worked out
-yet and so cannot be found by meaning; "notice" says why meaning matches are
-missing, when they are. <text> is 1 to ${MAX_SEARCH_TEXT_LENGTH} characters.`,
-  shape: { text: z.string().min(1).max(MAX_SEARCH_TEXT_LENGTH) },
+  synopsis: `<text> [--words-only] ${PAGE_SYNOPSIS}`,
+  help: `Lists a page of your images that <text> finds, 1 to ${MAX_SEARCH_LENGTH} characters. First come
+those whose file name holds every word of it, then those whose caption does
+(AI tools decision 90), then those whose read text does (decision 96), each in
+the order of --sort. Last come those whose picture is close to it in meaning,
+worked out by the SigLIP 2 model on the CPU (decisions 77 to 82), closest
+first: those scoring within ${MEANING_MARGIN} of the best one, at most ${MAX_MATCHES}. Each match has
+"by" ("name", "caption", "text" or "meaning") and, for a meaning match, its
+"score" (1 at best). "total" is how many were found, and "waiting" how many
+images are not worked out yet and so cannot be found by meaning; "notice" says
+why meaning matches are missing, when they are.
+
+Options:
+  --words-only         Find by words alone, without running the model
+${pageHelp(SORTS)}`,
+  shape: {
+    text: z.string(),
+    wordsOnly: z.boolean().optional(),
+    ...PAGE_SHAPE,
+  },
   positionals: ['text'],
-  async run({ app, actor, options }) {
-    return toSearchView(
-      await withWorkers(app, () => app.search.search(actor, options.text)),
-      toSourceSummary,
+  flags: { 'words-only': { type: 'boolean' }, ...PAGE_FLAGS },
+  async run({ app, actor, options: { text, wordsOnly = false, ...page } }) {
+    const { items, ...found } = await withWorkers(app, () =>
+      app.search.search(actor, {
+        q: text,
+        meaning: String(!wordsOnly),
+        ...page,
+      }),
     )
+    return { matches: items, ...found }
   },
 })
 
@@ -91,10 +135,8 @@ the source is still waiting to be worked out (exit code 7) or could not be read
   shape: { id: z.string().min(1) },
   positionals: ['id'],
   async run({ app, actor, options }) {
-    return toSearchView(
-      await app.search.similar(actor, options.id),
-      toSourceSummary,
-    )
+    const { items, waiting } = await app.search.similar(actor, options.id)
+    return { matches: items, waiting }
   },
 })
 
@@ -116,9 +158,12 @@ alt text and is matched by \`source search\`.`,
   },
   positionals: ['id', 'text'],
   async run({ app, actor, options }) {
-    if (options.text === undefined)
-      return app.captions.caption(actor, options.id)
-    return app.captions.write(actor, options.id, options.text)
+    const caption = await app.captions.caption(actor, options.id)
+    if (options.text === undefined) return caption
+    return app.captions.write(actor, options.id, {
+      revision: caption.revision,
+      text: options.text,
+    })
   },
 })
 
@@ -185,18 +230,28 @@ keep their own copy of the workflow they ran, so they are not listed.`,
 export const sourceDeleteCommand = defineAppCommand({
   name: 'source delete',
   summary: 'Delete sources nothing uses',
-  synopsis: '<id> [<id>…]',
-  help: `Deletes each source, at most ${MAX_SOURCES_PER_DELETE} at once. A source that a
-document or a workflow uses (see \`source usage\`), or that is not yours, is
-refused with the reason; the others are still deleted. Prints the ids deleted
-and each refusal, and exits with the code of the first refusal (3 not found,
-4 in use), or 0 when every source was deleted.`,
-  shape: {
-    ids: z.array(z.string().min(1)).min(1).max(MAX_SOURCES_PER_DELETE),
-  },
+  synopsis: CHOSEN_SYNOPSIS,
+  help: `Deletes each source named, ${CHOSEN_LIMIT}, or with --all every source.
+A source that a document or a workflow uses (see \`source usage\`), or that is
+not yours, is refused; the others are still deleted. Prints how many were
+deleted and refused, and the first refusals with their reasons, and exits with
+the code of the first (3 not found, 4 in use), or 0 when every source was
+deleted.
+
+Options:
+${CHOSEN_HELP}`,
+  shape: CHOSEN_SHAPE,
   variadic: 'ids',
+  flags: CHOSEN_FLAGS,
   async run({ app, actor, options }) {
-    return app.sources.deleteMany(actor, options.ids)
+    return withChosen(app, options, (images) =>
+      app.sources.delete(actor, images),
+    )
   },
-  failure: (result) => result.refused[0]?.kind,
+  failure: ({ refusals: [first] }) => {
+    if (first === undefined) return undefined
+    return first.because === RefusedBecause.InUse
+      ? ErrorKind.Conflict
+      : ErrorKind.NotFound
+  },
 })

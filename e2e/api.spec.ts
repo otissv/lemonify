@@ -31,11 +31,10 @@ const FailureSchema = z.object({
   data: z.array(z.never()),
   error: z.string().min(1),
 })
-const SourceSchema = z.object({
-  data: z.array(
-    z.object({ id: z.string(), fileName: z.string(), mediaType: z.string() }),
-  ),
-  error: z.literal(''),
+const ImageSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  mediaType: z.string(),
 })
 const KeybindingsSchema = z.object({
   overrides: z.unknown(),
@@ -87,7 +86,7 @@ async function expectFailure(
 /** The routes that give one of the owner's files, each with what a refusal must not reveal. */
 function ownedFiles(): ReadonlyArray<string> {
   return [
-    `/api/sources/${sourceId}`,
+    `/api/v1/images/${sourceId}/file`,
     `/api/preview-copies/sources/${sourceId}/info`,
     `/api/preview-copies/sources/${sourceId}/tiles/0_0_0`,
     documentRender,
@@ -106,7 +105,7 @@ async function upload(
   body: Buffer,
   headers: Record<string, string>,
 ): Promise<APIResponse> {
-  return context.post('/api/sources', { data: body, headers })
+  return context.post('/api/v1/images', { data: body, headers })
 }
 
 async function runFinished(
@@ -175,27 +174,27 @@ test.afterAll(async () => {
   await Promise.all([owner.dispose(), other.dispose(), visitor.dispose()])
 })
 
-test('POST /api/sources stores an image for its owner, once however often it is sent', async () => {
+test('POST /api/v1/images stores an image for its owner, once however often it is sent', async () => {
   const headers = {
     'Content-Type': 'image/png',
     'X-File-Name': encodeURIComponent('api photo.png'),
   }
   const created = await upload(owner, png, headers)
   expect(created.status()).toBe(201)
-  const [source] = SourceSchema.parse(await created.json()).data
+  const source = ImageSchema.parse(await created.json())
   expect(source).toMatchObject({
     fileName: 'api photo.png',
     mediaType: 'image/png',
   })
-  sourceId = source?.id ?? ''
+  sourceId = source.id
 
-  const again = SourceSchema.parse(
+  const again = ImageSchema.parse(
     await (await upload(owner, png, headers)).json(),
   )
-  expect(again.data[0]?.id).toBe(sourceId)
+  expect(again.id).toBe(sourceId)
 })
 
-test('POST /api/sources refuses what is not an image it takes, or not named, or from nobody', async () => {
+test('POST /api/v1/images refuses what is not an image it takes, or not named, or from nobody', async () => {
   const named = { 'X-File-Name': 'a.png' }
   expect(
     await expectFailure(
@@ -215,17 +214,17 @@ test('POST /api/sources refuses what is not an image it takes, or not named, or 
   expect(
     await expectFailure(
       await upload(owner, png, { 'Content-Type': 'image/png' }),
-      422,
+      400,
     ),
-  ).toContain('X-File-Name')
+  ).not.toBe('')
   await expectFailure(
     await upload(visitor, png, { ...named, 'Content-Type': 'image/png' }),
     401,
   )
 })
 
-test('GET /api/sources/<id> gives the image as it was uploaded, safely', async () => {
-  const response = await owner.get(`/api/sources/${sourceId}`)
+test('GET /api/v1/images/<id>/file gives the image as it was uploaded, safely', async () => {
+  const response = await owner.get(`/api/v1/images/${sourceId}/file`)
   expect(response.status()).toBe(200)
   expect(Buffer.from(await response.body()).equals(png)).toBe(true)
   expect(response.headers()).toMatchObject({
@@ -489,9 +488,7 @@ test('every file route answers another User as if the file did not exist', async
 
 test('the routes take only the methods they have, and say which', async () => {
   for (const [method, route, allowed] of [
-    ['DELETE', `/api/sources/${sourceId}`, 'GET'],
     ['POST', `/api/preview-copies/sources/${sourceId}/info`, 'GET'],
-    ['GET', '/api/sources', 'POST'],
     ['POST', `/api/results/${resultId}`, 'GET'],
     ['GET', '/api/luts', 'POST'],
     ['DELETE', `/api/luts/${lutId}`, 'GET'],
@@ -501,7 +498,6 @@ test('the routes take only the methods they have, and say which', async () => {
     expect(response.headers()['allow'], `${method} ${route}`).toBe(allowed)
     expect(await expectFailure(response, 405)).toBe(`Use ${allowed} here.`)
   }
-  expect((await owner.get(`/api/sources/${sourceId}`)).status()).toBe(200)
 })
 
 test('an address under /api that no route has is a 404 in the same shape', async () => {

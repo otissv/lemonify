@@ -2,22 +2,38 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 
 import type { SourceSummary } from '@/features/documents/document'
+import {
+  MAX_REFUSALS_SHOWN,
+  RefusedBecause,
+} from '@/features/sources/deleted-images'
+import type {
+  DeletedImages,
+  RefusedImage,
+} from '@/features/sources/deleted-images'
+import {
+  imageListQuerySchema,
+  imageLookupSchema,
+  imageSelectionSchema,
+  isDescending,
+} from '@/features/sources/image-requests'
+import type { ImagePage } from '@/features/sources/search-match'
 
 import type { DocumentDao } from '../dao/document-dao.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
+import { SOURCE_IN_USE_MESSAGE } from '../dao/source-dao.ts'
 import type { SourceDao, SourceRecord } from '../dao/source-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import {
-  ConflictError,
-  ErrorKind,
-  ValidationError,
-  isAppError,
-} from '../errors.ts'
 import { PreviewCopyOf } from '../jobs/job-types.ts'
+import { guardUpload } from '../http/upload-guard.ts'
+import type { ReceivedUpload } from '../http/upload-guard.ts'
+import { pageOf } from '../lists/page.ts'
+import { checkedInput } from './checked-input.ts'
+import type { SearchService } from './search-service.ts'
+import { toSourceSummary } from './source-summary.ts'
 import type { PreviewCopyRequests } from './preview-copy-service.ts'
 import type { NewPictureRequests } from './new-picture-requests.ts'
 import { namedUsers } from './used-items.ts'
@@ -26,17 +42,20 @@ import type { ImageInspector } from '../tools/image-inspector.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
 
 const MISSING = 'That image does not exist.'
+const BAD_IDS = 'Those are not the ids of images.'
+const BAD_LIST = 'That is not a way to list images.'
 const MAX_FILE_NAME_LENGTH = 200
 const DEFAULT_FILE_NAME = 'image'
-/** The most images one request may delete, as a workflow may hold this many input images. */
-export const MAX_SOURCES_PER_DELETE = 1000
+/** How many images one statement deletes. */
+const DELETE_BATCH = 500
 const NOTHING_TO_DELETE = 'Choose at least one image to delete.'
-const TOO_MANY_TO_DELETE = `Delete at most ${MAX_SOURCES_PER_DELETE} images at once.`
 
 export type SourceServiceDependencies = {
   sources: SourceDao
   documents: DocumentDao
   workflows: WorkflowDao
+  /** Finds which images a request chose. */
+  search: Pick<SearchService, 'chosen'>
   store: SourceStore
   inspector: ImageInspector
   clock: Clock
@@ -57,31 +76,6 @@ export type OpenedSource = {
   bytes: number
 }
 
-/** Why one image of a delete was not deleted: it is not the User's (or does not exist), or something uses it. */
-export type RefusedSource = {
-  id: string
-  kind: typeof ErrorKind.NotFound | typeof ErrorKind.Conflict
-  reason: string
-}
-
-/** What a delete of several images did with each of them. */
-export type DeletedSources = {
-  deleted: string[]
-  refused: RefusedSource[]
-}
-
-/** The part of a Source the browser needs; the bytes are fetched by id. */
-export function toSourceSummary(source: SourceRecord): SourceSummary {
-  return {
-    id: source.id,
-    fileName: source.fileName,
-    mediaType: source.mediaType,
-    bytes: source.bytes,
-    width: source.width,
-    height: source.height,
-  }
-}
-
 /** A name safe to show and to send back as a download name: no folders, no control characters. */
 export function cleanFileName(raw: string): string {
   const base = path.basename(raw.replaceAll('\\', '/'))
@@ -99,17 +93,6 @@ function inUseMessage(users: ReadonlyArray<NamedItem>): string {
   return `This image is used by ${namedUsers(users)}. Remove it from ${where} first.`
 }
 
-/** A refusal `deleteMany` reports for one image; anything else is not a refusal and is thrown on. */
-function refusalOf(id: string, error: unknown): RefusedSource {
-  if (
-    isAppError(error) &&
-    (error.kind === ErrorKind.NotFound || error.kind === ErrorKind.Conflict)
-  ) {
-    return { id, kind: error.kind, reason: error.message }
-  }
-  throw error
-}
-
 /**
  * Uploaded images. A Source is kept as a file named by its content hash and
  * is never changed; the same image uploaded again by the same User is the
@@ -120,6 +103,15 @@ export class SourceService {
 
   constructor(deps: SourceServiceDependencies) {
     this.#deps = deps
+  }
+
+  /** Adds an image a request brought, once what the request says of it holds. */
+  async receive(
+    actor: Actor,
+    received: ReceivedUpload,
+  ): Promise<SourceSummary> {
+    const { body, fileName } = guardUpload(received, this.#deps.maxUploadBytes)
+    return toSourceSummary(await this.upload(actor, body, fileName))
   }
 
   async upload(
@@ -176,8 +168,45 @@ export class SourceService {
     }
   }
 
-  list(actor: Actor): Promise<SourceRecord[]> {
-    return this.#deps.sources.listByOwner(actor.userId)
+  /** Which of these files the person's library has already, by content hash. */
+  held(actor: Actor, hashes: ReadonlyArray<string>): Promise<Set<string>> {
+    return this.#deps.sources.heldHashes(actor.userId, hashes)
+  }
+
+  /** A page of the person's images. `input` is what the list takes, still to be checked. */
+  async list(actor: Actor, input: unknown = {}): Promise<ImagePage> {
+    const query = checkedInput(imageListQuerySchema, input, BAD_LIST)
+    const { sources } = this.#deps
+    const page = await pageOf(
+      { ...query, q: '' },
+      {
+        descending: isDescending(query.sort),
+        find: (request) => sources.listPage(actor.userId, query.sort, request),
+        positionOf: ({ source, key }) => ({ key, id: source.id }),
+      },
+    )
+    return {
+      ...page,
+      items: page.items.map(({ source }) => toSourceSummary(source)),
+      total: await sources.countByOwner(actor.userId),
+    }
+  }
+
+  /** The images asked for by id, in that order; one that is not there, or not the person's, is left out. */
+  async lookUp(actor: Actor, input: unknown): Promise<SourceSummary[]> {
+    const { ids } = checkedInput(imageLookupSchema, input, BAD_IDS)
+    const records = await this.#deps.sources.findMany(actor.userId, ids)
+    const known = new Map(records.map((record) => [record.id, record]))
+    const found: SourceSummary[] = []
+    for (const id of new Set(ids)) {
+      const record = known.get(id)
+      if (record !== undefined) found.push(toSourceSummary(record))
+    }
+    return found
+  }
+
+  async summary(actor: Actor, id: string): Promise<SourceSummary> {
+    return toSourceSummary(await this.get(actor, id))
   }
 
   async get(actor: Actor, id: string): Promise<SourceRecord> {
@@ -212,62 +241,64 @@ export class SourceService {
   }
 
   /**
-   * Forgets a Source nothing uses (see `usage`), naming what uses it otherwise.
-   * Its file goes with the next sweep, so an upload of the same image at the
-   * same moment is never left without one.
+   * Forgets each chosen image nothing uses (see `usage`), and says why each
+   * other one was left. `input` says which, by name or as all of them. Their
+   * files go with the next sweep, so an upload of the same image at the same
+   * moment is never left without one.
    */
-  async delete(actor: Actor, id: string): Promise<void> {
-    await this.#delete(actor, id)
-    this.#changed(actor)
-  }
-
-  /**
-   * The check names what uses the image; the database has the last word, as a
-   * document or workflow may have been given the image since the check, and
-   * then what uses it is read again to name it.
-   */
-  async #delete(actor: Actor, id: string): Promise<void> {
-    await this.get(actor, id)
-    const users = await this.#usersOf(actor.userId, id)
-    if (users.length > 0) throw new ConflictError(inUseMessage(users))
-    try {
-      await this.#deps.sources.delete(id)
-    } catch (error) {
-      if (!(isAppError(error) && error.kind === ErrorKind.Conflict)) throw error
-      const late = await this.#usersOf(actor.userId, id)
-      if (late.length === 0) throw error
-      throw new ConflictError(inUseMessage(late), { cause: error })
-    }
-  }
-
-  /**
-   * Deletes each image, as `delete` does, and says why each one it could not
-   * delete was refused; a refusal never stops the rest. An image named twice
-   * is deleted once. Any other failure stops the delete and is thrown.
-   */
-  async deleteMany(
+  async delete(
     actor: Actor,
-    ids: ReadonlyArray<string>,
-  ): Promise<DeletedSources> {
-    const unique = [...new Set(ids)]
-    if (unique.length === 0) throw new ValidationError(NOTHING_TO_DELETE)
-    if (unique.length > MAX_SOURCES_PER_DELETE) {
-      throw new ValidationError(TOO_MANY_TO_DELETE)
-    }
-    const result: DeletedSources = { deleted: [], refused: [] }
+    input: unknown,
+    signal?: AbortSignal,
+  ): Promise<DeletedImages> {
+    const selection = checkedInput(
+      imageSelectionSchema,
+      input,
+      NOTHING_TO_DELETE,
+    )
+    const ids = await this.#deps.search.chosen(actor, selection, signal)
+    const left: string[] = []
+    let deleted = 0
     try {
-      for (const id of unique) {
-        try {
-          await this.#delete(actor, id)
-          result.deleted.push(id)
-        } catch (error) {
-          result.refused.push(refusalOf(id, error))
-        }
+      for (let start = 0; start < ids.length; start += DELETE_BATCH) {
+        const batch = ids.slice(start, start + DELETE_BATCH)
+        const gone = new Set(
+          await this.#deps.sources.deleteUnused(actor.userId, batch),
+        )
+        deleted += gone.size
+        for (const id of batch) if (!gone.has(id)) left.push(id)
       }
     } finally {
-      if (result.deleted.length > 0) this.#changed(actor)
+      if (deleted > 0) this.#changed(actor)
     }
-    return result
+    const refusals = await this.#refusals(
+      actor,
+      left.slice(0, MAX_REFUSALS_SHOWN),
+    )
+    return { deleted, refused: left.length, refusals }
+  }
+
+  async #refusals(
+    actor: Actor,
+    ids: ReadonlyArray<string>,
+  ): Promise<RefusedImage[]> {
+    const records = await this.#deps.sources.findMany(actor.userId, ids)
+    const names = new Map(records.map(({ id, fileName }) => [id, fileName]))
+    const refusals: RefusedImage[] = []
+    for (const id of ids) {
+      const fileName = names.get(id)
+      if (fileName === undefined) {
+        const because = RefusedBecause.Missing
+        refusals.push({ id, fileName: null, because, reason: MISSING })
+        continue
+      }
+      const users = await this.#usersOf(actor.userId, id)
+      const because = RefusedBecause.InUse
+      const reason =
+        users.length === 0 ? SOURCE_IN_USE_MESSAGE : inUseMessage(users)
+      refusals.push({ id, fileName, because, reason })
+    }
+    return refusals
   }
 
   async #usersOf(ownerId: string, id: string): Promise<NamedItem[]> {

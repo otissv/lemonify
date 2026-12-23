@@ -58,8 +58,7 @@ Each through all four layers, with the website moved to it and its server functi
 - [ ] Users and sign-in options.
 - [x] Keyboard shortcuts.
 - [ ] AI tools with their models, in one answer; AI model files.
-- [x] Workflows, their runs and jobs. The workflow list sends summaries, and a name is refused when another of the person's workflows has it. A run is read again when a live update says so, not every second. Checked by the unit tests and the end-to-end runs of 2026-12-23. A workflow's input images still get their names from the library, which changes with the library's endpoints.
-- [ ] Library images, search, captions and text; select all means all, by search and not by a list of ids (decision 21).
+- [x] Workflows, their runs and jobs. The workflow list sends summaries, and a name is refused when another of the person's workflows has it. A run is read again when a live update says so, not every second. Checked by the unit tests and the end-to-end runs of 2026-12-23.- [x] Library images, search, captions and text; select all means all, by search and not by a list of ids (decision 21), and is refused when there are not as many as the person saw. Checked by the unit tests and the end-to-end runs of 2026-12-23.
 - [ ] LUTs, and LUT export.
 - [ ] Results, and export formats.
 - [ ] Renders, pictures, tiles and preview copies.

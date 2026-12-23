@@ -8,13 +8,13 @@ import type {
   workflowFromDocumentSchema,
 } from '@/features/workflows/create-from-requests'
 import type {
-  newRunSchema,
   newWorkflowSchema,
   runListQuerySchema,
   workflowDetailsSchema,
   workflowEditSchema,
   workflowListQuerySchema,
 } from '@/features/workflows/workflow-requests'
+import type { ImageSelection } from '@/features/sources/image-requests'
 import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
 import type { RunView } from '@/features/workflows/workflow-run'
 import type {
@@ -83,11 +83,24 @@ export function redoWorkflow(
   return appApi.workflows.redo({ params: { id }, body: { revision } })
 }
 
-/** Starts a run on the chosen input images, or all of them. */
+/** Adds images to the input images, on this revision. */
+export function addWorkflowImages(
+  id: string,
+  revision: number,
+  images: ImageSelection,
+): Promise<WorkflowView> {
+  return appApi.workflows.addImages({
+    params: { id },
+    body: { revision, images },
+  })
+}
+
+/** Starts a run on the chosen input images, or on all of them. */
 export function runWorkflow(
   id: string,
-  body: z.input<typeof newRunSchema>,
+  images?: ImageSelection,
 ): Promise<RunView> {
+  const body = images === undefined ? {} : { images }
   return appApi.workflows.run({ params: { id }, body })
 }
 

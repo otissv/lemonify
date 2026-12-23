@@ -29,16 +29,6 @@ export class MemoryTextDao implements TextDao {
     return kept === undefined ? null : { ...kept }
   }
 
-  async textsOf(ownerId: string): Promise<Map<string, string>> {
-    const texts = new Map<string, string>()
-    for (const source of this.#store.sources.values()) {
-      if (source.ownerId !== ownerId) continue
-      const text = this.#store.texts.get(source.id)?.text
-      if (text !== undefined && text !== '') texts.set(source.id, text)
-    }
-    return texts
-  }
-
   #waitingSources(ownerId: string, script: string): SourceRecord[] {
     const waiting: SourceRecord[] = []
     for (const source of this.#store.sources.values()) {

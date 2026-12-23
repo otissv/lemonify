@@ -1,7 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import { convertLayer } from '@/features/create-from/convert-layer'
 import { changeDocument } from '@/features/documents/documents-client'
 import {
@@ -11,9 +13,7 @@ import {
 import type { NamedItem } from '@/features/pipeline/named-item'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
-import { listSources } from '@/features/sources/source-functions'
 import { StepOptions } from '@/features/tools/step-options'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 import {
@@ -23,6 +23,11 @@ import {
   echoChanges,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 const navigate = vi.fn()
 
@@ -44,9 +49,6 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-}))
 vi.mock('@/features/jobs/jobs-client', () => ({ cancelJob: vi.fn() }))
 vi.mock('@/features/create-from/convert-layer', () => ({
   convertLayer: vi.fn(),
@@ -63,13 +65,14 @@ function showOptionsOf(step: PipelineStep): void {
   loadDocumentIntoEditor(view)
   addStepAfter(DOCUMENT_ID, step)
   useUiStore.getState().selectStep(DOCUMENT_ID, step.id)
-  render(<StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />)
+  renderWithQuery(
+    <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+  )
 }
 
 beforeEach(() => {
   resetStores()
-  useLibraryStore.setState(INITIAL_LIBRARY_STATE)
-  vi.mocked(listSources).mockResolvedValue([])
+  setLibrary()
 })
 
 afterEach(() => {

@@ -38,7 +38,7 @@ describe('search by meaning, from upload to search (AI tools decisions 77 to 83)
   it('works a new picture out in a CPU worker, keeps its numbers in Postgres, and finds it by meaning and by name', async () => {
     const cat = await t.uploadImage(t.ann, '#336699', 'IMG_0001.jpg')
     const dog = await t.uploadImage(t.ann, '#993366', 'dog.png')
-    expect(await t.app.search.waiting(t.ann)).toBe(2)
+    expect(await t.app.search.waiting(t.ann)).toEqual({ waiting: 2 })
     await t.app.scheduler.start()
     await pictureJobsEnded()
 
@@ -49,21 +49,21 @@ describe('search by meaning, from upload to search (AI tools decisions 77 to 83)
         )
         .sort(),
     )
-    expect(await t.app.search.waiting(t.ann)).toBe(0)
+    expect(await t.app.search.waiting(t.ann)).toEqual({ waiting: 0 })
     expect(t.changes.eventsFor('ann')).toContainEqual({
       type: 'search.changed',
     })
 
-    const results = await t.app.search.search(t.ann, 'dog')
-    expect(results.matches.map(({ source, by }) => [source.id, by])).toEqual([
+    const results = await t.app.search.search(t.ann, { q: 'dog' })
+    expect(results.items.map(({ image, by }) => [image.id, by])).toEqual([
       [dog.id, MatchedBy.Name],
       [cat.id, MatchedBy.Meaning],
     ])
     expect(t.searchEngine.texts).toEqual(['dog'])
 
     const similar = await t.app.search.similar(t.ann, cat.id)
-    expect(similar.matches.map(({ source }) => source.id)).toEqual([dog.id])
-    expect(similar.matches[0]?.score).toBeCloseTo(1, 5)
+    expect(similar.items.map(({ image }) => image.id)).toEqual([dog.id])
+    expect(similar.items[0]?.score).toBeCloseTo(1, 5)
   })
 
   it("never shows a person another's pictures, and forgets a picture's numbers when it is deleted", async () => {
@@ -72,13 +72,13 @@ describe('search by meaning, from upload to search (AI tools decisions 77 to 83)
     await t.app.scheduler.start()
     await pictureJobsEnded()
 
-    const results = await t.app.search.search(t.ann, 'anything')
-    expect(results.matches.map(({ source }) => source.id)).toEqual([mine.id])
+    const results = await t.app.search.search(t.ann, { q: 'anything' })
+    expect(results.items.map(({ image }) => image.id)).toEqual([mine.id])
     await expect(t.app.search.similar(t.ann, theirs.id)).rejects.toThrow(
       'That image does not exist.',
     )
 
-    await t.app.sources.delete(t.ann, mine.id)
+    await t.app.sources.delete(t.ann, { ids: [mine.id] })
     const row = await t.app
       .database('source_embeddings')
       .where({ source_id: mine.id })

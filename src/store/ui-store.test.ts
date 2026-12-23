@@ -36,7 +36,6 @@ import {
   DEFAULT_SHAPE_TOOL_SETTINGS,
 } from '@/features/painting/brush-settings'
 import { chosenSource } from '@/features/painting/clone-source'
-import { LibrarySort } from '@/features/library/library-view'
 import {
   DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
   MAX_WORKFLOW_SIDE_PANEL_SHARE,
@@ -163,7 +162,6 @@ describe('useUiStore', () => {
         clone: DEFAULT_CLONE_SETTINGS,
         heal: DEFAULT_HEAL_SETTINGS,
         debug: false,
-        librarySort: LibrarySort.Newest,
         keepProportions: true,
         panelCollapsed: false,
         workflowSidePanelShare: DEFAULT_WORKFLOW_SIDE_PANEL_SHARE,
@@ -176,7 +174,6 @@ describe('useUiStore', () => {
   describe('the screen preferences kept in this browser (UI persistence decisions 1, 5, 6 and 7)', () => {
     it('are kept when changed and read back on the next visit', async () => {
       await useUiStore.persist.rehydrate()
-      useUiStore.getState().setLibrarySort(LibrarySort.Largest)
       useUiStore.getState().setKeepProportions(false)
       useUiStore.getState().setPanelCollapsed(true)
       useUiStore.getState().setWorkflowSidePanelShare(0.3)
@@ -185,7 +182,6 @@ describe('useUiStore', () => {
         JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? 'null'),
       )
       expect(stored.state).toMatchObject({
-        librarySort: LibrarySort.Largest,
         keepProportions: false,
         panelCollapsed: true,
         workflowSidePanelShare: 0.3,
@@ -196,7 +192,6 @@ describe('useUiStore', () => {
       localStorage.setItem(PREFERENCES_STORAGE_KEY, kept)
       await useUiStore.persist.rehydrate()
       expect(useUiStore.getState()).toMatchObject({
-        librarySort: LibrarySort.Largest,
         keepProportions: false,
         panelCollapsed: true,
         workflowSidePanelShare: 0.3,
@@ -208,7 +203,6 @@ describe('useUiStore', () => {
         PREFERENCES_STORAGE_KEY,
         JSON.stringify({
           state: {
-            librarySort: 'shuffled',
             keepProportions: 'yes',
             panelCollapsed: 1,
             workflowSidePanelShare: 5,
@@ -219,7 +213,6 @@ describe('useUiStore', () => {
       await useUiStore.persist.rehydrate()
 
       expect(useUiStore.getState()).toMatchObject({
-        librarySort: LibrarySort.Newest,
         keepProportions: true,
         panelCollapsed: false,
         workflowSidePanelShare: MAX_WORKFLOW_SIDE_PANEL_SHARE,

@@ -9,12 +9,7 @@ import { MemorySourceDao } from '../dao/memory/source-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import { RunState } from '@/features/workflows/workflow-run'
-import {
-  ConflictError,
-  LimitError,
-  NotFoundError,
-  ValidationError,
-} from '../errors'
+import { LimitError, NotFoundError, ValidationError } from '../errors'
 import {
   FakeImageInspector,
   FixedClock,
@@ -26,13 +21,17 @@ import {
   bytesOf,
   sha256,
 } from '../testing/fakes'
-import {
-  MAX_SOURCES_PER_DELETE,
-  SourceService,
-  cleanFileName,
-} from './source-service'
+import { SourceService, cleanFileName } from './source-service'
 import { pipelineOf } from '@/test/pipelines'
 import { PreviewCopyOf } from '../jobs/job-types'
+import {
+  MAX_REFUSALS_SHOWN,
+  RefusedBecause,
+} from '@/features/sources/deleted-images'
+import type { DeletedImages } from '@/features/sources/deleted-images'
+import { MAX_NAMED_IMAGES } from '@/features/sources/image-requests'
+import type { Actor } from '../domain/actor'
+import type { SearchService } from './search-service'
 
 const ANN = { userId: 'ann', name: 'Ann' }
 const BEA = { userId: 'bea', name: 'Bea' }
@@ -48,6 +47,23 @@ let previewCopies: RecordingPreviewCopies
 let newPictures: RecordingNewPictures
 let service: SourceService
 
+/** Stands in for the search service, whose own tests cover a search and the whole library. */
+async function chosen(
+  _actor: Actor,
+  selection: Parameters<SearchService['chosen']>[1],
+): Promise<string[]> {
+  return 'ids' in selection ? [...new Set(selection.ids)] : []
+}
+
+function remove(
+  ids: string[],
+  { actor = ANN, from = service } = {},
+): Promise<DeletedImages> {
+  return from.delete(actor, { ids })
+}
+
+const MISSING = 'That image does not exist.'
+
 beforeEach(() => {
   memory = new MemoryStore()
   workflows = new MemoryWorkflowDao(memory)
@@ -61,6 +77,7 @@ beforeEach(() => {
     sources: new MemorySourceDao(memory),
     documents: new MemoryDocumentDao(memory),
     workflows,
+    search: { chosen },
     store,
     inspector,
     clock,
@@ -94,7 +111,7 @@ describe('SourceService.upload', () => {
     const first = await service.upload(ANN, bytesOf('hello'), 'a.png')
     const second = await service.upload(ANN, bytesOf('hello'), 'b.png')
     expect(second.id).toBe(first.id)
-    expect(await service.list(ANN)).toHaveLength(1)
+    expect((await service.list(ANN)).items).toHaveLength(1)
   })
 
   it('gives each User their own Source for the same image, sharing one file', async () => {
@@ -111,7 +128,7 @@ describe('SourceService.upload', () => {
     )
     expect(store.files.size).toBe(0)
     expect(store.staged.size).toBe(0)
-    expect(await service.list(ANN)).toEqual([])
+    expect((await service.list(ANN)).items).toEqual([])
   })
 
   it('refuses an upload over the size limit', async () => {
@@ -134,7 +151,7 @@ describe('SourceService.upload', () => {
 describe('SourceService reads', () => {
   it('lists and opens only the User’s own Sources', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    expect(await service.list(BEA)).toEqual([])
+    expect((await service.list(BEA)).items).toEqual([])
     await expect(service.get(BEA, source.id)).rejects.toThrow(NotFoundError)
     await expect(service.open(BEA, source.id)).rejects.toThrow(NotFoundError)
     await expect(service.pathOf(BEA, source.id)).rejects.toThrow(NotFoundError)
@@ -159,31 +176,30 @@ describe('SourceService reads', () => {
 describe('SourceService.delete', () => {
   it('forgets an unused Source and leaves its file for the sweep', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    await service.delete(ANN, source.id)
-    expect(await service.list(ANN)).toEqual([])
+    expect(await remove([source.id])).toEqual({
+      deleted: 1,
+      refused: 0,
+      refusals: [],
+    })
+    expect((await service.list(ANN)).items).toEqual([])
     expect(store.files.has(sha256('hello'))).toBe(true)
   })
 
   it('refuses a Source another User owns, as if it did not exist', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    await expect(service.delete(BEA, source.id)).rejects.toThrow(NotFoundError)
-  })
-
-  it('refuses while a Document uses it', async () => {
-    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    memory.documents.set('doc', {
-      id: 'doc',
-      ownerId: 'ann',
-      name: 'n',
-      pipeline: pipelineOf(),
-      revision: 0,
-      detailsRevision: 0,
-      historyCursor: 0,
-      createdAt: '',
-      updatedAt: '',
+    expect(await remove([source.id], { actor: BEA })).toEqual({
+      deleted: 0,
+      refused: 1,
+      refusals: [
+        {
+          id: source.id,
+          fileName: null,
+          because: RefusedBecause.Missing,
+          reason: MISSING,
+        },
+      ],
     })
-    memory.operands.set('doc', new Set([source.id]))
-    await expect(service.delete(ANN, source.id)).rejects.toThrow(ConflictError)
+    expect((await service.list(ANN)).items).toHaveLength(1)
   })
 })
 
@@ -283,8 +299,8 @@ describe('SourceService.usage', () => {
     })
 
     expect(await service.usage(ANN, source.id)).toEqual([])
-    await service.delete(ANN, source.id)
-    expect(await service.list(ANN)).toEqual([])
+    await remove([source.id])
+    expect((await service.list(ANN)).items).toEqual([])
   })
 
   it('refuses another User’s image, as if it did not exist', async () => {
@@ -296,24 +312,31 @@ describe('SourceService.usage', () => {
   })
 })
 
-describe('SourceService.delete while a workflow uses it', () => {
+describe('SourceService.delete of images in use', () => {
   it('refuses while a workflow has it as an input image, naming the workflow', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
     await addWorkflow('w', 'Thumbnails', withInputs([source.id]))
 
-    const refusal = service.delete(ANN, source.id)
-    await expect(refusal).rejects.toBeInstanceOf(ConflictError)
-    await expect(refusal).rejects.toThrow(
-      'This image is used by the workflow "Thumbnails". Remove it from there first.',
-    )
-    expect(await service.list(ANN)).toHaveLength(1)
+    expect(await remove([source.id])).toEqual({
+      deleted: 0,
+      refused: 1,
+      refusals: [
+        {
+          id: source.id,
+          fileName: 'a.png',
+          because: RefusedBecause.InUse,
+          reason:
+            'This image is used by the workflow "Thumbnails". Remove it from there first.',
+        },
+      ],
+    })
+    expect((await service.list(ANN)).items).toHaveLength(1)
   })
 
   it('refuses while a workflow’s pipeline draws it, at any depth', async () => {
     const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
     await addWorkflow('w', 'Watermark', withGroupedPixelLayer(source.id))
-
-    await expect(service.delete(ANN, source.id)).rejects.toThrow(ConflictError)
+    expect(await remove([source.id])).toMatchObject({ deleted: 0, refused: 1 })
   })
 
   it('names every document and workflow that uses it', async () => {
@@ -321,76 +344,67 @@ describe('SourceService.delete while a workflow uses it', () => {
     useInDocument('doc', 'Poster', [source.id])
     await addWorkflow('w', 'Thumbnails', withInputs([source.id]))
 
-    await expect(service.delete(ANN, source.id)).rejects.toThrow(
+    const { refusals } = await remove([source.id])
+    expect(refusals[0]?.reason).toBe(
       'This image is used by the document "Poster" and the workflow "Thumbnails". Remove it from those first.',
     )
   })
-})
 
-describe('SourceService.deleteMany', () => {
-  it('deletes every unused image and says why each other one was refused', async () => {
+  it('deletes every unused image and says why each other one was left', async () => {
     const used = await service.upload(ANN, bytesOf('used'), 'used.png')
     const free = await service.upload(ANN, bytesOf('free'), 'free.png')
     const spare = await service.upload(ANN, bytesOf('spare'), 'spare.png')
     const theirs = await service.upload(BEA, bytesOf('theirs'), 'theirs.png')
     useInDocument('doc', 'Poster', [used.id])
 
-    const result = await service.deleteMany(ANN, [
-      used.id,
-      free.id,
-      theirs.id,
-      spare.id,
-    ])
-
-    expect(result).toEqual({
-      deleted: [free.id, spare.id],
-      refused: [
-        {
-          id: used.id,
-          kind: 'conflict',
-          reason:
-            'This image is used by the document "Poster". Remove it from there first.',
-        },
-        {
-          id: theirs.id,
-          kind: 'not-found',
-          reason: 'That image does not exist.',
-        },
+    const result = await remove([used.id, free.id, theirs.id, spare.id])
+    expect(result).toMatchObject({
+      deleted: 2,
+      refused: 2,
+      refusals: [
+        { id: used.id, because: RefusedBecause.InUse },
+        { id: theirs.id, because: RefusedBecause.Missing },
       ],
     })
-    expect((await service.list(ANN)).map(({ id }) => id)).toEqual([used.id])
-    expect(await service.list(BEA)).toHaveLength(1)
+    expect((await service.list(ANN)).items.map(({ id }) => id)).toEqual([
+      used.id,
+    ])
+    expect((await service.list(BEA)).items).toHaveLength(1)
   })
 
-  it('deletes an image named twice once', async () => {
-    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-
-    expect(await service.deleteMany(ANN, [source.id, source.id])).toEqual({
-      deleted: [source.id],
-      refused: [],
-    })
+  it('counts every refusal and describes the first 100', async () => {
+    const ids = Array.from({ length: 150 }, (_, index) => `id-${index}`)
+    const { refused, refusals } = await remove(ids)
+    expect(refused).toBe(150)
+    expect(refusals).toHaveLength(MAX_REFUSALS_SHOWN)
   })
 
-  it('refuses an empty list, and one longer than the limit', async () => {
-    await expect(service.deleteMany(ANN, [])).rejects.toThrow(ValidationError)
+  it('refuses to delete nothing, more than 1,000 by name, and a mix of names and all', async () => {
     const many = Array.from(
-      { length: MAX_SOURCES_PER_DELETE + 1 },
+      { length: MAX_NAMED_IMAGES + 1 },
       (_, index) => `id-${index}`,
     )
-    await expect(service.deleteMany(ANN, many)).rejects.toThrow(ValidationError)
+    for (const input of [
+      { ids: [] },
+      { ids: many },
+      { ids: ['a'], all: true },
+      {},
+    ]) {
+      await expect(service.delete(ANN, input)).rejects.toThrow(ValidationError)
+    }
   })
 
   it('stops at an error that is not a refusal, rather than reporting it as one', async () => {
-    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    class UnreachableDocuments extends MemoryDocumentDao {
-      override listBySource(): Promise<never> {
+    class UnreachableSources extends MemorySourceDao {
+      override deleteUnused(): Promise<never> {
         return Promise.reject(new Error('The database is down.'))
       }
     }
     const broken = new SourceService({
-      sources: new MemorySourceDao(memory),
-      documents: new UnreachableDocuments(memory),
+      sources: new UnreachableSources(memory),
+      documents: new MemoryDocumentDao(memory),
       workflows,
+      search: { chosen },
       store,
       inspector,
       clock,
@@ -400,8 +414,7 @@ describe('SourceService.deleteMany', () => {
       previewCopies,
       newPictures: [newPictures],
     })
-
-    await expect(broken.deleteMany(ANN, [source.id])).rejects.toThrow(
+    await expect(remove(['src-1'], { from: broken })).rejects.toThrow(
       'The database is down.',
     )
   })
@@ -460,10 +473,10 @@ describe('SourceService telling the open tabs', () => {
     useInDocument('doc', 'Poster', [used.id])
     changes.clear()
 
-    await expect(service.delete(ANN, used.id)).rejects.toThrow(ConflictError)
+    await remove([used.id])
     expect(changes.sent).toEqual([])
 
-    await service.delete(ANN, free.id)
+    await remove([free.id])
     expect(changes.eventsFor('ann')).toEqual([CHANGED])
   })
 
@@ -474,58 +487,11 @@ describe('SourceService telling the open tabs', () => {
     useInDocument('doc', 'Poster', [used.id])
     changes.clear()
 
-    await service.deleteMany(ANN, [used.id])
+    await remove([used.id])
     expect(changes.sent).toEqual([])
 
-    await service.deleteMany(ANN, [one.id, two.id, used.id])
+    await remove([one.id, two.id, used.id])
     expect(changes.eventsFor('ann')).toEqual([CHANGED])
-  })
-})
-
-describe('SourceService.delete racing a workflow change', () => {
-  it('names the workflow when it was given the image after the check, as the database refuses the delete', async () => {
-    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
-    class LateWorkflows extends MemoryWorkflowDao {
-      #calls = 0
-      override async listBySource(sourceId: string) {
-        this.#calls += 1
-        if (this.#calls === 1) {
-          await this.insert({
-            id: 'w',
-            ownerId: 'ann',
-            name: 'Thumbnails',
-            definition: withInputs([sourceId])(workflowDefinition()),
-            revision: 0,
-            detailsRevision: 0,
-            historyCursor: 0,
-            createdAt: '2026-01-01T00:00:00.000Z',
-            updatedAt: '2026-01-01T00:00:00.000Z',
-          })
-          return []
-        }
-        return super.listBySource(sourceId)
-      }
-    }
-    const racing = new SourceService({
-      sources: new MemorySourceDao(memory),
-      documents: new MemoryDocumentDao(memory),
-      workflows: new LateWorkflows(memory),
-      store,
-      inspector,
-      clock,
-      ids: new SequenceIds('src'),
-      maxUploadBytes: 100,
-      changes,
-      previewCopies,
-      newPictures: [newPictures],
-    })
-
-    await expect(racing.delete(ANN, source.id)).rejects.toThrow(
-      new ConflictError(
-        'This image is used by the workflow "Thumbnails". Remove it from there first.',
-      ),
-    )
-    expect(await service.list(ANN)).toHaveLength(1)
   })
 })
 
@@ -535,7 +501,7 @@ describe('SourceService.sweepOrphans', () => {
     await service.upload(ANN, bytesOf('gone'), 'g.png')
     const goneHash = sha256('gone')
     const recentHash = sha256('recent')
-    await service.delete(ANN, 'src-2')
+    await remove(['src-2'])
     store.files.set(recentHash, Buffer.from('recent'))
     const now = clock.now().getTime()
     store.modified.set(sha256('kept'), now - 2 * HOUR)

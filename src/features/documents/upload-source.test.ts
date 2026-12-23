@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { uploadSource } from '@/features/documents/upload-source'
+import { TAB_HEADER } from '@/features/realtime/realtime-events'
+import { TAB_ID } from '@/features/realtime/tab-id'
 
 const SOURCE = {
   id: 's1',
@@ -85,13 +87,17 @@ describe('uploadSource', () => {
     const sent = request()
     sent.sent(2, 4)
     sent.sent(4, 4)
-    sent.answer(201, JSON.stringify({ data: [SOURCE], error: '' }))
+    sent.answer(201, JSON.stringify(SOURCE))
 
     expect(await uploaded).toEqual(SOURCE)
     expect(sent).toMatchObject({
       method: 'POST',
-      url: '/api/sources',
-      headers: { 'Content-Type': 'image/png', 'X-File-Name': 'my%20cat.png' },
+      url: '/api/v1/images',
+      headers: {
+        'Content-Type': 'image/png',
+        'X-File-Name': 'my%20cat.png',
+        [TAB_HEADER]: TAB_ID,
+      },
       body: file,
     })
     expect(progress.mock.calls).toEqual([
@@ -106,7 +112,10 @@ describe('uploadSource', () => {
     )
     request().answer(
       422,
-      JSON.stringify({ data: [], error: 'Use one of: image/png.' }),
+      JSON.stringify({
+        code: 'unsupported_image',
+        error: 'Use one of: image/png.',
+      }),
     )
     await expect(uploaded).rejects.toThrow('Use one of: image/png.')
   })

@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react'
 
-import { ChoiceField } from '@/features/create-from/choice-field'
 import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { ItemChooser } from '@/features/create-from/item-chooser'
 import {
@@ -30,7 +29,7 @@ export function InsertWorkflowDialog({
   const selectStep = useUiStore((state) => state.selectStep)
   const workflows = useWorkflowChoices()
   const images = useImageChoices()
-  const [sourceId, setSourceId] = useState(NO_IMAGE)
+  const sourceId = images.chosen.value
   const [problem, setProblem] = useState<string | undefined>(undefined)
   const [sending, setSending] = useState(false)
   const workflowId = workflows.chosen?.value
@@ -69,7 +68,7 @@ export function InsertWorkflowDialog({
       title="Insert workflow"
       description="Adds a copy of the workflow as an embedded document layer, which you can then change on its own."
       submitLabel="Insert"
-      problem={problem ?? workflows.problem}
+      problem={problem ?? workflows.problem ?? images.problem}
       busy={busy}
       onOpenChange={handleOpenChange}
       onSubmit={handleSubmit}
@@ -80,12 +79,11 @@ export function InsertWorkflowDialog({
         items={workflows}
         disabled={sending}
       />
-      <ChoiceField
+      <ItemChooser
         label="Image for its input layer"
-        value={sourceId}
-        choices={images}
+        plural="images"
+        items={images}
         disabled={sending}
-        onChange={setSourceId}
       />
     </CreateFromShell>
   )

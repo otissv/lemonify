@@ -52,10 +52,6 @@ export class WorkflowHandler {
     return this.#workflows.redoEdit(actor, params.id, body)
   }
 
-  run({ actor, params, body }: ItemContext): Promise<RunView> {
-    return this.#workflows.startRun(actor, params.id, body)
-  }
-
   listRuns({ actor, query }: HandlerContext): Promise<Page<RunView>> {
     return this.#workflows.listRuns(actor, query)
   }

@@ -8,7 +8,6 @@ import {
 } from '@/features/pipeline/pipeline-sync'
 import {
   DELETED_NOTICE,
-  createListRefresher,
   createRealtimeSync,
 } from '@/features/realtime/realtime-sync'
 import { useLibraryStore } from '@/store/library-store'
@@ -38,69 +37,20 @@ vi.mock('@/features/documents/browser-plan-inputs', () => ({
 }))
 
 const realRefreshResults = useLibraryStore.getState().refreshResults
-const realRefreshSources = useLibraryStore.getState().refreshSources
-const realNoteUsageChanged = useLibraryStore.getState().noteUsageChanged
 const refreshResults = vi.fn()
-const refreshSources = vi.fn()
-const noteUsageChanged = vi.fn()
 
 beforeEach(() => {
   resetStores()
   refreshResults.mockResolvedValue(undefined)
-  refreshSources.mockResolvedValue(undefined)
-  useLibraryStore.setState({ refreshResults, refreshSources, noteUsageChanged })
+  useLibraryStore.setState({ refreshResults })
   vi.mocked(reconcilePipeline).mockResolvedValue(undefined)
 })
 
 afterEach(() => {
   useLibraryStore.setState({
     refreshResults: realRefreshResults,
-    refreshSources: realRefreshSources,
-    noteUsageChanged: realNoteUsageChanged,
   })
   vi.resetAllMocks()
-})
-
-describe('createListRefresher', () => {
-  it('reads the lists again', async () => {
-    const invalidate = vi.fn().mockResolvedValue(undefined)
-
-    await createListRefresher(invalidate).request()
-
-    expect(invalidate).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads once more, not many times, when asked while it is reading', async () => {
-    let finish: () => void = () => undefined
-    const invalidate = vi
-      .fn()
-      .mockImplementationOnce(
-        () => new Promise<void>((resolve) => (finish = resolve)),
-      )
-      .mockResolvedValue(undefined)
-    const refresher = createListRefresher(invalidate)
-
-    const first = refresher.request()
-    void refresher.request()
-    void refresher.request()
-    finish()
-    await first
-
-    expect(invalidate).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps going after a failed read', async () => {
-    const invalidate = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue(undefined)
-    const refresher = createListRefresher(invalidate)
-
-    await refresher.request()
-    await refresher.request()
-
-    expect(invalidate).toHaveBeenCalledTimes(2)
-  })
 })
 
 const TAB = '6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11'
@@ -116,6 +66,13 @@ describe('createRealtimeSync', () => {
       readAgain: vi.fn().mockResolvedValue(undefined),
       documents: listSync(),
       workflows: listSync(),
+      images: {
+        changed: vi.fn().mockResolvedValue(undefined),
+        searchChanged: vi.fn().mockResolvedValue(undefined),
+        captionsChanged: vi.fn().mockResolvedValue(undefined),
+        textsChanged: vi.fn().mockResolvedValue(undefined),
+        usageChanged: vi.fn().mockResolvedValue(undefined),
+      },
       runChanged: vi.fn().mockResolvedValue(undefined),
       keybindingsChanged: vi.fn().mockResolvedValue(undefined),
       openItemId: () => open,
@@ -145,7 +102,7 @@ describe('createRealtimeSync', () => {
   })
 
   it('passes over its own changes, which came with the replies to its requests', () => {
-    const { sync, documents } = make()
+    const { sync, documents, images } = make()
 
     sync.handle({ type: 'documents.changed', tab: TAB })
     sync.handle({
@@ -160,7 +117,7 @@ describe('createRealtimeSync', () => {
     expect(documents.edited).not.toHaveBeenCalled()
     expect(refreshUsedNames).not.toHaveBeenCalled()
     expect(reconcilePipeline).not.toHaveBeenCalled()
-    expect(noteUsageChanged).toHaveBeenCalledTimes(2)
+    expect(images.usageChanged).toHaveBeenCalledTimes(2)
   })
 
   it('passes over its own changes to workflows, runs and shortcuts', () => {
@@ -241,71 +198,38 @@ describe('createRealtimeSync', () => {
     await Promise.resolve()
   })
 
-  it('reads the library again when images were uploaded or deleted elsewhere', async () => {
-    const { sync, readAgain } = make()
+  it.each([
+    ['sources.changed', 'changed'],
+    ['search.changed', 'searchChanged'],
+    ['captions.changed', 'captionsChanged'],
+    ['texts.changed', 'textsChanged'],
+  ] as const)(
+    'on %s made elsewhere reads only that of the images again',
+    (type, read) => {
+      const { sync, readAgain, images } = make()
 
-    sync.handle({ type: 'sources.changed' })
+      sync.handle({ type })
 
-    await vi.waitFor(() => expect(refreshSources).toHaveBeenCalledTimes(1))
-    expect(readAgain).not.toHaveBeenCalled()
-  })
+      for (const [name, call] of Object.entries(images)) {
+        expect(call).toHaveBeenCalledTimes(name === read ? 1 : 0)
+      }
+      expect(readAgain).not.toHaveBeenCalled()
+    },
+  )
 
-  it('says what a library search finds may have changed when pictures were worked out for search by meaning', () => {
-    const { sync, readAgain } = make()
-    const before = useLibraryStore.getState().searchVersion
+  it('passes over its own uploads, deletes and captions', () => {
+    const { sync, images } = make()
 
-    sync.handle({ type: 'search.changed' })
+    sync.handle({ type: 'sources.changed', tab: TAB })
+    sync.handle({ type: 'captions.changed', tab: TAB })
 
-    expect(useLibraryStore.getState().searchVersion).toBe(before + 1)
-    expect(refreshSources).not.toHaveBeenCalled()
-    expect(readAgain).not.toHaveBeenCalled()
-  })
-
-  it("says images' captions, and so what a search finds, may have changed when captions were written or edited", () => {
-    const { sync, readAgain } = make()
-    const before = useLibraryStore.getState()
-
-    sync.handle({ type: 'captions.changed' })
-
-    const after = useLibraryStore.getState()
-    expect(after.captionVersion).toBe(before.captionVersion + 1)
-    expect(after.searchVersion).toBe(before.searchVersion + 1)
-    expect(refreshSources).not.toHaveBeenCalled()
-    expect(readAgain).not.toHaveBeenCalled()
-  })
-
-  it('says the text read in images, and so what a search finds, may have changed when text was read', () => {
-    const { sync, readAgain } = make()
-    const before = useLibraryStore.getState()
-
-    sync.handle({ type: 'texts.changed' })
-
-    const after = useLibraryStore.getState()
-    expect(after.textVersion).toBe(before.textVersion + 1)
-    expect(after.searchVersion).toBe(before.searchVersion + 1)
-    expect(refreshSources).not.toHaveBeenCalled()
-    expect(readAgain).not.toHaveBeenCalled()
-  })
-
-  it('reads the library once more, not many times, for a burst of changes', async () => {
-    let finish: () => void = () => undefined
-    refreshSources
-      .mockImplementationOnce(
-        () => new Promise<void>((resolve) => (finish = resolve)),
-      )
-      .mockResolvedValue(undefined)
-    const { sync } = make()
-
-    sync.handle({ type: 'sources.changed' })
-    sync.handle({ type: 'sources.changed' })
-    sync.handle({ type: 'sources.changed' })
-    finish()
-
-    await vi.waitFor(() => expect(refreshSources).toHaveBeenCalledTimes(2))
+    expect(images.changed).not.toHaveBeenCalled()
+    expect(images.captionsChanged).not.toHaveBeenCalled()
+    expect(planInputCache.forgetImages).toHaveBeenCalledTimes(1)
   })
 
   it('says what uses the images may have changed when documents or workflows change', () => {
-    const { sync } = make()
+    const { sync, images } = make()
 
     sync.handle({ type: 'documents.changed' })
     sync.handle({
@@ -324,7 +248,7 @@ describe('createRealtimeSync', () => {
     sync.handle({ type: 'document.deleted', documentId: 'd1' })
     sync.handle({ type: 'workflow.deleted', workflowId: 'w1' })
 
-    expect(noteUsageChanged).toHaveBeenCalledTimes(6)
+    expect(images.usageChanged).toHaveBeenCalledTimes(6)
   })
 
   it('makes lists of results read again', () => {
@@ -454,7 +378,6 @@ describe('createRealtimeSync', () => {
       expect(readAgain).toHaveBeenCalledTimes(1)
       expect(reconcilePipeline).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
       expect(refreshResults).toHaveBeenCalledTimes(1)
-      expect(refreshSources).toHaveBeenCalledTimes(1)
       expect(planInputCache.forgetChangeable).toHaveBeenCalledTimes(1)
       expect(jobsMayHaveEnded).toHaveBeenCalledTimes(1)
     })

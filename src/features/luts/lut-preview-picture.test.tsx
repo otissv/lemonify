@@ -1,23 +1,22 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import {
   LutPreviewPicturePicker,
   PREVIEW_SAMPLE,
-  previewChoice,
   previewPictureUrl,
+  usePreviewImage,
 } from '@/features/luts/lut-preview-picture'
 import type { SourceSummary } from '@/features/documents/document'
-import { listSources } from '@/features/sources/source-functions'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-  deleteSources: vi.fn(),
-  getSourceUsage: vi.fn(),
-}))
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 function source(id: string, fileName: string): SourceSummary {
   return {
@@ -34,46 +33,43 @@ const SOURCES = [source('one', 'beach.jpg'), source('two', 'portrait.png')]
 
 describe('previewPictureUrl', () => {
   it('reads the shipped sample for the sample', () => {
-    expect(previewPictureUrl(PREVIEW_SAMPLE)).toMatch(/sample\.jpg/)
+    expect(previewPictureUrl(undefined)).toMatch(/sample\.jpg/)
   })
 
   it('reads a library image where the library does', () => {
-    expect(previewPictureUrl('a b')).toBe('/api/sources/a%20b')
+    expect(previewPictureUrl(source('a b', 'x.png'))).toBe(
+      '/api/v1/images/a%20b/file',
+    )
   })
 })
 
-describe('previewChoice', () => {
-  it('keeps a choice the library still has', () => {
-    expect(previewChoice('two', SOURCES)).toBe('two')
-  })
-
-  it('goes back to the sample when the image was deleted', () => {
-    expect(previewChoice('gone', SOURCES)).toBe(PREVIEW_SAMPLE)
-  })
-
-  it('keeps the sample', () => {
-    expect(previewChoice(PREVIEW_SAMPLE, [])).toBe(PREVIEW_SAMPLE)
-  })
-})
+function Picker({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (choice: string) => void
+}): React.JSX.Element {
+  return (
+    <LutPreviewPicturePicker
+      image={usePreviewImage(value)}
+      onChange={onChange}
+    />
+  )
+}
 
 describe('LutPreviewPicturePicker', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     resetStores()
-    vi.mocked(listSources).mockResolvedValue(SOURCES)
+    setLibrary(...SOURCES)
   })
 
   function renderPicker(
     value: string,
     onChange = vi.fn(),
   ): ReturnType<typeof vi.fn> {
-    render(
-      <LutPreviewPicturePicker
-        sources={SOURCES}
-        value={value}
-        onChange={onChange}
-      />,
-    )
+    renderWithQuery(<Picker value={value} onChange={onChange} />)
     return onChange
   }
 
@@ -91,10 +87,12 @@ describe('LutPreviewPicturePicker', () => {
     ).toBeNull()
   })
 
-  it('names the library image chosen', () => {
+  it('names the library image chosen', async () => {
     renderPicker('two')
     expect(
-      screen.getByRole('button', { name: 'Preview picture: portrait.png' }),
+      await screen.findByRole('button', {
+        name: 'Preview picture: portrait.png',
+      }),
     ).toBeVisible()
   })
 
@@ -126,7 +124,9 @@ describe('LutPreviewPicturePicker', () => {
 
   it('goes back to the sample', async () => {
     const onChange = renderPicker('one')
-    const button = screen.getByRole('button', { name: 'Use sample picture' })
+    const button = await screen.findByRole('button', {
+      name: 'Use sample picture',
+    })
     expect(button).toHaveAttribute('title', 'Use sample picture')
     expect(button).toHaveTextContent('')
 

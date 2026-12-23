@@ -397,8 +397,6 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
   const search = new SearchService({
     sources: daos.sources,
     search: daos.search,
-    captions: daos.captions,
-    texts: daos.texts,
     jobs,
     jobDao: daos.jobs,
     model: searchEngine.model.name,
@@ -445,6 +443,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     sources: daos.sources,
     documents: daos.documents,
     workflows: daos.workflows,
+    search,
     store: stores.sources,
     inspector: new SharpImageInspector(),
     clock,

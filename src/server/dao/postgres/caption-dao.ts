@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { CaptionAuthor } from '@/features/sources/caption'
 
 import { DataIntegrityError } from '../../errors.ts'
+import { CaptionWrite } from '../caption-dao.ts'
 import type { CaptionDao, CaptionRecord } from '../caption-dao.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
 
@@ -52,18 +53,36 @@ export class PostgresCaptionDao implements CaptionDao {
     )
   }
 
-  async write(sourceId: string, text: string, at: string): Promise<boolean> {
-    return this.#keep(
-      `insert into source_captions (source_id, caption, written_by, model, updated_at)
+  async write(
+    sourceId: string,
+    text: string,
+    at: string,
+    expected: string | null,
+  ): Promise<CaptionWrite> {
+    const wrote = await this.#ran(
+      `insert into source_captions as kept (source_id, caption, written_by, model, updated_at)
        select s.id, ?, ?, null, ? from sources s where s.id = ?
        on conflict (source_id) do update set
          caption = excluded.caption,
          written_by = excluded.written_by,
          model = null,
-         updated_at = excluded.updated_at`,
-      [text, CaptionAuthor.Person, at, sourceId],
-      sourceId,
+         updated_at = excluded.updated_at
+       where (case when kept.written_by = ? then kept.updated_at end)
+         is not distinct from ?::timestamptz
+       returning kept.source_id`,
+      [
+        text,
+        CaptionAuthor.Person,
+        at,
+        sourceId,
+        CaptionAuthor.Person,
+        expected,
+      ],
     )
+    if (wrote) return CaptionWrite.Written
+    return (await this.find(sourceId)) === null
+      ? CaptionWrite.Gone
+      : CaptionWrite.OutOfDate
   }
 
   async find(sourceId: string): Promise<CaptionRecord | null> {
@@ -71,18 +90,6 @@ export class PostgresCaptionDao implements CaptionDao {
       .where({ source_id: sourceId })
       .first()
     return row === undefined ? null : recordOf(row)
-  }
-
-  async textsOf(ownerId: string): Promise<Map<string, string>> {
-    const rows: Array<{ source_id: string; caption: string }> =
-      await this.#database('source_captions as c')
-        .join('sources as s', 's.id', 'c.source_id')
-        .where('s.owner_id', ownerId)
-        .whereNotNull('c.caption')
-        .select('c.source_id', 'c.caption')
-    const texts = new Map<string, string>()
-    for (const { source_id, caption } of rows) texts.set(source_id, caption)
-    return texts
   }
 
   #waitingQuery(): Knex.QueryBuilder {
@@ -117,6 +124,20 @@ export class PostgresCaptionDao implements CaptionDao {
     const rows: Array<{ owner_id: string }> =
       await this.#waitingQuery().distinct('s.owner_id')
     return rows.map(({ owner_id }) => owner_id)
+  }
+
+  /** Runs an insert that gives the row it wrote, and says whether there was one; a picture deleted meanwhile has none. */
+  async #ran(sql: string, bindings: Knex.RawBinding[]): Promise<boolean> {
+    try {
+      const { rows } = await this.#database.raw<{ rows: unknown[] }>(
+        sql,
+        bindings,
+      )
+      return rows.length > 0
+    } catch (error) {
+      if (isForeignKeyViolation(error)) return false
+      throw error
+    }
   }
 
   /** Runs an insert that names the picture, and says whether the picture now has a row. */

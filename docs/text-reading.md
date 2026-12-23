@@ -6,7 +6,7 @@ The text in every library image is read and kept with the image (AI tools decisi
 
 Selecting one image on the library page shows a **Text in image** section under its caption, with the lines read in the image one per line, in reading order: top to bottom, and left to right within a line. While the image is waiting to be read the panel says "Reading the text…"; an image with no text says that no text was found. There is nothing to edit and no copy button (decision 96): the text is there to be seen and searched, and it changes on its own in every open tab when it is read, through the realtime `texts.changed` event.
 
-The library search matches the text too: images whose file name holds every word of the search come first, then those whose [caption](captions.md) does, then those whose read text does, each in the order the Sort by control chooses, and then those close to the search in meaning ([search by meaning](search-by-meaning.md)). The command line's `source search` prints a text match with `by` set to `text`.
+The library search matches the text too: images whose file name holds every word of the search come first, then those whose [caption](captions.md) does, then those whose read text does, each in the order the Sort images control chooses, and then those close to the search in meaning ([search by meaning](search-by-meaning.md)). The command line's `source search` prints a text match with `by` set to `text`.
 
 `pnpm images source text <id>` prints the same text, or "(waiting to be read)" or "(no text)"; with `--json` it prints `state` (`waiting`, `none` or `read`) and `text`.
 

@@ -253,6 +253,64 @@ describe.each(['undo', 'redo', 'changes'])('%s', (step) => {
   })
 })
 
+describe('adding images to a workflow', () => {
+  it('adds each once, and changes nothing when it has them all', async () => {
+    const { id } = await make('Resize')
+    const address = `/workflows/${id}/images`
+    const added = await ask('POST', address, {
+      revision: 0,
+      images: { ids: [IMAGE] },
+    })
+    expect(added).toMatchObject({
+      status: 200,
+      body: { revision: 1, inputs: [IMAGE] },
+    })
+    expect(
+      await ask('POST', address, { revision: 1, images: { all: true } }),
+    ).toMatchObject({ body: { revision: 2 } })
+    const all = await ask('GET', `/workflows/${id}`)
+    expect(all.body).toMatchObject({
+      inputs: [IMAGE, OTHER_IMAGE],
+    })
+    expect(
+      await ask('POST', address, { revision: 2, images: { ids: [IMAGE] } }),
+    ).toMatchObject({ body: { revision: 2 } })
+  })
+
+  it('is refused when all are not as many as were seen, as a run on them is', async () => {
+    const { id } = await make('Resize')
+    const images = { all: true, count: 3 }
+    const changed = refusal(409, 'selection_changed', 'count')
+    expect(
+      await ask('POST', `/workflows/${id}/images`, { revision: 0, images }),
+    ).toEqual(changed)
+    expect(await ask('POST', `/workflows/${id}/runs`, { images })).toEqual(
+      changed,
+    )
+    expect(
+      await ask('POST', `/workflows/${NOBODY}/images`, {
+        revision: 0,
+        images: { ids: [IMAGE] },
+      }),
+    ).toEqual(refusal(404, 'not_found'))
+  })
+
+  it('is refused on an old revision, and without saying which images', async () => {
+    const { id } = await make('Resize')
+    const address = `/workflows/${id}/images`
+    await ask('POST', address, { revision: 0, images: { ids: [IMAGE] } })
+    expect(
+      await ask('POST', address, {
+        revision: 0,
+        images: { ids: [OTHER_IMAGE] },
+      }),
+    ).toEqual(refusal(409, 'out_of_date', 'revision'))
+    expect(
+      await ask('POST', address, { revision: 1, images: { ids: [] } }),
+    ).toMatchObject(refusal(422, 'invalid_input'))
+  })
+})
+
 describe('the runs of a workflow', () => {
   async function withImages(name: string): Promise<string> {
     const { id } = await make(name)
@@ -263,9 +321,9 @@ describe('the runs of a workflow', () => {
     return id
   }
 
-  async function start(id: string, sourceIds?: string[]): Promise<RunView> {
+  async function start(id: string, ids?: string[]): Promise<RunView> {
     const { status, body } = await ask('POST', `/workflows/${id}/runs`, {
-      sourceIds,
+      images: ids && { ids },
     })
     expect(status).toBe(201)
     return body as RunView
@@ -282,7 +340,9 @@ describe('the runs of a workflow', () => {
     })
     expect(await start(id)).toMatchObject({ sourceIds: [IMAGE, OTHER_IMAGE] })
     expect(
-      await ask('POST', `/workflows/${id}/runs`, { sourceIds: [NOBODY] }),
+      await ask('POST', `/workflows/${id}/runs`, {
+        images: { ids: [NOBODY] },
+      }),
     ).toEqual(refusal(422, 'invalid_input'))
   })
 

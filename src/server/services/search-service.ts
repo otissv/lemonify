@@ -1,28 +1,34 @@
-import { WorkerPool } from '@/features/ai/ai-tools'
-import { filterByQuery } from '@/features/app/sidebar-search'
+import type { z } from 'zod'
 
-import type { CaptionDao } from '../dao/caption-dao.ts'
-import type { TextDao } from '../dao/text-dao.ts'
+import { WorkerPool } from '@/features/ai/ai-tools'
+import { imageSearchQuerySchema } from '@/features/sources/image-requests'
+import type {
+  ImageSearchQuery,
+  imageSelectionSchema,
+} from '@/features/sources/image-requests'
+
 import type { JobDao } from '../dao/job-dao.ts'
 import type { SearchDao } from '../dao/search-dao.ts'
-import type { SourceDao, SourceRecord } from '../dao/source-dao.ts'
+import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { requireOwned } from '../domain/ownership.ts'
-import { ConflictError, UnavailableError, ValidationError } from '../errors.ts'
+import { ConflictError, UnavailableError } from '../errors.ts'
 import type { Logger } from '../http/logger.ts'
-import {
-  JobKind,
-  JobState,
-  SearchTextSchema,
-  isTerminal,
-} from '../jobs/job-types.ts'
+import { JobKind, JobState, isTerminal } from '../jobs/job-types.ts'
 import type { JobRecord } from '../jobs/job-types.ts'
 import type { JobService } from './job-service.ts'
 import type { JobView } from '@/features/jobs/job-view'
 import type { NewPictureRequests } from './new-picture-requests.ts'
 import { MatchedBy } from '@/features/sources/search-match'
-import type { LibrarySearchResults } from '@/features/sources/search-match'
-import type { SourceSummary } from '@/features/documents/document'
+import type {
+  ImageMatch,
+  ImageSearchPage,
+  SearchWaiting,
+  SimilarImages,
+} from '@/features/sources/search-match'
+import { pageOfWhole } from '../lists/page.ts'
+import { checkedInput } from './checked-input.ts'
+import { toSourceSummary } from './source-summary.ts'
 
 export { MatchedBy }
 
@@ -36,24 +42,22 @@ export const SEARCH_WAIT_MS = 60_000
 const TEXT_CACHE_SIZE = 200
 
 const MISSING = 'That image does not exist.'
-const BAD_TEXT = `Search for 1 to 200 characters.`
+const BAD_SEARCH = 'That is not a way to search images.'
 const NOT_READY = 'Search by meaning is not ready yet. Try again in a moment.'
 const FAILED = 'Search by meaning failed.'
+const SELECTION_CHANGED =
+  'There are not as many images as when you chose them all. Look at them again, then choose.'
 const PICTURE_WAITING =
   'This image is still being prepared for search. Try again in a moment.'
 const PICTURE_UNREADABLE =
   'This image could not be read for search, so nothing can be found like it.'
 
 /** A picture found, how, and for a meaning match how close it is: the cosine of the angle between the two sets of numbers. */
-export type SearchMatch = {
-  source: SourceRecord
-  by: MatchedBy
-  score: number | null
-}
+type Found = { id: string; by: MatchedBy; score: number | null }
 
-export type SearchResults = {
-  /** Name matches first, then caption matches, then read text matches, each newest first, then meaning matches, closest first. */
-  matches: SearchMatch[]
+type FoundAll = {
+  /** Name matches first, then caption matches, then read text matches, each in the order asked for, then meaning matches, closest first. */
+  matches: Found[]
   /** How many of the person's pictures are still waiting to be worked out, and so cannot be found by meaning yet. */
   waiting: number
   /** Why meaning matches are missing although pictures are ready, or null. */
@@ -63,10 +67,6 @@ export type SearchResults = {
 export type SearchServiceDependencies = {
   sources: SourceDao
   search: SearchDao
-  /** The pictures' captions, which a search's words are matched against too (AI tools decision 90). */
-  captions: CaptionDao
-  /** The text read in the pictures, which a search's words are matched against after captions (AI tools decision 96). */
-  texts: Pick<TextDao, 'textsOf'>
   jobs: JobService
   jobDao: JobDao
   /** The search model's name; numbers of other models are never compared. */
@@ -76,61 +76,8 @@ export type SearchServiceDependencies = {
   waitMs: number
 }
 
-/** What the website and the command line show of a search's results. */
-export function toSearchView(
-  results: SearchResults,
-  summary: (source: SourceRecord) => SourceSummary,
-): LibrarySearchResults {
-  return {
-    matches: results.matches.map(({ source, by, score }) => ({
-      source: summary(source),
-      by,
-      score,
-    })),
-    waiting: results.waiting,
-    notice: results.notice,
-  }
-}
-
-function textOf(raw: string): string {
-  const parsed = SearchTextSchema.safeParse(raw)
-  if (!parsed.success) throw new ValidationError(BAD_TEXT)
-  return parsed.data
-}
-
-function byId(sources: ReadonlyArray<SourceRecord>): Map<string, SourceRecord> {
-  const found = new Map<string, SourceRecord>()
-  for (const source of sources) found.set(source.id, source)
-  return found
-}
-
-/** Words kept about each picture that a search is matched against, by picture id. */
-type PictureWords = { by: MatchedBy; words: ReadonlyMap<string, string> }
-
-/** The pictures whose file name holds every word of `text`, then those whose caption does, then those whose read text does, each picture once (decisions 81, 90 and 96). */
-function wordMatches(
-  sources: ReadonlyArray<SourceRecord>,
-  kept: ReadonlyArray<PictureWords>,
-  text: string,
-): SearchMatch[] {
-  const matches: SearchMatch[] = []
-  const found = new Set<string>()
-  for (const source of filterByQuery(sources, text, ({ fileName }) => [
-    fileName,
-  ])) {
-    found.add(source.id)
-    matches.push({ source, by: MatchedBy.Name, score: null })
-  }
-  for (const { by, words } of kept) {
-    const rest = sources.filter(({ id }) => !found.has(id))
-    for (const source of filterByQuery(rest, text, ({ id }) => [
-      words.get(id) ?? '',
-    ])) {
-      found.add(source.id)
-      matches.push({ source, by, score: null })
-    }
-  }
-  return matches
+function wordsOf(text: string): string[] {
+  return text.split(/\s+/).filter(Boolean)
 }
 
 /**
@@ -183,62 +130,34 @@ export class SearchService implements NewPictureRequests {
   }
 
   /** How many of the person's pictures cannot be found by meaning yet. */
-  waiting(actor: Actor): Promise<number> {
-    return this.#deps.search.countWaiting(actor.userId, this.#deps.model)
+  async waiting(actor: Actor): Promise<SearchWaiting> {
+    return { waiting: await this.#countWaiting(actor) }
   }
 
-  /** The person's pictures whose file name holds every word of `text`, then those whose caption does, then those whose read text does, then those close to it in meaning (decisions 81, 82, 90 and 96). */
+  /**
+   * A page of what a search finds: the person's pictures whose file name holds
+   * every word of `q`, then those whose caption does, then those whose read
+   * text does, then those close to it in meaning (decisions 81, 82, 90 and 96).
+   * `input` is what the search takes, still to be checked.
+   */
   async search(
     actor: Actor,
-    raw: string,
+    input: unknown,
     signal?: AbortSignal,
-  ): Promise<SearchResults> {
-    const text = textOf(raw)
-    const { sources, search, captions, texts, model } = this.#deps
-    const library = await sources.listByOwner(actor.userId)
-    const named = wordMatches(
-      library,
-      [
-        { by: MatchedBy.Caption, words: await captions.textsOf(actor.userId) },
-        { by: MatchedBy.Text, words: await texts.textsOf(actor.userId) },
-      ],
-      text,
-    )
-    const waiting = await search.countWaiting(actor.userId, model)
-    if (waiting >= library.length)
-      return { matches: named, waiting, notice: null }
-    let numbers: Float32Array
-    try {
-      numbers = await this.#textNumbers(actor, text, signal)
-    } catch (error) {
-      if (!(error instanceof UnavailableError)) throw error
-      return { matches: named, waiting, notice: error.message }
+  ): Promise<ImageSearchPage> {
+    const query = checkedInput(imageSearchQuerySchema, input, BAD_SEARCH)
+    const { matches, ...said } = await this.#found(actor, query, signal)
+    const page = await pageOfWhole(query, matches, ({ id }) => id)
+    return {
+      ...page,
+      items: await this.#described(actor, page.items),
+      total: matches.length,
+      ...said,
     }
-    const nearest = await search.nearest(
-      actor.userId,
-      model,
-      numbers,
-      MAX_MATCHES,
-    )
-    const best = nearest[0]?.score ?? 0
-    const shown = new Set(named.map(({ source }) => source.id))
-    const known = byId(library)
-    const matches = [...named]
-    for (const { sourceId, score } of nearest) {
-      const source = known.get(sourceId)
-      if (
-        source === undefined ||
-        shown.has(sourceId) ||
-        score < best - MEANING_MARGIN
-      )
-        continue
-      matches.push({ source, by: MatchedBy.Meaning, score })
-    }
-    return { matches, waiting, notice: null }
   }
 
   /** The person's other pictures, closest to this one first, at most `MAX_MATCHES` (decision 83). */
-  async similar(actor: Actor, sourceId: string): Promise<SearchResults> {
+  async similar(actor: Actor, sourceId: string): Promise<SimilarImages> {
     const { sources, search, model } = this.#deps
     requireOwned(actor, await sources.findById(sourceId), MISSING)
     const numbers = await search.numbersOf(sourceId, model)
@@ -247,25 +166,108 @@ export class SearchService implements NewPictureRequests {
         throw new ConflictError(PICTURE_UNREADABLE)
       throw new UnavailableError(PICTURE_WAITING)
     }
+    const matches = await this.#nearest(actor, numbers, sourceId)
+    return {
+      items: await this.#described(actor, matches),
+      waiting: await this.#countWaiting(actor),
+    }
+  }
+
+  /** The ids of the images a request chose, each once: those it names, or all that its search finds now but for those it takes out. Those it names may not be there, or may be someone else's. */
+  async chosen(
+    actor: Actor,
+    selection: z.output<typeof imageSelectionSchema>,
+    signal?: AbortSignal,
+  ): Promise<string[]> {
+    if ('ids' in selection) return [...new Set(selection.ids)]
+    const { q, sort, except, count } = selection
+    const { matches } =
+      q === undefined
+        ? {
+            matches: await this.#deps.sources.matching(actor.userId, [], sort),
+          }
+        : await this.#found(actor, { q, sort, meaning: true }, signal)
+    const left = new Set(except)
+    const ids: string[] = []
+    for (const { id } of matches) if (!left.has(id)) ids.push(id)
+    if (count !== undefined && count !== ids.length) {
+      throw new ConflictError(SELECTION_CHANGED, {
+        code: 'selection_changed',
+        field: 'count',
+      })
+    }
+    return ids
+  }
+
+  async #found(
+    actor: Actor,
+    { q, sort, meaning }: Pick<ImageSearchQuery, 'q' | 'sort' | 'meaning'>,
+    signal: AbortSignal | undefined,
+  ): Promise<FoundAll> {
+    const { sources } = this.#deps
+    const byWords = await sources.matching(actor.userId, wordsOf(q), sort)
+    const matches: Found[] = byWords.map((match) => ({ ...match, score: null }))
+    const waiting = await this.#countWaiting(actor)
+    if (!meaning || waiting >= (await sources.countByOwner(actor.userId)))
+      return { matches, waiting, notice: null }
+    let numbers: Float32Array
+    try {
+      numbers = await this.#textNumbers(actor, q, signal)
+    } catch (error) {
+      if (!(error instanceof UnavailableError)) throw error
+      return { matches, waiting, notice: error.message }
+    }
+    const nearest = await this.#nearest(actor, numbers)
+    const best = nearest[0]?.score ?? 0
+    const named = new Set(byWords.map(({ id }) => id))
+    for (const match of nearest) {
+      if (named.has(match.id) || match.score < best - MEANING_MARGIN) continue
+      matches.push(match)
+    }
+    return { matches, waiting, notice: null }
+  }
+
+  async #nearest(
+    actor: Actor,
+    numbers: Float32Array,
+    except?: string,
+  ): Promise<Array<Found & { score: number }>> {
+    const { search, model } = this.#deps
     const nearest = await search.nearest(
       actor.userId,
       model,
       numbers,
       MAX_MATCHES,
-      sourceId,
+      except,
     )
-    const known = byId(await sources.listByOwner(actor.userId))
-    const matches: SearchMatch[] = []
-    for (const { sourceId: id, score } of nearest) {
-      const source = known.get(id)
-      if (source !== undefined)
-        matches.push({ source, by: MatchedBy.Meaning, score })
+    return nearest.map(({ sourceId, score }) => ({
+      id: sourceId,
+      by: MatchedBy.Meaning,
+      score,
+    }))
+  }
+
+  /** The matches with their images; one deleted since is left out. */
+  async #described(
+    actor: Actor,
+    matches: ReadonlyArray<Found>,
+  ): Promise<ImageMatch[]> {
+    const records = await this.#deps.sources.findMany(
+      actor.userId,
+      matches.map(({ id }) => id),
+    )
+    const known = new Map(records.map((record) => [record.id, record]))
+    const described: ImageMatch[] = []
+    for (const { id, by, score } of matches) {
+      const record = known.get(id)
+      if (record === undefined) continue
+      described.push({ image: toSourceSummary(record), by, score })
     }
-    return {
-      matches,
-      waiting: await search.countWaiting(actor.userId, model),
-      notice: null,
-    }
+    return described
+  }
+
+  #countWaiting(actor: Actor): Promise<number> {
+    return this.#deps.search.countWaiting(actor.userId, this.#deps.model)
   }
 
   async #queuePictures(ownerId: string, sourceId?: string): Promise<JobRecord> {

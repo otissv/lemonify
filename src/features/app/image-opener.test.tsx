@@ -2,13 +2,13 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import {
   createDocument,
   getDocument,
   listDocuments,
 } from '@/features/documents/documents-client'
 import { uploadSource } from '@/features/documents/upload-source'
-import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflows-client'
 
 import {
@@ -19,6 +19,11 @@ import {
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 import { workflowPage } from '@/test/workflow-fixtures'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -33,10 +38,6 @@ vi.mock('@/features/documents/documents-client', () => ({
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
 }))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
-}))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
   updateWorkflow: vi.fn(),
@@ -49,7 +50,7 @@ describe('ImageOpener', () => {
     resetStores()
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
   })
 
   afterEach(() => {

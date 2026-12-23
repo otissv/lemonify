@@ -1,17 +1,11 @@
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import { changeDocument } from '@/features/documents/documents-client'
-import { listSources } from '@/features/sources/source-functions'
-import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { ToolsBrowser } from '@/features/tools/tools-browser'
 import {
   AI_CATALOGUES,
@@ -29,9 +23,11 @@ import {
 } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-}))
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
+
 vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
@@ -67,15 +63,12 @@ async function expandAll(
 describe('ToolsBrowser', () => {
   beforeEach(() => {
     resetStores()
-    useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.resetAllMocks()
-    vi.mocked(listSources).mockResolvedValue([
-      { ...documentView().source, id: 'src-2', fileName: 'two.png' },
-    ])
+    setLibrary({ ...documentView().source, id: 'src-2', fileName: 'two.png' })
     const view = documentView()
     echoChanges(vi.mocked(changeDocument), view)
     loadDocumentIntoEditor(view)
-    render(
+    renderWithQuery(
       <ToolsBrowser
         documentId={DOCUMENT_ID}
         tools={AI_TOOLS_OFFERED}
@@ -287,7 +280,7 @@ describe('ToolsBrowser', () => {
       await user.click(groupToggle('Geometry'))
 
       cleanup()
-      render(
+      renderWithQuery(
         <ToolsBrowser
           documentId={DOCUMENT_ID}
           tools={AI_TOOLS_OFFERED}

@@ -8,7 +8,7 @@ import type { TileAddress } from '@/lib/images/tile-pyramid'
 export type PictureAddress = (key: string) => string
 
 export function sourceImageUrl(sourceId: string): string {
-  return `/api/sources/${encodeURIComponent(sourceId)}`
+  return `${API_PREFIX}/images/${encodeURIComponent(sourceId)}/file`
 }
 
 /** An uploaded image as the browser engines draw from it, kept as tiles (decisions 4 and 27 of the browser preview to-do): its size and its tiles are read under this address. */

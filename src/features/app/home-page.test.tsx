@@ -3,9 +3,9 @@ import { workflowView, workflowPage } from '@/test/workflow-fixtures'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setLibrary } from '@/test/images-client'
 import type { DocumentSummary } from '@/features/documents/document'
 import { listDocuments } from '@/features/documents/documents-client'
-import { listSources } from '@/features/sources/source-functions'
 import {
   freeWorkflowName,
   listWorkflows,
@@ -15,6 +15,11 @@ import type { WorkflowView } from '@/features/workflows/workflow-view'
 import { documentView, documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
@@ -28,10 +33,6 @@ vi.mock('@/features/documents/documents-client', () => ({
 }))
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
-}))
-vi.mock('@/features/sources/source-functions', () => ({
-  listSources: vi.fn(),
-  deleteSource: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflows-client', () => ({
   listWorkflows: vi.fn(),
@@ -85,7 +86,7 @@ describe('HomePage', () => {
     vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listWorkflows).mockResolvedValue(workflowPage())
     vi.mocked(freeWorkflowName).mockResolvedValue('Workflow 1')
-    vi.mocked(listSources).mockResolvedValue([])
+    setLibrary()
   })
 
   afterEach(() => {

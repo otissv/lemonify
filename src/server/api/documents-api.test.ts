@@ -11,6 +11,7 @@ import { createSharpStep } from '@/features/pipeline/pipeline'
 import { emptyPlanInputs } from '@/features/pipeline/plan/plan-inputs'
 
 import { LimitError, NotFoundError, ValidationError } from '../errors.ts'
+import { MAX_DOCUMENTS_AT_ONCE } from '../services/chosen-images-service.ts'
 import { API_URL, ApiHarness } from '../testing/api-harness.ts'
 
 const IMAGE = '00000000-0000-4000-8000-0000000000f1'
@@ -130,6 +131,44 @@ describe('making, opening and deleting a document', () => {
     expect(await ask('POST', '/documents')).toEqual(
       refusal(422, 'invalid_input'),
     )
+  })
+
+  it('makes one of each of several images, named or all a search finds', async () => {
+    await harness.addImage('dog', 'dog.png')
+    await harness.addImage('fox', 'fox.png')
+    const named = await ask('POST', '/documents/from-images', {
+      images: { ids: ['fox', 'dog'] },
+    })
+    expect(named).toMatchObject({
+      status: 201,
+      body: [{ name: 'fox' }, { name: 'dog' }],
+    })
+    expect(
+      await ask('POST', '/documents/from-images', {
+        images: { all: true, sort: 'name', except: ['dog'] },
+      }),
+    ).toMatchObject({ body: [{ name: 'cat' }, { name: 'fox' }] })
+  })
+
+  it('makes none when one of the images is missing or there are too many', async () => {
+    const from = (images: unknown) =>
+      ask('POST', '/documents/from-images', { images })
+    expect(await from({ ids: [IMAGE, NOBODY] })).toEqual(
+      refusal(404, 'not_found'),
+    )
+    expect(await from({ all: true, q: 'zebra' })).toEqual(
+      refusal(422, 'invalid_input'),
+    )
+    expect(await from({ all: true, count: 2 })).toEqual(
+      refusal(409, 'selection_changed', 'count'),
+    )
+    for (let made = 0; made < MAX_DOCUMENTS_AT_ONCE; made += 1) {
+      await harness.addImage(`i${made}`)
+    }
+    expect(await from({ all: true })).toEqual(refusal(422, 'invalid_input'))
+    expect(await ask('GET', '/documents')).toMatchObject({
+      body: { items: [] },
+    })
   })
 
   it('deletes one, unless a layer uses it', async () => {

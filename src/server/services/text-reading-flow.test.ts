@@ -47,9 +47,9 @@ describe('text reading, from upload to search (AI tools decisions 92 to 98)', ()
       text: `Text of ${photo.contentHash} in latin`,
     })
     expect(t.changes.eventsFor('ann')).toContainEqual({ type: 'texts.changed' })
-    const results = await t.app.search.search(t.ann, 'latin')
-    expect(results.matches[0]).toMatchObject({
-      source: { id: photo.id },
+    const results = await t.app.search.search(t.ann, { q: 'latin' })
+    expect(results.items[0]).toMatchObject({
+      image: { id: photo.id },
       by: MatchedBy.Text,
     })
   })
@@ -69,7 +69,7 @@ describe('text reading, from upload to search (AI tools decisions 92 to 98)', ()
       text: `Text of ${photo.contentHash} in latin`,
     })
     expect(
-      (await t.app.search.search(t.ann, 'latin')).matches[0],
+      (await t.app.search.search(t.ann, { q: 'latin' })).items[0],
     ).toMatchObject({ by: MatchedBy.Text })
 
     await t.app.scheduler.start()
@@ -89,7 +89,7 @@ describe('text reading, from upload to search (AI tools decisions 92 to 98)', ()
     )
     await t.app.scheduler.start()
     await readingEnded()
-    await t.app.sources.delete(t.ann, mine.id)
+    await t.app.sources.delete(t.ann, { ids: [mine.id] })
     const row = await t.app
       .database('source_texts')
       .where({ source_id: mine.id })

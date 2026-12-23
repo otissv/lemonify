@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import { MatchedBy } from '@/features/sources/search-match'
 import { CaptionAuthor } from '@/features/sources/caption'
 
+import { CaptionWrite } from '../caption-dao.ts'
 import type { CaptionDao } from '../caption-dao.ts'
 import type { SourceDao } from '../source-dao.ts'
 import { source } from './library-dao.contract.ts'
@@ -83,8 +85,8 @@ export function captionDaoContract(
       using(create, async ({ captions }) => {
         await captions.putModel('src-1', MODEL, 'A bridge.', T0)
         expect(
-          await captions.write('src-1', 'The Golden Gate in fog.', T1),
-        ).toBe(true)
+          await captions.write('src-1', 'The Golden Gate in fog.', T1, null),
+        ).toBe(CaptionWrite.Written)
         await captions.putModel('src-1', MODEL, 'A bridge again.', T1)
         expect(await captions.find('src-1')).toEqual({
           sourceId: 'src-1',
@@ -93,9 +95,9 @@ export function captionDaoContract(
           model: null,
           updatedAt: T1,
         })
-        expect(await captions.write('src-2', 'Before the model.', T1)).toBe(
-          true,
-        )
+        expect(
+          await captions.write('src-2', 'Before the model.', T1, null),
+        ).toBe(CaptionWrite.Written)
         expect((await captions.find('src-2'))?.writtenBy).toBe(
           CaptionAuthor.Person,
         )
@@ -104,7 +106,9 @@ export function captionDaoContract(
     it('keeps nothing for a picture that is gone', () =>
       using(create, async ({ captions }) => {
         expect(await captions.putModel('gone', MODEL, 'Text.', T0)).toBe(false)
-        expect(await captions.write('gone', 'Text.', T0)).toBe(false)
+        expect(await captions.write('gone', 'Text.', T0, null)).toBe(
+          CaptionWrite.Gone,
+        )
         expect(await captions.find('gone')).toBeNull()
       }))
 
@@ -113,7 +117,6 @@ export function captionDaoContract(
         expect(await captions.putModel('src-1', MODEL, null, T0)).toBe(true)
         expect((await captions.find('src-1'))?.text).toBeNull()
         expect(await captions.waiting('ann', 10)).toEqual(['src-2', 'src-3'])
-        expect(await captions.textsOf('ann')).toEqual(new Map())
       }))
 
     it("lists the owner's pictures still waiting, oldest first, and counts them", () =>
@@ -124,21 +127,52 @@ export function captionDaoContract(
         expect(await captions.countWaiting('ann')).toBe(2)
         expect(await captions.countWaiting('bea')).toBe(1)
         expect((await captions.ownersWaiting()).sort()).toEqual(['ann', 'bea'])
-        await captions.write('bea-1', 'Bea.', T0)
+        await captions.write('bea-1', 'Bea.', T0, null)
         expect(await captions.ownersWaiting()).toEqual(['ann'])
       }))
 
-    it("gives the owner's captions that have text, by picture", () =>
+    it("replaces a person's caption only from the one it was made on", () =>
       using(create, async ({ captions }) => {
-        await captions.putModel('src-1', MODEL, 'One.', T0)
-        await captions.write('src-3', 'Three.', T0)
-        await captions.putModel('bea-1', MODEL, 'Bea.', T0)
-        expect(await captions.textsOf('ann')).toEqual(
-          new Map([
-            ['src-1', 'One.'],
-            ['src-3', 'Three.'],
-          ]),
+        await captions.write('src-1', 'First.', T0, null)
+        expect(await captions.write('src-1', 'Lost.', T1, null)).toBe(
+          CaptionWrite.OutOfDate,
         )
+        expect(await captions.write('src-1', 'Lost.', T1, T1)).toBe(
+          CaptionWrite.OutOfDate,
+        )
+        expect(await captions.write('src-1', 'Second.', T1, T0)).toBe(
+          CaptionWrite.Written,
+        )
+        expect((await captions.find('src-1'))?.text).toBe('Second.')
+      }))
+
+    it('finds the pictures whose name or caption holds every word, name matches first, each group in the order asked for', () =>
+      using(create, async ({ captions, sources }) => {
+        const named = [
+          source({ id: 'b10', fileName: 'Red Bridge 10.png' }),
+          source({ id: 'b2', fileName: 'red bridge 2.png' }),
+        ]
+        for (const each of named) {
+          await sources.insert({ ...each, contentHash: `hash-${each.id}` })
+        }
+        await captions.putModel('src-1', MODEL, 'A bridge, painted red.', T0)
+        await captions.putModel('src-3', MODEL, 'A RED car on a bridge.', T0)
+        await captions.putModel('src-2', MODEL, 'A bridge.', T0)
+        await captions.putModel('b2', MODEL, 'A red bridge.', T0)
+        await captions.putModel('bea-1', MODEL, 'A red bridge.', T0)
+
+        const found = await sources.matching('ann', ['RED', 'bridge'], 'name')
+        expect(found.map(({ by }) => by)).toEqual([
+          MatchedBy.Name,
+          MatchedBy.Name,
+          MatchedBy.Caption,
+          MatchedBy.Caption,
+        ])
+        expect(found.slice(0, 2).map(({ id }) => id)).toEqual(['b2', 'b10'])
+        const newest = await sources.matching('ann', ['red'], 'newest')
+        expect(newest.slice(2).map(({ id }) => id)).toEqual(['src-3', 'src-1'])
+        expect(await sources.matching('ann', ['100%'], 'newest')).toEqual([])
+        expect(await sources.matching('ann', [], 'newest')).toHaveLength(5)
       }))
 
     it("deletes a picture's caption with the picture", () =>

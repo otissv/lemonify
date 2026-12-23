@@ -1,11 +1,17 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { lookUpImages, setLibrary } from '@/test/images-client'
+import { renderWithQuery } from '@/test/render-with-query'
 import type { Mask, MaskStep } from '@/features/masks/mask'
 import { LibraryMaskAdder } from '@/features/masks/library-mask-adder'
 import { MaskOptions, MaskStepList } from '@/features/masks/mask-options'
-import { SourcesStatus, useLibraryStore } from '@/store/library-store'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 const RECT: MaskStep = {
   op: 'shape',
@@ -37,24 +43,19 @@ const IMAGE: MaskStep = {
 }
 
 function libraryWith(fileName: string): void {
-  useLibraryStore.setState({
-    status: SourcesStatus.Ready,
-    sources: [
-      {
-        id: IMAGE_ID,
-        fileName,
-        mediaType: 'image/png',
-        bytes: 100,
-        width: 10,
-        height: 10,
-      },
-    ],
+  setLibrary({
+    id: IMAGE_ID,
+    fileName,
+    mediaType: 'image/png',
+    bytes: 100,
+    width: 10,
+    height: 10,
   })
 }
 
 function show(mask: Mask) {
   const onChange = vi.fn()
-  render(
+  renderWithQuery(
     <MaskOptions mask={mask} onChange={onChange}>
       <LibraryMaskAdder />
       <MaskStepList mask={mask} onChange={onChange} label="Mask steps" />
@@ -65,7 +66,7 @@ function show(mask: Mask) {
 
 async function opened(label: string) {
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: `Edit ${label}` }))
+  await user.click(await screen.findByRole('button', { name: `Edit ${label}` }))
   return { user, part: screen.getByRole('group', { name: label }) }
 }
 
@@ -215,19 +216,19 @@ describe("editing each part of a mask's list (masks decision 18)", () => {
     })
   })
 
-  it('names an image part after its image, or the AI tool that made it', () => {
+  it('names an image part after its image, or the AI tool that made it', async () => {
     libraryWith('click-select.png')
     show({ density: 100, steps: [IMAGE] })
     expect(
-      screen.getByRole('button', { name: 'Remove Click to select' }),
+      await screen.findByRole('button', { name: 'Remove Click to select' }),
     ).toBeInTheDocument()
   })
 
-  it('reads the library to name an image part when it has not been read', () => {
-    const load = vi.fn(async () => {})
-    useLibraryStore.setState({ status: SourcesStatus.Idle, load })
+  it('asks only for the images it names', async () => {
+    libraryWith('clouds.png')
     show({ density: 100, steps: [IMAGE] })
-    expect(load).toHaveBeenCalledOnce()
+    await screen.findByText(/clouds\.png/)
+    expect(lookUpImages).toHaveBeenCalledExactlyOnceWith([IMAGE.image.sourceId])
   })
 
   it("sets an image's fit and anchor, placed as a layer is (masks decision 12)", async () => {
@@ -433,18 +434,13 @@ describe("inverting, feathering and growing or shrinking in the mask's options",
 
 describe('an image from the library as a mask (masks decision 12)', () => {
   it('adds the image chosen to the end of the list, by its brightness and placed as a new layer is', async () => {
-    useLibraryStore.setState({
-      status: SourcesStatus.Ready,
-      sources: [
-        {
-          id: IMAGE.image.sourceId,
-          fileName: 'clouds.png',
-          mediaType: 'image/png',
-          bytes: 100,
-          width: 10,
-          height: 10,
-        },
-      ],
+    setLibrary({
+      id: IMAGE.image.sourceId,
+      fileName: 'clouds.png',
+      mediaType: 'image/png',
+      bytes: 100,
+      width: 10,
+      height: 10,
     })
     const user = userEvent.setup()
     const onChange = show({ density: 100, steps: [RECT] })

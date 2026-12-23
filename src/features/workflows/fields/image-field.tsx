@@ -2,7 +2,7 @@ import { RiCloseLine } from '@remixicon/react'
 import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
-import { useImageNames } from '@/features/workflows/fields/image-names'
+import { useImageNames } from '@/features/sources/use-images'
 import type { ControlProps } from '@/features/workflows/fields/control-props'
 import { ImagePicker } from '@/features/workflows/fields/image-picker'
 
@@ -15,7 +15,7 @@ interface ChosenProps {
 }
 
 function Chosen({ ids, label, onRemove }: ChosenProps): React.JSX.Element {
-  const nameOf = useImageNames()
+  const nameOf = useImageNames(ids)
   if (ids.length === 0)
     return (
       <p className="text-caption text-muted-foreground">No image chosen.</p>

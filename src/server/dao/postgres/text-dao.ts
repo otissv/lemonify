@@ -58,18 +58,6 @@ export class PostgresTextDao implements TextDao {
     return row === undefined ? null : recordOf(row)
   }
 
-  async textsOf(ownerId: string): Promise<Map<string, string>> {
-    const rows: Array<{ source_id: string; text: string }> =
-      await this.#database('source_texts as t')
-        .join('sources as s', 's.id', 't.source_id')
-        .where('s.owner_id', ownerId)
-        .whereNot('t.text', '')
-        .select('t.source_id', 't.text')
-    const texts = new Map<string, string>()
-    for (const { source_id, text } of rows) texts.set(source_id, text)
-    return texts
-  }
-
   #waitingQuery(ownerId: string, script: string): Knex.QueryBuilder {
     return this.#database('sources as s')
       .where('s.owner_id', ownerId)

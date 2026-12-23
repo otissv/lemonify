@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 import { errorMessage } from '@/lib/error-message'
-import { useLibraryStore } from '@/store/library-store'
+import type { UploadImage } from '@/features/sources/use-upload-image'
 
 const UPLOAD_FAILED = 'The image could not be uploaded.'
 const NOT_AN_IMAGE = 'Only images can be uploaded.'
@@ -33,8 +33,8 @@ interface UploadStateData {
 }
 
 interface UploadStateActions {
-  /** Queues the files; each image is uploaded after the ones before it, and anything else is refused at once. */
-  add: (files: ReadonlyArray<File>) => void
+  /** Queues the files; each image is uploaded with `upload` after the ones before it, and anything else is refused at once. */
+  add: (files: ReadonlyArray<File>, upload: UploadImage) => void
   /** Takes the uploads that finished, well or not, off the list. */
   clearFinished: () => void
 }
@@ -74,10 +74,14 @@ export const useUploadStore = create<UploadStoreState>()((set, get) => {
     }))
   }
 
-  async function send(file: File, key: string): Promise<void> {
+  async function send(
+    file: File,
+    key: string,
+    upload: UploadImage,
+  ): Promise<void> {
     update(key, { state: UploadState.Uploading, percent: 0 })
     try {
-      await useLibraryStore.getState().upload(file, ({ loaded, total }) => {
+      await upload(file, ({ loaded, total }) => {
         update(key, { percent: percentOf(loaded, total) })
       })
       update(key, { state: UploadState.Done, percent: WHOLE })
@@ -91,7 +95,7 @@ export const useUploadStore = create<UploadStoreState>()((set, get) => {
 
   return {
     ...INITIAL_UPLOAD_STATE,
-    add: (files) => {
+    add: (files, upload) => {
       const added: UploadItem[] = []
       let queue = get().queue
       for (const file of files) {
@@ -106,7 +110,7 @@ export const useUploadStore = create<UploadStoreState>()((set, get) => {
           continue
         }
         added.push({ key, fileName: file.name, state: UploadState.Waiting })
-        queue = queue.then(() => send(file, key))
+        queue = queue.then(() => send(file, key, upload))
       }
       set(({ items }) => ({ items: [...items, ...added], queue }))
     },

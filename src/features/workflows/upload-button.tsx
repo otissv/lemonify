@@ -3,7 +3,7 @@ import { useId, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
-import { useLibraryStore } from '@/store/library-store'
+import { useUploadImage } from '@/features/sources/use-upload-image'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '@/lib/error-message'
 
@@ -25,7 +25,7 @@ export function UploadButton({
   className,
   onUploaded,
 }: UploadButtonProps): React.JSX.Element {
-  const upload = useLibraryStore((state) => state.upload)
+  const upload = useUploadImage()
   const input = useRef<HTMLInputElement>(null)
   const errorId = useId()
   const [busy, setBusy] = useState(false)

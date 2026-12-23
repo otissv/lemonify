@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { SplitButton } from '@/components/ui/split-button'
 import type { SourceSummary } from '@/features/documents/document'
-import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
+import { imagesQuery } from '@/features/sources/images-queries'
 import { UploadButton } from '@/features/workflows/upload-button'
 
 interface ImagePickerProps {
@@ -16,7 +17,7 @@ interface ImagePickerProps {
   uploadLabel?: string
 }
 
-const MAX_RECENT_IMAGES = 5
+const RECENT_IMAGES = imagesQuery({ kind: 'library', limit: 5 })
 
 /** Chooses another image: a new upload, one of the five images uploaded most recently, or any image from the library. */
 export function ImagePicker({
@@ -24,14 +25,8 @@ export function ImagePicker({
   onPick,
   uploadLabel = `Upload ${label.toLowerCase()}…`,
 }: ImagePickerProps): React.JSX.Element {
-  const sources = useLibraryStore((state) => state.sources)
-  const status = useLibraryStore((state) => state.status)
-  const load = useLibraryStore((state) => state.load)
+  const { data: recent } = useQuery(RECENT_IMAGES)
   const [libraryOpen, setLibraryOpen] = useState(false)
-
-  useEffect(() => {
-    if (status === SourcesStatus.Idle) void load()
-  }, [status, load])
 
   function handleUploaded(uploaded: ReadonlyArray<SourceSummary>): void {
     for (const source of uploaded) onPick(source.id)
@@ -50,7 +45,7 @@ export function ImagePicker({
         label={label}
         menuLabel={`Choose an image for ${label.toLowerCase()}`}
         items={[
-          ...sources.slice(0, MAX_RECENT_IMAGES).map((source) => (
+          ...(recent?.items ?? []).map((source) => (
             <DropdownMenuItem
               key={source.id}
               onSelect={() => onPick(source.id)}

@@ -38,6 +38,11 @@ export const ERROR_CODES = {
     meaning:
       'It was changed since the revision the request names. Read it again, then make the change on that.',
   },
+  selection_changed: {
+    status: 409,
+    meaning:
+      'All the images were chosen, and they are not as many as count says. Read the list again, then choose.',
+  },
   key_in_use: {
     status: 409,
     meaning: 'A key would belong to more than one action.',

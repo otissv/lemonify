@@ -36,14 +36,20 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('document.deleted'), documentId: id }),
   /** An AI result or an export was made or removed. */
   z.strictObject({ type: z.literal('results.changed') }),
-  /** An image was uploaded to the library or deleted from it: the library is out of date. */
-  z.strictObject({ type: z.literal('sources.changed') }),
+  /** An image was uploaded to the library or deleted from it: the library is out of date; `tab` as above. */
+  z.strictObject({
+    type: z.literal('sources.changed'),
+    tab: tabIdSchema.optional(),
+  }),
   /** A LUT was added to the library or deleted from it: the LUTs are out of date. */
   z.strictObject({ type: z.literal('luts.changed') }),
   /** Library pictures were worked out for search by meaning: how many still wait, and what a search finds, is out of date (AI tools decision 80). */
   z.strictObject({ type: z.literal('search.changed') }),
   /** Library pictures' captions were written or edited: what a picture's caption says, and what a search finds, is out of date (AI tools decisions 88 to 90). */
-  z.strictObject({ type: z.literal('captions.changed') }),
+  z.strictObject({
+    type: z.literal('captions.changed'),
+    tab: tabIdSchema.optional(),
+  }),
   /** Text was read in library pictures, or the person chose another script: what a picture's text says, and what a search finds, is out of date (AI tools decisions 93, 95 and 96). */
   z.strictObject({ type: z.literal('texts.changed') }),
   /** A workflow's content or name is now at this revision; `tab` as above. */

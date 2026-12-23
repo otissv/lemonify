@@ -124,7 +124,7 @@ interface LibraryImagesProps {
   sources: ReadonlyArray<SourceSummary>
   selectedIds: ReadonlySet<string>
   onSelect: (id: string, mode: SelectMode) => void
-  /** Ctrl+A or Cmd+A in the grid: every image shown. */
+  /** Ctrl+A or Cmd+A in the grid: every image, on whichever page. */
   onSelectAll: () => void
   /** Escape in the grid. */
   onClearSelection: () => void
@@ -134,7 +134,8 @@ interface LibraryImagesProps {
  * The library page's grid: each image is a picture that selects it; with
  * Ctrl or Cmd it is added to the selection, and with Shift a run is selected. With the keyboard, Enter or Space
  * selects the focused image, with Shift a run and with Ctrl or Cmd one more;
- * Ctrl+A or Cmd+A selects every image shown and Escape none.
+ * Ctrl+A or Cmd+A selects every image, those on other pages included, and
+ * Escape only the one last chosen.
  */
 export function LibraryImages({
   sources,

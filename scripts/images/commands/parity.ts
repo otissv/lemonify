@@ -2,6 +2,7 @@ import type { AiToolRegistry } from '../../../src/server/ai/ai-tool-registry.ts'
 import type { WorkflowChange } from '../../../src/features/workflows/workflow-change.ts'
 import type { DocumentChange } from '../../../src/features/pipeline/document-change.ts'
 import type { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
+import type { ChosenImagesService } from '../../../src/server/services/chosen-images-service.ts'
 import type { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import type { DocumentService } from '../../../src/server/services/document-service.ts'
 import type { LutExportService } from '../../../src/server/services/lut-export-service.ts'
@@ -99,6 +100,10 @@ import {
   keysSetCommand,
   keysUnsetCommand,
 } from './keys.ts'
+import {
+  documentCreateEachCommand,
+  workflowAddSourcesCommand,
+} from './use-images.ts'
 import { jobCancelCommand, jobListCommand, jobShowCommand } from './job.ts'
 import {
   resultClearUnusedCommand,
@@ -111,6 +116,7 @@ import {
   sourceAddCommand,
   sourceDeleteCommand,
   sourceListCommand,
+  sourceShowCommand,
   sourceSearchCommand,
   sourceSimilarCommand,
   sourceCaptionCommand,
@@ -363,10 +369,15 @@ export const PAINT_BUCKET_COMMANDS = {
 
 export const SOURCE_COMMANDS = {
   upload: [sourceAddCommand],
+  receive: [sourceAddCommand],
   list: [sourceListCommand],
+  held: { internal: 'which images a document file brings are already there' },
+  summary: [sourceShowCommand],
+  lookUp: {
+    screenOnly: "names the images a page shows; 'source show' describes one",
+  },
   usage: [sourceUsageCommand],
   delete: [sourceDeleteCommand],
-  deleteMany: [sourceDeleteCommand],
   get: { internal: 'other services look a source up by id' },
   pathOf: { internal: 'the file a source is stored in' },
   open: { screenOnly: 'serves the picture to the page' },
@@ -403,6 +414,7 @@ export const SEARCH_COMMANDS = {
   search: [sourceSearchCommand],
   similar: [sourceSimilarCommand],
   waiting: [sourceSearchCommand, sourceSimilarCommand],
+  chosen: { internal: 'other services look up the images a request chose' },
   request: {
     internal: 'queued by the library when a new image is uploaded',
   },
@@ -474,7 +486,6 @@ export const WORKFLOW_COMMANDS = {
   redoEdit: [workflowRedoCommand],
   delete: [workflowDeleteCommand],
   run: [workflowRunCommand],
-  startRun: [workflowRunCommand],
   getRun: [workflowRunShowCommand],
   listRuns: [workflowRunsCommand],
   cancelRun: [workflowCancelCommand],
@@ -484,6 +495,12 @@ export const WORKFLOW_COMMANDS = {
   openRunArchive: [workflowResultsCommand],
   onJobFinished: LIFECYCLE,
 } as const satisfies Record<keyof WorkflowService, Coverage>
+
+export const CHOSEN_IMAGES_COMMANDS = {
+  makeDocuments: [documentCreateEachCommand],
+  addToWorkflow: [workflowAddSourcesCommand],
+  run: [workflowRunCommand],
+} as const satisfies Record<keyof ChosenImagesService, Coverage>
 
 export const CREATE_FROM_COMMANDS = {
   makeWorkflow: [workflowCreateCommand],

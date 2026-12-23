@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { renderWithQuery } from '@/test/render-with-query'
 import {
   createDocumentLayerStep,
   createWorkflowLayerStep,
@@ -12,6 +13,11 @@ import { convertLayer } from '@/features/create-from/convert-layer'
 import { WorkflowLayerOptions } from '@/features/workflows/workflow-layer-options'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { workflowView } from '@/test/workflow-fixtures'
+
+vi.mock(
+  '@/features/sources/images-client',
+  () => import('@/test/images-client'),
+)
 
 const navigate = vi.fn()
 
@@ -33,7 +39,7 @@ function show(step: LayerStep, onChange = vi.fn()): typeof onChange {
   usePipelineStore
     .getState()
     .confirmWorkflow({ ...workflowView('w9'), used: USED }, true)
-  render(
+  renderWithQuery(
     <WorkflowLayerOptions
       workflowId="w9"
       step={step}

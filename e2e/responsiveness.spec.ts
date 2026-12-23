@@ -68,7 +68,7 @@ const BackendSchema = z.object({ pid: z.number() })
 /** How long one request for the account's image takes, in milliseconds; it must succeed. */
 async function timedSourceRequest(request: APIRequestContext): Promise<number> {
   const started = performance.now()
-  const response = await request.get(`/api/sources/${sourceId}`)
+  const response = await request.get(`/api/v1/images/${sourceId}/file`)
   await response.body()
   const elapsed = performance.now() - started
   expect(response.status()).toBe(200)

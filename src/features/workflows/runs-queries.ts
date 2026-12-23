@@ -2,6 +2,7 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 
 import type { Page } from '@/features/lists/list-query'
+import type { ImageSelection } from '@/features/sources/image-requests'
 import { runListQuerySchema } from '@/features/workflows/workflow-requests'
 import type { RunView } from '@/features/workflows/workflow-run'
 import {
@@ -97,17 +98,14 @@ export async function runChanged(
 type NewRun = {
   workflowId: string
   /** The input images to run on; all of them when left out. */
-  sourceIds?: ReadonlyArray<string>
+  images?: ImageSelection
 }
 
 /** Starts a run, which goes first in the lists that start with the newest. */
 export function startRunOptions(client: QueryClient) {
   return mutationOptions({
-    mutationFn: ({ workflowId, sourceIds }: NewRun) =>
-      runWorkflow(
-        workflowId,
-        sourceIds === undefined ? {} : { sourceIds: [...sourceIds] },
-      ),
+    mutationFn: ({ workflowId, images }: NewRun) =>
+      runWorkflow(workflowId, images),
     // A live update may have shown it already, further than it was then.
     onSuccess: (run) => {
       if (!isHeld(client, run.id)) addRun(client, run)

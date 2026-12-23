@@ -10,6 +10,14 @@ export type CaptionRecord = {
   updatedAt: string
 }
 
+export enum CaptionWrite {
+  Written = 'written',
+  /** A person wrote another caption since. */
+  OutOfDate = 'out_of_date',
+  /** The picture is gone. */
+  Gone = 'gone',
+}
+
 /** A picture's caption as an export's alt text (AI tools decision 90); none when it has no caption or there is no picture. */
 export async function altTextOf(
   captions: Pick<CaptionDao, 'find'>,
@@ -35,11 +43,14 @@ export interface CaptionDao {
     text: string | null,
     at: string,
   ): Promise<boolean>
-  /** Keeps a person's caption in place of any other. False when the picture is gone. */
-  write(sourceId: string, text: string, at: string): Promise<boolean>
+  /** Keeps a person's caption in place of the model's, or of the person's own when that is still from `expected`; null expects none by a person. */
+  write(
+    sourceId: string,
+    text: string,
+    at: string,
+    expected: string | null,
+  ): Promise<CaptionWrite>
   find(sourceId: string): Promise<CaptionRecord | null>
-  /** The owner's captions that have text, by picture id. */
-  textsOf(ownerId: string): Promise<Map<string, string>>
   /** The owner's pictures with no row, oldest first, at most `limit`. */
   waiting(ownerId: string, limit: number): Promise<string[]>
   countWaiting(ownerId: string): Promise<number>

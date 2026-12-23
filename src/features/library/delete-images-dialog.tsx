@@ -8,26 +8,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import type { SourceSummary } from '@/features/documents/document'
-import { imagesText } from '@/features/library/use-library-actions'
+import { onlyImage } from '@/features/library/chosen-images'
+import type { ChosenImages } from '@/features/library/chosen-images'
+import { imagesText } from '@/features/library/image-count'
 
 interface DeleteImagesDialogProps {
-  images: ReadonlyArray<SourceSummary>
+  chosen: ChosenImages
   onOpenChange: (open: boolean) => void
   onConfirm: () => void
 }
 
 /** Asks before deleting images, which cannot be undone. */
 export function DeleteImagesDialog({
-  images,
+  chosen,
   onOpenChange,
   onConfirm,
 }: DeleteImagesDialogProps): React.JSX.Element {
-  const [only] = images
-  const what =
-    images.length === 1 && only !== undefined
-      ? only.fileName
-      : imagesText(images.length)
+  const what = onlyImage(chosen)?.fileName ?? imagesText(chosen.count)
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>

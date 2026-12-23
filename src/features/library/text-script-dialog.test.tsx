@@ -10,7 +10,6 @@ import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 
 vi.mock('@/features/sources/text-functions', () => ({
-  imageText: vi.fn(),
   textScript: vi.fn(),
   setTextScript: vi.fn(),
 }))

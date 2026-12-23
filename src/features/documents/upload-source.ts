@@ -1,23 +1,16 @@
 import { z } from 'zod'
 
+import { API_PREFIX } from '@/features/api/api-address'
+import { sourceSummarySchema } from '@/features/documents/document'
 import type { SourceSummary } from '@/features/documents/document'
+import { TAB_HEADER } from '@/features/realtime/realtime-events'
+import { TAB_ID } from '@/features/realtime/tab-id'
 
-const UPLOAD_ENDPOINT = '/api/sources'
+const UPLOAD_ENDPOINT = `${API_PREFIX}/images`
 const UPLOAD_FAILED = 'The image could not be uploaded.'
+const CREATED = 201
 
-const SourceSummarySchema = z.object({
-  id: z.string(),
-  fileName: z.string(),
-  mediaType: z.string(),
-  bytes: z.number(),
-  width: z.number(),
-  height: z.number(),
-})
-
-const UploadResponseSchema = z.object({
-  data: z.array(SourceSummarySchema),
-  error: z.string(),
-})
+const refusalSchema = z.object({ error: z.string().min(1) })
 
 /** How much of a file has been sent, in bytes. */
 export type UploadProgress = { loaded: number; total: number }
@@ -30,20 +23,15 @@ class UploadError extends Error {
 }
 
 function sourceFrom(status: number, text: string): SourceSummary {
-  let json: unknown
+  let body: unknown
   try {
-    json = JSON.parse(text)
+    body = JSON.parse(text)
   } catch {
     throw new UploadError()
   }
-  const parsed = UploadResponseSchema.safeParse(json)
-  if (!parsed.success) throw new UploadError()
-  const [source] = parsed.data.data
-  const ok = status >= 200 && status < 300
-  if (!ok || source === undefined) {
-    throw new UploadError(parsed.data.error || UPLOAD_FAILED)
-  }
-  return source
+  const source = sourceSummarySchema.safeParse(body)
+  if (status === CREATED && source.success) return source.data
+  throw new UploadError(refusalSchema.safeParse(body).data?.error)
 }
 
 /**
@@ -59,6 +47,7 @@ export function uploadSource(
     const request = new XMLHttpRequest()
     request.open('POST', UPLOAD_ENDPOINT)
     request.setRequestHeader('Content-Type', file.type)
+    request.setRequestHeader(TAB_HEADER, TAB_ID)
     request.setRequestHeader('X-File-Name', encodeURIComponent(file.name))
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) {

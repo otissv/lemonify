@@ -7,7 +7,6 @@ import { SidebarPanel } from '@/features/app/sidebar-panel'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
 import { LibraryDropZone } from '@/features/library/library-drop-zone'
 import { LibraryScrollEnd } from '@/features/library/library-scroll-end'
-import { useLibrarySources } from '@/features/library/use-library-sources'
 import { useStandardLutPages } from '@/features/luts/use-standard-lut-pages'
 import {
   NO_SELECTION,
@@ -27,8 +26,8 @@ import type { LutView } from '@/features/luts/lut-collection'
 import {
   LutPreviewPicturePicker,
   PREVIEW_SAMPLE,
-  previewChoice,
   previewPictureUrl,
+  usePreviewImage,
 } from '@/features/luts/lut-preview-picture'
 import {
   LutTileSourceContext,
@@ -124,10 +123,10 @@ export function LutsPage(): React.JSX.Element {
   const shipped = useStandardLutPages(
     collection === OWN_LUTS ? undefined : view,
   )
-  const { sources } = useLibrarySources()
   const [previewPicture, setPreviewPicture] = useState(PREVIEW_SAMPLE)
+  const previewImage = usePreviewImage(previewPicture)
   const { source: tileSource, error: previewError } = useLutTileSource(
-    previewPictureUrl(previewChoice(previewPicture, sources)),
+    previewPictureUrl(previewImage),
   )
   const categories = useLutStore((state) => state.categories)
   const loadCategories = useLutStore((state) => state.loadCategories)
@@ -161,8 +160,7 @@ export function LutsPage(): React.JSX.Element {
         <LibraryActionBar label="LUT actions">
           <LutImportButton onFiles={handleFiles} />
           <LutPreviewPicturePicker
-            sources={sources}
-            value={previewPicture}
+            image={previewImage}
             onChange={setPreviewPicture}
           />
         </LibraryActionBar>

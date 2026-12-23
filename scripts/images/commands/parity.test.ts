@@ -5,6 +5,7 @@ import { AiToolRegistry } from '../../../src/server/ai/ai-tool-registry.ts'
 import { WorkflowChangeSchema } from '../../../src/features/workflows/workflow-change.ts'
 import { DocumentChangeSchema } from '../../../src/features/pipeline/document-change.ts'
 import { DocumentBundleService } from '../../../src/server/services/document-bundle-service.ts'
+import { ChosenImagesService } from '../../../src/server/services/chosen-images-service.ts'
 import { CreateFromService } from '../../../src/server/services/create-from-service.ts'
 import { DocumentService } from '../../../src/server/services/document-service.ts'
 import { MaskService } from '../../../src/server/services/mask-service.ts'
@@ -35,6 +36,7 @@ import { COMMANDS } from './index.ts'
 import {
   AI_TOOL_COMMANDS,
   BUNDLE_COMMANDS,
+  CHOSEN_IMAGES_COMMANDS,
   CREATE_FROM_COMMANDS,
   DOCUMENT_CHANGE_COMMANDS,
   DOCUMENT_COMMANDS,
@@ -116,6 +118,7 @@ const SERVICES: ReadonlyArray<
   ['CreateFromService', CreateFromService, CREATE_FROM_COMMANDS],
   ['KeybindingService', KeybindingService, KEYBINDING_COMMANDS],
   ['IdempotencyService', IdempotencyService, IDEMPOTENCY_COMMANDS],
+  ['ChosenImagesService', ChosenImagesService, CHOSEN_IMAGES_COMMANDS],
   ['RenderService', RenderService, RENDER_COMMANDS],
   ['PreviewCopyService', PreviewCopyService, PREVIEW_COPY_COMMANDS],
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],

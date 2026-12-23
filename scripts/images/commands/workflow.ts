@@ -34,6 +34,12 @@ import {
   workflowFromDocumentCommand,
 } from './create-from.ts'
 import {
+  CHOSEN_FLAGS,
+  CHOSEN_HELP,
+  CHOSEN_SHAPE,
+  withChosen,
+} from './chosen-images.ts'
+import {
   LIST_FLAGS,
   LIST_SHAPE,
   LIST_SYNOPSIS,
@@ -447,7 +453,7 @@ export const workflowRunCommand = defineAppCommand({
   name: 'workflow run',
   summary: 'Run a workflow on its sources',
   synopsis:
-    '<id> [--sources <ids>] [--follow] [--out <folder>] [--existing <policy>] [--manifest]',
+    '<id> [--sources <ids> | --all [--search <text>] [--except <sourceId>]… [--count <n>]] [--follow] [--out <folder>] [--existing <policy>] [--manifest]',
   help: `Starts a run: one job per source, each source drawn in the workflow's input
 layer, on a canvas of its own size or the workflow's fixed one, as the
 workflow's canvas size says. --sources runs on some of the workflow's sources
@@ -458,17 +464,23 @@ images.
 
 Options:
   --sources <ids>      Comma-separated ids of the workflow's sources to run on
+${CHOSEN_HELP}
   --follow             Do the work here and wait for the run to end
 ${OUTPUT_FLAG_HELP}`,
   shape: {
     id,
     sources: z.string().optional(),
+    all: CHOSEN_SHAPE.all,
+    search: CHOSEN_SHAPE.search,
+    except: CHOSEN_SHAPE.except,
+    count: CHOSEN_SHAPE.count,
     follow: z.boolean().default(false),
     ...OUTPUT_SHAPE,
   },
   positionals: ['id'],
   flags: {
     sources: { type: 'string' },
+    ...CHOSEN_FLAGS,
     follow: { type: 'boolean' },
     ...OUTPUT_FLAGS,
   },
@@ -478,13 +490,17 @@ ${OUTPUT_FLAG_HELP}`,
         '--out needs --follow, so the images exist when they are written.',
       )
     }
-    const started = await app.workflows.run(
-      actor,
-      options.id,
-      options.sources === undefined
-        ? {}
-        : { sourceIds: sourceIds(options.sources) },
+    const { sources, all, search, except, count } = options
+    const ids = sourceIds(sources)
+    const chosen = { ids, all, search, except, count }
+    const isAsked = Object.values({ sources, all, search, except, count }).some(
+      (value) => value !== undefined,
     )
+    const started = await (isAsked
+      ? withChosen(app, chosen, (images) =>
+          app.chosenImages.run(actor, options.id, { images }),
+        )
+      : app.chosenImages.run(actor, options.id, {}))
     if (!options.follow) return { run: started }
     return withWorkers(app, async () => {
       const run = await waitForRun(app, actor, started.id)

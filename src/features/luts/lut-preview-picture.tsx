@@ -1,48 +1,45 @@
 import { RiArrowGoBackLine, RiImageLine } from '@remixicon/react'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
 import { sourceImageUrl } from '@/features/documents/image-urls'
 import sampleUrl from '@/features/luts/preview-sample/sample.jpg?url'
 import { ImageLibraryDialog } from '@/features/library/image-library-dialog'
+import { imageQuery } from '@/features/sources/images-queries'
 import { LibraryActionButton } from '@/features/library/library-action-button'
 
 /** The choice of the picture shipped with the app, which every LUT is previewed on until another is chosen. */
 export const PREVIEW_SAMPLE = 'sample'
 
-/** Where the picture of a choice is read: the sample, or the library image with that id. */
-export function previewPictureUrl(choice: string): string {
-  return choice === PREVIEW_SAMPLE ? sampleUrl : sourceImageUrl(choice)
+/** Where the picture LUTs are previewed on is read: the library image, or the sample without one. */
+export function previewPictureUrl(image: SourceSummary | undefined): string {
+  return image === undefined ? sampleUrl : sourceImageUrl(image.id)
 }
 
-/** The choice, or the sample when the library no longer has the image chosen. */
-export function previewChoice(
-  choice: string,
-  sources: ReadonlyArray<SourceSummary>,
-): string {
-  const kept =
-    choice === PREVIEW_SAMPLE || sources.some(({ id }) => id === choice)
-  return kept ? choice : PREVIEW_SAMPLE
+/** The library image a choice is of, or undefined for the sample, which stands in for an image the library no longer has. */
+export function usePreviewImage(choice: string): SourceSummary | undefined {
+  const { data } = useQuery({
+    ...imageQuery(choice),
+    enabled: choice !== PREVIEW_SAMPLE,
+  })
+  return data ?? undefined
 }
 
 const SAMPLE_LABEL = 'Sample picture'
 
 interface LutPreviewPicturePickerProps {
-  sources: ReadonlyArray<SourceSummary>
-  value: string
+  image: SourceSummary | undefined
   onChange: (choice: string) => void
 }
 
 /** Chooses the picture the LUTs are previewed on: the sample, or an image from the library, picked as it is anywhere else. Its buttons go in a toolbar. */
 export function LutPreviewPicturePicker({
-  sources,
-  value,
+  image,
   onChange,
 }: LutPreviewPicturePickerProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const choice = previewChoice(value, sources)
-  const name =
-    sources.find((source) => source.id === choice)?.fileName ?? SAMPLE_LABEL
+  const name = image?.fileName ?? SAMPLE_LABEL
 
   async function handleChoose(
     chosen: ReadonlyArray<SourceSummary>,
@@ -62,7 +59,7 @@ export function LutPreviewPicturePicker({
         icon={RiImageLine}
         onClick={() => setOpen(true)}
       />
-      {choice !== PREVIEW_SAMPLE && (
+      {image !== undefined && (
         <LibraryActionButton
           label="Use sample picture"
           icon={RiArrowGoBackLine}

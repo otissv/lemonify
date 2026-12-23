@@ -1,24 +1,20 @@
-import { z } from 'zod'
+import { IMAGE_LIST } from '@/features/library/image-list'
+import { listsInAddress } from '@/features/lists/list-params'
+import type { Search } from '@/features/lists/list-params'
 
-/**
- * What the library page's address carries: the search text, or the image
- * "More like this" started from (AI tools decision 83), so reload, back and
- * forward bring it back (UI persistence decision 2). A value that is not text
- * is dropped.
- */
-export const LibrarySearchSchema = z.object({
-  q: z.string().min(1).optional().catch(undefined),
-  similar: z.string().min(1).optional().catch(undefined),
-})
+const readList = listsInAddress(IMAGE_LIST)
 
-export type LibrarySearch = z.infer<typeof LibrarySearchSchema>
+/** The image "More like this" started from (AI tools decision 83), or none. */
+export function similarIdIn({ similar }: Search): string | undefined {
+  return typeof similar === 'string' && similar !== '' ? similar : undefined
+}
 
-/** The address search for a search box's text; empty text leaves no `q`, and a search leaves "More like this". */
-export function librarySearchOf(query: string): LibrarySearch {
-  return query === '' ? {} : { q: query }
+/** For the library page's `validateSearch`: its list, and the image the ones shown are like, those not valid dropped. */
+export function librarySearch(search: Search): Search {
+  return { ...readList(search), similar: similarIdIn(search) }
 }
 
 /** The address search that shows the images most like one. */
-export function similarSearchOf(sourceId: string): LibrarySearch {
-  return { similar: sourceId }
+export function similarSearchOf(imageId: string): Search {
+  return { similar: imageId }
 }

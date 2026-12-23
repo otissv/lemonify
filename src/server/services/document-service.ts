@@ -81,7 +81,7 @@ import {
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { pageOf } from '../lists/page.ts'
 import { checkedInput } from './checked-input.ts'
-import { toSourceSummary } from './source-service.ts'
+import { toSourceSummary } from './source-summary.ts'
 import type { UsedItems } from './used-items.ts'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
