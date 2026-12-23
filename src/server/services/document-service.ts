@@ -2,9 +2,19 @@ import { stepLutIds } from '@/features/luts/lut-ids'
 import { MISSING_LUT_MESSAGE, canUseLut } from '../dao/lut-dao.ts'
 import type { LutDao } from '../dao/lut-dao.ts'
 import type {
+  DocumentSort,
   DocumentSummary,
   DocumentView,
 } from '@/features/documents/document'
+import {
+  blankDocumentSchema,
+  documentDetailsSchema,
+  documentEditSchema,
+  documentFromImageSchema,
+  documentListQuerySchema,
+  documentStepSchema,
+} from '@/features/documents/document-requests'
+import type { Page } from '@/features/lists/list-query'
 import {
   DocumentNameSchema,
   MAX_DOCUMENT_NAME_LENGTH,
@@ -69,6 +79,8 @@ import {
   ValidationError,
 } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
+import { pageOf } from '../lists/page.ts'
+import { checkedInput } from './checked-input.ts'
 import { toSourceSummary } from './source-service.ts'
 import type { UsedItems } from './used-items.ts'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
@@ -78,6 +90,18 @@ const MISSING_OPERAND = 'An image used by this step does not exist.'
 const NOTHING_TO_UNDO = 'There is nothing to undo.'
 const NOTHING_TO_REDO = 'There is nothing to redo.'
 const STROKE_ALREADY_PAINTED = 'That stroke is already painted.'
+const BAD_LIST = 'That is not a way to list documents.'
+const BAD_DOCUMENT = 'Give an image or a canvas to make a document from.'
+const BAD_DETAILS = 'That name or place is not valid.'
+const BAD_EDIT = 'That change is not valid.'
+
+/** Whether an order starts with the greatest: the latest date. */
+const DESCENDING: Record<DocumentSort, boolean> = {
+  order: false,
+  changed: true,
+  newest: true,
+  name: false,
+}
 
 /** What else has to go when a Document is deleted: its Results, its Jobs. */
 export interface DocumentCleanup {
@@ -129,6 +153,24 @@ export class DocumentService {
     this.#deps = deps
   }
 
+  /** Makes the Document a request asks for: from an image, or blank on the canvas it gives. */
+  make(actor: Actor, input: unknown): Promise<DocumentView> {
+    if (typeof input === 'object' && input !== null && 'canvas' in input) {
+      const { canvas, name } = checkedInput(
+        blankDocumentSchema,
+        input,
+        BAD_DOCUMENT,
+      )
+      return this.createBlank(actor, canvas, name)
+    }
+    const { sourceId, name } = checkedInput(
+      documentFromImageSchema,
+      input,
+      BAD_DOCUMENT,
+    )
+    return this.create(actor, sourceId, name)
+  }
+
   /** Opens an image as a new Document: a canvas the size of the image, with the image as its first layer. The canvas is set once, here; after that nothing follows the image. */
   async create(
     actor: Actor,
@@ -151,6 +193,7 @@ export class DocumentService {
         createPixelLayerStep(source.id),
       ]),
       revision: 0,
+      detailsRevision: 0,
       historyCursor: 0,
       createdAt: now,
       updatedAt: now,
@@ -180,6 +223,7 @@ export class DocumentService {
       name: cleanName(name),
       pipeline: createPipeline(checked.data),
       revision: 0,
+      detailsRevision: 0,
       historyCursor: 0,
       createdAt: now,
       updatedAt: now,
@@ -218,6 +262,7 @@ export class DocumentService {
       name: cleanName(name),
       pipeline: checked.data,
       revision: 0,
+      detailsRevision: 0,
       historyCursor: 0,
       createdAt: now,
       updatedAt: now,
@@ -236,43 +281,58 @@ export class DocumentService {
     return this.#view(record)
   }
 
-  async list(actor: Actor): Promise<DocumentSummary[]> {
-    const { documents } = this.#deps
-    const summaries: DocumentSummary[] = []
-    for (const record of await documents.listByOwner(actor.userId)) {
-      const sources = await this.#openedSources(record.pipeline)
-      summaries.push({
-        id: record.id,
-        name: record.name,
-        source: originalSource(record.pipeline, sources),
-        revision: record.revision,
-        updatedAt: record.updatedAt,
-      })
-    }
-    return summaries
+  /** One page of the User's Documents, as `documentListQuerySchema` asks for it. */
+  async list(
+    actor: Actor,
+    input: unknown = {},
+  ): Promise<Page<DocumentSummary>> {
+    const query = checkedInput(documentListQuerySchema, input, BAD_LIST)
+    const { q: search, sort } = query
+    const page = await pageOf(query, {
+      descending: DESCENDING[sort],
+      find: (request) =>
+        this.#deps.documents.listPage(actor.userId, { search, sort }, request),
+      positionOf: ({ key, summary }) => ({ key, id: summary.id }),
+    })
+    return { ...page, items: page.items.map(({ summary }) => summary) }
+  }
+
+  /** The names the User's Documents have, for a new one to differ from. */
+  async names(actor: Actor): Promise<Array<{ name: string }>> {
+    const names = await this.#deps.documents.listNames(actor.userId)
+    return names.map((name) => ({ name }))
   }
 
   async get(actor: Actor, id: string): Promise<DocumentView> {
     return this.#view(await this.#owned(actor, id))
   }
 
-  async rename(actor: Actor, id: string, name: string): Promise<DocumentView> {
-    await this.#owned(actor, id)
-    const renamed = await this.#deps.documents.rename(
-      id,
-      cleanName(name),
-      isoNow(this.#deps.clock),
+  /**
+   * Renames a Document, puts it before or after another in the User's own
+   * order, or both. The input names the `detailsRevision` it was made on, and
+   * is refused when the name or place was changed since.
+   */
+  async update(
+    actor: Actor,
+    id: string,
+    input: unknown,
+  ): Promise<DocumentSummary> {
+    const { detailsRevision, name, place } = checkedInput(
+      documentDetailsSchema,
+      input,
+      BAD_DETAILS,
     )
-    this.#announceUpdated(actor, renamed)
+    const updated = await this.#deps.documents.updateDetails({
+      id,
+      ownerId: actor.userId,
+      expectedRevision: detailsRevision,
+      ...(name === undefined ? {} : { name }),
+      ...(place === undefined ? {} : { place }),
+      now: isoNow(this.#deps.clock),
+    })
+    if (name !== undefined) this.#announceUpdated(actor, updated)
     this.#announceList(actor)
-    return this.#view(renamed)
-  }
-
-  /** Moves one of the User's Documents to a place in their list. */
-  async move(actor: Actor, id: string, index: number): Promise<void> {
-    await this.#owned(actor, id)
-    await this.#deps.documents.move(actor.userId, id, index)
-    this.#announceList(actor)
+    return updated
   }
 
   async delete(actor: Actor, id: string): Promise<void> {
@@ -288,6 +348,28 @@ export class DocumentService {
       documentId: id,
     })
     this.#announceList(actor)
+  }
+
+  /** Makes the change a request asks for, on the revision it names. */
+  edit(actor: Actor, id: string, input: unknown): Promise<DocumentView> {
+    const { revision, change } = checkedInput(
+      documentEditSchema,
+      input,
+      BAD_EDIT,
+    )
+    return this.change(actor, id, revision, change)
+  }
+
+  /** Undoes the last change, on the revision a request names. */
+  undoEdit(actor: Actor, id: string, input: unknown): Promise<DocumentView> {
+    const { revision } = checkedInput(documentStepSchema, input, BAD_EDIT)
+    return this.undo(actor, id, revision)
+  }
+
+  /** Redoes the change undone last, on the revision a request names. */
+  redoEdit(actor: Actor, id: string, input: unknown): Promise<DocumentView> {
+    const { revision } = checkedInput(documentStepSchema, input, BAD_EDIT)
+    return this.redo(actor, id, revision)
   }
 
   /** Applies one edit as one History entry; `revision` is the one the caller last saw. `depths` are the Portrait focus depths the change names that are new, such as one just worked out. */
@@ -351,9 +433,9 @@ export class DocumentService {
     const position = record.historyCursor + offset
     const entry = await documents.findEntry(id, position)
     if (entry === null) {
-      throw new ValidationError(
-        offset === -1 ? NOTHING_TO_UNDO : NOTHING_TO_REDO,
-      )
+      throw offset === -1
+        ? new ValidationError(NOTHING_TO_UNDO, { code: 'nothing_to_undo' })
+        : new ValidationError(NOTHING_TO_REDO, { code: 'nothing_to_redo' })
     }
     const change = offset === -1 ? entry.patch.inverse : entry.patch.forward
     const pipeline = this.#apply(record.pipeline, change)
@@ -376,7 +458,10 @@ export class DocumentService {
     this.#deps.changes.publish(actor.userId, { type: 'documents.changed' })
   }
 
-  #announceUpdated(actor: Actor, record: DocumentRecord): void {
+  #announceUpdated(
+    actor: Actor,
+    record: Pick<DocumentRecord, 'id' | 'revision' | 'updatedAt'>,
+  ): void {
     this.#deps.changes.publish(actor.userId, {
       type: 'document.updated',
       documentId: record.id,
@@ -416,7 +501,10 @@ export class DocumentService {
   ): Promise<DocumentRecord> {
     const record = await this.#owned(actor, id)
     if (record.revision !== revision)
-      throw new ConflictError(STALE_DOCUMENT_MESSAGE, { code: 'out_of_date' })
+      throw new ConflictError(STALE_DOCUMENT_MESSAGE, {
+        code: 'out_of_date',
+        field: 'revision',
+      })
     return record
   }
 
@@ -577,7 +665,7 @@ export class DocumentService {
   }
 
   async #view(record: DocumentRecord): Promise<DocumentView> {
-    const { documents } = this.#deps
+    const { documents, usedItems } = this.#deps
     const sources = await this.#openedSources(record.pipeline)
     const source = originalSource(record.pipeline, sources)
     const { from, to } = historyRange(record.historyCursor)
@@ -588,8 +676,10 @@ export class DocumentService {
       name: record.name,
       source,
       sources,
+      used: await usedItems.namesIn(record.ownerId, record.pipeline),
       pipeline: record.pipeline,
       revision: record.revision,
+      detailsRevision: record.detailsRevision,
       canUndo: canUndoIn(history),
       canRedo: canRedoIn(history),
       history,

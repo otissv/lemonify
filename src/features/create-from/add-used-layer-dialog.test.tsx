@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CreateFromDialog } from '@/features/create-from/create-from-dialog'
-import { listDocuments } from '@/features/documents/document-functions'
+import { listDocuments } from '@/features/documents/documents-client'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
@@ -14,7 +14,10 @@ import {
   DOCUMENT_ID,
   documentView,
   loadDocumentIntoEditor,
+  documentPage,
+  documentRow,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { workflowView } from '@/test/workflow-fixtures'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -30,29 +33,21 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
 }))
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
 }))
 
 const blur = createSharpStep('blur')
 
-function summary(id: string, name: string) {
-  return {
-    id,
-    name,
-    source: null,
-    revision: 1,
-    updatedAt: '2026-01-01T00:00:00.000Z',
-  }
-}
-
 beforeEach(() => {
   resetStores()
   loadDocumentIntoEditor(documentView([blur]))
-  vi.mocked(listDocuments).mockResolvedValue([
-    summary(DOCUMENT_ID, 'This one'),
-    summary('d2', 'Badge'),
-  ])
+  vi.mocked(listDocuments).mockResolvedValue(
+    documentPage(
+      documentRow(DOCUMENT_ID, 'This one'),
+      documentRow('d2', 'Badge'),
+    ),
+  )
   vi.mocked(listWorkflows).mockResolvedValue([workflowView('w1', 'Brand')])
   useLibraryStore.setState({
     status: SourcesStatus.Ready,
@@ -87,7 +82,7 @@ function open(layer: 'document' | 'workflow'): void {
 describe('the document layer picker', () => {
   it('offers the User’s other documents and adds a layer that draws the chosen one', async () => {
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     open('document')
 
     await screen.findByRole('dialog', { name: 'Add document layer' })
@@ -109,10 +104,10 @@ describe('the document layer picker', () => {
   })
 
   it('says so when there is no other document to use', async () => {
-    vi.mocked(listDocuments).mockResolvedValue([
-      summary(DOCUMENT_ID, 'This one'),
-    ])
-    render(<CreateFromDialog />)
+    vi.mocked(listDocuments).mockResolvedValue(
+      documentPage(documentRow(DOCUMENT_ID, 'This one')),
+    )
+    renderWithQuery(<CreateFromDialog />)
     open('document')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -125,7 +120,7 @@ describe('the document layer picker', () => {
 describe('the workflow layer picker', () => {
   it('adds a layer that draws the chosen workflow on the chosen image', async () => {
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     open('workflow')
 
     await screen.findByRole('dialog', { name: 'Add workflow layer' })

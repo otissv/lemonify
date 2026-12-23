@@ -1,4 +1,5 @@
-import { rootRouteId, useRouter } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
 import { createRealtimeClient } from '@/features/realtime/realtime-client'
@@ -7,19 +8,15 @@ import { getRealtimeUrl } from '@/features/realtime/realtime-functions'
 import { createRealtimeSync } from '@/features/realtime/realtime-sync'
 import { RealtimeStatus } from '@/features/realtime/realtime-client'
 import { documentAfterDelete } from '@/features/app/document-after-delete'
+import {
+  documentEdited,
+  documentsChanged,
+  shownDocumentRows,
+} from '@/features/documents/documents-queries'
+import { TAB_ID } from '@/features/realtime/tab-id'
 import { useUiStore } from '@/store/ui-store'
 
 const ITEM_PATH = /^\/(?:documents|workflows)\/([^/]+)/
-
-/** The documents the sidebar lists, in its order, as the root route last loaded them. */
-function openDocuments(
-  router: ReturnType<typeof useRouter>,
-): ReadonlyArray<{ id: string }> {
-  const root = router.state.matches.find(
-    (match) => match.routeId === rootRouteId,
-  )
-  return root?.loaderData?.documents ?? []
-}
 
 /** The document or workflow a path shows, if it shows one. */
 export function itemIdFromPath(pathname: string): string | undefined {
@@ -35,18 +32,23 @@ export function itemIdFromPath(pathname: string): string | undefined {
  */
 export function useRealtime(): void {
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   useEffect(() => {
     let client: RealtimeClient | undefined
     let stopped = false
     const store = useUiStore.getState()
     const sync = createRealtimeSync({
+      tab: TAB_ID,
       invalidate: () => router.invalidate(),
+      readAgain: () => queryClient.invalidateQueries(),
+      documentsChanged: () => documentsChanged(queryClient),
+      documentEdited: () => documentEdited(queryClient),
       openItemId: () => itemIdFromPath(router.state.location.pathname),
       leaveItem: (deleted) => {
         const nextId =
           deleted.kind === 'document'
-            ? documentAfterDelete(openDocuments(router), deleted.id)
+            ? documentAfterDelete(shownDocumentRows(queryClient), deleted.id)
             : undefined
         if (nextId === undefined) {
           void router.navigate({ to: '/' })
@@ -91,5 +93,5 @@ export function useRealtime(): void {
       client?.stop()
       store.setRealtime(RealtimeStatus.Stopped)
     }
-  }, [router])
+  }, [queryClient, router])
 }

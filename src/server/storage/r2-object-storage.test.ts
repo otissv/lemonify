@@ -6,11 +6,8 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { readEnvironment } from '../config/environment.ts'
 import { UnavailableError } from '../errors.ts'
 import { startStandInS3 } from '../testing/stand-in-s3.ts'
-import { r2Config } from './r2-config.ts'
-import type { R2Config } from './r2-config.ts'
 import { R2ObjectStorage } from './r2-object-storage.ts'
 
 let directory: string
@@ -21,80 +18,117 @@ beforeEach(async () => {
 
 afterEach(() => rm(directory, { recursive: true, force: true }))
 
-/** A bucket kept for tests, to run these on the real R2; they are skipped without one. */
-function realBucket(): R2Config | null {
-  const env = readEnvironment()
-  return r2Config({
-    R2_ACCOUNT_ID: env.R2_TEST_ACCOUNT_ID,
-    R2_ACCESS_KEY_ID: env.R2_TEST_ACCESS_KEY_ID,
-    R2_SECRET_ACCESS_KEY: env.R2_TEST_SECRET_ACCESS_KEY,
-    R2_BUCKET: env.R2_TEST_BUCKET,
-    R2_ENDPOINT: env.R2_TEST_ENDPOINT,
-  })
-}
-
 async function standIn() {
   const server = await startStandInS3()
   return { config: server.config, close: () => server.close() }
 }
 
-async function real() {
-  const config = realBucket()
-  if (config === null) throw new Error('No test bucket is set.')
-  return { config, close: async () => {} }
-}
-
-describe.each([
-  { name: 'a stand-in', start: standIn, skip: false },
-  { name: 'the R2 test bucket', start: real, skip: realBucket() === null },
-])('R2ObjectStorage on $name', ({ start, skip }) => {
-  it.skipIf(skip)(
-    'keeps, finds, lists and removes files with their metadata',
-    async () => {
-      const { config, close } = await start()
-      const storage = new R2ObjectStorage(config)
-      const prefix = `test-${randomUUID()}/`
-      const file = path.join(directory, 'in')
-      const out = path.join(directory, 'out')
-      await writeFile(file, 'pixels')
-      const names = ['a', 'b', 'c'].map((name) => `${prefix}${name}`)
-      try {
-        for (const name of names)
-          await storage.put(name, file, { size: '{"w":1}' })
-        const [first = ''] = names
-        expect(await storage.has(first)).toBe(true)
-        const found = await storage.fetch(first, out)
-        expect(found?.metadata).toEqual({ size: '{"w":1}' })
-        expect(Math.abs(Date.now() - (found?.modifiedMs ?? 0))).toBeLessThan(
-          60_000,
-        )
-        expect(await readFile(out, 'utf8')).toBe('pixels')
-        const listed: string[] = []
-        for await (const { key } of storage.list(prefix)) listed.push(key)
-        expect(listed).toEqual(names)
-        await storage.remove(first)
-        await storage.remove(first)
-        expect(await storage.has(first)).toBe(false)
-      } finally {
-        for (const name of names) await storage.remove(name)
-        storage.close()
-        await close()
-      }
-    },
-  )
-
-  it.skipIf(skip)(
-    'finds nothing, and leaves no file, for a key it has not',
-    async () => {
-      const { config, close } = await start()
-      const storage = new R2ObjectStorage(config)
-      const out = path.join(directory, 'out')
-      expect(await storage.fetch(`test-${randomUUID()}`, out)).toBeUndefined()
-      expect(await readdir(directory)).toEqual([])
+/** Real R2 is asked the same by the end-to-end run (e2e/r2.spec.ts). */
+describe('R2ObjectStorage', () => {
+  it('keeps, finds, lists and removes files with their metadata', async () => {
+    const { config, close } = await standIn()
+    const storage = new R2ObjectStorage(config)
+    const prefix = `test-${randomUUID()}/`
+    const file = path.join(directory, 'in')
+    const out = path.join(directory, 'out')
+    await writeFile(file, 'pixels')
+    const names = ['a', 'b', 'c'].map((name) => `${prefix}${name}`)
+    try {
+      for (const name of names)
+        await storage.put(name, file, { size: '{"w":1}' })
+      const [first = ''] = names
+      expect(await storage.has(first)).toBe(true)
+      const found = await storage.fetch(first, out)
+      expect(found?.metadata).toEqual({ size: '{"w":1}' })
+      expect(Math.abs(Date.now() - (found?.modifiedMs ?? 0))).toBeLessThan(
+        60_000,
+      )
+      expect(await readFile(out, 'utf8')).toBe('pixels')
+      const listed: string[] = []
+      for await (const { key } of storage.list(prefix)) listed.push(key)
+      expect(listed).toEqual(names)
+      await storage.remove(first)
+      await storage.remove(first)
+      expect(await storage.has(first)).toBe(false)
+    } finally {
+      for (const name of names) await storage.remove(name)
       storage.close()
       await close()
-    },
-  )
+    }
+  })
+
+  it('finds nothing, and leaves no file, for a key it has not', async () => {
+    const { config, close } = await standIn()
+    const storage = new R2ObjectStorage(config)
+    const out = path.join(directory, 'out')
+    expect(await storage.fetch(`test-${randomUUID()}`, out)).toBeUndefined()
+    expect(await readdir(directory)).toEqual([])
+    storage.close()
+    await close()
+  })
+})
+
+describe('small texts', () => {
+  it('are written, made only when there is none, and read back', async () => {
+    const { config, close } = await standIn()
+    const storage = new R2ObjectStorage(config)
+    try {
+      expect(await storage.readText('mark')).toBeUndefined()
+      expect(await storage.createText('mark', 'one')).toBe(true)
+      expect(await storage.createText('mark', 'two')).toBe(false)
+      expect(await storage.readText('mark')).toBe('one')
+      await storage.writeText('mark', 'three')
+      expect(await storage.readText('mark')).toBe('three')
+    } finally {
+      storage.close()
+      await close()
+    }
+  })
+})
+
+describe('R2 that is briefly unwell', () => {
+  it('is sent the whole file again, and asked again for one', async () => {
+    const server = await startStandInS3()
+    const storage = new R2ObjectStorage(server.config)
+    const file = path.join(directory, 'in')
+    const out = path.join(directory, 'out')
+    await writeFile(file, 'pixels')
+    try {
+      server.failures.next = 2
+      await storage.put('a', file, { size: '1' })
+      expect(server.objects.get('a')?.bytes.toString()).toBe('pixels')
+
+      server.failures.next = 2
+      expect((await storage.fetch('a', out))?.metadata).toEqual({ size: '1' })
+      expect(await readFile(out, 'utf8')).toBe('pixels')
+
+      server.failures.cut = 2
+      await storage.fetch('a', out)
+      expect(await readFile(out, 'utf8')).toBe('pixels')
+    } finally {
+      storage.close()
+      await server.close()
+    }
+  })
+
+  it('is given up in the end, and leaves no file', async () => {
+    const server = await startStandInS3()
+    const storage = new R2ObjectStorage(server.config)
+    const file = path.join(directory, 'in')
+    await writeFile(file, 'pixels')
+    try {
+      server.failures.next = 100
+      await expect(storage.put('a', file)).rejects.toThrow(UnavailableError)
+      await expect(
+        storage.fetch('a', path.join(directory, 'out')),
+      ).rejects.toThrow(UnavailableError)
+      expect(server.objects.size).toBe(0)
+      expect(await readdir(directory)).toEqual(['in'])
+    } finally {
+      storage.close()
+      await server.close()
+    }
+  }, 30_000)
 })
 
 describe('R2ObjectStorage that cannot be reached', () => {

@@ -68,8 +68,11 @@ export class StandardLutStore implements SourceStore {
     return createReadStream(await this.pathOf(contentHash))
   }
 
-  remove(contentHash: string): Promise<void> {
-    return this.#inner.remove(contentHash)
+  removeUnused(
+    contentHash: string,
+    isUsed: () => Promise<boolean>,
+  ): Promise<boolean> {
+    return this.#inner.removeUnused(contentHash, isUsed)
   }
 
   list(): Promise<Array<{ contentHash: string; modifiedMs: number }>> {

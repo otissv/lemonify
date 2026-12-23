@@ -1,3 +1,4 @@
+import { withLatestName } from '@/features/documents/document'
 import type { DocumentView } from '@/features/documents/document'
 import {
   InvalidChangeError,
@@ -18,6 +19,8 @@ import {
   undoIn,
 } from '@/features/pipeline/edit-history'
 import type { EditHistory } from '@/features/pipeline/edit-history'
+import { withNames } from '@/features/pipeline/named-item'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
 import {
@@ -85,19 +88,35 @@ export function workflowSessionOf(
   return session?.kind === 'workflow' ? session : undefined
 }
 
-/** The session with the confirmed state replaced; a state of the other kind changes nothing. */
+/**
+ * The session with the confirmed state replaced; a state of the other kind
+ * changes nothing. A later name is kept, and so are the names of what the
+ * layers use: a layer just added here is not in the server's answer yet.
+ */
 export function withConfirmed(
   session: PipelineSession,
   update: SessionView,
   changes: Partial<SessionState> = {},
 ): PipelineSession {
+  const used = withNames(update.view.used, session.confirmed.used)
   if (session.kind === 'document' && update.kind === 'document') {
-    return { ...session, ...changes, confirmed: update.view }
+    const view = withLatestName(update.view, session.confirmed)
+    return { ...session, ...changes, confirmed: { ...view, used } }
   }
   if (session.kind === 'workflow' && update.kind === 'workflow') {
-    return { ...session, ...changes, confirmed: update.view }
+    return { ...session, ...changes, confirmed: { ...update.view, used } }
   }
   return session
+}
+
+/** The session with other names for what its layers use. */
+export function withUsed(
+  session: PipelineSession,
+  used: ReadonlyArray<NamedItem>,
+): PipelineSession {
+  return session.kind === 'document'
+    ? { ...session, confirmed: { ...session.confirmed, used } }
+    : { ...session, confirmed: { ...session.confirmed, used } }
 }
 
 export function newSession(

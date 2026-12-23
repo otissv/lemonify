@@ -5,13 +5,15 @@ import { promisify } from 'node:util'
 
 import { z } from 'zod'
 
+import { r2Environment } from '../src/server/storage/r2-config.ts'
 import type { CliStore } from './database.ts'
-import { E2E_NO_BUCKET } from '../playwright.config.ts'
 
 const run = promisify(execFile)
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const CLI_TIMEOUT = 120_000
+/** For a test that runs commands: each is a process of its own, which can take ten seconds to start beside the other workers. */
+export const CLI_TEST_TIMEOUT = 120_000
 
 const PackageSchema = z.object({ scripts: z.object({ images: z.string() }) })
 
@@ -48,7 +50,7 @@ function parsed(stdout: string): unknown {
 
 /**
  * Runs the images command line as its own process, the way a person or a
- * script runs it, on the data folder and database given, and reads what it printed with
+ * script runs it, on the data folder, database and bucket given, and reads what it printed with
  * --json. A failing command resolves too, with its exit code.
  */
 export async function images(
@@ -63,9 +65,9 @@ export async function images(
         cwd: ROOT,
         env: {
           ...process.env,
-          ...E2E_NO_BUCKET,
           LEMONIFY_DATA_DIR: store.dataDir,
           POSTGRES_DATABASE: store.database,
+          ...r2Environment(store.bucket),
         },
         timeout: CLI_TIMEOUT,
         maxBuffer: 64 * 1024 * 1024,

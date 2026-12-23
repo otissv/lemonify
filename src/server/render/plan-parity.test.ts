@@ -123,6 +123,7 @@ async function addDocument(
     name: `Document ${nextDocument}`,
     pipeline: createPipeline(CANVAS, steps),
     revision: 0,
+    detailsRevision: 0,
     historyCursor: 0,
     createdAt: NOW,
     updatedAt: NOW,

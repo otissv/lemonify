@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { listDocuments } from '@/features/documents/document-functions'
+import { listDocuments } from '@/features/documents/documents-client'
 import {
   deleteLuts,
   getLutUsage,
@@ -22,10 +22,11 @@ import { uploadLut } from '@/features/luts/upload-lut'
 import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { resetStores } from '@/store/reset-stores'
+import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   createDocument: vi.fn(),
 }))
@@ -156,7 +157,7 @@ function scrollToEnd(): void {
 beforeEach(() => {
   vi.resetAllMocks()
   resetStores()
-  vi.mocked(listDocuments).mockResolvedValue([])
+  vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue([])
   vi.mocked(listSources).mockResolvedValue([])
   vi.mocked(listLuts).mockResolvedValue([FILM, CURVE])
@@ -341,7 +342,7 @@ describe('the LUTs page (LUT decision 6)', () => {
   })
 
   it('shows the documents in the sidebar again on leaving for a document', async () => {
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     const { router } = await renderApp('/luts')
     await screen.findByRole('list', { name: 'LUTs' })
 

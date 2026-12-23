@@ -44,14 +44,7 @@ const blankIsUnset = (schema: z.ZodString) =>
     schema.optional(),
   )
 
-/** The variables the app reads; all but the POSTGRES_ settings are optional. */
-const EnvironmentSchema = z.object({
-  /** The port the website listens on; the addresses below follow it unless they are set. */
-  PORT: z.preprocess(
-    (value) => (typeof value === 'string' ? value.trim() || undefined : value),
-    positiveInteger(65_535).default(DEFAULT_SITE_PORT),
-  ),
-  LEMONIFY_DATA_DIR: z.string().min(1).default('.data'),
+const DatabaseEnvironmentSchema = z.object({
   POSTGRES_HOST: z.string().min(1),
   POSTGRES_PORT: positiveInteger(65_535),
   POSTGRES_USER: z.string().min(1),
@@ -65,6 +58,16 @@ const EnvironmentSchema = z.object({
     ),
   /** At least two: the daily cleanup holds one while its work uses another. */
   LEMONIFY_DATABASE_POOL_SIZE: positiveInteger(1000).min(2).default(10),
+})
+
+/** The variables the app reads; all but the POSTGRES_ settings, and the R2_ ones (`r2Config`), are optional. */
+const EnvironmentSchema = DatabaseEnvironmentSchema.extend({
+  /** The port the website listens on; the addresses below follow it unless they are set. */
+  PORT: z.preprocess(
+    (value) => (typeof value === 'string' ? value.trim() || undefined : value),
+    positiveInteger(65_535).default(DEFAULT_SITE_PORT),
+  ),
+  LEMONIFY_DATA_DIR: z.string().min(1).default('.data'),
   LEMONIFY_CPU_WORKERS: workerProcesses(64).optional(),
   LEMONIFY_GPU_WORKERS: workerProcesses(16).default(1),
   LEMONIFY_ONNX_DEVICE: z.enum(ONNX_DEVICES).default('webgpu'),
@@ -143,8 +146,8 @@ export type Config = {
   /** The most bytes of Portrait focus depths one User may keep, in all their documents (AI tools decision 40). */
   maxDepthBytesPerUser: number
   renderCacheBytes: number
-  /** Where images, results, LUTs and renders are kept; null keeps them in the data folder. */
-  r2: R2Config | null
+  /** The bucket images, results, LUTs and renders are kept in. */
+  r2: R2Config
   /** How much this server keeps of the images, results and LUTs in R2. */
   fileCacheBytes: number
   /** How many times looser than its usual limit each kind of request is allowed to be. */
@@ -238,6 +241,41 @@ function realtimeConfig(
   }
 }
 
+function parseSettings<T>(
+  schema: z.ZodType<T>,
+  environment: NodeJS.ProcessEnv,
+): T {
+  const parsed = schema.safeParse(environment)
+  if (parsed.success) return parsed.data
+  const problems = parsed.error.issues.map(
+    (issue) => `${issue.path.join('.')}: ${issue.message}`,
+  )
+  throw new ValidationError(
+    `The configuration is not valid. ${problems.join('; ')}`,
+  )
+}
+
+function databaseConfig(
+  env: z.output<typeof DatabaseEnvironmentSchema>,
+): DatabaseConfig {
+  return {
+    host: env.POSTGRES_HOST,
+    port: env.POSTGRES_PORT,
+    user: env.POSTGRES_USER,
+    password: env.POSTGRES_PASSWORD,
+    database: env.POSTGRES_DATABASE,
+    schema: env.POSTGRES_SCHEMA,
+    poolSize: env.LEMONIFY_DATABASE_POOL_SIZE,
+  }
+}
+
+/** The database's settings alone, for a tool that needs nothing else, such as one that creates test databases. */
+export function loadDatabaseConfig(
+  environment: NodeJS.ProcessEnv,
+): DatabaseConfig {
+  return databaseConfig(parseSettings(DatabaseEnvironmentSchema, environment))
+}
+
 /**
  * Reads the configuration once, from `environment`. The values are checked by
  * one schema, so a bad value stops the app at startup with a message that
@@ -248,29 +286,12 @@ export function loadConfig(
   cpuCount: number = os.availableParallelism(),
   cwd: string = process.cwd(),
 ): Config {
-  const parsed = EnvironmentSchema.safeParse(environment)
-  if (!parsed.success) {
-    const problems = parsed.error.issues.map(
-      (issue) => `${issue.path.join('.')}: ${issue.message}`,
-    )
-    throw new ValidationError(
-      `The configuration is not valid. ${problems.join('; ')}`,
-    )
-  }
-  const env = parsed.data
+  const env = parseSettings(EnvironmentSchema, environment)
   const dataDir = path.resolve(cwd, env.LEMONIFY_DATA_DIR)
   checkSocketPath(dataDir)
   return {
     dataDir,
-    database: {
-      host: env.POSTGRES_HOST,
-      port: env.POSTGRES_PORT,
-      user: env.POSTGRES_USER,
-      password: env.POSTGRES_PASSWORD,
-      database: env.POSTGRES_DATABASE,
-      schema: env.POSTGRES_SCHEMA,
-      poolSize: env.LEMONIFY_DATABASE_POOL_SIZE,
-    },
+    database: databaseConfig(env),
     cpuWorkers: env.LEMONIFY_CPU_WORKERS ?? defaultCpuWorkers(cpuCount),
     gpuWorkers: env.LEMONIFY_GPU_WORKERS,
     onnxDevice: env.LEMONIFY_ONNX_DEVICE,

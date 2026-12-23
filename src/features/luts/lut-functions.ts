@@ -12,7 +12,7 @@ import {
   toLutSummary,
 } from '@/server/services/lut-service'
 import type { DeletedLuts } from '@/server/services/lut-service'
-import type { ItemUser } from '@/server/services/used-items'
+import type { NamedItem } from '@/features/pipeline/named-item'
 
 const LutIdSchema = z.string().min(1)
 
@@ -66,7 +66,7 @@ export const listStandardLutPage = createServerFn({ method: 'GET' })
 export const getLutUsage = createServerFn({ method: 'GET' })
   .middleware(PROTECTED_CHAIN)
   .validator(z.object({ id: LutIdSchema }))
-  .handler(async ({ context, data }): Promise<ItemUser[]> => {
+  .handler(async ({ context, data }): Promise<NamedItem[]> => {
     const { app, actor } = await appFor(context)
     return app.luts.usage(actor, data.id)
   })

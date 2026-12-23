@@ -1,6 +1,16 @@
 import { defineConfig, devices } from '@playwright/test'
 
 import { CHROMIUM_WEBGPU_ARGS } from './src/features/render-engine/testing/browser-launch.ts'
+import {
+  ENV_FILE_VARIABLE,
+  readEnvironment,
+} from './src/server/config/environment.ts'
+import { r2Environment } from './src/server/storage/r2-config.ts'
+import { e2eBucket } from './src/server/testing/e2e-bucket.ts'
+
+/** The run has settings of its own, and never reads development's. The server, the setup and the command line it starts are handed this on. */
+const ENV_FILE = '.env.e2e'
+process.env[ENV_FILE_VARIABLE] = ENV_FILE
 
 const PORT = 3200
 const REALTIME_PORT = 3201
@@ -9,24 +19,18 @@ const ORIGIN = `http://localhost:${PORT}`
 export const E2E_ORIGIN = ORIGIN
 export const E2E_REALTIME_URL = `ws://localhost:${REALTIME_PORT}/realtime`
 export const E2E_DATA_DIR = 'e2e/.data'
-/** The run's own database on the Postgres server in .env; it is emptied when the server starts. */
+/** The run's own database on the Postgres server in .env.e2e; it is emptied when the server starts. */
 export const E2E_DATABASE = 'lemonify_e2e'
-/** The run's files stay in its own folder, never in the bucket in .env. */
-export const E2E_NO_BUCKET = {
-  R2_ACCOUNT_ID: '',
-  R2_ACCESS_KEY_ID: '',
-  R2_SECRET_ACCESS_KEY: '',
-  R2_BUCKET: '',
-  R2_ENDPOINT: '',
-}
+/** The bucket in .env.e2e, which the run keeps its files in; it is emptied when the server starts. */
+export const E2E_R2 = e2eBucket(readEnvironment())
 const RESPONSIVENESS_SPEC = /responsiveness\.spec\.ts/
 /** The specs of the browser engines, which Firefox runs on WebGL 2 too (decision 15): the engine picked, and the parity of what it draws (decision 19). */
 const ENGINE_SPECS = /(render-engine|engine-snapshots)\.spec\.ts/
-const RESET_DATABASE = `node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts e2e/reset-database.ts`
+const RESET = `node --disable-warning=ExperimentalWarning --experimental-transform-types --import ./scripts/images/register-alias.ts e2e/reset.ts`
 
 /**
  * End-to-end tests run against the production build, served by a server of
- * their own with an empty data directory and database, so they check the app
+ * their own with an empty data directory, database and bucket, so they check the app
  * as it ships and never touch the data of the person running them.
  * Global setup signs an account up and fills the server with one document per
  * test case; the specs then open those documents and compare what the editor
@@ -80,7 +84,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `sh -c "rm -rf ${E2E_DATA_DIR} && ${RESET_DATABASE} && pnpm build && exec pnpm exec vite preview --port ${PORT} --strictPort"`,
+    command: `sh -c "rm -rf ${E2E_DATA_DIR} && ${RESET} && pnpm build && exec pnpm exec vite preview --port ${PORT} --strictPort"`,
     url: `${ORIGIN}/sign-in`,
     /** Building takes about half a minute before the server starts. */
     timeout: 240_000,
@@ -89,7 +93,9 @@ export default defineConfig({
       LEMONIFY_DATA_DIR: E2E_DATA_DIR,
       POSTGRES_DATABASE: E2E_DATABASE,
       VALKEY_PREFIX: 'lemonify-e2e',
-      ...E2E_NO_BUCKET,
+      [ENV_FILE_VARIABLE]: ENV_FILE,
+      /** Named here too, so nothing else can point the server, whose cleanup deletes files, at another bucket. */
+      ...r2Environment(E2E_R2),
       LEMONIFY_BASE_URL: ORIGIN,
       LEMONIFY_REALTIME_PORT: String(REALTIME_PORT),
       LEMONIFY_RATE_LIMIT_MULTIPLIER: '100',

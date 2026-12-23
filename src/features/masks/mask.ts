@@ -133,6 +133,11 @@ function countOf(steps: ReadonlyArray<MaskStep>, op: MaskStep['op']): number {
   return count
 }
 
+/** A mask's steps, worked out in order. */
+export const MaskStepsSchema = z
+  .array(MaskStepSchema)
+  .max(MAX_MASK_STEPS, `A mask can have at most ${MAX_MASK_STEPS} steps.`)
+
 /**
  * A mask (decisions 4 and 8): white shows, black hides, grey shows partly.
  * It starts black and its steps are worked out in order by shared CPU code
@@ -143,9 +148,7 @@ function countOf(steps: ReadonlyArray<MaskStep>, op: MaskStep['op']): number {
  */
 const maskFields = {
   density: z.number().min(0).max(PERCENT).default(PERCENT),
-  steps: z
-    .array(MaskStepSchema)
-    .max(MAX_MASK_STEPS, `A mask can have at most ${MAX_MASK_STEPS} steps.`),
+  steps: MaskStepsSchema,
   painting: PaintingSchema.optional(),
 }
 

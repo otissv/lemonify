@@ -144,7 +144,7 @@ export function WorkflowPage({
   const catalogues = useMemo(() => cataloguesOf(aiTools), [aiTools])
 
   useEffect(() => {
-    if (useUiStore.getState().visitTrail.at(-1) !== id) visitItem(id)
+    visitItem({ id, kind: 'workflow' })
   }, [id, visitItem])
 
   // The diagram, the preview and the runs name the input images, so the

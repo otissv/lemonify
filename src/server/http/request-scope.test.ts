@@ -2,7 +2,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { consoleLogger } from './logger.ts'
-import { currentRequestId, inRequest, withRequestId } from './request-scope.ts'
+import {
+  currentRequestId,
+  currentTab,
+  inRequest,
+  withRequestId,
+  withTab,
+} from './request-scope.ts'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -29,6 +35,17 @@ describe('the request scope', () => {
   it('keeps the id of the request it is already in', () => {
     withRequestId('first', () => {
       inRequest((id) => expect(id).toBe('first'))
+    })
+  })
+
+  it('keeps the tab that asked beside the id, and not for the Jobs it queued', () => {
+    inRequest((id) => {
+      expect(currentTab()).toBeUndefined()
+      withTab('tab-1', () => {
+        expect(currentRequestId()).toBe(id)
+        expect(currentTab()).toBe('tab-1')
+        withRequestId(id, () => expect(currentTab()).toBeUndefined())
+      })
     })
   })
 

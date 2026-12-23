@@ -9,7 +9,7 @@ import { isLayerStep } from '@/features/pipeline/layer-kinds'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { changeDocument } from '@/features/documents/document-functions'
+import { changeDocument } from '@/features/documents/documents-client'
 import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { ToolsBrowser } from '@/features/tools/tools-browser'
@@ -32,7 +32,7 @@ import { resetStores } from '@/store/reset-stores'
 vi.mock('@/features/sources/source-functions', () => ({
   listSources: vi.fn(),
 }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
@@ -160,7 +160,7 @@ describe('ToolsBrowser', () => {
     })
     const revisions = vi
       .mocked(changeDocument)
-      .mock.calls.map(([{ data }]) => data.revision)
+      .mock.calls.map(([, { revision }]) => revision)
     expect(revisions).toEqual([0, 1])
   })
 

@@ -25,17 +25,13 @@ import {
   applyWorkflowChange,
   planWorkflowChange,
 } from '@/features/workflows/workflow-change'
-import type {
-  WorkflowChange,
-  WorkflowHistoryPatch,
-} from '@/features/workflows/workflow-change'
+import type { WorkflowChange } from '@/features/workflows/workflow-change'
 import {
   canRedoIn,
   canUndoIn,
   editHistoryOf,
   historyRange,
 } from '@/features/pipeline/edit-history'
-import type { EditHistory } from '@/features/pipeline/edit-history'
 
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { JobDao } from '../dao/job-dao.ts'
@@ -71,6 +67,7 @@ import type { RunItem } from '../workflows/run-items.ts'
 import { runWorkDirectory, segmentJobSpec } from '../workflows/run-jobs.ts'
 import { FIRST_SEGMENT } from '../workflows/run-segments.ts'
 import type { SourceSummary } from '@/features/documents/document'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 import type { UsedItems } from './used-items.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { JobService } from './job-service.ts'
@@ -87,17 +84,7 @@ const NOTHING_TO_UNDO = 'There is nothing to undo.'
 const NOTHING_TO_REDO = 'There is nothing to redo.'
 const CANCEL_PASSES = 3
 
-export type WorkflowView = WorkflowDefinition & {
-  id: string
-  name: string
-  revision: number
-  canUndo: boolean
-  canRedo: boolean
-  /** The Edit history entries either side of the cursor, so the editor can show an undo or redo at once. */
-  history: EditHistory<WorkflowHistoryPatch>
-  createdAt: string
-  updatedAt: string
-}
+export type { WorkflowView } from '@/features/workflows/workflow-view'
 
 /** How many of a run's Jobs are in each state, and how far along it is. */
 export type RunJobCounts = {
@@ -539,13 +526,16 @@ export class WorkflowService {
   }
 
   async #workflowView(record: WorkflowRecord): Promise<WorkflowView> {
+    const { workflows, usedItems } = this.#deps
+    const { ownerId, definition } = record
     const { from, to } = historyRange(record.historyCursor)
-    const entries = await this.#deps.workflows.listEntries(record.id, from, to)
+    const entries = await workflows.listEntries(record.id, from, to)
     const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
-      ...record.definition,
+      ...definition,
+      used: await usedItems.namesIn(ownerId, definition.pipeline),
       revision: record.revision,
       canUndo: canUndoIn(history),
       canRedo: canRedoIn(history),
@@ -679,7 +669,12 @@ export class WorkflowService {
         workflow.id !== exceptId &&
         normalise(workflow.name) === normalise(name),
     )
-    if (taken) throw new ConflictError(DUPLICATE_NAME)
+    if (taken) {
+      throw new ConflictError(DUPLICATE_NAME, {
+        code: 'name_in_use',
+        field: 'name',
+      })
+    }
   }
 
   async #owned(actor: Actor, id: string): Promise<WorkflowRecord> {

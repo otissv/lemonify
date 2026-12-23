@@ -18,7 +18,7 @@ import type { Lut } from '@/features/luts/lut'
 
 import { DataIntegrityError } from '../errors'
 import { bytesOf } from '../testing/fakes'
-import { FileSourceStore } from './source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { StandardLutStore } from './standard-lut-store'
 
 const hashOf = (bytes: Uint8Array): string =>
@@ -49,7 +49,7 @@ afterEach(async () => {
 /** A store that ships the LUT of this hash in the test file. */
 function shipping(contentHash: string): StandardLutStore {
   return new StandardLutStore(
-    new FileSourceStore(path.join(root, 'data')),
+    testSourceStore(path.join(root, 'data')),
     assets,
     new Map([[contentHash, FILE]]),
     path.join(root, 'data'),
@@ -106,7 +106,7 @@ describe('StandardLutStore', () => {
     expect((await store.list()).map(({ contentHash }) => contentHash)).toEqual([
       staged.contentHash,
     ])
-    await store.remove(staged.contentHash)
+    await store.removeUnused(staged.contentHash, async () => false)
     expect(await store.list()).toEqual([])
   })
 

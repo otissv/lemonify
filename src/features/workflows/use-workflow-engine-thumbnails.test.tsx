@@ -87,6 +87,7 @@ function openWorkflow(steps: ReadonlyArray<PipelineStep>) {
       ...definition,
       id: WORKFLOW_ID,
       revision: 3,
+      used: [],
       canUndo: false,
       canRedo: false,
       history: EMPTY_EDIT_HISTORY,

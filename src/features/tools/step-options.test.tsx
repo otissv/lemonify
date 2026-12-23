@@ -8,7 +8,7 @@ import { catalogueFor } from '@/features/ai/ai-defaults'
 import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 import { defaultUpscaleSettings } from '@/features/upscale/upscale-settings'
 import { PreviewStatus } from '@/features/documents/document-render'
-import { changeDocument } from '@/features/documents/document-functions'
+import { changeDocument } from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import {
   createAiStep,
@@ -39,7 +39,7 @@ import { useUiStore } from '@/store/ui-store'
 import { currentPipeline, usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
@@ -294,15 +294,16 @@ describe('StepOptions', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'set-image',
               stepId: baseLayer(documentView().source.id).id,
               sourceId: 'src-other',
             },
           }),
-        })
+        )
       })
     })
 
@@ -382,11 +383,12 @@ describe('StepOptions', () => {
       await user.type(name, 'Soften{Enter}')
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: { type: 'rename-step', stepId: blur.id, name: 'Soften' },
           }),
-        })
+        )
       })
     })
   })
@@ -410,11 +412,12 @@ describe('StepOptions', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: { type: 'rename-step', stepId: blur.id, name: 'Soften' },
           }),
-        })
+        )
       })
       expect(screen.getByRole('heading', { name: 'Blur' })).toBeVisible()
     })
@@ -442,15 +445,16 @@ describe('StepOptions', () => {
       await user.click(screen.getByRole('option', { name: 'Multiply' }))
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'set-blend',
               stepId: blur.id,
               blend: { mode: 'multiply', opacity: 100 },
             },
           }),
-        })
+        )
       })
     })
 
@@ -470,11 +474,12 @@ describe('StepOptions', () => {
       await user.click(reset)
 
       expect(changeDocument).toHaveBeenCalledTimes(2)
-      expect(changeDocument).toHaveBeenLastCalledWith({
-        data: expect.objectContaining({
+      expect(changeDocument).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({
           change: { type: 'reset-step', stepId: tint.id },
         }),
-      })
+      )
       expect(firstStep()).toMatchObject({ options: { colour: '#ff0000' } })
       expect(firstStep()).not.toHaveProperty('blend')
     })
@@ -575,15 +580,16 @@ describe('StepOptions', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'set-image',
               stepId: empty.id,
               sourceId: 'src-other',
             },
           }),
-        })
+        )
       })
     })
 
@@ -601,11 +607,12 @@ describe('StepOptions', () => {
       await user.click(screen.getByRole('button', { name: 'Remove image' }))
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: { type: 'set-image', stepId: layer.id, sourceId: null },
           }),
-        })
+        )
       })
     })
 
@@ -624,15 +631,16 @@ describe('StepOptions', () => {
       await user.click(screen.getByRole('option', { name: 'Multiply' }))
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'set-layer',
               stepId: layer.id,
               settings: expect.objectContaining({ blend: 'multiply' }),
             },
           }),
-        })
+        )
       })
     })
   })

@@ -99,17 +99,20 @@ describe('useUiStore', () => {
   it('remembers the order documents and workflows were opened in, and forgets one that is closed or deleted', () => {
     const { visitItem, closeVisit, forgetUi } = useUiStore.getState()
 
-    visitItem(FIRST)
-    visitItem(SECOND)
-    visitItem(FIRST)
-    expect(useUiStore.getState().visitTrail).toEqual([SECOND, FIRST])
+    const first = { id: FIRST, kind: 'document' as const }
+    const second = { id: SECOND, kind: 'workflow' as const }
+
+    visitItem(first)
+    visitItem(second)
+    visitItem(first)
+    expect(useUiStore.getState().visitTrail).toEqual([second, first])
 
     closeVisit(FIRST)
-    expect(useUiStore.getState().visitTrail).toEqual([SECOND])
+    expect(useUiStore.getState().visitTrail).toEqual([second])
 
-    visitItem(FIRST)
+    visitItem(first)
     forgetUi(SECOND)
-    expect(useUiStore.getState().visitTrail).toEqual([FIRST])
+    expect(useUiStore.getState().visitTrail).toEqual([first])
   })
 
   describe('recent upscale models', () => {

@@ -65,7 +65,7 @@ describe('downloadDocument', () => {
     finish()
     await started
 
-    expect(fetch).toHaveBeenCalledWith('/api/documents/doc%201/bundle')
+    expect(fetch).toHaveBeenCalledWith('/api/v1/documents/doc%201/file')
   })
 
   it('saves what it received under the name the server gave, and says the name', async () => {

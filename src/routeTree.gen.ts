@@ -20,13 +20,11 @@ import { Route as ApiSourcesRouteImport } from './routes/api/sources'
 import { Route as DocumentsIdRouteImport } from './routes/documents.$id'
 import { Route as WorkflowsIdRouteImport } from './routes/workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiDocumentsImportRouteImport } from './routes/api/documents.import'
 import { Route as ApiLutsIdRouteImport } from './routes/api/luts.$id'
 import { Route as ApiPortraitDepthsDigestRouteImport } from './routes/api/portrait-depths.$digest'
 import { Route as ApiResultsIdRouteImport } from './routes/api/results.$id'
 import { Route as ApiSourcesIdRouteImport } from './routes/api/sources.$id'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
-import { Route as ApiDocumentsIdBundleRouteImport } from './routes/api/documents.$id.bundle'
 import { Route as ApiLutsIdFormatRouteImport } from './routes/api/luts.$id.$format'
 import { Route as ApiOnnxModelsNameFileRouteImport } from './routes/api/onnx-models.$name.$file'
 import { Route as ApiWorkflowRunsIdArchiveRouteImport } from './routes/api/workflow-runs.$id.archive'
@@ -96,11 +94,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiDocumentsImportRoute = ApiDocumentsImportRouteImport.update({
-  id: '/api/documents/import',
-  path: '/api/documents/import',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiLutsIdRoute = ApiLutsIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -124,11 +117,6 @@ const ApiSourcesIdRoute = ApiSourcesIdRouteImport.update({
 const ApiV1SplatRoute = ApiV1SplatRouteImport.update({
   id: '/api/v1/$',
   path: '/api/v1/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiDocumentsIdBundleRoute = ApiDocumentsIdBundleRouteImport.update({
-  id: '/api/documents/$id/bundle',
-  path: '/api/documents/$id/bundle',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLutsIdFormatRoute = ApiLutsIdFormatRouteImport.update({
@@ -220,13 +208,11 @@ export interface FileRoutesByFullPath {
   '/documents/$id': typeof DocumentsIdRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/documents/import': typeof ApiDocumentsImportRoute
   '/api/luts/$id': typeof ApiLutsIdRouteWithChildren
   '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
-  '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
@@ -253,13 +239,11 @@ export interface FileRoutesByTo {
   '/documents/$id': typeof DocumentsIdRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/documents/import': typeof ApiDocumentsImportRoute
   '/api/luts/$id': typeof ApiLutsIdRouteWithChildren
   '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
-  '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
@@ -287,13 +271,11 @@ export interface FileRoutesById {
   '/documents/$id': typeof DocumentsIdRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/documents/import': typeof ApiDocumentsImportRoute
   '/api/luts/$id': typeof ApiLutsIdRouteWithChildren
   '/api/portrait-depths/$digest': typeof ApiPortraitDepthsDigestRoute
   '/api/results/$id': typeof ApiResultsIdRoute
   '/api/sources/$id': typeof ApiSourcesIdRoute
   '/api/v1/$': typeof ApiV1SplatRoute
-  '/api/documents/$id/bundle': typeof ApiDocumentsIdBundleRoute
   '/api/luts/$id/$format': typeof ApiLutsIdFormatRoute
   '/api/onnx-models/$name/$file': typeof ApiOnnxModelsNameFileRoute
   '/api/workflow-runs/$id/archive': typeof ApiWorkflowRunsIdArchiveRoute
@@ -322,13 +304,11 @@ export interface FileRouteTypes {
     | '/documents/$id'
     | '/workflows/$id'
     | '/api/auth/$'
-    | '/api/documents/import'
     | '/api/luts/$id'
     | '/api/portrait-depths/$digest'
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/v1/$'
-    | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
     | '/api/workflow-runs/$id/archive'
@@ -355,13 +335,11 @@ export interface FileRouteTypes {
     | '/documents/$id'
     | '/workflows/$id'
     | '/api/auth/$'
-    | '/api/documents/import'
     | '/api/luts/$id'
     | '/api/portrait-depths/$digest'
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/v1/$'
-    | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
     | '/api/workflow-runs/$id/archive'
@@ -388,13 +366,11 @@ export interface FileRouteTypes {
     | '/documents/$id'
     | '/workflows/$id'
     | '/api/auth/$'
-    | '/api/documents/import'
     | '/api/luts/$id'
     | '/api/portrait-depths/$digest'
     | '/api/results/$id'
     | '/api/sources/$id'
     | '/api/v1/$'
-    | '/api/documents/$id/bundle'
     | '/api/luts/$id/$format'
     | '/api/onnx-models/$name/$file'
     | '/api/workflow-runs/$id/archive'
@@ -422,11 +398,9 @@ export interface RootRouteChildren {
   DocumentsIdRoute: typeof DocumentsIdRoute
   WorkflowsIdRoute: typeof WorkflowsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiDocumentsImportRoute: typeof ApiDocumentsImportRoute
   ApiPortraitDepthsDigestRoute: typeof ApiPortraitDepthsDigestRoute
   ApiResultsIdRoute: typeof ApiResultsIdRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
-  ApiDocumentsIdBundleRoute: typeof ApiDocumentsIdBundleRoute
   ApiOnnxModelsNameFileRoute: typeof ApiOnnxModelsNameFileRoute
   ApiWorkflowRunsIdArchiveRoute: typeof ApiWorkflowRunsIdArchiveRoute
   ApiPreviewCopiesResultsKeyInfoRoute: typeof ApiPreviewCopiesResultsKeyInfoRoute
@@ -520,13 +494,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/documents/import': {
-      id: '/api/documents/import'
-      path: '/api/documents/import'
-      fullPath: '/api/documents/import'
-      preLoaderRoute: typeof ApiDocumentsImportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/luts/$id': {
       id: '/api/luts/$id'
       path: '/$id'
@@ -560,13 +527,6 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/$'
       fullPath: '/api/v1/$'
       preLoaderRoute: typeof ApiV1SplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/documents/$id/bundle': {
-      id: '/api/documents/$id/bundle'
-      path: '/api/documents/$id/bundle'
-      fullPath: '/api/documents/$id/bundle'
-      preLoaderRoute: typeof ApiDocumentsIdBundleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/luts/$id/$format': {
@@ -710,11 +670,9 @@ const rootRouteChildren: RootRouteChildren = {
   DocumentsIdRoute: DocumentsIdRoute,
   WorkflowsIdRoute: WorkflowsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiDocumentsImportRoute: ApiDocumentsImportRoute,
   ApiPortraitDepthsDigestRoute: ApiPortraitDepthsDigestRoute,
   ApiResultsIdRoute: ApiResultsIdRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,
-  ApiDocumentsIdBundleRoute: ApiDocumentsIdBundleRoute,
   ApiOnnxModelsNameFileRoute: ApiOnnxModelsNameFileRoute,
   ApiWorkflowRunsIdArchiveRoute: ApiWorkflowRunsIdArchiveRoute,
   ApiPreviewCopiesResultsKeyInfoRoute: ApiPreviewCopiesResultsKeyInfoRoute,

@@ -28,7 +28,7 @@ const CONNECTION_FAILURES: ReadonlySet<string> = new Set([
   '57P03',
 ])
 
-/** Creates the data folder and the stores in it, so every process finds them. */
+/** Creates the data folder and the folders of this server's copies in it, so every process finds them. */
 export function prepareDataDirectories(config: Config): void {
   for (const dir of [
     config.dataDir,

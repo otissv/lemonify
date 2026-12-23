@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { listDocuments } from '@/features/documents/document-functions'
+import { listDocuments } from '@/features/documents/documents-client'
 import {
   getKeybindings,
   saveKeybindings,
@@ -16,11 +16,12 @@ import { listSources } from '@/features/sources/source-functions'
 import { INITIAL_LIBRARY_STATE, useLibraryStore } from '@/store/library-store'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { useUiStore } from '@/store/ui-store'
+import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -64,7 +65,7 @@ describe('the shortcuts dialog', () => {
     resetStores()
     useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(listWorkflows).mockResolvedValue([])
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listSources).mockResolvedValue([])
   })
 

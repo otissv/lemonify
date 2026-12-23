@@ -41,7 +41,9 @@ const KeybindingsSchema = z.object({
   overrides: z.unknown(),
   updatedAt: z.string().nullable(),
 })
-const ImportSchema = z.object({
+const DocumentSchema = z.object({ id: z.string(), name: z.string() })
+
+const ImportedLutSchema = z.object({
   data: z.array(z.object({ id: z.string(), name: z.string() })),
   error: z.literal(''),
 })
@@ -89,7 +91,7 @@ function ownedFiles(): ReadonlyArray<string> {
     `/api/preview-copies/sources/${sourceId}/info`,
     `/api/preview-copies/sources/${sourceId}/tiles/0_0_0`,
     documentRender,
-    `/api/documents/${documentId}/bundle`,
+    `/api/v1/documents/${documentId}/file`,
     `/api/results/${resultId}`,
     `/api/workflow-runs/${runId}/archive`,
     workflowRender,
@@ -302,40 +304,38 @@ test('GET /api/documents/<id>/renders/<kind>/<key> gives the picture the editor 
   )
 })
 
-test('GET /api/documents/<id>/bundle and POST /api/documents/import take a document out and bring it back', async () => {
-  const bundle = await owner.get(`/api/documents/${documentId}/bundle`)
+test('GET /api/v1/documents/<id>/file and POST /api/v1/documents/import take a document out and bring it back', async () => {
+  const bundle = await owner.get(`/api/v1/documents/${documentId}/file`)
   expect(bundle.status()).toBe(200)
   expect(bundle.headers()['content-disposition']).toMatch(
     /^attachment; filename=/,
   )
   const file = Buffer.from(await bundle.body())
 
-  const imported = await owner.post('/api/documents/import', {
+  const imported = await owner.post('/api/v1/documents/import', {
     data: file,
     headers: { 'Content-Type': bundle.headers()['content-type'] ?? '' },
   })
   expect(imported.status()).toBe(201)
-  const [document] = ImportSchema.parse(await imported.json()).data
-  expect(document?.id).not.toBe(documentId)
+  const document = DocumentSchema.parse(await imported.json())
+  expect(document.id).not.toBe(documentId)
 
-  expect(
-    await expectFailure(
-      await owner.post('/api/documents/import', {
-        data: file,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-      422,
-    ),
-  ).toBe('Send a document file.')
   await expectFailure(
-    await owner.post('/api/documents/import', {
+    await owner.post('/api/v1/documents/import', {
+      data: file,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    400,
+  )
+  await expectFailure(
+    await owner.post('/api/v1/documents/import', {
       data: Buffer.from('not a zip'),
       headers: { 'Content-Type': bundle.headers()['content-type'] ?? '' },
     }),
     422,
   )
   await expectFailure(
-    await visitor.post('/api/documents/import', {
+    await visitor.post('/api/v1/documents/import', {
       data: file,
       headers: { 'Content-Type': bundle.headers()['content-type'] ?? '' },
     }),
@@ -454,7 +454,7 @@ test('POST /api/luts keeps a LUT for its owner, and the LUT routes give it back'
 
   const imported = await owner.post('/api/luts', { data, headers })
   expect(imported.status()).toBe(201)
-  const [lut] = ImportSchema.parse(await imported.json()).data
+  const [lut] = ImportedLutSchema.parse(await imported.json()).data
   lutId = lut?.id ?? ''
 
   const stored = await owner.get(`/api/luts/${lutId}`)
@@ -496,7 +496,6 @@ test('the routes take only the methods they have, and say which', async () => {
     ['POST', `/api/preview-copies/sources/${sourceId}/info`, 'GET'],
     ['GET', '/api/sources', 'POST'],
     ['POST', `/api/results/${resultId}`, 'GET'],
-    ['PUT', '/api/documents/import', 'POST'],
     ['PATCH', `/api/workflow-runs/${runId}/archive`, 'GET'],
     ['GET', '/api/luts', 'POST'],
     ['DELETE', `/api/luts/${lutId}`, 'GET'],

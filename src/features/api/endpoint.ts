@@ -124,6 +124,7 @@ const retryAfterHeader: OpenAPI.HeaderObject = {
   schema: { type: 'integer', minimum: 1 },
 }
 
+const NO_CONTENT_STATUS = '204'
 const RATE_LIMITED_STATUS = String(ERROR_CODES.rate_limited.status)
 
 function withHeaders(
@@ -132,8 +133,12 @@ function withHeaders(
 ): OpenAPI.OperationObject {
   const responses: OpenAPI.ResponsesObject = {}
   for (const [status, response] of Object.entries(operation.responses ?? {})) {
+    const { content, ...rest } = response as OpenAPI.ResponseObject
     responses[status] = {
-      ...response,
+      ...rest,
+      ...(status === NO_CONTENT_STATUS || content === undefined
+        ? {}
+        : { content }),
       headers: {
         [REQUEST_ID_HEADER]: requestIdHeader,
         ...limitHeaders,

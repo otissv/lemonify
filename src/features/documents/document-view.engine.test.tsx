@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+  getDrawing,
+  getDrawingPart,
+} from '@/features/documents/documents-client'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import { samplePicture } from '@/features/colour/sample-colour'
@@ -17,8 +19,6 @@ import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import { emptyPlanInputs } from '@/features/pipeline/plan/plan-inputs'
 import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
 import {
-  getPlanInput,
-  getPlanInputs,
   requestPictureTiles,
   requestPreview,
   requestThumbnails,
@@ -38,7 +38,11 @@ import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { resetStores } from '@/store/reset-stores'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { Tool, useUiStore } from '@/store/ui-store'
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  documentPage,
+} from '@/test/document-fixtures'
 import { pipelineOf } from '@/test/pipelines'
 import { renderApp } from '@/test/render-app'
 
@@ -60,9 +64,11 @@ vi.mock('@/features/render-engine/render-engine-client', async (original) => ({
     readPixels: engine.readPixels,
   }),
 }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
   createDocument: vi.fn(),
   deleteDocument: vi.fn(),
   changeDocument: vi.fn(),
@@ -77,8 +83,6 @@ vi.mock('@/features/render/render-functions', () => ({
   requestPictureTiles: vi.fn(),
   requestThumbnails: vi.fn(),
   requestAiStep: vi.fn(),
-  getPlanInputs: vi.fn(),
-  getPlanInput: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 vi.mock('@/features/documents/load-picture', () => ({
@@ -166,10 +170,10 @@ beforeEach(() => {
   resetStores()
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   vi.mocked(listWorkflows).mockResolvedValue([])
-  vi.mocked(listDocuments).mockResolvedValue([])
+  vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(getDocument).mockResolvedValue(view)
-  vi.mocked(getPlanInputs).mockResolvedValue(inputs())
-  vi.mocked(getPlanInput).mockResolvedValue(inputs())
+  vi.mocked(getDrawing).mockResolvedValue(inputs())
+  vi.mocked(getDrawingPart).mockResolvedValue(inputs())
   vi.mocked(requestPictureTiles).mockResolvedValue({
     id: 'preview-job',
   } as never)
@@ -325,7 +329,7 @@ describe('the canvas on the browser engine (sections 4 and 5.1 of the browser pr
     const tint = createSharpStep('tint', { colour: '#ff0000' })
     const running = documentView([ai, tint])
     vi.mocked(getDocument).mockResolvedValue(running)
-    vi.mocked(getPlanInput).mockImplementation(async ({ data }) =>
+    vi.mocked(getDrawingPart).mockImplementation(async (data) =>
       data.kind === 'ai-result'
         ? { ...inputs(), aiResults: { [data.key]: false } }
         : inputs(),

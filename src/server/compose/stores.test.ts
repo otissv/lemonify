@@ -18,6 +18,7 @@ import { loadConfig } from '../config/config.ts'
 import type { Config } from '../config/config.ts'
 import { NotFoundError } from '../errors.ts'
 import { RENDER_LIFE_MS } from '../storage/cloud-render-store.ts'
+import { r2Environment } from '../storage/r2-config.ts'
 import { bytesOf, sha256 } from '../testing/fakes.ts'
 import { startStandInS3 } from '../testing/stand-in-s3.ts'
 import type { StandInS3 } from '../testing/stand-in-s3.ts'
@@ -33,6 +34,7 @@ const HOUR_MS = 3_600_000
 
 let root: string
 let s3: StandInS3
+const open: Stores[] = []
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'lemonify-stores-'))
@@ -40,6 +42,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  for (const stores of open.splice(0)) stores.close()
   await s3.close()
   await rm(root, { recursive: true, force: true })
 })
@@ -54,6 +57,7 @@ function configOf(server: string, settings: Partial<Config> = {}): Config {
       POSTGRES_DATABASE: 'none',
       POSTGRES_SCHEMA: 'public',
       LEMONIFY_DATA_DIR: path.join(root, server),
+      ...r2Environment(s3.config),
     },
     2,
   )
@@ -63,16 +67,19 @@ function configOf(server: string, settings: Partial<Config> = {}): Config {
 function onServer(server: string, settings: Partial<Config> = {}): Stores {
   const config = configOf(server, settings)
   prepareDataDirectories(config)
-  return buildStores(config)
+  const stores = buildStores(config)
+  open.push(stores)
+  return stores
 }
-
-const cloud = (server: string, settings: Partial<Config> = {}): Stores =>
-  onServer(server, { r2: s3.config, ...settings })
 
 async function upload(stores: Stores, text: string): Promise<string> {
   const staged = await stores.sources.stage(bytesOf(text), 1000)
   await staged.commit()
   return staged.contentHash
+}
+
+async function unused(): Promise<boolean> {
+  return false
 }
 
 async function render(
@@ -91,14 +98,35 @@ async function read(stream: AsyncIterable<unknown>): Promise<string> {
   return Buffer.concat(parts).toString()
 }
 
-describe.each([
-  ['in the data folder', () => onServer('one')],
-  ['in R2', () => cloud('one')],
-])('the stores, with files %s', (_name, build) => {
+describe('the stores', () => {
   let stores: Stores
 
   beforeEach(() => {
-    stores = build()
+    stores = onServer('one')
+  })
+
+  it('keep every kind of file in the bucket, so the data folder can be deleted at any time', async () => {
+    const hash = await upload(stores, 'hello')
+    const staged = await stores.luts.stage(bytesOf('lut'), 1000)
+    await staged.commit()
+    const file = path.join(root, 'result')
+    await writeFile(file, 'result')
+    await stores.results.keep(file, KEY)
+    await render(stores, RenderKind.Preview, 'webp')
+    expect([...s3.objects.keys()].sort()).toEqual([
+      `luts/${staged.contentHash}`,
+      `renders/preview/${KEY}`,
+      `results/${KEY}`,
+      `sources/${hash}`,
+    ])
+
+    await rm(path.join(root, 'one'), { recursive: true })
+
+    expect(await read(await stores.sources.open(hash))).toBe('hello')
+    expect(await read(await stores.luts.open(staged.contentHash))).toBe('lut')
+    expect(await read(await stores.results.open(KEY))).toBe('result')
+    const found = await stores.renders.find(RenderKind.Preview, KEY)
+    expect(await readFile(found ?? '', 'utf8')).toBe('webp')
   })
 
   it('keep an upload under its hash, once, and give it back', async () => {
@@ -112,8 +140,9 @@ describe.each([
     const [listed, ...more] = await stores.sources.list()
     expect(more).toEqual([])
     expect(listed?.contentHash).toBe(hash)
-    await stores.sources.remove(hash)
+    expect(await stores.sources.removeUnused(hash, unused)).toBe(true)
     expect(await stores.sources.list()).toEqual([])
+    await expect(stores.sources.pathOf(hash)).rejects.toThrow(NotFoundError)
   })
 
   it('keep nothing of an upload that is thrown away', async () => {
@@ -134,7 +163,7 @@ describe.each([
     expect(await stores.results.has('b'.repeat(64))).toBe(false)
     expect(await read(await stores.results.open(KEY))).toBe('first')
     expect((await stores.results.list()).map(({ key }) => key)).toEqual([KEY])
-    await stores.results.remove(KEY)
+    expect(await stores.results.removeUnused(KEY, unused)).toBe(true)
     expect(await stores.results.has(KEY)).toBe(false)
   })
 
@@ -167,9 +196,42 @@ describe.each([
   })
 })
 
-describe('two servers with their files in R2', () => {
+describe('removing a file nothing uses', () => {
+  it('leaves one that is used', async () => {
+    const stores = onServer('one')
+    const hash = await upload(stores, 'hello')
+
+    expect(await stores.sources.removeUnused(hash, async () => true)).toBe(
+      false,
+    )
+
+    expect(s3.objects.has(`sources/${hash}`)).toBe(true)
+  })
+
+  it('puts it back when another server came to use it meanwhile', async () => {
+    const [one, two] = [onServer('one'), onServer('two')]
+    const hash = await upload(one, 'hello')
+    let checks = 0
+
+    const removed = await two.sources.removeUnused(hash, async () => {
+      checks += 1
+      return checks > 1
+    })
+
+    expect(removed).toBe(false)
+    expect(s3.objects.get(`sources/${hash}`)?.bytes.toString()).toBe('hello')
+    expect(await read(await two.sources.open(hash))).toBe('hello')
+    expect(await readdir(path.join(root, 'two', 'sources'))).toEqual([hash])
+  })
+
+  it('is no trouble when another server removed it first', async () => {
+    expect(await onServer('one').sources.removeUnused(KEY, unused)).toBe(false)
+  })
+})
+
+describe('two servers', () => {
   it('find each other’s images, results and renders', async () => {
-    const [one, two] = [cloud('one'), cloud('two')]
+    const [one, two] = [onServer('one'), onServer('two')]
     const hash = await upload(one, 'hello')
     const file = path.join(root, 'result')
     await writeFile(file, 'result')
@@ -188,9 +250,9 @@ describe('two servers with their files in R2', () => {
   })
 
   it('fetch a file once, however many ask for it, and read their own copy after', async () => {
-    const hash = await upload(cloud('one'), 'hello')
-    await render(cloud('one'), RenderKind.PreviewCopy, 'tiles')
-    const two = cloud('two')
+    const hash = await upload(onServer('one'), 'hello')
+    await render(onServer('one'), RenderKind.PreviewCopy, 'tiles')
+    const two = onServer('two')
     s3.requests.length = 0
     await Promise.all([1, 2, 3].map(() => two.sources.pathOf(hash)))
     await Promise.all(
@@ -205,13 +267,13 @@ describe('two servers with their files in R2', () => {
   })
 
   it('say a file that is gone is gone', async () => {
-    await expect(cloud('one').sources.pathOf(KEY)).rejects.toThrow(
+    await expect(onServer('one').sources.pathOf(KEY)).rejects.toThrow(
       NotFoundError,
     )
   })
 
   it('keep what only the engine reads to themselves', async () => {
-    await render(cloud('one'), RenderKind.PaintCheckpoint, 'paint')
+    await render(onServer('one'), RenderKind.PaintCheckpoint, 'paint')
     expect([...s3.objects.keys()]).toEqual([])
   })
 })
@@ -235,7 +297,7 @@ describe('the room copies take', () => {
     const oldest = await copy('1', 5 * HOUR_MS)
     const older = await copy('2', 4 * HOUR_MS)
     const recent = await copy('3', HOUR_MS / 2)
-    await upload(cloud('one', { fileCacheBytes: 210 }), 'hello')
+    await upload(onServer('one', { fileCacheBytes: 210 }), 'hello')
     expect([oldest, older, recent].map((file) => existsSync(file))).toEqual([
       false,
       true,
@@ -245,7 +307,7 @@ describe('the room copies take', () => {
 
   it('is given back after a week unused, so a deleted image does not stay', async () => {
     const forgotten = await copy('1', 8 * DAY_MS)
-    await upload(cloud('one'), 'hello')
+    await upload(onServer('one'), 'hello')
     expect(existsSync(forgotten)).toBe(false)
     expect(await readdir(path.join(root, 'one', 'sources'))).toContain(
       sha256('hello'),
@@ -253,9 +315,9 @@ describe('the room copies take', () => {
   })
 })
 
-describe('renders in R2', () => {
+describe('renders', () => {
   it('go a month after they were made', async () => {
-    const stores = cloud('one')
+    const stores = onServer('one')
     await render(stores, RenderKind.Preview, 'webp')
     await stores.renders.removeOld()
     expect(s3.objects.size).toBe(1)
@@ -267,7 +329,7 @@ describe('renders in R2', () => {
   })
 
   it('are asked for again once this server’s copy is nearly as old, so none is shown that other servers cannot find', async () => {
-    const stores = cloud('one')
+    const stores = onServer('one')
     const file = await render(stores, RenderKind.Preview, 'webp')
     const then = new Date(Date.now() - RENDER_LIFE_MS + DAY_MS)
     await utimes(`${file}.shared`, then, then)

@@ -5,7 +5,14 @@ import type { HistoryPatch } from '@/features/pipeline/document-change'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import { pipelineOf } from '@/test/pipelines'
 import { ConflictError, NotFoundError } from '../../errors.ts'
-import type { DocumentDao, DocumentRecord } from '../document-dao.ts'
+import type { DocumentPlace } from '@/features/documents/document'
+import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import type {
+  DetailsChange,
+  DocumentDao,
+  DocumentRecord,
+} from '../document-dao.ts'
+import type { PageRequest } from '../../lists/page.ts'
 import type { SourceDao, SourceRecord } from '../source-dao.ts'
 
 export type LibraryFixture = {
@@ -19,6 +26,8 @@ const T0 = '2026-01-01T00:00:00.000Z'
 const T1 = '2026-01-02T00:00:00.000Z'
 const T2 = '2026-01-03T00:00:00.000Z'
 const MAX_ENTRIES = 100
+/** More than halving the room between two places can go on for. */
+const ROOMLESS_MOVES = 70
 
 /** A valid step id, as Pipelines require UUIDs. */
 function stepUuid(name: string): string {
@@ -52,9 +61,20 @@ export function documentRecord(
     name: 'One',
     pipeline: pipelineOf(),
     revision: 0,
+    detailsRevision: 0,
     historyCursor: 0,
     createdAt: T0,
     updatedAt: T0,
+    ...overrides,
+  }
+}
+
+function details(overrides: Partial<DetailsChange>): DetailsChange {
+  return {
+    id: 'doc-1',
+    ownerId: 'ann',
+    expectedRevision: 0,
+    now: T2,
     ...overrides,
   }
 }
@@ -229,7 +249,7 @@ export function libraryDaoContract(
 
       it('keeps the order when a Document is renamed or changed', async () => {
         const { documents, close } = await three(create)
-        await documents.rename('doc-1', 'Renamed', T2)
+        await documents.updateDetails(details({ name: 'Renamed' }))
         await documents.applyChange({
           id: 'doc-2',
           expectedRevision: 0,
@@ -243,29 +263,48 @@ export function libraryDaoContract(
         await close()
       })
 
-      it('moves a Document to a place in the list', async () => {
+      it('puts a Document before or after another', async () => {
         const { documents, close } = await three(create)
-        await documents.move('ann', 'doc-1', 0)
-        expect(await ids(documents)).toEqual(['doc-1', 'doc-3', 'doc-2'])
-        await documents.move('ann', 'doc-1', 2)
-        expect(await ids(documents)).toEqual(['doc-3', 'doc-2', 'doc-1'])
-        await documents.move('ann', 'doc-3', 1)
-        expect(await ids(documents)).toEqual(['doc-2', 'doc-3', 'doc-1'])
+        const moves: Array<[string, DocumentPlace, string[]]> = [
+          ['doc-1', { before: 'doc-3' }, ['doc-1', 'doc-3', 'doc-2']],
+          ['doc-1', { after: 'doc-2' }, ['doc-3', 'doc-2', 'doc-1']],
+          ['doc-3', { after: 'doc-2' }, ['doc-2', 'doc-3', 'doc-1']],
+          ['doc-1', { before: 'doc-3' }, ['doc-2', 'doc-1', 'doc-3']],
+          ['doc-1', { before: 'doc-1' }, ['doc-2', 'doc-1', 'doc-3']],
+        ]
+        const revisions = new Map<string, number>()
+        for (const [id, place, order] of moves) {
+          const expectedRevision = revisions.get(id) ?? 0
+          const moved = await documents.updateDetails(
+            details({ id, place, expectedRevision }),
+          )
+          revisions.set(id, moved.detailsRevision)
+          expect(await ids(documents)).toEqual(order)
+        }
         await close()
       })
 
-      it('puts a Document at the ends when the place is beyond them', async () => {
+      it('goes on finding room between two Documents however often one is put there', async () => {
         const { documents, close } = await three(create)
-        await documents.move('ann', 'doc-2', 99)
-        expect(await ids(documents)).toEqual(['doc-3', 'doc-1', 'doc-2'])
-        await documents.move('ann', 'doc-2', -5)
-        expect(await ids(documents)).toEqual(['doc-2', 'doc-3', 'doc-1'])
+        for (let count = 0; count < ROOMLESS_MOVES; count += 1) {
+          const [first, second, last] = await ids(documents)
+          if (!first || !second || !last) throw new Error('three are listed')
+          await documents.updateDetails(
+            details({
+              id: last,
+              place: { before: second },
+              expectedRevision: (await documents.findById(last))
+                ?.detailsRevision,
+            }),
+          )
+          expect(await ids(documents)).toEqual([first, last, second])
+        }
         await close()
       })
 
       it('keeps the order after a Document is deleted and a new one added', async () => {
         const { documents, close } = await three(create)
-        await documents.move('ann', 'doc-1', 0)
+        await documents.updateDetails(details({ place: { before: 'doc-3' } }))
         await documents.delete('doc-3')
         await documents.insert(documentRecord({ id: 'doc-4' }), ['src-1'])
         expect(await ids(documents)).toEqual(['doc-4', 'doc-1', 'doc-2'])
@@ -286,30 +325,226 @@ export function libraryDaoContract(
           documentRecord({ id: 'doc-b2', ownerId: 'bea' }),
           ['src-b'],
         )
-        await documents.move('ann', 'doc-1', 0)
+        await documents.updateDetails(details({ place: { before: 'doc-3' } }))
         expect(await ids(documents, 'bea')).toEqual(['doc-b2', 'doc-b1'])
-        await expect(documents.move('ann', 'doc-b1', 0)).rejects.toThrow(
-          NotFoundError,
-        )
-        await expect(documents.move('ann', 'nope', 0)).rejects.toThrow(
-          NotFoundError,
-        )
+        for (const wrong of [
+          { id: 'doc-b1', place: { before: 'doc-1' } },
+          { id: 'nope', place: { before: 'doc-1' } },
+          { place: { after: 'doc-b1' }, expectedRevision: 1 },
+          { place: { before: 'nope' }, expectedRevision: 1 },
+        ]) {
+          await expect(documents.updateDetails(details(wrong))).rejects.toThrow(
+            NotFoundError,
+          )
+        }
+        expect(await ids(documents)).toEqual(['doc-1', 'doc-3', 'doc-2'])
         await close()
       })
     })
 
-    it('renames a Document and refuses a missing one', async () => {
+    it('renames a Document, leaving its edits at their revision', async () => {
       const { documents, close } = await setup(create)
-      const renamed = await documents.rename('doc-1', 'Renamed', T1)
-      expect(renamed).toMatchObject({
-        name: 'Renamed',
-        updatedAt: T1,
-        revision: 0,
-      })
-      await expect(documents.rename('missing', 'x', T1)).rejects.toThrow(
-        NotFoundError,
+      const renamed = await documents.updateDetails(
+        details({ name: 'Renamed' }),
       )
+      expect(renamed).toEqual({
+        id: 'doc-1',
+        name: 'Renamed',
+        source: null,
+        revision: 0,
+        detailsRevision: 1,
+        updatedAt: T2,
+      })
+      expect(await documents.findById('doc-1')).toMatchObject({
+        name: 'Renamed',
+        revision: 0,
+        detailsRevision: 1,
+        updatedAt: T2,
+      })
       await close()
+    })
+
+    it('does not call a Document changed when it only moved', async () => {
+      const { documents, close } = await setup(create)
+      await documents.insert(documentRecord({ id: 'doc-2' }), [])
+      expect(
+        await documents.updateDetails(details({ place: { before: 'doc-2' } })),
+      ).toMatchObject({ detailsRevision: 1, updatedAt: T0 })
+      await close()
+    })
+
+    it('refuses a new name or place made on details that have changed since', async () => {
+      const { documents, close } = await setup(create)
+      const changes = await Promise.allSettled(
+        ['A', 'B'].map((name) => documents.updateDetails(details({ name }))),
+      )
+      expect(changes.map(({ status }) => status).sort()).toEqual([
+        'fulfilled',
+        'rejected',
+      ])
+      await expect(
+        documents.updateDetails(details({ name: 'C' })),
+      ).rejects.toMatchObject({ code: 'out_of_date' })
+      expect((await documents.findById('doc-1'))?.detailsRevision).toBe(1)
+      await close()
+    })
+
+    describe('list', () => {
+      const FIRST_PAGE = { limit: 10, descending: false }
+
+      /** Four of Ann's documents, one of them without an image, and one of Bea's. */
+      async function listed() {
+        const fixture = await setup(create)
+        const { documents, sources } = fixture
+        await sources.insert(
+          source({ id: 'src-2', contentHash: 'h2', fileName: 'Lemon_50%.png' }),
+        )
+        await documents.insert(
+          documentRecord({
+            id: 'doc-2',
+            name: 'apple',
+            pipeline: pipelineOf(createPixelLayerStep('src-2')),
+            createdAt: T1,
+            updatedAt: T1,
+          }),
+          ['src-2'],
+        )
+        await documents.insert(
+          documentRecord({
+            id: 'doc-3',
+            name: 'Émile',
+            createdAt: T2,
+            updatedAt: T2,
+          }),
+          [],
+        )
+        await documents.insert(
+          documentRecord({ id: 'doc-4', name: 'Banana', updatedAt: T2 }),
+          [],
+        )
+        await documents.insert(
+          documentRecord({ id: 'doc-b', ownerId: 'bea', name: 'apple' }),
+          [],
+        )
+        return fixture
+      }
+
+      it.each([
+        ['order', false, ['doc-4', 'doc-3', 'doc-2', 'doc-1']],
+        ['changed', true, ['doc-4', 'doc-3', 'doc-2', 'doc-1']],
+        ['newest', true, ['doc-3', 'doc-2', 'doc-4', 'doc-1']],
+        ['name', false, ['doc-2', 'doc-4', 'doc-3', 'doc-1']],
+      ] as const)(
+        'gives the owner’s Documents by %s, a page at a time',
+        async (sort, descending, expected) => {
+          const { documents, close } = await listed()
+          const view = { search: '', sort }
+          const seen: string[] = []
+          let from: PageRequest['from']
+          for (;;) {
+            const items = await documents.listPage('ann', view, {
+              limit: 3,
+              descending,
+              ...(from === undefined ? {} : { from }),
+            })
+            const last = items.at(-1)
+            if (last === undefined) break
+            seen.push(...items.map(({ summary }) => summary.id))
+            from = {
+              position: { key: last.key, id: last.summary.id },
+              backwards: false,
+            }
+          }
+          expect(seen).toEqual(expected)
+          await close()
+        },
+      )
+
+      it('says what a row shows, with the image the Document shows', async () => {
+        const { documents, close } = await listed()
+        const [found] = await documents.listPage(
+          'ann',
+          { search: 'apple', sort: 'order' },
+          FIRST_PAGE,
+        )
+        const { ownerId, contentHash, createdAt, ...image } = source({
+          id: 'src-2',
+          fileName: 'Lemon_50%.png',
+        })
+        expect(found?.summary).toEqual({
+          id: 'doc-2',
+          name: 'apple',
+          source: image,
+          revision: 0,
+          detailsRevision: 0,
+          updatedAt: T1,
+        })
+        await close()
+      })
+
+      it('shows the image an edit or an undo leaves the Document with', async () => {
+        const { documents, close } = await listed()
+        const image = async () =>
+          (
+            await documents.listPage(
+              'ann',
+              { search: 'One', sort: 'order' },
+              FIRST_PAGE,
+            )
+          )[0]?.summary.source?.id
+        const change = {
+          id: 'doc-1',
+          expectedRevision: 0,
+          pipeline: pipelineOf(createPixelLayerStep('src-2')),
+          operandSourceIds: ['src-2'],
+          patch: addPatch('s1'),
+          maxEntries: MAX_ENTRIES,
+          now: T1,
+        }
+        await documents.applyChange(change)
+        expect(await image()).toBe('src-2')
+        await documents.moveCursor({
+          id: 'doc-1',
+          expectedRevision: 1,
+          pipeline: pipelineOf(),
+          operandSourceIds: [],
+          cursor: 0,
+          now: T2,
+        })
+        expect(await image()).toBeUndefined()
+        await close()
+      })
+
+      it.each([
+        ['APP', ['doc-2']],
+        ['lemon', ['doc-2']],
+        ['50%', ['doc-2']],
+        ['n_5', ['doc-2']],
+        ['a_a', []],
+        ['%', ['doc-2']],
+        ['\\', []],
+        ['an', ['doc-4']],
+      ])('finds %j in names and file names', async (search, expected) => {
+        const { documents, close } = await listed()
+        const found = await documents.listPage(
+          'ann',
+          { search, sort: 'order' },
+          FIRST_PAGE,
+        )
+        expect(found.map(({ summary }) => summary.id)).toEqual(expected)
+        await close()
+      })
+
+      it('gives every name', async () => {
+        const { documents, close } = await listed()
+        expect((await documents.listNames('ann')).sort()).toEqual([
+          'Banana',
+          'One',
+          'apple',
+          'Émile',
+        ])
+        await close()
+      })
     })
 
     it('records a change: new Pipeline, entry at the cursor, revision up by one', async () => {

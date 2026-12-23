@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceSummary } from '@/features/documents/document'
-import { listDocuments } from '@/features/documents/document-functions'
+import { listDocuments } from '@/features/documents/documents-client'
 import {
   getSourceUsage,
   listSources,
@@ -20,11 +20,12 @@ import {
 import { MatchedBy } from '@/features/sources/search-match'
 import type { LibrarySearchResults } from '@/features/sources/search-match'
 import { useUiStore } from '@/store/ui-store'
+import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { LibrarySort } from '@/features/library/library-view'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   createDocument: vi.fn(),
 }))
@@ -132,7 +133,7 @@ beforeEach(() => {
     waiting: 0,
     notice: null,
   })
-  vi.mocked(listDocuments).mockResolvedValue([])
+  vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue([])
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
   vi.mocked(getSourceUsage).mockResolvedValue([])

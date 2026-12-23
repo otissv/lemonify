@@ -5,6 +5,7 @@ import {
   databaseEnvironment,
 } from '../config/config.ts'
 import type { Config } from '../config/config.ts'
+import { r2Environment } from '../storage/r2-config.ts'
 
 /**
  * Node's helper threads (`UV_THREADPOOL_SIZE`) for each kind of worker. Sharp
@@ -22,7 +23,7 @@ export const WORKER_THREADPOOL_SIZE: Readonly<Record<WorkerPool, number>> = {
 
 /**
  * The environment to start a worker of `pool` with: this process's, pointed
- * at the database and data folder the web server uses and told how many
+ * at the database, bucket and data folder the web server uses and told how many
  * workers there are (so its share of the cores is right), with the worker's
  * thread pool size. The rest of the configuration the worker reads from the
  * same environment and `.env` the web server read.
@@ -35,6 +36,7 @@ export function workerEnvironment(
   return {
     ...environment,
     ...databaseEnvironment(config.database),
+    ...r2Environment(config.r2),
     LEMONIFY_DATA_DIR: config.dataDir,
     LEMONIFY_CPU_WORKERS: String(config.cpuWorkers),
     LEMONIFY_GPU_WORKERS: String(config.gpuWorkers),

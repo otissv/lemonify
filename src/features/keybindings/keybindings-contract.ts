@@ -1,4 +1,4 @@
-import { describedInput } from '@/features/api/described-input'
+import { describedInput } from '@/features/api/described'
 import { endpoint } from '@/features/api/endpoint'
 import { keybindingsChangeShape } from '@/features/keybindings/keybindings-file'
 import { keybindingsViewSchema } from '@/features/keybindings/keybindings-view'

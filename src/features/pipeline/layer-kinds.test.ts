@@ -103,11 +103,10 @@ describe('the layer kinds', () => {
     it('says what a row shows: the image, what differs from the defaults, or that it is empty or gone', () => {
       const layer = createPixelLayerStep('a')
       const named = layerNames({
-        documents: [],
-        workflows: [],
+        used: [],
         sources: [{ id: 'a', fileName: 'logo.png' }],
       })
-      const none = layerNames({ documents: [], workflows: [], sources: [] })
+      const none = layerNames({ used: [], sources: [] })
       expect(kind.display(layer, named)).toEqual({
         text: 'logo.png',
         problem: false,

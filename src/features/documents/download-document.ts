@@ -1,7 +1,5 @@
-import {
-  DOCUMENT_FILE_EXTENSION,
-  documentFileUrl,
-} from '@/features/documents/document-file'
+import { API_PREFIX } from '@/features/api/contract'
+import { DOCUMENT_FILE_EXTENSION } from '@/features/documents/document-file'
 import { settlePipeline } from '@/features/pipeline/pipeline-sync'
 import { readErrorMessage } from '@/lib/read-error-message'
 
@@ -12,6 +10,10 @@ export interface DownloadProgress {
   loaded: number
   /** The size of the whole file, when the server said it. */
   total: number | undefined
+}
+
+function documentFileUrl(documentId: string): string {
+  return `${API_PREFIX}/documents/${encodeURIComponent(documentId)}/file`
 }
 
 function fileNameOf(response: Response): string {

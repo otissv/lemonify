@@ -92,8 +92,14 @@ export class ResultService implements DocumentCleanup {
       bytes: size,
       createdAt: isoNow(clock),
     }
+    // The row first, so a sweep never takes a file that is about to get one.
     await results.insert(record)
-    await store.keep(input.file, key)
+    try {
+      await store.keep(input.file, key)
+    } catch (error) {
+      await results.delete(record.id)
+      throw error
+    }
     this.#announce(actor.userId)
     if (record.kind === ResultKind.AiStep) {
       await this.#deps.previewCopies.request(actor, {
@@ -166,9 +172,9 @@ export class ResultService implements DocumentCleanup {
     let removed = 0
     for (const { key, modifiedMs } of await store.list()) {
       if (nowMs - modifiedMs <= graceMs) continue
-      if ((await results.countByKey(key)) > 0) continue
-      await store.remove(key)
-      removed += 1
+      const isUsed = async (): Promise<boolean> =>
+        (await results.countByKey(key)) > 0
+      if (await store.removeUnused(key, isUsed)) removed += 1
     }
     return removed
   }

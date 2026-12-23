@@ -8,6 +8,10 @@ const createApp = vi.fn()
 const hub = { name: 'hub', publish: vi.fn(), closeAll: vi.fn() }
 const changes = { publish: vi.fn() }
 const valkeyListen = vi.fn()
+const closeValkey = vi.fn()
+const closeApp = vi.fn()
+const closeRealtime = vi.fn()
+const logError = vi.fn()
 const workers = { wake: vi.fn() }
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
@@ -23,14 +27,19 @@ vi.mock('../valkey/valkey.ts', () => ({
       run: vi.fn(),
       publish: vi.fn(),
       listen: valkeyListen,
+      close: closeValkey,
     }),
   },
+}))
+vi.mock('./logger.ts', () => ({
+  consoleLogger: { info: vi.fn(), warn: vi.fn(), error: logError },
 }))
 vi.mock('../channel/channel-server.ts', () => ({ startChannelServer }))
 vi.mock('../composition.ts', () => ({
   AppRole: { WebServer: 'web-server', Process: 'process' },
   createApp: (...args: unknown[]) => {
-    createApp(...args)
+    const refused: unknown = createApp(...args)
+    if (refused instanceof Error) return Promise.reject(refused)
     return Promise.resolve({
       auth: { name: 'auth' },
       config: {
@@ -42,6 +51,7 @@ vi.mock('../composition.ts', () => ({
       changes,
       workers,
       startBackground,
+      close: closeApp,
     })
   },
 }))
@@ -53,7 +63,7 @@ vi.mock('../realtime/realtime-server.ts', () => ({
 const KEY = Symbol.for('lemonify.web-runtime')
 
 beforeEach(() => {
-  startRealtimeServer.mockResolvedValue({ port: 3101, close: vi.fn() })
+  startRealtimeServer.mockResolvedValue({ port: 3101, close: closeRealtime })
   startChannelServer.mockResolvedValue({ close: vi.fn() })
 })
 
@@ -62,7 +72,11 @@ afterEach(() => {
   startBackground.mockClear()
   startRealtimeServer.mockReset()
   startChannelServer.mockReset()
-  createApp.mockClear()
+  createApp.mockReset()
+  closeValkey.mockClear()
+  closeApp.mockClear()
+  closeRealtime.mockClear()
+  logError.mockClear()
   hub.publish.mockClear()
   hub.closeAll.mockClear()
   changes.publish.mockClear()
@@ -160,5 +174,52 @@ describe('getRuntime', () => {
     await expect(getRuntime()).rejects.toThrow(
       /127\.0\.0\.1:3101.*LEMONIFY_REALTIME_PORT.*EADDRINUSE/,
     )
+  })
+
+  it('logs why it could not start, once, however many requests waited for it', async () => {
+    createApp.mockReturnValue(new Error('The bucket belongs to another.'))
+    const { getRuntime } = await import('./runtime.ts')
+
+    const outcomes = await Promise.allSettled([getRuntime(), getRuntime()])
+
+    expect(outcomes.map(({ status }) => status)).toEqual([
+      'rejected',
+      'rejected',
+    ])
+    expect(logError).toHaveBeenCalledTimes(1)
+    expect(logError).toHaveBeenCalledWith('The website could not start', {
+      detail: 'The bucket belongs to another.',
+    })
+  })
+
+  it('starts on a later request, once what stopped it is put right', async () => {
+    createApp.mockReturnValueOnce(new Error('The database is not up.'))
+    const { getRuntime } = await import('./runtime.ts')
+    await expect(getRuntime()).rejects.toThrow('The database is not up.')
+
+    await expect(getRuntime()).resolves.toBeDefined()
+
+    expect(createApp).toHaveBeenCalledTimes(2)
+  })
+
+  it('closes what it had opened when it cannot start, last first', async () => {
+    startChannelServer.mockRejectedValue(new Error('The folder is in use.'))
+    const { getRuntime } = await import('./runtime.ts')
+
+    await expect(getRuntime()).rejects.toThrow('The folder is in use.')
+
+    const order = [closeRealtime, closeApp, closeValkey].map(
+      (close) => close.mock.invocationCallOrder[0],
+    )
+    expect(order).not.toContain(undefined)
+    expect([...order].sort((a, b) => Number(a) - Number(b))).toEqual(order)
+  })
+
+  it('still says why it could not start when closing fails too', async () => {
+    createApp.mockReturnValueOnce(new Error('The database is not up.'))
+    closeValkey.mockRejectedValueOnce(new Error('Already closed.'))
+    const { getRuntime } = await import('./runtime.ts')
+
+    await expect(getRuntime()).rejects.toThrow('The database is not up.')
   })
 })

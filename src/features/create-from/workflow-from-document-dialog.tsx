@@ -1,3 +1,4 @@
+import { useRouter } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -6,22 +7,20 @@ import { ImageChoiceField } from '@/features/create-from/image-choice-field'
 import { InputLayerField } from '@/features/create-from/input-layer-field'
 import { NameField } from '@/features/create-from/name-field'
 import { useCreateFrom } from '@/features/create-from/use-create-from'
-import type {
-  Created,
-  LoadedSource,
-} from '@/features/create-from/use-create-from'
-import { getDocument } from '@/features/documents/document-functions'
+import type { LoadedSource } from '@/features/create-from/use-create-from'
+import {
+  getDocument,
+  listInputLayers,
+} from '@/features/documents/documents-client'
+import type { VisitedItem } from '@/features/documents/visit-trail'
 import { ImageChoice, NEW_INPUT_LAYER } from '@/features/workflows/create-from'
 import type { InputLayerChoice } from '@/features/workflows/create-from'
-import {
-  createWorkflowFromDocumentFn,
-  inputLayerCandidatesFn,
-} from '@/features/workflows/create-from-functions'
 import {
   MAX_WORKFLOW_NAME_LENGTH,
   WorkflowNameSchema,
 } from '@/features/workflows/workflow'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { createWorkflowFromDocument } from '@/features/workflows/workflows-client'
 
 const CREATE_FAILED = 'The workflow could not be made.'
 
@@ -43,22 +42,21 @@ export function WorkflowFromDocumentDialog({
   documentId,
   stepId,
 }: WorkflowFromDocumentDialogProps): React.JSX.Element {
+  const router = useRouter()
   const [inputLayer, setInputLayer] = useState<InputLayerChoice | undefined>(
     undefined,
   )
   const [images, setImages] = useState<ImageChoice>(ImageChoice.Keep)
   const load = useCallback(async (): Promise<LoadedSource<Candidates>> => {
-    const scope = stepId === undefined ? { documentId } : { documentId, stepId }
-    const [document, workflows, candidates] = await Promise.all([
-      getDocument({ data: { id: documentId } }),
-      listWorkflows(),
-      inputLayerCandidatesFn({ data: scope }),
+    const [document, candidates] = await Promise.all([
+      getDocument(documentId),
+      listInputLayers(documentId, stepId),
     ])
     return {
       source: candidates,
       pipeline: document.pipeline,
       name: document.name,
-      taken: workflows,
+      taken: () => listWorkflows(),
     }
   }, [documentId, stepId])
   const form = useCreateFrom(load, stepId, 'document', MAX_WORKFLOW_NAME_LENGTH)
@@ -71,19 +69,18 @@ export function WorkflowFromDocumentDialog({
       setProblem(writtenIssueMessage(parsed.error, 'Enter a name.'))
       return
     }
-    submit(async (): Promise<Created> => {
-      const created = await createWorkflowFromDocumentFn({
-        data: {
-          documentId,
-          ...(stepId === undefined ? {} : { stepId }),
-          inputLayer: chosen,
-          images,
-          name: parsed.data,
-        },
+    submit(async (): Promise<VisitedItem> => {
+      const created = await createWorkflowFromDocument({
+        documentId,
+        ...(stepId === undefined ? {} : { stepId }),
+        inputLayer: chosen,
+        images,
+        name: parsed.data,
       })
-      return { to: '/workflows/$id', id: created.id }
+      await router.invalidate()
+      return { kind: 'workflow', id: created.id }
     }, CREATE_FAILED)
-  }, [chosen, documentId, images, name, setProblem, stepId, submit])
+  }, [chosen, documentId, images, name, router, setProblem, stepId, submit])
 
   return (
     <CreateFromShell

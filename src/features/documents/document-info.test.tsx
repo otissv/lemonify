@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { changeDocument } from '@/features/documents/document-functions'
+import { changeDocument } from '@/features/documents/documents-client'
 
 import { DocumentInfo } from '@/features/documents/document-info'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
@@ -18,7 +18,7 @@ import {
 } from '@/test/document-fixtures'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),

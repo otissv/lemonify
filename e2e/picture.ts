@@ -7,6 +7,16 @@ export const SHOWN_PICTURE = '[data-slot="canvas"] [data-slot="picture"]'
 /** The rendered picture, not the original: the engine's frame, or the server's preview where no engine runs (decision 13 of the browser preview to-do). */
 export const RENDERED_PICTURE = `${SHOWN_PICTURE}:is([data-picture-key], img[src*="/renders/preview/"])`
 
+/** Drawing starts with software graphics here, which takes longer than Playwright waits by itself when the machine is busy. */
+const FIRST_PICTURE_TIMEOUT = 20_000
+
+/** Waits until the canvas shows a picture. */
+export async function expectPictureShown(page: Page): Promise<void> {
+  await expect(page.locator(SHOWN_PICTURE)).toBeVisible({
+    timeout: FIRST_PICTURE_TIMEOUT,
+  })
+}
+
 /** Says the server is still making its part of the picture (decision 5). */
 const RENDERING_BADGE = '[data-slot="rendering-badge"]'
 

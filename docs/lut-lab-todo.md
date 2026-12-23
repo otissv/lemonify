@@ -87,14 +87,14 @@ Today `lut-bake.ts` runs the grid through the steps as an 8-bit picture and mixe
 
 ## 3. Stored files (decisions 7, where stored files are kept?; 8, do renders and results go into R2?)
 
-Uploaded pictures (`FileSourceStore`), LUTs (`FileSourceStore` through `StandardLutStore`), renders (`FileRenderStore`) and job results (`FileResultStore`) are files on the server's local disk, so they cannot be shared by more than one server or worker machine.
+Uploaded pictures, LUTs, renders and job results are kept in R2 ([architecture](architecture.md#where-files-are-kept)). The one open item, the test on a real bucket, is in the [API to-do](api-todo.md#ready-for-several-servers).
 
-- [ ] Tests first: an R2 store passes the same tests as `FileSourceStore`: staging, committing, discarding, opening, removing, listing and clearing stale uploads.
-- [ ] Build the R2 store behind the `SourceStore` interface and use it for uploaded pictures and LUTs in the same change.
-- [ ] Fetch a file from R2 to a local copy wherever code needs a path: the image engines read from `pathOf`, which answers at once today and will have to wait for the download.
-- [ ] Keep the shipped standard LUTs working through `StandardLutStore`.
-- [ ] Add the R2 settings to the configuration and document them in [architecture](architecture.md).
-- [ ] Move renders and job results into R2 in the same change, tests first, each store passing the same tests as its file store.
+- [x] Tests first: staging, committing, discarding, opening, removing, listing and clearing stale uploads.
+- [x] Build the R2 store behind the `SourceStore` interface and use it for uploaded pictures and LUTs in the same change.
+- [x] Fetch a file from R2 to a local copy wherever code needs a path: the image engines read from `pathOf`, which waits for the download.
+- [x] Keep the shipped standard LUTs working through `StandardLutStore`.
+- [x] Add the R2 settings to the configuration and document them in [architecture](architecture.md).
+- [x] Move renders and job results into R2 in the same change, tests first.
 
 ## 4. Grading steps (decision 1, how is a LUT made in the lab?)
 

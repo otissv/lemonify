@@ -8,8 +8,8 @@ import {
 } from '@/features/create-from/use-image-choices'
 import { useItemChoices } from '@/features/create-from/use-item-choices'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
-import { workflowAsEmbeddedFn } from '@/features/workflows/create-from-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { embeddedWorkflow } from '@/features/workflows/workflows-client'
 import { errorMessage } from '@/lib/error-message'
 import { useUiStore } from '@/store/ui-store'
 
@@ -55,12 +55,10 @@ export function InsertWorkflowDialog({
     setProblem(undefined)
     void (async () => {
       try {
-        const step = await workflowAsEmbeddedFn({
-          data: {
-            workflowId,
-            ...(sourceId === NO_IMAGE ? {} : { sourceId }),
-          },
-        })
+        const step = await embeddedWorkflow(
+          workflowId,
+          sourceId === NO_IMAGE ? {} : { sourceId },
+        )
         addStepAfter(documentId, step, afterStepId)
         selectStep(documentId, step.id)
         setCreateFrom(undefined)

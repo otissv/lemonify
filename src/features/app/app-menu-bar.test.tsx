@@ -8,12 +8,12 @@ import {
   createDocument,
   deleteDocument,
   getDocument,
+  importDocument,
   listDocuments,
   redoDocument,
   undoDocument,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { downloadDocument } from '@/features/documents/download-document'
-import { uploadDocumentFile } from '@/features/documents/upload-document-file'
 import { uploadSource } from '@/features/documents/upload-source'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { createSharpStep } from '@/features/pipeline/pipeline'
@@ -41,6 +41,7 @@ import {
   previewJob,
   addedStepEntry,
   withHistory,
+  documentPage,
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
@@ -48,9 +49,10 @@ import { workflowView } from '@/test/workflow-fixtures'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
+  importDocument: vi.fn(),
   createDocument: vi.fn(),
   deleteDocument: vi.fn(),
   changeDocument: vi.fn(),
@@ -59,9 +61,6 @@ vi.mock('@/features/documents/document-functions', () => ({
 }))
 vi.mock('@/features/documents/download-document', () => ({
   downloadDocument: vi.fn(),
-}))
-vi.mock('@/features/documents/upload-document-file', () => ({
-  uploadDocumentFile: vi.fn(),
 }))
 vi.mock('@/features/documents/upload-source', () => ({
   uploadSource: vi.fn(),
@@ -118,7 +117,7 @@ describe('AppMenuBar', () => {
     resetStores()
     useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(listWorkflows).mockResolvedValue([])
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
     vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
@@ -176,7 +175,7 @@ describe('AppMenuBar', () => {
       )
 
       expect(createDocument).toHaveBeenCalledWith({
-        data: { sourceId: opened.source.id },
+        sourceId: opened.source.id,
       })
       await waitFor(() => {
         expect(router.state.location.pathname).toBe(`/documents/${DOCUMENT_ID}`)
@@ -418,8 +417,9 @@ describe('AppMenuBar', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'add-step',
               step: expect.objectContaining({
@@ -429,7 +429,7 @@ describe('AppMenuBar', () => {
               index: 2,
             },
           }),
-        })
+        )
       })
       await waitFor(() => {
         expect(
@@ -453,17 +453,18 @@ describe('AppMenuBar', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'add-step',
               step: expect.objectContaining({ kind: 'pixel-layer' }),
               index: 2,
             },
           }),
-        })
+        )
       })
-      const added = vi.mocked(changeDocument).mock.calls[0]?.[0].data.change
+      const added = vi.mocked(changeDocument).mock.calls[0]?.[1].change
       if (added?.type !== 'add-step') throw new Error('no step added')
       expect(added.step).not.toHaveProperty('sourceId')
       expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(
@@ -484,14 +485,15 @@ describe('AppMenuBar', () => {
       await user.click(within(edit).getByRole('menuitem', { name: 'Add LUT' }))
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: expect.objectContaining({
               type: 'add-step',
               step: expect.objectContaining({ kind: 'lut', input: 'srgb' }),
             }),
           }),
-        })
+        )
       })
     })
 
@@ -516,15 +518,16 @@ describe('AppMenuBar', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: {
               type: 'set-image',
               stepId: baseLayer(view.source.id).id,
               sourceId: 'src-other',
             },
           }),
-        })
+        )
       })
     })
 
@@ -548,11 +551,12 @@ describe('AppMenuBar', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: expect.objectContaining({
+        expect(changeDocument).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
             change: expect.objectContaining({ type: 'add-step' }),
           }),
-        })
+        )
       })
     })
 
@@ -575,13 +579,13 @@ describe('AppMenuBar', () => {
 
     it('closes the document from File, going home and keeping it in Recent', async () => {
       vi.mocked(getDocument).mockResolvedValue(documentView())
-      vi.mocked(listDocuments).mockResolvedValue([
-        {
+      vi.mocked(listDocuments).mockResolvedValue(
+        documentPage({
           ...documentView(),
           updatedAt: '2026-01-01T00:00:00.000Z',
           revision: 0,
-        },
-      ])
+        }),
+      )
       const user = userEvent.setup()
       const { router } = await renderApp(`/documents/${DOCUMENT_ID}`)
       await screen.findByRole('dialog', { name: 'Tools' })
@@ -606,13 +610,15 @@ describe('AppMenuBar', () => {
       const OTHER_ID = '9b3e8e6a-2a65-4cab-9c79-4f4b2b0b4d33'
       const first = documentView([], DOCUMENT_ID, 'one.png')
       const second = documentView([], OTHER_ID, 'two.png')
-      vi.mocked(getDocument).mockImplementation(({ data }) =>
-        Promise.resolve(data.id === OTHER_ID ? second : first),
+      vi.mocked(getDocument).mockImplementation((id) =>
+        Promise.resolve(id === OTHER_ID ? second : first),
       )
-      vi.mocked(listDocuments).mockResolvedValue([
-        { ...first, updatedAt: '2026-01-01T00:00:00.000Z', revision: 0 },
-        { ...second, updatedAt: '2026-01-02T00:00:00.000Z', revision: 0 },
-      ])
+      vi.mocked(listDocuments).mockResolvedValue(
+        documentPage(
+          { ...first, updatedAt: '2026-01-01T00:00:00.000Z', revision: 0 },
+          { ...second, updatedAt: '2026-01-02T00:00:00.000Z', revision: 0 },
+        ),
+      )
       const user = userEvent.setup()
       const { router } = await renderApp(`/documents/${DOCUMENT_ID}`)
       await screen.findByRole('dialog', { name: 'Tools' })
@@ -732,9 +738,7 @@ describe('AppMenuBar', () => {
       let edit = await openMenu(user, 'Edit')
       expect(within(edit).getByText('Ctrl+Z')).toBeVisible()
       await user.click(within(edit).getByRole('menuitem', { name: 'Undo' }))
-      expect(undoDocument).toHaveBeenCalledWith({
-        data: { id: DOCUMENT_ID, revision: 3 },
-      })
+      expect(undoDocument).toHaveBeenCalledWith(DOCUMENT_ID, 3)
 
       await waitFor(() => {
         expect(
@@ -744,9 +748,7 @@ describe('AppMenuBar', () => {
       })
       edit = await openMenu(user, 'Edit')
       await user.click(within(edit).getByRole('menuitem', { name: 'Redo' }))
-      expect(redoDocument).toHaveBeenCalledWith({
-        data: { id: DOCUMENT_ID, revision: 4 },
-      })
+      expect(redoDocument).toHaveBeenCalledWith(DOCUMENT_ID, 4)
     })
 
     it('compares with the original', async () => {
@@ -858,7 +860,7 @@ describe('AppMenuBar', () => {
     })
 
     it('says a document is being opened while its file is sent', async () => {
-      vi.mocked(uploadDocumentFile).mockReturnValue(new Promise(() => {}))
+      vi.mocked(importDocument).mockReturnValue(new Promise(() => {}))
       const user = userEvent.setup()
       await renderApp()
 
@@ -874,7 +876,7 @@ describe('AppMenuBar', () => {
 
     it('opens a document file as a new document from File', async () => {
       const opened = documentView([], 'imported-1', 'imported.png')
-      vi.mocked(uploadDocumentFile).mockResolvedValue('imported-1')
+      vi.mocked(importDocument).mockResolvedValue(opened)
       vi.mocked(getDocument).mockResolvedValue(opened)
       const user = userEvent.setup()
       const { router } = await renderApp()

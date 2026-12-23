@@ -2,7 +2,8 @@ import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import type { SourceSummary } from '@/features/documents/document'
-import { createDocument } from '@/features/documents/document-functions'
+import { createDocument } from '@/features/documents/documents-client'
+import { useAddNewDocument } from '@/features/documents/use-new-document'
 import { useOpenAsDocument } from '@/features/library/use-open-as-document'
 import { addInputsChange } from '@/features/workflows/workflow-edit'
 import {
@@ -78,6 +79,7 @@ export function useLibraryActions(
 ): LibraryActions {
   const router = useRouter()
   const open = useOpenAsDocument()
+  const addNew = useAddNewDocument()
   const removeMany = useLibraryStore((state) => state.removeMany)
   const [notice, setNotice] = useState<LibraryNotice | undefined>(undefined)
   const [problems, setProblems] = useState<ReadonlyArray<string>>([])
@@ -104,9 +106,8 @@ export function useLibraryActions(
     const failed: string[] = []
     for (const source of selected) {
       try {
-        const document = await createDocument({
-          data: { sourceId: source.id },
-        })
+        const document = await createDocument({ sourceId: source.id })
+        addNew(document)
         made.push({ id: document.id, name: document.name })
       } catch (caught) {
         failed.push(
@@ -115,7 +116,6 @@ export function useLibraryActions(
       }
     }
     if (made.length > 0) {
-      await router.invalidate()
       onChanged()
       setNotice({
         text: `Made ${documentsText(made.length)}.`,

@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 
-export type StreamedFile = {
+export type FileToStream = {
   stream: Readable
   mediaType: string
   /** Size in bytes, when known, so the browser can show progress. */
@@ -24,7 +24,7 @@ export function attachment(fileName: string): string {
  * browser (no shared caches), never sniffed into another type, and sandboxed
  * so an image opened by itself can run nothing.
  */
-export function streamResponse(file: StreamedFile): Response {
+export function streamResponse(file: FileToStream): Response {
   const headers = new Headers({
     'Content-Type': file.mediaType,
     'X-Content-Type-Options': 'nosniff',

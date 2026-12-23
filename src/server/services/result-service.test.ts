@@ -76,6 +76,22 @@ describe('ResultService.record', () => {
     ])
   })
 
+  it('forgets a result whose file could not be stored', async () => {
+    store.keep = () => Promise.reject(new Error('The storage is away.'))
+
+    await expect(
+      service.record(ANN, {
+        kind: 'export',
+        file: file('a.png', 'abc'),
+        fileName: 'a.png',
+        mediaType: 'image/png',
+      }),
+    ).rejects.toThrow('The storage is away.')
+
+    expect(await service.list(ANN)).toEqual([])
+    expect(publisher.eventsFor('ann')).toEqual([])
+  })
+
   it('asks for no preview copy when the result is refused', async () => {
     await expect(
       service.record(ANN, {

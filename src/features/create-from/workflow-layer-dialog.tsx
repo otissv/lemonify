@@ -30,7 +30,7 @@ export function WorkflowLayerDialog({
   })
   const images = useImageChoices()
   const [sourceId, setSourceId] = useState(NO_IMAGE)
-  const workflowId = workflows.chosen
+  const { chosen: workflowId, chosenName: workflowName } = workflows
 
   const handleOpenChange = useCallback(
     (open: boolean): void => {
@@ -45,9 +45,14 @@ export function WorkflowLayerDialog({
       workflowId,
       sourceId === NO_IMAGE ? undefined : sourceId,
     )
-    addUsedLayer(itemId, step, afterStepId)
+    const used = {
+      kind: 'workflow',
+      id: workflowId,
+      name: workflowName,
+    } as const
+    addUsedLayer(itemId, step, used, afterStepId)
     setCreateFrom(undefined)
-  }, [afterStepId, itemId, setCreateFrom, sourceId, workflowId])
+  }, [afterStepId, itemId, setCreateFrom, sourceId, workflowId, workflowName])
 
   return (
     <CreateFromShell

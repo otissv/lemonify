@@ -28,6 +28,7 @@ function openWorkflow(): void {
       ...createWorkflow('Asks'),
       id: WORKFLOW_ID,
       revision: 3,
+      used: [],
       canUndo: false,
       canRedo: false,
       history: EMPTY_EDIT_HISTORY,

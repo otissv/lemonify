@@ -7,7 +7,7 @@ import {
   createDocument,
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import {
   deleteSources,
   getSourceUsage,
@@ -29,12 +29,12 @@ import {
   similarImages,
 } from '@/features/sources/search-functions'
 import { MatchedBy } from '@/features/sources/search-match'
-import { documentView } from '@/test/document-fixtures'
+import { documentView, documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { workflowView } from '@/test/workflow-fixtures'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -175,7 +175,7 @@ beforeEach(() => {
     waiting: 0,
     notice: null,
   })
-  vi.mocked(listDocuments).mockResolvedValue([])
+  vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(listWorkflows).mockResolvedValue([THUMBNAILS, WATERMARK])
   vi.mocked(listSources).mockResolvedValue([CAT, DOG, OWL])
   vi.mocked(getSourceUsage).mockResolvedValue([])
@@ -271,7 +271,7 @@ describe('opening an image as a new document', () => {
       within(details()).getByRole('button', { name: 'Open as new document' }),
     )
 
-    expect(createDocument).toHaveBeenCalledWith({ data: { sourceId: 'dog' } })
+    expect(createDocument).toHaveBeenCalledWith({ sourceId: 'dog' })
     await waitFor(() => {
       expect(routerRef.current?.state.location.pathname).toBe(
         `/documents/${opened.id}`,
@@ -284,8 +284,8 @@ describe('opening an image as a new document', () => {
       dog: documentView([], '00000000-0000-4000-8000-000000000051', 'dog'),
       owl: documentView([], '00000000-0000-4000-8000-000000000052', 'owl'),
     }
-    vi.mocked(createDocument).mockImplementation(async ({ data }) =>
-      data.sourceId === 'dog' ? made.dog : made.owl,
+    vi.mocked(createDocument).mockImplementation(async (data) =>
+      'sourceId' in data && data.sourceId === 'dog' ? made.dog : made.owl,
     )
     const user = await openWith('dog.png', 'owl.png')
     expect(
@@ -297,8 +297,8 @@ describe('opening an image as a new document', () => {
     )
 
     expect(vi.mocked(createDocument).mock.calls).toEqual([
-      [{ data: { sourceId: 'dog' } }],
-      [{ data: { sourceId: 'owl' } }],
+      [{ sourceId: 'dog' }],
+      [{ sourceId: 'owl' }],
     ])
     expect(await within(details()).findByRole('status')).toHaveTextContent(
       'Made 2 new documents.',
@@ -319,8 +319,10 @@ describe('opening an image as a new document', () => {
 
   it('says which images it could not make a document of, and keeps the ones it made', async () => {
     const dog = documentView([], '00000000-0000-4000-8000-000000000051', 'dog')
-    vi.mocked(createDocument).mockImplementation(async ({ data }) => {
-      if (data.sourceId === 'owl') throw new Error('That image does not exist.')
+    vi.mocked(createDocument).mockImplementation(async (data) => {
+      if ('sourceId' in data && data.sourceId === 'owl') {
+        throw new Error('That image does not exist.')
+      }
       return dog
     })
     const user = await openWith('dog.png', 'owl.png')

@@ -13,6 +13,8 @@ import { z } from 'zod'
 
 import { E2E_DATABASE } from '../playwright.config.ts'
 import { openZip } from '../src/server/bundle/zip.ts'
+import { startStandInS3 } from '../src/server/testing/stand-in-s3.ts'
+import type { StandInS3 } from '../src/server/testing/stand-in-s3.ts'
 import {
   RunResult,
   RunsResult,
@@ -60,7 +62,8 @@ const ArchiveResult = z.object({
 })
 
 let root = ''
-let data: CliStore = { dataDir: '', database: '' }
+let data: CliStore
+let storage: StandInS3
 let large = ''
 let small = ''
 let workflowId = ''
@@ -89,9 +92,12 @@ test.beforeAll(async () => {
   const testInfo = test.info()
   const run = `${testInfo.workerIndex}-${Date.now()}`
   root = path.join(RUN_DIR, 'workflow-cli', run)
+  // A bucket belongs to one database, and the run's is the server's.
+  storage = await startStandInS3()
   data = {
     dataDir: path.join(root, 'data'),
     database: `${E2E_DATABASE}_cli_${run.replace('-', '_')}`,
+    bucket: storage.config,
   }
   mkdirSync(root, { recursive: true })
   await resetDatabase(data.database)
@@ -99,6 +105,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   rmSync(root, { recursive: true, force: true })
+  await storage.close()
   await removeDatabase(data.database)
 })
 

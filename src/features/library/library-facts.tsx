@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import type { SourceSummary } from '@/features/documents/document'
 import type { SourceUsage } from '@/features/library/use-source-usage'
 import { formatSize } from '@/lib/format-size'
-import type { ItemUser } from '@/server/services/used-items'
+import type { NamedItem } from '@/features/pipeline/named-item'
 
 const LINK_CLASS =
   'flex min-w-0 items-center gap-2 rounded-sm text-body-md text-link outline-none hover:text-link-active focus-visible:ring-[3px] focus-visible:ring-ring/50'
@@ -67,7 +67,7 @@ export function SelectionFacts({
   )
 }
 
-function UserLink({ user }: { user: ItemUser }): React.JSX.Element {
+function UserLink({ user }: { user: NamedItem }): React.JSX.Element {
   if (user.kind === 'document') {
     return (
       <Link to="/documents/$id" params={{ id: user.id }} className={LINK_CLASS}>

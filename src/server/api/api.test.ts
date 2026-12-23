@@ -10,69 +10,29 @@ import { apiContract } from '@/features/api/contract'
 import type { ErrorCode } from '@/features/api/error-codes'
 import type { KeybindingsFile } from '@/features/keybindings/keybindings-file'
 
-import { MemoryIdempotencyDao } from '../dao/memory/idempotency-dao.ts'
-import { MemoryKeybindingDao } from '../dao/memory/keybinding-dao.ts'
-import type { Actor } from '../domain/actor.ts'
-import { systemClock } from '../domain/clock.ts'
-import { KeybindingHandler } from '../handlers/keybinding-handler.ts'
-import { MemoryLogger } from '../http/logger.ts'
-import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
 import { RATE_LIMITS } from '../limits/rate-limits.ts'
-import { IdempotencyService } from '../services/idempotency-service.ts'
-import { KeybindingService } from '../services/keybinding-service.ts'
-import { DescribedApi } from '../testing/described-api.ts'
-import { RecordingPublisher } from '../testing/fakes.ts'
-import { createApi } from './api.ts'
+import { API_URL, ApiHarness } from '../testing/api-harness.ts'
 import { describeApi } from './openapi-document.ts'
 
-const BASE_URL = 'http://localhost/api/v1'
+const BASE_URL = API_URL
 const KEYBINDINGS_URL = `${BASE_URL}/keybindings`
-const ADDRESS = '127.0.0.1'
 const NOTHING_CHANGED: KeybindingsFile = { version: 1, bindings: {} }
 
-let actor: Actor | null
-let api: DescribedApi
-let logger: MemoryLogger
-let changes: RecordingPublisher
-let dao: MemoryKeybindingDao
+let harness: ApiHarness
 
 /** What the tests had each endpoint answer, so nothing its document promises is left untried. */
 const answered = new Set<string>()
 
 afterAll(() => {
-  expect(api.untried()).toEqual([])
+  expect(harness.api.untried('/keybindings')).toEqual([])
 })
 
 beforeEach(async () => {
-  actor = { userId: 'ann', name: 'Ann' }
-  logger = new MemoryLogger()
-  changes = new RecordingPublisher()
-  dao = new MemoryKeybindingDao()
-  const keybindings = new KeybindingService({
-    keybindings: dao,
-    clock: systemClock,
-    changes,
-  })
-  api = await DescribedApi.of(
-    apiContract,
-    createApi({
-      guard: {
-        auth: { getActor: async () => actor },
-        logger,
-        rateLimiter: new MemoryRateLimiter(() => 0),
-      },
-      idempotency: new IdempotencyService({
-        keys: new MemoryIdempotencyDao(),
-        clock: systemClock,
-      }),
-      handlers: { keybindings: new KeybindingHandler(keybindings) },
-    }),
-    answered,
-  )
+  harness = await ApiHarness.start(answered)
 })
 
 function send(request: Request): Promise<Response> {
-  return api.handle(request, ADDRESS)
+  return harness.handle(request)
 }
 
 function get(): Promise<Response> {
@@ -132,12 +92,14 @@ describe('the keyboard shortcuts endpoints', () => {
       overrides: { bindings: { 'edit.redo': ['alt+y'] } },
       effective: { 'edit.redo': ['alt+y'] },
     })
-    expect(changes.eventsFor('ann')).toEqual([{ type: 'keybindings.changed' }])
+    expect(harness.changes.eventsFor('ann')).toEqual([
+      { type: 'keybindings.changed' },
+    ])
   })
 
   it('keep each person to their own', async () => {
     await put(change({ 'edit.redo': ['alt+y'] }))
-    actor = { userId: 'bob', name: 'Bob' }
+    harness.actor = { userId: 'bob', name: 'Bob' }
     expect(await (await get()).json()).toMatchObject({
       overrides: NOTHING_CHANGED,
     })
@@ -200,7 +162,7 @@ describe('two tabs changing the keyboard shortcuts', () => {
 
 describe('every endpoint', () => {
   it('refuses someone who is not signed in', async () => {
-    actor = null
+    harness.actor = null
     await expectFailure(
       await get(),
       401,
@@ -259,7 +221,7 @@ describe('every endpoint', () => {
   })
 
   it('hides what went wrong inside, and logs it', async () => {
-    dao.findByOwner = async () => {
+    harness.keybindings.findByOwner = async () => {
       throw new Error('password=secret')
     }
     await expectFailure(
@@ -268,7 +230,7 @@ describe('every endpoint', () => {
       'internal_error',
       'Something went wrong. Try again.',
     )
-    expect(logger.lines).toContainEqual(
+    expect(harness.logger.lines).toContainEqual(
       expect.objectContaining({ level: 'error', message: 'password=secret' }),
     )
   })
@@ -315,7 +277,9 @@ describe('the OpenAPI document', () => {
       for (const operation of [path?.put, path?.patch]) {
         if (operation === undefined) continue
         const { operationId, requestBody, responses } = operation
-        expect(JSON.stringify(requestBody), operationId).toContain('"revision"')
+        expect(JSON.stringify(requestBody), operationId).toMatch(
+          /"required":\[[^\]]*"(revision|detailsRevision)"/,
+        )
         expect(JSON.stringify(responses?.['409']), operationId).toContain(
           '"out_of_date"',
         )
@@ -330,6 +294,14 @@ describe('the OpenAPI document', () => {
       '"enum":["key_in_use","out_of_date"]',
     )
     expect(JSON.stringify(refused)).toContain('changed since the revision')
+  })
+
+  it('has the answers of every endpoint tried by a test', async () => {
+    const { paths } = await describeApi(apiContract)
+    const tried = ['/documents', '/drawing', '/keybindings', '/workflows']
+    for (const path of Object.keys(paths ?? {})) {
+      expect(tried).toContain(`/${path.split('/')[1]}`)
+    }
   })
 
   it('breaks no app written for the saved one', async () => {

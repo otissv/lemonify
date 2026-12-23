@@ -3,6 +3,7 @@ import pg from 'pg'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { MIGRATIONS } from '../../../migrations/index'
+import { PostgresDatabaseIdentityDao } from '../dao/postgres/database-identity-dao'
 import { createTestDatabase } from '../testing/test-database'
 import type { TestDatabase } from '../testing/test-database'
 import { connectionSettings } from './connection'
@@ -24,6 +25,7 @@ const TABLES = [
   'jobs',
   'results',
   'keybindings',
+  'database_identity',
 ]
 
 let test: TestDatabase
@@ -75,6 +77,22 @@ describe('migrations', () => {
     const names = MIGRATIONS.map((migration) => migration.name)
     expect(new Set(names).size).toBe(names.length)
     expect([...names].sort()).toEqual(names)
+  })
+
+  it('give the database one id of its own, and no second one', async () => {
+    const identity = new PostgresDatabaseIdentityDao(test.database)
+    const { id, name } = await identity.read()
+    expect(name).toBe(test.config.database)
+
+    await migrateToLatest(test.database)
+
+    expect(await identity.read()).toEqual({ id, name })
+    await expect(
+      test.database('database_identity').insert({ only_row: true }),
+    ).rejects.toThrow(/unique/)
+    await expect(
+      test.database('database_identity').insert({ only_row: false }),
+    ).rejects.toThrow(/only_row/)
   })
 
   it('run again without changing anything', async () => {

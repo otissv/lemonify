@@ -24,6 +24,7 @@ import { ValkeyRateLimiter } from './limits/valkey-rate-limiter.ts'
 import { ValkeyConnectionCounts } from './realtime/connection-counts.ts'
 import { OtherServers } from './realtime/other-servers.ts'
 import { startRealtimeServer } from './realtime/realtime-server.ts'
+import { r2Environment } from './storage/r2-config.ts'
 import { FakeImageEngine, FakeWorkerProcess } from './testing/fakes.ts'
 import { startStandInS3 } from './testing/stand-in-s3.ts'
 import type { StandInS3 } from './testing/stand-in-s3.ts'
@@ -72,13 +73,14 @@ afterEach(async () => {
 /** A web server with a disk of its own, on the database, Valkey and R2 the other uses. */
 async function startServer(name: string): Promise<Server> {
   const logger = new MemoryLogger()
-  const config = {
-    ...loadConfig(
-      { ...environment, LEMONIFY_DATA_DIR: path.join(root, name) },
-      2,
-    ),
-    r2: s3.config,
-  }
+  const config = loadConfig(
+    {
+      ...environment,
+      ...r2Environment(s3.config),
+      LEMONIFY_DATA_DIR: path.join(root, name),
+    },
+    2,
+  )
   const valkey = await Valkey.connect(
     { ...loadValkeyConfig(readEnvironment()), prefix },
     logger,

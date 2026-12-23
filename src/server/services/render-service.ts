@@ -23,6 +23,11 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
 import { requireCompletePlan } from '../jobs/handlers/export-handler.ts'
 import { JobKind } from '../jobs/job-types.ts'
 import type { JobPayload, JobRecord } from '../jobs/job-types.ts'
+import {
+  PlanInputQuerySchema,
+  drawingPartParams,
+  queryOfPart,
+} from '@/features/pipeline/plan/plan-inputs'
 import type {
   PlanInputQuery,
   PlanInputs,
@@ -38,12 +43,14 @@ import type { RenderStore } from '../tools/render-store.ts'
 import { StoredPyramids } from '../tools/stored-pyramids.ts'
 import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import { RenderError } from '../tools/render-error.ts'
+import { checkedInput } from './checked-input.ts'
 import type { JobService, JobView } from './job-service.ts'
 import { toView } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
 import { WorkerPool } from '@/features/ai/ai-tools'
 import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 
+const BAD_PART = 'That is not something a document is drawn with.'
 const MISSING_DOCUMENT = 'That image does not exist.'
 const MISSING_WORKFLOW = 'That workflow does not exist.'
 const MISSING_RENDER = 'That picture is not available. Request it again.'
@@ -525,6 +532,15 @@ export class RenderService {
    */
   async planInputs(actor: Actor, documentId: string): Promise<PlanInputs> {
     return this.#deps.planner.inputs(await this.#owned(actor, documentId))
+  }
+
+  /** The one thing an address asks for; see `planInput`. */
+  async drawingPart(actor: Actor, address: unknown): Promise<PlanInputs> {
+    const part = checkedInput(drawingPartParams, address, BAD_PART)
+    return this.planInput(
+      actor,
+      checkedInput(PlanInputQuerySchema, queryOfPart(part), BAD_PART),
+    )
   }
 
   /** One thing planning reads that the browser has not seen yet, answered for the User: null when it is gone or not theirs. */

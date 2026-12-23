@@ -96,9 +96,30 @@ export class LocalCopies {
     await this.#clear()
   }
 
-  async remove(kind: string, name: string): Promise<void> {
-    await this.#options.objects.remove(`${kind}/${name}`)
-    await rm(this.#fileOf(kind, name), { force: true })
+  /**
+   * Removes the file unless `isUsed`, and says whether it did. Whoever stores
+   * a file says that it is used first, and then stores nothing when it is
+   * there, so one that came to be used while it was removed is put back.
+   */
+  async removeUnused(
+    kind: string,
+    name: string,
+    isUsed: () => Promise<boolean>,
+  ): Promise<boolean> {
+    if (await isUsed()) return false
+    if (!(await this.has(kind, name))) return false
+    const file = this.#fileOf(kind, name)
+    const aside = `${file}.${randomUUID()}.partial`
+    await copyFile(file, aside)
+    try {
+      await this.#options.objects.remove(`${kind}/${name}`)
+      await rm(file, { force: true })
+      if (!(await isUsed())) return true
+      await this.keep(kind, name, aside)
+      return false
+    } finally {
+      await rm(aside, { force: true })
+    }
   }
 
   async list(kind: string): Promise<StoredObject[]> {

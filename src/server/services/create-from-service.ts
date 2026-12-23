@@ -30,12 +30,21 @@ import type {
 } from '@/features/workflows/create-from'
 import type { PixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { MAX_WORKFLOW_NAME_LENGTH } from '@/features/workflows/workflow'
+import {
+  documentFromWorkflowSchema,
+  embeddedLayerSchema,
+  embeddedWorkflowSchema,
+  inputLayersQuerySchema,
+  workflowFromDocumentSchema,
+} from '@/features/workflows/create-from-requests'
+import type { InputLayerCandidate } from '@/features/workflows/create-from-requests'
 import { uniqueName } from '@/lib/unique-name'
 
 import type { SourceDao } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import { requireOwned } from '../domain/ownership.ts'
 import { ValidationError } from '../errors.ts'
+import { checkedInput } from './checked-input.ts'
 import type { DocumentService } from './document-service.ts'
 import type { ItemRef } from './used-items.ts'
 import type { WorkflowService, WorkflowView } from './workflow-service.ts'
@@ -43,14 +52,15 @@ import type { WorkflowService, WorkflowView } from './workflow-service.ts'
 const MISSING_IMAGE = 'That image does not exist.'
 const EMPTY_PIXEL_LAYER = 'Pixel layer'
 
-/** A pixel layer that can become a new workflow's input layer, by the name it is shown by. */
-export type InputLayerCandidate = { id: string; name: string }
 const USES_WORKFLOW =
   'That layer uses a workflow: make a document from it instead.'
 const USES_DOCUMENT =
   'That layer uses a document: make a workflow from it instead.'
 const NOT_CONVERTIBLE =
   'Only a document layer or a workflow layer can be converted to an embedded document layer.'
+
+const BAD_SOURCE = 'Say what to make it from.'
+const BAD_LAYER = 'Name the layer.'
 
 /** A name as long as a step's may be. */
 function stepName(name: string): string {
@@ -146,6 +156,64 @@ export class CreateFromService {
 
   constructor(deps: CreateFromServiceDependencies) {
     this.#deps = deps
+  }
+
+  /** The layers a request asks about; see `inputLayerCandidates`. */
+  async inputLayers(
+    actor: Actor,
+    documentId: string,
+    input: unknown,
+  ): Promise<InputLayerCandidate[]> {
+    const { stepId } = checkedInput(inputLayersQuerySchema, input, BAD_LAYER)
+    return this.inputLayerCandidates(actor, documentId, stepId)
+  }
+
+  /** Makes the workflow a request asks for; see `workflowFromDocument`. */
+  async makeWorkflow(actor: Actor, input: unknown): Promise<WorkflowView> {
+    const { documentId, ...options } = checkedInput(
+      workflowFromDocumentSchema,
+      input,
+      BAD_SOURCE,
+    )
+    return this.workflowFromDocument(actor, documentId, options)
+  }
+
+  /** Makes the document a request asks for; see `documentFromWorkflow`. */
+  async makeDocument(actor: Actor, input: unknown): Promise<DocumentView> {
+    const { workflowId, ...options } = checkedInput(
+      documentFromWorkflowSchema,
+      input,
+      BAD_SOURCE,
+    )
+    return this.documentFromWorkflow(actor, workflowId, options)
+  }
+
+  /** One of a document's layers as a request asks to embed it; see `layerAsEmbedded`. */
+  async embedLayer(
+    actor: Actor,
+    documentId: string,
+    input: unknown,
+  ): Promise<EmbeddedDocumentStep> {
+    const { stepId } = checkedInput(embeddedLayerSchema, input, BAD_LAYER)
+    return this.layerAsEmbedded(
+      actor,
+      { kind: 'document', id: documentId },
+      stepId,
+    )
+  }
+
+  /** A workflow, or one of its layers, as a request asks to embed it. */
+  async embedWorkflow(
+    actor: Actor,
+    workflowId: string,
+    input: unknown,
+  ): Promise<EmbeddedDocumentStep> {
+    const asked = checkedInput(embeddedWorkflowSchema, input, BAD_LAYER)
+    if ('stepId' in asked) {
+      const holder = { kind: 'workflow', id: workflowId } as const
+      return this.layerAsEmbedded(actor, holder, asked.stepId)
+    }
+    return this.workflowAsEmbedded(actor, workflowId, asked.sourceId)
   }
 
   /**
@@ -259,7 +327,7 @@ export class CreateFromService {
       options.name ??
       uniqueName(
         sourceName(workflow.pipeline, options.stepId, workflow.name),
-        await documents.list(actor),
+        await documents.names(actor),
         MAX_DOCUMENT_NAME_LENGTH,
       )
     return documents.createFromPipeline(actor, name, pipeline)

@@ -50,19 +50,21 @@ All agreed on 2026-12-22.
 
 ## 1. Query in the app
 
-- [ ] Add `@tanstack/react-query` and `@tanstack/react-router-ssr-query`, the second so pages still arrive from the server with their data. One `QueryClient` for each request on the server and one for each tab in the browser, so no person's data reaches another.
-- [ ] One place for the query keys and options of each kind of data, used by routes, components and live updates alike.
-- [ ] Tests first: a Playwright spec that counts server function requests, holding the numbers this to-do ends with: 0 on hover, 1 when any layer is hidden, the bottom one included (decision 7). Measure opening a library image before and after, and hold the number it ends with.
+- [x] Add `@tanstack/react-query` and `@tanstack/react-router-ssr-query`, the second so pages still arrive from the server with their data. One `QueryClient` for each request on the server and one for each tab in the browser, so no person's data reaches another.
+- [ ] One place for the query keys and options of each kind of data, used by routes, components and live updates alike. Done for documents, AI tools and the session; each other kind comes with its resource.
+- [x] Tests first: a Playwright spec that counts server function requests, holding the numbers this to-do ends with: 0 on hover, 1 when any layer is hidden, the bottom one included (decision 7). Measure opening a library image before and after, and hold the number it ends with: over 30 before, 6 now (`e2e/requests.spec.ts`).
 
 ## 2. AI tools, and the session on hover
 
-- [ ] One server function that answers the AI tools with their models, read once per tab, in place of `loadAiToolEntries` and the second `listAiTools` in the document and workflow routes (decision 3).
-- [ ] The root route does not ask for the session when a link is only preloaded; it still does on every real visit (decision 5).
+- [x] One server function that answers the AI tools with their models, read once per tab, in place of `loadAiToolEntries` and the second `listAiTools` in the document and workflow routes (decision 3).
+- [x] The root route does not ask for the session when a link is only preloaded; it still does on every real visit (decision 5).
 
 ## 3. Documents, workflows and key bindings
 
+Every item here is done for documents. What stays open is workflows and key bindings, which move with their endpoints in section 4 of the [API to-do](api-todo.md).
+
 - [ ] The document list, workflow list and key bindings are three queries, read in place of the root route's `useLoaderData()` (decision 1).
-- [ ] A change updates its own row of the list from the expected result, then from the reply, without reading the list again; the live update for a change this tab made is ignored (decision 7). Tests: one request for a rename, a move and hiding the bottom layer; a refused change puts the row back.
+- [ ] A change updates its own row of the list from the expected result (the original image from the reply only), then from the reply, without reading the list again; the live update for a change this tab made is ignored (decision 7). Tests: one request for a rename, a move and hiding the bottom layer; a refused change puts the row back.
 - [ ] `documents.changed`, `workflows.changed` and `keybindings.changed` each mark only their own query out of date, once no change to it is still being sent (decisions 4 and 7).
 - [ ] Rename, reorder and delete, and saving key bindings, are Query mutations (decision 6). `pending-edits-store.ts` is removed.
 - [ ] Tests: a live update that arrives while a rename is being sent never shows the old name; a refused rename puts the old name back and says why.
@@ -99,5 +101,5 @@ All agreed on 2026-12-22.
 
 ## 8. Documentation
 
-- [ ] `docs/architecture.md`: who owns which data and why (decision 1). `docs/live-updates.md`: what a tab does with each event now. `README.md`: `src/store/` is for what exists only in the browser and the documents being edited.
-- [ ] `CLAUDE.md`: the rule of decision 1, so new features follow it.
+- [x] `docs/architecture.md`: who owns which data and why (decision 1). `docs/live-updates.md`: what a tab does with each event now. `README.md`: `src/store/` is for what exists only in the browser and the documents being edited.
+- [x] `CLAUDE.md`: the rule of decision 1, so new features follow it.

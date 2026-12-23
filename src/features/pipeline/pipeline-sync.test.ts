@@ -4,7 +4,7 @@ import {
   changeDocument,
   getDocument,
   undoDocument,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import type { DocumentView } from '@/features/documents/document'
 import type { HistoryPatch } from '@/features/pipeline/document-change'
 import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
@@ -14,13 +14,14 @@ import {
   isNewer,
   loadDocument,
   reconcilePipeline,
+  refreshUsedNames,
   settlePipeline,
   undoEdit,
 } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { currentPipeline, usePipelineStore } from '@/store/pipeline-store'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
@@ -55,6 +56,8 @@ function view(
     sources: [],
     pipeline: pipelineOf(...steps),
     revision,
+    detailsRevision: 0,
+    used: [],
     canUndo: history.undo.length > 0 || history.undoBeyond,
     canRedo: history.redo.length > 0 || history.redoBeyond,
     history,
@@ -93,12 +96,9 @@ describe('document sync', () => {
       blur,
     ])
     await done
-    expect(changeDocument).toHaveBeenCalledWith({
-      data: {
-        id: 'd1',
-        revision: 0,
-        change: { type: 'add-step', step: blur, index: 0 },
-      },
+    expect(changeDocument).toHaveBeenCalledWith('d1', {
+      revision: 0,
+      change: { type: 'add-step', step: blur, index: 0 },
     })
     expect(session().confirmed.revision).toBe(1)
     expect(session().pending).toEqual([])
@@ -126,6 +126,23 @@ describe('document sync', () => {
     expect(session().pending).toEqual([])
   })
 
+  it('asks what the documents its layers use are called now, only when a layer uses one', async () => {
+    vi.mocked(getDocument).mockClear()
+    await refreshUsedNames('document')
+    expect(getDocument).not.toHaveBeenCalled()
+
+    const badge = { kind: 'document' as const, id: 'd2', name: 'Badge' }
+    usePipelineStore.getState().nameUsed('d1', badge)
+    vi.mocked(getDocument).mockResolvedValue({
+      ...view(0, []),
+      used: [{ ...badge, name: 'Logo' }],
+    })
+    await refreshUsedNames('workflow')
+    expect(getDocument).not.toHaveBeenCalled()
+    await refreshUsedNames('document')
+    expect(session().confirmed.used).toEqual([{ ...badge, name: 'Logo' }])
+  })
+
   it('has nothing to wait for when no edit is on its way', async () => {
     await expect(settlePipeline('d1')).resolves.toBeUndefined()
   })
@@ -141,7 +158,7 @@ describe('document sync', () => {
     await Promise.all([first, second])
     const revisions = vi
       .mocked(changeDocument)
-      .mock.calls.map(([{ data }]) => data.revision)
+      .mock.calls.map(([, { revision }]) => revision)
     expect(revisions).toEqual([0, 1])
     expect(session().confirmed.pipeline.steps).toEqual([blur, flip])
   })
@@ -168,9 +185,7 @@ describe('document sync', () => {
     usePipelineStore.getState().confirmDocument(view(1, [], UNDOABLE), true)
     vi.mocked(undoDocument).mockResolvedValue(view(2, []))
     await undoEdit('d1')
-    expect(undoDocument).toHaveBeenCalledWith({
-      data: { id: 'd1', revision: 1 },
-    })
+    expect(undoDocument).toHaveBeenCalledWith('d1', 1)
     expect(session().confirmed.revision).toBe(2)
   })
 
@@ -248,12 +263,9 @@ describe('document sync', () => {
 
       await applyEdit('d1', { type: 'add-step', step: blur, index: 0 })
 
-      expect(changeDocument).toHaveBeenNthCalledWith(2, {
-        data: {
-          id: 'd1',
-          revision: 1,
-          change: { type: 'add-step', step: blur, index: 0 },
-        },
+      expect(changeDocument).toHaveBeenNthCalledWith(2, 'd1', {
+        revision: 1,
+        change: { type: 'add-step', step: blur, index: 0 },
       })
       expect(session().confirmed.revision).toBe(2)
       expect(session().pending).toEqual([])
@@ -278,12 +290,9 @@ describe('document sync', () => {
       await Promise.all([first, second])
 
       expect(changeDocument).toHaveBeenCalledTimes(2)
-      expect(changeDocument).toHaveBeenLastCalledWith({
-        data: {
-          id: 'd1',
-          revision: 2,
-          change: { type: 'add-step', step: blur, index: 0 },
-        },
+      expect(changeDocument).toHaveBeenLastCalledWith('d1', {
+        revision: 2,
+        change: { type: 'add-step', step: blur, index: 0 },
       })
       expect(session().confirmed.revision).toBe(3)
     })

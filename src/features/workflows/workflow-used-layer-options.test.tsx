@@ -2,14 +2,16 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ItemNamesContext } from '@/features/documents/item-names'
 import {
   createDocumentLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import { convertLayer } from '@/features/create-from/convert-layer'
 import { WorkflowLayerOptions } from '@/features/workflows/workflow-layer-options'
+import { usePipelineStore } from '@/store/pipeline-store'
+import { workflowView } from '@/test/workflow-fixtures'
 
 const navigate = vi.fn()
 
@@ -22,21 +24,22 @@ vi.mock('@tanstack/react-router', async (original) => ({
   useNavigate: () => navigate,
 }))
 
-const ITEMS = {
-  documents: [{ id: 'd2', name: 'Badge' }],
-  workflows: [{ id: 'w2', name: 'Brand' }],
-}
+const USED: NamedItem[] = [
+  { kind: 'document', id: 'd2', name: 'Badge' },
+  { kind: 'workflow', id: 'w2', name: 'Brand' },
+]
 
 function show(step: LayerStep, onChange = vi.fn()): typeof onChange {
+  usePipelineStore
+    .getState()
+    .confirmWorkflow({ ...workflowView('w9'), used: USED }, true)
   render(
-    <ItemNamesContext value={ITEMS}>
-      <WorkflowLayerOptions
-        workflowId="w9"
-        step={step}
-        imageName={(id) => (id === 's1' ? 'logo.png' : id)}
-        onChange={onChange}
-      />
-    </ItemNamesContext>,
+    <WorkflowLayerOptions
+      workflowId="w9"
+      step={step}
+      imageName={(id) => (id === 's1' ? 'logo.png' : id)}
+      onChange={onChange}
+    />,
   )
   return onChange
 }

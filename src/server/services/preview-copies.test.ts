@@ -9,6 +9,7 @@ import { createAiStep } from '@/features/pipeline/pipeline'
 import { renderCacheDir, sourcesDir } from '../config/config.ts'
 import { ResultKind } from '../dao/result-dao.ts'
 import { JobKind, JobState, isTerminal } from '../jobs/job-types.ts'
+import { R2ObjectStorage } from '../storage/r2-object-storage.ts'
 import { RenderKind } from '../tools/render-store.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
@@ -111,11 +112,28 @@ describe('preview copies (decision 4)', () => {
     expect(await exists(copyFile(key))).toBe(true)
   })
 
-  it('are made again when asked for after the cache let one go', async () => {
+  it('are fetched from the bucket after this server let one go', async () => {
     const source = await t.uploadImage(t.ann)
     await t.app.scheduler.start()
     await copiesMade()
     await rm(copyFile(source.contentHash))
+
+    const tile = await t.app.previewCopies.sourceTile(t.ann, source.id, FIRST)
+
+    expect(tile.mediaType).toBe('image/webp')
+    expect(t.imageEngine.copies).toHaveLength(1)
+  })
+
+  it('are made again when asked for after the bucket let one go too', async () => {
+    const source = await t.uploadImage(t.ann)
+    await t.app.scheduler.start()
+    await copiesMade()
+    await rm(copyFile(source.contentHash))
+    const bucket = new R2ObjectStorage(t.app.config.r2)
+    await bucket.remove(
+      `renders/${RenderKind.PreviewCopy}/${source.contentHash}`,
+    )
+    bucket.close()
 
     const tile = await t.app.previewCopies.sourceTile(t.ann, source.id, FIRST)
 

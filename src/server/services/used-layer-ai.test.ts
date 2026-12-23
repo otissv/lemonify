@@ -36,7 +36,11 @@ function upscale() {
 async function document(name: string, steps: PipelineStep[] = []) {
   const source = await t.uploadImage(t.ann)
   const created = await t.app.documents.create(t.ann, source.id)
-  let view = await t.app.documents.rename(t.ann, created.id, name)
+  await t.app.documents.update(t.ann, created.id, {
+    detailsRevision: created.detailsRevision,
+    name,
+  })
+  let view = await t.app.documents.get(t.ann, created.id)
   for (const step of steps) {
     view = await t.app.documents.change(t.ann, created.id, view.revision, {
       type: 'add-step',

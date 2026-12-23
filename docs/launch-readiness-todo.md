@@ -30,9 +30,9 @@ Added 2026-11-30. Deferred until release is near: none is to be decided before t
 
 ## 4. Backups
 
-- [ ] With files in R2, back up the bucket too, or turn on its own protection against deletes.
-- [ ] Back up the database and the image files together, since each is useless without the other, on a schedule and away from the machine.
-- [ ] Restore one on a clean machine, write down the steps, and repeat it regularly.
+- [ ] Back up the R2 bucket, or turn on its own protection against deletes.
+- [ ] Back up the database and the bucket together, since each is useless without the other, on a schedule and away from the machine.
+- [ ] Restore one on a clean machine, write down the steps, and repeat it regularly. A database restored under another name needs `pnpm bucket:claim <bucket>` ([architecture](architecture.md#where-files-are-kept)).
 
 ## 5. Automatic checks
 

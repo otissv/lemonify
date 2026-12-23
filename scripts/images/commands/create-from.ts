@@ -10,7 +10,7 @@ import type { App } from '../../../src/server/composition.ts'
 import type { Actor } from '../../../src/server/domain/actor.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import type { WorkflowView } from '../../../src/server/services/workflow-service.ts'
-import type { InputLayerCandidate } from '../../../src/server/services/create-from-service.ts'
+import type { InputLayerCandidate } from '../../../src/features/workflows/create-from-requests.ts'
 
 const id = z.string().min(1)
 

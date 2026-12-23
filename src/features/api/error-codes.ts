@@ -42,6 +42,18 @@ export const ERROR_CODES = {
     status: 409,
     meaning: 'A key would belong to more than one action.',
   },
+  document_in_use: {
+    status: 409,
+    meaning: 'A layer of another document or a workflow uses this document.',
+  },
+  workflow_in_use: {
+    status: 409,
+    meaning: 'A layer of a document or another workflow uses this workflow.',
+  },
+  name_in_use: {
+    status: 409,
+    meaning: 'Another one of yours has this name.',
+  },
   request_in_progress: {
     status: 409,
     meaning: 'A request with this Idempotency-Key is still being worked on.',
@@ -65,6 +77,8 @@ export const ERROR_CODES = {
     status: 422,
     meaning: 'There is no action with that id.',
   },
+  nothing_to_undo: { status: 422, meaning: 'Every change is undone already.' },
+  nothing_to_redo: { status: 422, meaning: 'No undone change is left.' },
   idempotency_key_reused: {
     status: 422,
     meaning: 'This Idempotency-Key was used for a different request.',

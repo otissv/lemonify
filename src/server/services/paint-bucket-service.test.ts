@@ -35,7 +35,7 @@ import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import { NotFoundError, ValidationError } from '../errors'
 import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
-import { FileSourceStore } from '../tools/source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { DocumentService } from './document-service'
 import { PaintBucketService } from './paint-bucket-service'
 import { UsedItems } from './used-items'
@@ -155,7 +155,7 @@ beforeEach(async () => {
   bucket = new PaintBucketService({
     documents: documentDao,
     sources,
-    sourceStore: new FileSourceStore(root),
+    sourceStore: testSourceStore(root),
   })
 })
 

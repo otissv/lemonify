@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { MAX_HISTORY_ENTRIES } from '@/features/pipeline/document-change'
 
 /**
@@ -19,6 +21,15 @@ export type EditHistory<Patch> = {
   redo: ReadonlyArray<Patch>
   undoBeyond: boolean
   redoBeyond: boolean
+}
+
+export function editHistorySchema<TPatch extends z.ZodType>(patch: TPatch) {
+  return z.object({
+    undo: z.array(patch).readonly(),
+    redo: z.array(patch).readonly(),
+    undoBeyond: z.boolean(),
+    redoBeyond: z.boolean(),
+  })
 }
 
 export const EMPTY_EDIT_HISTORY: EditHistory<never> = {

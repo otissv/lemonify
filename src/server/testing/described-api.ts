@@ -12,6 +12,7 @@ import { failureSchema } from '@/features/api/failure'
 
 import { isAt } from '../api/api-addresses.ts'
 import type { Api } from '../api/api-server.ts'
+import { SHARED } from '../api/api-schemas.ts'
 import { describeApi } from '../api/openapi-document.ts'
 
 const FIRST_ERROR_STATUS = 400
@@ -70,14 +71,13 @@ export class DescribedApi {
   readonly #api: Api
   readonly #operations: ReadonlyArray<Described>
   readonly #seen: Set<string>
+  readonly #shared: object
+  readonly #shapes = new WeakMap<object, z.ZodType>()
 
-  private constructor(
-    api: Api,
-    operations: ReadonlyArray<Described>,
-    seen: Set<string>,
-  ) {
+  private constructor(api: Api, document: OpenAPI.Document, seen: Set<string>) {
     this.#api = api
-    this.#operations = operations
+    this.#operations = operationsOf(document)
+    this.#shared = document.components?.schemas ?? {}
     this.#seen = seen
   }
 
@@ -87,11 +87,7 @@ export class DescribedApi {
     api: Api,
     seen: Set<string> = new Set(),
   ): Promise<DescribedApi> {
-    return new DescribedApi(
-      api,
-      operationsOf(await describeApi(contract)),
-      seen,
-    )
+    return new DescribedApi(api, await describeApi(contract), seen)
   }
 
   async handle(request: Request, address: string): Promise<Response> {
@@ -112,10 +108,11 @@ export class DescribedApi {
     return response
   }
 
-  /** What the document promises and no test had answered: each endpoint's success and each of its own codes. */
-  untried(): string[] {
+  /** What the document promises of the endpoints under these addresses and no test had answered: each endpoint's success and each of its own codes. */
+  untried(...addresses: string[]): string[] {
     const untried: string[] = []
-    for (const { name, responses } of this.#operations) {
+    for (const { name, path, responses } of this.#operations) {
+      if (!addresses.some((address) => path.startsWith(address))) continue
       for (const [status, response] of Object.entries(responses)) {
         if (Number(status) < FIRST_ERROR_STATUS) {
           if (!this.#seen.has(`${name} ${status}`)) {
@@ -132,6 +129,21 @@ export class DescribedApi {
     return untried
   }
 
+  /** The schema with the document's shared ones where Zod looks for them, made once. */
+  #shaped(schema: object): z.ZodType {
+    const known = this.#shapes.get(schema)
+    if (known !== undefined) return known
+    const local = JSON.parse(
+      JSON.stringify({ ...schema, $defs: this.#shared }).replaceAll(
+        SHARED,
+        '#/$defs/',
+      ),
+    )
+    const shaped = z.fromJSONSchema(local)
+    this.#shapes.set(schema, shaped)
+    return shaped
+  }
+
   async #check({ name, responses }: Described, response: Response) {
     const { status } = response
     const described = responses[String(status)]
@@ -144,7 +156,7 @@ export class DescribedApi {
       return
     }
     const body: unknown = await response.clone().json()
-    const checked = z.fromJSONSchema(schema as never).safeParse(body)
+    const checked = this.#shaped(schema).safeParse(body)
     if (!checked.success) {
       throw new Error(
         `${name} answered ${status} with what it does not describe: ${checked.error.message}`,

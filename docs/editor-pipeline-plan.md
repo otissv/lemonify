@@ -16,10 +16,10 @@ All of it follows the production bar below: nothing transitional, and the old "v
   - What it does: A Document is a row with its Pipeline, `revision` and `history_cursor`; Edit history is reversible patches, at most 100 per Document, with a revision check on every change, undo and redo.
 - **Sources**
   - Where: `src/server/services/source-service.ts`, `src/server/tools/source-store.ts`, `src/routes/api/sources.ts`
-  - What it does: `POST /api/sources` takes raw bytes with `Content-Type` and `X-File-Name`, checks type, magic number, size and rate, and keeps the bytes once under `.data/sources/<content hash>`. `/api/sources/<id>` serves one after the ownership check.
+  - What it does: `POST /api/sources` takes raw bytes with `Content-Type` and `X-File-Name`, checks type, magic number, size and rate, and keeps the bytes once in the R2 bucket under `sources/<content hash>`. `/api/sources/<id>` serves one after the ownership check.
 - **Rendering**
   - Where: `src/server/render/`, `src/server/tools/image-engine.ts`, `render-store.ts`
-  - What it does: `planPipeline` finds where to start (the Source, or the last AI Step with a Result) and which Sharp Steps to apply: Steps that are off are left out, Layers are drawn onto the picture in order, Steps that are not set up or whose second image or layer image is missing are skipped with a plain-words reason, and an AI Step with no Result stops the walk. A preview applies the Steps to the real image, shrinks to at most 2560 px and writes a WebP; a thumbnail does the same at 96 px (shown at 48 px). Renders live in `.data/render-cache/`, named by a SHA-256 of the Source's content hash and the Steps up to that point, so equal keys mean equal pixels; the least recently used are removed over 2 GB.
+  - What it does: `planPipeline` finds where to start (the Source, or the last AI Step with a Result) and which Sharp Steps to apply: Steps that are off are left out, Layers are drawn onto the picture in order, Steps that are not set up or whose second image or layer image is missing are skipped with a plain-words reason, and an AI Step with no Result stops the walk. A preview applies the Steps to the real image, shrinks to at most 2560 px and writes a WebP; a thumbnail does the same at 96 px (shown at 48 px). Renders live in the R2 bucket under `renders/`, with copies in `.data/render-cache/`, named by a SHA-256 of the Source's content hash and the Steps up to that point, so equal keys mean equal pixels; the least recently used copies are removed over 2 GB.
 - **AI tools**
   - Where: `src/features/ai/ai-tools.ts`, `src/server/ai/`
   - What it does: A registry entry per tool (`AiToolRegistry`) and one `AiEngine` adapter per tool family. Upscale runs through `UpscaylCliEngine`: a batch is staged as hard links in a work folder, one CLI process runs it, and the finished PNGs are moved to their destinations; cancel stops the process group.
@@ -28,7 +28,7 @@ All of it follows the production bar below: nothing transitional, and the old "v
   - What it does: `Scheduler` with a CPU and a GPU pool, the pure `pickNextJob` fairness rule, `pickBatchCompanions` batching, liveness reaping, cancel polling and `onFinished`. Handlers: preview, thumbnail, export, ai-step, run-item.
 - **Results**
   - Where: `src/server/services/result-service.ts`, `src/server/tools/result-store.ts`
-  - What it does: AI Step outputs, exports and run images are kept in `.data/results/` until the User deletes them, with a per-User quota. `/api/results/<id>` downloads one.
+  - What it does: AI Step outputs, exports and run images are kept in the R2 bucket under `results/` until the User deletes them, with a per-User quota. `/api/results/<id>` downloads one.
 - **Workflows and runs**
   - Where: `src/server/services/workflow-service.ts`, `src/features/workflows/segments.ts`, `src/server/workflows/run-jobs.ts`
   - What it does: A run is one Job per Source per segment; the run's state is worked out from its Jobs.
@@ -63,7 +63,7 @@ Built. An opened image used to be spread across a memory-only id, a path hash an
 
 - **Standalone**: Lemonify keeps its own Postgres database and disk. It does not use the 365 CMS database or storage.
 - **Document record**: Permanent UUID, owner, Source reference, the Pipeline and the Edit history. Replaces `.data/file-edits/*.json`.
-- **Source**: Uploaded from the browser and kept as plain files in the folder `.data/sources/<content hash>` on the server (images are never stored as database blobs), so the same image uploaded twice is stored once. Replaces the native open dialog and the path registry.
+- **Source**: Uploaded from the browser and kept as plain files in the R2 bucket under `sources/<content hash>` (images are never stored as database blobs), so the same image uploaded twice is stored once. Replaces the native open dialog and the path registry.
 - **Export**: The browser downloads the full-size export Result. Replaces the server's native Save dialog. The CLI writes it to `--out` with the format and options set in the command.
 - **Image operands**: The boolean and join channel images in Step 5 are Sources too, uploaded or chosen from the User's own Sources. Replaces the system file dialog in the image chooser.
 - **Storage**: Postgres, with Knex migrations, so writes are atomic and Documents can be listed. The render cache stays as plain files.
@@ -160,7 +160,7 @@ One Postgres database (the `POSTGRES_` settings; the tables live in `POSTGRES_SC
 
 - **`sources`**
   - Columns: `id`, `owner_id`, `content_hash`, `file_name`, `media_type`, `bytes`, `width`, `height`, `created_at`
-  - Notes: Unique on (`owner_id`, `content_hash`), so one User uploading the same image twice gets the same Source. The bytes are one file, `.data/sources/<content_hash>`, shared by every row with that hash. Never updated.
+  - Notes: Unique on (`owner_id`, `content_hash`), so one User uploading the same image twice gets the same Source. The bytes are one file in the R2 bucket, `sources/<content_hash>`, shared by every row with that hash. Never updated.
 - **`documents`**
   - Columns: `id`, `owner_id`, `source_id`, `name`, `pipeline` (JSON), `revision`, `history_cursor`, `created_at`, `updated_at`
   - Notes: `pipeline` is the current Pipeline and is the truth; Edit history is only for undo and redo. `revision` rises by one on every change and is how two tabs avoid overwriting each other (see "Edit history patches").
@@ -186,7 +186,7 @@ One Postgres database (the `POSTGRES_` settings; the tables live in `POSTGRES_SC
   - Columns: `id`, `kind`, `owner_id`, `pool`, `priority`, `group_key`, `document_id`, `workflow_run_id`, `state`, `progress`, `payload` (JSON), `result` (JSON), `error`, `claimed_by`, `created_at`, `started_at`, `finished_at`
   - Notes: `group_key` is the Document id or the workflow run id, whichever the Job belongs to, and is what fairness groups by. `claimed_by` is the process (server or CLI) running it. `payload` and `result` are validated per `kind`.
 
-**Sources and the disk.** A Source row is the User's claim on the bytes. The file is written by `SourceStore` to a temporary name, checked, then renamed to `.data/sources/<content_hash>` (renaming is atomic, and an existing file with that hash is kept). Deleting a Source is refused while a Document uses it as its Source or as an operand (`document_operands`), or a Workflow's current definition uses it (`workflow_operands`); `SourceService` names those Documents and Workflows in the refusal; otherwise the row is deleted, and the file is removed after the transaction commits only when no other row has the same `content_hash`. Deleting a Document removes its Edit history and operands, never its Source.
+**Sources and the disk.** A Source row is the User's claim on the bytes. The file is written by `SourceStore` to a temporary name, checked, then stored in the R2 bucket as `sources/<content_hash>` (an existing file with that hash is kept). Deleting a Source is refused while a Document uses it as its Source or as an operand (`document_operands`), or a Workflow's current definition uses it (`workflow_operands`); `SourceService` names those Documents and Workflows in the refusal; otherwise the row is deleted, and the file is removed after the transaction commits only when no other row has the same `content_hash`. Deleting a Document removes its Edit history and operands, never its Source.
 
 The `results` table is described under "AI tools and Results". Job rows never own an image.
 
@@ -270,11 +270,11 @@ Adding a tool means one registry entry and one engine adapter. Services, the que
 
 - **Render**
   - What it is: A preview, a thumbnail, or a Sharp intermediate. Cheap to recompute.
-  - Stored in: `.data/render-cache/<key>`
+  - Stored in: `renders/<kind>/<key>` in the R2 bucket
   - Removed: By the cache's own 2 GB least-recently-used rule, at any time. Rebuilt on demand with no User action.
 - **Result**
   - What it is: An image that cost real work or that the User asked for: an AI Step's output, an Export, a workflow run's output.
-  - Stored in: `.data/results/<key>`
+  - Stored in: `results/<key>` in the R2 bucket
   - Removed: Only when the User deletes it, deletes its Document or workflow run, or clears unused Results. Never evicted.
 
 The `results` table holds `id`, `owner_id`, `kind` (`ai-step`, `export`, `run-item`), `key` (the same content hash used for Render keys), `document_id`, `step_id`, `workflow_run_id` (each nullable), `file_name`, `media_type`, `bytes` and `created_at`. As with Sources, one file serves every row with the same `key`, and the file is removed after the transaction commits only when no row is left for that key.
@@ -306,7 +306,7 @@ Everything is defined next to the services as TypeScript interfaces; a DAO or to
 - **`SourceStore` (tool)**: `put(stream)` returns the content hash, size and detected type; `open(hash)`; `remove(hash)`
 - **`ImageEngine` (tool)**: `describe(path)`, `render(sourcePath, steps, output)` for a Sharp segment, with the same behaviour as today's `planPipeline` and `renderPreview`
 - **`AiEngine` (tool)**: `run(toolId, requests, onProgress)` for one or more images that share a tool, model and settings, returning a handle that can be cancelled; `listModels(toolId)`. One adapter per AI tool family; Upscayl is the first
-- **`ResultStore` (tool)**: `put(file)` moves a finished file into `.data/results/<key>`; `open(key)`; `remove(key)`. No eviction
+- **`ResultStore` (tool)**: `put(file)` stores a finished file in the R2 bucket as `results/<key>`; `open(key)`; `remove(key)`. No eviction
 - **`RenderStore` (tool)**: The render cache as it is today, for previews, thumbnails and Sharp intermediates only: `find(key)`, `put(key, file)`, `open(key)`, with its 2 GB least-recently-used rule
 
 ## Errors
@@ -512,7 +512,7 @@ This replaced the "version per Apply" model, which has been removed. An AI Step'
 - **Which tools**: All Sharp tools except the Output group (23 ops: formats, metadata, tiles, timeout), which Export covers. 39 tools: Geometry (10), Filters (18), Colour (10), plus AI Upscale. None dropped. Resizing is the Resize tool in Geometry; Export has no width on purpose.
 - **Undo/redo**: History is separate from the Pipeline: reversible patches (see "Edit history patches"). A new change after an undo clears the redo entries. Show original is a view toggle and makes no entry.
 - **Persistence**: Pipeline and History are saved per Document and survive closing it. Stored in the Document's row, keyed by its permanent id; the Source is stored by content hash, so it can never move or change and there is no "changed Source" state. History is capped at 100 entries.
-- **Render cache**: A cache, not saved state. On disk under `.data/render-cache/`, keyed by a hash of the Source plus every Step up to that point, so a change re-renders only what the key no longer matches. Capped at 2 GB, least recently used removed first; there is no per-Step cleanup.
+- **Render cache**: A cache, not saved state. In the R2 bucket under `renders/`, with copies on disk under `.data/render-cache/`, keyed by a hash of the Source plus every Step up to that point, so a change re-renders only what the key no longer matches. Each server's copies are capped at 2 GB, least recently used removed first, and R2's go after 30 days; there is no per-Step cleanup.
 - **Preview**: Sharp on the server applies the Steps to the real image and then shrinks the result to at most 2560 px for display, so a pixel size in a Step (extract, resize, blur sigma) means the same in the preview as in the export. Every tool uses the same engine as the export. A downscaled proxy was dropped: it needs every pixel-sized option rescaled, which cannot be done faithfully for tools like convolve or composite. There is no zoom to full size; Export is always full size. WebGPU is deferred: it would only speed up slider scrubbing for a few simple tools and needs a shader per tool. Revisit only if scrubbing feels laggy.
 - **Thumbnails**: 48 px in the sidebar, made at 96 px, showing the Pipeline up to that Step. Only for expanded Documents, cached like any Render. A Step that cannot be shown yet (an upscale before it is not rendered, a Step not set up) has none.
 - **Disk use**: Full-size results of Sharp Steps are not stored; they are recomputed from the Source. AI Step results are kept as Results, never evicted (see "AI tools and Results").

@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { SourceSummary } from '@/features/documents/document'
-import { useLayerNames } from '@/features/documents/item-names'
+import { useLayerNames } from '@/features/documents/use-layer-names'
 import { sourceImageUrl } from '@/features/documents/image-urls'
 import { layerSettingsOf } from '@/features/pipeline/layer'
 import type { LayerSettings } from '@/features/pipeline/layer'
@@ -257,7 +257,7 @@ export function LayerStepOptions({
   sources,
 }: LayerStepOptionsProps): React.JSX.Element {
   const stepId = step.id
-  const names = useLayerNames(sources)
+  const names = useLayerNames(documentId, sources)
   const { draft, change, flush } = useStepDraft<LayerSettings>(
     layerSettingsOf(step),
     (settings) => {

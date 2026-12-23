@@ -13,8 +13,10 @@ import { PipelineSchema } from '@/features/pipeline/pipeline'
 import { pipelineOf } from '@/test/pipelines'
 
 const NAMES = layerNames({
-  documents: [{ id: 'd1', name: 'Badge' }],
-  workflows: [{ id: 'w1', name: 'Brand' }],
+  used: [
+    { kind: 'document', id: 'd1', name: 'Badge' },
+    { kind: 'workflow', id: 'w1', name: 'Brand' },
+  ],
   sources: [{ id: 's1', fileName: 'logo.png' }],
 })
 const IDS = new Map([

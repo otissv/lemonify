@@ -5,16 +5,18 @@ import { CreateFromShell } from '@/features/create-from/create-from-shell'
 import { NameField } from '@/features/create-from/name-field'
 import { SizeFields } from '@/features/create-from/size-fields'
 import { useCreateFrom } from '@/features/create-from/use-create-from'
-import type {
-  Created,
-  LoadedSource,
-} from '@/features/create-from/use-create-from'
+import type { LoadedSource } from '@/features/create-from/use-create-from'
 import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
-import { listDocuments } from '@/features/documents/document-functions'
+import {
+  createDocumentFromWorkflow,
+  listDocuments,
+} from '@/features/documents/documents-client'
+import { useAddNewDocument } from '@/features/documents/use-new-document'
+import type { VisitedItem } from '@/features/documents/visit-trail'
+import { MAX_PAGE_SIZE } from '@/features/lists/list-query'
 import { pictureSizeSchema } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { shownInputImage } from '@/features/workflows/create-from'
-import { createDocumentFromWorkflowFn } from '@/features/workflows/create-from-functions'
 import { CanvasSize } from '@/features/workflows/workflow'
 import { getWorkflow } from '@/features/workflows/workflow-functions'
 import type { WorkflowView } from '@/server/services/workflow-service'
@@ -42,23 +44,33 @@ function needsSize(
   return shown === undefined || shown === null
 }
 
+/** The documents whose names hold `name`, for a new one to differ from; enough of them to find a free name. */
+async function documentsNamed(
+  name: string,
+): Promise<ReadonlyArray<{ name: string }>> {
+  const page = await listDocuments({
+    q: name,
+    sort: 'newest',
+    limit: MAX_PAGE_SIZE,
+  })
+  return page.items
+}
+
 /** Makes a new document from a workflow, with the workflow's input image in its first pixel layer. */
 export function DocumentFromWorkflowDialog({
   workflowId,
   stepId,
   inputImage,
 }: DocumentFromWorkflowDialogProps): React.JSX.Element {
+  const add = useAddNewDocument()
   const [size, setSize] = useState<PictureSize>(DEFAULT_SIZE)
   const load = useCallback(async (): Promise<LoadedSource<WorkflowView>> => {
-    const [workflow, documents] = await Promise.all([
-      getWorkflow({ data: { id: workflowId } }),
-      listDocuments(),
-    ])
+    const workflow = await getWorkflow({ data: { id: workflowId } })
     return {
       source: workflow,
       pipeline: workflow.pipeline,
       name: workflow.name,
-      taken: documents,
+      taken: documentsNamed,
     }
   }, [workflowId])
   const form = useCreateFrom(load, stepId, 'workflow', MAX_DOCUMENT_NAME_LENGTH)
@@ -76,19 +88,28 @@ export function DocumentFromWorkflowDialog({
       setProblem(writtenIssueMessage(checked.error, 'Enter a size.'))
       return
     }
-    submit(async (): Promise<Created> => {
-      const created = await createDocumentFromWorkflowFn({
-        data: {
-          workflowId,
-          ...(stepId === undefined ? {} : { stepId }),
-          ...(inputImage === undefined ? {} : { inputImage }),
-          ...(asksSize ? { size } : {}),
-          name: trimmed,
-        },
+    submit(async (): Promise<VisitedItem> => {
+      const created = await createDocumentFromWorkflow({
+        workflowId,
+        ...(stepId === undefined ? {} : { stepId }),
+        ...(inputImage === undefined ? {} : { inputImage }),
+        ...(asksSize ? { size } : {}),
+        name: trimmed,
       })
-      return { to: '/documents/$id', id: created.id }
+      add(created)
+      return { kind: 'document', id: created.id }
     }, CREATE_FAILED)
-  }, [asksSize, inputImage, name, setProblem, size, stepId, submit, workflowId])
+  }, [
+    add,
+    asksSize,
+    inputImage,
+    name,
+    setProblem,
+    size,
+    stepId,
+    submit,
+    workflowId,
+  ])
 
   return (
     <CreateFromShell

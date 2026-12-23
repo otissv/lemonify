@@ -20,9 +20,19 @@ import {
   ownerHasDepth,
   storeDepths,
 } from './portrait-depths.ts'
-import { placeAt } from '@/lib/place-at'
+import { originalSourceId } from '@/features/pipeline/pipeline'
+import type { DocumentSummary } from '@/features/documents/document'
+import type { PageRequest } from '../../lists/page.ts'
+import {
+  documentNames,
+  documentPage,
+  updateDocumentDetails,
+} from './document-list.ts'
 import type {
+  DetailsChange,
   DocumentDao,
+  DocumentListItem,
+  DocumentListView,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
@@ -37,6 +47,7 @@ type DocumentRow = {
   name: string
   pipeline: string
   revision: number
+  details_revision: number
   history_cursor: number
   created_at: string
   updated_at: string
@@ -185,6 +196,7 @@ function toRecord(row: DocumentRow): DocumentRecord {
     name: row.name,
     pipeline: pipeline.data,
     revision: row.revision,
+    detailsRevision: row.details_revision,
     historyCursor: row.history_cursor,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -216,7 +228,10 @@ async function lockedRow(
     .first()
   if (row === undefined) throw new NotFoundError(MISSING)
   if (row.revision !== expectedRevision)
-    throw new ConflictError(STALE_DOCUMENT_MESSAGE, { code: 'out_of_date' })
+    throw new ConflictError(STALE_DOCUMENT_MESSAGE, {
+      code: 'out_of_date',
+      field: 'revision',
+    })
   return row
 }
 
@@ -277,7 +292,9 @@ export class PostgresDocumentDao implements DocumentDao {
         owner_id: document.ownerId,
         name: document.name,
         pipeline: JSON.stringify(document.pipeline),
+        original_source_id: originalSourceId(document.pipeline) ?? null,
         revision: document.revision,
+        details_revision: document.detailsRevision,
         history_cursor: document.historyCursor,
         created_at: document.createdAt,
         updated_at: document.updatedAt,
@@ -314,30 +331,20 @@ export class PostgresDocumentDao implements DocumentDao {
     return rows.map(toRecord)
   }
 
-  async move(ownerId: string, id: string, index: number): Promise<void> {
-    await this.#database.transaction(async (trx) => {
-      const rows: Array<{ id: string }> = await trx('documents')
-        .where({ owner_id: ownerId })
-        .orderBy('position', 'asc')
-        .orderBy('id', 'asc')
-        .select('id')
-      const ids = rows.map((row) => row.id)
-      if (!ids.includes(id)) throw new NotFoundError(MISSING)
-      const moved = placeAt(ids, id, index)
-      for (const [position, documentId] of moved.entries()) {
-        await trx('documents').where({ id: documentId }).update({ position })
-      }
-    })
+  listPage(
+    ownerId: string,
+    view: DocumentListView,
+    request: PageRequest,
+  ): Promise<DocumentListItem[]> {
+    return documentPage(this.#database, ownerId, view, request)
   }
 
-  async rename(id: string, name: string, now: string): Promise<DocumentRecord> {
-    return this.#database.transaction(async (trx) => {
-      const count = await trx('documents')
-        .where({ id })
-        .update({ name, updated_at: now })
-      if (count === 0) throw new NotFoundError(MISSING)
-      return reload(trx, id)
-    })
+  listNames(ownerId: string): Promise<string[]> {
+    return documentNames(this.#database, ownerId)
+  }
+
+  updateDetails(change: DetailsChange): Promise<DocumentSummary> {
+    return updateDocumentDetails(this.#database, change)
   }
 
   async delete(id: string): Promise<void> {
@@ -373,6 +380,7 @@ export class PostgresDocumentDao implements DocumentDao {
         .where({ id: change.id })
         .update({
           pipeline: JSON.stringify(change.pipeline),
+          original_source_id: originalSourceId(change.pipeline) ?? null,
           revision: row.revision + 1,
           history_cursor: cursor,
           updated_at: change.now,
@@ -402,6 +410,7 @@ export class PostgresDocumentDao implements DocumentDao {
         .where({ id: move.id })
         .update({
           pipeline: JSON.stringify(move.pipeline),
+          original_source_id: originalSourceId(move.pipeline) ?? null,
           revision: row.revision + 1,
           history_cursor: move.cursor,
           updated_at: move.now,

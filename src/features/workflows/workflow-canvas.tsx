@@ -13,7 +13,7 @@ import {
 import type { Edge, NodeChange } from '@xyflow/react'
 import { useCallback, useMemo, useRef } from 'react'
 
-import { useLayerNames } from '@/features/documents/item-names'
+import { useLayerNames } from '@/features/documents/use-layer-names'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
 
 import type { DocumentChange } from '@/features/pipeline/document-change'
@@ -259,7 +259,7 @@ function WorkflowDiagram({
   imageName,
 }: WorkflowCanvasProps): React.JSX.Element {
   const thumbnails = useShownWorkflowThumbnails(workflow.id)
-  const items = useLayerNames(undefined)
+  const items = useLayerNames(workflow.id)
   const names = useMemo<LayerNames>(
     () => ({ ...items, image: imageName }),
     [items, imageName],

@@ -5,7 +5,7 @@ import {
   getDocument,
   listDocuments,
   undoDocument,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { getKeybindings } from '@/features/keybindings/keybinding-functions'
 import { keybindingsView } from '@/features/keybindings/keybindings-view'
 import { createSharpStep } from '@/features/pipeline/pipeline'
@@ -25,12 +25,13 @@ import {
   addedStepEntry,
   documentView,
   withHistory,
+  documentPage,
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -72,7 +73,7 @@ describe('key bindings', () => {
     resetStores()
     useLibraryStore.setState(INITIAL_LIBRARY_STATE)
     vi.mocked(listWorkflows).mockResolvedValue([])
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listSources).mockResolvedValue([])
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
@@ -99,9 +100,7 @@ describe('key bindings', () => {
     const notPrevented = press('KeyZ', { ctrlKey: true })
 
     expect(notPrevented).toBe(false)
-    expect(undoDocument).toHaveBeenCalledWith({
-      data: { id: DOCUMENT_ID, revision: 3 },
-    })
+    expect(undoDocument).toHaveBeenCalledWith(DOCUMENT_ID, 3)
   })
 
   it('leaves the key to the browser when the action cannot be done', async () => {

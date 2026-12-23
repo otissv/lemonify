@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 
-import type { DocumentView } from '@/features/documents/document'
+import type {
+  DocumentSummary,
+  DocumentView,
+} from '@/features/documents/document'
 import type {
   AiRun,
   DocumentPreview,
@@ -10,7 +13,10 @@ import {
   newSession,
   shownPipeline,
   withConfirmed,
+  withUsed,
 } from '@/features/pipeline/pipeline-session'
+import { isSameItem, withNames } from '@/features/pipeline/named-item'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import type {
   DocumentSession,
   PendingOperation,
@@ -46,6 +52,12 @@ interface PipelineStateActions {
     pending: ReadonlyArray<PendingOperation>,
     error: string | undefined,
   ) => void
+  /** A document's name or place was saved. */
+  saveDetails: (saved: DocumentSummary) => void
+  /** Names something a layer about to be added to `id` uses, before the server does. */
+  nameUsed: (id: string, item: NamedItem) => void
+  /** A document or workflow has another name now, in everything open that uses it. */
+  renameUsed: (item: NamedItem) => void
   queueOperation: (id: string, op: PipelineOperation) => void
   /** The server accepted the first waiting operation. */
   settleOperation: (update: SessionView) => void
@@ -123,17 +135,22 @@ function confirmed(
   update: SessionView,
   reset: boolean,
 ): Pick<PipelineStateData, 'sessions'> {
-  const held = sessions[update.view.id]
-  return {
-    sessions: {
-      ...sessions,
-      [update.view.id]: newSession(update, {
-        pending: reset || !held ? [] : held.pending,
-        syncing: false,
-        error: held?.error,
-      }),
-    },
-  }
+  const { id } = update.view
+  const held = sessions[id]
+  const session =
+    held === undefined
+      ? newSession(update, { pending: [], syncing: false })
+      : withConfirmed(held, update, {
+          pending: reset ? [] : held.pending,
+          syncing: false,
+        })
+  return { sessions: { ...sessions, [id]: session } }
+}
+
+/** The later of two ISO 8601 times. */
+function laterTime(held: string, arrived: string): string {
+  if (arrived > held) return arrived
+  return held
 }
 
 /**
@@ -159,6 +176,46 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
         withConfirmed(session, update, { pending, error }),
       ),
     )
+  },
+  saveDetails: ({ id, name, detailsRevision, updatedAt }) => {
+    set(({ sessions }) =>
+      withSession(sessions, id, (session) =>
+        session.kind === 'document' &&
+        session.confirmed.detailsRevision <= detailsRevision
+          ? {
+              ...session,
+              confirmed: {
+                ...session.confirmed,
+                name,
+                detailsRevision,
+                updatedAt: laterTime(session.confirmed.updatedAt, updatedAt),
+              },
+            }
+          : session,
+      ),
+    )
+  },
+  nameUsed: (id, item) => {
+    set(({ sessions }) =>
+      withSession(sessions, id, (session) =>
+        withUsed(session, withNames([item], session.confirmed.used)),
+      ),
+    )
+  },
+  renameUsed: (item) => {
+    set(({ sessions }) => {
+      const renamed = { ...sessions }
+      for (const [id, session] of Object.entries(sessions)) {
+        if (!session?.confirmed.used.some((used) => isSameItem(used, item))) {
+          continue
+        }
+        renamed[id] = withUsed(
+          session,
+          withNames([item], session.confirmed.used),
+        )
+      }
+      return { sessions: renamed }
+    })
   },
   queueOperation: (id, op) => {
     set(({ sessions, nextOperationId }) => ({

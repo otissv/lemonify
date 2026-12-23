@@ -176,6 +176,9 @@ export async function copyStepToDocument(
   const steps = currentPipeline(pipelines, toId)?.steps
   if (!steps) return undefined
   pipelines.clearSessionError(toId)
+  for (const used of pipelines.sessions[fromId]?.confirmed.used ?? []) {
+    pipelines.nameUsed(toId, used)
+  }
   useUiStore.getState().setItemExpanded(toId, true)
   await applyEdit(toId, {
     type: 'add-step',

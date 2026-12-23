@@ -9,6 +9,8 @@ const schemaSchema = z.looseObject({
   enum: z.array(z.unknown()).optional(),
   items: z.unknown().optional(),
   additionalProperties: z.unknown().optional(),
+  anyOf: z.array(z.unknown()).optional(),
+  oneOf: z.array(z.unknown()).optional(),
 })
 
 type JsonSchema = z.infer<typeof schemaSchema>
@@ -46,7 +48,17 @@ const documentSchema = z.looseObject({
   paths: z
     .record(z.string(), z.record(z.string(), operationSchema))
     .default({}),
+  components: z
+    .looseObject({ schemas: z.record(z.string(), z.unknown()).default({}) })
+    .default({ schemas: {} }),
 })
+
+const SHARED = '#/components/schemas/'
+
+const refSchema = z.looseObject({ $ref: z.string().startsWith(SHARED) })
+const kindSchema = z.looseObject({ const: z.string() })
+
+type Shared = Readonly<Record<string, unknown>>
 
 /** Which way a value goes: the app sends it, or the API does. */
 enum Direction {
@@ -59,11 +71,8 @@ const UPPER_LIMITS = ['maxLength', 'maxItems', 'maximum', 'maxProperties']
 const LOWER_LIMITS = ['minLength', 'minItems', 'minimum', 'minProperties']
 /** Compared as they are: any difference is called breaking, since telling which way it goes is not worth getting wrong. */
 const EXACT = [
-  'anyOf',
-  'oneOf',
   'allOf',
   'not',
-  '$ref',
   'const',
   'pattern',
   'format',
@@ -79,6 +88,10 @@ const FIRST_ERROR_STATUS = 400
 
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function hasRef(value: unknown): boolean {
+  return JSON.stringify(value)?.includes('"$ref"') ?? false
 }
 
 function readSchema(value: unknown): JsonSchema {
@@ -120,8 +133,48 @@ function limitsTightened(before: JsonSchema, after: JsonSchema): string[] {
   return tightened
 }
 
+/** The name of the shared schema a value points at. */
+function sharedName(value: unknown): string | undefined {
+  const parsed = refSchema.safeParse(value)
+  return parsed.success ? parsed.data.$ref.slice(SHARED.length) : undefined
+}
+
+function resolved(value: unknown, shared: Shared): unknown {
+  const name = sharedName(value)
+  return name === undefined ? value : shared[name]
+}
+
+/** The options of a `oneOf` by the kind each says it is, or undefined when they do not all say so in one field. */
+function byKind(
+  options: ReadonlyArray<unknown> | undefined,
+  shared: Shared,
+): Map<string, unknown> | undefined {
+  const [first, ...others] = (options ?? []).map((option) =>
+    readSchema(resolved(option, shared)),
+  )
+  if (first === undefined) return undefined
+  for (const field of Object.keys(first.properties ?? {})) {
+    const kinds = new Map<string, unknown>()
+    for (const [index, { properties }] of [first, ...others].entries()) {
+      const kind = kindSchema.safeParse(properties?.[field])
+      if (kind.success) kinds.set(kind.data.const, options?.[index])
+    }
+    if (kinds.size === options?.length) return kinds
+  }
+  return undefined
+}
+
 class Comparison {
   readonly found: string[] = []
+  readonly #was: Shared
+  readonly #now: Shared
+  /** The pairs of shared schemas compared already, so one that holds itself ends. */
+  readonly #compared = new Set<string>()
+
+  constructor(was: Shared, now: Shared) {
+    this.#was = was
+    this.#now = now
+  }
 
   operation(where: string, before: Operation, after: Operation): void {
     this.#parameters(where, before, after)
@@ -203,9 +256,18 @@ class Comparison {
     afterValue: unknown,
     direction: Direction,
   ): void {
-    if (same(beforeValue, afterValue)) return
-    const before = readSchema(beforeValue)
-    const after = readSchema(afterValue)
+    const names = [sharedName(beforeValue), sharedName(afterValue)]
+    if (names.some((name) => name !== undefined)) {
+      const pair = JSON.stringify([...names, direction])
+      if (this.#compared.has(pair)) return
+      this.#compared.add(pair)
+    } else if (same(beforeValue, afterValue) && !hasRef(beforeValue)) {
+      return
+    }
+    const before = readSchema(resolved(beforeValue, this.#was))
+    const after = readSchema(resolved(afterValue, this.#now))
+    this.#kinds(where, before, after, direction)
+    this.#choices(where, before, after, direction)
     for (const name of EXACT) {
       if (!same(before[name], after[name])) {
         this.found.push(`${where}: ${name} changed`)
@@ -231,6 +293,47 @@ class Comparison {
     }
     if (!same(before.additionalProperties, after.additionalProperties)) {
       this.#others(where, before, after, direction)
+    }
+  }
+
+  /** A new kind breaks nothing: the API says apps must pass over a kind they do not know. */
+  #kinds(
+    where: string,
+    before: JsonSchema,
+    after: JsonSchema,
+    direction: Direction,
+  ): void {
+    if (before.oneOf === undefined && after.oneOf === undefined) return
+    const was = byKind(before.oneOf, this.#was)
+    const now = byKind(after.oneOf, this.#now)
+    if (was === undefined || now === undefined) {
+      if (!same(before.oneOf, after.oneOf)) {
+        this.found.push(`${where}: oneOf changed`)
+      }
+      return
+    }
+    for (const [kind, option] of was) {
+      if (now.has(kind)) {
+        this.#schema(`${where}(${kind})`, option, now.get(kind), direction)
+      } else if (direction === Direction.Request) {
+        this.found.push(`${where}: the kind ${kind} is gone`)
+      }
+    }
+  }
+
+  #choices(
+    where: string,
+    { anyOf: before }: JsonSchema,
+    { anyOf: after }: JsonSchema,
+    direction: Direction,
+  ): void {
+    if (before === undefined && after === undefined) return
+    if (before?.length !== after?.length) {
+      this.found.push(`${where}: anyOf changed`)
+      return
+    }
+    for (const [index, choice] of (before ?? []).entries()) {
+      this.#schema(where, choice, after?.[index], direction)
     }
   }
 
@@ -282,13 +385,13 @@ class Comparison {
 /**
  * What in `after` would break an app written for `before`, two OpenAPI
  * documents: something it calls, sends or reads is gone, refused or not what
- * it was. New endpoints, optional inputs, answer fields and error codes break
- * nothing. A difference it cannot judge counts as breaking.
+ * it was. New endpoints, optional inputs, answer fields, error codes and kinds
+ * of a thing break nothing. A difference it cannot judge counts as breaking.
  */
 export function breakingChanges(before: unknown, after: unknown): string[] {
-  const { paths: was } = documentSchema.parse(before)
-  const { paths: now } = documentSchema.parse(after)
-  const comparison = new Comparison()
+  const { paths: was, components: wasShared } = documentSchema.parse(before)
+  const { paths: now, components: nowShared } = documentSchema.parse(after)
+  const comparison = new Comparison(wasShared.schemas, nowShared.schemas)
   for (const [path, operations] of Object.entries(was)) {
     for (const [method, operation] of Object.entries(operations)) {
       const where = `${method.toUpperCase()} ${path}`

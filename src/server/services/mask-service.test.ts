@@ -25,7 +25,7 @@ import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
 import { DocumentService } from './document-service'
 import { MaskService } from './mask-service'
 import { UsedItems } from './used-items'
-import { FileSourceStore } from '../tools/source-store'
+import { MemorySourceStore } from '../testing/fakes'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 
 const ANN = { userId: 'ann', name: 'Ann' }
@@ -78,7 +78,7 @@ async function setUp(steps: ReadonlyArray<PipelineStep>) {
     service: new MaskService({
       documents: documentDao,
       sources,
-      sourceStore: new FileSourceStore('/no-such-folder'),
+      sourceStore: new MemorySourceStore(),
     }),
   }
 }

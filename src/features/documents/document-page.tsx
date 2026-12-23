@@ -35,7 +35,7 @@ export function DocumentPage({
   const plan = useBrowserPlanned(id)?.plan
 
   useEffect(() => {
-    visitDocument(id)
+    visitDocument({ id, kind: 'document' })
   }, [id, visitDocument])
 
   return (

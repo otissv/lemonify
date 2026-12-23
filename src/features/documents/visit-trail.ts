@@ -1,49 +1,33 @@
-/** The documents and workflows opened in this browser tab, oldest first; the last is the one on screen. */
-export type VisitTrail = ReadonlyArray<string>
+import type { NamedItem } from '@/features/pipeline/named-item'
 
-export type VisitedKind = 'document' | 'workflow'
+export type VisitedKind = NamedItem['kind']
 
-/** A document or workflow that exists, with which it is, so closing one can go to the other kind. */
-export type VisitedItem = { id: string; kind: VisitedKind }
+export type VisitedItem = Pick<NamedItem, 'id' | 'kind'>
 
-export function visitInTrail(trail: VisitTrail, id: string): VisitTrail {
-  if (trail.at(-1) === id) return trail
-  return [...trail.filter((visited) => visited !== id), id]
+/** The documents and workflows opened in this browser tab, oldest first; the last is the one on screen. One that is deleted leaves it. */
+export type VisitTrail = ReadonlyArray<VisitedItem>
+
+export function visitInTrail(trail: VisitTrail, item: VisitedItem): VisitTrail {
+  if (trail.at(-1)?.id === item.id) return trail
+  return [...closeInTrail(trail, item.id), item]
 }
 
 export function closeInTrail(trail: VisitTrail, id: string): VisitTrail {
-  return trail.filter((visited) => visited !== id)
+  return trail.filter((visited) => visited.id !== id)
 }
 
-/**
- * Where closing a page goes: the document or workflow opened most recently
- * before it that still exists, or undefined when there is none (the welcome page).
- */
-/** The document or workflow opened most recently that still exists and matches `kind`. */
+/** The document or workflow of `kind` opened most recently, or undefined when none was. */
 export function lastVisitOfKind(
   trail: VisitTrail,
   kind: VisitedKind,
-  existing: ReadonlyArray<VisitedItem>,
 ): VisitedItem | undefined {
-  for (let index = trail.length - 1; index >= 0; index -= 1) {
-    const id = trail[index]
-    if (id === undefined) continue
-    const found = existing.find((item) => item.id === id && item.kind === kind)
-    if (found !== undefined) return found
-  }
-  return undefined
+  return trail.filter((visited) => visited.kind === kind).at(-1)
 }
 
+/** Where closing a page goes: the document or workflow opened most recently before it, or undefined when there is none (the welcome page). */
 export function previousVisit(
   trail: VisitTrail,
   closing: string,
-  existing: ReadonlyArray<VisitedItem>,
 ): VisitedItem | undefined {
-  for (let index = trail.length - 1; index >= 0; index -= 1) {
-    const id = trail[index]
-    if (id === undefined || id === closing) continue
-    const found = existing.find((item) => item.id === id)
-    if (found !== undefined) return found
-  }
-  return undefined
+  return closeInTrail(trail, closing).at(-1)
 }

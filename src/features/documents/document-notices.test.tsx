@@ -8,7 +8,7 @@ import {
   listDocuments,
   redoDocument,
   undoDocument,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
@@ -22,11 +22,12 @@ import {
   documentView,
   addedStepEntry,
   withHistory,
+  documentPage,
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -52,7 +53,7 @@ describe('DocumentNotices', () => {
   beforeEach(() => {
     resetStores()
     vi.mocked(listWorkflows).mockResolvedValue([])
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
     vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))

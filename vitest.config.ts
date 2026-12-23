@@ -5,6 +5,7 @@ import type { TestProjectInlineConfiguration } from 'vitest/config'
 import { playwright } from '@vitest/browser-playwright'
 import viteReact from '@vitejs/plugin-react'
 
+import { ENV_FILE_VARIABLE } from './src/server/config/environment.ts'
 import { CHROMIUM_WEBGPU_ARGS } from './src/features/render-engine/testing/browser-launch.ts'
 import {
   sharpFill,
@@ -12,6 +13,9 @@ import {
   sharpPicture,
   sharpRender,
 } from './src/features/render-engine/testing/sharp-commands.ts'
+
+/** The tests have settings of their own, and never read development's. Set here for the global setup, and handed on to every test and process it starts. */
+process.env[ENV_FILE_VARIABLE] = '.env.test'
 
 /**
  * Tests that start processes of their own (workers, CLI commands, a web
@@ -55,19 +59,21 @@ const JSDOM_PROJECT = {
     environment: 'jsdom',
     globals: false,
     setupFiles: ['./src/test/setup.ts'],
-    globalSetup: ['./src/test/global-setup.ts'],
+    globalSetup: [
+      './src/test/global-setup.ts',
+      './src/test/object-storage-setup.ts',
+    ],
     testTimeout: DATABASE_TEST_TIMEOUT_MS,
     hookTimeout: DATABASE_TEST_TIMEOUT_MS,
-    /** No test may use the database in .env; each makes its own (src/server/testing/test-database.ts). */
+    /** No test may use the database in .env.test; each makes its own (src/server/testing/test-database.ts). */
     env: {
       POSTGRES_DATABASE: 'lemonify_test_none',
       NODE_OPTIONS: CHILD_PROCESS_SETUP,
-      /** Nor the bucket in .env: files stay in each test's own folder. */
-      R2_ACCOUNT_ID: '',
-      R2_ACCESS_KEY_ID: '',
-      R2_SECRET_ACCESS_KEY: '',
-      R2_BUCKET: '',
-      R2_ENDPOINT: '',
+      /** Nor any real bucket; each makes its own on a stand-in (src/server/testing/test-bucket.ts). Nothing listens here. */
+      R2_ENDPOINT: 'http://127.0.0.1:1',
+      R2_ACCESS_KEY_ID: 'none',
+      R2_SECRET_ACCESS_KEY: 'none',
+      R2_BUCKET: 'lemonify-test-none',
     },
   },
 } satisfies TestProjectInlineConfiguration

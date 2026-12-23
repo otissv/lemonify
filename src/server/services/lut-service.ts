@@ -34,7 +34,7 @@ import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { SourceStore } from '../tools/source-store.ts'
 import { cleanFileName } from './source-service.ts'
 import { namedUsers } from './used-items.ts'
-import type { ItemUser } from './used-items.ts'
+import type { NamedItem } from '@/features/pipeline/named-item'
 
 /** How many standard LUTs one page of the Library page's list holds. */
 export const STANDARD_LUT_PAGE = 48
@@ -204,7 +204,7 @@ function refusalOf(id: string, error: unknown): RefusedLut {
   throw error
 }
 
-function inUseMessage(users: ReadonlyArray<ItemUser>): string {
+function inUseMessage(users: ReadonlyArray<NamedItem>): string {
   const where = users.length === 1 ? 'there' : 'those'
   return `This LUT is used by ${namedUsers(users)}. Remove it from ${where} first.`
 }
@@ -346,7 +346,7 @@ export class LutService {
   }
 
   /** The User's documents and workflows that use the LUT now. */
-  async usage(actor: Actor, id: string): Promise<ItemUser[]> {
+  async usage(actor: Actor, id: string): Promise<NamedItem[]> {
     await this.get(actor, id)
     return this.#usersOf(actor.userId, id)
   }
@@ -391,9 +391,9 @@ export class LutService {
     let removed = 0
     for (const { contentHash, modifiedMs } of await store.list()) {
       if (nowMs - modifiedMs <= graceMs) continue
-      if ((await luts.countByHash(contentHash)) > 0) continue
-      await store.remove(contentHash)
-      removed += 1
+      const isUsed = async (): Promise<boolean> =>
+        (await luts.countByHash(contentHash)) > 0
+      if (await store.removeUnused(contentHash, isUsed)) removed += 1
     }
     return removed
   }
@@ -440,8 +440,8 @@ export class LutService {
     }
   }
 
-  async #usersOf(ownerId: string, id: string): Promise<ItemUser[]> {
-    const users: ItemUser[] = []
+  async #usersOf(ownerId: string, id: string): Promise<NamedItem[]> {
+    const users: NamedItem[] = []
     for (const document of await this.#deps.documents.listByLut(id)) {
       if (document.ownerId !== ownerId) continue
       users.push({ kind: 'document', id: document.id, name: document.name })

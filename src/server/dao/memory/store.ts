@@ -9,8 +9,8 @@ import type { StrokeRecord } from '../../painting/stroke-records.ts'
 export class MemoryStore {
   readonly sources = new Map<string, SourceRecord>()
   readonly documents = new Map<string, DocumentRecord>()
-  /** Every Document id, in the order Documents are listed in: newest first unless moved. */
-  documentOrder: string[] = []
+  /** Each Document's place in its owner's own order, by Document id. */
+  readonly documentPlaces = new Map<string, number>()
   readonly entries = new Map<string, HistoryEntryRecord[]>()
   /** The Sources each Document uses, by Document id. */
   readonly operands = new Map<string, Set<string>>()

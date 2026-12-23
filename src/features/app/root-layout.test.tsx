@@ -2,11 +2,12 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import { listDocuments } from '@/features/documents/document-functions'
+import { listDocuments } from '@/features/documents/documents-client'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock('@/features/auth/auth-client', () => ({ signOut: vi.fn() }))
 
 describe('RootLayout', () => {
   it('shows the app shell and the User name when signed in', async () => {
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listWorkflows).mockResolvedValue([])
     await renderApp('/')
     expect(

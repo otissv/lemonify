@@ -1,21 +1,17 @@
 import { createReadStream } from 'node:fs'
 import type { Readable } from 'node:stream'
 
-import type {
-  FileSourceStore,
-  SourceStore,
-  StagedUpload,
-} from '../tools/source-store.ts'
+import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
 import type { LocalCopies } from './local-copies.ts'
+import type { UploadStaging } from './upload-staging.ts'
 
 /** Uploaded images, or LUTs, kept in the cloud. An upload is staged on this server first, where it is checked. */
 export class CloudSourceStore implements SourceStore {
   readonly #copies: LocalCopies
   readonly #kind: string
-  /** The folder of this kind's local copies, which uploads are staged in. */
-  readonly #staging: FileSourceStore
+  readonly #staging: UploadStaging
 
-  constructor(copies: LocalCopies, kind: string, staging: FileSourceStore) {
+  constructor(copies: LocalCopies, kind: string, staging: UploadStaging) {
     this.#copies = copies
     this.#kind = kind
     this.#staging = staging
@@ -41,8 +37,11 @@ export class CloudSourceStore implements SourceStore {
     return createReadStream(await this.pathOf(contentHash))
   }
 
-  remove(contentHash: string): Promise<void> {
-    return this.#copies.remove(this.#kind, contentHash)
+  removeUnused(
+    contentHash: string,
+    isUsed: () => Promise<boolean>,
+  ): Promise<boolean> {
+    return this.#copies.removeUnused(this.#kind, contentHash, isUsed)
   }
 
   async list(): Promise<Array<{ contentHash: string; modifiedMs: number }>> {

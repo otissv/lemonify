@@ -11,6 +11,8 @@ import { maskStrokeProblem, paintedMask } from '@/features/masks/mask-painting'
 import { strokeSourceIds } from '@/features/masks/stroke-sources'
 import { SelectionSchema } from '@/features/painting/selection'
 import { z } from 'zod'
+
+import { JsonValueSchema } from '@/lib/json-value'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import {
@@ -100,7 +102,7 @@ export class InvalidChangeError extends Error {
   }
 }
 
-const SharpOptionsSchema = z.record(z.string(), z.json())
+const SharpOptionsSchema = z.record(z.string(), JsonValueSchema)
 
 /** One edit of a Pipeline. Each is one Edit history entry, and the client and the server apply it the same way. */
 export const DocumentChangeSchema = z.discriminatedUnion('type', [

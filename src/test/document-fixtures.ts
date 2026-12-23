@@ -8,7 +8,12 @@ import {
   WorkerPool,
 } from '@/features/ai/ai-tools'
 import type { AiToolSummary } from '@/features/ai/ai-tools'
-import type { DocumentView, SourceSummary } from '@/features/documents/document'
+import type {
+  DocumentSummary,
+  DocumentView,
+  SourceSummary,
+} from '@/features/documents/document'
+import type { Page } from '@/features/lists/list-query'
 import { planChange } from '@/features/pipeline/document-change'
 import type {
   DocumentChange,
@@ -116,6 +121,25 @@ export function baseLayer(sourceId: string): PixelLayerStep {
   }
 }
 
+/** A row of the list of documents. */
+export function documentRow(id: string, name: string): DocumentSummary {
+  return {
+    id,
+    name,
+    source: null,
+    revision: 0,
+    detailsRevision: 0,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }
+}
+
+/** A page of the list of documents, with none before or after it. */
+export function documentPage(
+  ...items: DocumentSummary[]
+): Page<DocumentSummary> {
+  return { items, next: null, previous: null }
+}
+
 export function documentView(
   steps: ReadonlyArray<PipelineStep> = [],
   id: string = DOCUMENT_ID,
@@ -136,6 +160,8 @@ export function documentView(
     sources: [source],
     pipeline: pipelineOf(baseLayer(source.id), ...steps),
     revision: 0,
+    detailsRevision: 0,
+    used: [],
     canUndo: false,
     canRedo: false,
     history: EMPTY_EDIT_HISTORY,
@@ -181,8 +207,8 @@ export function loadDocumentIntoEditor(view: DocumentView): void {
 export function echoChanges(changeDocument: Mock, start: DocumentView): void {
   let current = start
   changeDocument.mockImplementation(
-    ({ data }: { data: { change: DocumentChange } }) => {
-      const planned = planChange(current.pipeline, data.change)
+    (_id: string, { change }: { change: DocumentChange }) => {
+      const planned = planChange(current.pipeline, change)
       if (planned === null) return Promise.resolve(current)
       const history = recordedIn(current.history, planned.patch)
       current = {

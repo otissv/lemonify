@@ -2,18 +2,18 @@ import { useEffect, useState } from 'react'
 
 import { getSourceUsage } from '@/features/sources/source-functions'
 import { errorMessage } from '@/lib/error-message'
-import type { ItemUser } from '@/server/services/used-items'
+import type { NamedItem } from '@/features/pipeline/named-item'
 
 const USAGE_FAILED = 'What uses this image could not be found.'
 
 export type SourceUsage =
   | { state: 'loading' }
-  | { state: 'ready'; users: ReadonlyArray<ItemUser> }
+  | { state: 'ready'; users: ReadonlyArray<NamedItem> }
   | { state: 'failed'; error: string }
 
 type ReadUsage = (request: {
   data: { id: string }
-}) => Promise<ReadonlyArray<ItemUser>>
+}) => Promise<ReadonlyArray<NamedItem>>
 
 /**
  * The documents and workflows that use an item, read again whenever

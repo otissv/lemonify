@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { JobKind } from '@/server/jobs/job-types'
 import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
@@ -14,12 +14,17 @@ import {
 } from '@/features/render/render-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 
-import { DOCUMENT_ID, documentView, previewJob } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  previewJob,
+  documentPage,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -42,15 +47,16 @@ beforeEach(() => {
   resetStores()
   const view = documentView()
   vi.mocked(listWorkflows).mockResolvedValue([])
-  vi.mocked(listDocuments).mockResolvedValue([
-    {
+  vi.mocked(listDocuments).mockResolvedValue(
+    documentPage({
       id: DOCUMENT_ID,
       name: view.name,
       source: view.source,
       revision: 0,
+      detailsRevision: 0,
       updatedAt: view.updatedAt,
-    },
-  ])
+    }),
+  )
   vi.mocked(getDocument).mockResolvedValue(view)
   vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
   vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)

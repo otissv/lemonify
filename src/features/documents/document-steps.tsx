@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { useLayerNames } from '@/features/documents/item-names'
+import { useLayerNames } from '@/features/documents/use-layer-names'
 import {
   childSteps,
   findStep,
@@ -77,7 +77,7 @@ export function DocumentSteps({
   const navigate = useNavigate()
   useDocument(documentId)
   const preview = usePreview(documentId)
-  const names = useLayerNames(preview?.document.sources)
+  const names = useLayerNames(documentId, preview?.document.sources)
   const selectedId = useUiStore((state) => state.selectedSteps[documentId])
   const marked = useUiStore((state) => state.markedSteps[documentId])
   const collapsedGroups = useUiStore((state) => state.collapsedGroups)

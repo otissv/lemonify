@@ -4,7 +4,7 @@ Only what every endpoint shares and the keyboard shortcuts endpoints are built; 
 
 ## Decisions
 
-All agreed on 2026-12-22.
+Decisions 11 to 28 agreed on 2026-12-22, and 29 and 31 on 2026-12-23. Decision 30 is deferred.
 
 | #   | Decision                                            | Status  | Rule                                                                                                                                                                                                                                                                |
 | --- | --------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -26,6 +26,9 @@ All agreed on 2026-12-22.
 | 26  | Which oRPC version?                                 | Decided | Version 1, the stable release (1.17.4). It moves to version 2 once that is stable.                                                                                                                                                                                  |
 | 27  | How long does an old API version keep working?      | Decided | 6 months after the version that replaces it.                                                                                                                                                                                                                        |
 | 28  | When to build cloud file storage?                   | Decided | Now, in Cloudflare R2, through its S3-compatible API.                                                                                                                                                                                                               |
+| 29  | Tie each bucket to its database?                    | Decided | Yes. Each bucket is marked with the database it belongs to, and the app refuses to start when they do not match. Decided 2026-12-23.                                                                                                                                |
+| 30  | How many workers may index?                         | Deferred | On 2026-12-23, until the [worker servers](worker-servers-todo.md) are built.                                                                                                                                                                                       |
+| 31  | What runs on the worker machines?                   | Decided | All background work: AI, indexing, previews, exports and workflow runs, on machines of their own. Decided 2026-12-23; building it is deferred ([worker servers](worker-servers-todo.md)).                                                                           |
 
 ## The layers
 
@@ -114,16 +117,16 @@ One handler for each service. "Summary" means only what a list shows.
 
 ### Documents
 
-| Endpoint                                                                                                                                                                             | Handler → service                                 | Returns                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | --------------------------------------------------------- |
-| `GET /documents?sort&limit&after`                                                                                                                                                    | `DocumentHandler` → `DocumentService`             | Summaries: id, name, original image, revision, date       |
-| `POST /documents`                                                                                                                                                                    | same                                              | The new document; from an image, or blank                 |
-| `GET /documents/{id}`                                                                                                                                                                | same                                              | The document, its images, revision, nearest undo and redo |
-| `PATCH /documents/{id}`                                                                                                                                                              | same                                              | The summary; renames or moves it in the list              |
-| `DELETE /documents/{id}`                                                                                                                                                             | same                                              | Nothing                                                   |
-| `POST /documents/{id}/changes`, `/undo`, `/redo`                                                                                                                                     | same                                              | The new revision, what changed, and its summary           |
-| `GET /documents/{id}/file`, `POST /documents/import`                                                                                                                                 | `DocumentBundleHandler` → `DocumentBundleService` | The document as a file; the imported document             |
-| `POST /documents/from-workflow`, `POST /workflows/from-document`, `GET /documents/{id}/input-layers`, `POST /documents/{id}/embedded-layers`, `POST /workflows/{id}/embedded-layers` | `CreateFromHandler` → `CreateFromService`         | What was made; the layers to choose from                  |
+| Endpoint                                                                                                                                                                             | Handler → service                                 | Returns                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------- |
+| `GET /documents?q&sort&limit&after&before`                                                                                                                                           | `DocumentHandler` → `DocumentService`             | Summaries: id, name, original image, revision, date           |
+| `POST /documents`                                                                                                                                                                    | same                                              | The new document; from an image, or blank                     |
+| `GET /documents/{id}`                                                                                                                                                                | same                                              | The document, its images, revision, nearest undo and redo     |
+| `PATCH /documents/{id}`                                                                                                                                                              | same                                              | The summary; renames or moves it in the list                  |
+| `DELETE /documents/{id}`                                                                                                                                                             | same                                              | Nothing                                                       |
+| `POST /documents/{id}/changes`, `/undo`, `/redo`                                                                                                                                     | same                                              | The whole document as it now is, its summary's facts included |
+| `GET /documents/{id}/file`, `POST /documents/import`                                                                                                                                 | `DocumentBundleHandler` → `DocumentBundleService` | The document as a file; the imported document                 |
+| `POST /documents/from-workflow`, `POST /workflows/from-document`, `GET /documents/{id}/input-layers`, `POST /documents/{id}/embedded-layers`, `POST /workflows/{id}/embedded-layers` | `CreateFromHandler` → `CreateFromService`         | What was made; the layers to choose from                      |
 
 ### Drawing and exporting
 
@@ -196,8 +199,8 @@ A run that is going is read again when a live update says it changed, not every 
 - Sorting, filtering and searching a paged list happen in the database, since the browser no longer holds the whole list. The URL of the page holds them, so reload, back and forward keep them and a view can be linked (decision 20).
 - Every route has searching, sorting and paging, kept the same way (decision 20): a change by the person sets the URL and localStorage, what is in the URL is used first, and a page opened without any uses what was saved. Opening a link does not change what is saved.
 - The place in a paged list is its cursor. It belongs to one search and sort, so changing either starts again from the first page. A list opened part way through can also be read backwards, with `?before=<cursor>`, to reach what comes before.
-- A list is one database query that reads only what it shows. Today `DocumentService.list` reads every document in full and then each one's images one at a time, and `WorkflowService.list` sends every workflow in full with its undo history.
-- A change returns what changed, with the summary its list shows, so the tab that made it updates that row and does not read the list again (decision 7 of the server data to-do).
+- A list is one database query that reads only what it shows. The document list works this way; `WorkflowService.list` still sends every workflow in full with its undo history.
+- A change returns the document or workflow as it now is, which holds everything its list shows, so the tab that made it updates that row and does not read the list again (decision 7 of the server data to-do).
 
 ### Searching, sorting and paging on every route
 
@@ -226,8 +229,8 @@ What relies on having the whole list today, and has to change with paging:
 
 - The library sorts by date, name or size in the browser. The database sorts instead. The sort stays saved in localStorage as well as being in the URL (decision 20, and decision 1 of the [UI persistence to-do](ui-persistence-todo.md)).
 - "Select all" selects the images shown. It becomes a choice of its own in the URL (decision 20) that means every image the search finds, or the whole library with no search, loaded or not (decision 21). An action on it sends the search and any images taken out of the selection, not a list of ids, and the server works out which images they are. The page shows how many that is, and deleting asks first with that number.
-- The sidebar searches documents and workflows in the browser, and a document is dragged to a place in the whole list.
-- The names of images, documents and workflows used by a layer are looked up in the whole lists. They come with the document or workflow that uses them instead.
+- The sidebar searches workflows in the browser. Documents are searched in the database, by name and original file name, and a move names the document it goes before or after, so it needs no more than the page on screen.
+- The names of images, documents and workflows used by a layer were looked up in the whole lists. They now come with the document or workflow that uses them, in `used`.
 
 ## What every endpoint shares
 
@@ -265,6 +268,8 @@ A `POST` makes or starts something, so it takes an `Idempotency-Key`. The same r
 
 A `PUT` or `PATCH` names the `revision` it was made on, and is refused with `out_of_date` when that is no longer the latest. The DAO checks it in the same statement that saves, so of two changes at once only one is kept.
 
+A document's name and its place in the list have a revision of their own, `detailsRevision`, so a rename is not refused because a layer was edited meanwhile, or the other way round. A move names a neighbour (`place`, with `before` or `after` and a document id), and its new position is halfway between that neighbour and the next, so moving one document writes one row. A rename changes when the document was last changed; a move does not.
+
 ### Request ids
 
 The server gives each request an id; one a caller sends is not used. It is in the answer, in every log line the request causes, and on every job it queues. A worker runs the job under that id, so its log lines and the jobs that follow carry it too.
@@ -294,12 +299,13 @@ While Valkey cannot be reached, signing in, signing up and sending email are ref
 
 `docs/api/openapi.v1.json` is the API as apps know it. The tests fail when the code no longer matches it, and `pnpm api:document` saves it again after a change, but refuses one that breaks an app written for the saved one. Before release `--allow-breaking` saves it all the same; after release a breaking change needs a new version.
 
-| Breaks an app                                                            | Does not                                        |
-| ------------------------------------------------------------------------ | ----------------------------------------------- |
-| An endpoint, input or answer field that is gone or has another type      | A new endpoint                                  |
-| An input that becomes required, or a tighter limit on one                | A new optional input, or a looser limit         |
-| An answer field that is no longer always there, or a new value in a list | A new answer field                              |
-| Anything the check cannot judge                                          | A new error code, which apps take by its status |
+| Breaks an app                                                            | Does not                                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| An endpoint, input or answer field that is gone or has another type      | A new endpoint                                                                 |
+| An input that becomes required, or a tighter limit on one                | A new optional input, or a looser limit                                        |
+| An answer field that is no longer always there, or a new value in a list | A new answer field                                                             |
+| A layer, step or change kind that is gone                                | A new layer, step or change kind: an app must pass over kinds it does not know |
+| Anything the check cannot judge                                          | A new error code, which apps take by its status                                |
 
 An old version keeps working for 6 months after the version that replaces it (decision 27).
 

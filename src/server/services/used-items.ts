@@ -2,6 +2,7 @@ import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import type { UsedItem } from '@/features/pipeline/layer-kinds'
 import { isContainerStep, leafSteps } from '@/features/pipeline/pipeline'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import { MAX_NESTING_DEPTH } from '@/features/pipeline/pipeline-limits'
 import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
 
@@ -11,10 +12,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 
 /** A document or a workflow, as something that holds layers or is used by one. */
-export type ItemRef = { kind: 'document' | 'workflow'; id: string }
-
-/** An item that uses another, with the name to tell a person. */
-export type ItemUser = ItemRef & { name: string }
+export type ItemRef = Pick<NamedItem, 'kind' | 'id'>
 
 const MISSING = 'A layer uses a document or workflow that does not exist.'
 const CIRCULAR =
@@ -33,7 +31,7 @@ function refOf(item: UsedItem): ItemRef {
 }
 
 /** "the document "A", the workflow "B" and the workflow "C"" */
-export function namedUsers(users: ReadonlyArray<ItemUser>): string {
+export function namedUsers(users: ReadonlyArray<NamedItem>): string {
   const names: string[] = []
   for (const { kind, name } of users) names.push(`the ${kind} "${name}"`)
   const last = names.pop()
@@ -66,6 +64,23 @@ export class UsedItems {
 
   constructor(deps: UsedItemsDependencies) {
     this.#deps = deps
+  }
+
+  /** The owner's documents and workflows that the layers use themselves, each once, by the name it has now; one that is gone is left out. */
+  async namesIn(ownerId: string, pipeline: Pipeline): Promise<NamedItem[]> {
+    const { documents, workflows } = this.#deps
+    const named = new Map<string, NamedItem>()
+    for (const { kind, id } of usedRefs(pipeline.steps)) {
+      const key = keyOf({ kind, id })
+      if (named.has(key)) continue
+      const found = await (kind === 'document'
+        ? documents
+        : workflows
+      ).findById(id)
+      if (found === null || found.ownerId !== ownerId) continue
+      named.set(key, { kind, id, name: found.name })
+    }
+    return [...named.values()]
   }
 
   /** The pipeline of a used item of the owner, or a NotFoundError. */
@@ -126,8 +141,8 @@ export class UsedItems {
   }
 
   /** The owner's documents and workflows whose layers use `item` directly. */
-  async usersOf(ownerId: string, item: ItemRef): Promise<ItemUser[]> {
-    const users: ItemUser[] = []
+  async usersOf(ownerId: string, item: ItemRef): Promise<NamedItem[]> {
+    const users: NamedItem[] = []
     const wanted = keyOf(item)
     for (const document of await this.#deps.documents.listByOwner(ownerId)) {
       if (
@@ -152,6 +167,9 @@ export class UsedItems {
     const names = users.map(({ kind, name }) => `the ${kind} "${name}"`)
     throw new ConflictError(
       `It is used by ${names.join(', ')}. Remove those layers first.`,
+      {
+        code: item.kind === 'document' ? 'document_in_use' : 'workflow_in_use',
+      },
     )
   }
 

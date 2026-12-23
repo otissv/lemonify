@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { DocumentView } from '@/features/documents/document'
 import { AiToolId } from '@/features/ai/ai-tools'
 import {
   PreviewStatus,
@@ -11,7 +12,8 @@ import {
   changeDocument,
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+  embeddedDocumentLayer,
+} from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import { cancelJob } from '@/features/jobs/job-functions'
 import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
@@ -31,7 +33,6 @@ import {
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
-import { layerAsEmbeddedFn } from '@/features/workflows/create-from-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import { JobState } from '@/server/jobs/job-types'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
@@ -43,12 +44,13 @@ import {
   DOCUMENT_ID,
   documentView,
   echoChanges,
+  documentPage,
 } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -56,6 +58,7 @@ vi.mock('@/features/documents/document-functions', () => ({
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
+  embeddedDocumentLayer: vi.fn(),
 }))
 vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
@@ -66,10 +69,6 @@ vi.mock('@/features/render/render-functions', () => ({
   requestAiStep: vi.fn(),
 }))
 vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
-vi.mock('@/features/workflows/create-from-functions', async (original) => ({
-  ...(await original<object>()),
-  layerAsEmbeddedFn: vi.fn(),
-}))
 vi.mock('@/features/jobs/job-functions', () => ({ cancelJob: vi.fn() }))
 
 const BLUR = createSharpStep('blur', { sigma: 2 })
@@ -84,6 +83,7 @@ const SUMMARY = {
   name: 'one.png',
   source: documentView().source,
   revision: 0,
+  detailsRevision: 0,
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
@@ -105,7 +105,7 @@ describe('DocumentSteps', () => {
   beforeEach(() => {
     resetStores()
     vi.mocked(listWorkflows).mockResolvedValue([])
-    vi.mocked(listDocuments).mockResolvedValue([SUMMARY])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage(SUMMARY))
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
     vi.mocked(waitForJob).mockReturnValue(new Promise(() => undefined))
@@ -229,12 +229,9 @@ describe('DocumentSteps', () => {
     await user.click(screen.getByRole('button', { name: 'Hide Blur' }))
 
     await waitFor(() => {
-      expect(changeDocument).toHaveBeenCalledWith({
-        data: {
-          id: DOCUMENT_ID,
-          revision: 0,
-          change: { type: 'set-enabled', stepId: BLUR.id, enabled: false },
-        },
+      expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+        revision: 0,
+        change: { type: 'set-enabled', stepId: BLUR.id, enabled: false },
       })
     })
     expect(
@@ -253,12 +250,9 @@ describe('DocumentSteps', () => {
     ).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Flip' })).toBeVisible()
     await waitFor(() => {
-      expect(changeDocument).toHaveBeenCalledWith({
-        data: {
-          id: DOCUMENT_ID,
-          revision: 0,
-          change: { type: 'remove-step', stepId: BLUR.id },
-        },
+      expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+        revision: 0,
+        change: { type: 'remove-step', stepId: BLUR.id },
       })
     })
   })
@@ -270,12 +264,9 @@ describe('DocumentSteps', () => {
     await user.click(screen.getByRole('button', { name: 'Move Blur up' }))
 
     await waitFor(() => {
-      expect(changeDocument).toHaveBeenCalledWith({
-        data: {
-          id: DOCUMENT_ID,
-          revision: 0,
-          change: { type: 'move-step', stepId: BLUR.id, to: 2 },
-        },
+      expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+        revision: 0,
+        change: { type: 'move-step', stepId: BLUR.id, to: 2 },
       })
     })
     const order = within(list)
@@ -534,8 +525,7 @@ describe('DocumentSteps', () => {
 
     function lastChange(): unknown {
       const call = vi.mocked(changeDocument).mock.calls.at(-1)
-      return (call?.[0] as { data: { change: unknown } } | undefined)?.data
-        .change
+      return call?.[1].change
     }
 
     it('lists its steps under it, the last on top, and says how many it holds', async () => {
@@ -688,8 +678,11 @@ describe('DocumentSteps', () => {
     async function showLayer(
       user: ReturnType<typeof userEvent.setup>,
     ): Promise<{ router: Awaited<ReturnType<typeof renderApp>>['router'] }> {
-      vi.mocked(listDocuments).mockResolvedValue([SUMMARY, USED])
-      const view = documentView([LAYER])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(SUMMARY, USED))
+      const view: DocumentView = {
+        ...documentView([LAYER]),
+        used: [{ kind: 'document', id: USED.id, name: USED.name }],
+      }
       vi.mocked(getDocument).mockResolvedValue(view)
       echoChanges(vi.mocked(changeDocument), view)
       const rendered = await renderApp(`/documents/${DOCUMENT_ID}`)
@@ -704,8 +697,7 @@ describe('DocumentSteps', () => {
 
     function lastChange(): unknown {
       const call = vi.mocked(changeDocument).mock.calls.at(-1)
-      return (call?.[0] as { data: { change: unknown } } | undefined)?.data
-        .change
+      return call?.[1].change
     }
 
     it('has a menu that opens what it uses', async () => {
@@ -729,7 +721,7 @@ describe('DocumentSteps', () => {
         ...createEmbeddedDocumentStep([createSharpStep('flip')]),
         id: LAYER.id,
       }
-      vi.mocked(layerAsEmbeddedFn).mockResolvedValue(embedded)
+      vi.mocked(embeddedDocumentLayer).mockResolvedValue(embedded)
       const user = userEvent.setup()
       await showLayer(user)
 
@@ -744,12 +736,7 @@ describe('DocumentSteps', () => {
         }),
       )
 
-      expect(layerAsEmbeddedFn).toHaveBeenCalledWith({
-        data: {
-          holder: { kind: 'document', id: DOCUMENT_ID },
-          stepId: LAYER.id,
-        },
-      })
+      expect(embeddedDocumentLayer).toHaveBeenCalledWith(DOCUMENT_ID, LAYER.id)
       await waitFor(() => {
         expect(lastChange()).toEqual({ type: 'convert-step', step: embedded })
       })
@@ -879,12 +866,9 @@ describe('DocumentSteps', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: DOCUMENT_ID,
-            revision: 0,
-            change: { type: 'set-clipped', stepId: BLUR.id, clipped: true },
-          },
+        expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+          revision: 0,
+          change: { type: 'set-clipped', stepId: BLUR.id, clipped: true },
         })
       })
     })
@@ -908,12 +892,9 @@ describe('DocumentSteps', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: DOCUMENT_ID,
-            revision: 0,
-            change: { type: 'set-clipped', stepId: BLUR.id, clipped: false },
-          },
+        expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+          revision: 0,
+          change: { type: 'set-clipped', stepId: BLUR.id, clipped: false },
         })
       })
     })
@@ -946,12 +927,9 @@ describe('DocumentSteps', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: DOCUMENT_ID,
-            revision: 0,
-            change: { type: 'set-clipped', stepId: group.id, clipped: true },
-          },
+        expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+          revision: 0,
+          change: { type: 'set-clipped', stepId: group.id, clipped: true },
         })
       })
     })
@@ -973,16 +951,13 @@ describe('DocumentSteps', () => {
       await user.click(within(menu).getByRole('menuitem', { name: 'Look' }))
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: DOCUMENT_ID,
-            revision: 0,
-            change: {
-              type: 'move-step',
-              stepId: BLUR.id,
-              to: 1,
-              parentId: group.id,
-            },
+        expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+          revision: 0,
+          change: {
+            type: 'move-step',
+            stepId: BLUR.id,
+            to: 1,
+            parentId: group.id,
           },
         })
       })
@@ -1001,12 +976,9 @@ describe('DocumentSteps', () => {
       )
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: DOCUMENT_ID,
-            revision: 0,
-            change: { type: 'move-step', stepId: FLIP.id, to: 2 },
-          },
+        expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+          revision: 0,
+          change: { type: 'move-step', stepId: FLIP.id, to: 2 },
         })
       })
     })
@@ -1032,16 +1004,13 @@ describe('DocumentSteps', () => {
       )
       await user.click(screen.getByRole('menuitem', { name: 'Badge' }))
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: DOCUMENT_ID,
-            revision: 0,
-            change: {
-              type: 'move-step',
-              stepId: group.id,
-              to: 1,
-              parentId: embedded.id,
-            },
+        expect(changeDocument).toHaveBeenCalledWith(DOCUMENT_ID, {
+          revision: 0,
+          change: {
+            type: 'move-step',
+            stepId: group.id,
+            to: 1,
+            parentId: embedded.id,
           },
         })
       })

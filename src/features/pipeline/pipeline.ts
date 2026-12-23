@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { JsonValueSchema } from '@/lib/json-value'
+
 import { AI_STEP_KIND, aiStepSchema } from '@/features/ai/ai-tools'
 import type { AiContent } from '@/features/ai/ai-tools'
 import {
@@ -80,7 +82,7 @@ const sharpStepSchema = z
     op: z
       .string()
       .refine((op) => EDITING_OP_NAMES.includes(op), 'Not an editing tool'),
-    options: z.record(z.string(), z.json()),
+    options: z.record(z.string(), JsonValueSchema),
     enabled,
     name,
     blend: stepBlendSchema.optional(),

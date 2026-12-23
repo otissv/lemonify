@@ -1,33 +1,30 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { lastVisitTarget } from '@/features/app/visit-target'
 
-const DOCS = [
-  { id: 'd-old', updatedAt: '2026-01-01T00:00:00.000Z' },
-  { id: 'd-new', updatedAt: '2026-01-02T00:00:00.000Z' },
+const TRAIL = [
+  { id: 'd1', kind: 'document' as const },
+  { id: 'w1', kind: 'workflow' as const },
 ]
-const WORKFLOWS = [{ id: 'w1', updatedAt: '2026-01-01T00:00:00.000Z' }]
 
 describe('lastVisitTarget', () => {
-  it('prefers the last visit of that kind', () => {
-    expect(
-      lastVisitTarget('workflow', ['d-new', 'w1'], DOCS, WORKFLOWS),
-    ).toEqual({ kind: 'workflow', id: 'w1' })
-    expect(
-      lastVisitTarget('document', ['w1', 'd-old'], DOCS, WORKFLOWS),
-    ).toEqual({ kind: 'document', id: 'd-old' })
+  it('is the last visit of that kind, without asking for the newest', async () => {
+    const newest = vi.fn()
+    expect(await lastVisitTarget('workflow', TRAIL, newest)).toEqual(TRAIL[1])
+    expect(await lastVisitTarget('document', TRAIL, newest)).toEqual(TRAIL[0])
+    expect(newest).not.toHaveBeenCalled()
   })
 
-  it('opens the newest item when nothing of that kind was visited', () => {
-    expect(lastVisitTarget('document', ['w1'], DOCS, WORKFLOWS)).toEqual({
+  it('is the newest item when nothing of that kind was visited', async () => {
+    expect(await lastVisitTarget('document', [], async () => 'd-new')).toEqual({
       kind: 'document',
       id: 'd-new',
     })
   })
 
-  it('goes home when there is nothing to open', () => {
-    expect(lastVisitTarget('workflow', [], DOCS, [])).toEqual({
-      kind: 'home',
-    })
+  it('is nowhere when there is nothing to open', async () => {
+    expect(
+      await lastVisitTarget('workflow', [], async () => undefined),
+    ).toBeUndefined()
   })
 })

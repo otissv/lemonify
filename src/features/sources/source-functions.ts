@@ -8,7 +8,7 @@ import {
   toSourceSummary,
 } from '@/server/services/source-service'
 import type { DeletedSources } from '@/server/services/source-service'
-import type { ItemUser } from '@/server/services/used-items'
+import type { NamedItem } from '@/features/pipeline/named-item'
 
 import type { SourceSummary } from '@/features/documents/document'
 
@@ -26,7 +26,7 @@ export const listSources = createServerFn({ method: 'GET' })
 export const getSourceUsage = createServerFn({ method: 'GET' })
   .middleware(PROTECTED_CHAIN)
   .validator(z.object({ id: SourceIdSchema }))
-  .handler(async ({ context, data }): Promise<ItemUser[]> => {
+  .handler(async ({ context, data }): Promise<NamedItem[]> => {
     const { app, actor } = await appFor(context)
     return app.sources.usage(actor, data.id)
   })

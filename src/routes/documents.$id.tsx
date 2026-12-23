@@ -1,28 +1,40 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
+import { useMemo } from 'react'
 
-import type { AiCatalogues } from '@/features/ai/ai-defaults'
-import { listAiTools } from '@/features/ai/ai-functions'
-import { loadAiToolEntries } from '@/features/workflows/ai-tool-entries'
+import { aiToolsQuery } from '@/features/ai/ai-tools-query'
+import {
+  loadDocumentList,
+  openSavedDocumentList,
+} from '@/features/documents/document-list-route'
 import { DocumentPage } from '@/features/documents/document-page'
+import { stepToolEntries } from '@/features/workflows/ai-tool-entries'
 
 export const Route = createFileRoute('/documents/$id')({
-  loader: async () => {
-    const [tools, entries] = await Promise.all([
-      listAiTools(),
-      loadAiToolEntries(),
-    ])
-    const catalogues: AiCatalogues = entries.map((entry) => ({
-      tool: entry.tool.id,
-      catalogue: entry.catalogue,
-    }))
-    return { tools, catalogues }
+  beforeLoad: ({ params, location, preload }) => {
+    if (!preload) openSavedDocumentList(params.id, location.search)
   },
-  staleTime: Infinity,
+  loader: async ({ context: { queryClient }, location, preload }) => {
+    if (preload) return
+    await Promise.all([
+      queryClient.ensureQueryData(aiToolsQuery),
+      loadDocumentList(queryClient, location.search),
+    ])
+  },
   component: DocumentRoutePage,
 })
 
 function DocumentRoutePage(): React.JSX.Element {
   const { id } = Route.useParams()
-  const { tools, catalogues } = Route.useLoaderData()
+  const { data: offers } = useSuspenseQuery(aiToolsQuery)
+  const tools = useMemo(() => offers.map(({ tool }) => tool), [offers])
+  const catalogues = useMemo(
+    () =>
+      stepToolEntries(offers).map(({ tool, catalogue }) => ({
+        tool: tool.id,
+        catalogue,
+      })),
+    [offers],
+  )
   return <DocumentPage id={id} tools={tools} catalogues={catalogues} />
 }

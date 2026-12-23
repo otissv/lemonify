@@ -5,7 +5,7 @@ import type { Locator } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
-import { SHOWN_PICTURE } from './picture.ts'
+import { expectPictureShown } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.layerTools
 const manifest: Manifest = JSON.parse(
@@ -29,7 +29,7 @@ test('the layer toolbar sits between the canvas and the sidebar, and stays when 
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   const toolbar = page.getByRole('toolbar', { name: 'Layer tools' })
   const canvas = page.locator('[data-slot="tools-panel-bounds"]')
   const sidebar = page.locator('[data-slot="sidebar-container"]')
@@ -63,7 +63,7 @@ test('dragging the sidebar edge resizes it, the toolbar follows, and the width i
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   const sidebar = page.locator('[data-slot="sidebar-container"]')
   const toolbar = page.getByRole('toolbar', { name: 'Layer tools' })
   const edge = await box(
@@ -83,7 +83,7 @@ test('dragging the sidebar edge resizes it, the toolbar follows, and the width i
   expect(bar.x + bar.width).toBeCloseTo(after.x, 0)
 
   await page.reload()
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   await expect
     .poll(async () => Math.round((await box(sidebar)).width))
     .toBe(Math.round(after.width))

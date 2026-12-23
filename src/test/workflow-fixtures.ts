@@ -16,6 +16,7 @@ export function workflowView(id = 'w1', name = 'Fixture'): WorkflowView {
     name,
     ...workflowDefinition(),
     revision: 0,
+    used: [],
     canUndo: false,
     canRedo: false,
     history: EMPTY_EDIT_HISTORY,

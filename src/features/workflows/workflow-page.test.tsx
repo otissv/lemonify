@@ -163,6 +163,7 @@ function serverView(): WorkflowView {
   return {
     ...server.workflow,
     revision: server.revision,
+    used: [],
     canUndo: canUndoIn(history),
     canRedo: canRedoIn(history),
     history,

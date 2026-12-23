@@ -185,6 +185,78 @@ describe('breakingChanges', () => {
     ])
   })
 
+  it('follows the schemas the document shares, one that holds itself too', () => {
+    const using = (title: string, shared = true): object => {
+      const node = {
+        type: 'object',
+        properties: {
+          title: { type: title },
+          inside: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/Node' },
+          },
+        },
+      }
+      return {
+        ...document({
+          answered: shared ? { $ref: '#/components/schemas/Node' } : node,
+        }),
+        components: { schemas: { Node: node } },
+      }
+    }
+    expect(breakingChanges(using('string'), using('string'))).toEqual([])
+    expect(breakingChanges(using('string', false), using('string'))).toEqual([])
+    expect(breakingChanges(using('string'), using('number'))).toEqual([
+      'POST /things 200.title: the type changed',
+    ])
+  })
+
+  it('lets a new kind of thing be added, and compares each kind with itself', () => {
+    const kinds = (...options: Array<[string, string]>) => ({
+      oneOf: options.map(([kind, type]) => ({
+        type: 'object',
+        properties: { kind: { const: kind }, value: { type } },
+        required: ['kind'],
+      })),
+    })
+    const blur: [string, string] = ['blur', 'number']
+    const text: [string, string] = ['text', 'string']
+    for (const part of ['sent', 'answered'] as const) {
+      expect(
+        changes({ [part]: kinds(text, blur) }, { [part]: kinds(blur) }),
+      ).toEqual([])
+    }
+    expect(changes({ sent: kinds(blur) }, { sent: kinds(blur, text) })).toEqual(
+      ['POST /things body: the kind text is gone'],
+    )
+    expect(
+      changes({ answered: kinds(blur) }, { answered: kinds(blur, text) }),
+    ).toEqual([])
+    expect(
+      changes({ sent: kinds(['blur', 'string']) }, { sent: kinds(blur) }),
+    ).toEqual(['POST /things body(blur).value: the type changed'])
+  })
+
+  it('compares the choices of a value one by one when there are as many', () => {
+    const maybe = (...names: string[]): Parts => ({
+      answered: {
+        anyOf: [
+          {
+            type: 'object',
+            properties: Object.fromEntries(
+              names.map((name) => [name, { type: 'string' }]),
+            ),
+          },
+          { type: 'null' },
+        ],
+      },
+    })
+    expect(changes(maybe('a', 'b'), maybe('a'))).toEqual([])
+    expect(changes(maybe('a'), maybe('a', 'b'))).toEqual([
+      'POST /things 200.b: is gone',
+    ])
+  })
+
   it('counts what it cannot judge as breaking', () => {
     const either = (...types: string[]): Parts => ({
       answered: { anyOf: types.map((type) => ({ type })) },

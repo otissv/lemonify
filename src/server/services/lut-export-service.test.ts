@@ -32,7 +32,7 @@ import {
 } from '../testing/fakes'
 import { SharpImageEngine } from '../tools/image-engine'
 import { FileRenderStore } from '../tools/render-store'
-import { FileSourceStore } from '../tools/source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { LutExportService } from './lut-export-service'
 import { LutService } from './lut-service'
 import { ResultService } from './result-service'
@@ -52,7 +52,7 @@ beforeEach(async () => {
   documents = new MemoryDocumentDao(memory)
   const workflows = new MemoryWorkflowDao(memory)
   const lutDao = new MemoryLutDao(memory)
-  const lutStore = new FileSourceStore(path.join(root, 'luts'))
+  const lutStore = testSourceStore(path.join(root, 'luts'))
   const shared = {
     clock: new FixedClock(),
     changes: new RecordingPublisher(),

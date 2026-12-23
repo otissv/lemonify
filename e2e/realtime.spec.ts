@@ -7,12 +7,12 @@ import WebSocket from 'ws'
 import { z } from 'zod'
 
 import { E2E_ORIGIN, E2E_REALTIME_URL } from '../playwright.config.ts'
-import { SourcesResult, cliResult } from './cli.ts'
+import { CLI_TEST_TIMEOUT, SourcesResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { uniqueName } from './workflow-page.ts'
-import { SHOWN_PICTURE } from './picture.ts'
+import { expectPictureShown } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.live
 const manifest: Manifest = JSON.parse(
@@ -20,6 +20,7 @@ const manifest: Manifest = JSON.parse(
 )
 const SOURCE_NAME = 'blur-default'
 
+test.describe.configure({ timeout: CLI_TEST_TIMEOUT })
 test.use({ storageState: ACCOUNT.authFile })
 
 function documentId(name: string): string {
@@ -30,7 +31,7 @@ function documentId(name: string): string {
 
 async function open(page: Page, id: string): Promise<void> {
   await page.goto(`/documents/${id}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
 }
 
 function sessionCookies(): string {

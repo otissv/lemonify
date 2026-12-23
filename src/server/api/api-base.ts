@@ -9,6 +9,7 @@ import type { RequestKind } from '@/features/api/request-kind'
 import type { Actor } from '../domain/actor.ts'
 import { guardUser } from '../http/guard.ts'
 import type { HttpRuntime } from '../http/guard.ts'
+import type { StreamedFile } from '../http/streamed-file.ts'
 import type { IdempotencyService } from '../services/idempotency-service.ts'
 
 export type ApiContext = {
@@ -19,6 +20,8 @@ export type ApiContext = {
   kind: RequestKind
   /** The headers of the answer to come. */
   answer: Headers
+  /** The file the endpoint answers with, if it answers with one. */
+  file?: StreamedFile
 }
 
 export type ApiChecks = {

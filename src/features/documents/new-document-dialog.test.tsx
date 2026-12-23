@@ -3,26 +3,31 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  createBlankDocument,
+  createDocument,
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import {
   requestPreview,
   requestThumbnails,
 } from '@/features/render/render-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
-import { DOCUMENT_ID, documentView, previewJob } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  previewJob,
+  documentPage,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
-  createBlankDocument: vi.fn(),
   deleteDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
@@ -41,7 +46,7 @@ vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 beforeEach(() => {
   resetStores()
   vi.mocked(listWorkflows).mockResolvedValue([])
-  vi.mocked(listDocuments).mockResolvedValue([])
+  vi.mocked(listDocuments).mockResolvedValue(documentPage())
   vi.mocked(getDocument).mockResolvedValue(documentView())
   vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
   vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
@@ -71,7 +76,7 @@ describe('NewDocumentDialog', () => {
   })
 
   it('makes a blank document on the canvas chosen, and opens it', async () => {
-    vi.mocked(createBlankDocument).mockResolvedValue(documentView([]))
+    vi.mocked(createDocument).mockResolvedValue(documentView([]))
     const user = userEvent.setup()
     await openDialog()
     await user.clear(screen.getByLabelText('Name'))
@@ -82,19 +87,18 @@ describe('NewDocumentDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create document' }))
 
     await waitFor(() =>
-      expect(createBlankDocument).toHaveBeenCalledWith({
-        data: {
-          name: 'Banner',
-          canvas: { width: 640, height: 1080, background: 'transparent' },
-        },
+      expect(createDocument).toHaveBeenCalledWith({
+        name: 'Banner',
+        canvas: { width: 640, height: 1080, background: 'transparent' },
       }),
     )
     await waitFor(() =>
       expect(useUiStore.getState().newDocumentOpen).toBe(false),
     )
-    await waitFor(() =>
-      expect(getDocument).toHaveBeenCalledWith({ data: { id: DOCUMENT_ID } }),
-    )
+    expect(
+      usePipelineStore.getState().sessions[DOCUMENT_ID]?.confirmed.id,
+    ).toBe(DOCUMENT_ID)
+    expect(getDocument).not.toHaveBeenCalled()
   })
 
   it('does not ask the server when the name is empty or the canvas is not valid', async () => {
@@ -111,12 +115,12 @@ describe('NewDocumentDialog', () => {
     await user.type(screen.getByLabelText('Width (px)'), '0')
     await user.click(screen.getByRole('button', { name: 'Create document' }))
 
-    expect(createBlankDocument).not.toHaveBeenCalled()
+    expect(createDocument).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toBeVisible()
   })
 
   it('says so when the server refuses, and stays open', async () => {
-    vi.mocked(createBlankDocument).mockRejectedValue(new Error('No room.'))
+    vi.mocked(createDocument).mockRejectedValue(new Error('No room.'))
     const user = userEvent.setup()
     await openDialog()
 

@@ -1,5 +1,11 @@
 import type { HistoryPatch } from '@/features/pipeline/document-change'
 import type { Pipeline } from '@/features/pipeline/pipeline'
+import type {
+  DocumentPlace,
+  DocumentSort,
+  DocumentSummary,
+} from '@/features/documents/document'
+import type { PageRequest } from '../lists/page.ts'
 import type { StrokeRecord } from '../painting/stroke-records.ts'
 import type { DepthRecord } from '../portrait/depth-records.ts'
 
@@ -40,12 +46,17 @@ export type NewStrokes = {
   byteLimit: number
 }
 
+export const STALE_DETAILS_MESSAGE =
+  'This document was renamed or moved somewhere else. Look at it again, then make your change.'
+
 export type DocumentRecord = {
   id: string
   ownerId: string
   name: string
   pipeline: Pipeline
   revision: number
+  /** Rises with the name and the place in the list, and not with the Pipeline. */
+  detailsRevision: number
   /** The position the next change will take; entries below it are applied. */
   historyCursor: number
   createdAt: string
@@ -82,6 +93,29 @@ export type MovedCursor = {
   now: string
 }
 
+/** Which of the owner's Documents to list, and how. */
+export type DocumentListView = {
+  /** Found anywhere in the name or the image's file name, in upper or lower case; empty for all. */
+  search: string
+  sort: DocumentSort
+}
+
+/** A row of the list, with what it is sorted on. */
+export type DocumentListItem = {
+  summary: DocumentSummary
+  key: string | number
+}
+
+/** A new name, a new place in the owner's own order, or both. */
+export type DetailsChange = {
+  id: string
+  ownerId: string
+  expectedRevision: number
+  name?: string
+  place?: DocumentPlace
+  now: string
+}
+
 /**
  * Every method is one whole operation. The ones that change a Document check
  * its revision and fail with a ConflictError if it moved, so two tabs never
@@ -96,15 +130,22 @@ export interface DocumentDao {
     depths?: NewDepths,
   ): Promise<void>
   findById(id: string): Promise<DocumentRecord | null>
-  /** In the order the owner keeps them in, which starts with the newest first; changes and renames do not move a Document. */
+  /** One page of the owner's list, reading only what the list shows. The owner's own order starts with the newest first; changes and renames do not move a Document in it. */
+  listPage(
+    ownerId: string,
+    view: DocumentListView,
+    request: PageRequest,
+  ): Promise<DocumentListItem[]>
+  /** The names of all the owner's Documents. */
+  listNames(ownerId: string): Promise<string[]>
+  /** Every Document in full, in the owner's own order. */
   listByOwner(ownerId: string): Promise<DocumentRecord[]>
   /**
-   * Moves the Document to `index` in the owner's list (a place beyond either
-   * end puts it at that end), keeping the others in their order. Fails with a
-   * NotFoundError when the owner has no such Document.
+   * Gives the Document a new name, a new place or both, and raises its details
+   * revision. Fails with a ConflictError when that has moved on, and with a
+   * NotFoundError when the owner has no such Document or none to place it beside.
    */
-  move(ownerId: string, id: string, index: number): Promise<void>
-  rename(id: string, name: string, now: string): Promise<DocumentRecord>
+  updateDetails(change: DetailsChange): Promise<DocumentSummary>
   /** Removes the Document, its History, its operand links, its strokes and its depths. */
   delete(id: string): Promise<void>
   /**

@@ -3,15 +3,16 @@ import { implement } from '@orpc/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
-import { describedInput } from '@/features/api/described-input'
+import { describedInput } from '@/features/api/described'
 import { IDEMPOTENCY_KEY_HEADER, endpoint } from '@/features/api/endpoint'
 import { fileBodySchema } from '@/features/api/file-body'
+import { TAB_HEADER } from '@/features/realtime/realtime-events'
 
 import { MemoryIdempotencyDao } from '../dao/memory/idempotency-dao.ts'
 import { systemClock } from '../domain/clock.ts'
 import { NotFoundError } from '../errors.ts'
 import { MemoryLogger } from '../http/logger.ts'
-import { currentRequestId } from '../http/request-scope.ts'
+import { currentRequestId, currentTab } from '../http/request-scope.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
 import { RATE_LIMITS } from '../limits/rate-limits.ts'
 import { IdempotencyService } from '../services/idempotency-service.ts'
@@ -56,11 +57,13 @@ let logger: MemoryLogger
 let made: string[]
 let firstBytes: () => void
 let requestIds: Array<string | undefined>
+let tabs: Array<string | undefined>
 
 beforeEach(async () => {
   logger = new MemoryLogger()
   made = []
   requestIds = []
+  tabs = []
   firstBytes = () => undefined
   const guard = {
     auth: { getActor: async () => ({ userId: 'ann', name: 'Ann' }) },
@@ -81,6 +84,7 @@ beforeEach(async () => {
   const router = base.router({
     make: base.make.handler(async ({ input: { name } }) => {
       requestIds.push(currentRequestId())
+      tabs.push(currentTab())
       if (name === 'missing') throw new NotFoundError('No such name.')
       if (name === 'crash') throw new Error('disk full')
       made.push(name)
@@ -116,6 +120,24 @@ function make(name: string, key?: string): Promise<Response> {
 async function codeOf(response: Response): Promise<unknown> {
   return (await response.json()).code
 }
+
+describe('the tab that asks', () => {
+  it('is known while its request is done, and only when it is an id', async () => {
+    const tab = '6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11'
+    for (const value of [tab, 'not an id']) {
+      await api.handle(
+        new Request(`${BASE_URL}/things`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', [TAB_HEADER]: value },
+          body: '{"name":"a"}',
+        }),
+        '127.0.0.1',
+      )
+    }
+    await make('b')
+    expect(tabs).toEqual([tab, undefined, undefined])
+  })
+})
 
 describe('a request that makes something', () => {
   it('is done once for its Idempotency-Key, and answered the same again', async () => {

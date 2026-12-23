@@ -1,6 +1,6 @@
 # Document file format
 
-A document file (`.lemon`) holds one Document so that another machine can open it. The website (`GET /api/documents/<id>/bundle`, `POST /api/documents/import`) and the CLI (`document export`, `document import`) both call `DocumentBundleService`, so they write and read the same files. It is not an Export, which is the finished image.
+A document file (`.lemon`) holds one Document so that another machine can open it. The website (`GET /api/v1/documents/<id>/file`, `POST /api/v1/documents/import`) and the CLI (`document export`, `document import`) both call `DocumentBundleService`, so they write and read the same files. It is not an Export, which is the finished image.
 
 The container is a zip written with Node's built-in `zlib`, so no archive library is needed. It holds a deflated `manifest.json` and one `objects/<sha256>` entry per image, stored as the original bytes. Images are already compressed (PNG, JPEG, WebP), so deflating them again gains almost nothing and would cost time. AI results stay PNG byte for byte, because converting them would lose colour depth, transparency or size limits.
 

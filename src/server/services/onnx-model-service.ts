@@ -58,7 +58,7 @@ import {
 import type { SegmentModel } from '@/lib/ai/segment-catalogue'
 
 import { NotFoundError } from '../errors.ts'
-import type { StreamedFile } from '../http/stream-response.ts'
+import type { FileToStream } from '../http/stream-response.ts'
 
 const MISSING = 'There is no such model file for the browser.'
 
@@ -82,7 +82,7 @@ export interface OnnxModelServiceDeps {
   ) => Promise<FaceRestoreModelPaths>
 }
 
-async function streamed(file: string): Promise<StreamedFile> {
+async function streamed(file: string): Promise<FileToStream> {
   const { size } = await stat(file)
   return {
     stream: createReadStream(file),
@@ -112,7 +112,7 @@ export class OnnxModelService {
     this.#deps = deps
   }
 
-  async browserFile(name: string, fileName: string): Promise<StreamedFile> {
+  async browserFile(name: string, fileName: string): Promise<FileToStream> {
     const { modelsRoot } = this.#deps
     const matte = onnxModelManifest().models.find(
       (model) =>
@@ -190,7 +190,7 @@ export class OnnxModelService {
   async #faceRestoreFile(
     model: FaceRestoreModel,
     fileName: string,
-  ): Promise<StreamedFile> {
+  ): Promise<FileToStream> {
     const file = faceRestoreModelFile(model, fileName)
     if (file === undefined) throw new NotFoundError(MISSING)
     const install = this.#deps.installFaceRestore ?? installFaceRestoreModel

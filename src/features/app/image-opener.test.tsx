@@ -6,16 +6,20 @@ import {
   createDocument,
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { uploadSource } from '@/features/documents/upload-source'
 import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  documentPage,
+} from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -38,7 +42,7 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
 describe('ImageOpener', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listWorkflows).mockResolvedValue([])
     vi.mocked(listSources).mockResolvedValue([])
   })

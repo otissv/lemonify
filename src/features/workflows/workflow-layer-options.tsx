@@ -11,7 +11,7 @@ import type {
   ContainerStep,
   EmbeddedDocumentStep,
 } from '@/features/pipeline/pipeline'
-import { useLayerNames } from '@/features/documents/item-names'
+import { useLayerNames } from '@/features/documents/use-layer-names'
 import {
   COLOUR_LAYER_KIND,
   DOCUMENT_LAYER_KIND,
@@ -159,7 +159,7 @@ function DocumentLayerKindOptions({
   workflowId,
   step,
 }: KindProps<DocumentLayerStep>): React.JSX.Element {
-  const name = useLayerNames(undefined).document(step.documentId)
+  const name = useLayerNames(workflowId).document(step.documentId)
   const used = layerKind(step).uses(step)
   return (
     <>
@@ -186,7 +186,7 @@ function WorkflowLayerKindOptions({
   imageName,
   onChange,
 }: KindProps<WorkflowLayerStep>): React.JSX.Element {
-  const name = useLayerNames(undefined).workflow(step.workflowId)
+  const name = useLayerNames(workflowId).workflow(step.workflowId)
   const used = layerKind(step).uses(step)
   return (
     <>

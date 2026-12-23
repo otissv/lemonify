@@ -1,6 +1,7 @@
 import { afterSelected } from '@/features/create-from/create-from-request'
 import type { UsedLayerChoice } from '@/features/create-from/create-from-request'
 import type { LayerStep } from '@/features/pipeline/layer-kinds'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import { shownWorkflow } from '@/features/pipeline/pipeline-session'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
@@ -14,15 +15,17 @@ import {
 import { useUiStore } from '@/store/ui-store'
 
 /**
- * Adds a layer to the open document or workflow `itemId` after `afterStepId`
- * (at the end when none), where each adds steps from its Tools, and selects it.
- * Nothing happens when the item is not open.
+ * Adds a layer that uses `used` to the open document or workflow `itemId`
+ * after `afterStepId` (at the end when none), where each adds steps from its
+ * Tools, and selects it. Nothing happens when the item is not open.
  */
 export function addUsedLayer(
   itemId: string,
   step: LayerStep,
+  used: NamedItem,
   afterStepId?: string,
 ): void {
+  usePipelineStore.getState().nameUsed(itemId, used)
   const pipelines = usePipelineStore.getState()
   const ui = useUiStore.getState()
   const workflow = workflowSession(pipelines, itemId)

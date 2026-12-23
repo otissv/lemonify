@@ -553,7 +553,7 @@ describe('DocumentBundleService', () => {
     }
 
     async function nothingKept(): Promise<void> {
-      expect(await t.app.documents.list(t.bob)).toEqual([])
+      expect((await t.app.documents.list(t.bob)).items).toEqual([])
       expect(await t.app.sources.list(t.bob)).toEqual([])
       expect(await t.app.results.list(t.bob)).toEqual([])
     }

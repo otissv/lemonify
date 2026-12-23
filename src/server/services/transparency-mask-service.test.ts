@@ -22,7 +22,7 @@ import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import type { Actor } from '../domain/actor'
 import { NotFoundError, ValidationError } from '../errors'
 import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
-import { FileSourceStore } from '../tools/source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { DocumentService } from './document-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
 import { TransparencyMaskService } from './transparency-mask-service'
@@ -124,7 +124,7 @@ beforeEach(async () => {
     placer: new MaskPartPlacer({
       documents: documentDao,
       sources,
-      sourceStore: new FileSourceStore(root),
+      sourceStore: testSourceStore(root),
       library: {
         async upload(actor, body, fileName) {
           const chunks: Uint8Array[] = []

@@ -1060,18 +1060,18 @@ describe('naming and ordering documents through the CLI', () => {
     )
     expect(renamed.document.name).toBe('Poster')
 
-    const before = await cli<{ documents: Array<{ id: string }> }>(
-      'document',
-      'list',
-    )
-    const to = before.documents.findIndex(({ id }) => id === a.id) === 0 ? 1 : 0
-    const moved = await cli<{ documents: Array<{ id: string }> }>(
-      'document',
-      'move',
-      a.id,
-      String(to),
-    )
-    expect(moved.documents[to]?.id).toBe(a.id)
+    async function order(): Promise<string[]> {
+      const { documents } = await cli<{ documents: Array<{ id: string }> }>(
+        'document',
+        'list',
+      )
+      return documents.map(({ id }) => id)
+    }
+    const moved = await cli<Doc>('document', 'move', a.id, '--after', b.id)
+    expect(moved.document.id).toBe(a.id)
+    expect(await order()).toEqual([b.id, a.id])
+    await cli('document', 'move', a.id, '--before', b.id)
+    expect(await order()).toEqual([a.id, b.id])
   })
 })
 

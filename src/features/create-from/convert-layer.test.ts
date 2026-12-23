@@ -4,7 +4,8 @@ import { convertLayer } from '@/features/create-from/convert-layer'
 import { createDocumentLayerStep } from '@/features/pipeline/layer-kinds'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createEmbeddedDocumentStep } from '@/features/pipeline/pipeline'
-import { layerAsEmbeddedFn } from '@/features/workflows/create-from-functions'
+import { embeddedDocumentLayer } from '@/features/documents/documents-client'
+import { embeddedWorkflow } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
@@ -18,8 +19,11 @@ import { workflowView } from '@/test/workflow-fixtures'
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
-vi.mock('@/features/workflows/create-from-functions', () => ({
-  layerAsEmbeddedFn: vi.fn(),
+vi.mock('@/features/documents/documents-client', () => ({
+  embeddedDocumentLayer: vi.fn(),
+}))
+vi.mock('@/features/workflows/workflows-client', () => ({
+  embeddedWorkflow: vi.fn(),
 }))
 
 const layer = createDocumentLayerStep('d2')
@@ -28,7 +32,8 @@ const embedded = { ...createEmbeddedDocumentStep([], 'Badge'), id: layer.id }
 beforeEach(() => {
   resetStores()
   vi.mocked(applyEdit).mockClear()
-  vi.mocked(layerAsEmbeddedFn).mockResolvedValue(embedded)
+  vi.mocked(embeddedDocumentLayer).mockResolvedValue(embedded)
+  vi.mocked(embeddedWorkflow).mockResolvedValue(embedded)
 })
 
 describe('converting a layer to an embedded document layer', () => {
@@ -37,9 +42,7 @@ describe('converting a layer to an embedded document layer', () => {
 
     await convertLayer(DOCUMENT_ID, layer.id)
 
-    expect(layerAsEmbeddedFn).toHaveBeenCalledWith({
-      data: { holder: { kind: 'document', id: DOCUMENT_ID }, stepId: layer.id },
-    })
+    expect(embeddedDocumentLayer).toHaveBeenCalledWith(DOCUMENT_ID, layer.id)
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'convert-step',
       step: embedded,
@@ -51,14 +54,12 @@ describe('converting a layer to an embedded document layer', () => {
 
     await convertLayer('w1', layer.id)
 
-    expect(layerAsEmbeddedFn).toHaveBeenCalledWith({
-      data: { holder: { kind: 'workflow', id: 'w1' }, stepId: layer.id },
-    })
+    expect(embeddedWorkflow).toHaveBeenCalledWith('w1', { stepId: layer.id })
   })
 
   it('says why when the server refuses', async () => {
     loadDocumentIntoEditor(documentView([layer]))
-    vi.mocked(layerAsEmbeddedFn).mockRejectedValue(new Error('Gone.'))
+    vi.mocked(embeddedDocumentLayer).mockRejectedValue(new Error('Gone.'))
 
     await convertLayer(DOCUMENT_ID, layer.id)
 

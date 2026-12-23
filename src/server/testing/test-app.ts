@@ -12,6 +12,8 @@ import type { SourceRecord } from '../dao/source-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import type { AuthGateway } from '../auth/auth-gateway.ts'
 import { MemoryLogger } from '../http/logger.ts'
+import { r2Environment } from '../storage/r2-config.ts'
+import { createTestBucket } from './test-bucket.ts'
 import { createTestDatabase, insertTestUser } from './test-database.ts'
 import {
   FakeAiEngine,
@@ -66,7 +68,7 @@ async function png(colour: string): Promise<Buffer> {
 }
 
 /**
- * The real composition on a database and data folder of its own, with the two
+ * The real composition on a database, bucket and data folder of its own, with the two
  * engines replaced by fakes, so the services, DAOs, stores and scheduler all
  * run for real and only the slow image work is stood in for.
  */
@@ -77,9 +79,11 @@ export async function createTestApp(
   const directory = await mkdtemp(path.join(tmpdir(), 'lemonify-test-app-'))
   const test = await createTestDatabase()
   await test.database.destroy()
+  const bucket = createTestBucket()
   const config: Config = loadConfig(
     {
       ...databaseEnvironment(test.config),
+      ...r2Environment(bucket.config),
       LEMONIFY_DATA_DIR: directory,
       ...settings,
     },
@@ -132,6 +136,7 @@ export async function createTestApp(
     },
     async close() {
       await app.close()
+      await bucket.close()
       await test.close()
       await rm(directory, { recursive: true, force: true })
     },

@@ -4,12 +4,12 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { z } from 'zod'
 
-import { WorkflowResult, cliResult } from './cli.ts'
+import { CLI_TEST_TIMEOUT, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { menu, uniqueName } from './workflow-page.ts'
-import { SHOWN_PICTURE } from './picture.ts'
+import { expectPictureShown } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.createFrom
 const manifest: Manifest = JSON.parse(
@@ -29,6 +29,7 @@ const DocumentResult = z.object({
   }),
 })
 
+test.describe.configure({ timeout: CLI_TEST_TIMEOUT })
 test.use({ storageState: ACCOUNT.authFile })
 
 function sourceId(): string {
@@ -43,7 +44,7 @@ async function openSteps(
   name: string,
 ): Promise<Locator> {
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   await page.getByRole('button', { name: `Show steps of ${name}` }).click()
   return page.getByRole('list', { name: `Steps of ${name}`, exact: true })
 }

@@ -11,6 +11,7 @@ import {
   DOCUMENT_FILE_EXTENSION,
   DOCUMENT_FILE_MEDIA_TYPE,
 } from '@/features/documents/document-file'
+import type { DocumentView } from '@/features/documents/document'
 import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
 
 import {
@@ -50,6 +51,8 @@ const MISSING_DOCUMENT = 'That image does not exist.'
 const TOO_LARGE_TO_EXPORT =
   'This document is too large to save as a file. Remove some images or results first.'
 const TOO_LARGE_TO_IMPORT = 'The document file is too large.'
+const NOT_A_FILE =
+  'Send the document file as the body, with the type application/zip.'
 const DAMAGED_IMAGE =
   'An image of this document is damaged, so the document cannot be saved as a file.'
 const UNSAFE_FILE_NAME_CHARACTERS = /[\\/:*?"<>|]/g
@@ -363,6 +366,22 @@ export class DocumentBundleService {
       await pipeline(this.#limited(body), createWriteStream(file))
       return this.importDocument(actor, file)
     })
+  }
+
+  /** Makes a document from the file a request brought; `bytes` is how large it says it is, so one too large is refused before it is read. */
+  async importUpload(
+    actor: Actor,
+    { body, bytes }: { body: unknown; bytes: number | undefined },
+  ): Promise<DocumentView> {
+    if (bytes !== undefined && bytes > this.#deps.maxBundleBytes) {
+      throw new LimitError(TOO_LARGE_TO_IMPORT)
+    }
+    const stream = body instanceof Blob ? body.stream() : body
+    if (!(stream instanceof ReadableStream)) {
+      throw new ValidationError(NOT_A_FILE)
+    }
+    const { document } = await this.importStream(actor, stream)
+    return document
   }
 
   async *#limited(body: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {

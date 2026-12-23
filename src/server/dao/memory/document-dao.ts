@@ -2,11 +2,15 @@ import { ConflictError, NotFoundError } from '../../errors.ts'
 import { stepLutIds } from '@/features/luts/lut-ids'
 import {
   DepthQuotaError,
+  STALE_DETAILS_MESSAGE,
   STALE_DOCUMENT_MESSAGE,
   StrokeQuotaError,
 } from '../document-dao.ts'
 import type {
+  DetailsChange,
   DocumentDao,
+  DocumentListItem,
+  DocumentListView,
   DocumentRecord,
   HistoryEntryRecord,
   MovedCursor,
@@ -20,10 +24,25 @@ import {
 } from '../../painting/stroke-records.ts'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
 import { depthDigests } from '../../portrait/depth-records.ts'
-import { placeAt } from '@/lib/place-at'
+import { originalSourceId } from '@/features/pipeline/pipeline'
+import type {
+  DocumentPlace,
+  DocumentSort,
+  DocumentSummary,
+} from '@/features/documents/document'
+import type { PageRequest } from '../../lists/page.ts'
+import { roomBetween } from '../../lists/room-between.ts'
+import { pageItems } from './page-rows.ts'
 import type { MemoryStore } from './store.ts'
 
 const MISSING = 'That image does not exist.'
+const MISSING_NEIGHBOUR = 'The document to put it beside does not exist.'
+const ACCENTS = /\p{M}/gu
+
+/** A name as it is sorted: letters of either case, with or without accents, together. */
+function nameKey(name: string): string {
+  return name.toLowerCase().normalize('NFD').replace(ACCENTS, '')
+}
 
 export class MemoryDocumentDao implements DocumentDao {
   readonly #store: MemoryStore
@@ -36,7 +55,10 @@ export class MemoryDocumentDao implements DocumentDao {
     const document = this.#store.documents.get(id)
     if (document === undefined) throw new NotFoundError(MISSING)
     if (document.revision !== expectedRevision)
-      throw new ConflictError(STALE_DOCUMENT_MESSAGE, { code: 'out_of_date' })
+      throw new ConflictError(STALE_DOCUMENT_MESSAGE, {
+        code: 'out_of_date',
+        field: 'revision',
+      })
     return document
   }
 
@@ -120,8 +142,12 @@ export class MemoryDocumentDao implements DocumentDao {
     )
     this.#store.strokes.set(document.id, strokes)
     this.#store.depths.set(document.id, kept)
+    const [first] = await this.listByOwner(document.ownerId)
+    this.#store.documentPlaces.set(
+      document.id,
+      roomBetween(undefined, first && this.#placeOf(first)) ?? 0,
+    )
     this.#store.documents.set(document.id, document)
-    this.#store.documentOrder.unshift(document.id)
     this.#store.entries.set(document.id, [])
     this.#store.operands.set(document.id, new Set(sourceIds))
     this.#linkLuts(document)
@@ -131,39 +157,128 @@ export class MemoryDocumentDao implements DocumentDao {
     return this.#store.documents.get(id) ?? null
   }
 
-  async listByOwner(ownerId: string): Promise<DocumentRecord[]> {
-    const owned: DocumentRecord[] = []
-    for (const id of this.#store.documentOrder) {
-      const document = this.#store.documents.get(id)
-      if (document?.ownerId === ownerId) owned.push(document)
-    }
-    return owned
+  #placeOf({ id }: { id: string }): number {
+    return this.#store.documentPlaces.get(id) ?? 0
   }
 
-  async move(ownerId: string, id: string, index: number): Promise<void> {
-    const order = this.#store.documentOrder
-    const owned = (await this.listByOwner(ownerId)).map(({ id: own }) => own)
-    if (!owned.includes(id)) throw new NotFoundError(MISSING)
-    const moved = placeAt(owned, id, index)
-    let next = 0
-    this.#store.documentOrder = order.map((other) =>
-      owned.includes(other) ? (moved[next++] ?? other) : other,
+  async listByOwner(ownerId: string): Promise<DocumentRecord[]> {
+    const owned: DocumentRecord[] = []
+    for (const document of this.#store.documents.values()) {
+      if (document.ownerId === ownerId) owned.push(document)
+    }
+    return owned.sort(
+      (a, b) => this.#placeOf(a) - this.#placeOf(b) || (a.id < b.id ? -1 : 1),
     )
   }
 
-  async rename(id: string, name: string, now: string): Promise<DocumentRecord> {
+  #summaryOf(document: DocumentRecord): DocumentSummary {
+    const source = this.#store.sources.get(
+      originalSourceId(document.pipeline) ?? '',
+    )
+    const { id, name, revision, detailsRevision, updatedAt } = document
+    return {
+      id,
+      name,
+      source:
+        source === undefined
+          ? null
+          : {
+              id: source.id,
+              fileName: source.fileName,
+              mediaType: source.mediaType,
+              bytes: source.bytes,
+              width: source.width,
+              height: source.height,
+            },
+      revision,
+      detailsRevision,
+      updatedAt,
+    }
+  }
+
+  #keyOf(document: DocumentRecord, sort: DocumentSort): string | number {
+    switch (sort) {
+      case 'order':
+        return this.#placeOf(document)
+      case 'changed':
+        return document.updatedAt
+      case 'newest':
+        return document.createdAt
+      case 'name':
+        return nameKey(document.name)
+    }
+  }
+
+  async listPage(
+    ownerId: string,
+    { search, sort }: DocumentListView,
+    request: PageRequest,
+  ): Promise<DocumentListItem[]> {
+    const wanted = search.toLowerCase()
+    const items: DocumentListItem[] = []
+    for (const document of await this.listByOwner(ownerId)) {
+      const summary = this.#summaryOf(document)
+      const texts = [summary.name, summary.source?.fileName ?? '']
+      if (!texts.some((text) => text.toLowerCase().includes(wanted))) continue
+      items.push({ summary, key: this.#keyOf(document, sort) })
+    }
+    return pageItems(
+      items,
+      ({ summary, key }) => ({ key, id: summary.id }),
+      request,
+    )
+  }
+
+  async listNames(ownerId: string): Promise<string[]> {
+    return (await this.listByOwner(ownerId)).map(({ name }) => name)
+  }
+
+  async #placeBeside(moved: DocumentRecord, place: DocumentPlace) {
+    const id = 'before' in place ? place.before : place.after
+    if (id === moved.id) return
+    const owned = await this.listByOwner(moved.ownerId)
+    const others = owned.filter((other) => other.id !== moved.id)
+    const index = others.findIndex((other) => other.id === id)
+    if (index === -1) {
+      throw new NotFoundError(MISSING_NEIGHBOUR, { field: 'place' })
+    }
+    others.splice('before' in place ? index : index + 1, 0, moved)
+    for (const [position, other] of others.entries()) {
+      this.#store.documentPlaces.set(other.id, position)
+    }
+  }
+
+  async updateDetails({
+    id,
+    ownerId,
+    expectedRevision,
+    name,
+    place,
+    now,
+  }: DetailsChange): Promise<DocumentSummary> {
     const document = this.#store.documents.get(id)
-    if (document === undefined) throw new NotFoundError(MISSING)
-    const renamed = { ...document, name, updatedAt: now }
-    this.#store.documents.set(id, renamed)
-    return renamed
+    if (document === undefined || document.ownerId !== ownerId) {
+      throw new NotFoundError(MISSING)
+    }
+    if (document.detailsRevision !== expectedRevision) {
+      throw new ConflictError(STALE_DETAILS_MESSAGE, {
+        code: 'out_of_date',
+        field: 'detailsRevision',
+      })
+    }
+    if (place !== undefined) await this.#placeBeside(document, place)
+    const updated = {
+      ...document,
+      detailsRevision: expectedRevision + 1,
+      ...(name === undefined ? {} : { name, updatedAt: now }),
+    }
+    this.#store.documents.set(id, updated)
+    return this.#summaryOf(updated)
   }
 
   async delete(id: string): Promise<void> {
     this.#store.documents.delete(id)
-    this.#store.documentOrder = this.#store.documentOrder.filter(
-      (other) => other !== id,
-    )
+    this.#store.documentPlaces.delete(id)
     this.#store.entries.delete(id)
     this.#store.operands.delete(id)
     this.#store.documentLuts.delete(id)

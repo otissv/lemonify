@@ -13,6 +13,7 @@ import { channelSocketPath, workDir } from './config/config.ts'
 import type { Config } from './config/config.ts'
 import { connectDatabase, prepareDataDirectories } from './compose/database.ts'
 import { buildJobCore } from './compose/job-core.ts'
+import { PostgresDatabaseIdentityDao } from './dao/postgres/database-identity-dao.ts'
 import { PostgresKeybindingDao } from './dao/postgres/keybinding-dao.ts'
 import { PostgresMaintenanceLockDao } from './dao/postgres/maintenance-lock-dao.ts'
 import { PostgresIdempotencyDao } from './dao/postgres/idempotency-dao.ts'
@@ -23,11 +24,16 @@ import { ResendEmailSender } from './email/email-sender.ts'
 import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
 import type { Handlers } from './handlers/handlers.ts'
+import { CreateFromHandler } from './handlers/create-from-handler.ts'
+import { DocumentBundleHandler } from './handlers/document-bundle-handler.ts'
+import { DocumentHandler } from './handlers/document-handler.ts'
 import { KeybindingHandler } from './handlers/keybinding-handler.ts'
+import { RenderHandler } from './handlers/render-handler.ts'
 import { ChannelClient } from './channel/channel-client.ts'
 import type { ChangePublisher } from './realtime/change-publisher.ts'
 import { RealtimeHub } from './realtime/hub.ts'
 import type { HubLimits } from './realtime/hub.ts'
+import { TabPublisher } from './realtime/tab-publisher.ts'
 import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
@@ -63,6 +69,7 @@ import { KeybindingService } from './services/keybinding-service.ts'
 import { UserService } from './services/user-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
 import type { ImageEngine } from './tools/image-engine.ts'
+import { checkBucketOwner } from './storage/bucket-owner.ts'
 import { SharpImageInspector } from './tools/image-inspector.ts'
 import { removeOlderThan } from './tools/work-directory.ts'
 import { forkWorker } from './worker/fork-worker.ts'
@@ -150,8 +157,10 @@ export type App = {
   workers: WorkerSupervisor | undefined
   scheduler: Scheduler
   /**
-   * Runs the cleanup once and then daily, and starts what runs Jobs: the
-   * worker pool in the web server, this process's scheduler otherwise.
+   * Starts what runs Jobs (the worker pool in the web server, this process's
+   * scheduler otherwise), and the cleanup, now and then daily. The start does
+   * not wait for the cleanup, and one that fails is logged and tried again the
+   * next day.
    */
   startBackground(): Promise<void>
   /** Removes files and Jobs nothing refers to any more. */
@@ -236,6 +245,19 @@ function buildAuth(
   })
 }
 
+/** Opens the database, and stops unless the bucket in the settings can be used and is this database's. */
+async function connectOwnStorage(config: Config): Promise<Knex> {
+  const database = await connectDatabase(config.database)
+  try {
+    const identity = await new PostgresDatabaseIdentityDao(database).read()
+    await checkBucketOwner(config.r2, identity)
+    return database
+  } catch (error) {
+    await database.destroy()
+    throw error
+  }
+}
+
 /**
  * The one place that decides which implementation backs each interface. The
  * server and the CLI both call it, so they run the same services. Nothing
@@ -245,8 +267,9 @@ export async function createApp(
   config: Config,
   overrides: AppOverrides = {},
 ): Promise<App> {
+  const isWebServer = overrides.role === AppRole.WebServer
   prepareDataDirectories(config)
-  const database = await connectDatabase(config.database)
+  const database = await connectOwnStorage(config)
 
   const clock = overrides.clock ?? systemClock
   const ids = overrides.ids ?? uuidGenerator
@@ -260,7 +283,6 @@ export async function createApp(
   const auth = overrides.auth ?? buildAuth(config, email, logger)
   const users = new UserService({ users: new PostgresUserDao(database), auth })
   const realtime = new RealtimeHub(REALTIME_LIMITS, logger)
-  const isWebServer = overrides.role === AppRole.WebServer
   // Every other process tells the web server what it changed and queued, through its socket.
   const channel = isWebServer
     ? undefined
@@ -272,7 +294,7 @@ export async function createApp(
       otherServers?.publish(userId, event)
     },
   }
-  const changes = overrides.changes ?? channel ?? everyServer
+  const changes = overrides.changes ?? channel ?? new TabPublisher(everyServer)
   let workers: WorkerSupervisor | undefined
 
   const core = buildJobCore({
@@ -432,6 +454,15 @@ export async function createApp(
   }
 
   let maintenanceTimer: ReturnType<typeof setInterval> | undefined
+  let cleaning: Promise<void> = Promise.resolve()
+
+  function cleanUp(): void {
+    cleaning = runMaintenance().catch((error: unknown) => {
+      logger.error('Cleanup failed', {
+        detail: error instanceof Error ? error.message : String(error),
+      })
+    })
+  }
   let closing: Promise<void> | undefined
 
   return {
@@ -466,7 +497,13 @@ export async function createApp(
     createFrom,
     keybindings,
     idempotency,
-    handlers: { keybindings: new KeybindingHandler(keybindings) },
+    handlers: {
+      bundles: new DocumentBundleHandler(bundles),
+      createFrom: new CreateFromHandler(createFrom),
+      documents: new DocumentHandler(documents),
+      keybindings: new KeybindingHandler(keybindings),
+      renders: new RenderHandler(renders),
+    },
     aiTools,
     realtime,
     changes,
@@ -474,22 +511,17 @@ export async function createApp(
     scheduler: running,
     runMaintenance,
     async startBackground() {
-      await runMaintenance()
       if (workers === undefined) await running.start()
       else await workers.start()
-      maintenanceTimer = setInterval(() => {
-        runMaintenance().catch((error: unknown) => {
-          logger.error('Cleanup failed', {
-            detail: error instanceof Error ? error.message : String(error),
-          })
-        })
-      }, MILLISECONDS_PER_DAY)
+      cleanUp()
+      maintenanceTimer = setInterval(cleanUp, MILLISECONDS_PER_DAY)
       maintenanceTimer.unref()
     },
     close() {
       closing ??= (async () => {
         if (maintenanceTimer !== undefined) clearInterval(maintenanceTimer)
         await workers?.stop()
+        await cleaning
         await running.stop({ abort: true })
         await aiTools.close()
         await core.searchEngine.close()
@@ -497,6 +529,7 @@ export async function createApp(
         await core.textEngine.close()
         await channel?.close()
         await auth.close()
+        stores.close()
         await database.destroy()
       })()
       return closing

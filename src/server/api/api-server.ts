@@ -4,11 +4,13 @@ import type { Router } from '@orpc/server'
 
 import { API_PREFIX } from '@/features/api/contract'
 import { REQUEST_ID_HEADER } from '@/features/api/endpoint'
+import { TAB_HEADER, tabIdSchema } from '@/features/realtime/realtime-events'
 
 import { guardAddress } from '../http/guard.ts'
 import type { HttpRuntime } from '../http/guard.ts'
 import { withHeaders } from '../limits/limit-headers.ts'
-import { inRequest } from '../http/request-scope.ts'
+import { inRequest, withTab } from '../http/request-scope.ts'
+import { StreamedFile } from '../http/streamed-file.ts'
 import type { ApiContext } from './api-base.ts'
 import {
   asApiError,
@@ -53,14 +55,16 @@ export function serveApi<TContract extends AnyContractRouter>(
       },
     ],
     clientInterceptors: [
-      async ({ next, context: { request } }) => {
-        const { method, url } = request
+      async ({ next, context }) => {
+        const { method, url } = context.request
         const path = new URL(url).pathname
         const started = Date.now()
         try {
           const answer = await next()
           logger.info('api', { method, path, ms: Date.now() - started })
-          return answer
+          if (!(answer instanceof StreamedFile)) return answer
+          context.file = answer
+          return undefined
         } catch (error) {
           throw asApiError(error, logger, { method, path })
         }
@@ -86,10 +90,13 @@ export function serveApi<TContract extends AnyContractRouter>(
     } catch (error) {
       return failed(asApiError(error, logger, { method, path }))
     }
+    const context: ApiContext = { request, address, kind, answer: headers }
     const { matched, response } = await handler.handle(request, {
       prefix: API_PREFIX,
-      context: { request, address, kind, answer: headers },
+      context,
     })
+    // oRPC would read the whole file into memory first.
+    if (context.file !== undefined) return context.file.response()
     if (matched) return response
     return here.length === 0
       ? nothingHere()
@@ -100,7 +107,11 @@ export function serveApi<TContract extends AnyContractRouter>(
     handle: (request, address) =>
       inRequest(async (requestId) => {
         const headers = new Headers({ [REQUEST_ID_HEADER]: requestId })
-        const response = await answer(request, address, headers)
+        const tab = tabIdSchema.safeParse(request.headers.get(TAB_HEADER))
+        const answered = () => answer(request, address, headers)
+        const response = await (tab.success
+          ? withTab(tab.data, answered)
+          : answered())
         return withHeaders(response, headers)
       }),
   }

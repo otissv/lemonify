@@ -2,14 +2,18 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { z } from 'zod'
 
-import { WorkflowResult, cliFailure, cliResult } from './cli.ts'
+import {
+  CLI_TEST_TIMEOUT,
+  WorkflowResult,
+  cliFailure,
+  cliResult,
+} from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import { menu, uniqueName } from './workflow-page.ts'
-import { SHOWN_PICTURE } from './picture.ts'
+import { expectPictureShown } from './picture.ts'
 
 /** The test runs six command-line processes one after another, which a busy run can slow well past the default timeout. */
-const CLI_TEST_TIMEOUT = 120_000
 
 const ACCOUNT = SCRATCH_ACCOUNTS.usedLayers
 const DATA = E2E_STORE
@@ -24,6 +28,7 @@ const DocumentResult = z.object({
   }),
 })
 
+test.describe.configure({ timeout: CLI_TEST_TIMEOUT })
 test.use({ storageState: ACCOUNT.authFile })
 
 /** A blank document of the account's own, to hold layers or be used by one. */
@@ -48,7 +53,7 @@ async function blankDocument(name: string): Promise<string> {
 
 async function openSteps(page: Page, documentId: string, name: string) {
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   await page.getByRole('button', { name: `Show steps of ${name}` }).click()
   return page.getByRole('list', { name: `Steps of ${name}`, exact: true })
 }
@@ -67,7 +72,9 @@ test('adds a document layer from the Edit menu, opens what it uses, and converts
 
   await menu(page, 'Edit', 'Add document layer…')
   const dialog = page.getByRole('dialog', { name: 'Add document layer' })
-  await dialog.getByLabel('Document').selectOption({ label: badgeName })
+  await dialog
+    .getByLabel('Document', { exact: true })
+    .selectOption({ label: badgeName })
   await dialog.getByRole('button', { name: 'Add' }).click()
 
   const row = steps.getByRole('button', { name: 'Document layer', exact: true })
@@ -129,7 +136,6 @@ test('shows a workflow layer without an image as drawing with no input', async (
 })
 
 test('the command line adds, refuses to delete what is in use, and converts a document layer', async () => {
-  test.setTimeout(CLI_TEST_TIMEOUT)
   const testInfo = test.info()
   const badgeName = uniqueName(testInfo, 'Badge')
   const badge = await blankDocument(badgeName)

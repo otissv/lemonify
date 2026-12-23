@@ -10,14 +10,14 @@ Every route goes through all four layers: API, handler, service, DAO. Every item
 - [x] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent. No endpoint takes a file yet; the test has one of its own.
 - [x] Request bodies in the OpenAPI document: a schema whose outer check hides its shape, such as `keybindingsFileSchema`, comes out blank, so its shape is described and a test fails when a body has none.
 - [x] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs.
-- [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`. The context and keyboard shortcuts are done; each other handler comes with its endpoints.
+- [ ] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`. The context, keyboard shortcuts and documents are done; each other handler comes with its endpoints.
 - [x] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
 - [x] A test that fails when services call each other in a circle (decision 17).
 - [ ] All validation in the services; the `.validator()` calls go with the server functions.
-- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). No route uses them yet; the documents are the first.
+- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). The documents use them; every other list follows with its endpoints.
 - [x] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document. Codes for the other services are added with their endpoints.
 - [x] **Safe retries:** a request that makes or starts something takes an idempotency key; sending it again with the same key gives the first answer and does nothing twice. The keys are kept in the database for a set time.
-- [ ] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included. Keyboard shortcuts do, and a test fails when a `PUT` or `PATCH` endpoint does not. Renaming and moving a document or workflow still do not; they change with their endpoints in sections 3 and 4.
+- [ ] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included. Keyboard shortcuts and documents do, renames and moves included, and a test fails when a `PUT` or `PATCH` endpoint does not. Renaming and moving a workflow still do not; they change with their endpoints in section 4.
 - [x] **Versioning rule,** written in the design: what counts as a breaking change to `/api/v1`, and how long an old version keeps working. What counts as breaking is checked by a test; an old version works for 6 months (decision 27).
 - [x] **Contract tests:** every endpoint's answers, errors included, are checked against the OpenAPI document, and a breaking change to the document fails.
 - [x] **Request ids:** one id for each request, in the response and every log line it causes, the jobs it queues included.
@@ -34,21 +34,22 @@ Every route goes through all four layers: API, handler, service, DAO. Every item
 
 ### Ready for several servers
 
-Launched on one server, but nothing may depend on there being only one (decision 25).
+Launched on one server, but nothing may depend on there being only one (decision 25). Moving background work to machines of its own is deferred, in the [worker servers to-do](worker-servers-todo.md).
 
 - [x] Live updates go through Valkey, so a change made on one server reaches tabs connected to another. The limits on open connections are counted there too.
-- [x] Image, result, LUT and render files are read and written only through the store interfaces, with a second implementation for Cloudflare R2, through its S3-compatible API, that passes the same tests (decision 28).
+- [x] Image, result, LUT and render files are kept in Cloudflare R2, through its S3-compatible API, and nowhere else (decision 28); each server has only copies it can lose, and nothing starts without the bucket's settings. Checked by the unit tests and the end-to-end run of 2026-12-23 on a real bucket, `e2e/r2.spec.ts` included; that run's only failure was a page whose first picture took more than 5 seconds.
+- [x] Each bucket is marked with the database it belongs to, and the website and the CLI refuse to start with it on another (decision 29, "Tie each bucket to its database?"). Checked by `pnpm test` and the same end-to-end run.
 - [x] Workers learn of queued jobs through Valkey or the database, not only through the local socket, and daily cleanup runs on one server at a time. Every worker already looks in the database each second; cleanup takes a lock in the database.
 - [x] Tests with two web servers on one database: live updates, rate limits, and an edit on each at once. They also found that a server failed the jobs running on another; a job now says which machine runs it and that it is still there.
 - [x] Update "One web server process per data folder" in the [editor pipeline plan](editor-pipeline-plan.md), and [architecture](architecture.md) and [live updates](live-updates.md).
 
 ## 3. Documents
 
-- [ ] `GET /documents` in one query that reads only what the list shows, searched, sorted and paged in the database.
-- [ ] Create, open, rename, move, delete, change, undo and redo. A change answers with what changed and the row its list shows (decision 7).
-- [ ] What is needed to draw a document, and one more thing when something new is used.
-- [ ] Export and import of a document file; documents and workflows made from each other.
-- [ ] The website uses them, with sections 1 to 3 of the server data to-do done for documents. Their server functions are removed.
+- [x] `GET /documents` in one query that reads only what the list shows, searched, sorted and paged in the database.
+- [x] Create, open, rename, move, delete, change, undo and redo. A change answers with what changed and the row its list shows (decision 7).
+- [x] What is needed to draw a document, and one more thing when something new is used.
+- [x] Export and import of a document file; documents and workflows made from each other.
+- [x] The website uses them, with sections 1 to 3 of the server data to-do done for documents. Their server functions are removed.
 
 ## 4. Every other resource
 

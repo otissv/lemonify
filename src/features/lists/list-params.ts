@@ -56,6 +56,11 @@ function readParams<TSorts extends Sorts>(
   return params
 }
 
+/** What the list's parameters are called in the address. */
+export function namesInAddress({ prefix }: ListOptions): string[] {
+  return NAMES.map((name) => nameIn(prefix, name))
+}
+
 /** What the address says of a list; a value that is not one of the list's is left out. */
 export function paramsInAddress<TSorts extends Sorts>(
   search: Search,
@@ -66,18 +71,14 @@ export function paramsInAddress<TSorts extends Sorts>(
   return readParams(values, sorts)
 }
 
-/** The address's parameters with a list's replaced, every other one kept. */
+/** The address's parameters with a list's replaced, every other one kept. One the list does not have is there without a value, so a route that keeps a list's parameters from page to page can tell it was taken out. */
 export function addressWith(
   search: Search,
   { prefix }: ListOptions,
   params: ListParams,
 ): Search {
   const next: Search = { ...search }
-  for (const name of NAMES) {
-    const value = params[name]
-    if (value === undefined) delete next[nameIn(prefix, name)]
-    else next[nameIn(prefix, name)] = value
-  }
+  for (const name of NAMES) next[nameIn(prefix, name)] = params[name]
   return next
 }
 
@@ -120,6 +121,17 @@ export function savedParams<TSorts extends Sorts>({
     // Storage can be off or hold something else; the list then starts as new.
     return {}
   }
+}
+
+/** The address with what was last chosen for the list in this browser, or undefined when the address says something of the list or nothing was chosen. */
+export function savedAddress(
+  search: Search,
+  options: ListOptions,
+): Search | undefined {
+  if (Object.keys(paramsInAddress(search, options)).length > 0) return undefined
+  const saved = savedParams(options)
+  if (Object.keys(saved).length === 0) return undefined
+  return addressWith(search, options, saved)
 }
 
 /** Remembers what was chosen for the list; select all is in the address only. */

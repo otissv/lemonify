@@ -109,8 +109,11 @@ export class MemorySourceStore implements SourceStore {
     return Readable.from([bytes])
   }
 
-  async remove(contentHash: string): Promise<void> {
-    this.files.delete(contentHash)
+  async removeUnused(
+    contentHash: string,
+    isUsed: () => Promise<boolean>,
+  ): Promise<boolean> {
+    return !(await isUsed()) && this.files.delete(contentHash)
   }
 
   readonly modified = new Map<string, number>()
@@ -196,8 +199,11 @@ export class MemoryResultStore implements ResultStore {
     return Readable.from([Buffer.from(content)])
   }
 
-  async remove(key: string): Promise<void> {
-    this.files.delete(key)
+  async removeUnused(
+    key: string,
+    isUsed: () => Promise<boolean>,
+  ): Promise<boolean> {
+    return !(await isUsed()) && this.files.delete(key)
   }
 
   async contentKey(file: string): Promise<string> {

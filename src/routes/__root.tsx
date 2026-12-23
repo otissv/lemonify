@@ -1,15 +1,25 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import type { QueryClient } from '@tanstack/react-query'
+import {
+  HeadContent,
+  Scripts,
+  createRootRouteWithContext,
+  retainSearchParams,
+} from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
 import { emptyAppData, loadAppData } from '@/features/app/load-app-data'
 import { RootLayout } from '@/features/app/root-layout'
 import { guardSession } from '@/features/app/session-guard'
-import { getSessionFn } from '@/features/auth/session-functions'
+import { signedInActor } from '@/features/auth/session-query'
+import { DOCUMENT_LIST } from '@/features/documents/document-list-options'
+import { listsInAddress, namesInAddress } from '@/features/lists/list-params'
 
 import appCss from '../styles.css?url'
 
-export const Route = createRootRoute({
+export type RouterContext = { queryClient: QueryClient }
+
+export const Route = createRootRouteWithContext<RouterContext>()({
   head: () => ({
     meta: [
       {
@@ -30,11 +40,20 @@ export const Route = createRootRoute({
       },
     ],
   }),
-  beforeLoad: async ({ location }) => {
-    const actor = await getSessionFn()
-    guardSession(actor, location.pathname)
+  validateSearch: listsInAddress(DOCUMENT_LIST),
+  search: {
+    middlewares: [retainSearchParams(namesInAddress(DOCUMENT_LIST))],
+  },
+  beforeLoad: async ({
+    context: { queryClient },
+    location: { pathname },
+    preload,
+  }) => {
+    const actor = await signedInActor(queryClient, { pathname, preload })
+    guardSession(actor, pathname)
     return { actor }
   },
+  staleTime: Infinity,
   loader: ({ context }) =>
     context.actor === null ? emptyAppData() : loadAppData(),
   shellComponent: RootDocument,

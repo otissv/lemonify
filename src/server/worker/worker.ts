@@ -86,7 +86,7 @@ export async function createWorker(
   })
   const logger = overrides.logger ?? consoleLogger
   const outbox = changesOf(config, logger, overrides.changes)
-  const { scheduler, aiTools } = buildJobCore({
+  const { scheduler, aiTools, stores } = buildJobCore({
     config,
     database,
     clock: overrides.clock ?? systemClock,
@@ -111,6 +111,7 @@ export async function createWorker(
         await scheduler.stop()
         await aiTools.close()
         await outbox.close()
+        stores.close()
         await database.destroy()
       })()
       return closing

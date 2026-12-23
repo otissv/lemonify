@@ -18,6 +18,7 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
 
+const BADGE = { kind: 'document' as const, id: 'd2', name: 'Badge' }
 const blur = createSharpStep('blur')
 const flip = createSharpStep('flip')
 
@@ -31,7 +32,7 @@ describe('adding a document or workflow layer', () => {
     loadDocumentIntoEditor(documentView([blur, flip]))
     const layer = createDocumentLayerStep('d2')
 
-    addUsedLayer(DOCUMENT_ID, layer, blur.id)
+    addUsedLayer(DOCUMENT_ID, layer, BADGE, blur.id)
 
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-step',
@@ -39,6 +40,9 @@ describe('adding a document or workflow layer', () => {
       index: 2,
     })
     expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(layer.id)
+    expect(
+      usePipelineStore.getState().sessions[DOCUMENT_ID]?.confirmed.used,
+    ).toEqual([BADGE])
   })
 
   it('puts it in a workflow as the workflow adds steps, into a selected group, and selects it there', () => {
@@ -53,7 +57,7 @@ describe('adding a document or workflow layer', () => {
     )
     const layer = createDocumentLayerStep('d2')
 
-    addUsedLayer('w1', layer, group.id)
+    addUsedLayer('w1', layer, BADGE, group.id)
 
     expect(applyEdit).toHaveBeenCalledWith('w1', {
       type: 'add-step',
@@ -65,7 +69,7 @@ describe('adding a document or workflow layer', () => {
   })
 
   it('does nothing for what is not open', () => {
-    addUsedLayer('nothing', createDocumentLayerStep('d2'))
+    addUsedLayer('nothing', createDocumentLayerStep('d2'), BADGE)
 
     expect(applyEdit).not.toHaveBeenCalled()
   })

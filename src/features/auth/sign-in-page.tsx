@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { useCallback } from 'react'
 
@@ -7,6 +8,7 @@ import {
   signInWithEmail,
   signUpWithEmail,
 } from '@/features/auth/auth-client'
+import { forgetPerson } from '@/features/auth/session-query'
 import { SignInForm } from '@/features/auth/sign-in-form'
 import type { SignInOutcome, SignUpOutcome } from '@/features/auth/sign-in-form'
 
@@ -18,11 +20,13 @@ export function SignInPage({
   emailEnabled,
 }: SignInPageProps): React.JSX.Element {
   const router = useRouter()
+  const client = useQueryClient()
 
   const enter = useCallback(async (): Promise<void> => {
+    forgetPerson(client)
     await router.invalidate()
     await router.navigate({ to: '/' })
-  }, [router])
+  }, [client, router])
 
   const handleSignIn = useCallback(
     async (email: string, password: string): Promise<SignInOutcome> => {

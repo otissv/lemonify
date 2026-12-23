@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { summaryOf } from '@/features/documents/document'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { JobState } from '@/server/jobs/job-types'
 import { createSharpStep } from '@/features/pipeline/pipeline'
@@ -59,6 +60,62 @@ describe('usePipelineStore', () => {
 
       store.forgetPipeline(FIRST)
       expect(usePipelineStore.getState().pictureVersions[FIRST]).toBeUndefined()
+    })
+  })
+
+  describe('the names of what the layers use', () => {
+    const BADGE = { kind: 'document' as const, id: 'd2', name: 'Badge' }
+    const usedBy = (id: string) =>
+      usePipelineStore.getState().sessions[id]?.confirmed.used
+
+    it('take one chosen here, and keep it while the server says nothing of it', () => {
+      const store = usePipelineStore.getState()
+      store.confirmDocument(documentView([], FIRST), true)
+      store.nameUsed(FIRST, BADGE)
+      store.settleOperation({
+        kind: 'document',
+        view: { ...documentView([], FIRST), revision: 1 },
+      })
+      expect(usedBy(FIRST)).toEqual([BADGE])
+      store.settleOperation({
+        kind: 'document',
+        view: {
+          ...documentView([], FIRST),
+          used: [{ ...BADGE, name: 'Logo' }],
+        },
+      })
+      expect(usedBy(FIRST)).toEqual([{ ...BADGE, name: 'Logo' }])
+    })
+
+    it('follow a rename in everything open that uses it', () => {
+      const store = usePipelineStore.getState()
+      store.confirmDocument({ ...documentView([], FIRST), used: [BADGE] }, true)
+      store.confirmWorkflow({ ...workflowView(FLOW), used: [BADGE] }, true)
+      store.confirmDocument(documentView([], SECOND), true)
+      store.renameUsed({ ...BADGE, name: 'Logo' })
+      expect(usedBy(FIRST)).toEqual([{ ...BADGE, name: 'Logo' }])
+      expect(usedBy(FLOW)).toEqual([{ ...BADGE, name: 'Logo' }])
+      expect(usedBy(SECOND)).toEqual([])
+    })
+  })
+
+  describe('a rename of an open document', () => {
+    it('shows, and an answer about its layers that is older does not take it back', () => {
+      const store = usePipelineStore.getState()
+      const opened = documentView([], FIRST, 'Old')
+      store.confirmDocument(opened, true)
+      store.saveDetails({
+        ...summaryOf(opened),
+        name: 'New',
+        detailsRevision: 1,
+      })
+      store.settleOperation({
+        kind: 'document',
+        view: { ...opened, revision: 1 },
+      })
+      expect(
+        usePipelineStore.getState().sessions[FIRST]?.confirmed,
+      ).toMatchObject({ name: 'New', detailsRevision: 1, revision: 1 })
     })
   })
 

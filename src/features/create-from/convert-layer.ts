@@ -1,5 +1,6 @@
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
-import { layerAsEmbeddedFn } from '@/features/workflows/create-from-functions'
+import { embeddedDocumentLayer } from '@/features/documents/documents-client'
+import { embeddedWorkflow } from '@/features/workflows/workflows-client'
 import { errorMessage } from '@/lib/error-message'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
@@ -16,14 +17,12 @@ export async function convertLayer(
   itemId: string,
   stepId: string,
 ): Promise<void> {
-  const kind =
-    workflowSession(usePipelineStore.getState(), itemId) === undefined
-      ? 'document'
-      : 'workflow'
+  const isWorkflow =
+    workflowSession(usePipelineStore.getState(), itemId) !== undefined
   try {
-    const step = await layerAsEmbeddedFn({
-      data: { holder: { kind, id: itemId }, stepId },
-    })
+    const step = isWorkflow
+      ? await embeddedWorkflow(itemId, { stepId })
+      : await embeddedDocumentLayer(itemId, stepId)
     await applyEdit(itemId, { type: 'convert-step', step })
   } catch (error) {
     useUiStore.getState().setLiveNotice(errorMessage(error, CONVERT_FAILED))

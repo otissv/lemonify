@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,8 +8,8 @@ import {
   createEmbeddedDocumentStep,
   createSharpStep,
 } from '@/features/pipeline/pipeline'
-import { workflowAsEmbeddedFn } from '@/features/workflows/create-from-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
+import { embeddedWorkflow } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { SourcesStatus, useLibraryStore } from '@/store/library-store'
 import { useUiStore } from '@/store/ui-store'
@@ -18,6 +18,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { workflowView } from '@/test/workflow-fixtures'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -33,8 +34,8 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
 }))
 
-vi.mock('@/features/workflows/create-from-functions', () => ({
-  workflowAsEmbeddedFn: vi.fn(),
+vi.mock('@/features/workflows/workflows-client', () => ({
+  embeddedWorkflow: vi.fn(),
 }))
 
 const blur = createSharpStep('blur')
@@ -69,9 +70,9 @@ afterEach(() => {
 describe('the insert workflow dialog', () => {
   it('adds the chosen workflow, with the chosen image, after the selected step and selects it', async () => {
     const step = createEmbeddedDocumentStep([], 'Shrink')
-    vi.mocked(workflowAsEmbeddedFn).mockResolvedValue(step)
+    vi.mocked(embeddedWorkflow).mockResolvedValue(step)
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     act(() => {
       useUiStore.getState().setCreateFrom({
         kind: 'insert-workflow',
@@ -92,8 +93,8 @@ describe('the insert workflow dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Insert' }))
 
     await waitFor(() => {
-      expect(workflowAsEmbeddedFn).toHaveBeenCalledWith({
-        data: { workflowId: 'w2', sourceId: 'src-logo' },
+      expect(embeddedWorkflow).toHaveBeenCalledWith('w2', {
+        sourceId: 'src-logo',
       })
     })
     await waitFor(() => {
@@ -108,11 +109,11 @@ describe('the insert workflow dialog', () => {
   })
 
   it('leaves the input layer empty when no image is chosen', async () => {
-    vi.mocked(workflowAsEmbeddedFn).mockResolvedValue(
+    vi.mocked(embeddedWorkflow).mockResolvedValue(
       createEmbeddedDocumentStep([], 'Brand'),
     )
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     act(() => {
       useUiStore
         .getState()
@@ -123,9 +124,7 @@ describe('the insert workflow dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Insert' }))
 
     await waitFor(() => {
-      expect(workflowAsEmbeddedFn).toHaveBeenCalledWith({
-        data: { workflowId: 'w1' },
-      })
+      expect(embeddedWorkflow).toHaveBeenCalledWith('w1', {})
     })
   })
 })

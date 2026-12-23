@@ -4,8 +4,10 @@ import { layerNames } from '@/features/pipeline/layer-names'
 
 describe('the names a layer row shows', () => {
   const names = layerNames({
-    documents: [{ id: 'd1', name: 'Badge' }],
-    workflows: [{ id: 'w1', name: 'Brand' }],
+    used: [
+      { kind: 'document', id: 'd1', name: 'Badge' },
+      { kind: 'workflow', id: 'w1', name: 'Brand' },
+    ],
     sources: [{ id: 's1', fileName: 'logo.png' }],
   })
 

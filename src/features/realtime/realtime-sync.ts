@@ -1,6 +1,9 @@
 import { planInputCache } from '@/features/documents/browser-plan-inputs'
 import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
-import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
+import {
+  reconcilePipeline,
+  refreshUsedNames,
+} from '@/features/pipeline/pipeline-sync'
 import { forgetItem } from '@/store/forget-item'
 import { useLibraryStore } from '@/store/library-store'
 import { useLutStore } from '@/store/lut-store'
@@ -48,7 +51,16 @@ export function createListRefresher(
 }
 
 export type RealtimeSyncOptions = {
+  /** This tab, whose own changes came with the replies to its requests. */
+  tab: string
+  /** Reads the workflows and key bindings again. */
   invalidate: () => Promise<void> | void
+  /** Marks everything read into the query cache out of date, and reads what is shown. */
+  readAgain: () => Promise<void>
+  /** The documents changed somewhere else: reads their lists again. */
+  documentsChanged: () => Promise<void>
+  /** A document was edited somewhere else, which can move it in the lists sorted by change. */
+  documentEdited: () => Promise<void>
   openItemId: () => string | undefined
   /** Moves away from a document or workflow that no longer exists. */
   leaveItem: (deleted: VisitedItem) => void
@@ -91,9 +103,15 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
     handle(event) {
       switch (event.type) {
         case 'documents.changed':
+          usageChanged()
+          if (event.tab === options.tab) return
+          void options.documentsChanged()
+          void refreshUsedNames('document')
+          return
         case 'workflows.changed':
           usageChanged()
           void lists.request()
+          void refreshUsedNames('workflow')
           return
         case 'keybindings.changed':
           void lists.request()
@@ -118,6 +136,8 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
         case 'document.updated':
           usageChanged()
           planInputCache.forgetItem(event.documentId)
+          if (event.tab === options.tab) return
+          void options.documentEdited()
           void reconcile(event.documentId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
@@ -160,6 +180,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
       jobsMayHaveEnded()
       await Promise.all([
         lists.request(),
+        options.readAgain(),
         library.request(),
         useLibraryStore.getState().refreshResults(),
         useLutStore.getState().refresh(),

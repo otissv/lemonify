@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs'
 
 import { expect, test } from '@playwright/test'
 
-import { WorkflowResult, cliResult } from './cli.ts'
+import { CLI_TEST_TIMEOUT, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
 import type { Manifest } from './seed.ts'
 import { diagram, node, uniqueName } from './workflow-page.ts'
-import { SHOWN_PICTURE } from './picture.ts'
+import { expectPictureShown } from './picture.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.nesting
 const manifest: Manifest = JSON.parse(
@@ -17,6 +17,7 @@ const manifest: Manifest = JSON.parse(
 const SOURCE_NAME = 'blur-default'
 const DATA = E2E_STORE
 
+test.describe.configure({ timeout: CLI_TEST_TIMEOUT })
 test.use({ storageState: ACCOUNT.authFile })
 
 test('nests a group inside an embedded document layer from the sidebar, and shows it as a tree', async ({
@@ -25,7 +26,7 @@ test('nests a group inside an embedded document layer from the sidebar, and show
   const documentId = manifest[SOURCE_NAME]
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   await page
     .getByRole('button', { name: `Show steps of ${SOURCE_NAME}` })
     .click()
@@ -53,7 +54,7 @@ test('nests a group inside an embedded document layer from the sidebar, and show
   await expect(
     inner.getByRole('button', { name: 'Blur', exact: true }),
   ).toBeVisible()
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
 })
 
 test('shows a workflow’s embedded document layer and the group in it as frames around their steps', async ({

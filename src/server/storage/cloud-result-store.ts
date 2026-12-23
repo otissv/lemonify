@@ -35,8 +35,8 @@ export class CloudResultStore implements ResultStore {
     return createReadStream(await this.pathOf(key))
   }
 
-  remove(key: string): Promise<void> {
-    return this.#copies.remove(KIND, key)
+  removeUnused(key: string, isUsed: () => Promise<boolean>): Promise<boolean> {
+    return this.#copies.removeUnused(KIND, key, isUsed)
   }
 
   list(): Promise<Array<{ key: string; modifiedMs: number }>> {

@@ -4,7 +4,12 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
-import { SHOWN_PICTURE, pictureIdentity, pixelAt } from './picture.ts'
+import {
+  SHOWN_PICTURE,
+  expectPictureShown,
+  pictureIdentity,
+  pixelAt,
+} from './picture.ts'
 import type { Manifest } from './seed.ts'
 
 const ACCOUNT = SCRATCH_ACCOUNTS.painting
@@ -21,7 +26,7 @@ async function brushOnPixelLayer(page: Page): Promise<void> {
   const documentId = manifest['blur-default']
   if (documentId === undefined) throw new Error('No document to open.')
   await page.goto(`/documents/${documentId}`)
-  await expect(page.locator(SHOWN_PICTURE)).toBeVisible()
+  await expectPictureShown(page)
   const show = page.getByRole('button', { name: /^Show steps of/ }).first()
   if (await show.isVisible()) await show.click()
   await page.getByRole('button', { name: 'Pixel layer', exact: true }).click()

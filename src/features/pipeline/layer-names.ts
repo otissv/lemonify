@@ -1,9 +1,9 @@
 import type { LayerNames } from '@/features/pipeline/layer-kind-types'
+import type { NamedItem } from '@/features/pipeline/named-item'
 
-/** What the page knows by name: the User's documents and workflows, and the images the pipeline uses. */
+/** What the layers of a pipeline use, by name: documents and workflows, and images. */
 export interface NamedItems {
-  documents: ReadonlyArray<{ id: string; name: string }>
-  workflows: ReadonlyArray<{ id: string; name: string }>
+  used: ReadonlyArray<NamedItem>
   sources: ReadonlyArray<{ id: string; fileName: string }>
 }
 
@@ -17,14 +17,15 @@ function lookupOf<Item extends { id: string }>(
 }
 
 /** The names layer rows show for the images, documents and workflows their layers use. */
-export function layerNames({
-  documents,
-  workflows,
-  sources,
-}: NamedItems): LayerNames {
+export function layerNames({ used, sources }: NamedItems): LayerNames {
+  const named = (kind: NamedItem['kind']) =>
+    lookupOf(
+      used.filter((item) => item.kind === kind),
+      (item) => item.name,
+    )
   return {
     image: lookupOf(sources, (source) => source.fileName),
-    document: lookupOf(documents, (document) => document.name),
-    workflow: lookupOf(workflows, (workflow) => workflow.name),
+    document: named('document'),
+    workflow: named('workflow'),
   }
 }

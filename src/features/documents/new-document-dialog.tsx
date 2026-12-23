@@ -1,4 +1,3 @@
-import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useId, useState } from 'react'
 
 import {
@@ -11,7 +10,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CanvasForm } from '@/features/documents/canvas-form'
-import { createBlankDocument } from '@/features/documents/document-functions'
+import { createDocument } from '@/features/documents/documents-client'
+import { useShowNewDocument } from '@/features/documents/use-new-document'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { errorMessage } from '@/lib/error-message'
@@ -27,8 +27,7 @@ const INITIAL_CANVAS = canvasOfSize(DEFAULT_WIDTH, DEFAULT_HEIGHT)
 export function NewDocumentDialog(): React.JSX.Element {
   const open = useUiStore((state) => state.newDocumentOpen)
   const setOpen = useUiStore((state) => state.setNewDocumentOpen)
-  const router = useRouter()
-  const navigate = useNavigate()
+  const show = useShowNewDocument()
   const [name, setName] = useState(DEFAULT_NAME)
   const [error, setError] = useState<string | undefined>(undefined)
   const [busy, setBusy] = useState(false)
@@ -52,10 +51,9 @@ export function NewDocumentDialog(): React.JSX.Element {
       setError(undefined)
       void (async () => {
         try {
-          const document = await createBlankDocument({ data: { name, canvas } })
+          const made = await createDocument({ name, canvas })
           setOpen(false)
-          await router.invalidate()
-          await navigate({ to: '/documents/$id', params: { id: document.id } })
+          await show(made)
         } catch (caught) {
           setError(errorMessage(caught, CREATE_FAILED))
         } finally {
@@ -63,7 +61,7 @@ export function NewDocumentDialog(): React.JSX.Element {
         }
       })()
     },
-    [name, navigate, router, setOpen],
+    [name, setOpen, show],
   )
 
   return (

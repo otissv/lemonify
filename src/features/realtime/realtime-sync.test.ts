@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { planInputCache } from '@/features/documents/browser-plan-inputs'
 import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
-import { reconcilePipeline } from '@/features/pipeline/pipeline-sync'
+import {
+  reconcilePipeline,
+  refreshUsedNames,
+} from '@/features/pipeline/pipeline-sync'
 import {
   DELETED_NOTICE,
   createListRefresher,
@@ -17,6 +20,7 @@ import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   reconcilePipeline: vi.fn(),
+  refreshUsedNames: vi.fn(),
 }))
 
 vi.mock('@/features/jobs/job-ends', () => ({
@@ -99,24 +103,71 @@ describe('createListRefresher', () => {
   })
 })
 
+const TAB = '6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11'
+
 describe('createRealtimeSync', () => {
   function make(open?: string) {
     const invalidate = vi.fn().mockResolvedValue(undefined)
+    const readAgain = vi.fn().mockResolvedValue(undefined)
+    const documentsChanged = vi.fn().mockResolvedValue(undefined)
+    const documentEdited = vi.fn().mockResolvedValue(undefined)
     const leaveDocument = vi.fn()
     const sync = createRealtimeSync({
+      tab: TAB,
       invalidate,
+      readAgain,
+      documentsChanged,
+      documentEdited,
       openItemId: () => open,
       leaveItem: leaveDocument,
     })
-    return { sync, invalidate, leaveDocument }
+    return {
+      sync,
+      invalidate,
+      readAgain,
+      documentsChanged,
+      documentEdited,
+      leaveDocument,
+    }
   }
 
-  it('reads the lists again when documents or workflows change', async () => {
-    const { sync, invalidate } = make()
+  it('reads only the documents again when they change, and what they are called where a layer uses one', () => {
+    const { sync, invalidate, documentsChanged } = make()
 
     sync.handle({ type: 'documents.changed' })
+
+    expect(documentsChanged).toHaveBeenCalledTimes(1)
+    expect(refreshUsedNames).toHaveBeenCalledWith('document')
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('reads the workflows again when they change', async () => {
+    const { sync, invalidate, documentsChanged } = make()
+
     sync.handle({ type: 'workflows.changed' })
+
     await vi.waitFor(() => expect(invalidate).toHaveBeenCalled())
+    expect(refreshUsedNames).toHaveBeenCalledWith('workflow')
+    expect(documentsChanged).not.toHaveBeenCalled()
+  })
+
+  it('passes over its own changes, which came with the replies to its requests', () => {
+    const { sync, documentsChanged, documentEdited } = make()
+
+    sync.handle({ type: 'documents.changed', tab: TAB })
+    sync.handle({
+      type: 'document.updated',
+      tab: TAB,
+      documentId: 'd1',
+      revision: 4,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    })
+
+    expect(documentsChanged).not.toHaveBeenCalled()
+    expect(documentEdited).not.toHaveBeenCalled()
+    expect(refreshUsedNames).not.toHaveBeenCalled()
+    expect(reconcilePipeline).not.toHaveBeenCalled()
+    expect(noteUsageChanged).toHaveBeenCalledTimes(2)
   })
 
   it('brings an updated document up to date', () => {
@@ -358,11 +409,12 @@ describe('createRealtimeSync', () => {
   describe('catching up', () => {
     it('reads the lists and every open document, as nothing is known of what was missed', async () => {
       usePipelineStore.getState().confirmDocument(documentView(), true)
-      const { sync, invalidate } = make()
+      const { sync, invalidate, readAgain } = make()
 
       await sync.catchUp()
 
       expect(invalidate).toHaveBeenCalled()
+      expect(readAgain).toHaveBeenCalledTimes(1)
       expect(reconcilePipeline).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
       expect(refreshResults).toHaveBeenCalledTimes(1)
       expect(refreshSources).toHaveBeenCalledTimes(1)

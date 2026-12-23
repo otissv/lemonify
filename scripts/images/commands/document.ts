@@ -2,6 +2,11 @@ import path from 'node:path'
 
 import { z } from 'zod'
 
+import { DOCUMENT_SORTS } from '../../../src/features/documents/document.ts'
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+} from '../../../src/features/lists/list-query.ts'
 import { canvasSchema } from '../../../src/features/pipeline/canvas.ts'
 import { ValidationError } from '../../../src/server/errors.ts'
 import { defineAppCommand } from '../app-command.ts'
@@ -107,12 +112,41 @@ ${FROM_WORKFLOW_HELP}`,
 
 export const documentListCommand = defineAppCommand({
   name: 'document list',
-  summary: 'List your documents',
-  synopsis: '',
-  help: 'Lists your documents, most recently changed first.',
-  shape: {},
-  async run({ app, actor }) {
-    return { documents: await app.documents.list(actor) }
+  summary: 'List your documents, a page at a time',
+  synopsis:
+    '[--search <text>] [--sort <order>] [--limit <n>] [--after <cursor> | --before <cursor>]',
+  help: `Lists a page of your documents in your own order, which starts with the newest
+first. Prints next and previous, the cursors of the pages beside it, or null at
+an end of the list.
+
+Options:
+  --search <text>      Only those with this text in their name or their image's file name
+  --sort <order>       ${DOCUMENT_SORTS.join(', ')}: your own order (the default), the
+                       last changed first, the newest first, or by name
+  --limit <n>          How many to list, at most ${MAX_PAGE_SIZE} (default ${DEFAULT_PAGE_SIZE})
+  --after <cursor>     The page after this cursor
+  --before <cursor>    The page before this cursor`,
+  shape: {
+    search: z.string().optional(),
+    sort: z.string().optional(),
+    limit: z.string().optional(),
+    after: z.string().optional(),
+    before: z.string().optional(),
+  },
+  flags: {
+    search: { type: 'string' },
+    sort: { type: 'string' },
+    limit: { type: 'string' },
+    after: { type: 'string' },
+    before: { type: 'string' },
+  },
+  async run({ app, actor, options }) {
+    const { search, ...query } = options
+    const { items, next, previous } = await app.documents.list(actor, {
+      ...query,
+      q: search,
+    })
+    return { documents: items, next, previous }
   },
 })
 
@@ -132,12 +166,16 @@ export const documentRenameCommand = defineAppCommand({
   name: 'document rename',
   summary: 'Rename a document',
   synopsis: '<id> <name>',
-  help: 'Gives the document a new name, as double-clicking it in the sidebar does, and prints the document.',
+  help: 'Gives the document a new name, as double-clicking it in the sidebar does, and prints its row of the list.',
   shape: { id, name: z.string() },
   positionals: ['id', 'name'],
   async run({ app, actor, options }) {
+    const { detailsRevision } = await app.documents.get(actor, options.id)
     return {
-      document: await app.documents.rename(actor, options.id, options.name),
+      document: await app.documents.update(actor, options.id, {
+        detailsRevision,
+        name: options.name,
+      }),
     }
   },
 })
@@ -145,13 +183,28 @@ export const documentRenameCommand = defineAppCommand({
 export const documentMoveCommand = defineAppCommand({
   name: 'document move',
   summary: 'Move a document to another place in your list',
-  synopsis: '<id> <to>',
-  help: 'Moves the document so it sits at position <to> (counting from 0) among your documents, as dragging it in the sidebar does, and prints the new order.',
-  shape: { id, to: z.coerce.number().int().nonnegative() },
-  positionals: ['id', 'to'],
+  synopsis: '<id> (--before <id> | --after <id>)',
+  help: `Puts the document before or after another in your own order, as dragging it in
+the sidebar does, and prints its row of the list.
+
+Options:
+  --before <id>        The document it goes before
+  --after <id>         The document it goes after`,
+  shape: { id, before: id.optional(), after: id.optional() },
+  positionals: ['id'],
+  flags: { before: { type: 'string' }, after: { type: 'string' } },
   async run({ app, actor, options }) {
-    await app.documents.move(actor, options.id, options.to)
-    return { documents: await app.documents.list(actor) }
+    const { before, after } = options
+    if ((before === undefined) === (after === undefined)) {
+      throw new ValidationError('Give --before or --after, and not both.')
+    }
+    const { detailsRevision } = await app.documents.get(actor, options.id)
+    return {
+      document: await app.documents.update(actor, options.id, {
+        detailsRevision,
+        place: before === undefined ? { after } : { before },
+      }),
+    }
   },
 })
 

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { inject } from 'vitest'
 
-import { loadConfig } from '../config/config'
+import { loadDatabaseConfig } from '../config/config'
 import { readEnvironment } from '../config/environment'
 import { openDatabase } from './connection'
 import { createDatabase, databasesStartingWith, dropDatabase } from './admin'
 
-const server = loadConfig(readEnvironment()).database
+const server = loadDatabaseConfig(readEnvironment())
 const prefix = `lemonify_test_${inject('testRun')}_admin`
 
 afterEach(async () => {

@@ -138,7 +138,7 @@ describe('fill layers (fill layers to-do)', () => {
   })
 
   it('shows what it fills with in its row', () => {
-    const names = layerNames({ documents: [], workflows: [], sources: [] })
+    const names = layerNames({ used: [], sources: [] })
     expect(
       layerKind(createGradientLayerStep()).display(
         createGradientLayerStep(),

@@ -74,6 +74,48 @@ export const PlanInputQuerySchema = z.discriminatedUnion('kind', [
 
 export type PlanInputQuery = z.output<typeof PlanInputQuerySchema>
 
+/** Each kind of thing, and what the browser calls its id. */
+const PART_NAMES = {
+  image: 'id',
+  document: 'id',
+  workflow: 'id',
+  painting: 'head',
+  'ai-result': 'key',
+  depth: 'digest',
+  lut: 'id',
+} as const satisfies Record<PlanInputQuery['kind'], string>
+
+const kinds = Object.keys(PART_NAMES) as [
+  PlanInputQuery['kind'],
+  ...PlanInputQuery['kind'][],
+]
+
+/** The address of one thing needed to draw. */
+export const drawingPartParams = z.object({
+  kind: z.enum(kinds),
+  id: z.string(),
+})
+
+export type DrawingPart = z.infer<typeof drawingPartParams>
+
+/** The query an address stands for, checked by `PlanInputQuerySchema`. */
+export function queryOfPart({ kind, id }: DrawingPart): unknown {
+  return { kind, [PART_NAMES[kind]]: id }
+}
+
+export function partOfQuery(query: PlanInputQuery): DrawingPart {
+  switch (query.kind) {
+    case 'painting':
+      return { kind: query.kind, id: query.head }
+    case 'ai-result':
+      return { kind: query.kind, id: query.key }
+    case 'depth':
+      return { kind: query.kind, id: query.digest }
+    default:
+      return { kind: query.kind, id: query.id }
+  }
+}
+
 export function emptyPlanInputs(): PlanInputs {
   return {
     images: {},

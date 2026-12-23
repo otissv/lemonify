@@ -4,8 +4,12 @@ import type { DocumentView } from '@/features/documents/document'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import { MAX_HISTORY_ENTRIES } from '@/features/pipeline/document-change'
 import { HISTORY_WINDOW } from '@/features/pipeline/edit-history'
+import { canvasOfSize } from '@/features/pipeline/canvas'
 import { createSharpStep } from '@/features/pipeline/pipeline'
-import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
+import {
+  createDocumentLayerStep,
+  createPixelLayerStep,
+} from '@/features/pipeline/layer-kinds'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import { MemoryLutDao } from '../dao/memory/lut-dao'
@@ -60,12 +64,17 @@ function addBlur(stepId: string, index = 1): DocumentChange {
   }
 }
 
+async function listedIds(): Promise<string[]> {
+  return (await service.list(ANN)).items.map(({ id }) => id)
+}
+
 function blurIds(view: DocumentView): string[] {
   return view.pipeline.steps
     .filter((step) => step.kind === 'sharp')
     .map((step) => step.id)
 }
 
+const CANVAS = canvasOfSize(20, 10)
 const STEP_A = '00000000-0000-4000-8000-00000000000a'
 const STEP_B = '00000000-0000-4000-8000-00000000000b'
 const STEP_C = '00000000-0000-4000-8000-00000000000c'
@@ -219,45 +228,122 @@ describe('create, list and get', () => {
     clock.advance(1000)
     const second = await service.create(ANN, 'src-1', 'Second')
     clock.advance(1000)
-    await service.rename(ANN, first.id, 'First again')
+    await service.update(ANN, first.id, {
+      detailsRevision: 0,
+      name: 'First again',
+    })
     await addSource('src-b', 'bea')
     await service.create(BEA, 'src-b')
-    expect((await service.list(ANN)).map((d) => d.id)).toEqual([
-      second.id,
-      first.id,
-    ])
-    expect((await service.list(ANN))[1]).toMatchObject({
+    const { items } = await service.list(ANN)
+    expect(items.map(({ id }) => id)).toEqual([second.id, first.id])
+    expect(items[1]).toMatchObject({
       name: 'First again',
       source: { id: 'src-1' },
     })
   })
 
-  it('moves a Document to a place in the User’s list', async () => {
+  it('searches, sorts and pages the list', async () => {
+    for (const name of ['Pear', 'Apple', 'Pineapple']) {
+      await service.create(ANN, 'src-1', name)
+      clock.advance(1000)
+    }
+    const names = async (input: object): Promise<string[]> =>
+      (await service.list(ANN, input)).items.map(({ name }) => name)
+    expect(await names({ sort: 'name' })).toEqual([
+      'Apple',
+      'Pear',
+      'Pineapple',
+    ])
+    expect(await names({ sort: 'newest' })).toEqual([
+      'Pineapple',
+      'Apple',
+      'Pear',
+    ])
+    expect(await names({ q: 'apple', sort: 'name' })).toEqual([
+      'Apple',
+      'Pineapple',
+    ])
+
+    const first = await service.list(ANN, { sort: 'name', limit: '2' })
+    expect(first).toMatchObject({ items: { length: 2 }, previous: null })
+    expect(await names({ sort: 'name', limit: 2, after: first.next })).toEqual([
+      'Pineapple',
+    ])
+    await expect(service.list(ANN, { sort: 'size' })).rejects.toMatchObject({
+      code: 'invalid_input',
+      field: 'sort',
+    })
+  })
+
+  it('puts a Document beside another in the User’s own order', async () => {
     const first = await service.create(ANN, 'src-1', 'First')
     const second = await service.create(ANN, 'src-1', 'Second')
     const third = await service.create(ANN, 'src-1', 'Third')
 
-    await service.move(ANN, first.id, 0)
-    expect((await service.list(ANN)).map((d) => d.id)).toEqual([
-      first.id,
-      third.id,
-      second.id,
-    ])
-    await service.move(ANN, first.id, 2)
-    expect((await service.list(ANN)).map((d) => d.id)).toEqual([
-      third.id,
-      second.id,
-      first.id,
-    ])
+    const moved = await service.update(ANN, first.id, {
+      detailsRevision: 0,
+      place: { before: third.id },
+    })
+    expect(await listedIds()).toEqual([first.id, third.id, second.id])
+    await service.update(ANN, first.id, {
+      detailsRevision: moved.detailsRevision,
+      place: { after: second.id },
+    })
+    expect(await listedIds()).toEqual([third.id, second.id, first.id])
   })
 
-  it('does not let a User move another User’s Document', async () => {
+  it('does not let a User move another User’s Document, or beside one', async () => {
     const mine = await service.create(ANN, 'src-1')
     await addSource('src-b', 'bea')
-    await service.create(BEA, 'src-b')
+    const other = await service.create(BEA, 'src-b')
 
-    await expect(service.move(BEA, mine.id, 0)).rejects.toThrow(NotFoundError)
-    await expect(service.move(ANN, 'missing', 0)).rejects.toThrow(NotFoundError)
+    for (const [actor, id, before] of [
+      [BEA, mine.id, other.id],
+      [ANN, mine.id, other.id],
+      [ANN, 'missing', mine.id],
+    ] as const) {
+      await expect(
+        service.update(actor, id, { detailsRevision: 0, place: { before } }),
+      ).rejects.toThrow(NotFoundError)
+    }
+  })
+
+  it.each([
+    [{}, 'detailsRevision'],
+    [{ detailsRevision: 0 }, undefined],
+    [{ detailsRevision: '0', name: 'A' }, 'detailsRevision'],
+    [{ detailsRevision: 0, name: 7 }, 'name'],
+    [{ detailsRevision: 0, place: 3 }, 'place'],
+    [{ detailsRevision: 0, place: { before: 'a', after: 'b' } }, 'place'],
+    ['nope', undefined],
+  ])('refuses to change the details to %j', async (input, field) => {
+    const { id } = await service.create(ANN, 'src-1')
+    await expect(service.update(ANN, id, input)).rejects.toMatchObject({
+      kind: 'validation',
+      field,
+    })
+  })
+
+  it('makes what a request asks for, and says which value is wrong', async () => {
+    const canvas = { width: 20, height: 10 }
+    expect(await service.make(ANN, { sourceId: 'src-1' })).toMatchObject({
+      name: 'cat',
+    })
+    expect(await service.make(ANN, { canvas, name: 'New' })).toMatchObject({
+      name: 'New',
+      source: null,
+    })
+    for (const [input, field] of [
+      [undefined, undefined],
+      [{}, 'sourceId'],
+      [{ sourceId: 'src-1', name: ' ' }, 'name'],
+      [{ canvas }, 'name'],
+      [{ canvas: { width: 0, height: 1 }, name: 'A' }, 'canvas.width'],
+    ] as const) {
+      await expect(
+        (async () => service.make(ANN, input))(),
+      ).rejects.toMatchObject({ kind: 'validation', field })
+    }
   })
 
   it('shows a Document only to its owner', async () => {
@@ -266,15 +352,62 @@ describe('create, list and get', () => {
     expect((await service.get(ANN, view.id)).id).toBe(view.id)
   })
 
-  it('renames and refuses to rename someone else’s', async () => {
-    const view = await service.create(ANN, 'src-1')
-    expect((await service.rename(ANN, view.id, 'New')).name).toBe('New')
-    await expect(service.rename(BEA, view.id, 'Mine')).rejects.toThrow(
+  it('renames, trimmed, and refuses an empty name or someone else’s', async () => {
+    const { id } = await service.create(ANN, 'src-1')
+    const rename = (name: string) => ({ detailsRevision: 0, name })
+    await expect(service.update(BEA, id, rename('Mine'))).rejects.toThrow(
       NotFoundError,
     )
-    await expect(service.rename(ANN, view.id, '')).rejects.toThrow(
-      ValidationError,
+    await expect(service.update(ANN, id, rename(''))).rejects.toThrow(
+      'Enter a name.',
     )
+    expect(await service.update(ANN, id, rename(' New '))).toMatchObject({
+      name: 'New',
+      detailsRevision: 1,
+    })
+    expect((await service.get(ANN, id)).name).toBe('New')
+  })
+
+  it('refuses a rename made on details that changed since, and lets edits through', async () => {
+    const { id } = await service.create(ANN, 'src-1')
+    await service.change(ANN, id, 0, addBlur(STEP_A))
+    await service.update(ANN, id, { detailsRevision: 0, name: 'One' })
+    await expect(
+      service.update(ANN, id, { detailsRevision: 0, name: 'Two' }),
+    ).rejects.toMatchObject({ code: 'out_of_date', field: 'detailsRevision' })
+    expect((await service.change(ANN, id, 1, addBlur(STEP_B))).revision).toBe(2)
+  })
+})
+
+describe('what a request asks for', () => {
+  it('edits, undoes and redoes on the revision it names', async () => {
+    const { id } = await service.create(ANN, 'src-1')
+    const edited = await service.edit(ANN, id, {
+      revision: 0,
+      change: addBlur(STEP_A),
+    })
+    expect(blurIds(edited)).toEqual([STEP_A])
+    expect(blurIds(await service.undoEdit(ANN, id, { revision: 1 }))).toEqual(
+      [],
+    )
+    expect(blurIds(await service.redoEdit(ANN, id, { revision: 2 }))).toEqual([
+      STEP_A,
+    ])
+    await expect(
+      service.redoEdit(ANN, id, { revision: 3 }),
+    ).rejects.toMatchObject({ code: 'nothing_to_redo' })
+  })
+
+  it.each([
+    [{ change: { type: 'ungroup', stepId: 'a' } }, 'revision'],
+    [{ revision: 0, change: { type: 'nope' } }, 'change.type'],
+    [{ revision: 0, change: { type: 'ungroup' } }, 'change.stepId'],
+    [null, undefined],
+  ])('refuses the edit %j, naming what is wrong', async (input, field) => {
+    const { id } = await service.create(ANN, 'src-1')
+    await expect(
+      (async () => service.edit(ANN, id, input))(),
+    ).rejects.toMatchObject({ kind: 'validation', field })
   })
 })
 
@@ -609,7 +742,7 @@ describe('layers', () => {
     expect(layered.source?.id).toBe('src-1')
     expect(hidden.source?.id).toBe('src-2')
     expect(removed.source?.id).toBe('src-2')
-    expect((await service.list(ANN))[0]?.source?.id).toBe('src-2')
+    expect((await service.list(ANN)).items[0]?.source?.id).toBe('src-2')
     expect(await isLinked('src-1')).toBe(false)
   })
 
@@ -711,7 +844,34 @@ describe('layers', () => {
 
     expect(emptied.source).toBeNull()
     expect(emptied.sources).toEqual([])
-    expect((await service.list(ANN))[0]?.source).toBeNull()
+    expect((await service.list(ANN)).items[0]?.source).toBeNull()
+  })
+})
+
+describe('the documents and workflows the layers use', () => {
+  it('come by name with the document, each once, as they are named now', async () => {
+    const badge = await service.createBlank(ANN, CANVAS, 'Badge')
+    const holder = await service.createBlank(ANN, CANVAS, 'Holder')
+    expect(holder.used).toEqual([])
+
+    const first = await service.change(ANN, holder.id, 0, {
+      type: 'add-step',
+      step: createDocumentLayerStep(badge.id),
+      index: 0,
+    })
+    const second = await service.change(ANN, holder.id, first.revision, {
+      type: 'add-step',
+      step: createDocumentLayerStep(badge.id),
+      index: 0,
+    })
+    expect(second.used).toEqual([
+      { kind: 'document', id: badge.id, name: 'Badge' },
+    ])
+
+    await service.update(ANN, badge.id, { detailsRevision: 0, name: 'Logo' })
+    expect((await service.get(ANN, holder.id)).used).toEqual([
+      { kind: 'document', id: badge.id, name: 'Logo' },
+    ])
   })
 })
 
@@ -737,7 +897,10 @@ describe('telling the person’s tabs', () => {
     publisher.clear()
     clock.advance(1000)
 
-    const renamed = await service.rename(ANN, view.id, 'New name')
+    const renamed = await service.update(ANN, view.id, {
+      detailsRevision: 0,
+      name: 'New name',
+    })
 
     expect(publisher.eventsFor('ann')).toEqual([
       {
@@ -754,7 +917,10 @@ describe('telling the person’s tabs', () => {
     const view = await service.create(ANN, 'src-1')
     publisher.clear()
 
-    await service.move(ANN, view.id, 0)
+    await service.update(ANN, view.id, {
+      detailsRevision: 0,
+      place: { before: view.id },
+    })
 
     expect(publisher.eventsFor('ann')).toEqual([{ type: 'documents.changed' }])
   })
@@ -829,9 +995,9 @@ describe('telling the person’s tabs', () => {
       service.change(ANN, view.id, 5, addBlur(STEP_A)),
     ).rejects.toThrow(ConflictError)
     await expect(service.undo(ANN, view.id, 0)).rejects.toThrow(ValidationError)
-    await expect(service.rename(ANN, view.id, '  ')).rejects.toThrow(
-      ValidationError,
-    )
+    await expect(
+      service.update(ANN, view.id, { detailsRevision: 0, name: '  ' }),
+    ).rejects.toThrow(ValidationError)
     await expect(service.delete(BEA, view.id)).rejects.toThrow(NotFoundError)
 
     expect(publisher.sent).toEqual([])

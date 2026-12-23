@@ -59,6 +59,8 @@ function view(
     sources: [],
     pipeline: pipelineOf(...steps),
     revision: 3,
+    detailsRevision: 0,
+    used: [],
     canUndo: edits.undo.length > 0,
     canRedo: edits.redo.length > 0,
     history: edits,
@@ -420,6 +422,7 @@ function workflowView(inputs: string[] = []): WorkflowView {
     ...workflowDefinition(),
     inputs,
     revision: 2,
+    used: [],
     canUndo: false,
     canRedo: false,
     history: EMPTY_EDIT_HISTORY,
@@ -477,6 +480,7 @@ describe('a workflow session', () => {
       kind: 'workflow',
       confirmed: {
         ...view,
+        used: [],
         canUndo: true,
         history: {
           ...EMPTY_EDIT_HISTORY,
@@ -540,9 +544,9 @@ describe('withConfirmed', () => {
   it('replaces the confirmed state of the same kind and ignores the other kind', () => {
     const doc = session([], [])
     const next = { ...view([]), revision: 9 }
-    expect(withConfirmed(doc, { kind: 'document', view: next }).confirmed).toBe(
-      next,
-    )
+    expect(
+      withConfirmed(doc, { kind: 'document', view: next }).confirmed,
+    ).toEqual(next)
     expect(withConfirmed(doc, { kind: 'workflow', view: workflowView() })).toBe(
       doc,
     )

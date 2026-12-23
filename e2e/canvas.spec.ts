@@ -149,7 +149,7 @@ test('undo shows before the server answers, and the server then confirms it', as
 
   const held: Route[] = []
   let holding = true
-  await page.route('**/_serverFn/**', async (route) => {
+  await page.route('**/api/v1/**', async (route) => {
     if (holding) held.push(route)
     else await route.continue()
   })

@@ -8,10 +8,18 @@ import {
   channelSocketPath,
   defaultCpuWorkers,
   loadConfig,
+  loadDatabaseConfig,
   renderCacheDir,
   resultsDir,
   sourcesDir,
 } from './config'
+
+const R2 = {
+  R2_ACCOUNT_ID: 'account',
+  R2_ACCESS_KEY_ID: 'id',
+  R2_SECRET_ACCESS_KEY: 'secret',
+  R2_BUCKET: 'lemonify',
+}
 
 const POSTGRES = {
   POSTGRES_HOST: '127.0.0.1',
@@ -22,9 +30,11 @@ const POSTGRES = {
   POSTGRES_SCHEMA: 'public',
 }
 
+const SETTINGS = { ...POSTGRES, ...R2 }
+
 describe('loadConfig', () => {
   it('uses the defaults from the plan', () => {
-    const config = loadConfig({ ...POSTGRES }, 8, '/work')
+    const config = loadConfig({ ...SETTINGS }, 8, '/work')
     expect(config).toMatchObject({
       dataDir: '/work/.data',
       cpuWorkers: 4,
@@ -52,7 +62,7 @@ describe('loadConfig', () => {
 
   describe("the website's port", () => {
     it('is the port the site and its live-updates server are put on, when none of the addresses are set', () => {
-      const config = loadConfig({ ...POSTGRES, PORT: '6000' }, 8, '/work')
+      const config = loadConfig({ ...SETTINGS, PORT: '6000' }, 8, '/work')
       expect(config.baseUrl).toBe('http://localhost:6000')
       expect(config.trustedOrigins).toEqual(['http://localhost:6000'])
       expect(config.realtime).toMatchObject({
@@ -64,7 +74,7 @@ describe('loadConfig', () => {
     it('does not decide an address that is set: the base URL, and the live-updates port and address', () => {
       const config = loadConfig(
         {
-          ...POSTGRES,
+          ...SETTINGS,
           PORT: '6000',
           LEMONIFY_BASE_URL: 'https://lemon.example.com',
           LEMONIFY_REALTIME_PORT: '9000',
@@ -81,10 +91,10 @@ describe('loadConfig', () => {
     })
 
     it('is 4000 when it is not set, and treats a blank value as not set', () => {
-      expect(loadConfig({ ...POSTGRES }, 8, '/work').baseUrl).toBe(
+      expect(loadConfig({ ...SETTINGS }, 8, '/work').baseUrl).toBe(
         'http://localhost:4000',
       )
-      expect(loadConfig({ ...POSTGRES, PORT: '' }, 8, '/work').baseUrl).toBe(
+      expect(loadConfig({ ...SETTINGS, PORT: '' }, 8, '/work').baseUrl).toBe(
         'http://localhost:4000',
       )
     })
@@ -92,7 +102,7 @@ describe('loadConfig', () => {
     it('refuses a value that is not a port, naming the variable', () => {
       for (const port of ['0', '70000', 'abc']) {
         expect(() =>
-          loadConfig({ ...POSTGRES, PORT: port }, 8, '/work'),
+          loadConfig({ ...SETTINGS, PORT: port }, 8, '/work'),
         ).toThrow(/PORT/)
       }
     })
@@ -106,14 +116,14 @@ describe('loadConfig', () => {
   it('reads how much to loosen the request limits', () => {
     expect(
       loadConfig(
-        { ...POSTGRES, LEMONIFY_RATE_LIMIT_MULTIPLIER: '20' },
+        { ...SETTINGS, LEMONIFY_RATE_LIMIT_MULTIPLIER: '20' },
         8,
         '/work',
       ).rateLimitMultiplier,
     ).toBe(20)
     expect(() =>
       loadConfig(
-        { ...POSTGRES, LEMONIFY_RATE_LIMIT_MULTIPLIER: '0' },
+        { ...SETTINGS, LEMONIFY_RATE_LIMIT_MULTIPLIER: '0' },
         8,
         '/work',
       ),
@@ -122,11 +132,11 @@ describe('loadConfig', () => {
 
   describe('email', () => {
     it('sends none unless Resend is set up', () => {
-      expect(loadConfig({ ...POSTGRES }, 8, '/work').email).toBeNull()
+      expect(loadConfig({ ...SETTINGS }, 8, '/work').email).toBeNull()
       expect(
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_RESEND_API_KEY: ' ',
             LEMONIFY_EMAIL_FROM: '',
           },
@@ -140,7 +150,7 @@ describe('loadConfig', () => {
       expect(
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_RESEND_API_KEY: 're_key',
             LEMONIFY_EMAIL_FROM: 'Lemonify <hello@example.com>',
           },
@@ -153,14 +163,14 @@ describe('loadConfig', () => {
     it('needs the key and the sender together', () => {
       expect(() =>
         loadConfig(
-          { ...POSTGRES, LEMONIFY_RESEND_API_KEY: 're_key' },
+          { ...SETTINGS, LEMONIFY_RESEND_API_KEY: 're_key' },
           8,
           '/work',
         ),
       ).toThrow(/go together/)
       expect(() =>
         loadConfig(
-          { ...POSTGRES, LEMONIFY_EMAIL_FROM: 'hello@example.com' },
+          { ...SETTINGS, LEMONIFY_EMAIL_FROM: 'hello@example.com' },
           8,
           '/work',
         ),
@@ -173,7 +183,7 @@ describe('loadConfig', () => {
       expect(
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_BASE_URL: 'http://localhost:3200',
             LEMONIFY_REALTIME_PORT: '3201',
           },
@@ -190,7 +200,7 @@ describe('loadConfig', () => {
     it('uses a secure address when the site is served securely', () => {
       expect(
         loadConfig(
-          { ...POSTGRES, LEMONIFY_BASE_URL: 'https://lemon.example.com' },
+          { ...SETTINGS, LEMONIFY_BASE_URL: 'https://lemon.example.com' },
           8,
           '/work',
         ).realtime.url,
@@ -201,7 +211,7 @@ describe('loadConfig', () => {
       expect(
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_BASE_URL: 'https://lemon.example.com',
             LEMONIFY_REALTIME_URL: 'wss://lemon.example.com/realtime',
             LEMONIFY_REALTIME_HOST: '0.0.0.0',
@@ -220,7 +230,7 @@ describe('loadConfig', () => {
       expect(() =>
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_REALTIME_URL: 'http://localhost:3101/realtime',
           },
           8,
@@ -233,7 +243,7 @@ describe('loadConfig', () => {
       expect(() =>
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_BASE_URL: 'https://lemon.example.com',
             LEMONIFY_REALTIME_URL: 'ws://lemon.example.com/realtime',
           },
@@ -245,11 +255,11 @@ describe('loadConfig', () => {
 
     it('refuses the site’s own port, which the website already listens on', () => {
       expect(() =>
-        loadConfig({ ...POSTGRES, LEMONIFY_REALTIME_PORT: '4000' }, 8, '/work'),
+        loadConfig({ ...SETTINGS, LEMONIFY_REALTIME_PORT: '4000' }, 8, '/work'),
       ).toThrow(/LEMONIFY_REALTIME_PORT/)
       expect(() =>
         loadConfig(
-          { ...POSTGRES, PORT: '6000', LEMONIFY_REALTIME_PORT: '6000' },
+          { ...SETTINGS, PORT: '6000', LEMONIFY_REALTIME_PORT: '6000' },
           8,
           '/work',
         ),
@@ -257,7 +267,7 @@ describe('loadConfig', () => {
       expect(() =>
         loadConfig(
           {
-            ...POSTGRES,
+            ...SETTINGS,
             LEMONIFY_BASE_URL: 'http://localhost:6000',
             LEMONIFY_REALTIME_PORT: '6000',
           },
@@ -270,7 +280,7 @@ describe('loadConfig', () => {
     it('refuses a port that is not one', () => {
       for (const port of ['0', '70000', 'abc']) {
         expect(() =>
-          loadConfig({ ...POSTGRES, LEMONIFY_REALTIME_PORT: port }, 8, '/work'),
+          loadConfig({ ...SETTINGS, LEMONIFY_REALTIME_PORT: port }, 8, '/work'),
         ).toThrow(ValidationError)
       }
     })
@@ -287,7 +297,7 @@ describe('loadConfig', () => {
   it('reads values from the environment', () => {
     const config = loadConfig(
       {
-        ...POSTGRES,
+        ...SETTINGS,
         LEMONIFY_DATA_DIR: 'store',
         LEMONIFY_CPU_WORKERS: '3',
         LEMONIFY_GPU_WORKERS: '2',
@@ -317,7 +327,7 @@ describe('loadConfig', () => {
       ['LEMONIFY_CPU_WORKERS', '65'],
       ['LEMONIFY_GPU_WORKERS', 'many'],
     ] as const) {
-      expect(() => loadConfig({ ...POSTGRES, [name]: value })).toThrow(
+      expect(() => loadConfig({ ...SETTINGS, [name]: value })).toThrow(
         new RegExp(`${name}: .*worker processes the web server starts`),
       )
     }
@@ -325,25 +335,25 @@ describe('loadConfig', () => {
 
   it('rejects bad values with a message that names the variable', () => {
     expect(() =>
-      loadConfig({ ...POSTGRES, LEMONIFY_GROUP_SHARE: '0' }),
+      loadConfig({ ...SETTINGS, LEMONIFY_GROUP_SHARE: '0' }),
     ).toThrow(ValidationError)
     expect(() =>
-      loadConfig({ ...POSTGRES, LEMONIFY_GROUP_SHARE: '101' }),
+      loadConfig({ ...SETTINGS, LEMONIFY_GROUP_SHARE: '101' }),
     ).toThrow(/LEMONIFY_GROUP_SHARE/)
     expect(() =>
-      loadConfig({ ...POSTGRES, LEMONIFY_CPU_WORKERS: 'many' }),
+      loadConfig({ ...SETTINGS, LEMONIFY_CPU_WORKERS: 'many' }),
     ).toThrow(/LEMONIFY_CPU_WORKERS/)
     expect(() =>
-      loadConfig({ ...POSTGRES, LEMONIFY_AUTH_SECRET: 'short' }),
+      loadConfig({ ...SETTINGS, LEMONIFY_AUTH_SECRET: 'short' }),
     ).toThrow(/LEMONIFY_AUTH_SECRET/)
     expect(() =>
-      loadConfig({ ...POSTGRES, LEMONIFY_BASE_URL: 'not a url' }),
+      loadConfig({ ...SETTINGS, LEMONIFY_BASE_URL: 'not a url' }),
     ).toThrow(/LEMONIFY_BASE_URL/)
   })
 
   describe('the database', () => {
     it('is the Postgres server the POSTGRES_ settings name, with a pool of 10 connections by default', () => {
-      expect(loadConfig({ ...POSTGRES }, 8, '/work').database).toEqual({
+      expect(loadConfig({ ...SETTINGS }, 8, '/work').database).toEqual({
         host: '127.0.0.1',
         port: 5433,
         user: 'lemon',
@@ -356,7 +366,7 @@ describe('loadConfig', () => {
 
     it('takes its pool size from LEMONIFY_DATABASE_POOL_SIZE', () => {
       const config = loadConfig(
-        { ...POSTGRES, LEMONIFY_DATABASE_POOL_SIZE: '3' },
+        { ...SETTINGS, LEMONIFY_DATABASE_POOL_SIZE: '3' },
         8,
         '/work',
       )
@@ -371,7 +381,7 @@ describe('loadConfig', () => {
       'POSTGRES_DATABASE',
       'POSTGRES_SCHEMA',
     ])('refuses to start without %s, naming it', (name) => {
-      const environment: Record<string, string> = { ...POSTGRES }
+      const environment: Record<string, string> = { ...SETTINGS }
       delete environment[name]
       expect(() => loadConfig(environment, 8, '/work')).toThrow(
         new RegExp(name),
@@ -380,11 +390,11 @@ describe('loadConfig', () => {
 
     it('refuses a port or pool size that is not a positive whole number', () => {
       expect(() =>
-        loadConfig({ ...POSTGRES, POSTGRES_PORT: 'five' }, 8, '/work'),
+        loadConfig({ ...SETTINGS, POSTGRES_PORT: 'five' }, 8, '/work'),
       ).toThrow(/POSTGRES_PORT/)
       expect(() =>
         loadConfig(
-          { ...POSTGRES, LEMONIFY_DATABASE_POOL_SIZE: '0' },
+          { ...SETTINGS, LEMONIFY_DATABASE_POOL_SIZE: '0' },
           8,
           '/work',
         ),
@@ -402,12 +412,25 @@ describe('loadConfig', () => {
     it('refuses a data directory so deep that the socket path is too long for the system, naming the variable', () => {
       const deep = `/${'d'.repeat(120)}`
       expect(() =>
-        loadConfig({ ...POSTGRES, LEMONIFY_DATA_DIR: deep }, 8, '/work'),
+        loadConfig({ ...SETTINGS, LEMONIFY_DATA_DIR: deep }, 8, '/work'),
       ).toThrow(/LEMONIFY_DATA_DIR.*too long/)
     })
   })
 
-  it('places the file stores under the data directory', () => {
+  it('refuses to start without the bucket its files are kept in', () => {
+    const { R2_BUCKET: _bucket, ...rest } = SETTINGS
+    expect(() => loadConfig(rest, 8, '/work')).toThrow(/R2_BUCKET/)
+    expect(loadConfig(SETTINGS, 8, '/work').r2.bucket).toBe('lemonify')
+  })
+
+  it('gives the database’s settings alone to a tool that needs nothing else', () => {
+    expect(loadDatabaseConfig(POSTGRES)).toEqual(
+      loadConfig(SETTINGS, 8, '/work').database,
+    )
+    expect(() => loadDatabaseConfig(R2)).toThrow(/POSTGRES_HOST/)
+  })
+
+  it('places this server’s copies under the data directory', () => {
     const config = { dataDir: '/data' }
     expect(sourcesDir(config)).toBe(path.join('/data', 'sources'))
     expect(resultsDir(config)).toBe(path.join('/data', 'results'))

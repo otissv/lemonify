@@ -27,7 +27,7 @@ import {
 } from '@/features/pipeline/document-change'
 import { pipelineOf } from '@/test/pipelines'
 
-const NO_NAMES = layerNames({ documents: [], workflows: [], sources: [] })
+const NO_NAMES = layerNames({ used: [], sources: [] })
 
 describe('the input layer', () => {
   const kind = LAYER_KINDS[INPUT_LAYER_KIND]

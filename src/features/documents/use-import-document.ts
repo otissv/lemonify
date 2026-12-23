@@ -1,7 +1,7 @@
-import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useRef, useState } from 'react'
 
-import { uploadDocumentFile } from '@/features/documents/upload-document-file'
+import { importDocument } from '@/features/documents/documents-client'
+import { useShowNewDocument } from '@/features/documents/use-new-document'
 import { errorMessage } from '@/lib/error-message'
 
 const IMPORT_FAILED = 'The document could not be opened.'
@@ -17,8 +17,7 @@ export interface ImportDocument {
 }
 
 export function useImportDocument(): ImportDocument {
-  const navigate = useNavigate()
-  const router = useRouter()
+  const show = useShowNewDocument()
   const inputRef = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -32,16 +31,14 @@ export function useImportDocument(): ImportDocument {
       setImporting(true)
       setError(null)
       try {
-        const id = await uploadDocumentFile(file)
-        await router.invalidate()
-        await navigate({ to: '/documents/$id', params: { id } })
+        await show(await importDocument(file))
       } catch (caught) {
         setError(errorMessage(caught, IMPORT_FAILED))
       } finally {
         setImporting(false)
       }
     },
-    [navigate, router],
+    [show],
   )
 
   const handleChange = useCallback(

@@ -4,16 +4,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DocumentSummary } from '@/features/documents/document'
-import { listDocuments } from '@/features/documents/document-functions'
+import { listDocuments } from '@/features/documents/documents-client'
 import { listSources } from '@/features/sources/source-functions'
 import { listWorkflows } from '@/features/workflows/workflow-functions'
 import type { WorkflowView } from '@/server/services/workflow-service'
 
-import { documentView } from '@/test/document-fixtures'
+import { documentView, documentPage } from '@/test/document-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
@@ -47,7 +47,14 @@ function documentSummary(
 ): DocumentSummary {
   const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
   const { source } = documentView([], id, fileName)
-  return { id, name: `Photo ${index}`, source, revision: 0, updatedAt }
+  return {
+    id,
+    name: `Photo ${index}`,
+    source,
+    revision: 0,
+    detailsRevision: 0,
+    updatedAt,
+  }
 }
 
 function flowView(index: number, updatedAt: string): WorkflowView {
@@ -68,7 +75,7 @@ function page(): HTMLElement {
 describe('HomePage', () => {
   beforeEach(() => {
     resetStores()
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(listWorkflows).mockResolvedValue([])
     vi.mocked(listSources).mockResolvedValue([])
   })
@@ -93,9 +100,9 @@ describe('HomePage', () => {
 
   describe('links', () => {
     it('are blue and never underlined, in Start and Recent alike', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([
-        documentSummary(1, minutesAgo(5), 'a.png'),
-      ])
+      vi.mocked(listDocuments).mockResolvedValue(
+        documentPage(documentSummary(1, minutesAgo(5), 'a.png')),
+      )
       await renderApp()
       const start = await screen.findByRole('list', { name: 'Start' })
       const recent = await screen.findByRole('list', { name: 'Recent images' })
@@ -199,7 +206,7 @@ describe('HomePage', () => {
     it('lists the newest changed first, each linking to its document, with its file and age', async () => {
       const older = documentSummary(1, minutesAgo(120), 'old.png')
       const newer = documentSummary(2, minutesAgo(5), 'new.png')
-      vi.mocked(listDocuments).mockResolvedValue([older, newer])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(newer, older))
       await renderApp()
 
       const list = await screen.findByRole('list', { name: 'Recent images' })
@@ -215,10 +222,12 @@ describe('HomePage', () => {
       expect(links[1]).toHaveTextContent('2 hours ago')
     })
 
-    it('shows at most eight', async () => {
+    it('asks for the eight changed last', async () => {
       vi.mocked(listDocuments).mockResolvedValue(
-        Array.from({ length: 11 }, (_, index) =>
-          documentSummary(index + 1, minutesAgo(index + 1)),
+        documentPage(
+          ...Array.from({ length: 8 }, (_, index) =>
+            documentSummary(index + 1, minutesAgo(index + 1)),
+          ),
         ),
       )
       await renderApp()
@@ -226,10 +235,10 @@ describe('HomePage', () => {
       const list = await screen.findByRole('list', { name: 'Recent images' })
 
       expect(within(list).getAllByRole('link')).toHaveLength(8)
-      expect(within(list).getByRole('link', { name: /Photo 8/ })).toBeVisible()
-      expect(
-        within(list).queryByRole('link', { name: /Photo 9/ }),
-      ).not.toBeInTheDocument()
+      expect(listDocuments).toHaveBeenCalledWith(
+        { q: '', sort: 'changed', limit: 8 },
+        expect.anything(),
+      )
     })
   })
 

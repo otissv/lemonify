@@ -17,7 +17,7 @@ describe('forgetItem', () => {
     usePipelineStore.getState().confirmWorkflow(workflowView('w1'), true)
     usePipelineStore.getState().confirmDocument(documentView([], 'd1'), true)
     useUiStore.getState().selectStep('w1', 's')
-    useUiStore.getState().visitItem('w1')
+    useUiStore.getState().visitItem({ id: 'w1', kind: 'workflow' })
     useLibraryStore.setState({ runs: { w1: [] }, results: { w1: [] } })
 
     forgetItem('w1')

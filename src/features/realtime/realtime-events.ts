@@ -6,6 +6,11 @@ export const REALTIME_PROTOCOL_VERSION = 1
 /** Where the realtime server listens, on its own port. */
 export const REALTIME_PATH = '/realtime'
 
+/** Names the browser tab a request is from. */
+export const TAB_HEADER = 'X-Tab-Id'
+
+export const tabIdSchema = z.uuid()
+
 const id = z.string().min(1).max(200)
 
 /**
@@ -15,10 +20,14 @@ const id = z.string().min(1).max(200)
  * its own gives away nothing.
  */
 export const RealtimeEventSchema = z.discriminatedUnion('type', [
-  /** A document was made, removed, renamed, moved in the list or had its image changed: the list is out of date. */
-  z.strictObject({ type: z.literal('documents.changed') }),
-  /** A document's content or name is now at this revision. */
+  /** A document was made, removed, renamed, moved in the list or had its image changed: the list is out of date. `tab` is the tab that asked for it, which has the change already. */
   z.strictObject({
+    type: z.literal('documents.changed'),
+    tab: tabIdSchema.optional(),
+  }),
+  /** A document's content or name is now at this revision; `tab` as above. */
+  z.strictObject({
+    tab: tabIdSchema.optional(),
     type: z.literal('document.updated'),
     documentId: id,
     revision: z.number().int().nonnegative(),

@@ -8,8 +8,9 @@ import sharp from 'sharp'
 import { afterEach, beforeEach, vi } from 'vitest'
 
 import { databaseEnvironment } from '../../src/server/config/config.ts'
+import { r2Environment } from '../../src/server/storage/r2-config.ts'
+import { createTestBucket } from '../../src/server/testing/test-bucket.ts'
 import { createTestDatabase } from '../../src/server/testing/test-database.ts'
-import type { TestDatabase } from '../../src/server/testing/test-database.ts'
 import { COMMANDS } from './commands/index.ts'
 import { dispatch } from './dispatch.ts'
 import { outputOf } from './testing/command-output.ts'
@@ -27,28 +28,35 @@ const FLOW_TEST_TIMEOUT = 30_000
 /** The folders a command-line flow test works in: a data folder of its own, and one for the files it writes. */
 export const flow = { dataDir: '', workDir: '' }
 
-/** Points the command line at a database of the test's own. */
-export async function stubTestDatabase(): Promise<TestDatabase> {
+/** Points the command line at a database and a bucket of the test's own; the answer drops both. */
+export async function stubTestStorage(): Promise<() => Promise<void>> {
   const test = await createTestDatabase()
   await test.database.destroy()
-  for (const [name, value] of Object.entries(databaseEnvironment(test.config)))
-    vi.stubEnv(name, value)
-  return test
+  const bucket = createTestBucket()
+  const settings = {
+    ...databaseEnvironment(test.config),
+    ...r2Environment(bucket.config),
+  }
+  for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value)
+  return async () => {
+    await bucket.close()
+    await test.close()
+  }
 }
 
 /** Gives each test of the file empty folders and an empty database, and points the command line at them. */
 export function setUpFlowFolders(): void {
   vi.setConfig({ testTimeout: FLOW_TEST_TIMEOUT })
-  let database: TestDatabase | undefined
+  let dropStorage: (() => Promise<void>) | undefined
   beforeEach(async () => {
     flow.dataDir = mkdtempSync(path.join(os.tmpdir(), 'lemonify-flow-data-'))
     flow.workDir = mkdtempSync(path.join(os.tmpdir(), 'lemonify-flow-work-'))
     vi.stubEnv('LEMONIFY_DATA_DIR', flow.dataDir)
-    database = await stubTestDatabase()
+    dropStorage = await stubTestStorage()
   })
   afterEach(async () => {
-    await database?.close()
-    database = undefined
+    await dropStorage?.()
+    dropStorage = undefined
     vi.unstubAllEnvs()
     vi.restoreAllMocks()
     rmSync(flow.dataDir, { recursive: true, force: true })

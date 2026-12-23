@@ -1,26 +1,29 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CreateFromDialog } from '@/features/create-from/create-from-dialog'
 import {
+  createDocumentFromWorkflow,
   getDocument,
   listDocuments,
-} from '@/features/documents/document-functions'
+  listInputLayers,
+} from '@/features/documents/documents-client'
 import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
-import {
-  createDocumentFromWorkflowFn,
-  createWorkflowFromDocumentFn,
-  inputLayerCandidatesFn,
-} from '@/features/workflows/create-from-functions'
 import { CanvasSize } from '@/features/workflows/workflow'
 import {
   getWorkflow,
   listWorkflows,
 } from '@/features/workflows/workflow-functions'
+import { createWorkflowFromDocument } from '@/features/workflows/workflows-client'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
-import { DOCUMENT_ID, documentView } from '@/test/document-fixtures'
+import {
+  DOCUMENT_ID,
+  documentView,
+  documentPage,
+} from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { workflowView } from '@/test/workflow-fixtures'
 
 const navigate = vi.fn()
@@ -30,9 +33,11 @@ vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => navigate,
 }))
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
+  createDocumentFromWorkflow: vi.fn(),
   getDocument: vi.fn(),
   listDocuments: vi.fn(),
+  listInputLayers: vi.fn(),
 }))
 
 vi.mock('@/features/workflows/workflow-functions', () => ({
@@ -40,10 +45,8 @@ vi.mock('@/features/workflows/workflow-functions', () => ({
   listWorkflows: vi.fn(),
 }))
 
-vi.mock('@/features/workflows/create-from-functions', () => ({
-  createWorkflowFromDocumentFn: vi.fn(),
-  createDocumentFromWorkflowFn: vi.fn(),
-  inputLayerCandidatesFn: vi.fn(),
+vi.mock('@/features/workflows/workflows-client', () => ({
+  createWorkflowFromDocument: vi.fn(),
 }))
 
 const PHOTO_LAYER = '11111111-1111-4111-8111-111111111111'
@@ -58,8 +61,8 @@ beforeEach(() => {
     name: 'Poster',
   })
   vi.mocked(listWorkflows).mockResolvedValue([workflowView('w0', 'Poster')])
-  vi.mocked(listDocuments).mockResolvedValue([])
-  vi.mocked(inputLayerCandidatesFn).mockResolvedValue([
+  vi.mocked(listDocuments).mockResolvedValue(documentPage())
+  vi.mocked(listInputLayers).mockResolvedValue([
     { id: PHOTO_LAYER, name: 'photo.png' },
     { id: LOGO_LAYER, name: 'Logo' },
   ])
@@ -79,11 +82,11 @@ function request(
 
 describe('the new workflow from a document dialog', () => {
   it('suggests the document’s name made unique, asks which pixel layer each input image goes in and what to do with the other images, and opens the new workflow', async () => {
-    vi.mocked(createWorkflowFromDocumentFn).mockResolvedValue(
+    vi.mocked(createWorkflowFromDocument).mockResolvedValue(
       workflowView('w9', 'Poster 2'),
     )
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     request({ kind: 'workflow-from-document', documentId: DOCUMENT_ID })
 
     const dialog = await screen.findByRole('dialog', {
@@ -105,18 +108,14 @@ describe('the new workflow from a document dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => {
-      expect(createWorkflowFromDocumentFn).toHaveBeenCalledWith({
-        data: {
-          documentId: DOCUMENT_ID,
-          inputLayer: LOGO_LAYER,
-          images: 'remove',
-          name: 'Poster 2',
-        },
+      expect(createWorkflowFromDocument).toHaveBeenCalledWith({
+        documentId: DOCUMENT_ID,
+        inputLayer: LOGO_LAYER,
+        images: 'remove',
+        name: 'Poster 2',
       })
     })
-    expect(inputLayerCandidatesFn).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID },
-    })
+    expect(listInputLayers).toHaveBeenCalledWith(DOCUMENT_ID, undefined)
     expect(navigate).toHaveBeenCalledWith({
       to: '/workflows/$id',
       params: { id: 'w9' },
@@ -126,12 +125,12 @@ describe('the new workflow from a document dialog', () => {
   })
 
   it('starts from a group, named after it, with a new input layer when the group has no pixel layer', async () => {
-    vi.mocked(createWorkflowFromDocumentFn).mockResolvedValue(
+    vi.mocked(createWorkflowFromDocument).mockResolvedValue(
       workflowView('w9', 'Soft'),
     )
-    vi.mocked(inputLayerCandidatesFn).mockResolvedValue([])
+    vi.mocked(listInputLayers).mockResolvedValue([])
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     request({
       kind: 'workflow-from-document',
       documentId: DOCUMENT_ID,
@@ -148,27 +147,23 @@ describe('the new workflow from a document dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => {
-      expect(createWorkflowFromDocumentFn).toHaveBeenCalledWith({
-        data: {
-          documentId: DOCUMENT_ID,
-          stepId: group.id,
-          inputLayer: 'new',
-          images: 'keep',
-          name: 'Soft',
-        },
+      expect(createWorkflowFromDocument).toHaveBeenCalledWith({
+        documentId: DOCUMENT_ID,
+        stepId: group.id,
+        inputLayer: 'new',
+        images: 'keep',
+        name: 'Soft',
       })
     })
-    expect(inputLayerCandidatesFn).toHaveBeenCalledWith({
-      data: { documentId: DOCUMENT_ID, stepId: group.id },
-    })
+    expect(listInputLayers).toHaveBeenCalledWith(DOCUMENT_ID, group.id)
   })
 
   it('says why the server refused, and stays open', async () => {
-    vi.mocked(createWorkflowFromDocumentFn).mockRejectedValue(
+    vi.mocked(createWorkflowFromDocument).mockRejectedValue(
       new Error('A workflow with this name already exists.'),
     )
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     request({ kind: 'workflow-from-document', documentId: DOCUMENT_ID })
 
     await screen.findByDisplayValue('Poster 2')
@@ -188,12 +183,12 @@ describe('the new document from a workflow dialog', () => {
       canvasSize: CanvasSize.MatchInput,
       inputs: [],
     })
-    vi.mocked(createDocumentFromWorkflowFn).mockResolvedValue({
+    vi.mocked(createDocumentFromWorkflow).mockResolvedValue({
       ...documentView(),
       id: 'd9',
     })
     const user = userEvent.setup()
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     request({ kind: 'document-from-workflow', workflowId: 'w1' })
 
     expect(
@@ -206,12 +201,10 @@ describe('the new document from a workflow dialog', () => {
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => {
-      expect(createDocumentFromWorkflowFn).toHaveBeenCalledWith({
-        data: {
-          workflowId: 'w1',
-          name: 'Resize',
-          size: { width: 640, height: 1080 },
-        },
+      expect(createDocumentFromWorkflow).toHaveBeenCalledWith({
+        workflowId: 'w1',
+        name: 'Resize',
+        size: { width: 640, height: 1080 },
       })
     })
     expect(navigate).toHaveBeenCalledWith({
@@ -225,7 +218,7 @@ describe('the new document from a workflow dialog', () => {
       ...workflowView('w1', 'Resize'),
       canvasSize: CanvasSize.Fixed,
     })
-    render(<CreateFromDialog />)
+    renderWithQuery(<CreateFromDialog />)
     request({ kind: 'document-from-workflow', workflowId: 'w1' })
 
     await screen.findByDisplayValue('Resize')

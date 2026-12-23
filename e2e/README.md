@@ -1,6 +1,6 @@
 # End-to-end tests
 
-These tests open the real editor in a browser and compare what it shows with snapshots that were checked by eye. They build the app and run against a built server of their own (`vite preview`, port 3200), so they test what ships. That server has an empty data directory (`e2e/.data`), so they never touch your data.
+These tests open the real editor in a browser and compare what it shows with snapshots that were checked by eye. They build the app and run against a built server of their own (`vite preview`, port 3200), so they test what ships. That server has an empty data directory (`e2e/.data`), a database of its own and an R2 bucket of its own, which is emptied when the run starts, so they never touch your data. Its settings are in `.env.e2e`, copied from [.env.example](../.env.example) and filled in; the run stops without that file and never reads `.env`.
 
 ```bash
 pnpm e2e            # run everything and compare with the snapshots

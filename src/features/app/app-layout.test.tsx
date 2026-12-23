@@ -7,10 +7,10 @@ import {
   getDocument,
   changeDocument,
   listDocuments,
-  moveDocument,
-  renameDocument,
-} from '@/features/documents/document-functions'
+  updateDocument,
+} from '@/features/documents/documents-client'
 import type { DocumentSummary } from '@/features/documents/document'
+import { documentsChanged } from '@/features/documents/documents-queries'
 import { downloadDocument } from '@/features/documents/download-document'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { waitForJob } from '@/features/jobs/follow-job'
@@ -26,18 +26,21 @@ import {
   renameWorkflow,
 } from '@/features/workflows/workflow-functions'
 import { PREFERENCES_STORAGE_KEY, useUiStore } from '@/store/ui-store'
-import { documentView, previewJob } from '@/test/document-fixtures'
+import {
+  documentView,
+  previewJob,
+  documentPage,
+} from '@/test/document-fixtures'
 import { workflowView } from '@/test/workflow-fixtures'
 import { renderApp } from '@/test/render-app'
 import { resetStores } from '@/store/reset-stores'
 
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   listDocuments: vi.fn(),
   getDocument: vi.fn(),
   createDocument: vi.fn(),
   deleteDocument: vi.fn(),
-  moveDocument: vi.fn(),
-  renameDocument: vi.fn(),
+  updateDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
   redoDocument: vi.fn(),
@@ -69,6 +72,7 @@ function summary(id: string, name: string): DocumentSummary {
     name,
     source,
     revision: 0,
+    detailsRevision: 0,
     updatedAt: '2026-01-01T00:00:00.000Z',
   }
 }
@@ -107,27 +111,33 @@ function handleOf(name: string): HTMLElement {
   return handle
 }
 
+/** The page of the person's images in the sidebar. */
+function openImages(): HTMLElement {
+  return screen.getByRole('list', { name: 'Open images' })
+}
+
 function documentLink(name: string): HTMLElement {
   return screen.getByRole('link', { name })
 }
 
 describe('AppLayout', () => {
   beforeEach(() => {
+    localStorage.clear()
     resetStores()
     vi.mocked(listWorkflows).mockResolvedValue([])
     vi.mocked(getWorkflow).mockImplementation(async ({ data }) =>
       Promise.resolve(workflowView(data.id, 'Web sizes')),
     )
-    vi.mocked(listDocuments).mockResolvedValue([])
+    vi.mocked(listDocuments).mockResolvedValue(documentPage())
     vi.mocked(requestPreview).mockResolvedValue({ id: 'p' } as never)
     vi.mocked(requestThumbnails).mockResolvedValue({ id: 't' } as never)
     vi.mocked(requestWorkflowThumbnails).mockResolvedValue({
       id: 'wt',
     } as never)
     vi.mocked(waitForJob).mockResolvedValue(previewJob())
-    vi.mocked(getDocument).mockImplementation(({ data }) =>
+    vi.mocked(getDocument).mockImplementation((id) =>
       Promise.resolve(
-        documentView([], data.id, data.id === FIRST_ID ? 'one.png' : 'two.png'),
+        documentView([], id, id === FIRST_ID ? 'one.png' : 'two.png'),
       ),
     )
   })
@@ -362,7 +372,7 @@ describe('AppLayout', () => {
     })
 
     it('is empty on the library page', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       await renderApp('/library')
 
       expect(within(sidebar()).queryByRole('link')).toBeNull()
@@ -371,7 +381,7 @@ describe('AppLayout', () => {
     })
 
     it('shows only the workflows on a workflow’s page', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       vi.mocked(listWorkflows).mockResolvedValue([workflowView('w1', 'Sizes')])
       await renderApp('/workflows/w1')
 
@@ -385,7 +395,7 @@ describe('AppLayout', () => {
     })
 
     it('lists the documents on a document’s page, with no open buttons and no tabs', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       await renderApp(`/documents/${FIRST_ID}`)
       expect(within(sidebar()).queryByRole('tab')).toBeNull()
       const editor = sidebar().querySelector<HTMLElement>(
@@ -405,7 +415,7 @@ describe('AppLayout', () => {
     })
 
     it('lists one link per document, at the address of its page', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       await renderApp(`/documents/${FIRST_ID}`)
 
       expect(documentLink('one.png')).toHaveAttribute(
@@ -419,7 +429,7 @@ describe('AppLayout', () => {
     })
 
     it('shows document names in the normal text colour, not link blue', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       await renderApp(`/documents/${FIRST_ID}`)
 
       for (const name of ['one.png', 'two.png']) {
@@ -431,11 +441,34 @@ describe('AppLayout', () => {
     })
 
     it('marks the document being viewed as active', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       await renderApp(`/documents/${SECOND_ID}`)
 
       expect(documentLink('two.png')).toHaveAttribute('data-active', 'true')
       expect(documentLink('one.png')).toHaveAttribute('data-active', 'false')
+    })
+
+    it('reads the list once, in the order last chosen here, when a document is opened from another page', async () => {
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
+      localStorage.setItem(
+        'lemonify.list.documents',
+        JSON.stringify({ sort: 'name' }),
+      )
+      const { router } = await renderApp('/library')
+
+      await act(() =>
+        router.navigate({ to: '/documents/$id', params: { id: FIRST_ID } }),
+      )
+
+      expect(await screen.findByRole('link', { name: 'one.png' })).toBeVisible()
+      const lists = vi
+        .mocked(listDocuments)
+        .mock.calls.filter(([{ limit }]) => limit === 50)
+      expect(lists.map(([{ sort }]) => sort)).toEqual(['name'])
+      expect(router.state.location).toMatchObject({
+        pathname: `/documents/${FIRST_ID}`,
+        search: { 'documents.sort': 'name' },
+      })
     })
 
     it('lists the workflows the server holds', async () => {
@@ -449,30 +482,42 @@ describe('AppLayout', () => {
       ).toHaveAttribute('href', '/workflows/w1')
     })
 
-    it('searches the documents by name or file name', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+    it('has the server search the documents, once the typing pauses, and keeps the search in the address', async () => {
+      vi.mocked(listDocuments).mockImplementation(async ({ q }) =>
+        documentPage(...[FIRST, SECOND].filter(({ name }) => name.includes(q))),
+      )
       const user = userEvent.setup()
-      await renderApp(`/documents/${FIRST_ID}`)
+      const { router } = await renderApp(`/documents/${FIRST_ID}`)
       const search = within(sidebar()).getByRole('searchbox', {
         name: 'Search images',
       })
 
       await user.type(search, 'two')
 
+      await waitFor(() => {
+        expect(
+          within(openImages()).queryByRole('link', { name: 'one.png' }),
+        ).toBeNull()
+      })
       expect(documentLink('two.png')).toBeVisible()
-      expect(screen.queryByRole('link', { name: 'one.png' })).toBeNull()
+      expect(router.state.location.search).toMatchObject({
+        'documents.q': 'two',
+      })
+      expect(listDocuments).toHaveBeenCalledTimes(2)
 
       await user.clear(search)
       await user.type(search, 'zzz')
 
-      expect(within(sidebar()).getByRole('status')).toHaveTextContent(
+      expect(await within(sidebar()).findByRole('status')).toHaveTextContent(
         'No images match “zzz”.',
       )
 
       await user.clear(search)
 
-      expect(documentLink('one.png')).toBeVisible()
-      expect(documentLink('two.png')).toBeVisible()
+      expect(await screen.findByRole('link', { name: 'two.png' })).toBeVisible()
+      expect(
+        within(openImages()).getByRole('link', { name: 'one.png' }),
+      ).toBeVisible()
     })
 
     it('searches the workflows by name', async () => {
@@ -498,8 +543,8 @@ describe('AppLayout', () => {
 
     it('deletes a document and leaves its page', async () => {
       vi.mocked(listDocuments)
-        .mockResolvedValueOnce([FIRST])
-        .mockResolvedValue([])
+        .mockResolvedValueOnce(documentPage(FIRST))
+        .mockResolvedValue(documentPage())
       vi.mocked(deleteDocument).mockResolvedValue(undefined)
       const user = userEvent.setup()
       const { router } = await renderApp(`/documents/${FIRST_ID}`)
@@ -511,7 +556,7 @@ describe('AppLayout', () => {
         await screen.findByRole('menuitem', { name: 'Delete document' }),
       )
 
-      expect(deleteDocument).toHaveBeenCalledWith({ data: { id: FIRST_ID } })
+      expect(deleteDocument).toHaveBeenCalledWith(FIRST_ID)
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/')
       })
@@ -522,8 +567,8 @@ describe('AppLayout', () => {
 
     it('opens the next document after deleting the open one', async () => {
       vi.mocked(listDocuments)
-        .mockResolvedValueOnce([FIRST, SECOND])
-        .mockResolvedValue([SECOND])
+        .mockResolvedValueOnce(documentPage(FIRST, SECOND))
+        .mockResolvedValue(documentPage(SECOND))
       let finishDelete: () => void = () => {}
       vi.mocked(deleteDocument).mockReturnValue(
         new Promise<undefined>((resolve) => {
@@ -543,7 +588,7 @@ describe('AppLayout', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe(`/documents/${SECOND_ID}`)
       })
-      expect(deleteDocument).toHaveBeenCalledWith({ data: { id: FIRST_ID } })
+      expect(deleteDocument).toHaveBeenCalledWith(FIRST_ID)
 
       finishDelete()
 
@@ -555,8 +600,8 @@ describe('AppLayout', () => {
 
     it('opens the document before when the deleted one was last', async () => {
       vi.mocked(listDocuments)
-        .mockResolvedValueOnce([FIRST, SECOND])
-        .mockResolvedValue([FIRST])
+        .mockResolvedValueOnce(documentPage(FIRST, SECOND))
+        .mockResolvedValue(documentPage(FIRST))
       vi.mocked(deleteDocument).mockResolvedValue(undefined)
       const user = userEvent.setup()
       const { router } = await renderApp(`/documents/${SECOND_ID}`)
@@ -572,6 +617,195 @@ describe('AppLayout', () => {
         expect(router.state.location.pathname).toBe(`/documents/${FIRST_ID}`)
       })
     })
+  })
+
+  describe('the open document when the page of the list leaves it out', () => {
+    beforeEach(() => {
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(SECOND))
+    })
+
+    function openNow(): HTMLElement {
+      return screen.getByRole('region', { name: 'Open now' })
+    }
+
+    async function renameOpenDocument(
+      user: ReturnType<typeof userEvent.setup>,
+      from: string,
+      to: string,
+    ): Promise<void> {
+      await user.dblClick(
+        within(openNow()).getByText(from, { selector: 'span' }),
+      )
+      await user.keyboard(`${to}{Enter}`)
+    }
+
+    it('is shown above the page, with its steps at hand', async () => {
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+
+      const row = await within(sidebar()).findByRole('link', {
+        name: 'one.png',
+      })
+      expect(openNow()).toContainElement(row)
+      expect(row).toHaveAttribute('data-active', 'true')
+      expect(
+        within(openImages()).queryByRole('link', { name: 'one.png' }),
+      ).toBeNull()
+
+      await user.click(
+        within(openNow()).getByRole('button', {
+          name: 'Show steps of one.png',
+        }),
+      )
+
+      expect(
+        within(openNow()).getByRole('button', {
+          name: 'Hide steps of one.png',
+        }),
+      ).toBeVisible()
+    })
+
+    it('is shown when no image matches the search', async () => {
+      vi.mocked(listDocuments).mockImplementation(async ({ q }) =>
+        q === '' ? documentPage(FIRST) : documentPage(),
+      )
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+
+      await user.type(
+        screen.getByRole('searchbox', { name: 'Search images' }),
+        'zzz',
+      )
+
+      expect(await within(sidebar()).findByRole('status')).toBeVisible()
+      expect(
+        within(openNow()).getByRole('link', { name: 'one.png' }),
+      ).toBeVisible()
+    })
+
+    it('is shown when the list could not be read', async () => {
+      vi.mocked(listDocuments).mockRejectedValue(new Error('No connection.'))
+      await renderApp(`/documents/${FIRST_ID}`)
+
+      expect(
+        await within(sidebar()).findByRole('link', { name: 'one.png' }),
+      ).toBeVisible()
+    })
+
+    it('is not shown a second time when the page has it', async () => {
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
+      await renderApp(`/documents/${FIRST_ID}`)
+
+      expect(
+        await within(sidebar()).findAllByRole('link', { name: 'one.png' }),
+      ).toHaveLength(1)
+      expect(screen.queryByRole('region', { name: 'Open now' })).toBeNull()
+    })
+
+    it('shows a new name at once, and the old one again when it is refused', async () => {
+      let refuse: (error: Error) => void = () => {}
+      vi.mocked(updateDocument).mockReturnValue(
+        new Promise((_resolve, reject) => {
+          refuse = reject
+        }),
+      )
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+      await within(sidebar()).findByRole('link', { name: 'one.png' })
+
+      await renameOpenDocument(user, 'one.png', 'Summer')
+      expect(
+        await within(openNow()).findByRole('link', { name: 'Summer' }),
+      ).toBeVisible()
+
+      refuse(new Error('Enter a name.'))
+      expect(
+        await within(openNow()).findByRole('link', { name: 'one.png' }),
+      ).toBeVisible()
+      expect(within(openNow()).getByRole('alert')).toHaveTextContent(
+        'Enter a name.',
+      )
+    })
+
+    it('makes a second new name on the revision the first one left', async () => {
+      let saveFirst: () => void = () => {}
+      vi.mocked(updateDocument)
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            saveFirst = () =>
+              resolve({ ...FIRST, name: 'Summer', detailsRevision: 1 })
+          }),
+        )
+        .mockResolvedValue({ ...FIRST, name: 'Autumn', detailsRevision: 2 })
+      const user = userEvent.setup()
+      await renderApp(`/documents/${FIRST_ID}`)
+      await within(sidebar()).findByRole('link', { name: 'one.png' })
+
+      await renameOpenDocument(user, 'one.png', 'Summer')
+      await within(openNow()).findByRole('link', { name: 'Summer' })
+      await renameOpenDocument(user, 'Summer', 'Autumn')
+      saveFirst()
+
+      await waitFor(() => {
+        expect(updateDocument).toHaveBeenLastCalledWith(FIRST_ID, {
+          detailsRevision: 1,
+          name: 'Autumn',
+        })
+      })
+      expect(
+        await within(openNow()).findByRole('link', { name: 'Autumn' }),
+      ).toBeVisible()
+    })
+
+    it('opens the first document of the page after it is deleted', async () => {
+      vi.mocked(deleteDocument).mockResolvedValue(undefined)
+      const user = userEvent.setup()
+      const { router } = await renderApp(`/documents/${FIRST_ID}`)
+
+      await user.click(
+        await screen.findByRole('button', { name: 'More actions for one.png' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete document' }),
+      )
+
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe(`/documents/${SECOND_ID}`)
+      })
+      await waitFor(() => {
+        expect(deleteDocument).toHaveBeenCalledWith(FIRST_ID)
+      })
+      expect(screen.queryByRole('region', { name: 'Open now' })).toBeNull()
+    })
+  })
+
+  it('says why a document could not be deleted, and puts it back in the list', async () => {
+    vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
+    let refuse: (error: Error) => void = () => {}
+    vi.mocked(deleteDocument).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject
+      }),
+    )
+    const user = userEvent.setup()
+    await renderApp(`/documents/${FIRST_ID}`)
+
+    await user.click(
+      screen.getByRole('button', { name: 'More actions for two.png' }),
+    )
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Delete document' }),
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByRole('link', { name: 'two.png' })).toBeNull()
+    })
+    refuse(new Error('No connection.'))
+
+    expect(await within(sidebar()).findByRole('alert')).toHaveTextContent(
+      'No connection.',
+    )
+    expect(documentLink('two.png')).toBeVisible()
   })
 
   describe('workflows in the sidebar', () => {
@@ -683,11 +917,11 @@ describe('AppLayout', () => {
 
   describe('renaming a document', () => {
     it('edits the name in place on a double-click, and saves it on Enter', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      vi.mocked(renameDocument).mockResolvedValue({
-        ...documentView(),
-        id: FIRST_ID,
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
+      vi.mocked(updateDocument).mockResolvedValue({
+        ...FIRST,
         name: 'Summer',
+        detailsRevision: 1,
       })
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
@@ -695,8 +929,9 @@ describe('AppLayout', () => {
       await user.dblClick(screen.getByText('one.png', { selector: 'span' }))
       await user.keyboard('Summer{Enter}')
 
-      expect(renameDocument).toHaveBeenCalledWith({
-        data: { id: FIRST_ID, name: 'Summer' },
+      expect(updateDocument).toHaveBeenCalledWith(FIRST_ID, {
+        detailsRevision: 0,
+        name: 'Summer',
       })
       await waitFor(() => {
         expect(
@@ -706,8 +941,8 @@ describe('AppLayout', () => {
     })
 
     it('shows the new name at once, before the server has answered', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      vi.mocked(renameDocument).mockReturnValue(new Promise(() => {}))
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
+      vi.mocked(updateDocument).mockReturnValue(new Promise(() => {}))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
@@ -719,7 +954,7 @@ describe('AppLayout', () => {
     })
 
     it('starts editing on F2, so the keyboard can rename too', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
@@ -732,20 +967,20 @@ describe('AppLayout', () => {
     })
 
     it('leaves the name alone on Escape', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
       await user.dblClick(screen.getByText('one.png', { selector: 'span' }))
       await user.keyboard('Summer{Escape}')
 
-      expect(renameDocument).not.toHaveBeenCalled()
+      expect(updateDocument).not.toHaveBeenCalled()
       expect(screen.getByRole('link', { name: 'one.png' })).toBeVisible()
     })
 
     it('says why a name could not be saved, and keeps the old one', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
-      vi.mocked(renameDocument).mockRejectedValue(new Error('Enter a name.'))
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
+      vi.mocked(updateDocument).mockRejectedValue(new Error('Enter a name.'))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
@@ -792,8 +1027,12 @@ describe('AppLayout', () => {
     }
 
     beforeEach(() => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND, THIRD])
-      vi.mocked(moveDocument).mockResolvedValue(undefined)
+      vi.mocked(listDocuments).mockResolvedValue(
+        documentPage(FIRST, SECOND, THIRD),
+      )
+      vi.mocked(updateDocument)
+        .mockResolvedValueOnce({ ...SECOND, detailsRevision: 1 })
+        .mockResolvedValue({ ...SECOND, detailsRevision: 2 })
     })
 
     it('moves a document up and down with Alt and the arrow keys, and saves it', async () => {
@@ -804,20 +1043,28 @@ describe('AppLayout', () => {
         altKey: true,
       })
 
-      expect(moveDocument).toHaveBeenCalledWith({
-        data: { id: SECOND_ID, index: 0 },
+      await waitFor(() => {
+        expect(names()).toEqual(['two.png', 'one.png', 'three.png'])
       })
-      expect(names()).toEqual(['two.png', 'one.png', 'three.png'])
+      expect(updateDocument).toHaveBeenCalledWith(SECOND_ID, {
+        detailsRevision: 0,
+        place: { before: FIRST_ID },
+      })
 
       fireEvent.keyDown(documentLink('two.png'), {
         key: 'ArrowDown',
         altKey: true,
       })
 
-      expect(moveDocument).toHaveBeenLastCalledWith({
-        data: { id: SECOND_ID, index: 1 },
+      await waitFor(() => {
+        expect(names()).toEqual(['one.png', 'two.png', 'three.png'])
       })
-      expect(names()).toEqual(['one.png', 'two.png', 'three.png'])
+      await waitFor(() => {
+        expect(updateDocument).toHaveBeenLastCalledWith(SECOND_ID, {
+          detailsRevision: 1,
+          place: { after: FIRST_ID },
+        })
+      })
     })
 
     it('does not move the first document up or the last one down', async () => {
@@ -832,7 +1079,7 @@ describe('AppLayout', () => {
         altKey: true,
       })
 
-      expect(moveDocument).not.toHaveBeenCalled()
+      expect(updateDocument).not.toHaveBeenCalled()
     })
 
     it('leaves the arrow keys alone without Alt', async () => {
@@ -843,7 +1090,7 @@ describe('AppLayout', () => {
       })
 
       expect(handled).toBe(true)
-      expect(moveDocument).not.toHaveBeenCalled()
+      expect(updateDocument).not.toHaveBeenCalled()
     })
 
     it('moves a document to where another is dropped on it', async () => {
@@ -854,10 +1101,13 @@ describe('AppLayout', () => {
       fireEvent.dragOver(rowOf('one.png'), { dataTransfer })
       fireEvent.drop(rowOf('one.png'), { dataTransfer })
 
-      expect(moveDocument).toHaveBeenCalledWith({
-        data: { id: THIRD_ID, index: 0 },
+      await waitFor(() => {
+        expect(names()).toEqual(['three.png', 'one.png', 'two.png'])
       })
-      expect(names()).toEqual(['three.png', 'one.png', 'two.png'])
+      expect(updateDocument).toHaveBeenCalledWith(THIRD_ID, {
+        detailsRevision: 0,
+        place: { before: FIRST_ID },
+      })
     })
 
     it('shows the document being dragged as faded, until it is dropped or let go', async () => {
@@ -868,7 +1118,7 @@ describe('AppLayout', () => {
 
       fireEvent.dragEnd(handleOf('two.png'))
       expect(handleOf('two.png')).not.toHaveClass('opacity-50')
-      expect(moveDocument).not.toHaveBeenCalled()
+      expect(updateDocument).not.toHaveBeenCalled()
     })
 
     it('ignores something dragged in that is not a document', async () => {
@@ -879,11 +1129,13 @@ describe('AppLayout', () => {
       fireEvent.drop(rowOf('one.png'), { dataTransfer })
 
       expect(accepted).toBe(true)
-      expect(moveDocument).not.toHaveBeenCalled()
+      expect(updateDocument).not.toHaveBeenCalled()
     })
 
     it('puts the order back and says so when it could not be saved', async () => {
-      vi.mocked(moveDocument).mockRejectedValue(new Error('Offline.'))
+      vi.mocked(updateDocument)
+        .mockReset()
+        .mockRejectedValue(new Error('Offline.'))
       await renderApp(`/documents/${FIRST_ID}`)
 
       fireEvent.keyDown(documentLink('two.png'), {
@@ -895,16 +1147,45 @@ describe('AppLayout', () => {
       expect(names()).toEqual(['one.png', 'two.png', 'three.png'])
     })
 
-    it('follows the order the server lists when the list is read again', async () => {
-      vi.mocked(listDocuments)
-        .mockResolvedValueOnce([FIRST, SECOND, THIRD])
-        .mockResolvedValue([SECOND, THIRD, FIRST])
-      await renderApp(`/documents/${FIRST_ID}`)
+    it('is offered only in the person’s own order, and shows the pages before and after', async () => {
+      vi.mocked(listDocuments).mockImplementation(async ({ after }) =>
+        after === undefined
+          ? { items: [FIRST, SECOND], next: 'cursor-2', previous: null }
+          : { items: [THIRD], next: null, previous: 'cursor-1' },
+      )
+      const user = userEvent.setup()
+      const { router } = await renderApp(`/documents/${FIRST_ID}`)
 
-      fireEvent.keyDown(documentLink('one.png'), {
-        key: 'ArrowDown',
-        altKey: true,
+      await user.click(screen.getByRole('button', { name: 'Next' }))
+      expect(
+        await screen.findByRole('link', { name: 'three.png' }),
+      ).toBeVisible()
+      expect(router.state.location.search).toMatchObject({
+        'documents.after': 'cursor-2',
       })
+      expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+
+      await user.click(screen.getByRole('combobox', { name: 'Sort images' }))
+      await user.click(await screen.findByRole('option', { name: 'Name' }))
+      await waitFor(() => {
+        expect(listDocuments).toHaveBeenLastCalledWith(
+          { q: '', sort: 'name', limit: 50 },
+          expect.anything(),
+        )
+      })
+      await waitFor(() => {
+        expect(handleOf('one.png')).toHaveAttribute('draggable', 'false')
+      })
+    })
+
+    it('follows the order the server lists when another tab changed it', async () => {
+      vi.mocked(listDocuments)
+        .mockResolvedValueOnce(documentPage(FIRST, SECOND, THIRD))
+        .mockResolvedValue(documentPage(SECOND, THIRD, FIRST))
+      const { queryClient } = await renderApp(`/documents/${FIRST_ID}`)
+      await screen.findByRole('link', { name: 'one.png' })
+
+      await documentsChanged(queryClient)
 
       await waitFor(() => {
         expect(names()).toEqual(['two.png', 'three.png', 'one.png'])
@@ -918,14 +1199,16 @@ describe('AppLayout', () => {
         screen.getByRole('searchbox', { name: 'Search images' }),
         'o',
       )
+      await waitFor(() => {
+        expect(handleOf('two.png')).toHaveAttribute('draggable', 'false')
+      })
 
       fireEvent.keyDown(documentLink('two.png'), {
         key: 'ArrowUp',
         altKey: true,
       })
 
-      expect(moveDocument).not.toHaveBeenCalled()
-      expect(handleOf('two.png')).not.toHaveAttribute('draggable', 'true')
+      expect(updateDocument).not.toHaveBeenCalled()
     })
   })
 
@@ -947,10 +1230,10 @@ describe('AppLayout', () => {
     }
 
     async function show(): Promise<void> {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
-      vi.mocked(getDocument).mockImplementation(({ data }) =>
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
+      vi.mocked(getDocument).mockImplementation((id) =>
         Promise.resolve(
-          data.id === FIRST_ID
+          id === FIRST_ID
             ? documentView([BLUR], FIRST_ID, 'one.png')
             : documentView([], SECOND_ID, 'two.png'),
         ),
@@ -975,15 +1258,12 @@ describe('AppLayout', () => {
       fireEvent.drop(rowOf('two.png'), { dataTransfer })
 
       await waitFor(() => {
-        expect(changeDocument).toHaveBeenCalledWith({
-          data: {
-            id: SECOND_ID,
-            revision: 0,
-            change: {
-              type: 'add-step',
-              step: { ...BLUR, id: expect.not.stringMatching(BLUR.id) },
-              index: 1,
-            },
+        expect(changeDocument).toHaveBeenCalledWith(SECOND_ID, {
+          revision: 0,
+          change: {
+            type: 'add-step',
+            step: { ...BLUR, id: expect.not.stringMatching(BLUR.id) },
+            index: 1,
           },
         })
       })
@@ -1026,7 +1306,7 @@ describe('AppLayout', () => {
       expect(handleOf('one.png')).not.toHaveClass('opacity-50')
       expect(dataTransfer.getData('application/x-lemonify-document')).toBe('')
       fireEvent.drop(rowOf('two.png'), { dataTransfer })
-      expect(moveDocument).not.toHaveBeenCalled()
+      expect(updateDocument).not.toHaveBeenCalled()
     })
 
     it('says why when the other document would not take it', async () => {
@@ -1045,7 +1325,7 @@ describe('AppLayout', () => {
 
   describe('a document row', () => {
     it('toggles its steps when the name is clicked', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
@@ -1061,7 +1341,7 @@ describe('AppLayout', () => {
     })
 
     it('offers exporting, closing and deleting a document from its More menu', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
@@ -1081,7 +1361,7 @@ describe('AppLayout', () => {
     })
 
     it('saves a document as a file from its More menu', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST))
       vi.mocked(downloadDocument).mockResolvedValue('one.lemon')
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
@@ -1100,7 +1380,7 @@ describe('AppLayout', () => {
     })
 
     it('closes the open document from its More menu, keeping it in the list', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       const user = userEvent.setup()
       const { router } = await renderApp(`/documents/${FIRST_ID}`)
       await user.click(documentLink('two.png'))
@@ -1123,7 +1403,7 @@ describe('AppLayout', () => {
     })
 
     it('shows the active background behind the whole row, toggle and More menu included', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       await renderApp(`/documents/${FIRST_ID}`)
 
       const row = documentLink('one.png').parentElement
@@ -1148,7 +1428,7 @@ describe('AppLayout', () => {
 
   describe('navigating between documents', () => {
     it('shows a document when its sidebar link is clicked', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       const user = userEvent.setup()
       await renderApp(`/documents/${FIRST_ID}`)
 
@@ -1160,7 +1440,7 @@ describe('AppLayout', () => {
     })
 
     it('returns to the previous document with the back button', async () => {
-      vi.mocked(listDocuments).mockResolvedValue([FIRST, SECOND])
+      vi.mocked(listDocuments).mockResolvedValue(documentPage(FIRST, SECOND))
       const user = userEvent.setup()
       const { router } = await renderApp(`/documents/${FIRST_ID}`)
 

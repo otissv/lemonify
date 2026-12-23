@@ -35,28 +35,25 @@ These terms are used the same way in code and docs; the full list is in [docs/gl
 
 ## Requirements
 
-| Requirement                   | Needed for               | Notes                                                                                                                                                |
-| ----------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Node.js 22.18 or newer        | Everything               | Developed on Node 24.                                                                                                                                |
-| pnpm 10                       | Everything               | Install scripts of dependencies are blocked by default.                                                                                              |
-| A GPU with a Vulkan driver    | AI upscale only          | Every other feature runs on the CPU. See [doc/cli.md](doc/cli.md) for driver setup.                                                                  |
-| `vulkan-tools` (`vulkaninfo`) | ONNX AI tools on the GPU | Reads the GPU's free memory; a model that does not fit runs on the CPU (AI tools decision 49).                                                       |
-| Postgres 18 with pgvector     | Everything               | `compose.yaml` runs one in Docker; see Getting started. pgvector keeps search by meaning's numbers ([search by meaning](docs/search-by-meaning.md)). |
-| Valkey 9 or Redis 7           | The website              | `compose.yaml` runs Valkey 9.2 in Docker. Rate limits are kept in it ([API design](docs/api-design.md)).                                             |
+| Requirement                   | Needed for                            | Notes                                                                                                                                                |
+| ----------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Node.js 22.18 or newer        | Everything                            | Developed on Node 24.                                                                                                                                |
+| pnpm 10                       | Everything                            | Install scripts of dependencies are blocked by default.                                                                                              |
+| A GPU with a Vulkan driver    | AI upscale only                       | Every other feature runs on the CPU. See [doc/cli.md](doc/cli.md) for driver setup.                                                                  |
+| `vulkan-tools` (`vulkaninfo`) | ONNX AI tools on the GPU              | Reads the GPU's free memory; a model that does not fit runs on the CPU (AI tools decision 49).                                                       |
+| Postgres 18 with pgvector     | Everything                            | `compose.yaml` runs one in Docker; see Getting started. pgvector keeps search by meaning's numbers ([search by meaning](docs/search-by-meaning.md)). |
+| Valkey 9 or Redis 7           | The website                           | `compose.yaml` runs Valkey 9.2 in Docker. Rate limits are kept in it ([API design](docs/api-design.md)).                                             |
+| Cloudflare R2 buckets         | Everything but the stateless commands | One for each environment ([architecture](docs/architecture.md#where-files-are-kept)).                                                                |
 
 ## Getting started
 
-Lemonify keeps its data in Postgres, and the website keeps its rate limits in Valkey. The website, the CLI and the tests all read the servers' addresses from the `POSTGRES_` and `VALKEY_` settings in a `.env` file at the root of the project (a variable set in the environment wins over the file):
+Lemonify keeps its data in Postgres, and the website keeps its rate limits in Valkey. The website, the CLI and the tests all read the servers' addresses from the `POSTGRES_` and `VALKEY_` settings in a file at the root of the project (a variable set in the environment wins over the file). Each environment has a file of its own, and none reads another's; copy [.env.example](.env.example) to each and fill it in:
 
-```bash
-POSTGRES_HOST=127.0.0.1
-POSTGRES_PORT=5433
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=choose-a-password
-POSTGRES_DATABASE=lemonify
-POSTGRES_SCHEMA=public
-VALKEY_PASSWORD=choose-another-password
-```
+| File        | Read by                                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------------------- |
+| `.env`      | The website, the CLI and Docker Compose. Staging and production each have their own, in a folder of their own |
+| `.env.test` | `pnpm test`                                                                                                   |
+| `.env.e2e`  | `pnpm e2e`                                                                                                    |
 
 `compose.yaml` starts a Postgres 18 server with the pgvector extension and those settings, listening on `POSTGRES_HOST` and `POSTGRES_PORT` only. The app creates its tables, and the `vector` extension, when it starts; on a Postgres server of your own, install pgvector first. It also starts Valkey on `127.0.0.1`, on `VALKEY_PORT`. Only the website uses Valkey, so the CLI and the workers run without it; while it cannot be reached nobody can sign in, and people already signed in go on working.
 
@@ -66,7 +63,11 @@ pnpm install
 pnpm images --help
 ```
 
-The tests use the same server but never the database in `.env`: each test run migrates a template database and gives every test a copy of its own, and the end-to-end run uses `lemonify_e2e`, which it empties when it starts. A command that cannot reach the server stops with exit code 7 and says where it looked.
+Images and other files are kept in a Cloudflare R2 bucket, so make a private one for `.env` and one for `.env.e2e`, each with an API token that may read and write objects in that bucket only. The name of the end-to-end run's must have `e2e` in it, because the run empties it. `pnpm test` keeps files in memory, so `.env.test` needs no `R2_` settings. Without a bucket the website and the CLI do not start.
+
+The first database to use an empty bucket owns it, and the website and the CLI refuse to start with it on another. To move a bucket to another database on purpose, run `pnpm bucket:claim <bucket>` with the new settings; the daily cleanup then removes files that database does not name.
+
+The tests can use the same Postgres server but never a database named in a settings file: each test run migrates a template database and gives every test a copy of its own, and the end-to-end run uses `lemonify_e2e`, which it empties when it starts. A command that cannot reach the server stops with exit code 7 and says where it looked.
 
 To run the web editor as well:
 
@@ -84,7 +85,7 @@ The full CLI guide, including every command, is in [doc/cli.md](doc/cli.md). An 
 
 ## CLI commands
 
-The stateless commands work on any image with no database or sign-in. The stateful ones act as a user (`--user <name>`, or `LEMONIFY_USER`, or the only user) on the data in `.data/`.
+The stateless commands work on any image with no database or sign-in. The stateful ones act as a user (`--user <name>`, or `LEMONIFY_USER`, or the only user) on the database and the bucket in the settings.
 
 | Commands                                                                                                                                                                                                              | Does                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +110,7 @@ A command that waits for its jobs (`export`, `workflow run --follow`) leaves the
 
 ## Configuration
 
-Settings are environment variables, read from `.env` too. The `POSTGRES_` settings above are required, and the website also needs `VALKEY_PASSWORD`; `VALKEY_HOST` (default `127.0.0.1`), `VALKEY_PORT` (default 6379), `VALKEY_TLS` (`true` when it is reached over a network) and `VALKEY_PREFIX` (what its keys start with, default `lemonify`) are optional. Images, results, LUTs and renders are kept in the data folder, or in a Cloudflare R2 bucket when `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` are all set (`R2_ENDPOINT` too, for a bucket with an address of its own, such as one kept in the EU); see [architecture](docs/architecture.md#where-files-are-kept). `LEMONIFY_FILE_CACHE_BYTES` (default 20 GB) is how much each server then keeps of the images, results and LUTs. The `R2_TEST_` settings of the same names are a bucket of its own for the tests of R2, which are skipped without one. `LEMONIFY_DATABASE_POOL_SIZE` (default 10) sets how many connections each process keeps open. The `LEMONIFY_*` settings are all optional: `LEMONIFY_DATA_DIR` (default `.data`), `LEMONIFY_CPU_WORKERS` (how many CPU worker processes the web server starts, each running one job at a time; default one per core beyond the 4 kept for the web server, at least 1 and at most 4), `LEMONIFY_GPU_WORKERS` (how many GPU worker processes it starts while there is AI work; default 1, one per GPU), `LEMONIFY_ONNX_DEVICE` (where Denoise, Face restoration, Colourise, Deblur, Low-light enhance, Remove background, Click to select, Object removal, Depth map, Portrait focus, Sky selection, Person selection, Face selection, Smart crop and the ONNX tools after them run: `webgpu`, the default, or `cpu` for a machine with no GPU; search by meaning, [captions](docs/captions.md) and [text reading](docs/text-reading.md) always run on the CPU), `LEMONIFY_MAX_UPLOAD_BYTES`, `LEMONIFY_MAX_BUNDLE_BYTES`, `LEMONIFY_MAX_RESULT_BYTES_PER_USER`, `LEMONIFY_MAX_STROKE_BYTES_PER_USER` (what one account's painted strokes may take in all its documents, default 1 GB), `LEMONIFY_MAX_DEPTH_BYTES_PER_USER` (what one account's Portrait focus depths may take in all its documents, default 1 GB), `PORT` (the website's port, default 4000; the next two follow it unless set), `LEMONIFY_BASE_URL`, `LEMONIFY_REALTIME_PORT`, `LEMONIFY_REALTIME_HOST`, `LEMONIFY_REALTIME_URL` (see [live updates](docs/live-updates.md)), `LEMONIFY_RESEND_API_KEY`, `LEMONIFY_EMAIL_FROM` (see [authentication](docs/authentication.md)) and others, defined in `src/server/config/config.ts`. Users sign up on the website; the CLI never creates one except the single local user on a machine that has none.
+Settings are environment variables, read from `.env` too, or from the tests' own files (see [Getting started](#getting-started)). The `POSTGRES_` settings above and the `R2_` settings are required, and the website also needs `VALKEY_PASSWORD`; `VALKEY_HOST` (default `127.0.0.1`), `VALKEY_PORT` (default 6379), `VALKEY_TLS` (`true` when it is reached over a network) and `VALKEY_PREFIX` (what its keys start with, default `lemonify`) are optional. Images, results, LUTs and renders are kept in a Cloudflare R2 bucket: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BUCKET` (and `R2_ENDPOINT`, for a bucket with an address of its own, such as one kept in the EU). A bucket belongs to one database; see [architecture](docs/architecture.md#where-files-are-kept). `LEMONIFY_FILE_CACHE_BYTES` (default 20 GB) is how much of the images, results and LUTs each server keeps copies of. `LEMONIFY_ENV_FILE` names a file to read in place of `.env`, which is how the tests are given theirs. `LEMONIFY_DATABASE_POOL_SIZE` (default 10) sets how many connections each process keeps open. The `LEMONIFY_*` settings are all optional: `LEMONIFY_DATA_DIR` (default `.data`), `LEMONIFY_CPU_WORKERS` (how many CPU worker processes the web server starts, each running one job at a time; default one per core beyond the 4 kept for the web server, at least 1 and at most 4), `LEMONIFY_GPU_WORKERS` (how many GPU worker processes it starts while there is AI work; default 1, one per GPU), `LEMONIFY_ONNX_DEVICE` (where Denoise, Face restoration, Colourise, Deblur, Low-light enhance, Remove background, Click to select, Object removal, Depth map, Portrait focus, Sky selection, Person selection, Face selection, Smart crop and the ONNX tools after them run: `webgpu`, the default, or `cpu` for a machine with no GPU; search by meaning, [captions](docs/captions.md) and [text reading](docs/text-reading.md) always run on the CPU), `LEMONIFY_MAX_UPLOAD_BYTES`, `LEMONIFY_MAX_BUNDLE_BYTES`, `LEMONIFY_MAX_RESULT_BYTES_PER_USER`, `LEMONIFY_MAX_STROKE_BYTES_PER_USER` (what one account's painted strokes may take in all its documents, default 1 GB), `LEMONIFY_MAX_DEPTH_BYTES_PER_USER` (what one account's Portrait focus depths may take in all its documents, default 1 GB), `PORT` (the website's port, default 4000; the next two follow it unless set), `LEMONIFY_BASE_URL`, `LEMONIFY_REALTIME_PORT`, `LEMONIFY_REALTIME_HOST`, `LEMONIFY_REALTIME_URL` (see [live updates](docs/live-updates.md)), `LEMONIFY_RESEND_API_KEY`, `LEMONIFY_EMAIL_FROM` (see [authentication](docs/authentication.md)) and others, defined in `src/server/config/config.ts`. Users sign up on the website; the CLI never creates one except the single local user on a machine that has none.
 
 ## Scripts
 
@@ -140,10 +141,10 @@ Linting and formatting use [Biome](https://biomejs.dev/), configured in `biome.j
 | `src/routes/`        | TanStack Router file-based routes, including the API routes (`/api/sources`, `/api/results`, renders)                                                                                                                                 |
 | `migrations/`        | Knex migrations for the Postgres database                                                                                                                                                                                             |
 | `src/components/ui/` | Shared UI components ([shadcn/ui](https://ui.shadcn.com/)); add one with `pnpm dlx shadcn@latest add <component>`                                                                                                                     |
-| `src/store/`         | Client state (Zustand)                                                                                                                                                                                                                |
+| `src/store/`         | What exists only in the browser, and the documents being edited (Zustand)                                                                                                                                                             |
 | `skills/images-cli/` | The agent skill for the CLI                                                                                                                                                                                                           |
 | `doc/`               | CLI documentation, including the generated Sharp job reference                                                                                                                                                                        |
 | `docs/`              | Project design: the [glossary](docs/glossary.md), the [architecture](docs/architecture.md) (processes, Postgres, the job workers), the [editor and server plan](docs/editor-pipeline-plan.md) and [key bindings](docs/keybindings.md) |
-| `.data/`             | Uploaded sources, results, the render cache and work folders (not committed)                                                                                                                                                          |
+| `.data/`             | This server's copies of files in R2, work folders and the local socket (not committed)                                                                                                                                                |
 
 The web editor is built with TanStack Start, React 19 and TypeScript. Its visual design is described in [DESIGN.md](DESIGN.md).

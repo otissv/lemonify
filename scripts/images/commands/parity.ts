@@ -225,17 +225,21 @@ const BACKGROUND = { internal: 'runs by itself as part of the app' }
 const LIFECYCLE = { internal: 'called by another service when something ends' }
 
 export const DOCUMENT_COMMANDS = {
+  make: [documentCreateCommand],
   create: [documentCreateCommand],
   createBlank: [documentCreateCommand],
   createFromPipeline: [documentImportCommand],
   list: [documentListCommand],
   get: [documentShowCommand, documentStepCoordinatesCommand],
-  rename: [documentRenameCommand],
-  move: [documentMoveCommand],
+  names: { internal: 'gives a new document a name no other has' },
+  update: [documentRenameCommand, documentMoveCommand],
   delete: [documentDeleteCommand],
   change: [documentStepAddCommand, documentStepSetCommand],
+  edit: [documentStepAddCommand, documentStepSetCommand],
   undo: [documentUndoCommand],
+  undoEdit: [documentUndoCommand],
   redo: [documentRedoCommand],
+  redoEdit: [documentRedoCommand],
 } as const satisfies Record<keyof DocumentService, Coverage>
 
 export const MASK_COMMANDS = {
@@ -475,11 +479,16 @@ export const WORKFLOW_COMMANDS = {
 } as const satisfies Record<keyof WorkflowService, Coverage>
 
 export const CREATE_FROM_COMMANDS = {
+  makeWorkflow: [workflowCreateCommand],
   workflowFromDocument: [workflowCreateCommand],
+  inputLayers: [workflowCreateCommand],
   inputLayerCandidates: [workflowCreateCommand],
+  makeDocument: [documentCreateCommand],
   documentFromWorkflow: [documentCreateCommand],
   insertWorkflow: [documentStepAddCommand],
+  embedWorkflow: [documentStepAddCommand, documentStepConvertCommand],
   workflowAsEmbedded: [documentStepAddCommand],
+  embedLayer: [documentStepConvertCommand],
   layerAsEmbedded: [documentStepConvertCommand],
 } as const satisfies Record<keyof CreateFromService, Coverage>
 
@@ -517,6 +526,9 @@ export const RENDER_COMMANDS = {
   planInputs: {
     screenOnly: 'what the browser engines plan the canvas from',
   },
+  drawingPart: {
+    screenOnly: 'what the browser engines plan the canvas from',
+  },
   planInput: {
     screenOnly: 'what the browser engines plan the canvas from',
   },
@@ -544,6 +556,7 @@ export const BUNDLE_COMMANDS = {
   exportDocument: [documentExportCommand],
   openExport: [documentExportCommand],
   importDocument: [documentImportCommand],
+  importUpload: [documentImportCommand],
   importStream: [documentImportCommand],
   fileNameFor: { internal: 'names the file an export is saved as' },
   resolveDestination: { internal: 'works out where the command writes' },

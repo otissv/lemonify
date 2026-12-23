@@ -7,19 +7,24 @@ import {
   RiImageLine,
   RiPaletteLine,
 } from '@remixicon/react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, getRouteApi } from '@tanstack/react-router'
 import type { RemixiconComponentType } from '@remixicon/react'
 
 import { useImageOpener } from '@/features/app/image-opener'
+import { documentListQuery } from '@/features/documents/documents-queries'
 import { AddWorkflowDialog } from '@/features/workflows/add-workflow-dialog'
+import { errorMessage } from '@/lib/error-message'
 import { relativeTime } from '@/lib/relative-time'
 import { cn } from '@/lib/utils'
 import { useShownNames } from '@/store/pending-edits-store'
 
 const rootRoute = getRouteApi('__root__')
 
-const MAX_RECENT_IMAGES = 8
+/** The documents changed last. */
+export const RECENT_IMAGES = documentListQuery({ sort: 'changed', limit: 8 })
 const MAX_RECENT_WORKFLOWS = 5
+const IMAGES_FAILED = 'Your recent images could not be loaded.'
 
 const ACTION_CLASS =
   'inline-flex w-fit items-center gap-3 rounded-sm py-1 text-body-md text-link outline-none hover:text-link-active focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50'
@@ -76,11 +81,10 @@ function RecentDetail({ text }: { text: string }): React.JSX.Element {
  */
 export function HomePage(): React.JSX.Element {
   const loaded = rootRoute.useLoaderData()
-  const documents = useShownNames(loaded.documents)
+  const { data: images, error } = useQuery(RECENT_IMAGES)
   const workflows = useShownNames(loaded.workflows)
   const opener = useImageOpener()
   const now = new Date()
-  const recentImages = newestFirst(documents, MAX_RECENT_IMAGES)
   const recentWorkflows = newestFirst(workflows, MAX_RECENT_WORKFLOWS)
 
   return (
@@ -141,13 +145,19 @@ export function HomePage(): React.JSX.Element {
           <h2 id="home-recent" className="text-title-md font-light">
             Recent
           </h2>
-          {recentImages.length === 0 ? (
+          {error && (
+            <p role="alert" className="text-body-md text-destructive">
+              {errorMessage(error, IMAGES_FAILED)}
+            </p>
+          )}
+          {images?.items.length === 0 && (
             <p role="status" className="text-body-md text-muted-foreground">
               No recent images yet.
             </p>
-          ) : (
+          )}
+          {images && images.items.length > 0 && (
             <ul aria-label="Recent images" className="flex flex-col">
-              {recentImages.map((document) => (
+              {images.items.map((document) => (
                 <li key={document.id}>
                   <Link
                     to="/documents/$id"

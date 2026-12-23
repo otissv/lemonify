@@ -35,7 +35,7 @@ import type { Actor } from '../domain/actor'
 import { ValidationError } from '../errors'
 import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
 import { FileRenderStore, RenderKind } from '../tools/render-store'
-import { FileSourceStore } from '../tools/source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { ClickSelectService } from './click-select-service'
 import { DocumentService } from './document-service'
 import { JobService } from './job-service'
@@ -193,7 +193,7 @@ beforeEach(async () => {
   const placer = new MaskPartPlacer({
     documents: documentDao,
     sources,
-    sourceStore: new FileSourceStore(root),
+    sourceStore: testSourceStore(root),
     library: {
       async upload(actor, body, fileName) {
         const chunks: Uint8Array[] = []

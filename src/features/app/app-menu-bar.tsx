@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useRouter, getRouteApi } from '@tanstack/react-router'
 import { useCallback } from 'react'
 
@@ -10,6 +11,7 @@ import {
   MenubarTrigger,
 } from '@/components/ui/menubar'
 import { signOut } from '@/features/auth/auth-client'
+import { forgetPerson } from '@/features/auth/session-query'
 import { ActionMenu } from '@/features/keybindings/action-menu-items'
 import type { ActionMenuEntry } from '@/features/keybindings/action-menu-items'
 import { Page, toolActionId } from '@/features/keybindings/actions'
@@ -90,6 +92,7 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
   const documentId = menu.page === Page.Document ? menu.documentId : undefined
   const workflowId = menu.page === Page.Workflow ? menu.workflowId : undefined
   const router = useRouter()
+  const client = useQueryClient()
   const navigate = useNavigate()
   const { actor } = rootRoute.useRouteContext()
   const context = useActionContext(menu.page, documentId ?? workflowId)
@@ -107,10 +110,11 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
   const handleSignOut = useCallback((): void => {
     void (async () => {
       await signOut()
+      forgetPerson(client)
       await router.invalidate()
       await navigate({ to: '/sign-in' })
     })()
-  }, [router, navigate])
+  }, [client, router, navigate])
 
   const handleTextScript = useCallback((): void => {
     setTextScriptOpen(true)

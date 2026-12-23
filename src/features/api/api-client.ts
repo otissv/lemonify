@@ -1,6 +1,5 @@
 import { ORPCError, createORPCClient } from '@orpc/client'
 import type { ContractRouterClient } from '@orpc/contract'
-import type { JsonifiedClient } from '@orpc/openapi-client'
 import { OpenAPILink } from '@orpc/openapi-client/fetch'
 import { createTanstackQueryUtils } from '@orpc/tanstack-query'
 import type { RouterUtils } from '@orpc/tanstack-query'
@@ -9,13 +8,12 @@ import { z } from 'zod'
 import { apiContract } from '@/features/api/contract'
 import { failureSchema } from '@/features/api/failure'
 
-export type ApiClient = JsonifiedClient<
-  ContractRouterClient<typeof apiContract>
->
+/** Typed as the contract says: every answer in it is plain JSON or a file, so nothing changes on the way. */
+export type ApiClient = ContractRouterClient<typeof apiContract>
 
 type ApiClientOptions = {
   /** Where the API is, its version included: `https://…/api/v1`. */
-  url: string
+  url: string | (() => string)
   /** Replaces the browser's own `fetch`. */
   fetch?: (request: Request) => Promise<Response>
 }

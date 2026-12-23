@@ -40,6 +40,23 @@ describe('readEnvironment', () => {
     expect(readEnvironment(dir, { PORT: '4000' })).toEqual({ PORT: '4000' })
   })
 
+  it('reads the file LEMONIFY_ENV_FILE names in place of .env, and nothing from .env', async () => {
+    await writeFile(path.join(dir, '.env'), 'R2_BUCKET=dev\nPORT=4000\n')
+    await writeFile(path.join(dir, '.env.e2e'), 'R2_BUCKET=e2e\n')
+    const chosen = { LEMONIFY_ENV_FILE: '.env.e2e' }
+    expect(readEnvironment(dir, chosen)).toEqual({
+      ...chosen,
+      R2_BUCKET: 'e2e',
+    })
+  })
+
+  it('stops when the file LEMONIFY_ENV_FILE names is not there, rather than fall back to .env', async () => {
+    await writeFile(path.join(dir, '.env'), 'R2_BUCKET=dev\n')
+    expect(() =>
+      readEnvironment(dir, { LEMONIFY_ENV_FILE: '.env.test' }),
+    ).toThrow(/\.env\.test.*does not exist.*\.env\.example/)
+  })
+
   it('refuses a .env file it cannot read, naming the file', async () => {
     await mkdir(path.join(dir, '.env'))
     expect(() => readEnvironment(dir, {})).toThrow(ValidationError)

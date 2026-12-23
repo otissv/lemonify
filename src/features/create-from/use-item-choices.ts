@@ -6,6 +6,8 @@ import { errorMessage } from '@/lib/error-message'
 export interface ItemChoices {
   choices: ReadonlyArray<Choice>
   chosen: string
+  /** The name of the one chosen. */
+  chosenName: string
   choose: (id: string) => void
   /** While the list is read. */
   loading: boolean
@@ -57,5 +59,6 @@ export function useItemChoices({
     }
   }, [load, exclude, loadFailed, none])
 
-  return { choices, chosen, choose, loading, problem }
+  const chosenName = choices.find(({ value }) => value === chosen)?.label ?? ''
+  return { choices, chosen, chosenName, choose, loading, problem }
 }

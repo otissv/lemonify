@@ -20,6 +20,10 @@ const CONFIG = loadConfig(
     POSTGRES_DATABASE: 'lemonify_web',
     POSTGRES_SCHEMA: 'public',
     LEMONIFY_DATA_DIR: 'store',
+    R2_ACCOUNT_ID: 'account',
+    R2_ACCESS_KEY_ID: 'id',
+    R2_SECRET_ACCESS_KEY: 'hush',
+    R2_BUCKET: 'web-files',
     LEMONIFY_CPU_WORKERS: '3',
     LEMONIFY_GPU_WORKERS: '1',
   },
@@ -47,10 +51,11 @@ describe('the environment a worker process starts with', () => {
     )
   })
 
-  it('points the worker at the web server’s database, data folder and worker counts, whatever the environment says', () => {
+  it('points the worker at the web server’s database, bucket, data folder and worker counts, whatever the environment says', () => {
     const environment = workerEnvironment(WorkerPool.Cpu, CONFIG, {
       POSTGRES_DATABASE: 'other',
       LEMONIFY_DATA_DIR: 'elsewhere',
+      R2_BUCKET: 'other-files',
       LEMONIFY_CPU_WORKERS: '9',
     })
     expect(environment).toMatchObject({
@@ -58,6 +63,10 @@ describe('the environment a worker process starts with', () => {
       POSTGRES_PORT: '5544',
       POSTGRES_DATABASE: 'lemonify_web',
       LEMONIFY_DATA_DIR: '/srv/lemonify/store',
+      R2_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
+      R2_ACCESS_KEY_ID: 'id',
+      R2_SECRET_ACCESS_KEY: 'hush',
+      R2_BUCKET: 'web-files',
       LEMONIFY_CPU_WORKERS: '3',
       LEMONIFY_GPU_WORKERS: '1',
     })

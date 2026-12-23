@@ -9,8 +9,10 @@ import { ERROR_CODES, isErrorCode } from '@/features/api/error-codes'
 import type { ErrorCode } from '@/features/api/error-codes'
 import { failureSchema } from '@/features/api/failure'
 
+import { registerDescriptions, withSharedSchemas } from './api-schemas.ts'
+
 const DESCRIPTION =
-  'Every answer carries X-Request-Id. Every refusal and failure has the same shape: a message for people in error, a fixed code to act on, the value that was wrong in field, and the request id. An app must take a code it does not know by its status.'
+  'Every answer carries X-Request-Id. Every refusal and failure has the same shape: a message for people in error, a fixed code to act on, the value that was wrong in field, and the request id. An app must take a code it does not know by its status, and pass over a kind of layer, step or change it does not know.'
 
 function describeCodes(codes: ReadonlyArray<ErrorCode>): string {
   return codes.map((code) => `${code}: ${ERROR_CODES[code].meaning}`).join('\n')
@@ -36,9 +38,13 @@ export async function describeApi(
   contract: AnyContractRouter,
 ): Promise<OpenAPI.Document> {
   const generator = new OpenAPIGenerator({
-    schemaConverters: [new ZodToJsonSchemaConverter()],
+    // A schema with a description of its own checks nothing itself, which would be written as `not: {}` beside it.
+    schemaConverters: [
+      new ZodToJsonSchemaConverter({ unsupportedJsonSchema: {} }),
+    ],
   })
-  return generator.generate(contract, {
+  registerDescriptions()
+  const document = await generator.generate(contract, {
     info: { title: 'Lemonify', version: API_VERSION, description: DESCRIPTION },
     servers: [{ url: API_PREFIX }],
     security: [{ session: [] }],
@@ -58,4 +64,5 @@ export async function describeApi(
       return failureFor(codes)
     },
   })
+  return withSharedSchemas(document)
 }

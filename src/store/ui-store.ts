@@ -87,6 +87,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import type { PersistStorage } from 'zustand/middleware'
 
 import { closeInTrail, visitInTrail } from '@/features/documents/visit-trail'
+import type { VisitTrail, VisitedItem } from '@/features/documents/visit-trail'
 import type { ExportSettings } from '@/features/export/export-settings'
 import { RealtimeStatus } from '@/features/realtime/realtime-client'
 import type { PanelPosition } from '@/features/tools/panel-position'
@@ -132,7 +133,7 @@ type Keyed<T> = Readonly<Record<string, T | undefined>>
 
 interface UiStateData {
   /** The documents and workflows opened in this tab, oldest first; the last is on screen. */
-  visitTrail: ReadonlyArray<string>
+  visitTrail: VisitTrail
   sidebarOpen: boolean
   /** The sidebar's width in pixels. Kept in this browser. */
   sidebarWidth: number
@@ -341,7 +342,7 @@ interface UiStateActions {
   setToolRunChoice: (tool: AiToolId, choice: ToolRunChoice) => void
   setNewDocumentOpen: (open: boolean) => void
   setCreateFrom: (request: CreateFromRequest | undefined) => void
-  visitItem: (id: string) => void
+  visitItem: (item: VisitedItem) => void
   closeVisit: (id: string) => void
   /** Drops everything the screen remembers about a document or workflow. */
   forgetUi: (id: string) => void
@@ -845,8 +846,10 @@ export const useUiStore = create<UiState>()(
       setCreateFrom: (createFrom) => {
         set({ createFrom })
       },
-      visitItem: (id) => {
-        set(({ visitTrail }) => ({ visitTrail: visitInTrail(visitTrail, id) }))
+      visitItem: (item) => {
+        set(({ visitTrail }) => ({
+          visitTrail: visitInTrail(visitTrail, item),
+        }))
       },
       closeVisit: (id) => {
         set(({ visitTrail }) => ({ visitTrail: closeInTrail(visitTrail, id) }))

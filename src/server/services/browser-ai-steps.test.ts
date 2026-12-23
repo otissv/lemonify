@@ -33,7 +33,7 @@ import {
 } from '../testing/fakes'
 import { SharpImageEngine } from '../tools/image-engine'
 import { FileRenderStore } from '../tools/render-store'
-import { FileSourceStore } from '../tools/source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { BrowserAiSteps } from './browser-ai-steps'
 import { DocumentService } from './document-service'
 import { ResultService } from './result-service'
@@ -170,7 +170,7 @@ beforeEach(async () => {
     documents: documentDao,
     workflows,
     sources,
-    sourceStore: new FileSourceStore(root),
+    sourceStore: testSourceStore(root),
     renders: new FileRenderStore(path.join(root, 'renders'), 1_000_000_000),
     results,
   })

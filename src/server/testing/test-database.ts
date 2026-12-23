@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { Knex } from 'knex'
 import { inject } from 'vitest'
 
-import { loadConfig } from '../config/config.ts'
+import { loadDatabaseConfig } from '../config/config.ts'
 import type { DatabaseConfig } from '../config/config.ts'
 import { readEnvironment } from '../config/environment.ts'
 import {
@@ -41,7 +41,7 @@ export type TestDatabase = {
  * changing real data.
  */
 function testServer(): DatabaseConfig {
-  return { ...loadConfig(readEnvironment()).database, poolSize: TEST_POOL_SIZE }
+  return { ...loadDatabaseConfig(readEnvironment()), poolSize: TEST_POOL_SIZE }
 }
 
 /** The migrated database every test database of the run is copied from. */

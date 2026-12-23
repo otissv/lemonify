@@ -8,6 +8,12 @@ Uploading a new image to the library or deleting one sends `sources.changed` (`S
 
 Importing, exporting or deleting a LUT sends `luts.changed` (`LutService`; adding a LUT the person already has sends nothing). A tab that has shown the LUTs reads the list again and the browser engines forget what they knew of LUTs, so a step whose LUT was added or removed is drawn anew.
 
+## What a tab does with an event
+
+Everything read from the server is kept in the tab's query cache and stays good until an event says otherwise, so nothing is read again on a timer or because a page was opened twice (decisions 1 and 4 of the [server data to-do](server-data-todo.md)). `documents.changed` marks only the document lists out of date. `document.updated` reads the document again when it is open and newer than what the tab holds, and marks the lists out of date when they sort by date. Names of documents and workflows used by layers are read again when a list they come from changes. Workflows and key bindings are still read by the route that shows them.
+
+A tab passes over the events its own changes cause, since the reply already told it (decision 7). Each tab makes an id when it loads and sends it with every request as `X-Tab-Id`; the server puts it on the `documents.changed` and `document.updated` events of that request (`TabPublisher`), and a tab ignores an event with its own id. The id names a page load and nothing about the person. While a change to the list is still being sent, an event from elsewhere waits until it is settled, so an old name never flashes back.
+
 ## Jobs
 
 Every Job that ends, done, failed or cancelled, sends `job.finished` with its id to its owner, from whichever process ended it (`AnnouncedJobDao` wraps the job store, so a worker's finish and a waiting Job dropped by a cancel are both told). A tab waiting for a picture the server makes (a preview, thumbnails, a workflow's pictures, the size of a picture) reads the Job once, then again only when it hears that event, instead of asking every 500 ms (`waitForJob`). It starts listening before it reads, so an end announced while it reads is not missed, and it reads again whenever it catches up after a time when it could not hear. A Job whose progress is shown (an export, an AI step) is still read every 500 ms for its progress, and at once when it ends.
@@ -18,7 +24,7 @@ While a browser engine draws a document's canvas or a workflow's diagram, most c
 
 The website holds a WebSocket server of its own, next to the web server, on `LEMONIFY_REALTIME_PORT` (default the website's `PORT` plus one, so 4001, bound to `LEMONIFY_REALTIME_HOST`, default `127.0.0.1`). TanStack Start's production output is a plain request handler that cannot host WebSockets, so the listener is a separate `http.Server` started with the web runtime. The command line never listens: it sends its changes to the web server, which tells the tabs (see below). The browser is told where to connect by `LEMONIFY_REALTIME_URL`; unset, it is `ws://<site host>:<port>/realtime`, or `wss` when the site is `https`.
 
-Events carry only ids and revisions, never content. A tab that hears "document X is now at revision N" reads the document through the usual authorised server functions, so the realtime channel cannot leak data the person could not already read. The hub routes an event only to connections of the user it concerns.
+Events carry only ids and revisions, never content. A tab that hears "document X is now at revision N" reads the document through the API as the signed-in person, so the realtime channel cannot leak data the person could not already read. The hub routes an event only to connections of the user it concerns.
 
 The channel also carries nothing from the browser: the server accepts no messages and closes a connection that sends one. This keeps the transport ready for collaboration (several people, presence, comments) without becoming a second write path with its own rules.
 

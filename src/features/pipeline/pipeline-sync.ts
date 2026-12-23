@@ -3,7 +3,7 @@ import {
   getDocument,
   redoDocument,
   undoDocument,
-} from '@/features/documents/document-functions'
+} from '@/features/documents/documents-client'
 import { isDocumentChange } from '@/features/pipeline/document-change'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import {
@@ -15,6 +15,7 @@ import {
   shownPipeline,
   shownWorkflow,
 } from '@/features/pipeline/pipeline-session'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import type {
   PipelineOperation,
   PipelineSession,
@@ -54,17 +55,18 @@ function send(
             new InvalidChangeError('A document cannot take that change.'),
           )
         }
-        return changeDocument({ data: { id, revision, change } }).then(
-          (view) => ({ kind: 'document', view }),
-        )
+        return changeDocument(id, { revision, change }).then((view) => ({
+          kind: 'document',
+          view,
+        }))
       }
       case 'undo':
-        return undoDocument({ data: { id, revision } }).then((view) => ({
+        return undoDocument(id, revision).then((view) => ({
           kind: 'document',
           view,
         }))
       case 'redo':
-        return redoDocument({ data: { id, revision } }).then((view) => ({
+        return redoDocument(id, revision).then((view) => ({
           kind: 'document',
           view,
         }))
@@ -91,7 +93,7 @@ function send(
 function fetchLatest(session: PipelineSession): Promise<SessionView> {
   const id = session.confirmed.id
   return session.kind === 'document'
-    ? getDocument({ data: { id } }).then((view) => ({ kind: 'document', view }))
+    ? getDocument(id).then((view) => ({ kind: 'document', view }))
     : getWorkflow({ data: { id } }).then((view) => ({ kind: 'workflow', view }))
 }
 
@@ -192,7 +194,7 @@ export function settlePipeline(id: string): Promise<void> {
 /** Reads a document from the server into the editor, unless it is already there. */
 export async function loadDocument(id: string): Promise<void> {
   if (usePipelineStore.getState().sessions[id]) return
-  const view = await getDocument({ data: { id } })
+  const view = await getDocument(id)
   usePipelineStore.getState().confirmDocument(view, false)
 }
 
@@ -296,7 +298,29 @@ export async function reconcilePipeline(
     const now = usePipelineStore.getState().sessions[id]
     if (!now) return
     if (running.has(id)) continue
+    nameAgain(latest)
     if (isNewer(latest.view, now.confirmed)) rebase(latest)
     return
+  }
+}
+
+function nameAgain({ view }: SessionView): void {
+  const { renameUsed } = usePipelineStore.getState()
+  for (const item of view.used) renameUsed(item)
+}
+
+/**
+ * Documents or workflows were renamed elsewhere: reads again what the layers
+ * of everything open call them. Nothing is asked when nothing open uses one.
+ */
+export async function refreshUsedNames(kind: NamedItem['kind']): Promise<void> {
+  const { sessions } = usePipelineStore.getState()
+  for (const session of Object.values(sessions)) {
+    if (!session?.confirmed.used.some((item) => item.kind === kind)) continue
+    try {
+      nameAgain(await fetchLatest(session))
+    } catch {
+      // The names stay as they were until the next change or reconnection.
+    }
   }
 }

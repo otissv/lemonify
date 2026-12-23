@@ -34,6 +34,8 @@ const BUSY_WORKERS_BUDGET_MS = 250
 /** The server stalls now and then, not on every request, so each test takes the slowest of several. */
 const SAMPLES = 10
 const WAIT_TIMEOUT = 30_000
+/** The server captions, reads and indexes every image the run adds, which keeps all its CPU workers busy for minutes. */
+const INDEXING_TIMEOUT = 600_000
 /** Large enough that each image keeps a worker busy for seconds. */
 const LARGE_SIDE = 4000
 const LARGE_IMAGES = 8
@@ -84,7 +86,21 @@ async function slowestSourceRequest(
   return slowest
 }
 
+/** Each test measures against work of its own, so the indexing is over first. It is by then in a full run, but not when this file runs alone. */
+async function indexingDone(): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        count(
+          "select count(*)::int as count from jobs where kind in ('caption-pictures', 'search-pictures', 'read-text') and state in ('waiting', 'running')",
+        ),
+      { timeout: INDEXING_TIMEOUT, intervals: [1000] },
+    )
+    .toBe(0)
+}
+
 test.beforeAll(async () => {
+  test.setTimeout(INDEXING_TIMEOUT + WAIT_TIMEOUT)
   database = new pg.Client(connectionSettings(storeDatabase(E2E_DATABASE)))
   observer = new pg.Client(connectionSettings(storeDatabase(E2E_DATABASE)))
   await Promise.all([database.connect(), observer.connect()])
@@ -93,6 +109,7 @@ test.beforeAll(async () => {
     [ACCOUNT.user.email],
   )
   sourceId = IdSchema.parse(rows[0]).id
+  await indexingDone()
 })
 
 test.afterAll(async () => {

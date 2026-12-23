@@ -39,7 +39,7 @@ import { AiLayerHandler } from '../jobs/handlers/ai-layer-handler'
 import { JobKind, JobState } from '../jobs/job-types'
 import type { JobRecord } from '../jobs/job-types'
 import { FixedClock, RecordingPublisher, SequenceIds } from '../testing/fakes'
-import { FileSourceStore } from '../tools/source-store'
+import { testSourceStore } from '../testing/test-source-store'
 import { DocumentService } from './document-service'
 import { JobService } from './job-service'
 import { MaskPartPlacer } from './mask-part-placer.ts'
@@ -205,7 +205,7 @@ beforeEach(async () => {
   const placer = new MaskPartPlacer({
     documents: documentDao,
     sources,
-    sourceStore: new FileSourceStore(root),
+    sourceStore: testSourceStore(root),
     library,
   })
   fills = new ObjectFills({ placer, documents, library })

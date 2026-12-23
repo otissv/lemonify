@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { convertLayer } from '@/features/create-from/convert-layer'
-import { changeDocument } from '@/features/documents/document-functions'
-import { ItemNamesContext } from '@/features/documents/item-names'
+import { changeDocument } from '@/features/documents/documents-client'
 import {
   createDocumentLayerStep,
   createWorkflowLayerStep,
 } from '@/features/pipeline/layer-kinds'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
 import { addStepAfter } from '@/features/pipeline/pipeline-actions'
 import { listSources } from '@/features/sources/source-functions'
@@ -30,7 +30,7 @@ vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useNavigate: () => navigate,
 }))
-vi.mock('@/features/documents/document-functions', () => ({
+vi.mock('@/features/documents/documents-client', () => ({
   getDocument: vi.fn(),
   changeDocument: vi.fn(),
   undoDocument: vi.fn(),
@@ -50,22 +50,18 @@ vi.mock('@/features/create-from/convert-layer', () => ({
   convertLayer: vi.fn(),
 }))
 
-const ITEMS = {
-  documents: [{ id: 'd2', name: 'Badge' }],
-  workflows: [{ id: 'w1', name: 'Brand' }],
-}
+const USED: NamedItem[] = [
+  { kind: 'document', id: 'd2', name: 'Badge' },
+  { kind: 'workflow', id: 'w1', name: 'Brand' },
+]
 
 function showOptionsOf(step: PipelineStep): void {
-  const view = documentView()
+  const view = { ...documentView(), used: USED }
   echoChanges(vi.mocked(changeDocument), view)
   loadDocumentIntoEditor(view)
   addStepAfter(DOCUMENT_ID, step)
   useUiStore.getState().selectStep(DOCUMENT_ID, step.id)
-  render(
-    <ItemNamesContext value={ITEMS}>
-      <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />
-    </ItemNamesContext>,
-  )
+  render(<StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />)
 }
 
 beforeEach(() => {
@@ -135,11 +131,12 @@ describe('the options of a workflow layer', () => {
     await user.click(screen.getByRole('button', { name: 'Remove image' }))
 
     await waitFor(() => {
-      expect(changeDocument).toHaveBeenCalledWith({
-        data: expect.objectContaining({
+      expect(changeDocument).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
           change: { type: 'set-image', stepId: step.id, sourceId: null },
         }),
-      })
+      )
     })
   })
 })

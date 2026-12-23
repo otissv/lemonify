@@ -22,14 +22,14 @@ import {
 import { defaultInpaintModel } from '@/lib/ai/inpaint-catalogue'
 import { defaultSegmentModel } from '@/lib/ai/segment-catalogue'
 import { NotFoundError } from '../errors'
-import type { StreamedFile } from '../http/stream-response'
+import type { FileToStream } from '../http/stream-response'
 import { OnnxModelService } from './onnx-model-service'
 
 let root: string
 let installed: string[]
 let service: OnnxModelService
 
-async function contentOf(served: StreamedFile): Promise<string> {
+async function contentOf(served: FileToStream): Promise<string> {
   const chunks: Buffer[] = []
   for await (const chunk of served.stream) chunks.push(Buffer.from(chunk))
   return Buffer.concat(chunks).toString()

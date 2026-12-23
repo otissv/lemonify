@@ -21,7 +21,7 @@ import { PreviewCopyOf } from '../jobs/job-types.ts'
 import type { PreviewCopyRequests } from './preview-copy-service.ts'
 import type { NewPictureRequests } from './new-picture-requests.ts'
 import { namedUsers } from './used-items.ts'
-import type { ItemUser } from './used-items.ts'
+import type { NamedItem } from '@/features/pipeline/named-item'
 import type { ImageInspector } from '../tools/image-inspector.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
 
@@ -94,7 +94,7 @@ export function cleanFileName(raw: string): string {
     : trimmed
 }
 
-function inUseMessage(users: ReadonlyArray<ItemUser>): string {
+function inUseMessage(users: ReadonlyArray<NamedItem>): string {
   const where = users.length === 1 ? 'there' : 'those'
   return `This image is used by ${namedUsers(users)}. Remove it from ${where} first.`
 }
@@ -206,7 +206,7 @@ export class SourceService {
    * its pipeline, at any depth. A past run keeps its own copy of the workflow
    * it ran, so it does not count.
    */
-  async usage(actor: Actor, id: string): Promise<ItemUser[]> {
+  async usage(actor: Actor, id: string): Promise<NamedItem[]> {
     await this.get(actor, id)
     return this.#usersOf(actor.userId, id)
   }
@@ -270,8 +270,8 @@ export class SourceService {
     return result
   }
 
-  async #usersOf(ownerId: string, id: string): Promise<ItemUser[]> {
-    const users: ItemUser[] = []
+  async #usersOf(ownerId: string, id: string): Promise<NamedItem[]> {
+    const users: NamedItem[] = []
     for (const document of await this.#deps.documents.listBySource(id)) {
       if (document.ownerId !== ownerId) continue
       users.push({ kind: 'document', id: document.id, name: document.name })
@@ -298,9 +298,9 @@ export class SourceService {
     let removed = 0
     for (const { contentHash, modifiedMs } of await store.list()) {
       if (nowMs - modifiedMs <= graceMs) continue
-      if ((await sources.countByHash(contentHash)) > 0) continue
-      await store.remove(contentHash)
-      removed += 1
+      const isUsed = async (): Promise<boolean> =>
+        (await sources.countByHash(contentHash)) > 0
+      if (await store.removeUnused(contentHash, isUsed)) removed += 1
     }
     return removed
   }

@@ -1,8 +1,8 @@
-import { useNavigate, useRouter } from '@tanstack/react-router'
 import { useCallback, useRef, useState } from 'react'
 
-import { createDocument } from '@/features/documents/document-functions'
+import { createDocument } from '@/features/documents/documents-client'
 import { uploadSource } from '@/features/documents/upload-source'
+import { useShowNewDocument } from '@/features/documents/use-new-document'
 import { errorMessage } from '@/lib/error-message'
 
 const OPEN_FAILED = 'The image could not be opened.'
@@ -20,8 +20,7 @@ export interface OpenImage {
 }
 
 export function useOpenImage(): OpenImage {
-  const navigate = useNavigate()
-  const router = useRouter()
+  const show = useShowNewDocument()
   const inputRef = useRef<HTMLInputElement>(null)
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -36,18 +35,14 @@ export function useOpenImage(): OpenImage {
       setError(null)
       try {
         const source = await uploadSource(file)
-        const document = await createDocument({
-          data: { sourceId: source.id },
-        })
-        await router.invalidate()
-        await navigate({ to: '/documents/$id', params: { id: document.id } })
+        await show(await createDocument({ sourceId: source.id }))
       } catch (caught) {
         setError(errorMessage(caught, OPEN_FAILED))
       } finally {
         setOpening(false)
       }
     },
-    [navigate, router],
+    [show],
   )
 
   const handleChange = useCallback(
