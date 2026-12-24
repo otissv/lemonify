@@ -410,7 +410,17 @@ test('selects every image a search finds, and deletes them but for those taken o
   await expect(page.getByText(/still being prepared/)).toBeHidden({
     timeout: INDEXING_TIMEOUT,
   })
+  // The newest images are first before the search too, so only its answer says the list is what it found.
+  const found = page.waitForResponse((response) => {
+    const { pathname, searchParams } = new URL(response.url())
+    return (
+      pathname === '/api/v1/images/search' &&
+      searchParams.get('q') === 'zzheap' &&
+      searchParams.get('meaning') === 'true'
+    )
+  })
   await page.getByRole('searchbox', { name: 'Search images' }).fill('zzheap')
+  expect((await found).ok()).toBe(true)
   await expectFirst(page, 'zzheap-2.png', 'zzheap-1.png')
 
   await page.getByRole('button', { name: /^Select all \d+$/ }).click()

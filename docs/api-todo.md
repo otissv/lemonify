@@ -1,20 +1,20 @@
 # API to-do
 
-A list of what needs doing, in build order, not a plan. It builds the [API design](api-design.md): one REST API for the website, other apps and scripts, and an MCP endpoint for agents, in four layers of classes. Decisions are in the design. **This is the next work,** together with the [server data to-do](server-data-todo.md): the website moves to TanStack Query one resource at a time, as that resource's API is ready, so it moves only once.
+A list of what needs doing, in build order, not a plan. It builds the [API design](api-design.md): one REST API for the website, other apps and scripts, and an MCP endpoint for agents, in four layers of classes. Decisions are in the design. Everything here is built. The website moved to TanStack Query with it, one resource at a time; what is left of that is in the [server data to-do](server-data-todo.md).
 
 Every route goes through all four layers: API, handler, service, DAO. Every item is built test first, and `tsc`, `biome check .`, Vitest and the Playwright run pass at the end of each section. A new list option, setting or action gets its CLI command in the same change, registered in `scripts/images/commands/parity.ts`. Each service is reviewed as its endpoints are built, not copied across as it is.
 
 ## 1. What every endpoint shares
 
 - [x] Try oRPC on one resource: REST addresses, an OpenAPI document from the Zod schemas, a typed client, TanStack Query, streaming a picture and an upload. Keep it only if all of them work. Done on version 1 (decision 26) with keyboard shortcuts, in the running app with a real sign-in and Postgres. The picture and the upload were tried in a scratch copy only.
-- [x] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent. No endpoint takes a file yet; the test has one of its own.
+- [x] Uploads stream through oRPC: version 1 reads a whole file into memory before the handler gets it, so the API layer passes the body on itself, with a test that the first bytes arrive before the last are sent.
 - [x] Request bodies in the OpenAPI document: a schema whose outer check hides its shape, such as `keybindingsFileSchema`, comes out blank, so its shape is described and a test fails when a body has none.
 - [x] The API layer at `/api/v1`, with middleware for who is asking, rate limits, CSRF, errors and request logs.
 - [x] The handler layer: a class for each service and a `HandlerContext`, built in `src/server/composition.ts`.
 - [x] A test that fails when an endpoint calls anything but one handler, a handler anything but one service, or anything but a DAO reaches the database (decisions 12 and 13). Better Auth, migrations and startup are the exceptions.
 - [x] A test that fails when services call each other in a circle (decision 17).
 - [x] All validation in the services; the `.validator()` calls went with the server functions.
-- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). Every paged list uses them.
+- [x] Lists: one shared schema for `q`, `sort`, `limit`, `after` and `before`, one answer shape and one cursor format (decision 19), and one shared hook that keeps them in the URL and localStorage (decision 20). Every paged list uses the schema, the answer and the cursor, and every list a route shows uses the hook; one in a side panel or dialog keeps its page only while it is open.
 - [x] **Error codes:** every error has a fixed code, such as `document_in_use`, beside its message, and names the field that was wrong. The codes are listed in the OpenAPI document. Every endpoint of section 4 has its codes.
 - [x] **Safe retries:** a request that makes or starts something takes an idempotency key; sending it again with the same key gives the first answer and does nothing twice. The keys are kept in the database for a set time.
 - [x] **Edit conflicts everywhere:** every change names the revision it was made on and is refused when that is out of date, renames and moves included. A test fails when a `PUT` or `PATCH` endpoint does not.

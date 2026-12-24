@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 
 import { SCRATCH_ACCOUNTS } from './global-setup.ts'
-import { SHOWN_PICTURE, pictureIdentity } from './picture.ts'
+import { SHOWN_PICTURE, pixelAt } from './picture.ts'
 import {
   addInputs,
   addTool,
@@ -22,7 +23,17 @@ import {
 
 test.use({ storageState: SCRATCH_ACCOUNTS.workflowEditing.authFile })
 
+/** How far apart the channels of a grey pixel can be once the picture is compressed. */
+const GREY_SPREAD = 12
+
 let workflowName = ''
+
+/** Which input image the picture draws: mask.png is all grey, and scene.png has a red house here. */
+async function drawnInput(picture: Locator): Promise<string> {
+  const [red = 0, green = 0, blue = 0] = await pixelAt(picture, 0.15, 0.6)
+  const spread = Math.max(red, green, blue) - Math.min(red, green, blue)
+  return spread <= GREY_SPREAD ? 'mask.png' : 'scene.png'
+}
 
 test.beforeEach(async ({ page }, testInfo) => {
   workflowName = uniqueName(testInfo, 'Editing')
@@ -129,19 +140,19 @@ test('the filmstrip chooses the input image the pictures draw', async ({
   const rendering = sidePanel(page).getByText('Rendering…')
   await expect(picture).toBeVisible()
   await expect(rendering).toBeHidden()
-  const maskPicture = await pictureIdentity(picture)
+  await expect.poll(() => drawnInput(picture)).toBe('mask.png')
 
   await strip.getByRole('option', { name: 'scene.png' }).click()
   await expect(
     strip.getByRole('option', { name: 'scene.png' }),
   ).toHaveAttribute('aria-selected', 'true')
-  await expect.poll(() => pictureIdentity(picture)).not.toBe(maskPicture)
+  await expect.poll(() => drawnInput(picture)).toBe('scene.png')
   await expect(rendering).toBeHidden()
 
   await strip.getByRole('option', { name: 'scene.png' }).press('ArrowRight')
   await expect(strip.getByRole('option', { name: 'mask.png' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect.poll(() => pictureIdentity(picture)).toBe(maskPicture)
+  await expect.poll(() => drawnInput(picture)).toBe('mask.png')
 
   await strip.getByRole('option', { name: 'mask.png' }).hover()
   await strip.getByTitle('Remove mask.png').click()

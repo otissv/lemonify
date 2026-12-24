@@ -496,7 +496,7 @@ test('the routes take only the methods they have, and say which', async () => {
     ['POST', `/api/v1/results/${resultId}/file`, 'GET'],
   ] as const) {
     const response = await owner.fetch(route, { method })
-    expect(response.headers()['allow'], `${method} ${route}`).toBe(allowed)
+    expect(response.headers().allow, `${method} ${route}`).toBe(allowed)
     expect(await expectFailure(response, 405)).toBe(`Use ${allowed} here.`)
   }
 })
@@ -551,7 +551,7 @@ test('the API at /api/v1 refuses another site, a visitor and a method it does no
   expect(signedOut.status()).toBe(401)
   expect(await signedOut.json()).toMatchObject({ code: 'sign_in_required' })
   const wrongMethod = await owner.delete(address)
-  expect(wrongMethod.headers()['allow']).toBe('GET, PUT')
+  expect(wrongMethod.headers().allow).toBe('GET, PUT')
   expect(await wrongMethod.json()).toMatchObject({ code: 'method_not_allowed' })
 })
 

@@ -231,7 +231,7 @@ Every paged list takes the same parameters, `?q&sort&limit&after&before`, checke
 | `/library`        | Images                                                  |
 | `/luts`           | The person's LUTs; the standard LUTs, within a category |
 
-- A route with more than one list names each one's parameters in the URL, such as `workflows.sort`, so they do not clash. A workflow's runs are in a side panel, and which page of them is shown is not kept.
+- A route with more than one list names each one's parameters in the URL, such as `workflows.sort`, so they do not clash. Lists in a side panel or dialog (a workflow's runs, a document's results, what to create from, activity and a webhook's messages) do not belong to the route, and which page of them is shown is not kept.
 - Opening another document or workflow from the sidebar keeps the sidebar's parameters in the URL.
 - The sidebar's documents have an order the person sets by dragging. That order is one of the sorts, and the one used first; dragging works only in it.
 - `/sign-in` and `/reset-password` have no lists.

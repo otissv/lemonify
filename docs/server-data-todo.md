@@ -72,7 +72,7 @@ All agreed on 2026-12-22.
 ## 4. Library
 
 - [x] Results, space used, images and workflow runs move from `library-store.ts` to queries; delete and clear become mutations (decisions 2 and 6). `resultsVersion`, which only asks for the canvas's small pictures again, stays in `pipeline-store.ts` until section 6 moves them.
-- [ ] Lists on every route are read a page at a time by cursor, with search, sort and paging in the URL and saved in localStorage, and select all in the URL (decisions 19 to 21 of the [API design](api-design.md)).
+- [x] Lists on every route are read a page at a time by cursor, with search, sort and paging in the URL and saved in localStorage, and select all in the URL (decisions 19 to 21 of the [API design](api-design.md)).
 - [x] The library's images, what uses an image, captions, text in images and library search are queries, and upload, delete and writing a caption are mutations. The counters that asked for them again (`usageVersion`, `searchVersion`, `captionVersion`, `textVersion`) are gone, replaced by marking the query out of date.
 - [x] `library-store.ts` is removed.
 

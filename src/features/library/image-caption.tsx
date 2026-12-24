@@ -191,31 +191,29 @@ export function CaptionEditAction({
   const label = text === null ? 'Write a caption' : 'Edit caption'
 
   return (
-    <>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <LibraryActionButton
-            label={label}
-            icon={RiEditLine}
-            disabled={caption.state !== 'ready'}
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <LibraryActionButton
+          label={label}
+          icon={RiEditLine}
+          disabled={caption.state !== 'ready'}
+        />
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{label}</DialogTitle>
+          <DialogDescription>
+            Your caption is kept, and the caption model never writes over it.
+          </DialogDescription>
+        </DialogHeader>
+        {open && (
+          <CaptionEditor
+            initial={text ?? ''}
+            onSave={save}
+            onDone={() => setOpen(false)}
           />
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{label}</DialogTitle>
-            <DialogDescription>
-              Your caption is kept, and the caption model never writes over it.
-            </DialogDescription>
-          </DialogHeader>
-          {open && (
-            <CaptionEditor
-              initial={text ?? ''}
-              onSave={save}
-              onDone={() => setOpen(false)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
