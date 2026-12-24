@@ -1,6 +1,6 @@
 # AI tools to-do
 
-A list of the AI tools Lemonify could add, with what each is for and how much graphics memory (VRAM) it needs, in the order they should be built. It is not a plan: only the decisions below are agreed. Every tool runs a small open model on the person's own machine. None calls an online API.
+A list of the AI tools Lemonify could add, with what each is for and how much graphics memory (VRAM) it needs, in the order they should be built. It is not a plan: only the decisions below are agreed. Every tool runs a small open model, in the person's browser or on the server. The server's work can run on the server's own machine or on a rented GPU ([API design](api-design.md), decision 32, "How do rented GPUs get their work?"). None calls an online AI API.
 
 Upscale is already built (Upscayl's Real-ESRGAN family on ncnn and Vulkan). Some of its models also remove noise, screen patterns from scans and JPEG damage, so those jobs may need no new tool.
 
@@ -384,6 +384,21 @@ Checklist for decisions 60 to 64.
 - [x] Docs: a Colourise page, the CLI guide and the README.
 - [x] Real model run by a process test (CPU).
 - [x] Checked on a real photo in the browser, on the server and with WebGPU.
+
+## Cloud GPU build
+
+Not started. Decisions 32, "How do rented GPUs get their work?", and 33, "Do people see where server AI runs?", are in the [API design](api-design.md).
+
+- [ ] Check that the models run in a rented GPU container: Upscayl and ONNX Runtime's WebGPU use Vulkan, and many containers offer only CUDA.
+- [ ] Tests first: the cloud adapter and the local engines pass the same tests for results, progress, cancelling and errors.
+- [ ] The cloud adapter behind `AiEngine`: it gives the rented GPU short-lived links to each picture and its result, and never a database or R2 key.
+- [ ] The Docker image the rented GPU runs, with our own models.
+- [ ] A setting for each tool, `local` or `cloud`, that only the owner sees. The website and the CLI look the same either way, and the logs and metrics say which one ran a job.
+- [ ] Waiting for a cloud job does not hold up local AI jobs.
+- [ ] A time limit and a spending cap, and cancelling a job stops it on the rented GPU.
+- [ ] A cloud job whose server stopped is picked up again, not run and paid for twice.
+- [ ] The privacy policy names the GPU company, which handles people's pictures for a short time.
+- [ ] Update [architecture](architecture.md) and [running it](running-it.md).
 
 ## Open models only
 

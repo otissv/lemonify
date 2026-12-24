@@ -4,7 +4,7 @@ All of it is built. Health checks, metrics, alerts, activity and webhooks are de
 
 ## Decisions
 
-Decisions 11 to 28 agreed on 2026-12-22, and 29 and 31 on 2026-12-23. Decision 30 is deferred.
+Decisions 11 to 28 agreed on 2026-12-22, 29 and 31 on 2026-12-23, and 32 and 33 on 2026-12-24. Decision 30 is deferred.
 
 | #   | Decision                                            | Status   | Rule                                                                                                                                                                                                                                                                |
 | --- | --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,6 +29,8 @@ Decisions 11 to 28 agreed on 2026-12-22, and 29 and 31 on 2026-12-23. Decision 3
 | 29  | Tie each bucket to its database?                    | Decided  | Yes. Each bucket is marked with the database it belongs to, and the app refuses to start when they do not match. Decided 2026-12-23.                                                                                                                                |
 | 30  | How many workers may index?                         | Deferred | On 2026-12-23, until the [worker servers](worker-servers-todo.md) are built.                                                                                                                                                                                        |
 | 31  | What runs on the worker machines?                   | Decided  | All background work: AI, indexing, previews, exports and workflow runs, on machines of their own. Decided 2026-12-23; building it is deferred ([worker servers](worker-servers-todo.md)).                                                                           |
+| 32  | How do rented GPUs get their work?                  | Decided  | Through a cloud adapter behind `AiEngine`. The rented GPU gets short-lived links to the pictures, never database or R2 keys. Decided 2026-12-24; not built yet ([AI tools to-do](ai-tools-todo.md#cloud-gpu-build)).                                                |
+| 33  | Do people see where server AI runs?                 | Decided  | No. They choose Browser or Server where a tool offers both. The owner sets `local` or `cloud` for each tool. Decided 2026-12-24.                                                                                                                                    |
 
 ## The layers
 
