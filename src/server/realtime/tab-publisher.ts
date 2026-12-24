@@ -9,6 +9,7 @@ const ANSWERED = [
   'document.updated',
   'workflows.changed',
   'workflow.updated',
+  'recipe.updated',
   'run.changed',
   'keybindings.changed',
   'sources.changed',

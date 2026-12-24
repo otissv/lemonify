@@ -1,9 +1,26 @@
 import type { CaptionRecord } from '../caption-dao.ts'
 import type { LutRecord } from '../lut-dao.ts'
+import type {
+  RecipeEntryRecord,
+  RecipeKey,
+  RecipeRecord,
+} from '../recipe-dao.ts'
 import type { DocumentRecord, HistoryEntryRecord } from '../document-dao.ts'
 import type { SourceRecord } from '../source-dao.ts'
 import type { ChosenScript, TextRecord } from '../text-dao.ts'
 import type { StrokeRecord } from '../../painting/stroke-records.ts'
+
+/** A recipe with its Edit history and the other LUTs its steps use. */
+export type StoredRecipe = {
+  recipe: RecipeRecord
+  entries: RecipeEntryRecord[]
+  usedLuts: ReadonlySet<string>
+}
+
+/** What `MemoryStore.recipes` keeps a recipe under. */
+export function recipeKeyOf({ lutId, ownerId }: RecipeKey): string {
+  return JSON.stringify([lutId, ownerId])
+}
 
 /** The data the in-memory DAOs share, so a Source knows which Documents and Workflows use it. */
 export class MemoryStore {
@@ -30,6 +47,8 @@ export class MemoryStore {
   /** The LUTs each Document and each Workflow uses, by its id. */
   readonly documentLuts = new Map<string, Set<string>>()
   readonly workflowLuts = new Map<string, Set<string>>()
+  /** The recipes of LUTs, by `recipeKeyOf` (LUT lab decision 2). */
+  readonly recipes = new Map<string, StoredRecipe>()
   /** The Sources each Workflow uses, by Workflow id. */
   readonly workflowOperands = new Map<string, Set<string>>()
 }

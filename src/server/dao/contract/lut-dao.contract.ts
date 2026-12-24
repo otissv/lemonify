@@ -103,9 +103,9 @@ export function lutDaoContract(
       await fixture.close()
     })
 
-    it('keeps one of a LUT added twice by a person, and one each for two people', async () => {
+    it('keeps one of a LUT added twice under a name by a person, and one each for two people', async () => {
       const again = await fixture.luts.insert(
-        lut({ id: ID.replace(/1$/, '2'), name: 'Other' }),
+        lut({ id: ID.replace(/1$/, '2') }),
       )
       const theirs = await fixture.luts.insert(
         lut({ id: ID.replace(/1$/, '3'), ownerId: 'bea' }),
@@ -115,6 +115,31 @@ export function lutDaoContract(
       expect(theirs.created).toBe(true)
       expect(await fixture.luts.countByHash(lut().contentHash)).toBe(2)
       expect(await fixture.luts.count({ ownerId: 'ann', words: [] })).toBe(1)
+    })
+
+    it('keeps two LUTs with the same colours apart: deleting one leaves the other', async () => {
+      const copy = lut({ id: ID.replace(/1$/, '2'), name: 'Copy' })
+      expect(await fixture.luts.insert(copy)).toEqual({
+        lut: copy,
+        created: true,
+      })
+
+      await fixture.luts.delete(ID)
+
+      expect(await fixture.luts.findById(copy.id)).toEqual(copy)
+      expect(await fixture.luts.countByHash(copy.contentHash)).toBe(1)
+    })
+
+    it('keeps one of a LUT added many times at once', async () => {
+      const added = await Promise.all(
+        ['5', '6', '7'].map((last) =>
+          fixture.luts.insert(
+            lut({ id: ID.replace(/1$/, last), name: 'Same moment' }),
+          ),
+        ),
+      )
+      expect(added.filter(({ created }) => created)).toHaveLength(1)
+      expect(new Set(added.map((each) => each.lut.id)).size).toBe(1)
     })
 
     it('lists a person’s own by when they were added or by name, 2 before 10, a page at a time', async () => {
@@ -212,16 +237,6 @@ export function lutDaoContract(
       expect(found).toEqual(expect.arrayContaining([lut(), shipped]))
     })
 
-    it('says which contents a person has a LUT of', async () => {
-      const { contentHash } = lut()
-      const asked = [contentHash, 'f'.repeat(64)]
-      expect(await fixture.luts.heldHashes('ann', asked)).toEqual(
-        new Set([contentHash]),
-      )
-      expect(await fixture.luts.heldHashes('bea', asked)).toEqual(new Set())
-      expect(await fixture.luts.heldHashes('ann', [])).toEqual(new Set())
-    })
-
     it('forgets only a person’s own LUTs that nothing uses', async () => {
       const [shipped] = await standardLuts()
       if (shipped === undefined) throw new Error('No standard LUT.')
@@ -275,18 +290,6 @@ export function lutDaoContract(
       await fixture.luts.syncStandard(rest.map(standard))
 
       expect(await fixture.luts.findById(first.id)).toEqual(first)
-    })
-
-    it('finds a standard LUT by its content, and never a person’s', async () => {
-      const [first] = await standardLuts()
-      if (first === undefined) throw new Error('No standard LUT.')
-
-      expect(await fixture.luts.findStandardByHash(first.contentHash)).toEqual(
-        first,
-      )
-      expect(
-        await fixture.luts.findStandardByHash(lut().contentHash),
-      ).toBeNull()
     })
 
     it('forgets a LUT nothing uses', async () => {

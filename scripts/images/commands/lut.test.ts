@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
+import { createLutStep } from '../../../src/features/luts/lut-step.ts'
 import {
   documentStepAddCommand,
   documentStepSetCommand,
+  lutChange,
 } from './document-step.ts'
 import {
   lutCategoriesCommand,
@@ -95,5 +97,20 @@ describe('lut commands (LUT decisions 2 to 7)', () => {
     expect(
       options(documentStepSetCommand.parse(['doc', 'step', '--no-lut'])),
     ).toMatchObject({ noLut: true })
+  })
+
+  it('sets a LUT for the user named with --user, and refuses other settings beside it', () => {
+    const step = createLutStep('grade')
+    const given = { user: 'Ann', lut: 'warm', noLut: false }
+
+    expect(lutChange(step, given)).toEqual({
+      type: 'set-lut',
+      stepId: step.id,
+      lutId: 'warm',
+      input: step.input,
+    })
+    expect(() => lutChange(step, { ...given, clipped: 'on' })).toThrow(
+      'without the other settings',
+    )
   })
 })

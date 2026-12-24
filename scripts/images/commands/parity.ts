@@ -31,6 +31,7 @@ import type { KeybindingService } from '../../../src/server/services/keybinding-
 import type { PreviewDetail } from '../preview-detail.ts'
 import type { PreviewCopyService } from '../../../src/server/services/preview-copy-service.ts'
 import type { JobService } from '../../../src/server/services/job-service.ts'
+import type { RecipeService } from '../../../src/server/services/recipe-service.ts'
 import type { RenderService } from '../../../src/server/services/render-service.ts'
 import type { ResultService } from '../../../src/server/services/result-service.ts'
 import type { SourceService } from '../../../src/server/services/source-service.ts'
@@ -74,6 +75,21 @@ import {
   lutListCommand,
   lutUsageCommand,
 } from './lut.ts'
+import {
+  lutEditCommand,
+  lutUndoCommand,
+  lutRedoCommand,
+  lutStepAddCommand,
+  lutStepSetCommand,
+  lutStepResetCommand,
+  lutStepRemoveCommand,
+  lutStepMoveCommand,
+  lutStepEnableCommand,
+  lutStepDisableCommand,
+  lutStepGroupCommand,
+  lutStepRenameCommand,
+  lutStepUngroupCommand,
+} from './lut-recipe.ts'
 import { documentStepConvertCommand } from './document-step-convert.ts'
 import { documentStepResetCommand } from './document-step-reset.ts'
 import {
@@ -418,7 +434,9 @@ export const LUT_COMMANDS = {
   list: [lutListCommand],
   standard: [lutListCommand],
   categories: [lutCategoriesCommand],
-  held: { internal: 'which LUTs a document file brings are already there' },
+  isShipped: {
+    internal: 'whether a LUT a document file brings ships with Lemonify',
+  },
   lookUp: {
     screenOnly: "names the LUTs a page shows; 'lut list' lists them by name",
   },
@@ -429,6 +447,24 @@ export const LUT_COMMANDS = {
   load: { internal: 'reads a stored LUT to write it as a file' },
   sweepOrphans: BACKGROUND,
 } as const satisfies Record<keyof LutService, Coverage>
+
+export const RECIPE_COMMANDS = {
+  get: [lutEditCommand],
+  change: [
+    lutStepAddCommand,
+    lutStepSetCommand,
+    lutStepResetCommand,
+    lutStepRemoveCommand,
+    lutStepMoveCommand,
+    lutStepEnableCommand,
+    lutStepDisableCommand,
+    lutStepGroupCommand,
+    lutStepRenameCommand,
+    lutStepUngroupCommand,
+  ],
+  undo: [lutUndoCommand],
+  redo: [lutRedoCommand],
+} as const satisfies Record<keyof RecipeService, Coverage>
 
 export const LUT_EXPORT_COMMANDS = {
   export: [lutExportCommand],

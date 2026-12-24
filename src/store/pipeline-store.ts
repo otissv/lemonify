@@ -6,6 +6,7 @@ import type { ListRow } from '@/features/lists/row-lists'
 import {
   newSession,
   shownPipeline,
+  usedBySession,
   withConfirmed,
   withDetails,
   withUsed,
@@ -20,13 +21,14 @@ import type {
   SessionView,
   WorkflowSession,
 } from '@/features/pipeline/pipeline-session'
+import type { RecipeView } from '@/features/luts/recipe-view'
 import type { Pipeline } from '@/features/pipeline/pipeline'
 import type { WorkflowView } from '@/features/workflows/workflow-view'
 
 type Keyed<T> = Readonly<Record<string, T | undefined>>
 
 interface PipelineStateData {
-  /** Every document and workflow open in this tab, by id; both are pipelines with an Edit history and are held, edited and synced the same way. */
+  /** Every document, workflow and recipe open in this tab, by id (a recipe by its LUT's); all have steps and an Edit history and are held, edited and synced the same way. */
   sessions: Keyed<PipelineSession>
   /** The AI step running for each pipeline. */
   aiRuns: Keyed<AiRun>
@@ -37,6 +39,7 @@ interface PipelineStateActions {
   /** Replaces what the server confirmed; waiting operations are dropped when `reset`. */
   confirmDocument: (view: DocumentView, reset: boolean) => void
   confirmWorkflow: (view: WorkflowView, reset: boolean) => void
+  confirmRecipe: (view: RecipeView, reset: boolean) => void
   /** Takes a newer state from the server and keeps `pending`, the waiting operations made again on top of it. */
   rebaseSession: (
     update: SessionView,
@@ -154,6 +157,9 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
       confirmed(sessions, { kind: 'workflow', view }, reset),
     )
   },
+  confirmRecipe: (view, reset) => {
+    set(({ sessions }) => confirmed(sessions, { kind: 'recipe', view }, reset))
+  },
   rebaseSession: (update, pending, error) => {
     set(({ sessions }) =>
       withSession(sessions, update.view.id, (session) =>
@@ -164,6 +170,7 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
   saveDetails: ({ id, name, detailsRevision, updatedAt }) => {
     set(({ sessions }) =>
       withSession(sessions, id, (session) => {
+        if (session.kind === 'recipe') return session
         const { confirmed: held } = session
         if (held.detailsRevision > detailsRevision) return session
         return withDetails(session, {
@@ -177,7 +184,7 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
   nameUsed: (id, item) => {
     set(({ sessions }) =>
       withSession(sessions, id, (session) =>
-        withUsed(session, withNames([item], session.confirmed.used)),
+        withUsed(session, withNames([item], usedBySession(session))),
       ),
     )
   },
@@ -185,13 +192,10 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
     set(({ sessions }) => {
       const renamed = { ...sessions }
       for (const [id, session] of Object.entries(sessions)) {
-        if (!session?.confirmed.used.some((used) => isSameItem(used, item))) {
-          continue
-        }
-        renamed[id] = withUsed(
-          session,
-          withNames([item], session.confirmed.used),
-        )
+        if (session === undefined) continue
+        const names = usedBySession(session)
+        if (!names.some((used) => isSameItem(used, item))) continue
+        renamed[id] = withUsed(session, withNames([item], names))
       }
       return { sessions: renamed }
     })

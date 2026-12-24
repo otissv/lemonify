@@ -422,6 +422,18 @@ export function createApiRouter({
       usage: luts.usage.handler(({ context: { actor }, input }) =>
         handlers.luts.usage({ actor, ...input }),
       ),
+      recipe: luts.recipe.handler(({ context: { actor }, input }) =>
+        handlers.recipes.get({ actor, ...input }),
+      ),
+      changeRecipe: luts.changeRecipe.handler(({ context: { actor }, input }) =>
+        handlers.recipes.change({ actor, ...input }),
+      ),
+      undoRecipe: luts.undoRecipe.handler(({ context: { actor }, input }) =>
+        handlers.recipes.undo({ actor, ...input }),
+      ),
+      redoRecipe: luts.redoRecipe.handler(({ context: { actor }, input }) =>
+        handlers.recipes.redo({ actor, ...input }),
+      ),
     },
     jobs: {
       list: jobs.list.handler(({ context: { actor }, input }) =>

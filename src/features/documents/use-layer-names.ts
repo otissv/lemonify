@@ -4,6 +4,7 @@ import type { SourceSummary } from '@/features/documents/document'
 import type { LayerNames } from '@/features/pipeline/layer-kinds'
 import { layerNames } from '@/features/pipeline/layer-names'
 import type { NamedItem } from '@/features/pipeline/named-item'
+import { usedBySession } from '@/features/pipeline/pipeline-session'
 import { usePipelineStore } from '@/store/pipeline-store'
 
 const NOTHING: ReadonlyArray<never> = []
@@ -14,8 +15,7 @@ export function useLayerNames(
   sources: ReadonlyArray<SourceSummary> = NOTHING,
 ): LayerNames {
   const used = usePipelineStore(
-    (state): ReadonlyArray<NamedItem> =>
-      state.sessions[itemId]?.confirmed.used ?? NOTHING,
+    (state): ReadonlyArray<NamedItem> => usedBySession(state.sessions[itemId]),
   )
   return useMemo(() => layerNames({ used, sources }), [used, sources])
 }

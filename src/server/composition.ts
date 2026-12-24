@@ -53,6 +53,7 @@ import { DocumentHandler } from './handlers/document-handler.ts'
 import { JobHandler } from './handlers/job-handler.ts'
 import { KeybindingHandler } from './handlers/keybinding-handler.ts'
 import { LutExportHandler } from './handlers/lut-export-handler.ts'
+import { RecipeHandler } from './handlers/recipe-handler.ts'
 import { LutHandler } from './handlers/lut-handler.ts'
 import { OnnxModelHandler } from './handlers/onnx-model-handler.ts'
 import { RealtimeHandler } from './handlers/realtime-handler.ts'
@@ -120,6 +121,7 @@ import type { SearchEngine } from './ai/search-engine.ts'
 import type { SourceService } from './services/source-service.ts'
 import type { LutService } from './services/lut-service.ts'
 import type { LutExportService } from './services/lut-export-service.ts'
+import type { RecipeService } from './services/recipe-service.ts'
 import { IdempotencyService } from './services/idempotency-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { RealtimeService } from './services/realtime-service.ts'
@@ -178,6 +180,7 @@ export type App = {
   luts: LutService
   /** Exports a document's colour steps as a LUT. */
   lutExports: LutExportService
+  recipes: RecipeService
   documents: DocumentService
   /** Finds the area a paint bucket fills, from a pixel layer's own pixels. */
   paintBucket: PaintBucketService
@@ -450,6 +453,7 @@ export async function createApp(
     sources,
     luts,
     lutExports,
+    recipes,
     documents,
   } = core
   const inspector = new SharpImageInspector()
@@ -641,6 +645,7 @@ export async function createApp(
     sources,
     luts,
     lutExports,
+    recipes,
     documents,
     paintBucket,
     masks,
@@ -693,6 +698,7 @@ export async function createApp(
       jobs: new JobHandler(jobs),
       keybindings: new KeybindingHandler(keybindings),
       lutExports: new LutExportHandler(lutExports),
+      recipes: new RecipeHandler(recipes),
       luts: new LutHandler(luts),
       onnxModels: new OnnxModelHandler(onnxModels),
       realtime: new RealtimeHandler(new RealtimeService(config.realtime.url)),

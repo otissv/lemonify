@@ -17,7 +17,7 @@ const QUERY_FILE = /-quer(?:y|ies)\.ts$/
 const API_FILE = 'features/api/app-api.ts'
 
 const EDITED =
-  'opens the document or workflow handed to the editor store (decisions 1 and 9)'
+  'opens the document, workflow or recipe handed to the editor store (decisions 1 and 9)'
 const JOB = 'follows a Job until it ends, of which nothing is kept'
 const FOR_A_CHANGE =
   'worked out for the one change being made, which saves it in the document'
@@ -31,6 +31,7 @@ const READS_ALLOWED: Readonly<
 > = {
   'features/pipeline/pipeline-sync.ts': {
     getDocument: EDITED,
+    getRecipe: EDITED,
     getWorkflow: EDITED,
   },
   'features/jobs/follow-job.ts': { getJob: JOB },

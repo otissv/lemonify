@@ -27,7 +27,8 @@ export class MemoryLutDao implements LutDao {
     for (const existing of this.#store.luts.values()) {
       if (
         existing.ownerId === lut.ownerId &&
-        existing.contentHash === lut.contentHash
+        existing.contentHash === lut.contentHash &&
+        existing.name === lut.name
       ) {
         return { lut: existing, created: false }
       }
@@ -91,28 +92,34 @@ export class MemoryLutDao implements LutDao {
     return found
   }
 
-  async heldHashes(
+  async recipesUsing(
     ownerId: string,
-    hashes: ReadonlyArray<string>,
-  ): Promise<Set<string>> {
-    const held = this.#asked({ ownerId, words: [] })
-    return new Set(
-      held
-        .map(({ contentHash }) => contentHash)
-        .filter((hash) => hashes.includes(hash)),
-    )
-  }
-
-  async findStandardByHash(contentHash: string): Promise<LutRecord | null> {
-    for (const lut of this.#store.luts.values()) {
-      if (lut.ownerId === null && lut.contentHash === contentHash) return lut
+    lutId: string,
+  ): Promise<Array<Pick<LutRecord, 'id' | 'name'>>> {
+    const using: Array<Pick<LutRecord, 'id' | 'name'>> = []
+    for (const { recipe, usedLuts } of this.#store.recipes.values()) {
+      if (recipe.ownerId !== ownerId || !usedLuts.has(lutId)) continue
+      const lut = this.#store.luts.get(recipe.lutId)
+      if (lut !== undefined) using.push({ id: lut.id, name: lut.name })
     }
-    return null
+    return using.sort(
+      (a, b) =>
+        nameKey(a.name).localeCompare(nameKey(b.name)) ||
+        a.id.localeCompare(b.id),
+    )
   }
 
   async delete(id: string): Promise<void> {
     if (this.#isUsed(id)) throw new ConflictError(LUT_IN_USE_MESSAGE)
+    this.#forget(id)
+  }
+
+  /** Removes the LUT and every person's recipe of it. */
+  #forget(id: string): void {
     this.#store.luts.delete(id)
+    for (const [key, { recipe }] of this.#store.recipes) {
+      if (recipe.lutId === id) this.#store.recipes.delete(key)
+    }
   }
 
   async deleteUnused(
@@ -122,7 +129,7 @@ export class MemoryLutDao implements LutDao {
     const deleted: string[] = []
     for (const { id, ownerId: owner } of await this.findUsable(ownerId, ids)) {
       if (owner === null || this.#isUsed(id)) continue
-      this.#store.luts.delete(id)
+      this.#forget(id)
       deleted.push(id)
     }
     return deleted
@@ -133,8 +140,12 @@ export class MemoryLutDao implements LutDao {
       this.#asked({ ownerId: null, words: [] }),
       luts,
     )
+    const edited = new Set<string>()
+    for (const { recipe } of this.#store.recipes.values()) {
+      edited.add(recipe.lutId)
+    }
     for (const id of dropped) {
-      if (!this.#isUsed(id)) this.#store.luts.delete(id)
+      if (!this.#isUsed(id) && !edited.has(id)) this.#store.luts.delete(id)
     }
     for (const lut of [...changed, ...added]) this.#store.luts.set(lut.id, lut)
   }
@@ -144,6 +155,9 @@ export class MemoryLutDao implements LutDao {
       for (const ids of links.values()) {
         if (ids.has(id)) return true
       }
+    }
+    for (const { usedLuts } of this.#store.recipes.values()) {
+      if (usedLuts.has(id)) return true
     }
     return false
   }

@@ -1,4 +1,4 @@
-import { RiFlowChart, RiImageLine } from '@remixicon/react'
+import { RiFlowChart, RiImageLine, RiPaletteLine } from '@remixicon/react'
 import { Link } from '@tanstack/react-router'
 
 import type { SourceSummary } from '@/features/documents/document'
@@ -6,7 +6,7 @@ import type { ChosenImages } from '@/features/library/chosen-images'
 import { imagesText } from '@/features/library/image-count'
 import type { SourceUsage } from '@/features/library/use-source-usage'
 import { formatSize } from '@/lib/format-size'
-import type { NamedItem } from '@/features/pipeline/named-item'
+import type { LutUser } from '@/features/luts/lut-users'
 
 const LINK_CLASS =
   'flex min-w-0 items-center gap-2 rounded-sm text-body-md text-link outline-none hover:text-link-active focus-visible:ring-[3px] focus-visible:ring-ring/50'
@@ -71,7 +71,15 @@ export function SelectionFacts({
   )
 }
 
-function UserLink({ user }: { user: NamedItem }): React.JSX.Element {
+function User({ user }: { user: LutUser }): React.JSX.Element {
+  if (user.kind === 'lut') {
+    return (
+      <span className="flex min-w-0 items-center gap-2 text-body-md">
+        <RiPaletteLine aria-hidden="true" className="size-4 shrink-0" />
+        <span className="truncate">{user.name} (recipe)</span>
+      </span>
+    )
+  }
   if (user.kind === 'document') {
     return (
       <Link to="/documents/$id" params={{ id: user.id }} className={LINK_CLASS}>
@@ -120,14 +128,14 @@ function UsedByBody({ usage, subject }: UsedByProps): React.JSX.Element {
     <ul aria-label="Used by" className="flex flex-col gap-1">
       {usage.users.map((user) => (
         <li key={`${user.kind}:${user.id}`}>
-          <UserLink user={user} />
+          <User user={user} />
         </li>
       ))}
     </ul>
   )
 }
 
-/** The documents and workflows that use an image or a LUT, each a link to it. */
+/** What uses an image or a LUT: the documents and workflows that do, each a link to it, and the LUTs whose recipe does. */
 export function UsedBy({
   usage,
   subject = 'image',

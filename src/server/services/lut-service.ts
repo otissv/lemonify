@@ -26,7 +26,12 @@ import type {
   LutSort,
   StandardLutListQuery,
 } from '@/features/luts/lut-requests'
-import type { LutPage, LutSummary } from '@/features/luts/lut.schema'
+import type { LutUser } from '@/features/luts/lut-users'
+import type {
+  ImportedLut,
+  LutPage,
+  LutSummary,
+} from '@/features/luts/lut.schema'
 import { categoriesOf } from '@/features/luts/standard-catalogue'
 import type {
   LutCategory,
@@ -57,7 +62,6 @@ import { checkedInput } from './checked-input.ts'
 import { recordDeletion } from './deletion-activity.ts'
 import { cleanFileName } from './source-service.ts'
 import { namedUsers } from './used-items.ts'
-import type { NamedItem } from '@/features/pipeline/named-item'
 
 /** The largest LUT file that is read: a cube of 129 points a side is under 60 MB. */
 export const MAX_LUT_FILE_BYTES = 64 * 1024 * 1024
@@ -108,6 +112,9 @@ export type LutFile = {
   /** Whether it is the LUT as it is kept, which never changes. */
   isStored: boolean
 }
+
+/** A LUT put in a library: the one added, or the one that was there already. */
+export type AddedLut = { lut: LutRecord; created: boolean }
 
 export function toLutSummary(lut: LutRecord): LutSummary {
   const { id, name, category, subcategory, description } = lut
@@ -216,7 +223,7 @@ function lutName(fileName: string): string {
   return path.parse(cleanFileName(fileName)).name
 }
 
-function inUseMessage(users: ReadonlyArray<NamedItem>): string {
+function inUseMessage(users: ReadonlyArray<LutUser>): string {
   const where = users.length === 1 ? 'there' : 'those'
   return `This LUT is used by ${namedUsers(users)}. Remove it from ${where} first.`
 }
@@ -224,8 +231,8 @@ function inUseMessage(users: ReadonlyArray<NamedItem>): string {
 /**
  * The LUTs in a User's library (LUT decision 6), and the standard LUTs that
  * every User can use (standard LUTs decision 3). A LUT is kept in one form,
- * whatever file it came from, in a file named by its content hash, and is
- * never changed.
+ * whatever file it came from, in a file named by its content hash, which LUTs
+ * with the same colours share, and is never changed.
  */
 export class LutService {
   readonly #deps: LutServiceDependencies
@@ -235,12 +242,13 @@ export class LutService {
   }
 
   /** Adds a LUT a request brought, once what the request says of it holds. */
-  async receive(actor: Actor, received: ReceivedUpload): Promise<LutSummary> {
+  async receive(actor: Actor, received: ReceivedUpload): Promise<ImportedLut> {
     const { body, fileName } = guardLutUpload(
       received,
       this.#deps.maxUploadBytes,
     )
-    return toLutSummary(await this.import(actor, body, fileName))
+    const { lut, created } = await this.import(actor, body, fileName)
+    return { ...toLutSummary(lut), added: created }
   }
 
   /** Adds the LUT a cube file or Hald PNG holds (LUT decision 7). */
@@ -248,24 +256,19 @@ export class LutService {
     actor: Actor,
     body: AsyncIterable<Uint8Array>,
     fileName: string,
-  ): Promise<LutRecord> {
+  ): Promise<AddedLut> {
     const limit = Math.min(this.#deps.maxUploadBytes, MAX_LUT_FILE_BYTES)
     const lut = await readLutFile(await readAll(body, limit))
     return this.add(actor, lut, lutName(fileName))
   }
 
-  /** Keeps a checked LUT in the User's library; the same LUT already there, or among the standard ones, is returned as it is. */
-  async add(actor: Actor, lut: Lut, name: string): Promise<LutRecord> {
+  /** Keeps a checked LUT in the User's library under its own name, also when another LUT has its colours; one of the User's own with the same name and colours is given as it is (LUT lab decision 10). */
+  async add(actor: Actor, lut: Lut, name: string): Promise<AddedLut> {
     const { store, luts, ids, clock } = this.#deps
     const stored = encodeLut(lut)
     const staged = await store.stage(one(stored), stored.byteLength)
     try {
-      const standard = await luts.findStandardByHash(staged.contentHash)
-      if (standard !== null) {
-        await staged.discard()
-        return standard
-      }
-      const { lut: record, created } = await luts.insert({
+      const added = await luts.insert({
         id: ids.next(),
         ownerId: actor.userId,
         category: null,
@@ -281,20 +284,21 @@ export class LutService {
       try {
         await staged.commit()
       } catch (error) {
-        if (created) await luts.delete(record.id)
+        if (added.created) await luts.delete(added.lut.id)
         throw error
       }
-      if (created) this.#changed(actor)
-      return record
+      if (added.created) this.#changed(actor)
+      return added
     } catch (error) {
       await staged.discard()
       throw error
     }
   }
 
-  /** Which of these LUTs the person's library has already, by content hash. */
-  held(actor: Actor, hashes: ReadonlyArray<string>): Promise<Set<string>> {
-    return this.#deps.luts.heldHashes(actor.userId, hashes)
+  /** Whether a LUT from a document file is a standard one that ships here with the same colours. */
+  async isShipped(id: string, contentHash: string): Promise<boolean> {
+    const lut = await this.#deps.luts.findById(id)
+    return lut?.ownerId === null && lut.contentHash === contentHash
   }
 
   /** A page of the person's own LUTs. `input` is what the list takes, still to be checked. */
@@ -405,8 +409,8 @@ export class LutService {
     }
   }
 
-  /** The User's documents and workflows that use the LUT now. */
-  async usage(actor: Actor, id: string): Promise<NamedItem[]> {
+  /** The User's documents and workflows that use the LUT now, and their LUTs whose recipe does. */
+  async usage(actor: Actor, id: string): Promise<LutUser[]> {
     await this.get(actor, id)
     return this.#usersOf(actor.userId, id)
   }
@@ -420,24 +424,31 @@ export class LutService {
     const selection = checkedInput(lutSelectionSchema, input, NOTHING_TO_DELETE)
     const ids = await this.#chosen(actor, selection)
     const { luts } = this.#deps
-    const left: string[] = []
-    const deleted: string[] = []
+    const deleted = new Set<string>()
+    let left = ids
+    let before: number
     try {
-      for (let start = 0; start < ids.length; start += DELETE_BATCH) {
-        const batch = ids.slice(start, start + DELETE_BATCH)
-        const gone = new Set(await luts.deleteUnused(actor.userId, batch))
-        deleted.push(...gone)
-        for (const id of batch) if (!gone.has(id)) left.push(id)
-      }
+      // A LUT that only the recipe of another chosen one used is free once that one has gone.
+      do {
+        before = deleted.size
+        for (let start = 0; start < left.length; start += DELETE_BATCH) {
+          const batch = left.slice(start, start + DELETE_BATCH)
+          const gone = await luts.deleteUnused(actor.userId, batch)
+          for (const id of gone) deleted.add(id)
+        }
+        left = left.filter((id) => !deleted.has(id))
+      } while (left.length > 0 && deleted.size > before)
     } finally {
-      if (deleted.length > 0) this.#changed(actor)
-      await recordDeletion(this.#deps.activity, actor.userId, 'lut', deleted)
+      if (deleted.size > 0) this.#changed(actor)
+      await recordDeletion(this.#deps.activity, actor.userId, 'lut', [
+        ...deleted,
+      ])
     }
     const refusals = await this.#refusals(
       actor,
       left.slice(0, MAX_REFUSALS_SHOWN),
     )
-    return { deleted: deleted.length, refused: left.length, refusals }
+    return { deleted: deleted.size, refused: left.length, refusals }
   }
 
   async #chosen(
@@ -534,8 +545,8 @@ export class LutService {
     return source === undefined ? [] : creditComments(source)
   }
 
-  async #usersOf(ownerId: string, id: string): Promise<NamedItem[]> {
-    const users: NamedItem[] = []
+  async #usersOf(ownerId: string, id: string): Promise<LutUser[]> {
+    const users: LutUser[] = []
     for (const document of await this.#deps.documents.listByLut(id)) {
       if (document.ownerId !== ownerId) continue
       users.push({ kind: 'document', id: document.id, name: document.name })
@@ -543,6 +554,9 @@ export class LutService {
     for (const workflow of await this.#deps.workflows.listByLut(id)) {
       if (workflow.ownerId !== ownerId) continue
       users.push({ kind: 'workflow', id: workflow.id, name: workflow.name })
+    }
+    for (const lut of await this.#deps.luts.recipesUsing(ownerId, id)) {
+      users.push({ kind: 'lut', ...lut })
     }
     return users
   }

@@ -1,21 +1,35 @@
+import { ORPCError } from '@orpc/client'
+
 import {
   changeDocument,
   getDocument,
   redoDocument,
   undoDocument,
 } from '@/features/documents/documents-client'
-import { isDocumentChange } from '@/features/pipeline/document-change'
+import { applyRecipeChange } from '@/features/luts/recipe-change'
+import {
+  changeRecipe,
+  getRecipe,
+  redoRecipe,
+  undoRecipe,
+} from '@/features/luts/luts-client'
 import type { DocumentChange } from '@/features/pipeline/document-change'
 import {
   DROPPED_EDITS_MESSAGE,
   canRedoNow,
   canUndoNow,
+  documentChangeOf,
   replayBaseOf,
   replayPending,
   shownPipeline,
   shownWorkflow,
+  usedBySession,
+  usedIn,
 } from '@/features/pipeline/pipeline-session'
+import type { DocumentView } from '@/features/documents/document'
+import type { RecipeView } from '@/features/luts/recipe-view'
 import type { NamedItem } from '@/features/pipeline/named-item'
+import type { WorkflowView } from '@/features/workflows/workflow-view'
 import type {
   PipelineOperation,
   PipelineSession,
@@ -38,63 +52,66 @@ import { usePipelineStore } from '@/store/pipeline-store'
 
 const SAVE_FAILED = 'The change could not be saved.'
 
+const NOT_FOUND = 'not_found'
+
 const running = new Map<string, Promise<void>>()
 
-function send(
-  session: PipelineSession,
+function sendToDocument(
+  id: string,
+  revision: number,
+  op: PipelineOperation,
+): Promise<DocumentView> {
+  if (op.kind === 'undo') return undoDocument(id, revision)
+  if (op.kind === 'redo') return redoDocument(id, revision)
+  return changeDocument(id, { revision, change: documentChangeOf(op.change) })
+}
+
+function sendToWorkflow(
+  id: string,
+  revision: number,
+  op: PipelineOperation,
+): Promise<WorkflowView> {
+  if (op.kind === 'undo') return undoWorkflow(id, revision)
+  if (op.kind === 'redo') return redoWorkflow(id, revision)
+  return changeWorkflow(id, { revision, change: op.change })
+}
+
+function sendToRecipe(
+  id: string,
+  revision: number,
+  op: PipelineOperation,
+): Promise<RecipeView> {
+  if (op.kind === 'undo') return undoRecipe(id, { revision })
+  if (op.kind === 'redo') return redoRecipe(id, { revision })
+  return changeRecipe(id, { revision, change: documentChangeOf(op.change) })
+}
+
+async function send(
+  { kind, confirmed: { id, revision } }: PipelineSession,
   op: PipelineOperation,
 ): Promise<SessionView> {
-  const id = session.confirmed.id
-  const revision = session.confirmed.revision
-  if (session.kind === 'document') {
-    switch (op.kind) {
-      case 'change': {
-        const { change } = op
-        if (!isDocumentChange(change)) {
-          return Promise.reject(
-            new InvalidChangeError('A document cannot take that change.'),
-          )
-        }
-        return changeDocument(id, { revision, change }).then((view) => ({
-          kind: 'document',
-          view,
-        }))
-      }
-      case 'undo':
-        return undoDocument(id, revision).then((view) => ({
-          kind: 'document',
-          view,
-        }))
-      case 'redo':
-        return redoDocument(id, revision).then((view) => ({
-          kind: 'document',
-          view,
-        }))
-    }
-  }
-  switch (op.kind) {
-    case 'change':
-      return changeWorkflow(id, { revision, change: op.change }).then(
-        (view) => ({ kind: 'workflow', view }),
-      )
-    case 'undo':
-      return undoWorkflow(id, revision).then((view) => ({
-        kind: 'workflow',
-        view,
-      }))
-    case 'redo':
-      return redoWorkflow(id, revision).then((view) => ({
-        kind: 'workflow',
-        view,
-      }))
+  switch (kind) {
+    case 'document':
+      return { kind, view: await sendToDocument(id, revision, op) }
+    case 'workflow':
+      return { kind, view: await sendToWorkflow(id, revision, op) }
+    case 'recipe':
+      return { kind, view: await sendToRecipe(id, revision, op) }
   }
 }
 
-function fetchLatest(session: PipelineSession): Promise<SessionView> {
-  const id = session.confirmed.id
-  return session.kind === 'document'
-    ? getDocument(id).then((view) => ({ kind: 'document', view }))
-    : getWorkflow(id).then((view) => ({ kind: 'workflow', view }))
+async function fetchLatest({
+  kind,
+  confirmed: { id },
+}: PipelineSession): Promise<SessionView> {
+  switch (kind) {
+    case 'document':
+      return { kind, view: await getDocument(id) }
+    case 'workflow':
+      return { kind, view: await getWorkflow(id) }
+    case 'recipe':
+      return { kind, view: await getRecipe(id) }
+  }
 }
 
 /**
@@ -152,8 +169,16 @@ async function recover(
 
 function confirm(update: SessionView, reset: boolean): void {
   const store = usePipelineStore.getState()
-  if (update.kind === 'document') store.confirmDocument(update.view, reset)
-  else store.confirmWorkflow(update.view, reset)
+  switch (update.kind) {
+    case 'document':
+      store.confirmDocument(update.view, reset)
+      return
+    case 'workflow':
+      store.confirmWorkflow(update.view, reset)
+      return
+    case 'recipe':
+      store.confirmRecipe(update.view, reset)
+  }
 }
 
 async function drain(id: string): Promise<void> {
@@ -205,6 +230,28 @@ export async function loadWorkflow(id: string): Promise<void> {
   usePipelineStore.getState().confirmWorkflow(view, false)
 }
 
+/** Reads the person's recipe of a LUT from the server into the editor, unless it is already there. */
+export async function loadRecipe(lutId: string): Promise<void> {
+  if (usePipelineStore.getState().sessions[lutId]) return
+  const view = await getRecipe(lutId)
+  usePipelineStore.getState().confirmRecipe(view, false)
+}
+
+/** LUTs were deleted: lets go of each open recipe whose LUT has gone. Nothing is asked when no recipe is open. */
+export async function forgetGoneRecipes(): Promise<void> {
+  const { sessions, forgetPipeline } = usePipelineStore.getState()
+  for (const [id, session] of Object.entries(sessions)) {
+    if (session?.kind !== 'recipe') continue
+    try {
+      await getRecipe(id)
+    } catch (error) {
+      if (error instanceof ORPCError && error.code === NOT_FOUND) {
+        forgetPipeline(id)
+      }
+    }
+  }
+}
+
 function queueChange(
   id: string,
   change: WorkflowChange,
@@ -225,14 +272,18 @@ function queueChange(
 }
 
 /**
- * Makes one change to the pipeline of a document or a workflow, which take the
- * same changes. It shows at once and is sent after the changes before it; the
+ * Makes one change to the steps of a document, a workflow or a recipe, which take
+ * the same changes. It shows at once and is sent after the changes before it; the
  * returned promise settles when the queue is empty.
  */
 export function applyEdit(id: string, change: DocumentChange): Promise<void> {
   return queueChange(id, change, (session) => {
     if (session.kind === 'document') {
       applyChange(shownPipeline(session), change)
+      return
+    }
+    if (session.kind === 'recipe') {
+      applyRecipeChange(shownPipeline(session), change)
       return
     }
     applyWorkflowChange(shownWorkflow(session), change)
@@ -278,7 +329,7 @@ export function isNewer(remote: RemoteVersion, held: RemoteVersion): boolean {
 }
 
 /**
- * Brings an open document or workflow up to date after another tab changed it.
+ * Brings an open document, workflow or recipe up to date after another tab changed it.
  * Edits made here that are still on their way finish first (the server settles
  * which came first); then, if the server's version is still newer than the
  * editor's, it is read and shown. With no `remote` the server is asked whatever
@@ -304,9 +355,9 @@ export async function reconcilePipeline(
   }
 }
 
-function nameAgain({ view }: SessionView): void {
+function nameAgain(update: SessionView): void {
   const { renameUsed } = usePipelineStore.getState()
-  for (const item of view.used) renameUsed(item)
+  for (const item of usedIn(update)) renameUsed(item)
 }
 
 /**
@@ -316,7 +367,8 @@ function nameAgain({ view }: SessionView): void {
 export async function refreshUsedNames(kind: NamedItem['kind']): Promise<void> {
   const { sessions } = usePipelineStore.getState()
   for (const session of Object.values(sessions)) {
-    if (!session?.confirmed.used.some((item) => item.kind === kind)) continue
+    if (session === undefined) continue
+    if (!usedBySession(session).some((item) => item.kind === kind)) continue
     try {
       nameAgain(await fetchLatest(session))
     } catch {

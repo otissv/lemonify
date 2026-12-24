@@ -2,9 +2,9 @@ import type { LutDimension } from '@/features/luts/lut'
 
 import type { PageRequest } from '../lists/page.ts'
 
-/** Why the database refused to delete a LUT: a document or workflow links it. */
+/** Why the database refused to delete a LUT: a document, workflow or recipe links it. */
 export const LUT_IN_USE_MESSAGE =
-  'This LUT is used by a document or workflow. Remove it from there first.'
+  'This LUT is used by a document, a workflow or the recipe of another LUT. Remove it from there first.'
 export const MISSING_LUT_MESSAGE = 'That LUT does not exist.'
 
 export type LutRecord = {
@@ -99,7 +99,7 @@ export function canUseLut(
 }
 
 export interface LutDao {
-  /** Stores the LUT, or returns the User's existing one with the same content hash, so the same LUT added twice is one. */
+  /** Stores the LUT, or returns the User's own one with the same name and content hash, so the same file added twice is one LUT (LUT lab decision 10). */
   insert(lut: UserLutRecord): Promise<{ lut: LutRecord; created: boolean }>
   /** The asked-for page of a list. */
   listPage(
@@ -116,21 +116,20 @@ export interface LutDao {
   ): Promise<string[]>
   /** Those among the ids that the User can use, their own and standard ones, in no order. */
   findUsable(userId: string, ids: ReadonlyArray<string>): Promise<LutRecord[]>
-  /** Those of the content hashes the User has a LUT of. */
-  heldHashes(
+  /** The LUTs whose recipe, as this person has it, uses the LUT in a step; a recipe that uses its own LUT is left out. */
+  recipesUsing(
     ownerId: string,
-    hashes: ReadonlyArray<string>,
-  ): Promise<Set<string>>
-  findStandardByHash(contentHash: string): Promise<LutRecord | null>
+    lutId: string,
+  ): Promise<Array<Pick<LutRecord, 'id' | 'name'>>>
   findById(id: string): Promise<LutRecord | null>
-  /** Refused with a ConflictError while a Document or Workflow uses the LUT, even to a delete that raced its change. */
+  /** Refused with a ConflictError while a Document, a Workflow or the recipe of another LUT uses the LUT, even to a delete that raced its change. The LUT's own recipes go with it. */
   delete(id: string): Promise<void>
-  /** Deletes those of the User's own that no Document or Workflow uses, and gives their ids. */
+  /** Deletes those of the User's own that nothing uses, and gives their ids. */
   deleteUnused(ownerId: string, ids: ReadonlyArray<string>): Promise<string[]>
   /**
    * Makes the standard LUTs match these, as one change: adds, changes and
-   * removes. One a Document or Workflow uses is kept when it is no longer
-   * listed, so nothing loses its LUT.
+   * removes. One a Document, Workflow or recipe uses, or that has a recipe, is
+   * kept when it is no longer listed, so nothing loses its LUT.
    */
   syncStandard(luts: ReadonlyArray<StandardLutRecord>): Promise<void>
   /** How many LUTs, of any User, share the content hash (and so the file). */

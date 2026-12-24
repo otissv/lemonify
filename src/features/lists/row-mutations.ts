@@ -34,7 +34,8 @@ export function detailsRevisionOf<
   TRow extends ListRow,
   TQuery extends ListQuery,
 >(client: QueryClient, lists: RowLists<TRow, TQuery>, row: TRow): number {
-  const open = usePipelineStore.getState().sessions[row.id]?.confirmed
+  const session = usePipelineStore.getState().sessions[row.id]
+  const open = session?.kind === 'recipe' ? undefined : session?.confirmed
   return (lists.row(client, row.id) ?? open ?? row).detailsRevision
 }
 

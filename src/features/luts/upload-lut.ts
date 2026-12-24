@@ -1,9 +1,9 @@
 import { fileSender } from '@/features/api/send-file'
-import { LutSummarySchema } from '@/features/luts/lut.schema'
+import { importedLutSchema } from '@/features/luts/lut.schema'
 
 /** Imports a cube LUT or a Hald PNG from this computer into the library. */
 export const uploadLut = fileSender({
   path: '/luts',
-  answer: LutSummarySchema,
+  answer: importedLutSchema,
   failed: 'The LUT could not be imported.',
 })

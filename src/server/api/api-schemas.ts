@@ -8,6 +8,7 @@ import {
   sourceSummarySchema,
 } from '@/features/documents/document'
 import { LutSummarySchema } from '@/features/luts/lut.schema'
+import { RecipeChangeSchema } from '@/features/luts/recipe-change'
 import {
   MaskSchema,
   MaskStepSchema,
@@ -65,6 +66,7 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   MaskSteps: MaskStepsSchema,
   NamedItem: namedItemSchema,
   PipelineStep: PipelineStepSchema,
+  RecipeChange: RecipeChangeSchema,
   Selection: SelectionSchema,
   SelectionShape: SelectionShapeSchema,
   SelectionShapeStep: SelectionStepSchema.options[0],

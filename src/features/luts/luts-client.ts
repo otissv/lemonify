@@ -10,7 +10,12 @@ import type {
 } from '@/features/luts/lut-requests'
 import type { LutPage, LutSummary } from '@/features/luts/lut.schema'
 import type { LutCategory } from '@/features/luts/standard-catalogue'
-import type { NamedItem } from '@/features/pipeline/named-item'
+import type { LutUser } from '@/features/luts/lut-users'
+import type {
+  recipeEditSchema,
+  recipeStepSchema,
+} from '@/features/luts/recipe-requests'
+import type { RecipeView } from '@/features/luts/recipe-view'
 
 /** The website's calls to the LUTs of the API, one for each endpoint it uses. An import has its own, which says how far it is (`upload-lut.ts`). */
 
@@ -42,12 +47,38 @@ export function lookUpLuts(ids: ReadonlyArray<string>): Promise<LutSummary[]> {
 export function getLutUsage(
   id: string,
   signal?: AbortSignal,
-): Promise<NamedItem[]> {
+): Promise<LutUser[]> {
   return appApi.luts.usage({ params: { id } }, { signal })
 }
 
 export function deleteLuts(luts: LutSelection): Promise<DeletedLuts> {
   return appApi.luts.delete({ body: luts })
+}
+
+/** The person's recipe of a LUT, by the LUT's id. */
+export function getRecipe(id: string): Promise<RecipeView> {
+  return appApi.luts.recipe({ params: { id } })
+}
+
+export function changeRecipe(
+  id: string,
+  body: z.input<typeof recipeEditSchema>,
+): Promise<RecipeView> {
+  return appApi.luts.changeRecipe({ params: { id }, body })
+}
+
+export function undoRecipe(
+  id: string,
+  body: z.input<typeof recipeStepSchema>,
+): Promise<RecipeView> {
+  return appApi.luts.undoRecipe({ params: { id }, body })
+}
+
+export function redoRecipe(
+  id: string,
+  body: z.input<typeof recipeStepSchema>,
+): Promise<RecipeView> {
+  return appApi.luts.redoRecipe({ params: { id }, body })
 }
 
 export type LutExportRequest = z.input<typeof LutExportSchema>

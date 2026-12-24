@@ -1,6 +1,9 @@
 import type { Knex } from 'knex'
 import { stepLutIds } from '@/features/luts/lut-ids'
 import { linkLuts } from './lut-links.ts'
+import type { LutLinks } from './lut-links.ts'
+import { entriesBetween, entryAt, recordEntry } from './edit-history.ts'
+import type { HistoryPlace } from './edit-history.ts'
 import { z } from 'zod'
 
 import { HistoryPatchSchema } from '@/features/pipeline/document-change'
@@ -174,6 +177,14 @@ type EntryRow = {
   created_at: string
 }
 
+function historyOf(documentId: string): HistoryPlace {
+  return { table: 'history_entries', holder: { document_id: documentId } }
+}
+
+function lutLinksOf(documentId: string): LutLinks {
+  return { table: 'document_luts', holder: { document_id: documentId } }
+}
+
 const MISSING = 'That image does not exist.'
 const UNREADABLE_EDITS = 'The saved edits of this image could not be read.'
 
@@ -303,8 +314,7 @@ export class PostgresDocumentDao implements DocumentDao {
       await linkOperands(trx, document.id, sourceIds)
       await linkLuts(
         trx,
-        'document',
-        document.id,
+        lutLinksOf(document.id),
         stepLutIds(document.pipeline.steps),
       )
       if (painted !== undefined) {
@@ -354,26 +364,16 @@ export class PostgresDocumentDao implements DocumentDao {
   applyChange(change: RecordedChange): Promise<DocumentRecord> {
     return this.#database.transaction(async (trx) => {
       const row = await lockedRow(trx, change.id, change.expectedRevision)
-      await trx('history_entries')
-        .where({ document_id: change.id })
-        .andWhere('position', '>=', row.history_cursor)
-        .delete()
-      await trx('history_entries').insert({
-        document_id: change.id,
+      const cursor = await recordEntry(trx, historyOf(change.id), {
         position: row.history_cursor,
-        patch: JSON.stringify(change.patch),
-        created_at: change.now,
+        patch: change.patch,
+        maxEntries: change.maxEntries,
+        now: change.now,
       })
-      const cursor = row.history_cursor + 1
-      await trx('history_entries')
-        .where({ document_id: change.id })
-        .andWhere('position', '<', cursor - change.maxEntries)
-        .delete()
       await linkOperands(trx, change.id, change.operandSourceIds)
       await linkLuts(
         trx,
-        'document',
-        change.id,
+        lutLinksOf(change.id),
         stepLutIds(change.pipeline.steps),
       )
       await trx('documents')
@@ -405,7 +405,7 @@ export class PostgresDocumentDao implements DocumentDao {
     return this.#database.transaction(async (trx) => {
       const row = await lockedRow(trx, move.id, move.expectedRevision)
       await linkOperands(trx, move.id, move.operandSourceIds)
-      await linkLuts(trx, 'document', move.id, stepLutIds(move.pipeline.steps))
+      await linkLuts(trx, lutLinksOf(move.id), stepLutIds(move.pipeline.steps))
       await trx('documents')
         .where({ id: move.id })
         .update({
@@ -423,9 +423,8 @@ export class PostgresDocumentDao implements DocumentDao {
     documentId: string,
     position: number,
   ): Promise<HistoryEntryRecord | null> {
-    const row: EntryRow | undefined = await this.#database('history_entries')
-      .where({ document_id: documentId, position })
-      .first()
+    const place = historyOf(documentId)
+    const row = await entryAt<EntryRow>(this.#database, place, position)
     return row === undefined ? null : toEntry(row)
   }
 
@@ -434,11 +433,8 @@ export class PostgresDocumentDao implements DocumentDao {
     from: number,
     to: number,
   ): Promise<HistoryEntryRecord[]> {
-    const rows: EntryRow[] = await this.#database('history_entries')
-      .where({ document_id: documentId })
-      .andWhere('position', '>=', from)
-      .andWhere('position', '<', to)
-      .orderBy('position', 'asc')
+    const place = historyOf(documentId)
+    const rows = await entriesBetween<EntryRow>(this.#database, place, from, to)
     return rows.map(toEntry)
   }
 

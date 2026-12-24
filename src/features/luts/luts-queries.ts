@@ -127,7 +127,7 @@ export function lutQuery(id: string) {
   })
 }
 
-/** The documents and workflows that use a LUT now. */
+/** What uses a LUT now. */
 export function lutUsageQuery(id: string) {
   return queryOptions({
     queryKey: [...LUT_USAGE_KEY, id] as const,
@@ -150,7 +150,7 @@ export function lutsChanged(client: QueryClient): Promise<void> {
   return refresher.request()
 }
 
-/** A LUT this tab added. The same one added twice is one LUT, so only the server knows whether the lists have another. */
+/** A LUT this tab added. The same one exported twice is one LUT, so only the server knows whether the lists have another. */
 function lutAdded(client: QueryClient, lut: LutSummary): void {
   keepEach(client, [lut])
   void lutsChanged(client)
@@ -163,7 +163,9 @@ export function importLutOptions(client: QueryClient) {
   return mutationOptions({
     networkMode: 'always',
     mutationFn: ({ file, onProgress }: Import) => uploadLut(file, onProgress),
-    onSuccess: (lut) => lutAdded(client, lut),
+    onSuccess: ({ added, ...lut }) => {
+      if (added) lutAdded(client, lut)
+    },
   })
 }
 

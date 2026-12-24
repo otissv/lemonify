@@ -16,6 +16,10 @@ const TABLES = [
   'account',
   'verification',
   'sources',
+  'luts',
+  'lut_recipes',
+  'lut_recipe_history',
+  'recipe_luts',
   'documents',
   'document_operands',
   'history_entries',
@@ -72,6 +76,34 @@ describe('migrations', () => {
     expect(await columnType('sources', 'bytes')).toBe('bigint')
     expect(await columnType('results', 'bytes')).toBe('bigint')
     expect(await columnType('user', 'emailVerified')).toBe('boolean')
+  })
+
+  it('let one library hold two LUTs with the same colours (LUT lab decision 9)', async () => {
+    await test.database('user').insert({
+      id: 'ann',
+      name: 'Ann',
+      email: 'ann@example.com',
+      emailVerified: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })
+    const copy = {
+      owner_id: 'ann',
+      content_hash: 'a'.repeat(64),
+      dimension: 3,
+      size: 2,
+      bytes: 96,
+      created_at: new Date().toISOString(),
+    }
+
+    await test.database('luts').insert([
+      { ...copy, id: 'one', name: 'One' },
+      { ...copy, id: 'two', name: 'Two' },
+    ])
+
+    expect(
+      await test.database('luts').where({ owner_id: 'ann' }).pluck('id'),
+    ).toHaveLength(2)
   })
 
   it('are listed once each, in order', () => {

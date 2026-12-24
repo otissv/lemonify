@@ -276,7 +276,7 @@ describe('a document file with layers that use other items', () => {
 
 describe('a document file with LUT steps', () => {
   it('carries each LUT, and its import uses the one in the new owner’s library', async () => {
-    const lut = await t.app.luts.add(t.ann, identityLut(2), 'Warm')
+    const { lut } = await t.app.luts.add(t.ann, identityLut(2), 'Warm')
     const inner = await document('Inner', [createLutStep(lut.id)])
     const holder = await document('Holder', [
       createLutStep(lut.id),
@@ -294,5 +294,21 @@ describe('a document file with LUT steps', () => {
     })
     expect(await t.app.luts.usage(t.bob, theirs?.id ?? '')).toHaveLength(2)
     expect(stepLutIds(imported.document.pipeline.steps)).toEqual([theirs?.id])
+  })
+
+  it('keeps one named after a LUT of its own apart from one with the same colours, and uses the one there when it is opened again', async () => {
+    const { lut } = await t.app.luts.add(t.ann, identityLut(2), 'Warm')
+    const holder = await document('Holder', [createLutStep(lut.id)])
+    const target = file('holder.lemon')
+    await t.app.bundles.exportDocument(t.ann, holder.id, target)
+    const { lut: cold } = await t.app.luts.add(t.bob, identityLut(2), 'Cold')
+
+    const first = await t.app.bundles.importDocument(t.bob, target)
+    const second = await t.app.bundles.importDocument(t.bob, target)
+
+    expect((await t.app.luts.list(t.bob)).total).toBe(2)
+    const used = stepLutIds(first.document.pipeline.steps)
+    expect(used).not.toEqual([cold.id])
+    expect(stepLutIds(second.document.pipeline.steps)).toEqual(used)
   })
 })

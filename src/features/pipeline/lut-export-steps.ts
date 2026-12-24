@@ -30,6 +30,7 @@ export type LutExportSteps = {
   leftOut: LeftOutStep[]
 }
 
+/** Why a LUT cannot hold a step, or undefined when it can; a group is asked about its steps one by one. */
 function reasonToLeaveOut(step: PipelineStep): string | undefined {
   if (step.clipped === true) return IS_CLIPPED
   if (step.kind === PipelineStepKind.MaskLayer) return NOT_COLOUR
@@ -40,6 +41,24 @@ function reasonToLeaveOut(step: PipelineStep): string | undefined {
   if (step.kind === PipelineStepKind.Sharp && LUT_OPS.has(step.op))
     return undefined
   return NOT_COLOUR
+}
+
+/** The first of these steps, at any depth, that a LUT can never hold: one that is not a colour step, is clipped or has a mask, whether they are on or off. */
+export function stepKeptOutOfLut(
+  steps: ReadonlyArray<PipelineStep>,
+): LeftOutStep | undefined {
+  for (const step of steps) {
+    const masked = 'mask' in step && step.mask !== undefined
+    const reason = reasonToLeaveOut(step) ?? (masked ? HAS_MASK : undefined)
+    if (reason !== undefined) {
+      const name = step.name ?? pipelineStepLabel(step)
+      return { stepId: step.id, name, reason }
+    }
+    if (step.kind !== PipelineStepKind.Group) continue
+    const inside = stepKeptOutOfLut(step.steps)
+    if (inside !== undefined) return inside
+  }
+  return undefined
 }
 
 function collect(

@@ -39,7 +39,10 @@ export const lutImportCommand = defineAppCommand({
   synopsis: '<path>',
   help: `Adds the LUT at <path>, a .cube file (1D or 3D) or a Hald PNG, to your
 library and prints it. LUT steps pick their LUT from the library by id.
-Importing the same LUT again returns the same one.`,
+The LUT goes by the name of its file, also when its colours are those of a
+standard LUT or of another of yours. A LUT of yours with the same name and the
+same colours is not added again: "added" is then false, and the LUT printed is
+the one already in your library.`,
   shape: { path: z.string().min(1) },
   positionals: ['path'],
   async run({ app, actor, options }) {
@@ -48,12 +51,16 @@ Importing the same LUT again returns the same one.`,
     if (info === undefined || !info.isFile()) {
       throw new ValidationError('That file does not exist.')
     }
-    const lut = await app.luts.import(
+    const { lut, created } = await app.luts.import(
       actor,
       createReadStream(file),
       path.basename(file),
     )
-    return { lut: toLutSummary(lut) }
+    return {
+      lut: toLutSummary(lut),
+      added: created,
+      ...(created ? {} : { message: 'Already in your library.' }),
+    }
   },
 })
 
@@ -115,9 +122,10 @@ subcategories of each, with the ids \`lut list\` takes.`,
 
 export const lutUsageCommand = defineAppCommand({
   name: 'lut usage',
-  summary: 'List the documents and workflows that use a LUT',
+  summary: 'List the documents, workflows and LUT recipes that use a LUT',
   synopsis: '<id>',
-  help: `Lists your documents and workflows with a step that uses the LUT now.
+  help: `Lists your documents and workflows with a step that uses the LUT now, and your
+other LUTs whose recipe uses it, as kind "lut".
 A LUT is deleted only when this list is empty.`,
   shape: { id },
   positionals: ['id'],
@@ -131,9 +139,9 @@ export const lutDeleteCommand = defineAppCommand({
   summary: 'Delete LUTs nothing uses',
   synopsis: chosenSynopsis('lutId'),
   help: `Deletes each LUT named, ${CHOSEN_LIMIT}, or with --all every one of yours.
-A LUT that a document or a workflow uses (see \`lut usage\`), that ships with
-Lemonify, or that is not yours, is refused; the others are still deleted. Prints
-how many were deleted and refused, and the first refusals with their reasons,
+A LUT that a document, a workflow or another LUT's recipe uses (see
+\`lut usage\`), that ships with Lemonify, or that is not yours, is refused; the
+others are still deleted. A LUT's own recipe is deleted with it. Prints how many were deleted and refused, and the first refusals with their reasons,
 and exits with the code of the first (3 not found, 4 in use or a standard LUT),
 or 0 when every LUT was deleted.
 

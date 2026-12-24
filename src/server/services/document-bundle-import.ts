@@ -250,21 +250,19 @@ class BundleImport {
     return ids
   }
 
-  /** Puts each LUT of the file in the User's library; one already there is used as it is. */
+  /** Puts each LUT of the file in the User's library; a standard one, or one already there by name and colours, is used as it is. */
   async #addLuts(): Promise<Map<string, string>> {
     const { luts } = this.#deps
-    const kept = await luts.held(
-      this.#actor,
-      this.#manifest.luts.map(({ hash }) => hash),
-    )
     const ids = new Map<string, string>()
     for (const entry of this.#manifest.luts) {
       const bytes = await readFile(await this.#unpack(entry.hash))
-      const lut = await luts.add(this.#actor, storedLut(bytes), entry.name)
-      if (lut.ownerId !== null && !kept.has(lut.contentHash)) {
-        this.#addedLutIds.add(lut.id)
-        kept.add(lut.contentHash)
+      const stored = storedLut(bytes)
+      if (await luts.isShipped(entry.id, entry.hash)) {
+        ids.set(entry.id, entry.id)
+        continue
       }
+      const { lut, created } = await luts.add(this.#actor, stored, entry.name)
+      if (created) this.#addedLutIds.add(lut.id)
       ids.set(entry.id, lut.id)
     }
     return ids

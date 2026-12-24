@@ -4,11 +4,11 @@ import { ValidationError } from '../../errors.ts'
 import { MISSING_LUT_MESSAGE } from '../lut-dao.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
 
-/** The tables that link an item to the library LUTs it uses, and the column naming the item. */
-export const LUT_LINKS = {
-  document: { table: 'document_luts', column: 'document_id' },
-  workflow: { table: 'workflow_luts', column: 'workflow_id' },
-} as const
+/** The table that links an item to the library LUTs it uses, and the columns naming the item. */
+export type LutLinks = {
+  table: 'document_luts' | 'workflow_luts' | 'recipe_luts'
+  holder: Readonly<Record<string, string>>
+}
 
 /**
  * Links an item to the LUTs it uses now, in the transaction that writes it.
@@ -17,18 +17,16 @@ export const LUT_LINKS = {
  */
 export async function linkLuts(
   trx: Knex.Transaction,
-  item: keyof typeof LUT_LINKS,
-  itemId: string,
+  { table, holder }: LutLinks,
   lutIds: ReadonlyArray<string>,
 ): Promise<void> {
-  const { table, column } = LUT_LINKS[item]
   await trx(table)
-    .where({ [column]: itemId })
+    .where({ ...holder })
     .delete()
   if (lutIds.length === 0) return
   try {
     await trx(table).insert(
-      lutIds.map((lutId) => ({ [column]: itemId, lut_id: lutId })),
+      lutIds.map((lutId) => ({ ...holder, lut_id: lutId })),
     )
   } catch (error) {
     if (isForeignKeyViolation(error)) {

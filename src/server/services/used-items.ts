@@ -1,3 +1,4 @@
+import type { LutUser } from '@/features/luts/lut-users'
 import { isLayerStep, layerKind } from '@/features/pipeline/layer-kinds'
 import type { UsedItem } from '@/features/pipeline/layer-kinds'
 import { isContainerStep, leafSteps } from '@/features/pipeline/pipeline'
@@ -30,10 +31,18 @@ function refOf(item: UsedItem): ItemRef {
     : { kind: 'workflow', id: item.workflowId }
 }
 
+const USER_KINDS: Readonly<Record<LutUser['kind'], string>> = {
+  document: 'document',
+  workflow: 'workflow',
+  lut: 'recipe of the LUT',
+}
+
 /** "the document "A", the workflow "B" and the workflow "C"" */
-export function namedUsers(users: ReadonlyArray<NamedItem>): string {
+export function namedUsers(users: ReadonlyArray<LutUser>): string {
   const names: string[] = []
-  for (const { kind, name } of users) names.push(`the ${kind} "${name}"`)
+  for (const { kind, name } of users) {
+    names.push(`the ${USER_KINDS[kind]} "${name}"`)
+  }
   const last = names.pop()
   return names.length === 0 ? (last ?? '') : `${names.join(', ')} and ${last}`
 }

@@ -123,7 +123,7 @@ describe('a LUT this tab added', () => {
   it('is known at once, and the lists are read again', async () => {
     await client.fetchQuery(OWN)
     const made = { ...FILM, id: 'made', name: 'Made' }
-    vi.mocked(uploadLut).mockResolvedValue(made)
+    vi.mocked(uploadLut).mockResolvedValue({ ...made, added: true })
     const file = new File(['lut'], 'made.cube')
     const onProgress = vi.fn()
 

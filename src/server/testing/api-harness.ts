@@ -15,6 +15,7 @@ import { MemoryIdempotencyDao } from '../dao/memory/idempotency-dao.ts'
 import { MemoryJobDao } from '../dao/memory/job-dao.ts'
 import { MemoryKeybindingDao } from '../dao/memory/keybinding-dao.ts'
 import { MemoryLutDao } from '../dao/memory/lut-dao.ts'
+import { MemoryRecipeDao } from '../dao/memory/recipe-dao.ts'
 import { MemoryResultDao } from '../dao/memory/result-dao.ts'
 import { MemorySearchDao } from '../dao/memory/search-dao.ts'
 import { MemorySourceDao } from '../dao/memory/source-dao.ts'
@@ -46,6 +47,7 @@ import { LutExportHandler } from '../handlers/lut-export-handler.ts'
 import { LutHandler } from '../handlers/lut-handler.ts'
 import { OnnxModelHandler } from '../handlers/onnx-model-handler.ts'
 import { RealtimeHandler } from '../handlers/realtime-handler.ts'
+import { RecipeHandler } from '../handlers/recipe-handler.ts'
 import { RenderHandler } from '../handlers/render-handler.ts'
 import { SearchHandler } from '../handlers/search-handler.ts'
 import { SourceHandler } from '../handlers/source-handler.ts'
@@ -90,6 +92,7 @@ import { KeybindingService } from '../services/keybinding-service.ts'
 import { LutService } from '../services/lut-service.ts'
 import type { PreviewCopyService } from '../services/preview-copy-service.ts'
 import { RealtimeService } from '../services/realtime-service.ts'
+import { RecipeService } from '../services/recipe-service.ts'
 import { ResultService } from '../services/result-service.ts'
 import { SearchService } from '../services/search-service.ts'
 import { SourceService } from '../services/source-service.ts'
@@ -451,6 +454,14 @@ export class ApiHarness {
         luts: new LutHandler(lutService),
         onnxModels: new OnnxModelHandler(onnxModels),
         realtime: new RealtimeHandler(new RealtimeService(REALTIME_URL)),
+        recipes: new RecipeHandler(
+          new RecipeService({
+            recipes: new MemoryRecipeDao(store),
+            luts,
+            clock: systemClock,
+            changes,
+          }),
+        ),
         renders: new RenderHandler(unused('renders', renders)),
         results: new ResultHandler(results),
         browserAiSteps: new BrowserAiStepHandler(

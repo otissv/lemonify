@@ -331,6 +331,32 @@ describe('the LUTs page (LUT decision 6)', () => {
     expect(await screen.findByText('bad.cube: Line 1 is wrong.')).toBeVisible()
   })
 
+  it('says so when an imported LUT is in the library already', async () => {
+    vi.mocked(uploadLut).mockResolvedValue({ ...FILM, added: false })
+    const user = await openLuts()
+
+    await user.upload(
+      screen.getByLabelText('Import LUTs… file'),
+      new File(['x'], 'Film.cube'),
+    )
+
+    expect(
+      await screen.findByText('Film.cube: Already in your library'),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('status', { name: 'Upload progress' }),
+    ).toHaveTextContent('0 of 1 uploaded, 1 already in your library')
+  })
+
+  it('names the LUT whose recipe uses one', async () => {
+    getLutUsage.mockResolvedValue([{ kind: 'lut', id: 'curve', name: 'Curve' }])
+    const user = await openLuts()
+
+    await user.click(screen.getByRole('button', { name: 'Select Film' }))
+
+    expect(await within(details()).findByText('Curve (recipe)')).toBeVisible()
+  })
+
   it('shows what uses a LUT and keeps it from being deleted', async () => {
     getLutUsage.mockResolvedValue([
       { kind: 'document', id: 'doc', name: 'Poster' },
@@ -587,7 +613,7 @@ describe('the standard LUTs on the LUTs page', () => {
     vi.mocked(uploadLut).mockImplementation(async () => {
       const made = { ...FILM, id: 'new', name: 'New' }
       setLuts(made, FILM)
-      return made
+      return { ...made, added: true }
     })
     const user = await openLuts()
     await choose(user, 'Colour moods')

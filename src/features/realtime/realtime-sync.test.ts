@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import {
+  forgetGoneRecipes,
   reconcilePipeline,
   refreshUsedNames,
 } from '@/features/pipeline/pipeline-sync'
@@ -16,6 +17,7 @@ import { workflowView } from '@/test/workflow-fixtures'
 import { resetStores } from '@/store/reset-stores'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
+  forgetGoneRecipes: vi.fn(),
   reconcilePipeline: vi.fn(),
   refreshUsedNames: vi.fn(),
 }))
@@ -130,6 +132,42 @@ describe('createRealtimeSync', () => {
     expect(lutsChanged).not.toHaveBeenCalled()
     sync.handle({ type: 'luts.changed' })
     expect(lutsChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('says what uses a LUT may have changed when one is deleted, as its recipe goes with it', () => {
+    const { sync, images } = make()
+
+    sync.handle({ type: 'luts.changed', tab: TAB })
+    sync.handle({ type: 'luts.changed' })
+
+    expect(images.usageChanged).toHaveBeenCalledTimes(2)
+  })
+
+  it('lets go of the recipes of deleted LUTs, also when this tab deleted them', () => {
+    const { sync } = make()
+
+    sync.handle({ type: 'luts.changed', tab: TAB })
+    sync.handle({ type: 'luts.changed' })
+
+    expect(forgetGoneRecipes).toHaveBeenCalledTimes(2)
+  })
+
+  it('brings the recipe of a LUT up to date, and not after its own change', () => {
+    const { sync, images, documents } = make()
+    const version = { revision: 4, updatedAt: '2026-01-01T00:00:00.000Z' }
+    const event = {
+      type: 'recipe.updated',
+      lutId: 'lut-1',
+      ...version,
+    } as const
+
+    sync.handle({ ...event, tab: TAB })
+    expect(reconcilePipeline).not.toHaveBeenCalled()
+    sync.handle(event)
+
+    expect(reconcilePipeline).toHaveBeenCalledWith('lut-1', version)
+    expect(images.usageChanged).toHaveBeenCalledTimes(2)
+    expect(documents.edited).not.toHaveBeenCalled()
   })
 
   it('reads only the workflows again when they change', () => {

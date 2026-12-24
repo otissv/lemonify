@@ -55,9 +55,12 @@ function toRecord(row: LutRow): LutRecord {
   }
 }
 
-/** Holds every process that starts at once to one sync at a time. */
-const SYNC_LOCK = 'SELECT pg_advisory_xact_lock(hashtext(?))'
+/** Holds everything that takes the lock of this name to one transaction at a time. */
+const TRANSACTION_LOCK = 'SELECT pg_advisory_xact_lock(hashtext(?))'
+/** Every process that starts at once syncs the standard LUTs one after another. */
 const SYNC_LOCK_NAME = 'lemonify-standard-luts'
+/** A person's LUTs are added one after another, so the same file sent twice at once is still one LUT. */
+const ADD_LOCK_NAME = 'lemonify-own-luts'
 const SYNC_BATCH = 100
 
 /** The columns the catalogue decides. */
@@ -86,8 +89,21 @@ export class PostgresLutDao implements LutDao {
   async insert(
     lut: UserLutRecord,
   ): Promise<{ lut: LutRecord; created: boolean }> {
-    const inserted: Array<{ id: string }> = await this.#database('luts')
-      .insert({
+    return this.#database.transaction(async (trx) => {
+      await trx.raw(TRANSACTION_LOCK, [`${ADD_LOCK_NAME}:${lut.ownerId}`])
+      const existing: LutRow | undefined = await trx('luts')
+        .where({
+          owner_id: lut.ownerId,
+          content_hash: lut.contentHash,
+          name: lut.name,
+        })
+        .orderBy('created_at', 'asc')
+        .orderBy('id', 'asc')
+        .first()
+      if (existing !== undefined) {
+        return { lut: toRecord(existing), created: false }
+      }
+      await trx('luts').insert({
         id: lut.id,
         owner_id: lut.ownerId,
         content_hash: lut.contentHash,
@@ -97,19 +113,8 @@ export class PostgresLutDao implements LutDao {
         bytes: lut.bytes,
         created_at: lut.createdAt,
       })
-      .onConflict(['owner_id', 'content_hash'])
-      .ignore()
-      .returning('id')
-    if (inserted.length === 1) return { lut, created: true }
-    const existing: LutRow | undefined = await this.#database('luts')
-      .where({ owner_id: lut.ownerId, content_hash: lut.contentHash })
-      .first()
-    if (existing === undefined) {
-      throw new DataIntegrityError(
-        'The LUT was neither saved nor found; try again.',
-      )
-    }
-    return { lut: toRecord(existing), created: false }
+      return { lut, created: true }
+    })
   }
 
   async findById(id: string): Promise<LutRecord | null> {
@@ -176,28 +181,24 @@ export class PostgresLutDao implements LutDao {
     return rows.map(toRecord)
   }
 
-  async heldHashes(
+  async recipesUsing(
     ownerId: string,
-    hashes: ReadonlyArray<string>,
-  ): Promise<Set<string>> {
-    const held: string[] = await this.#database('luts')
-      .where({ owner_id: ownerId })
-      .whereRaw('content_hash = any(?::text[])', [[...hashes]])
-      .pluck('content_hash')
-    return new Set(held)
-  }
-
-  async findStandardByHash(contentHash: string): Promise<LutRecord | null> {
-    const row: LutRow | undefined = await this.#database('luts')
-      .whereNull('owner_id')
-      .where({ content_hash: contentHash })
-      .first()
-    return row === undefined ? null : toRecord(row)
+    lutId: string,
+  ): Promise<Array<Pick<LutRecord, 'id' | 'name'>>> {
+    return this.#database('recipe_luts')
+      .join('luts', 'luts.id', 'recipe_luts.recipe_lut_id')
+      .where({
+        'recipe_luts.owner_id': ownerId,
+        'recipe_luts.lut_id': lutId,
+      })
+      .orderBy('luts.name_key', 'asc')
+      .orderBy('luts.id', 'asc')
+      .select('luts.id', 'luts.name')
   }
 
   async syncStandard(luts: ReadonlyArray<StandardLutRecord>): Promise<void> {
     await this.#database.transaction(async (transaction) => {
-      await transaction.raw(SYNC_LOCK, [SYNC_LOCK_NAME])
+      await transaction.raw(TRANSACTION_LOCK, [SYNC_LOCK_NAME])
       const rows: LutRow[] = await transaction('luts').whereNull('owner_id')
       const { added, changed, dropped } = planStandardSync(
         rows.map(toRecord),
@@ -208,6 +209,8 @@ export class PostgresLutDao implements LutDao {
           .whereIn('id', dropped)
           .whereNotIn('id', transaction('document_luts').select('lut_id'))
           .whereNotIn('id', transaction('workflow_luts').select('lut_id'))
+          .whereNotIn('id', transaction('recipe_luts').select('lut_id'))
+          .whereNotIn('id', transaction('lut_recipes').select('lut_id'))
           .delete()
       }
       for (const lut of changed) {
@@ -248,6 +251,7 @@ export class PostgresLutDao implements LutDao {
          where l.owner_id = ? and l.id = any(?::text[])
            and not exists (select 1 from document_luts d where d.lut_id = l.id)
            and not exists (select 1 from workflow_luts w where w.lut_id = l.id)
+           and not exists (select 1 from recipe_luts r where r.lut_id = l.id)
          returning l.id`,
         [ownerId, [...ids]],
       )

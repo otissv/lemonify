@@ -32,8 +32,7 @@ import { formatSize } from '@/lib/format-size'
 
 const USAGE_FAILED = 'What uses this LUT could not be found.'
 const DELETE_FAILED = 'The LUTs could not be deleted.'
-const IN_USE =
-  'Remove it from the documents and workflows that use it before deleting it.'
+const IN_USE = 'Remove it from everything that uses it before deleting it.'
 
 function refusalLines({ refused, refusals }: DeletedLuts): string[] {
   const lines: string[] = []
@@ -108,8 +107,7 @@ function DeleteLutsDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {what}?</AlertDialogTitle>
           <AlertDialogDescription>
-            This cannot be undone. A LUT that a document or a workflow uses is
-            kept.
+            This cannot be undone. A LUT that something uses is kept.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -176,7 +174,7 @@ interface LutDetailsProps {
   chosen: ChosenLuts
 }
 
-/** The documents and workflows that use one LUT; none is read without a LUT. */
+/** What uses one LUT; none is read without a LUT. */
 function useLutUsage(id: string | undefined): SourceUsage | undefined {
   const usage = useQuery({
     ...lutUsageQuery(id ?? ''),

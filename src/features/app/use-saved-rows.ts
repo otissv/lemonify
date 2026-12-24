@@ -19,7 +19,7 @@ export function useSavedRows(): void {
           if (session.confirmed === before.sessions[id]?.confirmed) continue
           if (session.kind === 'document') {
             documentLists.put(client, summaryOf(session.confirmed))
-          } else {
+          } else if (session.kind === 'workflow') {
             workflowLists.put(client, workflowSummaryOf(session.confirmed))
           }
         }

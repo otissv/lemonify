@@ -30,6 +30,7 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 })
 const LutsResult = z.object({
   luts: z.array(z.object({ id: z.string(), name: z.string() })),
 })
+const ImportResult = z.object({ lut: z.object({ id: z.string() }) })
 const DeleteOutcome = z.object({
   result: z.object({
     deleted: z.number(),
@@ -102,6 +103,17 @@ test('imports a LUT, which the command line then lists', async ({
     page.getByRole('button', { name: 'Select invert' }),
   ).toBeVisible()
   expect(await lutNamed('invert')).toBeDefined()
+
+  await page.getByLabel('Import LUTs… file').setInputFiles(file)
+  await expect(
+    page.getByText('invert.cube: Already in your library'),
+  ).toBeVisible()
+  const again = await cliResult(
+    E2E_STORE,
+    ['lut', 'import', file, ...USER],
+    z.object({ added: z.boolean() }),
+  )
+  expect(again.added).toBe(false)
 })
 
 test('applies the LUT to a document with a LUT step added from Edit', async ({
@@ -243,6 +255,45 @@ test('searches the standard LUTs and pages through them, kept in the address', a
   ).toHaveValue(first)
 })
 
+test('shows a recipe edited on the command line where it uses a LUT', async ({
+  page,
+}, testInfo) => {
+  const file = testInfo.outputPath('recipe-base.cube')
+  await writeFile(
+    file,
+    cubeFile(2, (value) => value / 3),
+  )
+  const { lut } = await cliResult(
+    E2E_STORE,
+    ['lut', 'import', file, ...USER],
+    ImportResult,
+  )
+  const invert = await lutNamed('invert')
+  if (invert === undefined) throw new Error('The LUT was not imported.')
+  await page.goto('/luts')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Select recipe-base' }).click()
+  const users = details(page).getByRole('list', { name: 'Used by' })
+  await expect(users).toBeHidden()
+
+  await images(E2E_STORE, [
+    'lut',
+    'step',
+    'add',
+    invert,
+    '--lut',
+    lut.id,
+    ...USER,
+  ])
+
+  await expect(users.getByText('invert (recipe)')).toBeVisible()
+  await expect(
+    details(page).getByRole('button', { name: 'Delete' }),
+  ).toBeDisabled()
+  await images(E2E_STORE, ['lut', 'undo', invert, ...USER])
+  await expect(users).toBeHidden()
+})
+
 test('deletes a LUT nothing uses, and an open tab lets go of it', async ({
   page,
 }, testInfo) => {
@@ -251,11 +302,7 @@ test('deletes a LUT nothing uses, and an open tab lets go of it', async ({
     file,
     cubeFile(2, (value) => value / 2),
   )
-  await cliResult(
-    E2E_STORE,
-    ['lut', 'import', file, ...USER],
-    z.object({ lut: z.object({ id: z.string() }) }),
-  )
+  await cliResult(E2E_STORE, ['lut', 'import', file, ...USER], ImportResult)
   await page.goto('/luts')
   await page.waitForLoadState('networkidle')
   const tile = page.getByRole('button', { name: 'Select spare' })

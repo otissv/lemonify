@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { SourceSummary } from '@/features/documents/document'
 import { resetStores } from '@/store/reset-stores'
-import { UploadState, useUploadStore } from '@/store/upload-store'
+import {
+  UploadState,
+  useLutImportStore,
+  useUploadStore,
+} from '@/store/upload-store'
+import { FILM } from '@/test/luts-client'
 
 type Progress = (progress: { loaded: number; total: number }) => void
 
@@ -121,5 +126,26 @@ describe('uploads', () => {
     useUploadStore.getState().clearFinished()
 
     expect(states()).toEqual([['b.png', UploadState.Uploading]])
+  })
+})
+
+describe('LUT imports', () => {
+  it('tell one that was added from one already in the library', async () => {
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce({ ...FILM, added: true })
+      .mockResolvedValueOnce({ ...FILM, added: false })
+    const file = new File(['x'], 'Film.cube')
+
+    useLutImportStore.getState().add([file, file], upload)
+    await useLutImportStore.getState().queue
+
+    const { items, clearFinished } = useLutImportStore.getState()
+    expect(items.map(({ state }) => state)).toEqual([
+      UploadState.Done,
+      UploadState.AlreadyThere,
+    ])
+    clearFinished()
+    expect(useLutImportStore.getState().items).toEqual([])
   })
 })

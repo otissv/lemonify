@@ -162,7 +162,7 @@ describe('exporting a document as a LUT', () => {
       const [red = 0, green = 0, blue = 0] = swap.values.subarray(at, at + 3)
       swap.values.set([blue, red, green], at)
     }
-    const kept = await luts.add(ANN, swap, 'swap')
+    const { lut: kept } = await luts.add(ANN, swap, 'swap')
     const blur = createSharpStep('blur', { sigma: 5 })
     const gone = createLutStep('missing')
     const id = await document(createLutStep(kept.id), blur, gone)
@@ -375,7 +375,7 @@ describe('exporting a document as a LUT', () => {
   })
 
   it('refuses a Hald file of a LUT whose grid is not square', async () => {
-    const kept = await luts.add(ANN, identityLut(3), 'odd')
+    const { lut: kept } = await luts.add(ANN, identityLut(3), 'odd')
     await expect(luts.file(ANN, kept.id, { format: 'hald' })).rejects.toThrow(
       ValidationError,
     )

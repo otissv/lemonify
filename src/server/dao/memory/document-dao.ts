@@ -32,6 +32,7 @@ import type {
 } from '@/features/documents/document'
 import type { PageRequest } from '../../lists/page.ts'
 import { roomBetween } from '../../lists/room-between.ts'
+import { entriesBetween, withEntry } from './edit-history.ts'
 import { pageItems } from './page-rows.ts'
 import type { MemoryStore } from './store.ts'
 
@@ -288,24 +289,21 @@ export class MemoryDocumentDao implements DocumentDao {
 
   async applyChange(change: RecordedChange): Promise<DocumentRecord> {
     const document = this.#current(change.id, change.expectedRevision)
-    const kept = (this.#store.entries.get(change.id) ?? []).filter(
-      (entry) => entry.position < document.historyCursor,
-    )
-    const cursor = document.historyCursor + 1
-    kept.push({
-      documentId: change.id,
-      position: document.historyCursor,
-      patch: change.patch,
-      createdAt: change.now,
-    })
-    const entries = kept.filter(
-      (entry) => entry.position >= cursor - change.maxEntries,
+    const entries = withEntry(
+      this.#store.entries.get(change.id) ?? [],
+      {
+        documentId: change.id,
+        position: document.historyCursor,
+        patch: change.patch,
+        createdAt: change.now,
+      },
+      change.maxEntries,
     )
     const next: DocumentRecord = {
       ...document,
       pipeline: change.pipeline,
       revision: document.revision + 1,
-      historyCursor: cursor,
+      historyCursor: document.historyCursor + 1,
       updatedAt: change.now,
     }
     const strokes = this.#paintedWith(
@@ -354,11 +352,7 @@ export class MemoryDocumentDao implements DocumentDao {
     from: number,
     to: number,
   ): Promise<HistoryEntryRecord[]> {
-    const listed: HistoryEntryRecord[] = []
-    for (const entry of this.#store.entries.get(documentId) ?? []) {
-      if (entry.position >= from && entry.position < to) listed.push(entry)
-    }
-    return listed.sort((a, b) => a.position - b.position)
+    return entriesBetween(this.#store.entries.get(documentId) ?? [], from, to)
   }
 
   #linkLuts({ id, pipeline }: DocumentRecord): void {

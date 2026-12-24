@@ -26,6 +26,7 @@ import type { PaintBucketHandler } from './paint-bucket-handler.ts'
 import type { PortraitFocusHandler } from './portrait-focus-handler.ts'
 import type { PreviewCopyHandler } from './preview-copy-handler.ts'
 import type { RealtimeHandler } from './realtime-handler.ts'
+import type { RecipeHandler } from './recipe-handler.ts'
 import type { RenderHandler } from './render-handler.ts'
 import type { ResultHandler } from './result-handler.ts'
 import type { SearchHandler } from './search-handler.ts'
@@ -66,6 +67,7 @@ export type Handlers = {
   portraitFocus: PortraitFocusHandler
   previewCopies: PreviewCopyHandler
   realtime: RealtimeHandler
+  recipes: RecipeHandler
   renders: RenderHandler
   results: ResultHandler
   search: SearchHandler

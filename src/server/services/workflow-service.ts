@@ -3,10 +3,7 @@ import type { LutDao } from '../dao/lut-dao.ts'
 import { rm } from 'node:fs/promises'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
-import {
-  InvalidChangeError,
-  MAX_HISTORY_ENTRIES,
-} from '@/features/pipeline/document-change'
+import { MAX_HISTORY_ENTRIES } from '@/features/pipeline/document-change'
 import { leafSteps } from '@/features/pipeline/pipeline'
 import {
   pipelineStepLabel,
@@ -28,12 +25,6 @@ import {
   planWorkflowChange,
 } from '@/features/workflows/workflow-change'
 import type { WorkflowChange } from '@/features/workflows/workflow-change'
-import {
-  canRedoIn,
-  canUndoIn,
-  editHistoryOf,
-  historyRange,
-} from '@/features/pipeline/edit-history'
 
 import type { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import type { JobDao } from '../dao/job-dao.ts'
@@ -88,6 +79,12 @@ import type {
 import { uniqueName } from '../../lib/unique-name.ts'
 import { pageOf } from '../lists/page.ts'
 import { checkedInput } from './checked-input.ts'
+import {
+  EditStep,
+  checkedChange,
+  historyView,
+  steppedThrough,
+} from './edit-steps.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { JobService } from './job-service.ts'
 import type { ResultService } from './result-service.ts'
@@ -103,8 +100,6 @@ const BAD_LIST = 'That is not a way to list workflows.'
 const BAD_RUN_LIST = 'That is not a way to list runs.'
 const BAD_NAME = 'That name is not valid.'
 const BAD_EDIT = 'That change is not valid.'
-const NOTHING_TO_UNDO = 'There is nothing to undo.'
-const NOTHING_TO_REDO = 'There is nothing to redo.'
 const CANCEL_PASSES = 3
 
 /** The images a run made from one Source, in the order of the Output's widths. */
@@ -143,12 +138,6 @@ export type WorkflowServiceDependencies = {
   changes: ChangePublisher
   /** The rules for layers that use other documents and workflows, and the copy of them a run keeps. */
   usedItems: UsedItems
-}
-
-function asValidation(error: unknown): unknown {
-  return error instanceof InvalidChangeError
-    ? new ValidationError(error.message, { cause: error })
-    : error
 }
 
 function cleanName(raw: string): string {
@@ -338,7 +327,9 @@ export class WorkflowService {
     change: WorkflowChange,
   ): Promise<WorkflowView> {
     const record = await this.#current(actor, id, revision)
-    const planned = this.#plan(record.definition, change)
+    const planned = checkedChange(() =>
+      planWorkflowChange(record.definition, change),
+    )
     if (planned === null) return this.#workflowView(record)
     await this.#checkDefinition(actor, planned.definition, id)
     const changed = await this.#deps.workflows.applyChange({
@@ -355,42 +346,35 @@ export class WorkflowService {
   }
 
   undo(actor: Actor, id: string, revision: number): Promise<WorkflowView> {
-    return this.#step(actor, id, revision, -1)
+    return this.#step(actor, id, revision, EditStep.Undo)
   }
 
   redo(actor: Actor, id: string, revision: number): Promise<WorkflowView> {
-    return this.#step(actor, id, revision, 0)
+    return this.#step(actor, id, revision, EditStep.Redo)
   }
 
-  /** Undo applies the inverse of the entry below the cursor; redo applies the forward change of the entry at the cursor. */
   async #step(
     actor: Actor,
     id: string,
     revision: number,
-    offset: -1 | 0,
+    step: EditStep,
   ): Promise<WorkflowView> {
     const { workflows, clock } = this.#deps
     const record = await this.#current(actor, id, revision)
-    const entry = await workflows.findEntry(id, record.historyCursor + offset)
-    if (entry === null) {
-      throw offset === -1
-        ? new ValidationError(NOTHING_TO_UNDO, { code: 'nothing_to_undo' })
-        : new ValidationError(NOTHING_TO_REDO, { code: 'nothing_to_redo' })
-    }
-    const change = offset === -1 ? entry.patch.inverse : entry.patch.forward
-    let definition: WorkflowDefinition
-    try {
-      definition = applyWorkflowChange(record.definition, change)
-    } catch (error) {
-      throw asValidation(error)
-    }
+    const { change, cursor } = await steppedThrough(
+      step,
+      record.historyCursor,
+      (position) => workflows.findEntry(id, position),
+    )
+    const definition = checkedChange(() =>
+      applyWorkflowChange(record.definition, change),
+    )
     await this.#checkDefinition(actor, definition, id)
     const moved = await workflows.moveCursor({
       id,
       expectedRevision: revision,
       definition,
-      cursor:
-        offset === -1 ? record.historyCursor - 1 : record.historyCursor + 1,
+      cursor,
       now: isoNow(clock),
     })
     this.#announceUpdated(actor.userId, moved)
@@ -622,9 +606,6 @@ export class WorkflowService {
   async #workflowView(record: WorkflowRecord): Promise<WorkflowView> {
     const { workflows, usedItems } = this.#deps
     const { ownerId, definition } = record
-    const { from, to } = historyRange(record.historyCursor)
-    const entries = await workflows.listEntries(record.id, from, to)
-    const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
@@ -632,9 +613,9 @@ export class WorkflowService {
       used: await usedItems.namesIn(ownerId, definition.pipeline),
       revision: record.revision,
       detailsRevision: record.detailsRevision,
-      canUndo: canUndoIn(history),
-      canRedo: canRedoIn(history),
-      history,
+      ...(await historyView(record.historyCursor, (from, to) =>
+        workflows.listEntries(record.id, from, to),
+      )),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     }
@@ -654,14 +635,6 @@ export class WorkflowService {
       })
     }
     return record
-  }
-
-  #plan(definition: WorkflowDefinition, change: WorkflowChange) {
-    try {
-      return planWorkflowChange(definition, change)
-    } catch (error) {
-      throw asValidation(error)
-    }
   }
 
   #announce(userId: string): void {

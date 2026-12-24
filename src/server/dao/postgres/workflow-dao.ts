@@ -2,6 +2,9 @@ import { RunState } from '@/features/workflows/workflow-run'
 import { UsedSnapshotSchema } from '@/features/workflows/used-snapshot'
 import { definitionLutIds } from '@/features/workflows/workflow'
 import { linkLuts } from './lut-links.ts'
+import type { LutLinks } from './lut-links.ts'
+import { entriesBetween, entryAt, recordEntry } from './edit-history.ts'
+import type { HistoryPlace } from './edit-history.ts'
 import type { UsedSnapshot } from '@/features/workflows/used-snapshot'
 import type { Knex } from 'knex'
 
@@ -79,6 +82,14 @@ type RunRow = {
   state: string
   created_at: string
   finished_at: string | null
+}
+
+function historyOf(workflowId: string): HistoryPlace {
+  return { table: 'workflow_history', holder: { workflow_id: workflowId } }
+}
+
+function lutLinksOf(workflowId: string): LutLinks {
+  return { table: 'workflow_luts', holder: { workflow_id: workflowId } }
 }
 
 const MISSING = 'That workflow does not exist.'
@@ -245,8 +256,7 @@ export class PostgresWorkflowDao implements WorkflowDao {
       await linkOperands(trx, workflow.id, workflow.definition)
       await linkLuts(
         trx,
-        'workflow',
-        workflow.id,
+        lutLinksOf(workflow.id),
         definitionLutIds(workflow.definition),
       )
     })
@@ -312,21 +322,12 @@ export class PostgresWorkflowDao implements WorkflowDao {
   applyChange(change: RecordedWorkflowChange): Promise<WorkflowRecord> {
     return this.#database.transaction(async (trx) => {
       const row = await lockedRow(trx, change.id, change.expectedRevision)
-      await trx('workflow_history')
-        .where({ workflow_id: change.id })
-        .andWhere('position', '>=', row.history_cursor)
-        .delete()
-      await trx('workflow_history').insert({
-        workflow_id: change.id,
+      const cursor = await recordEntry(trx, historyOf(change.id), {
         position: row.history_cursor,
-        patch: JSON.stringify(change.patch),
-        created_at: change.now,
+        patch: change.patch,
+        maxEntries: change.maxEntries,
+        now: change.now,
       })
-      const cursor = row.history_cursor + 1
-      await trx('workflow_history')
-        .where({ workflow_id: change.id })
-        .andWhere('position', '<', cursor - change.maxEntries)
-        .delete()
       await trx('workflows')
         .where({ id: change.id })
         .update({
@@ -338,8 +339,7 @@ export class PostgresWorkflowDao implements WorkflowDao {
       await linkOperands(trx, change.id, change.definition)
       await linkLuts(
         trx,
-        'workflow',
-        change.id,
+        lutLinksOf(change.id),
         definitionLutIds(change.definition),
       )
       return reload(trx, change.id)
@@ -360,8 +360,7 @@ export class PostgresWorkflowDao implements WorkflowDao {
       await linkOperands(trx, move.id, move.definition)
       await linkLuts(
         trx,
-        'workflow',
-        move.id,
+        lutLinksOf(move.id),
         definitionLutIds(move.definition),
       )
       return reload(trx, move.id)
@@ -372,9 +371,8 @@ export class PostgresWorkflowDao implements WorkflowDao {
     workflowId: string,
     position: number,
   ): Promise<WorkflowHistoryEntryRecord | null> {
-    const row: EntryRow | undefined = await this.#database('workflow_history')
-      .where({ workflow_id: workflowId, position })
-      .first()
+    const place = historyOf(workflowId)
+    const row = await entryAt<EntryRow>(this.#database, place, position)
     return row === undefined ? null : toEntry(row)
   }
 
@@ -383,11 +381,8 @@ export class PostgresWorkflowDao implements WorkflowDao {
     from: number,
     to: number,
   ): Promise<WorkflowHistoryEntryRecord[]> {
-    const rows: EntryRow[] = await this.#database('workflow_history')
-      .where({ workflow_id: workflowId })
-      .andWhere('position', '>=', from)
-      .andWhere('position', '<', to)
-      .orderBy('position', 'asc')
+    const place = historyOf(workflowId)
+    const rows = await entriesBetween<EntryRow>(this.#database, place, from, to)
     return rows.map(toEntry)
   }
 

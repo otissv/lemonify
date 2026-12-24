@@ -2,6 +2,7 @@ import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DocumentSummary } from '@/features/documents/document'
+import { usedBySession } from '@/features/pipeline/pipeline-session'
 import {
   deleteDocumentOptions,
   moveDocumentOptions,
@@ -140,7 +141,7 @@ describe('renaming a document', () => {
     await rename(FIG, 'Date')
     const { sessions } = usePipelineStore.getState()
     expect(sessions['2']?.confirmed.name).toBe('Date')
-    expect(sessions['9']?.confirmed.used[0]?.name).toBe('Date')
+    expect(usedBySession(sessions['9'])[0]?.name).toBe('Date')
   })
 })
 

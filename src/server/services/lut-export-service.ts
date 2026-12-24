@@ -56,7 +56,7 @@ export class LutExportService {
       MISSING_DOCUMENT,
     )
     const baked = await this.#bake(document, exportedSize(options))
-    const lut = await this.#deps.luts.add(actor, baked.lut, document.name)
+    const { lut } = await this.#deps.luts.add(actor, baked.lut, document.name)
     return { lut: toLutSummary(lut), leftOut: baked.leftOut }
   }
 

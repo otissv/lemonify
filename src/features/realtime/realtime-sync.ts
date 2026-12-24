@@ -1,5 +1,6 @@
 import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import {
+  forgetGoneRecipes,
   reconcilePipeline,
   refreshUsedNames,
 } from '@/features/pipeline/pipeline-sync'
@@ -28,7 +29,7 @@ export type ImageSync = {
   searchChanged: () => Promise<void>
   captionsChanged: () => Promise<void>
   textsChanged: () => Promise<void>
-  /** A document or workflow changed, and so perhaps what uses each image and LUT. */
+  /** A document, workflow or recipe changed or went, and so perhaps what uses each image and LUT. */
   usageChanged: () => Promise<void>
 }
 
@@ -94,16 +95,16 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
     runs.delete(runId)
   }
 
-  /** A document or workflow changed, so what uses each library image may have too. */
+  /** A document, workflow or recipe changed or went, so what uses each library image and LUT may have too. */
   function usageChanged(): void {
     void options.images.usageChanged()
   }
 
   function reconcile(
-    documentId: string,
+    id: string,
     remote?: Parameters<typeof reconcilePipeline>[1],
   ): Promise<void> {
-    return reconcilePipeline(documentId, remote).catch(() => undefined)
+    return reconcilePipeline(id, remote).catch(() => undefined)
   }
 
   function forgetDeleted(deleted: VisitedItem): void {
@@ -152,7 +153,9 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           if (event.tab !== options.tab) void options.images.changed()
           return
         case 'luts.changed':
+          usageChanged()
           options.drawing.lutsChanged()
+          void forgetGoneRecipes()
           if (event.tab !== options.tab) void options.lutsChanged()
           return
         case 'search.changed':
@@ -180,6 +183,14 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           if (event.tab === options.tab) return
           void options.workflows.edited()
           void reconcile(event.workflowId, {
+            revision: event.revision,
+            updatedAt: event.updatedAt,
+          })
+          return
+        case 'recipe.updated':
+          usageChanged()
+          if (event.tab === options.tab) return
+          void reconcile(event.lutId, {
             revision: event.revision,
             updatedAt: event.updatedAt,
           })

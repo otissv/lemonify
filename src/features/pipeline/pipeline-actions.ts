@@ -1,4 +1,5 @@
 import type { LutInput } from '@/features/luts/lut-lookup'
+import { usedBySession } from '@/features/pipeline/pipeline-session'
 import { applyEdit, loadDocument } from '@/features/pipeline/pipeline-sync'
 import { REVEAL_ALL, asStepMask } from '@/features/masks/mask'
 import type { Mask, StepMask } from '@/features/masks/mask'
@@ -176,7 +177,7 @@ export async function copyStepToDocument(
   const steps = currentPipeline(pipelines, toId)?.steps
   if (!steps) return undefined
   pipelines.clearSessionError(toId)
-  for (const used of pipelines.sessions[fromId]?.confirmed.used ?? []) {
+  for (const used of usedBySession(pipelines.sessions[fromId])) {
     pipelines.nameUsed(toId, used)
   }
   useUiStore.getState().setItemExpanded(toId, true)

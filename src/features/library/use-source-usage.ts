@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 
-import type { NamedItem } from '@/features/pipeline/named-item'
+import type { LutUser } from '@/features/luts/lut-users'
 import { imageUsageQuery } from '@/features/sources/images-queries'
 import { errorMessage } from '@/lib/error-message'
 
@@ -10,7 +10,7 @@ const NO_ID = ''
 
 export type SourceUsage =
   | { state: 'loading' }
-  | { state: 'ready'; users: ReadonlyArray<NamedItem> }
+  | { state: 'ready'; users: ReadonlyArray<LutUser> }
   | { state: 'failed'; error: string }
 
 /** What the answer to who uses an item says of it so far. */
@@ -18,7 +18,7 @@ export function usageOf(
   {
     data,
     error,
-  }: Pick<UseQueryResult<ReadonlyArray<NamedItem>>, 'data' | 'error'>,
+  }: Pick<UseQueryResult<ReadonlyArray<LutUser>>, 'data' | 'error'>,
   failed: string,
 ): SourceUsage {
   if (data !== undefined) return { state: 'ready', users: data }

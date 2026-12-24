@@ -12,6 +12,7 @@ import { createGroupStep } from '@/features/pipeline/pipeline'
 import { documentRecord } from '../dao/contract/library-dao.contract'
 import { MemoryDocumentDao } from '../dao/memory/document-dao'
 import { MemoryLutDao } from '../dao/memory/lut-dao'
+import { MemoryRecipeDao } from '../dao/memory/recipe-dao'
 import { MemoryStore } from '../dao/memory/store'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao'
 import { LimitError, NotFoundError, ValidationError } from '../errors'
@@ -101,7 +102,11 @@ async function useIn(lutId: string): Promise<void> {
 
 describe('LutService.import', () => {
   it('adds a cube LUT, named after its file, and tells the tabs', async () => {
-    const lut = await service.import(ANN, bytesOf(CUBE), 'dir/Warm film.cube')
+    const { lut } = await service.import(
+      ANN,
+      bytesOf(CUBE),
+      'dir/Warm film.cube',
+    )
 
     expect(lut).toMatchObject({
       id: 'lut-1',
@@ -115,7 +120,7 @@ describe('LutService.import', () => {
   })
 
   it('reads a 16-bit Hald PNG at full precision', async () => {
-    const lut = await service.import(ANN, one(await haldPng(4)), 'hald.png')
+    const { lut } = await service.import(ANN, one(await haldPng(4)), 'hald.png')
 
     expect(lut).toMatchObject({ dimension: 3, size: 16, name: 'hald' })
     const loaded = await service.load(ANN, lut.id)
@@ -124,13 +129,29 @@ describe('LutService.import', () => {
     }
   })
 
-  it('keeps the same LUT added twice as one', async () => {
-    await service.import(ANN, bytesOf(CUBE), 'a.cube')
-    const again = await service.import(ANN, bytesOf(CUBE), 'b.cube')
+  it('adds nothing when the name and the colours are those of a LUT already there', async () => {
+    const first = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const again = await service.import(ANN, bytesOf(CUBE), 'a.cube')
 
-    expect(again.id).toBe('lut-1')
+    expect(first.created).toBe(true)
+    expect(again).toEqual({ lut: first.lut, created: false })
     expect((await service.list(ANN)).total).toBe(1)
     expect(changes.eventsFor('ann')).toHaveLength(1)
+  })
+
+  it('adds a LUT with the colours of another under its own name, and deleting one leaves the other', async () => {
+    const { lut: first } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut: copy } = await service.import(ANN, bytesOf(CUBE), 'b.cube')
+
+    expect(copy).toMatchObject({
+      id: 'lut-2',
+      name: 'b',
+      contentHash: first.contentHash,
+    })
+    await service.delete(ANN, { ids: [first.id] })
+    clock.advance(2 * HOUR)
+    expect(await service.sweepOrphans(HOUR)).toBe(0)
+    expect(await service.load(ANN, copy.id)).toEqual(identityLut(2))
   })
 
   it.each([
@@ -172,7 +193,7 @@ describe('LutService.import', () => {
 
 describe('LutService usage and delete', () => {
   it('names what uses a LUT and refuses to delete it', async () => {
-    const lut = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
     await useIn(lut.id)
 
     expect(await service.usage(ANN, lut.id)).toEqual([
@@ -192,7 +213,7 @@ describe('LutService usage and delete', () => {
   })
 
   it('keeps each User to their own LUTs', async () => {
-    const lut = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
 
     for (const refused of [
       service.get(BEA, lut.id),
@@ -210,9 +231,36 @@ describe('LutService usage and delete', () => {
     expect((await service.list(ANN)).total).toBe(1)
   })
 
+  it('keeps a LUT the recipe of another uses, and names that one', async () => {
+    const { lut: used } = await service.import(ANN, bytesOf(CUBE), 'used.cube')
+    const { lut: warm } = await service.import(ANN, bytesOf(CUBE), 'warm.cube')
+    const step = createLutStep(used.id)
+    await new MemoryRecipeDao(memory).applyChange({
+      lutId: warm.id,
+      ownerId: 'ann',
+      expectedRevision: 0,
+      steps: [step],
+      patch: {
+        forward: { type: 'add-step', step, index: 0 },
+        inverse: { type: 'remove-step', stepId: step.id },
+      },
+      maxEntries: 100,
+      now: '2026-01-01T00:00:00.000Z',
+    })
+
+    expect(await service.usage(ANN, used.id)).toEqual([
+      { kind: 'lut', id: warm.id, name: 'warm' },
+    ])
+    const { refusals } = await service.delete(ANN, { ids: [used.id] })
+    expect(refusals[0]?.reason).toContain('the recipe of the LUT "warm"')
+    expect(
+      await service.delete(ANN, { ids: [used.id, warm.id] }),
+    ).toMatchObject({ deleted: 2, refused: 0 })
+  })
+
   it('deletes several, saying why each other one stays', async () => {
-    const used = await service.import(ANN, bytesOf(CUBE), 'a.cube')
-    const free = await service.import(
+    const { lut: used } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut: free } = await service.import(
       ANN,
       bytesOf(writeCube(identityLut(3), 't')),
       'b.cube',
@@ -237,7 +285,11 @@ describe('LutService usage and delete', () => {
   })
 
   it('deletes all a search finds, unless they are not as many as were seen', async () => {
-    const kept = await service.import(ANN, bytesOf(CUBE), 'warm film.cube')
+    const { lut: kept } = await service.import(
+      ANN,
+      bytesOf(CUBE),
+      'warm film.cube',
+    )
     for (const [size, name] of [
       [3, 'warm.cube'],
       [4, 'cold.cube'],
@@ -261,8 +313,8 @@ describe('LutService usage and delete', () => {
   })
 
   it('keeps in the activity that several were deleted together', async () => {
-    const first = await service.import(ANN, bytesOf(CUBE), 'a.cube')
-    const second = await service.import(
+    const { lut: first } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut: second } = await service.import(
       ANN,
       bytesOf(writeCube(identityLut(3), 't')),
       'b.cube',
@@ -275,7 +327,7 @@ describe('LutService usage and delete', () => {
   })
 
   it('removes the file of a deleted LUT at the next sweep', async () => {
-    const lut = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
     await service.delete(ANN, { ids: [lut.id] })
     clock.advance(2 * HOUR)
 
@@ -402,23 +454,36 @@ describe('LutService standard LUTs', () => {
     expect(changes.eventsFor('ann')).toEqual([])
   })
 
-  it('gives the standard LUT when the same LUT is imported', async () => {
+  it('adds a LUT with a standard one’s colours to the library, under its own name', async () => {
     const id = await ship()
 
-    const lut = await service.import(
-      ANN,
-      bytesOf(writeCube(SHIPPED, 'copy')),
-      'copy.cube',
-    )
+    for (const name of ['copy', 'Fry']) {
+      const { lut, created } = await service.import(
+        ANN,
+        bytesOf(writeCube(SHIPPED, 'copy')),
+        `${name}.cube`,
+      )
+      expect(created).toBe(true)
+      expect(lut).toMatchObject({ name, ownerId: 'ann' })
+      expect(lut.id).not.toBe(id)
+    }
+    expect((await service.list(ANN)).total).toBe(2)
+  })
 
-    expect(lut.id).toBe(id)
-    expect((await service.list(ANN)).total).toBe(0)
-    expect(changes.eventsFor('ann')).toEqual([])
+  it('says which LUTs of a document file ship here, by id and colours', async () => {
+    const id = await ship()
+    const { contentHash } = await service.get(ANN, id)
+    const { lut } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+
+    expect(await service.isShipped(id, contentHash)).toBe(true)
+    expect(await service.isShipped(id, 'other')).toBe(false)
+    expect(await service.isShipped(lut.id, lut.contentHash)).toBe(false)
+    expect(await service.isShipped('none', contentHash)).toBe(false)
   })
 
   it('writes the credit into the cube file of a standard LUT only', async () => {
     const id = await ship()
-    const own = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const { lut: own } = await service.import(ANN, bytesOf(CUBE), 'a.cube')
 
     const shipped = await service.file(ANN, id, { format: 'cube' })
     const mine = await service.file(ANN, own.id, { format: 'cube' })

@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import { describedInput, idParams } from '@/features/api/described'
+import {
+  describedInput,
+  describedOutput,
+  idParams,
+} from '@/features/api/described'
 import { endpoint } from '@/features/api/endpoint'
 import { fileAnswerSchema, fileBodySchema } from '@/features/api/file-body'
 import { lookUpQuerySchema } from '@/features/lists/selection'
@@ -11,12 +15,22 @@ import {
   lutSelectionSchema,
   standardLutListQuerySchema,
 } from '@/features/luts/lut-requests'
-import { LutSummarySchema, lutPageSchema } from '@/features/luts/lut.schema'
+import { lutUserSchema } from '@/features/luts/lut-users'
+import {
+  LutSummarySchema,
+  importedLutSchema,
+  lutPageSchema,
+} from '@/features/luts/lut.schema'
+import {
+  recipeEditSchema,
+  recipeStepSchema,
+} from '@/features/luts/recipe-requests'
+import { recipeViewSchema } from '@/features/luts/recipe-view'
 import { LutCategorySchema } from '@/features/luts/standard-catalogue'
-import { namedItemSchema } from '@/features/pipeline/named-item'
 
 const LUTS = { inputStructure: 'detailed', tags: ['LUTs'] } as const
 const CREATED = { successStatus: 201 } as const
+const recipe = describedOutput(recipeViewSchema)
 
 export const lutsContract = {
   list: endpoint(
@@ -40,7 +54,7 @@ export const lutsContract = {
       path: '/luts',
       summary: 'Adds a LUT to your library',
       description:
-        'Send a .cube file, 1D or 3D, or a Hald PNG as the body, with its name, percent-encoded, in X-File-Name. The same LUT sent again is the one you have, and one that ships with Lemonify is the standard one.',
+        'Send a .cube file, 1D or 3D, or a Hald PNG as the body, with its name, percent-encoded, in X-File-Name. It is added also when another LUT has its colours. When one of yours has both its name and its colours, nothing is added, added is false and the answer is the one you have.',
       kind: 'upload',
     },
     ['invalid_input', 'limit_reached'],
@@ -54,7 +68,7 @@ export const lutsContract = {
         body: fileBodySchema,
       }),
     )
-    .output(LutSummarySchema),
+    .output(importedLutSchema),
   standard: endpoint(
     {
       ...LUTS,
@@ -121,11 +135,66 @@ export const lutsContract = {
       ...LUTS,
       method: 'GET',
       path: '/luts/{id}/usage',
-      summary: 'Your documents and workflows that use a LUT now',
-      description: 'A LUT can be deleted only when nothing uses it.',
+      summary: 'What of yours uses a LUT now',
+      description:
+        'Your documents and workflows with a step that does, and your LUTs whose recipe has one. A LUT can be deleted only when nothing uses it.',
     },
     ['not_found'],
   )
     .input(z.object({ params: idParams }))
-    .output(z.array(namedItemSchema)),
+    .output(z.array(lutUserSchema)),
+  recipe: endpoint(
+    {
+      ...LUTS,
+      method: 'GET',
+      path: '/luts/{id}/recipe',
+      summary: 'Your recipe of a LUT and its nearest undo and redo',
+      description:
+        'The colour steps the LUT is edited with. A LUT you have not edited starts from the LUT itself, as one LUT step. A standard LUT has a recipe of its own for each person.',
+    },
+    ['not_found'],
+  )
+    .input(z.object({ params: idParams }))
+    .output(recipe),
+  changeRecipe: endpoint(
+    {
+      ...LUTS,
+      method: 'POST',
+      path: '/luts/{id}/recipe/changes',
+      summary: 'Makes one change to a recipe, as one step to undo',
+      description:
+        'Name the revision the change was made on. A recipe takes the changes of a document that are about colour steps, and only steps a LUT can hold: no masks, layers or blur. The LUT itself stays as it is.',
+    },
+    ['invalid_input', 'not_found', 'out_of_date'],
+  )
+    .input(
+      z.object({ params: idParams, body: describedInput(recipeEditSchema) }),
+    )
+    .output(recipe),
+  undoRecipe: endpoint(
+    {
+      ...LUTS,
+      method: 'POST',
+      path: '/luts/{id}/recipe/undo',
+      summary: 'Undoes the last change to a recipe',
+    },
+    ['invalid_input', 'not_found', 'out_of_date', 'nothing_to_undo'],
+  )
+    .input(
+      z.object({ params: idParams, body: describedInput(recipeStepSchema) }),
+    )
+    .output(recipe),
+  redoRecipe: endpoint(
+    {
+      ...LUTS,
+      method: 'POST',
+      path: '/luts/{id}/recipe/redo',
+      summary: 'Redoes the change to a recipe that was undone last',
+    },
+    ['invalid_input', 'not_found', 'out_of_date', 'nothing_to_redo'],
+  )
+    .input(
+      z.object({ params: idParams, body: describedInput(recipeStepSchema) }),
+    )
+    .output(recipe),
 }

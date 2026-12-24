@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { addUsedLayer } from '@/features/create-from/add-used-layer'
 import { createDocumentLayerStep } from '@/features/pipeline/layer-kinds'
+import { usedBySession } from '@/features/pipeline/pipeline-session'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createGroupStep, createSharpStep } from '@/features/pipeline/pipeline'
 import { resetStores } from '@/store/reset-stores'
@@ -41,7 +42,7 @@ describe('adding a document or workflow layer', () => {
     })
     expect(useUiStore.getState().selectedSteps[DOCUMENT_ID]).toBe(layer.id)
     expect(
-      usePipelineStore.getState().sessions[DOCUMENT_ID]?.confirmed.used,
+      usedBySession(usePipelineStore.getState().sessions[DOCUMENT_ID]),
     ).toEqual([BADGE])
   })
 

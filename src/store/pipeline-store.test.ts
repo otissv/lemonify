@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { summaryOf } from '@/features/documents/document'
+import { usedBySession } from '@/features/pipeline/pipeline-session'
 import { JobState } from '@/server/jobs/job-types'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
@@ -27,7 +28,7 @@ describe('usePipelineStore', () => {
   describe('the names of what the layers use', () => {
     const BADGE = { kind: 'document' as const, id: 'd2', name: 'Badge' }
     const usedBy = (id: string) =>
-      usePipelineStore.getState().sessions[id]?.confirmed.used
+      usedBySession(usePipelineStore.getState().sessions[id])
 
     it('take one chosen here, and keep it while the server says nothing of it', () => {
       const store = usePipelineStore.getState()

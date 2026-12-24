@@ -8,18 +8,19 @@ const STATE_TEXT: Readonly<Record<UploadState, string>> = {
   [UploadState.Waiting]: 'Waiting',
   [UploadState.Uploading]: 'Uploading…',
   [UploadState.Done]: 'Uploaded',
+  [UploadState.AlreadyThere]: 'Already in your library',
   [UploadState.Failed]: 'Failed',
 }
 
 function progressText(items: ReadonlyArray<UploadItem>): string {
-  let done = 0
-  let failed = 0
-  for (const item of items) {
-    if (item.state === UploadState.Done) done += 1
-    if (item.state === UploadState.Failed) failed += 1
-  }
-  const counted = `${done} of ${items.length} uploaded`
-  return failed === 0 ? counted : `${counted}, ${failed} failed`
+  const count = (state: UploadState): number =>
+    items.filter((item) => item.state === state).length
+  const parts = [`${count(UploadState.Done)} of ${items.length} uploaded`]
+  const there = count(UploadState.AlreadyThere)
+  if (there > 0) parts.push(`${there} already in your library`)
+  const failed = count(UploadState.Failed)
+  if (failed > 0) parts.push(`${failed} failed`)
+  return parts.join(', ')
 }
 
 function itemText(item: UploadItem): string {

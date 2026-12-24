@@ -64,6 +64,14 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
     updatedAt: z.iso.datetime(),
   }),
   z.strictObject({ type: z.literal('workflow.deleted'), workflowId: id }),
+  /** The person's recipe of a LUT is now at this revision (LUT lab decision 2); `tab` as above. */
+  z.strictObject({
+    tab: tabIdSchema.optional(),
+    type: z.literal('recipe.updated'),
+    lutId: id,
+    revision: z.number().int().nonnegative(),
+    updatedAt: z.iso.datetime(),
+  }),
   /** A workflow was made, removed or renamed: the list is out of date; `tab` as above. */
   z.strictObject({
     type: z.literal('workflows.changed'),

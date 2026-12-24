@@ -29,6 +29,8 @@ import { jobEndsMigration } from './20261226000100-job-ends.ts'
 import { alertsMigration } from './20261226000200-alerts.ts'
 import { activityMigration } from './20261226000300-activity.ts'
 import { webhooksMigration } from './20261226000400-webhooks.ts'
+import { lutRecipesMigration } from './20261227000100-lut-recipes.ts'
+import { lutCopiesMigration } from './20261227000200-lut-copies.ts'
 
 export type Migration = {
   name: string
@@ -67,4 +69,6 @@ export const MIGRATIONS: readonly Migration[] = [
   alertsMigration,
   activityMigration,
   webhooksMigration,
+  lutRecipesMigration,
+  lutCopiesMigration,
 ]

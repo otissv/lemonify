@@ -19,6 +19,13 @@ export const LutSummarySchema = z.strictObject({
 
 export type LutSummary = z.infer<typeof LutSummarySchema>
 
+/** The LUT an import gives back. */
+export const importedLutSchema = LutSummarySchema.extend({
+  /** False when the library had a LUT with this name and these colours already, which is the one given (LUT lab decision 10). */
+  added: z.boolean(),
+})
+export type ImportedLut = z.infer<typeof importedLutSchema>
+
 /** A page of LUTs, with how many there are in all. */
 export const lutPageSchema = pageSchema(LutSummarySchema).extend({
   total: z.number(),

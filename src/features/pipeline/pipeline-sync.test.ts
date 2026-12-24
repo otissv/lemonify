@@ -78,7 +78,7 @@ function viewAt(
 
 function session() {
   const found = usePipelineStore.getState().sessions.d1
-  if (!found) throw new Error('document not loaded')
+  if (found?.kind !== 'document') throw new Error('document not loaded')
   return found
 }
 

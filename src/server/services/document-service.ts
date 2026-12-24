@@ -21,7 +21,6 @@ import {
 } from '@/features/documents/document'
 import type { SourceSummary } from '@/features/documents/document'
 import {
-  InvalidChangeError,
   MAX_HISTORY_ENTRIES,
   applyChange,
   planChange,
@@ -30,12 +29,6 @@ import type { DocumentChange } from '@/features/pipeline/document-change'
 import { canvasOfSize, canvasSchema } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { pipelineOperandSourceIds } from '@/features/pipeline/image-operands'
-import {
-  canRedoIn,
-  canUndoIn,
-  editHistoryOf,
-  historyRange,
-} from '@/features/pipeline/edit-history'
 import {
   createPixelLayerStep,
   isPixelLayer,
@@ -81,14 +74,18 @@ import {
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { pageOf } from '../lists/page.ts'
 import { checkedInput } from './checked-input.ts'
+import {
+  EditStep,
+  checkedChange,
+  historyView,
+  steppedThrough,
+} from './edit-steps.ts'
 import { toSourceSummary } from './source-summary.ts'
 import type { UsedItems } from './used-items.ts'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 const MISSING_IMAGE = 'That image does not exist.'
 const MISSING_OPERAND = 'An image used by this step does not exist.'
-const NOTHING_TO_UNDO = 'There is nothing to undo.'
-const NOTHING_TO_REDO = 'There is nothing to redo.'
 const STROKE_ALREADY_PAINTED = 'That stroke is already painted.'
 const BAD_LIST = 'That is not a way to list documents.'
 const BAD_DOCUMENT = 'Give an image or a canvas to make a document from.'
@@ -381,7 +378,7 @@ export class DocumentService {
     depths: ReadonlyArray<DepthRecord> = [],
   ): Promise<DocumentView> {
     const record = await this.#current(actor, id, revision)
-    const planned = this.#plan(record.pipeline, change)
+    const planned = checkedChange(() => planChange(record.pipeline, change))
     if (planned === null) return this.#view(record)
     const operandSourceIds = await this.#ownedOperands(actor, planned.pipeline)
     await this.#checkUsed(actor, id, planned.pipeline)
@@ -411,42 +408,34 @@ export class DocumentService {
   }
 
   undo(actor: Actor, id: string, revision: number): Promise<DocumentView> {
-    return this.#step(actor, id, revision, -1)
+    return this.#step(actor, id, revision, EditStep.Undo)
   }
 
   redo(actor: Actor, id: string, revision: number): Promise<DocumentView> {
-    return this.#step(actor, id, revision, 0)
+    return this.#step(actor, id, revision, EditStep.Redo)
   }
 
-  /**
-   * Undo applies the inverse of the entry below the cursor; redo applies the
-   * forward change of the entry at the cursor.
-   */
   async #step(
     actor: Actor,
     id: string,
     revision: number,
-    offset: -1 | 0,
+    step: EditStep,
   ): Promise<DocumentView> {
     const { documents, clock } = this.#deps
     const record = await this.#current(actor, id, revision)
-    const position = record.historyCursor + offset
-    const entry = await documents.findEntry(id, position)
-    if (entry === null) {
-      throw offset === -1
-        ? new ValidationError(NOTHING_TO_UNDO, { code: 'nothing_to_undo' })
-        : new ValidationError(NOTHING_TO_REDO, { code: 'nothing_to_redo' })
-    }
-    const change = offset === -1 ? entry.patch.inverse : entry.patch.forward
-    const pipeline = this.#apply(record.pipeline, change)
+    const { change, cursor } = await steppedThrough(
+      step,
+      record.historyCursor,
+      (position) => documents.findEntry(id, position),
+    )
+    const pipeline = checkedChange(() => applyChange(record.pipeline, change))
     await this.#checkUsed(actor, id, pipeline)
     const moved = await documents.moveCursor({
       id,
       expectedRevision: revision,
       pipeline,
       operandSourceIds: pipelineOperandSourceIds(pipeline),
-      cursor:
-        offset === -1 ? record.historyCursor - 1 : record.historyCursor + 1,
+      cursor,
       now: isoNow(clock),
     })
     this.#announceEdit(actor, record, moved)
@@ -514,22 +503,6 @@ export class DocumentService {
       await this.#deps.documents.findById(id),
       MISSING_IMAGE,
     )
-  }
-
-  #plan(pipeline: Pipeline, change: DocumentChange) {
-    try {
-      return planChange(pipeline, change)
-    } catch (error) {
-      throw asValidation(error)
-    }
-  }
-
-  #apply(pipeline: Pipeline, change: DocumentChange): Pipeline {
-    try {
-      return applyChange(pipeline, change)
-    } catch (error) {
-      throw asValidation(error)
-    }
   }
 
   /** The stroke a change paints, stored after the layer's newest; none for any other change. */
@@ -668,9 +641,6 @@ export class DocumentService {
     const { documents, usedItems } = this.#deps
     const sources = await this.#openedSources(record.pipeline)
     const source = originalSource(record.pipeline, sources)
-    const { from, to } = historyRange(record.historyCursor)
-    const entries = await documents.listEntries(record.id, from, to)
-    const history = editHistoryOf(entries, record.historyCursor)
     return {
       id: record.id,
       name: record.name,
@@ -680,9 +650,9 @@ export class DocumentService {
       pipeline: record.pipeline,
       revision: record.revision,
       detailsRevision: record.detailsRevision,
-      canUndo: canUndoIn(history),
-      canRedo: canRedoIn(history),
-      history,
+      ...(await historyView(record.historyCursor, (from, to) =>
+        documents.listEntries(record.id, from, to),
+      )),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     }
@@ -731,10 +701,4 @@ function originalSource(
 ): SourceSummary | null {
   const id = originalSourceId(pipeline)
   return sources.find((source) => source.id === id) ?? null
-}
-
-function asValidation(error: unknown): unknown {
-  return error instanceof InvalidChangeError
-    ? new ValidationError(error.message, { cause: error })
-    : error
 }

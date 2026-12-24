@@ -35,6 +35,7 @@ import { RenderService } from '../../../src/server/services/render-service.ts'
 import { ResultService } from '../../../src/server/services/result-service.ts'
 import { SourceService } from '../../../src/server/services/source-service.ts'
 import { LutService } from '../../../src/server/services/lut-service.ts'
+import { RecipeService } from '../../../src/server/services/recipe-service.ts'
 import { LutExportService } from '../../../src/server/services/lut-export-service.ts'
 import { SearchService } from '../../../src/server/services/search-service.ts'
 import { CaptionService } from '../../../src/server/services/caption-service.ts'
@@ -80,6 +81,7 @@ import {
   SOURCE_COMMANDS,
   LUT_COMMANDS,
   LUT_EXPORT_COMMANDS,
+  RECIPE_COMMANDS,
   USER_COMMANDS,
   WORKFLOW_CHANGE_COMMANDS,
   WORKFLOW_COMMANDS,
@@ -127,6 +129,7 @@ const SERVICES: ReadonlyArray<
   ['OnnxModelService', OnnxModelService, ONNX_MODEL_COMMANDS],
   ['SourceService', SourceService, SOURCE_COMMANDS],
   ['LutService', LutService, LUT_COMMANDS],
+  ['RecipeService', RecipeService, RECIPE_COMMANDS],
   ['LutExportService', LutExportService, LUT_EXPORT_COMMANDS],
   ['SearchService', SearchService, SEARCH_COMMANDS],
   ['CaptionService', CaptionService, CAPTION_COMMANDS],

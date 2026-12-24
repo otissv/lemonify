@@ -1,3 +1,9 @@
+import {
+  applyRecipeChange,
+  planRecipeChange,
+  recipePipeline,
+} from '@/features/luts/recipe-change'
+import type { RecipeView } from '@/features/luts/recipe-view'
 import { withLatestName } from '@/features/lists/row-lists'
 import type { ListRow } from '@/features/lists/row-lists'
 import type { DocumentView } from '@/features/documents/document'
@@ -37,7 +43,8 @@ import type { WorkflowView } from '@/features/workflows/workflow-view'
 /**
  * What the editor asks the server to do next, in the order the person did it.
  * A document takes the changes `isDocumentChange` accepts; a workflow takes
- * those and the few only it has.
+ * those and the few only it has; the recipe of a LUT takes those of a document
+ * that are about colour steps.
  */
 export type PipelineOperation =
   | { kind: 'change'; change: WorkflowChange }
@@ -54,10 +61,10 @@ type SessionState = {
 }
 
 /**
- * A Document or a Workflow as the editor holds it: the last state the server
- * confirmed, and the operations sent or waiting to be sent one at a time. What
- * is on screen is the confirmed state with the waiting changes applied, so an
- * edit shows at once. Both are pipelines with an Edit history, so they are
+ * A Document, a Workflow or a LUT's recipe as the editor holds it: the last
+ * state the server confirmed, and the operations sent or waiting to be sent one
+ * at a time. What is on screen is the confirmed state with the waiting changes
+ * applied, so an edit shows at once. All have steps and an Edit history, so they are
  * edited, undone and kept in step with the server by the same code.
  */
 export type DocumentSession = SessionState & {
@@ -70,12 +77,19 @@ export type WorkflowSession = SessionState & {
   confirmed: WorkflowView
 }
 
-export type PipelineSession = DocumentSession | WorkflowSession
+/** The person's recipe of a LUT, held by the LUT's id. */
+export type RecipeSession = SessionState & {
+  kind: 'recipe'
+  confirmed: RecipeView
+}
+
+export type PipelineSession = DocumentSession | WorkflowSession | RecipeSession
 
 /** A state the server confirmed, with which kind of pipeline it is. */
 export type SessionView =
   | { kind: 'document'; view: DocumentView }
   | { kind: 'workflow'; view: WorkflowView }
+  | { kind: 'recipe'; view: RecipeView }
 
 export function documentSessionOf(
   session: PipelineSession | undefined,
@@ -89,6 +103,32 @@ export function workflowSessionOf(
   return session?.kind === 'workflow' ? session : undefined
 }
 
+const USES_NOTHING: ReadonlyArray<NamedItem> = []
+
+/** The documents and workflows the layers use, by name; a recipe has no layers. */
+export function usedIn(update: SessionView): ReadonlyArray<NamedItem> {
+  return update.kind === 'recipe' ? USES_NOTHING : update.view.used
+}
+
+/** The last state the server confirmed. */
+function confirmedOf(session: PipelineSession): SessionView {
+  switch (session.kind) {
+    case 'document':
+      return { kind: 'document', view: session.confirmed }
+    case 'workflow':
+      return { kind: 'workflow', view: session.confirmed }
+    case 'recipe':
+      return { kind: 'recipe', view: session.confirmed }
+  }
+}
+
+/** As `usedIn`, of what the editor holds; nothing when it is not open. */
+export function usedBySession(
+  session: PipelineSession | undefined,
+): ReadonlyArray<NamedItem> {
+  return session === undefined ? USES_NOTHING : usedIn(confirmedOf(session))
+}
+
 /**
  * The session with the confirmed state replaced; a state of the other kind
  * changes nothing. A later name is kept, and so are the names of what the
@@ -99,7 +139,10 @@ export function withConfirmed(
   update: SessionView,
   changes: Partial<SessionState> = {},
 ): PipelineSession {
-  const used = withNames(update.view.used, session.confirmed.used)
+  if (session.kind === 'recipe' && update.kind === 'recipe') {
+    return { ...session, ...changes, confirmed: update.view }
+  }
+  const used = withNames(usedIn(update), usedBySession(session))
   if (session.kind === 'document' && update.kind === 'document') {
     const view = withLatestName(update.view, session.confirmed)
     return { ...session, ...changes, confirmed: { ...view, used } }
@@ -111,11 +154,12 @@ export function withConfirmed(
   return session
 }
 
-/** The session with another name, saved apart from its edits. */
+/** The session with another name, saved apart from its edits; a recipe is called what its LUT is. */
 export function withDetails(
   session: PipelineSession,
   details: Pick<ListRow, 'name' | 'detailsRevision' | 'updatedAt'>,
 ): PipelineSession {
+  if (session.kind === 'recipe') return session
   return session.kind === 'document'
     ? { ...session, confirmed: { ...session.confirmed, ...details } }
     : { ...session, confirmed: { ...session.confirmed, ...details } }
@@ -126,6 +170,7 @@ export function withUsed(
   session: PipelineSession,
   used: ReadonlyArray<NamedItem>,
 ): PipelineSession {
+  if (session.kind === 'recipe') return session
   return session.kind === 'document'
     ? { ...session, confirmed: { ...session.confirmed, used } }
     : { ...session, confirmed: { ...session.confirmed, used } }
@@ -135,16 +180,33 @@ export function newSession(
   update: SessionView,
   state: SessionState,
 ): PipelineSession {
-  return update.kind === 'document'
-    ? { kind: 'document', confirmed: update.view, ...state }
-    : { kind: 'workflow', confirmed: update.view, ...state }
+  switch (update.kind) {
+    case 'document':
+      return { kind: 'document', confirmed: update.view, ...state }
+    case 'workflow':
+      return { kind: 'workflow', confirmed: update.view, ...state }
+    case 'recipe':
+      return { kind: 'recipe', confirmed: update.view, ...state }
+  }
 }
 
-function documentChangeOf(change: WorkflowChange): DocumentChange {
+/** The change, once it is known not to be one only a workflow takes. */
+export function documentChangeOf(change: WorkflowChange): DocumentChange {
   if (!isDocumentChange(change)) {
-    throw new InvalidChangeError('A document cannot take that change.')
+    throw new InvalidChangeError('Only a workflow can take that change.')
   }
   return change
+}
+
+type SharedChanges = {
+  plan: typeof planChange
+  apply: typeof applyChange
+}
+
+/** How the two that take a document's changes make them; a recipe refuses those a LUT cannot hold. */
+const CHANGES: Readonly<Record<'document' | 'recipe', SharedChanges>> = {
+  document: { plan: planChange, apply: applyChange },
+  recipe: { plan: planRecipeChange, apply: applyRecipeChange },
 }
 
 function definitionOf(view: WorkflowView): WorkflowDefinition {
@@ -162,7 +224,7 @@ function definitionOf(view: WorkflowView): WorkflowDefinition {
  */
 export type ReplayBase =
   | {
-      kind: 'document'
+      kind: 'document' | 'recipe'
       pipeline: Pipeline
       history: EditHistory<HistoryPatch>
     }
@@ -172,18 +234,19 @@ export type ReplayBase =
       history: EditHistory<WorkflowHistoryPatch>
     }
 
-export function replayBaseOf(update: SessionView): ReplayBase {
-  return update.kind === 'document'
-    ? {
-        kind: 'document',
-        pipeline: update.view.pipeline,
-        history: update.view.history,
+export function replayBaseOf({ kind, view }: SessionView): ReplayBase {
+  switch (kind) {
+    case 'document':
+      return { kind, pipeline: view.pipeline, history: view.history }
+    case 'workflow':
+      return { kind, definition: definitionOf(view), history: view.history }
+    case 'recipe':
+      return {
+        kind,
+        pipeline: recipePipeline(view.steps),
+        history: view.history,
       }
-    : {
-        kind: 'workflow',
-        definition: definitionOf(update.view),
-        history: update.view.history,
-      }
+  }
 }
 
 enum Outcome {
@@ -201,11 +264,12 @@ type Stepped =
 
 /** A change made on `base` as the server makes it: recorded in the history unless it changes nothing. Throws an InvalidChangeError when it does not apply. */
 function changedOn(base: ReplayBase, change: WorkflowChange): ReplayBase {
-  if (base.kind === 'document') {
-    const planned = planChange(base.pipeline, documentChangeOf(change))
+  if (base.kind !== 'workflow') {
+    const { plan } = CHANGES[base.kind]
+    const planned = plan(base.pipeline, documentChangeOf(change))
     if (planned === null) return base
     return {
-      kind: 'document',
+      kind: base.kind,
       pipeline: planned.pipeline,
       history: recordedIn(base.history, planned.patch),
     }
@@ -230,13 +294,13 @@ function refusedWhenInvalid(make: () => ReplayBase): Stepped {
 
 /** An undo or redo made on `base` from the entries sent with it. */
 function movedOn(base: ReplayBase, kind: 'undo' | 'redo'): Stepped {
-  if (base.kind === 'document') {
+  if (base.kind !== 'workflow') {
     const move = kind === 'undo' ? undoIn(base.history) : redoIn(base.history)
     if (move.kind === EditHistoryStep.None) return { kind: Outcome.Refused }
     if (move.kind === EditHistoryStep.Unknown) return { kind: Outcome.Unknown }
     return refusedWhenInvalid(() => ({
-      kind: 'document',
-      pipeline: applyChange(base.pipeline, move.change),
+      kind: base.kind,
+      pipeline: CHANGES[base.kind].apply(base.pipeline, move.change),
       history: move.history,
     }))
   }
@@ -285,11 +349,7 @@ function walked(session: PipelineSession): Walk {
 }
 
 function walkedFresh(session: PipelineSession): Walk {
-  let base = replayBaseOf(
-    session.kind === 'document'
-      ? { kind: 'document', view: session.confirmed }
-      : { kind: 'workflow', view: session.confirmed },
-  )
+  let base = replayBaseOf(confirmedOf(session))
   for (const [index, { op }] of session.pending.entries()) {
     const stepped = steppedOn(base, op)
     if (stepped.kind !== Outcome.Applied) return { base, stoppedAt: index }
@@ -306,10 +366,10 @@ export function shownWorkflow(session: WorkflowSession): WorkflowDefinition {
     : definitionOf(session.confirmed)
 }
 
-/** The Pipeline on screen, of a document or a workflow; see `walked`. */
+/** The Pipeline on screen, of a document, a workflow or a recipe; see `walked`. */
 export function shownPipeline(session: PipelineSession): Pipeline {
   const { base } = walked(session)
-  return base.kind === 'document' ? base.pipeline : base.definition.pipeline
+  return base.kind === 'workflow' ? base.definition.pipeline : base.pipeline
 }
 
 /**

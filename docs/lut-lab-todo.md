@@ -78,16 +78,18 @@ A recipe runs in floating point from the grid to the saved LUT, and both browser
 
 ## 2. Recipes (decision 2, what is a lab session stored as?)
 
-- [ ] Tests first: a recipe belongs to one LUT, is deleted with it, only its owner can read or change it, and editing it leaves the LUT unchanged until it is saved.
-- [ ] Add the `lut_recipes` table in a migration, with its steps, its revision and `lut_id`, and its DAOs.
-- [ ] Tests first: two LUTs with the same colours can both be in a library, and editing or deleting one leaves the other as it was (decision 9, can two LUTs hold the same colours?).
-- [ ] Tests first: importing adds a LUT under its own name, also when its colours match a standard LUT; a match on name and colours in the same pack adds nothing, and the website and `lut import` say so (decision 10, what happens to a duplicate import?).
-- [ ] Replace the `luts` rule of one LUT per owner and content hash in a migration, and stop `LutService.add` returning the standard LUT with the same colours.
-- [ ] Undo and live updates for recipes, sharing the code documents use.
+Each User has their own recipe of a LUT, so a standard LUT can be edited by everyone. One never edited is a single LUT step naming the LUT itself. It is edited with `lut edit`, `lut undo`, `lut redo` and the `lut step` commands; the website's API client, editing state and live updates for it are built, and the page that shows it is section 6. Until packs exist (section 11), a duplicate is one with the same name and colours in the library.
+
+- [x] Tests first: a recipe belongs to one LUT, is deleted with it, only its owner can read or change it, and editing it leaves the LUT unchanged until it is saved.
+- [x] Add the `lut_recipes` table in a migration, with its steps, its revision and `lut_id`, and its DAOs.
+- [x] Tests first: two LUTs with the same colours can both be in a library, and editing or deleting one leaves the other as it was (decision 9, can two LUTs hold the same colours?).
+- [x] Tests first: importing adds a LUT under its own name, also when its colours match a standard LUT; a match on name and colours in the same pack adds nothing, and the website and `lut import` say so (decision 10, what happens to a duplicate import?).
+- [x] Replace the `luts` rule of one LUT per owner and content hash in a migration, and stop `LutService.add` returning the standard LUT with the same colours.
+- [x] Undo and live updates for recipes, sharing the code documents use.
 
 ## 3. Stored files (decisions 7, where stored files are kept?; 8, do renders and results go into R2?)
 
-Uploaded pictures, LUTs, renders and job results are kept in R2 ([architecture](architecture.md#where-files-are-kept)). The one open item, the test on a real bucket, is in the [API to-do](api-todo.md#ready-for-several-servers).
+Uploaded pictures, LUTs, renders and job results are kept in R2 ([architecture](architecture.md#where-files-are-kept)). Checked on a real bucket by the end-to-end runs of 2026-12-23 and 2026-12-24, `e2e/r2.spec.ts` included.
 
 - [x] Tests first: staging, committing, discarding, opening, removing, listing and clearing stale uploads.
 - [x] Build the R2 store behind the `SourceStore` interface and use it for uploaded pictures and LUTs in the same change.
@@ -125,6 +127,7 @@ Each step is tested first: the same colours on the server and in both browser en
 - [ ] Make and ship the reference pictures.
 - [ ] Several pictures at once, each redrawn live as a step changes.
 - [ ] Before/after split, saved/edited toggle, and two versions or LUTs side by side.
+- [ ] Link a recipe listed under "Used by" to its editor, and leave the page with a notice when its LUT is deleted elsewhere.
 - [ ] Create on the LUTs page and **Edit LUT** on the LUT step.
 - [ ] Keyboard control and labels throughout, to WCAG 2.1 AA, and screenshots checked in both themes.
 
@@ -151,6 +154,7 @@ Each step is tested first: the same colours on the server and in both browser en
 ## 10. Saving and versions (decision 4, can Save replace a LUT?)
 
 - [ ] Tests first: **Save** keeps the version before it with its recipe, restoring one is itself a new version, and a standard LUT can only be saved as new.
+- [ ] Tests first: saving a LUT whose recipe starts from the LUT itself bakes the LUT once, not twice: the version before it is kept as the recipe's starting LUT, so the saved colours are what the lab showed.
 - [ ] Say which documents and workflows will change before **Save** replaces a LUT they use, then re-render and live-update them.
 - [ ] Keep a version's file while any version uses it, and include versions in `sweepOrphans`.
 

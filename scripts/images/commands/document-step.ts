@@ -89,10 +89,10 @@ export function change<
   })
 }
 
-export function requireStep(
-  current: DocumentView,
-  stepId: string,
-): PipelineStep {
+/** What a step is looked up in: a document, or the recipe of a LUT. */
+type StepHolder = Pick<DocumentView, 'pipeline'>
+
+export function requireStep(current: StepHolder, stepId: string): PipelineStep {
   const found = findStep(current.pipeline, stepId)
   if (found === undefined)
     throw new ValidationError('That step is not in the pipeline.')
@@ -100,7 +100,10 @@ export function requireStep(
 }
 
 /** How many steps sit where a step is added: in the group or embedded document layer `parentId`, or at the top level. */
-function placesIn(current: DocumentView, parentId: string | undefined): number {
+export function placesIn(
+  current: StepHolder,
+  parentId: string | undefined,
+): number {
   const steps = childSteps(current.pipeline, parentId)
   if (steps === undefined) {
     throw new ValidationError(
@@ -110,7 +113,7 @@ function placesIn(current: DocumentView, parentId: string | undefined): number {
   return steps.length
 }
 
-function newStep(input: {
+export function newStep(input: {
   op?: string
   options?: Record<string, z.infer<ReturnType<typeof z.json>>>
   blend?: Record<string, z.infer<ReturnType<typeof z.json>>>
@@ -626,6 +629,7 @@ ${PREVIEW_HELP}`,
 })
 
 const NOT_SETTINGS: ReadonlySet<string> = new Set([
+  'user',
   'documentId',
   'stepId',
   ...Object.keys(PREVIEW_SHAPE),
@@ -646,7 +650,7 @@ function givenBesides(
 const LUT_FLAGS: ReadonlySet<string> = new Set(['lut', 'noLut', 'lutInput'])
 
 /** The change of a LUT step's LUT and input, each kept unless given. */
-function lutChange(
+export function lutChange(
   step: PipelineStep,
   given: Record<string, unknown> & {
     lut?: string | undefined
@@ -714,7 +718,7 @@ function fillChange(
   }
 }
 
-function setChange(step: PipelineStep, given: Given): DocumentChange {
+export function setChange(step: PipelineStep, given: Given): DocumentChange {
   const stepId = step.id
   if (given.blend !== undefined) {
     return {
@@ -803,6 +807,28 @@ function setChange(step: PipelineStep, given: Given): DocumentChange {
   }
 }
 
+/** The change that puts the steps named in `stepIds`, separated by commas, in a new group. */
+export function groupChange(
+  current: StepHolder,
+  stepIds: string,
+  name: string | undefined,
+): DocumentChange {
+  const members: GroupMember[] = []
+  for (const stepId of stepIds.split(',')) {
+    const step = requireStep(current, stepId)
+    if (!isGroupMember(step)) {
+      throw new ValidationError(
+        'A group cannot hold an embedded document layer.',
+      )
+    }
+    members.push(step)
+  }
+  return {
+    type: 'group-steps',
+    group: createGroupStep(members, name === '' ? undefined : name),
+  }
+}
+
 export const documentStepGroupCommand = defineAppCommand({
   name: 'document step group',
   summary: 'Put steps together in a group',
@@ -826,23 +852,9 @@ ${PREVIEW_HELP}`,
   positionals: ['documentId', 'stepIds'],
   flags: { ...PREVIEW_FLAGS, name: { type: 'string' } },
   run: (context) =>
-    change(context, (current) => {
-      const { stepIds, name } = context.options
-      const members: GroupMember[] = []
-      for (const stepId of stepIds.split(',')) {
-        const step = requireStep(current, stepId)
-        if (!isGroupMember(step)) {
-          throw new ValidationError(
-            'A group cannot hold an embedded document layer.',
-          )
-        }
-        members.push(step)
-      }
-      return {
-        type: 'group-steps',
-        group: createGroupStep(members, name === '' ? undefined : name),
-      }
-    }),
+    change(context, (current) =>
+      groupChange(current, context.options.stepIds, context.options.name),
+    ),
 })
 
 export const documentStepUngroupCommand = defineAppCommand({

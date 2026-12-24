@@ -55,8 +55,10 @@ import { PostgresTextDao } from '../dao/postgres/text-dao.ts'
 import { PostgresSearchDao } from '../dao/postgres/search-dao.ts'
 import { PostgresSourceDao } from '../dao/postgres/source-dao.ts'
 import { PostgresLutDao } from '../dao/postgres/lut-dao.ts'
+import { PostgresRecipeDao } from '../dao/postgres/recipe-dao.ts'
 import { LutExportService } from '../services/lut-export-service.ts'
 import { LutService } from '../services/lut-service.ts'
+import { RecipeService } from '../services/recipe-service.ts'
 import { PostgresWorkflowDao } from '../dao/postgres/workflow-dao.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { Logger } from '../http/logger.ts'
@@ -158,6 +160,7 @@ export type JobCore = {
   daos: {
     sources: PostgresSourceDao
     luts: PostgresLutDao
+    recipes: PostgresRecipeDao
     documents: PostgresDocumentDao
     results: PostgresResultDao
     jobs: JobDao
@@ -186,6 +189,8 @@ export type JobCore = {
   sources: SourceService
   /** The LUTs in each person's library (LUT decision 6). */
   luts: LutService
+  /** Each person's recipes of LUTs (LUT lab decision 2). */
+  recipes: RecipeService
   /** Bakes a document's colour steps into a LUT (LUT decisions 1 to 4). */
   lutExports: LutExportService
   /** Documents, which AI mask tools change as their owner (AI tools decision 5). */
@@ -237,6 +242,7 @@ function buildDaos(database: Knex, changes: ChangePublisher): JobCore['daos'] {
   return {
     sources: new PostgresSourceDao(database),
     luts: new PostgresLutDao(database),
+    recipes: new PostgresRecipeDao(database),
     documents: new PostgresDocumentDao(database),
     results: new PostgresResultDao(database),
     jobs: new AnnouncedJobDao(new PostgresJobDao(database), changes),
@@ -477,6 +483,12 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     activity,
     catalogue: STANDARD_CATALOGUE,
   })
+  const recipes = new RecipeService({
+    recipes: daos.recipes,
+    luts: daos.luts,
+    clock,
+    changes,
+  })
   const documents = new DocumentService({
     luts: daos.luts,
     documents: daos.documents,
@@ -639,6 +651,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     usedItems,
     sources,
     luts,
+    recipes,
     lutExports,
     documents,
     maskParts,

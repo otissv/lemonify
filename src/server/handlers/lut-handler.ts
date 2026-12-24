@@ -1,7 +1,11 @@
 import type { DeletedLuts } from '@/features/luts/deleted-luts'
-import type { LutPage, LutSummary } from '@/features/luts/lut.schema'
+import type { LutUser } from '@/features/luts/lut-users'
+import type {
+  ImportedLut,
+  LutPage,
+  LutSummary,
+} from '@/features/luts/lut.schema'
 import type { LutCategory } from '@/features/luts/standard-catalogue'
-import type { NamedItem } from '@/features/pipeline/named-item'
 
 import { StreamedFile } from '../http/streamed-file.ts'
 import { receivedUpload } from '../http/upload-guard.ts'
@@ -31,7 +35,7 @@ export class LutHandler {
     return this.#luts.lookUp(actor, query)
   }
 
-  import({ actor, headers = {}, body }: HandlerContext): Promise<LutSummary> {
+  import({ actor, headers = {}, body }: HandlerContext): Promise<ImportedLut> {
     return this.#luts.receive(actor, receivedUpload(headers, body))
   }
 
@@ -52,7 +56,7 @@ export class LutHandler {
     })
   }
 
-  usage({ actor, params }: ItemContext): Promise<NamedItem[]> {
+  usage({ actor, params }: ItemContext): Promise<LutUser[]> {
     return this.#luts.usage(actor, params.id)
   }
 }

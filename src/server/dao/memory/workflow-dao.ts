@@ -15,6 +15,7 @@ import {
   STALE_WORKFLOW_MESSAGE,
   nameInUse,
 } from '../workflow-dao.ts'
+import { entriesBetween, withEntry } from './edit-history.ts'
 import { pageItems } from './page-rows.ts'
 import type { MemoryStore } from './store.ts'
 import type {
@@ -203,24 +204,22 @@ export class MemoryWorkflowDao implements WorkflowDao {
   async applyChange(change: RecordedWorkflowChange): Promise<WorkflowRecord> {
     const found = this.#locked(change.id, change.expectedRevision)
     const operands = this.#operands(change.definition)
-    const cursor = found.historyCursor + 1
-    const kept = (this.#entries.get(change.id) ?? []).filter(
-      ({ position }) =>
-        position < found.historyCursor &&
-        position >= cursor - change.maxEntries,
+    const entries = withEntry(
+      this.#entries.get(change.id) ?? [],
+      {
+        workflowId: change.id,
+        position: found.historyCursor,
+        patch: structuredClone(change.patch),
+        createdAt: change.now,
+      },
+      change.maxEntries,
     )
-    kept.push({
-      workflowId: change.id,
-      position: found.historyCursor,
-      patch: structuredClone(change.patch),
-      createdAt: change.now,
-    })
-    this.#entries.set(change.id, kept)
+    this.#entries.set(change.id, entries)
     const next: WorkflowRecord = {
       ...found,
       definition: structuredClone(change.definition),
       revision: found.revision + 1,
-      historyCursor: cursor,
+      historyCursor: found.historyCursor + 1,
       updatedAt: change.now,
     }
     this.#workflows.set(change.id, next)
@@ -260,13 +259,8 @@ export class MemoryWorkflowDao implements WorkflowDao {
     from: number,
     to: number,
   ): Promise<WorkflowHistoryEntryRecord[]> {
-    const listed: WorkflowHistoryEntryRecord[] = []
-    for (const entry of this.#entries.get(workflowId) ?? []) {
-      if (entry.position >= from && entry.position < to) {
-        listed.push(structuredClone(entry))
-      }
-    }
-    return listed.sort((a, b) => a.position - b.position)
+    const entries = this.#entries.get(workflowId) ?? []
+    return structuredClone(entriesBetween(entries, from, to))
   }
 
   async delete(id: string): Promise<void> {
