@@ -349,6 +349,17 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...SETTINGS, LEMONIFY_BASE_URL: 'not a url' }),
     ).toThrow(/LEMONIFY_BASE_URL/)
+    expect(() =>
+      loadConfig({
+        ...SETTINGS,
+        LEMONIFY_BASE_URL: 'http://lemon.example.com',
+      }),
+    ).toThrow(/LEMONIFY_BASE_URL: .*https/)
+    for (const own of ['http://localhost:4000', 'http://127.0.0.1:4000']) {
+      expect(loadConfig({ ...SETTINGS, LEMONIFY_BASE_URL: own }).baseUrl).toBe(
+        own,
+      )
+    }
   })
 
   describe('the database', () => {

@@ -7,12 +7,14 @@ import type { ApiDocument } from '@/features/api-docs/api-document-contract'
 
 import type { AiEngine, AiStepEngine } from './ai/ai-engine.ts'
 import type { AuthGateway } from './auth/auth-gateway.ts'
-import { resolveAuthSecret } from './auth/auth-secret.ts'
+import { keyFor, resolveAuthSecret } from './auth/auth-secret.ts'
 import { BetterAuthGateway } from './auth/better-auth-gateway.ts'
 import { channelSocketPath, workDir } from './config/config.ts'
 import type { Config } from './config/config.ts'
 import { connectDatabase, prepareDataDirectories } from './compose/database.ts'
 import { buildJobCore } from './compose/job-core.ts'
+import { mcpAddress } from './auth/agent-plugins.ts'
+import { PostgresAgentAccessDao } from './dao/postgres/agent-access-dao.ts'
 import { PostgresApiKeyDao } from './dao/postgres/api-key-dao.ts'
 import { PostgresDatabaseIdentityDao } from './dao/postgres/database-identity-dao.ts'
 import { PostgresKeybindingDao } from './dao/postgres/keybinding-dao.ts'
@@ -25,6 +27,9 @@ import { ResendEmailSender } from './email/email-sender.ts'
 import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
 import type { Handlers } from './handlers/handlers.ts'
+import { AgentAccessHandler } from './handlers/agent-access-handler.ts'
+import { agentHandlers } from './handlers/agent-handlers.ts'
+import type { AgentHandlers } from './handlers/agent-handlers.ts'
 import { AiToolHandler } from './handlers/ai-tool-handler.ts'
 import { ApiDocumentHandler } from './handlers/api-document-handler.ts'
 import { ApiKeyHandler } from './handlers/api-key-handler.ts'
@@ -69,6 +74,8 @@ import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
 import { AiToolService } from './services/ai-tool-service.ts'
 import { ApiDocumentService } from './services/api-document-service.ts'
+import { AgentAccessService } from './services/agent-access-service.ts'
+import { agentServices } from './services/agent-services.ts'
 import { ApiKeyService } from './services/api-key-service.ts'
 import { AuthService } from './services/auth-service.ts'
 import { ChosenImagesService } from './services/chosen-images-service.ts'
@@ -115,6 +122,7 @@ import type { StartWorker } from './worker/fork-worker.ts'
 import { WorkerSupervisor } from './worker/supervisor.ts'
 
 const MILLISECONDS_PER_DAY = 86_400_000
+const QUESTION_KEY = 'lemonify agent questions'
 /** How long a file with no row is left alone, so an upload that is still being recorded is never swept. */
 const ORPHAN_GRACE_MS = 60 * 60 * 1000
 /** Work folders of a run or batch that never finished (its process died) are removed after this long. */
@@ -137,6 +145,8 @@ export type App = {
   users: UserService
   /** The API keys people made for their own apps and scripts (decision 22 of the API design). */
   apiKeys: ApiKeyService
+  /** The agents people let act for them over MCP (decision 23 of the API design). */
+  agents: AgentAccessService
   /** What describes the API to those apps and scripts. */
   apiDocument: ApiDocumentService
   sources: SourceService
@@ -185,6 +195,10 @@ export type App = {
   idempotency: IdempotencyService
   /** What the API calls: one handler for each service, over the same services. */
   handlers: Handlers
+  /** What the MCP tools call: handlers of their own, over the same services (decision 18 of the API design). */
+  agentHandlers: AgentHandlers
+  /** Signs what an agent carries back with its person's answer to a question. */
+  questionKey: Uint8Array
   /** The AI tools and the models each offers. */
   aiTools: AiToolService
   /** The open tabs of this web server, which the realtime server connects. */
@@ -275,14 +289,17 @@ function poolsOf(jobs: ReadonlyArray<JobRecord>): Set<WorkerPool> {
 
 function buildAuth(
   config: Config,
+  secret: string,
   email: EmailSender | null,
   logger: Logger,
+  onAgentApproved: (userId: string) => void,
 ): AuthGateway {
   return new BetterAuthGateway({
     email,
     logger,
+    onAgentApproved,
     database: config.database,
-    secret: resolveAuthSecret(config.authSecret, config.dataDir),
+    secret,
     baseUrl: config.baseUrl,
     trustedOrigins: config.trustedOrigins,
   })
@@ -329,7 +346,12 @@ export async function createApp(
       : config.email === null
         ? null
         : new ResendEmailSender(config.email)
-  const auth = overrides.auth ?? buildAuth(config, email, logger)
+  const secret = resolveAuthSecret(config.authSecret, config.dataDir)
+  const auth =
+    overrides.auth ??
+    buildAuth(config, secret, email, logger, (userId) =>
+      changes.publish(userId, { type: 'agents.changed' }),
+    )
   const userDao = new PostgresUserDao(database)
   const users = new UserService({ users: userDao, auth })
   const realtime = new RealtimeHub(REALTIME_LIMITS, logger)
@@ -463,6 +485,16 @@ export async function createApp(
     clock,
     changes,
   })
+  const agents = new AgentAccessService({
+    agents: new PostgresAgentAccessDao(database),
+    users: userDao,
+    directory: auth,
+    resource: mcpAddress(config.baseUrl),
+    clock,
+    ids,
+    changes,
+    logger,
+  })
   const apiKeys = new ApiKeyService({
     keys: new PostgresApiKeyDao(database),
     users: userDao,
@@ -514,6 +546,7 @@ export async function createApp(
       await stores.renders.removeOld()
       await jobs.sweepFinished(config.jobRetentionDays)
       await idempotency.sweep()
+      await agents.sweep()
       await core.search.queueWaiting()
       await core.captions.queueWaiting()
       await core.texts.queueWaiting()
@@ -538,6 +571,7 @@ export async function createApp(
     auth,
     users,
     apiKeys,
+    agents,
     apiDocument,
     sources,
     luts,
@@ -581,6 +615,7 @@ export async function createApp(
       transparencyMasks: new TransparencyMaskHandler(transparencyMasks),
       aiTools: new AiToolHandler(aiToolOffers),
       apiDocument: new ApiDocumentHandler(apiDocument),
+      agents: new AgentAccessHandler(agents),
       apiKeys: new ApiKeyHandler(apiKeys),
       auth: new AuthHandler(new AuthService({ emailEnabled: email !== null })),
       bundles: new DocumentBundleHandler(bundles),
@@ -602,6 +637,27 @@ export async function createApp(
       users: new UserHandler(users),
       workflows: new WorkflowHandler(workflows),
     },
+    agentHandlers: agentHandlers(
+      agentServices(
+        {
+          createFrom,
+          documents,
+          jobs,
+          luts,
+          portraitFocus,
+          previewCopies,
+          renders,
+          results,
+          sources,
+          workflows,
+          aiTools: aiToolOffers,
+          masks: onnxMasks,
+          search: core.search,
+        },
+        ids,
+      ),
+    ),
+    questionKey: keyFor(QUESTION_KEY, secret),
     aiTools: aiToolOffers,
     realtime,
     changes,

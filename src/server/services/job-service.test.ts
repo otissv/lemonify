@@ -214,6 +214,35 @@ describe('JobService', () => {
     ).rejects.toBeInstanceOf(JobFailedError)
   })
 
+  it('waits only so long, or until told to stop, and gives the Job as it is then', async () => {
+    const { service, jobs } = setup()
+    const [job] = await service.enqueue(ANN, [PREVIEW])
+    const id = job?.id ?? ''
+    expect((await service.waitUpTo(ANN, id, 20)).state).toBe(JobState.Waiting)
+    const stopped = await service.waitUpTo(
+      ANN,
+      id,
+      60_000,
+      AbortSignal.timeout(20),
+    )
+    expect(stopped.state).toBe(JobState.Waiting)
+    const waiting = service.waitUpTo(ANN, id, 60_000)
+    await jobs.claim(id, 'p', '2026-01-01T00:00:01.000Z')
+    await jobs.finish(
+      id,
+      { state: JobState.Failed, error: 'No memory.' },
+      [],
+      '2026-01-01T00:00:02.000Z',
+    )
+    expect(await waiting).toMatchObject({
+      state: JobState.Failed,
+      error: 'No memory.',
+    })
+    await expect(service.waitUpTo(BOB, id, 20)).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+  })
+
   it('deletes finished Jobs older than the retention period', async () => {
     const { service, jobs, clock } = setup()
     const [old, recent] = await service.enqueue(ANN, [PREVIEW, PREVIEW])

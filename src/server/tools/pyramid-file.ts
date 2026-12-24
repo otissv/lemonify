@@ -1,4 +1,5 @@
 import { open } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 
 import sharp from 'sharp'
 
@@ -66,6 +67,42 @@ export async function writePyramid(
   return { width: picture.width, height: picture.height }
 }
 
+/** Fails when a pyramid file is not as long as its picture needs. */
+async function requireWhole(
+  handle: FileHandle,
+  size: { width: number; height: number },
+): Promise<void> {
+  const { size: bytes } = await handle.stat()
+  if (bytes === pyramidBytes(size)) return
+  throw new DamagedPyramidError(
+    `The pyramid file has ${bytes} bytes; its picture needs ${pyramidBytes(size)}.`,
+  )
+}
+
+/** The largest level of a pyramid file with no side longer than `maxSide`, whole, as raw RGBA pixels. */
+export async function readOverview(
+  file: string,
+  size: { width: number; height: number },
+  maxSide: number,
+): Promise<RawImage> {
+  const level = pyramidLevels(size).find(
+    ({ width, height }) => width <= maxSide && height <= maxSide,
+  )
+  if (level === undefined) {
+    throw new RangeError(`The picture has no level as small as ${maxSide}.`)
+  }
+  const { width, height, offset } = level
+  const handle = await open(file, 'r')
+  try {
+    await requireWhole(handle, size)
+    const data = Buffer.alloc(width * height * PYRAMID_CHANNELS)
+    await handle.read(data, 0, data.length, offset)
+    return { data, width, height }
+  } finally {
+    await handle.close()
+  }
+}
+
 /** One tile of a level of a pyramid file, as raw RGBA pixels. */
 export async function readTile(
   file: string,
@@ -81,12 +118,7 @@ export async function readTile(
   const region = tileRegion(found, column, row)
   const handle = await open(file, 'r')
   try {
-    const { size: bytes } = await handle.stat()
-    if (bytes !== pyramidBytes(size)) {
-      throw new DamagedPyramidError(
-        `The pyramid file has ${bytes} bytes; its picture needs ${pyramidBytes(size)}.`,
-      )
-    }
+    await requireWhole(handle, size)
     const rowBytes = region.width * PYRAMID_CHANNELS
     const data = Buffer.alloc(rowBytes * region.height)
     for (let line = 0; line < region.height; line += 1) {

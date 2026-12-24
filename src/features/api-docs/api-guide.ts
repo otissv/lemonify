@@ -1,3 +1,4 @@
+import { MCP_PATH } from '@/features/agents/agent-addresses'
 import { API_PREFIX } from '@/features/api/api-address'
 import {
   IDEMPOTENCY_KEY_HEADER,
@@ -60,10 +61,14 @@ export const API_GUIDE: ReadonlyArray<GuideSection> = [
         items: [
           'The key is shown once. If you lose it, cancel it and make another.',
           'A read only key can read everything that is yours and change nothing. A key with full access can do all that you can, but for what follows.',
-          'No key can make, list or cancel keys, or change your account. Only you can, signed in.',
+          'No key can make, list or cancel keys, see or remove agents, or change your account. Only you can, signed in.',
           'Keep the key on a server or your own machine. A page in a browser would show it to every visitor, so the API does not answer pages of other websites.',
           'A key works until you cancel it, also after you change your password. A cancelled key stops working at once.',
         ],
+      },
+      {
+        kind: 'text',
+        text: `An AI agent needs no key. Give its app \`$LEMONIFY_URL${MCP_PATH}\`, its address for MCP, and approve it when it asks. It signs in with OAuth, and must publish a client ID metadata document. Its tools are described there and not on this page.`,
       },
     ],
   },

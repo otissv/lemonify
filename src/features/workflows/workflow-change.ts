@@ -55,6 +55,7 @@ function checked(candidate: unknown): WorkflowDefinition {
   if (!parsed.success) {
     throw new InvalidChangeError(
       writtenIssueMessage(parsed.error, 'That change is not valid.'),
+      { cause: parsed.error },
     )
   }
   return parsed.data

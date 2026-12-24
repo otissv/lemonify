@@ -3,7 +3,7 @@ import { useCallback } from 'react'
 
 import { resetPassword } from '@/features/auth/auth-client'
 import { ResetPasswordForm } from '@/features/auth/reset-password-form'
-import { SIGN_IN_PATH } from '@/features/app/session-guard'
+import { SIGN_IN_PATH } from '@/features/app/page-paths'
 
 export type ResetPasswordPageProps = {
   /** From the link in the email; Better Auth sends `error` instead when the link is no good. */

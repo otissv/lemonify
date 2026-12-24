@@ -42,7 +42,9 @@ vi.mock('../composition.ts', () => ({
     if (refused instanceof Error) return Promise.reject(refused)
     return Promise.resolve({
       auth: { name: 'auth' },
+      questionKey: new Uint8Array(32),
       config: {
+        baseUrl: 'http://localhost:3100',
         rateLimitMultiplier: 1,
         trustedOrigins: ['http://localhost:3100'],
         realtime: { host: '127.0.0.1', port: 3101 },

@@ -27,6 +27,7 @@ beforeEach(async () => {
   emails = new RecordingEmailSender()
   logger = new MemoryLogger()
   gateway = new BetterAuthGateway({
+    onAgentApproved: () => {},
     database: test.config,
     secret: 's'.repeat(32),
     baseUrl: ORIGIN,

@@ -2,6 +2,7 @@ import { getMigrations } from 'better-auth/db/migration'
 import pg from 'pg'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { agentPlugins } from '../auth/agent-plugins.ts'
 import { MIGRATIONS } from '../../../migrations/index'
 import { PostgresDatabaseIdentityDao } from '../dao/postgres/database-identity-dao'
 import { createTestDatabase } from '../testing/test-database'
@@ -125,6 +126,10 @@ describe('migrations', () => {
         secret: 's'.repeat(32),
         baseURL: 'http://localhost:3000',
         emailAndPassword: { enabled: true },
+        plugins: agentPlugins({
+          baseUrl: 'http://localhost:3000',
+          onAgentApproved: () => undefined,
+        }),
       })
       expect(toBeCreated).toEqual([])
       expect(toBeAdded).toEqual([])

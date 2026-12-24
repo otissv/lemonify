@@ -22,6 +22,7 @@ export function createApiRouter({
     aiModels,
     aiSteps,
     aiTools,
+    agents,
     apiKeys,
     credits,
     documents,
@@ -48,6 +49,14 @@ export function createApiRouter({
   return open.router({
     apiDocument: {
       get: apiDocument.get.handler(() => handlers.apiDocument.get()),
+    },
+    agents: {
+      list: agents.list.handler(({ context: { actor } }) =>
+        handlers.agents.list({ actor }),
+      ),
+      remove: agents.remove.handler(({ context: { actor }, input }) =>
+        handlers.agents.remove({ actor, ...input }),
+      ),
     },
     apiKeys: {
       list: apiKeys.list.handler(({ context: { actor } }) =>

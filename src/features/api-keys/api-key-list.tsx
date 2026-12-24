@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { KeyAccess } from '@/features/api-keys/api-key'
+import { ACCESS_LABELS } from '@/features/api-keys/access-choices'
 import type { ApiKeyView } from '@/features/api-keys/api-key'
 import {
   apiKeysQuery,
@@ -23,11 +23,6 @@ import { relativeTime } from '@/lib/relative-time'
 
 const LOAD_FAILED = 'Your keys could not be loaded.'
 const CANCEL_FAILED = 'The key could not be cancelled.'
-
-export const ACCESS_LABELS: Readonly<Record<KeyAccess, string>> = {
-  [KeyAccess.Read]: 'Read only',
-  [KeyAccess.Full]: 'Full access',
-}
 
 function usedText(lastUsedAt: string | null): string {
   return lastUsedAt === null

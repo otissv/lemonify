@@ -1,3 +1,4 @@
+import type { AgentAccessHandler } from './agent-access-handler.ts'
 import type { AiToolHandler } from './ai-tool-handler.ts'
 import type { ApiDocumentHandler } from './api-document-handler.ts'
 import type { ApiKeyHandler } from './api-key-handler.ts'
@@ -35,6 +36,7 @@ import type { WorkflowHandler } from './workflow-handler.ts'
 
 /** The handler of every service the API reaches. */
 export type Handlers = {
+  agents: AgentAccessHandler
   aiTools: AiToolHandler
   apiDocument: ApiDocumentHandler
   apiKeys: ApiKeyHandler

@@ -89,6 +89,11 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('api-keys.changed'),
     tab: tabIdSchema.optional(),
   }),
+  /** The person approved an agent, changed what one may do or removed one: the list is out of date; `tab` as above. */
+  z.strictObject({
+    type: z.literal('agents.changed'),
+    tab: tabIdSchema.optional(),
+  }),
   /** Sent now and then, so a tab can tell a quiet connection from a dead one. */
   z.strictObject({ type: z.literal('heartbeat') }),
 ])

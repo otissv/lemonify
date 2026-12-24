@@ -31,11 +31,32 @@ describe('signInWithEmail', () => {
     expect(await signInWithEmail('a@x.com', 'pw')).toEqual({
       error: null,
       unverified: false,
+      goesOn: false,
     })
     expect(client.signIn.email).toHaveBeenCalledWith({
       email: 'a@x.com',
       password: 'pw',
       callbackURL: '/',
+    })
+  })
+
+  it('takes an agent’s request along, which the server goes on with', async () => {
+    client.signIn.email.mockResolvedValue({
+      data: { redirect: true, url: '/approve-agent' },
+      error: null,
+    })
+
+    expect(await signInWithEmail('a@x.com', 'pw', 'a=b')).toMatchObject({
+      goesOn: true,
+    })
+    expect(client.signIn.email).toHaveBeenCalledWith(
+      expect.objectContaining({
+        oauth_query: 'a=b',
+        callbackURL: '/approve-agent?request=a%3Db',
+      }),
+    )
+    expect(await signInWithEmail('a@x.com', 'pw')).toMatchObject({
+      goesOn: false,
     })
   })
 
@@ -48,6 +69,7 @@ describe('signInWithEmail', () => {
     expect(await signInWithEmail('a@x.com', 'pw')).toEqual({
       error: 'Email not verified',
       unverified: true,
+      goesOn: false,
     })
   })
 
@@ -63,6 +85,7 @@ describe('signInWithEmail', () => {
     expect(await signInWithEmail('a@x.com', 'no')).toEqual({
       error: 'Invalid email or password',
       unverified: false,
+      goesOn: false,
     })
   })
 })
@@ -77,6 +100,7 @@ describe('signUpWithEmail', () => {
     expect(await signUpWithEmail('Ann', 'a@x.com', 'pw')).toEqual({
       error: null,
       confirmEmail: false,
+      goesOn: false,
     })
   })
 
@@ -89,6 +113,7 @@ describe('signUpWithEmail', () => {
     expect(await signUpWithEmail('Ann', 'a@x.com', 'pw')).toEqual({
       error: null,
       confirmEmail: true,
+      goesOn: false,
     })
   })
 
@@ -101,6 +126,7 @@ describe('signUpWithEmail', () => {
     expect(await signUpWithEmail('Ann', 'a@x.com', 'pw')).toEqual({
       error: 'User already exists',
       confirmEmail: false,
+      goesOn: false,
     })
   })
 })

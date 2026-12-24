@@ -48,6 +48,24 @@ describe('guardAuthRequest', () => {
     })
   })
 
+  it('lets the servers of an agent’s app, which ask for many people, ask more often', async () => {
+    const limiter = new MemoryRateLimiter(() => 0)
+    const routes = ['oauth2/token', 'oauth2/revoke', 'jwks']
+    for (let n = 0; n < RATE_LIMITS.agentAuth.burst; n += 1) {
+      const route = routes[n % routes.length] ?? ''
+      expect(await guard(limiter, call(route, {}))).toBeNull()
+    }
+
+    expect((await guard(limiter, call('oauth2/token', {})))?.status).toBe(429)
+    expect(await guard(limiter, call('sign-in/email', {}))).toBeNull()
+    const discovery = new Request(
+      'http://localhost:3000/.well-known/oauth-protected-resource/mcp',
+    )
+    expect(
+      (await guardAuthRequest(limiter, discovery, ADDRESS, answer))?.status,
+    ).toBe(429)
+  })
+
   it('counts each address on its own', async () => {
     const limiter = new MemoryRateLimiter(() => 0)
     for (let n = 0; n < RATE_LIMITS.auth.burst; n += 1) {

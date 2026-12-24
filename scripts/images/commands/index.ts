@@ -4,6 +4,11 @@ import { infoCommand } from './info.ts'
 import { modelsCommand } from './models.ts'
 import { apiDocumentCommand } from './api.ts'
 import {
+  agentApproveCommand,
+  agentListCommand,
+  agentRemoveCommand,
+} from './agent.ts'
+import {
   apiKeyCancelCommand,
   apiKeyCreateCommand,
   apiKeyListCommand,
@@ -139,6 +144,9 @@ export const COMMANDS: readonly ImageCommand[] = [
   apiKeyCreateCommand,
   apiKeyListCommand,
   apiKeyCancelCommand,
+  agentListCommand,
+  agentApproveCommand,
+  agentRemoveCommand,
   apiDocumentCommand,
   keysListCommand,
   keysSetCommand,

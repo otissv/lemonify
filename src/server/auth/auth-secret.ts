@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { hkdfSync, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -22,6 +22,11 @@ function readSecret(file: string): string | undefined {
     if (isMissing(error)) return undefined
     throw error
   }
+}
+
+/** A key for one purpose, made from the secret, so that what is signed for one can never pass for another. */
+export function keyFor(purpose: string, secret: string): Uint8Array {
+  return new Uint8Array(hkdfSync('sha256', secret, '', purpose, SECRET_BYTES))
 }
 
 /**

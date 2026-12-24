@@ -8,6 +8,8 @@ import { AppRole, createApp } from '../composition.ts'
 import type { App } from '../composition.ts'
 import { channelSocketPath, loadConfig } from '../config/config.ts'
 import { readEnvironment } from '../config/environment.ts'
+import { createMcpEndpoint } from '../mcp/mcp-endpoint.ts'
+import type { McpEndpoint } from '../mcp/mcp-endpoint.ts'
 import type { HttpRuntime } from './guard.ts'
 import { consoleLogger } from './logger.ts'
 import { CloseCode } from '@/features/realtime/realtime-events'
@@ -31,6 +33,8 @@ export type WebRuntime = HttpRuntime & {
   app: App
   /** The API at `/api/v1`. */
   api: Api
+  /** What agents use, at `/mcp`. */
+  mcp: McpEndpoint
   /** Tells open tabs about changes. */
   realtime: RealtimeServer
   /** Hears the changes made by the other processes, for the open tabs. */
@@ -109,6 +113,16 @@ async function build(opened: Close[]): Promise<WebRuntime> {
     }),
   )
   opened.push(() => realtime.close())
+  const mcp = createMcpEndpoint({
+    rateLimiter,
+    auth: app.auth,
+    agents: app.agents,
+    handlers: app.agentHandlers,
+    logger: consoleLogger,
+    siteUrl: app.config.baseUrl,
+    questionKey: app.questionKey,
+  })
+  opened.push(() => mcp.close())
   return {
     app,
     api: createApi({
@@ -117,6 +131,7 @@ async function build(opened: Close[]): Promise<WebRuntime> {
       handlers: app.handlers,
     }),
     ...guard,
+    mcp,
     realtime,
     channel: await startChannelServer({
       socketPath: channelSocketPath(app.config),

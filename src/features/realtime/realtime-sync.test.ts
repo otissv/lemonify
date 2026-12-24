@@ -68,6 +68,7 @@ describe('createRealtimeSync', () => {
       runChanged: vi.fn().mockResolvedValue(undefined),
       keybindingsChanged: vi.fn().mockResolvedValue(undefined),
       apiKeysChanged: vi.fn().mockResolvedValue(undefined),
+      agentsChanged: vi.fn().mockResolvedValue(undefined),
       lutsChanged: vi.fn().mockResolvedValue(undefined),
       resultsChanged: vi.fn().mockResolvedValue(undefined),
       openItemId: () => open,
@@ -94,6 +95,16 @@ describe('createRealtimeSync', () => {
 
     sync.handle({ type: 'api-keys.changed' })
     expect(apiKeysChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the agents again when one was approved or removed elsewhere, and not for its own change', () => {
+    const { sync, agentsChanged } = make()
+
+    sync.handle({ type: 'agents.changed', tab: TAB })
+    expect(agentsChanged).not.toHaveBeenCalled()
+
+    sync.handle({ type: 'agents.changed' })
+    expect(agentsChanged).toHaveBeenCalledTimes(1)
   })
 
   it('reads the LUTs again when another tab or the server changed them', () => {

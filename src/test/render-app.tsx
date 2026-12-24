@@ -56,7 +56,7 @@ const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
     middlewares: [retainSearchParams(ROOT_LISTS.flatMap(namesInAddress))],
   },
   beforeLoad: ({ location }) => {
-    guardSession(sessionActor, location.pathname)
+    guardSession(sessionActor, location)
     return { actor: sessionActor }
   },
   loader: async ({ context: { actor, queryClient } }) => {

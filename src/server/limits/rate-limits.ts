@@ -24,6 +24,8 @@ export const RATE_LIMITS = {
   realtime: { burst: 60, refillMs: SECOND },
   /** Every sign-in route, by address: slows password guessing without troubling a person who mistypes. */
   auth: { burst: 30, refillMs: 2 * SECOND },
+  /** What agents' own servers ask while they sign in and renew it, by address: one app's servers ask for all the people who use it. */
+  agentAuth: { burst: 300, refillMs: SECOND / 5 },
   /** The routes that send an email, by address. */
   authEmail: { burst: 5, refillMs: 3 * MINUTE },
   /** Email sent about one address, wherever the requests come from, so nobody's inbox can be flooded. */

@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { resolveAuthSecret } from './auth-secret'
+import { keyFor, resolveAuthSecret } from './auth-secret'
 
 let dir = ''
 beforeEach(() => {
@@ -33,5 +33,15 @@ describe('resolveAuthSecret', () => {
   it('treats an empty file as missing and refuses to overwrite it quietly', () => {
     writeFileSync(path.join(dir, 'auth-secret'), '  \n')
     expect(() => resolveAuthSecret(undefined, dir)).toThrow()
+  })
+})
+
+describe('keyFor', () => {
+  it('makes the same key each time, and another for each purpose and secret', () => {
+    const key = keyFor('questions', 'c'.repeat(32))
+    expect(key).toHaveLength(32)
+    expect(keyFor('questions', 'c'.repeat(32))).toEqual(key)
+    expect(keyFor('other', 'c'.repeat(32))).not.toEqual(key)
+    expect(keyFor('questions', 'd'.repeat(32))).not.toEqual(key)
   })
 })

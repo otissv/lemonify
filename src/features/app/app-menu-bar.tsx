@@ -104,6 +104,7 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
   const sidebarOpen = useUiStore((state) => state.sidebarOpen)
   const setTextScriptOpen = useUiStore((state) => state.setTextScriptOpen)
   const setApiKeysOpen = useUiStore((state) => state.setApiKeysOpen)
+  const setAgentsOpen = useUiStore((state) => state.setAgentsOpen)
   const sidePanelTab = useUiStore((state) =>
     state.workflowSidePanelOpen ? state.workflowSidePanelTab : undefined,
   )
@@ -124,6 +125,10 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
   const handleApiKeys = useCallback((): void => {
     setApiKeysOpen(true)
   }, [setApiKeysOpen])
+
+  const handleAgents = useCallback((): void => {
+    setAgentsOpen(true)
+  }, [setAgentsOpen])
 
   const editSections: Sections = [
     [{ actionId: 'edit.undo' }, { actionId: 'edit.redo' }],
@@ -185,6 +190,7 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
           <MenubarTrigger>Account</MenubarTrigger>
           <MenubarContent>
             {actor !== null && <MenubarLabel>{actor.name}</MenubarLabel>}
+            <MenubarItem onSelect={handleAgents}>Agents…</MenubarItem>
             <MenubarItem onSelect={handleApiKeys}>API keys…</MenubarItem>
             <MenubarItem onSelect={handleTextScript}>
               Text in pictures…

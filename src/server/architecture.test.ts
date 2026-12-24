@@ -172,6 +172,20 @@ describe('the four layers', () => {
     expect(offenders).toEqual([])
   })
 
+  it('has the MCP tools reach the services through their handlers only', () => {
+    const files = filesIn('mcp')
+    expect(files.length).toBeGreaterThan(0)
+    for (const file of files) {
+      const reached = importsOf(parse(file)).filter(
+        ({ from, names, typeOnly }) =>
+          !typeOnly &&
+          (from.includes('/dao/') ||
+            names.some((name) => name.endsWith('Service'))),
+      )
+      expect(reached, file).toEqual([])
+    }
+  })
+
   it('has every handler hold one service and each of its methods call it once', () => {
     const files = filesIn('handlers').filter((file) =>
       file.endsWith('-handler.ts'),

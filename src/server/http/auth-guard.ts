@@ -14,6 +14,14 @@ const EMAIL_ROUTES: ReadonlySet<string> = new Set([
   '/api/auth/send-verification-email',
 ])
 
+/** What an agent's servers ask, with no password or cookie to guess. */
+const AGENT_ROUTES: ReadonlySet<string> = new Set([
+  '/api/auth/jwks',
+  '/api/auth/oauth2/token',
+  '/api/auth/oauth2/revoke',
+])
+const DISCOVERY_PREFIX = '/.well-known/'
+
 /** Bodies of these routes are a few fields; anything bigger is not worth reading for an address. */
 const MAX_READABLE_BODY_BYTES = 4096
 
@@ -39,6 +47,10 @@ function isSafeUncounted({ method, url }: Request): boolean {
 /** An address is personal, so the store is given only its hash. */
 function hashOf(email: string): string {
   return createHash('sha256').update(email).digest('hex')
+}
+
+function isFromAgent(pathname: string): boolean {
+  return AGENT_ROUTES.has(pathname) || pathname.startsWith(DISCOVERY_PREFIX)
 }
 
 async function targetOf(request: Request): Promise<string | undefined> {
@@ -71,10 +83,11 @@ export async function guardAuthRequest(
   address: string,
   answer: Headers,
 ): Promise<Response | null> {
+  const { pathname } = new URL(request.url)
   const checks: Array<[RateLimitKind, string]> = [
-    ['auth', `address:${address}`],
+    [isFromAgent(pathname) ? 'agentAuth' : 'auth', `address:${address}`],
   ]
-  if (EMAIL_ROUTES.has(new URL(request.url).pathname)) {
+  if (EMAIL_ROUTES.has(pathname)) {
     checks.push(['authEmail', `address:${address}`])
     const target = await targetOf(request)
     if (target !== undefined) {

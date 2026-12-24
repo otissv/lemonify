@@ -96,8 +96,8 @@ export const MAX_HISTORY_ENTRIES = 100
 const MAX_SET_MASKS = 2
 
 export class InvalidChangeError extends Error {
-  constructor(message: string) {
-    super(message)
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
     this.name = 'InvalidChangeError'
   }
 }
@@ -1069,6 +1069,7 @@ export function applyChange(
   if (!checked.success) {
     throw new InvalidChangeError(
       writtenIssueMessage(checked.error, 'That change is not valid.'),
+      { cause: checked.error },
     )
   }
   return checked.data

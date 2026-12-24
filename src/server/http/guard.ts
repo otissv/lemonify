@@ -55,8 +55,8 @@ type Caller = { actor: Actor; key: Omit<KeyHolder, 'actor'> | null }
  * the caps on waiting jobs and storage are in the database. Signing in is
  * refused then (`guardAuthRequest`).
  */
-async function take(
-  { rateLimiter }: HttpRuntime,
+export async function charge(
+  { rateLimiter }: Pick<HttpRuntime, 'rateLimiter'>,
   subject: string,
   charges: ReadonlyArray<Charge>,
   answer: Headers,
@@ -76,11 +76,11 @@ async function take(
 
 /** The first check of every request, before its body is read or anyone is looked up, so guessing is slowed. */
 export function guardAddress(
-  runtime: HttpRuntime,
+  runtime: Pick<HttpRuntime, 'rateLimiter'>,
   { address, answer }: GuardedRequest,
   limit: RequestKind,
 ): Promise<void> {
-  return take(runtime, `address:${address}`, [{ kind: limit }], answer)
+  return charge(runtime, `address:${address}`, [{ kind: limit }], answer)
 }
 
 /** A request with a key is that key's, whatever cookie came with it. */
@@ -135,7 +135,7 @@ export async function guardUser(
   const charges: Charge[] = [{ kind: limit }]
   if (cost > 0) charges.push({ kind: 'work', cost })
   const subject = key === null ? `user:${actor.userId}` : `key:${key.keyId}`
-  await take(runtime, subject, charges, request.answer)
+  await charge(runtime, subject, charges, request.answer)
   if (key === null) return actor
   if (isPersonOnly) {
     throw new ForbiddenError(PERSON_ONLY, { code: 'person_only' })

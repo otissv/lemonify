@@ -675,3 +675,65 @@ test('a person makes a key on the website, sees it once and cancels it', async (
     .toBe(401)
   await page.close()
 })
+
+test('an agent finds out how to sign in, and one nobody knows gets nowhere', async ({
+  browser,
+}) => {
+  const asked = await visitor.post('/mcp', {
+    data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+  })
+  expect(asked.status()).toBe(401)
+  const about = `${E2E_ORIGIN}/.well-known/oauth-protected-resource/mcp`
+  expect(asked.headers()['www-authenticate']).toContain(about)
+  expect(await (await visitor.get(about)).json()).toMatchObject({
+    resource: `${E2E_ORIGIN}/mcp`,
+    authorization_servers: [`${E2E_ORIGIN}/api/auth`],
+  })
+  const server = await visitor.get(
+    '/.well-known/oauth-authorization-server/api/auth',
+  )
+  expect(await server.json()).toMatchObject({
+    client_id_metadata_document_supported: true,
+  })
+  expect((await visitor.get('/mcp')).status()).toBe(405)
+  // The owner's cookie is no way in.
+  expect((await owner.post('/mcp', { data: {} })).status()).toBe(401)
+
+  const page = await browser.newPage({ baseURL: E2E_ORIGIN })
+  const query = new URLSearchParams({
+    response_type: 'code',
+    client_id: 'https://localhost/client.json',
+    redirect_uri: 'https://localhost/callback',
+    scope: 'read',
+    state: 'abc',
+    code_challenge: 'a'.repeat(43),
+    code_challenge_method: 'S256',
+  })
+  await page.goto(`/api/auth/oauth2/authorize?${query}`)
+  await expect(
+    page.getByRole('heading', { name: 'The agent could not connect' }),
+  ).toBeVisible()
+  await page.close()
+})
+
+test('a person sees where to connect an agent, and that they approved none', async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    baseURL: E2E_ORIGIN,
+    storageState: OWNER.authFile,
+  })
+  await page.goto('/')
+  await page.getByRole('menuitem', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Agents…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Agents' })
+  await expect(dialog.getByLabel('Address for agents (MCP)')).toHaveValue(
+    `${E2E_ORIGIN}/mcp`,
+  )
+  await expect(dialog.getByText('You have approved no agents.')).toBeVisible()
+  await page.goto('/approve-agent')
+  await expect(
+    page.getByRole('heading', { name: 'This request is over' }),
+  ).toBeVisible()
+  await page.close()
+})

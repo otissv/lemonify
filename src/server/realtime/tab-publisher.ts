@@ -15,6 +15,7 @@ const ANSWERED = [
   'captions.changed',
   'luts.changed',
   'api-keys.changed',
+  'agents.changed',
 ] as const
 
 type AnsweredEvent = Extract<RealtimeEvent, { type: (typeof ANSWERED)[number] }>

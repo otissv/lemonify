@@ -41,6 +41,8 @@ const AUTH: AuthGateway = {
     throw new Error('Sign-up is not available in this test.')
   },
   handle: async () => new Response(null, { status: 404 }),
+  withAgent: async () => new Response(null, { status: 401 }),
+  findAgent: async () => null,
   close: async () => {},
 }
 

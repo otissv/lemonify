@@ -1,5 +1,6 @@
 import type { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
 import type { ApiDocumentService } from '../../../src/server/services/api-document-service.ts'
+import type { AgentAccessService } from '../../../src/server/services/agent-access-service.ts'
 import type { ApiKeyService } from '../../../src/server/services/api-key-service.ts'
 import type { AuthService } from '../../../src/server/services/auth-service.ts'
 import type { CreditService } from '../../../src/server/services/credit-service.ts'
@@ -98,6 +99,11 @@ import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
 import { apiDocumentCommand } from './api.ts'
+import {
+  agentApproveCommand,
+  agentListCommand,
+  agentRemoveCommand,
+} from './agent.ts'
 import {
   apiKeyCancelCommand,
   apiKeyCreateCommand,
@@ -241,6 +247,9 @@ export const WORKFLOW_CHANGE_COMMANDS = {
 >
 
 const BACKGROUND = { internal: 'runs by itself as part of the app' }
+const FOR_AGENTS = {
+  internal: 'how an agent over MCP looks at a picture; a person opens the file',
+}
 const LIFECYCLE = { internal: 'called by another service when something ends' }
 
 export const DOCUMENT_COMMANDS = {
@@ -475,6 +484,9 @@ export const JOB_COMMANDS = {
     internal: 'how a command waits; the website follows jobs instead',
   },
   sweepFinished: BACKGROUND,
+  waitUpTo: {
+    internal: 'bounds the wait of a web request; a command waits to the end',
+  },
 } as const satisfies Record<keyof JobService, Coverage>
 
 export const WORKFLOW_COMMANDS = {
@@ -581,6 +593,8 @@ export const PREVIEW_COPY_COMMANDS = {
   resultTile: {
     screenOnly: 'serves the picture the browser engines render from',
   },
+  sourceOverview: FOR_AGENTS,
+  resultOverview: FOR_AGENTS,
 } as const satisfies Record<keyof PreviewCopyService, Coverage>
 
 export const BUNDLE_COMMANDS = {
@@ -628,6 +642,17 @@ export const API_KEY_COMMANDS = {
       'how a request to the API says who it is for; a command acts as --user',
   },
 } as const satisfies Record<keyof ApiKeyService, Coverage>
+
+export const AGENT_COMMANDS = {
+  list: [agentListCommand],
+  approve: [agentApproveCommand],
+  remove: [agentRemoveCommand],
+  holderOf: {
+    internal:
+      'how a request from an agent says who it is for; a command acts as --user',
+  },
+  sweep: BACKGROUND,
+} as const satisfies Record<keyof AgentAccessService, Coverage>
 
 export const API_DOCUMENT_COMMANDS = {
   document: [apiDocumentCommand],

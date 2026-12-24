@@ -13,6 +13,7 @@ const ATTEMPTS = Number(process.argv[2] ?? '12')
 
 const config = loadConfig(process.env)
 const gateway = new BetterAuthGateway({
+  onAgentApproved: () => {},
   database: config.database,
   secret: 's'.repeat(32),
   baseUrl: ORIGIN,

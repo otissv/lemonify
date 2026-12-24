@@ -47,6 +47,8 @@ export type RealtimeSyncOptions = {
   keybindingsChanged: () => Promise<void>
   /** API keys were made or cancelled. */
   apiKeysChanged: () => Promise<void>
+  /** Agents were approved or removed. */
+  agentsChanged: () => Promise<void>
   /** LUTs were added to the library or deleted from it. */
   lutsChanged: () => Promise<void>
   /** AI results, exports or the images of runs were made or deleted. */
@@ -118,6 +120,9 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'api-keys.changed':
           if (event.tab !== options.tab) void options.apiKeysChanged()
+          return
+        case 'agents.changed':
+          if (event.tab !== options.tab) void options.agentsChanged()
           return
         case 'sources.changed':
           planInputCache.forgetImages()

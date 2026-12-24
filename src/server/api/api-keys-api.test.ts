@@ -212,6 +212,8 @@ describe('a request with a key', () => {
   it('cannot see, make or cancel keys, whatever its access, and may do all else', async () => {
     const { token } = await make()
     expect(Object.fromEntries(await refusalsFor(token))).toEqual({
+      'get /agents': 'person_only',
+      'delete /agents/{id}': 'person_only',
       'get /api-keys': 'person_only',
       'post /api-keys': 'person_only',
       'delete /api-keys/{id}': 'person_only',

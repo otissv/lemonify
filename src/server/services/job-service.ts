@@ -5,6 +5,7 @@ import type { Page } from '@/features/lists/list-query'
 
 import type { JobDao } from '../dao/job-dao.ts'
 import type { Actor } from '../domain/actor.ts'
+import { sleep } from '../domain/sleep.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import { requireOwned } from '../domain/ownership.ts'
@@ -64,20 +65,6 @@ export function toView(job: JobRecord): JobView {
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
   }
-}
-
-function sleep(milliseconds: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, milliseconds)
-    signal?.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer)
-        resolve()
-      },
-      { once: true },
-    )
-  })
 }
 
 /** Queues Jobs and lets their owner look at them, cancel them and wait for them. */
@@ -204,6 +191,23 @@ export class JobService {
       if (views.every(({ state }) => isTerminal(state))) return
       await sleep(interval, signal)
     }
+  }
+
+  /** The Job once it ended, or as it is after `waitMs` or when `signal` aborts, whichever comes first. */
+  async waitUpTo(
+    actor: Actor,
+    id: string,
+    waitMs: number,
+    signal?: AbortSignal,
+  ): Promise<JobView> {
+    const timeout = AbortSignal.timeout(waitMs)
+    const stop =
+      signal === undefined ? timeout : AbortSignal.any([timeout, signal])
+    let latest = await this.get(actor, id)
+    for await (const views of this.follow(actor, [id], stop)) {
+      latest = views[0] ?? latest
+    }
+    return latest
   }
 
   /** Waits for one Job to end. Returns it when it finished; fails with `JobFailedError` when it failed or was cancelled. */

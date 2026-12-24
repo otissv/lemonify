@@ -6,6 +6,7 @@ import { apiContract } from '@/features/api/contract'
 import { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import { createApi } from '../api/api.ts'
 import { describeOwnApi } from '../api/own-api-document.ts'
+import { MemoryAgentAccessDao } from '../dao/memory/agent-access-dao.ts'
 import { MemoryApiKeyDao } from '../dao/memory/api-key-dao.ts'
 import { MemoryCaptionDao } from '../dao/memory/caption-dao.ts'
 import { MemoryDocumentDao } from '../dao/memory/document-dao.ts'
@@ -22,7 +23,10 @@ import { MemoryTextDao } from '../dao/memory/text-dao.ts'
 import { MemoryUserDao } from '../dao/memory/user-dao.ts'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
+import type { AgentToken } from '../domain/agent.ts'
 import { systemClock, uuidGenerator } from '../domain/clock.ts'
+import { AgentAccessHandler } from '../handlers/agent-access-handler.ts'
+import { agentHandlers } from '../handlers/agent-handlers.ts'
 import { AiToolHandler } from '../handlers/ai-tool-handler.ts'
 import { ApiDocumentHandler } from '../handlers/api-document-handler.ts'
 import { ApiKeyHandler } from '../handlers/api-key-handler.ts'
@@ -59,9 +63,14 @@ import { ResultHandler } from '../handlers/result-handler.ts'
 import { TransparencyMaskHandler } from '../handlers/transparency-mask-handler.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
+import { createMcpEndpoint } from '../mcp/mcp-endpoint.ts'
+import type { McpEndpoint } from '../mcp/mcp-endpoint.ts'
 import { AiToolService } from '../services/ai-tool-service.ts'
 import type { AiToolList } from '../services/ai-tool-service.ts'
 import { ApiDocumentService } from '../services/api-document-service.ts'
+import { AgentAccessService } from '../services/agent-access-service.ts'
+import { agentServices } from '../services/agent-services.ts'
+import type { AgentServices } from '../services/agent-services.ts'
 import { ApiKeyService } from '../services/api-key-service.ts'
 import { AuthService } from '../services/auth-service.ts'
 import { CaptionService } from '../services/caption-service.ts'
@@ -73,6 +82,7 @@ import { IdempotencyService } from '../services/idempotency-service.ts'
 import { JobService } from '../services/job-service.ts'
 import { KeybindingService } from '../services/keybinding-service.ts'
 import { LutService } from '../services/lut-service.ts'
+import type { PreviewCopyService } from '../services/preview-copy-service.ts'
 import { RealtimeService } from '../services/realtime-service.ts'
 import { ResultService } from '../services/result-service.ts'
 import { SearchService } from '../services/search-service.ts'
@@ -92,6 +102,7 @@ import {
 } from './fakes.ts'
 import { unused } from './unused.ts'
 
+const SITE_URL = 'http://localhost:3000'
 export const API_URL = 'http://localhost/api/v1'
 const ADDRESS = '127.0.0.1'
 export const DEFAULT_SCRIPT = 'latin'
@@ -103,6 +114,9 @@ export const REALTIME_URL = 'ws://localhost:4001'
 export const SEARCH_MODEL = 'search'
 /** Nothing works a search text out here, so a search by meaning soon gives up. */
 const SEARCH_WAIT_MS = 20
+/** Nothing runs the jobs here, so an agent soon hears that they wait. */
+const AGENT_WAITS = { lookMs: 20, workMs: 20, runCheckMs: 5 }
+const QUESTION_KEY = new Uint8Array(32).fill(7)
 const NO_LIMIT = Number.MAX_SAFE_INTEGER
 
 /** What a test can stand in for; the services that need files or the database in one piece are not made here. */
@@ -124,6 +138,9 @@ export type ApiStandIns = {
   paintBucket?: Partial<ConstructorParameters<typeof PaintBucketHandler>[0]>
   portraitFocus?: Partial<ConstructorParameters<typeof PortraitFocusHandler>[0]>
   previewCopies?: Partial<ConstructorParameters<typeof PreviewCopyHandler>[0]>
+  overviews?: Partial<
+    Pick<PreviewCopyService, 'sourceOverview' | 'resultOverview'>
+  >
   transparencyMasks?: Partial<
     ConstructorParameters<typeof TransparencyMaskHandler>[0]
   >
@@ -137,6 +154,9 @@ export type ApiStandIns = {
 export class ApiHarness {
   /** Who is asking; null for someone who is not signed in. */
   actor: Actor | null = { userId: 'ann', name: 'Ann' }
+  /** What the token of the agent asking says; null for one with no good token. */
+  agent: AgentToken | null = null
+  readonly rateLimiter = new MemoryRateLimiter(() => 0)
   readonly logger = new MemoryLogger()
   readonly changes = new RecordingPublisher()
   readonly store = new MemoryStore()
@@ -152,6 +172,23 @@ export class ApiHarness {
   readonly results = new MemoryResultDao()
   readonly resultFiles = new MemoryResultStore()
   readonly users = new MemoryUserDao()
+  readonly agentDao = new MemoryAgentAccessDao()
+  /** Every address is an agent's here, which calls itself Helper. */
+  readonly agents = new AgentAccessService({
+    agents: this.agentDao,
+    users: this.users,
+    directory: {
+      findAgent: async (address) => {
+        this.agentDao.addAgent(address, 'Helper')
+        return { name: 'Helper' }
+      },
+    },
+    resource: `${SITE_URL}/mcp`,
+    clock: systemClock,
+    ids: uuidGenerator,
+    changes: this.changes,
+    logger: this.logger,
+  })
   readonly apiKeys = new ApiKeyService({
     keys: new MemoryApiKeyDao(),
     users: this.users,
@@ -161,6 +198,10 @@ export class ApiHarness {
     logger: this.logger,
   })
   api: DescribedApi
+  /** What agents use, over the same data. */
+  mcp: McpEndpoint = unused('mcp')
+  /** The services behind those tools. */
+  forAgents: AgentServices = unused('forAgents')
   workflows: WorkflowService = unused('workflows')
   jobs: JobService = unused('jobs')
 
@@ -198,6 +239,7 @@ export class ApiHarness {
     paintBucket = {},
     portraitFocus = {},
     previewCopies = {},
+    overviews = {},
     transparencyMasks = {},
     resultByteLimit = NO_LIMIT,
     strokeByteLimit = NO_LIMIT,
@@ -282,19 +324,65 @@ export class ApiHarness {
       previewCopies: new RecordingPreviewCopies(),
       newPictures: [],
     })
+    const createFrom = new CreateFromService({ documents, workflows, sources })
+    const aiToolOffers = new AiToolService(aiTools)
+    const lutService = new LutService({
+      luts,
+      documents: documentDao,
+      workflows: workflowDao,
+      store: this.lutFiles,
+      clock: systemClock,
+      ids: uuidGenerator,
+      maxUploadBytes: uploadByteLimit,
+      changes,
+      catalogue: STANDARD_CATALOGUE,
+    })
+    this.forAgents = agentServices(
+      {
+        createFrom,
+        documents,
+        jobs,
+        results,
+        search,
+        workflows,
+        aiTools: aiToolOffers,
+        luts: lutService,
+        masks: unused('onnxMasks', onnxMasks),
+        portraitFocus: unused('portraitFocus', portraitFocus),
+        previewCopies: unused('overviews', overviews),
+        renders: unused('renders', renders),
+        sources: images,
+      },
+      uuidGenerator,
+      AGENT_WAITS,
+    )
+    this.mcp = createMcpEndpoint({
+      auth: {
+        withAgent: async (_request, run) =>
+          (this.agent === null ? null : await run(this.agent)) ??
+          new Response(null, { status: 401 }),
+      },
+      agents: this.agents,
+      handlers: agentHandlers(this.forAgents),
+      rateLimiter: this.rateLimiter,
+      logger: this.logger,
+      siteUrl: SITE_URL,
+      questionKey: QUESTION_KEY,
+    })
     return {
       guard: {
         auth: { getActor: async () => this.actor },
         keys: this.apiKeys,
         logger: this.logger,
-        rateLimiter: new MemoryRateLimiter(() => 0),
+        rateLimiter: this.rateLimiter,
       },
       idempotency: new IdempotencyService({
         keys: new MemoryIdempotencyDao(),
         clock: systemClock,
       }),
       handlers: {
-        aiTools: new AiToolHandler(new AiToolService(aiTools)),
+        agents: new AgentAccessHandler(this.agents),
+        aiTools: new AiToolHandler(aiToolOffers),
         apiDocument: new ApiDocumentHandler(
           new ApiDocumentService(describeOwnApi),
         ),
@@ -311,9 +399,7 @@ export class ApiHarness {
         chosenImages: new ChosenImagesHandler(
           new ChosenImagesService({ sources, search, documents, workflows }),
         ),
-        createFrom: new CreateFromHandler(
-          new CreateFromService({ documents, workflows, sources }),
-        ),
+        createFrom: new CreateFromHandler(createFrom),
         credits: new CreditHandler(new CreditService()),
         documents: new DocumentHandler(documents),
         jobs: new JobHandler(jobs),
@@ -325,19 +411,7 @@ export class ApiHarness {
           }),
         ),
         lutExports: new LutExportHandler(lutExports),
-        luts: new LutHandler(
-          new LutService({
-            luts,
-            documents: documentDao,
-            workflows: workflowDao,
-            store: this.lutFiles,
-            clock: systemClock,
-            ids: uuidGenerator,
-            maxUploadBytes: uploadByteLimit,
-            changes,
-            catalogue: STANDARD_CATALOGUE,
-          }),
-        ),
+        luts: new LutHandler(lutService),
         onnxModels: new OnnxModelHandler(onnxModels),
         realtime: new RealtimeHandler(new RealtimeService(REALTIME_URL)),
         renders: new RenderHandler(unused('renders', renders)),

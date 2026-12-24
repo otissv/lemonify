@@ -46,11 +46,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   },
   beforeLoad: async ({
     context: { queryClient },
-    location: { pathname },
+    location: { pathname, search },
     preload,
   }) => {
     const actor = await signedInActor(queryClient, { pathname, preload })
-    guardSession(actor, pathname)
+    guardSession(actor, { pathname, search })
     return { actor }
   },
   staleTime: Infinity,

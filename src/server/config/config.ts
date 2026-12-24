@@ -61,6 +61,17 @@ const DatabaseEnvironmentSchema = z.object({
 })
 
 /** The variables the app reads; all but the POSTGRES_ settings, and the R2_ ones (`r2Config`), are optional. */
+const THIS_MACHINE = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+function isHttpsOrThisMachine(address: string): boolean {
+  if (!URL.canParse(address)) return false
+  const { protocol, hostname } = new URL(address)
+  return (
+    protocol === 'https:' ||
+    (protocol === 'http:' && THIS_MACHINE.has(hostname))
+  )
+}
+
 const EnvironmentSchema = DatabaseEnvironmentSchema.extend({
   /** The port the website listens on; the addresses below follow it unless they are set. */
   PORT: z.preprocess(
@@ -98,7 +109,13 @@ const EnvironmentSchema = DatabaseEnvironmentSchema.extend({
   ),
   LEMONIFY_RATE_LIMIT_MULTIPLIER: positiveInteger(1000).default(1),
   LEMONIFY_AUTH_SECRET: z.string().min(32).optional(),
-  LEMONIFY_BASE_URL: z.url().optional(),
+  LEMONIFY_BASE_URL: z
+    .url()
+    .refine(isHttpsOrThisMachine, {
+      error:
+        'a site other machines reach needs an https:// address: people and agents sign in there.',
+    })
+    .optional(),
   LEMONIFY_TRUSTED_ORIGINS: z.string().default(''),
   LEMONIFY_REALTIME_PORT: positiveInteger(65_535).optional(),
   LEMONIFY_REALTIME_HOST: z.string().min(1).default('127.0.0.1'),

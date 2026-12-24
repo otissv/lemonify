@@ -382,3 +382,38 @@ describe('PreviewCopyService.resultInfo and resultTile', () => {
     expect(await copyJobs()).toEqual([])
   })
 })
+
+describe('PreviewCopyService overviews', () => {
+  it('are the whole image or result, made small, whatever kind of result it is', async () => {
+    const result = await addResult(ResultKind.Export, EXPORT_KEY)
+    await storeCopy(EXPORT_KEY)
+
+    for (const seen of [
+      await service.sourceOverview(ANN, source.id),
+      await service.resultOverview(ANN, result.id),
+    ]) {
+      expect(seen).toMatchObject(COPY_SIZE)
+      const { size } = await pixelsOf(seen)
+      expect(size).toEqual([COPY_SIZE.width, COPY_SIZE.height])
+    }
+  })
+
+  it('are only their owner’s', async () => {
+    const result = await addResult(ResultKind.Export, EXPORT_KEY)
+
+    await expect(service.sourceOverview(BEA, source.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+    await expect(service.resultOverview(BEA, result.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
+  })
+
+  it('say to ask again when the copy is not made in time', async () => {
+    mode = 'hold'
+
+    await expect(service.sourceOverview(ANN, source.id)).rejects.toBeInstanceOf(
+      UnavailableError,
+    )
+  })
+})

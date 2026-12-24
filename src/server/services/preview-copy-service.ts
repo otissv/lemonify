@@ -21,14 +21,15 @@ import { RenderKind } from '../tools/render-store.ts'
 import type { RenderStore } from '../tools/render-store.ts'
 import { StoredPyramids, tileAddressOf } from '../tools/stored-pyramids.ts'
 import type { EncodedTile } from '../tools/stored-pyramids.ts'
+import type { SmallPicture } from '../tools/small-picture.ts'
 import type { JobService } from './job-service.ts'
-import type { JobView } from '@/features/jobs/job-view'
 
 /** How long a request for a copy that is not made yet waits for a CPU worker to make it (decision 21 of the browser preview to-do). */
 export const PREVIEW_COPY_WAIT_MS = 60_000
 
 const MISSING_SOURCE = 'That image does not exist.'
 const MISSING_RESULT = 'That AI result does not exist.'
+const NO_SUCH_RESULT = 'That result does not exist.'
 const NOT_READY = 'The preview copy is not ready yet. Try again.'
 const NOT_MADE = 'The preview copy could not be made.'
 
@@ -150,6 +151,41 @@ export class PreviewCopyService implements PreviewCopyRequests {
     )
   }
 
+  /** The whole of the User's uploaded image, small enough to look at. */
+  async sourceOverview(
+    actor: Actor,
+    sourceId: string,
+    signal?: AbortSignal,
+  ): Promise<SmallPicture> {
+    const wanted = await this.#sourceWanted(actor, sourceId)
+    return this.#overview(actor, wanted, signal)
+  }
+
+  /** The whole of any of the User's Results, small enough to look at: an AI step's, an export or an image of a run. */
+  async resultOverview(
+    actor: Actor,
+    resultId: string,
+    signal?: AbortSignal,
+  ): Promise<SmallPicture> {
+    const { key } = requireOwned(
+      actor,
+      await this.#deps.results.findById(resultId),
+      NO_SUCH_RESULT,
+    )
+    const image = { of: PreviewCopyOf.Result, key } as const
+    return this.#overview(actor, { image, key }, signal)
+  }
+
+  #overview(
+    actor: Actor,
+    wanted: Wanted,
+    signal: AbortSignal | undefined,
+  ): Promise<SmallPicture> {
+    return this.#ready(actor, wanted, signal, () =>
+      this.#pyramids.overview(RenderKind.PreviewCopy, wanted.key),
+    )
+  }
+
   #sourceWanted(actor: Actor, sourceId: string): Promise<Wanted> {
     return this.#wanted(actor, { of: PreviewCopyOf.Source, sourceId })
   }
@@ -228,15 +264,14 @@ export class PreviewCopyService implements PreviewCopyRequests {
     jobId: string,
     signal: AbortSignal | undefined,
   ): Promise<void> {
-    const timeout = AbortSignal.timeout(this.#deps.waitMs)
-    const stop =
-      signal === undefined ? timeout : AbortSignal.any([timeout, signal])
-    let latest: JobView | undefined
-    for await (const views of this.#deps.jobs.follow(actor, [jobId], stop)) {
-      latest = views[0] ?? latest
-    }
-    if (latest?.state === JobState.Done) return
-    if (latest === undefined || !isTerminal(latest.state)) {
+    const { state } = await this.#deps.jobs.waitUpTo(
+      actor,
+      jobId,
+      this.#deps.waitMs,
+      signal,
+    )
+    if (state === JobState.Done) return
+    if (!isTerminal(state)) {
       throw new UnavailableError(NOT_READY)
     }
     throw new UnavailableError(NOT_MADE)

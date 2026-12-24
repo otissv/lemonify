@@ -1,6 +1,6 @@
 # API design
 
-All of it is built but for agents over MCP and what running it needs; the [API to-do](api-todo.md) lists what is left. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
+All of it is built but for what running it needs; the [API to-do](api-todo.md) lists what is left. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
 
 ## Decisions
 
@@ -66,7 +66,7 @@ Middleware works out who is asking and puts the user, and whether they may only 
 - **API keys** (built): the person makes one in their account settings or with the CLI, names it, chooses read only or full access, and can cancel it at any time. The key is shown once and only its hash is stored. Each key has its own rate limits. How a key is checked is in [authentication](authentication.md#api-keys).
 - **CSRF** checks are for the session cookie only; a key or an OAuth token is never sent by a browser on its own.
 - A key or an agent cannot make API keys, approve agents or change the account; only the signed-in person can.
-- The installed Better Auth (1.7.25) has no OAuth server plugin in its own package. Check its separate package before building one. API keys are our own, for the reasons in [authentication](authentication.md#api-keys).
+- **Agents** (built): Better Auth's own packages for OAuth servers and MCP, at the version of Better Auth itself (1.7.25), sign agents in as the MCP specification of 2026-07-28 asks. The person approves an agent on the website, chooses read only or full access, and can remove it at any time. How is in [authentication](authentication.md#agents); what agents can do is in [Agents over MCP](#agents-over-mcp). API keys are our own, for the reasons in [authentication](authentication.md#api-keys).
 
 ### How the layers are kept
 
@@ -104,17 +104,17 @@ One handler for each service. "Summary" means only what a list shows.
 
 ### Users and settings
 
-| Endpoint                                         | Handler → service                                 | Returns                                                              |
-| ------------------------------------------------ | ------------------------------------------------- | -------------------------------------------------------------------- |
-| `GET /users/me`                                  | `UserHandler` → `UserService`                     | Id, name, email                                                      |
-| `GET /auth/options`, `/auth/*`                   | `AuthHandler` → `AuthService` (over Better Auth)  | Whether email is on; sign-in, sign-up, reset                         |
-| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService`                 | Each key's name, access and when it was last used; the new key, once |
-| `GET /agents`, `DELETE /agents/{id}`             | `AgentAccessHandler` → `AgentAccessService` (new) | The agents the person approved                                       |
-| `GET`, `PUT /keybindings`                        | `KeybindingHandler` → `KeybindingService`         | The shortcuts in force                                               |
-| `GET`, `PUT /text-script`                        | `TextReadingHandler` → `TextReadingService`       | The script text is read in, and the choices                          |
-| `GET /openapi.json`                              | `ApiDocumentHandler` → `ApiDocumentService`       | The OpenAPI document                                                 |
-| `GET /realtime`                                  | `RealtimeHandler` → `RealtimeService`             | Where to connect for live updates                                    |
-| `GET /credits`                                   | `CreditHandler` → `CreditService`                 | Who made the models and LUTs                                         |
+| Endpoint                                         | Handler → service                                | Returns                                                              |
+| ------------------------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------- |
+| `GET /users/me`                                  | `UserHandler` → `UserService`                    | Id, name, email                                                      |
+| `GET /auth/options`, `/auth/*`                   | `AuthHandler` → `AuthService` (over Better Auth) | Whether email is on; sign-in, sign-up, reset                         |
+| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService`                | Each key's name, access and when it was last used; the new key, once |
+| `GET /agents`, `DELETE /agents/{id}`             | `AgentAccessHandler` → `AgentAccessService`      | The agents the person approved                                       |
+| `GET`, `PUT /keybindings`                        | `KeybindingHandler` → `KeybindingService`        | The shortcuts in force                                               |
+| `GET`, `PUT /text-script`                        | `TextReadingHandler` → `TextReadingService`      | The script text is read in, and the choices                          |
+| `GET /openapi.json`                              | `ApiDocumentHandler` → `ApiDocumentService`      | The OpenAPI document                                                 |
+| `GET /realtime`                                  | `RealtimeHandler` → `RealtimeService`            | Where to connect for live updates                                    |
+| `GET /credits`                                   | `CreditHandler` → `CreditService`                | Who made the models and LUTs                                         |
 
 ### Documents
 
@@ -309,22 +309,40 @@ The server gives each request an id; one a caller sends is not used. It is in th
 
 Each limit is a burst and then a steady rate: one more is allowed every so often, so a person who used up a burst waits a moment, not a minute. The rules are in `src/server/limits/rate-limits.ts`. They are kept in Valkey by one script that runs whole and uses Valkey's own clock, so every web server shares them and a restart does not clear them. Only commands Redis has too are used.
 
-| Limit        | Burst | One more every | Counts                                                                           |
-| ------------ | ----- | -------------- | -------------------------------------------------------------------------------- |
-| `default`    | 300   | 0.2 s          | Every request not named below                                                    |
-| `queue`      | 120   | 0.5 s          | Starting a render or an export                                                   |
-| `ai`         | 60    | 1 s            | Starting an AI job or a workflow run                                             |
-| `picture`    | 3000  | 0.02 s         | Pictures, tiles and LUT files                                                    |
-| `upload`     | 30    | 2 s            | Uploading, and exporting or importing a document file                            |
-| `realtime`   | 60    | 1 s            | Connecting for live updates                                                      |
-| `auth`       | 30    | 2 s            | Every sign-in route, by address                                                  |
-| `authEmail`  | 5     | 3 min          | Routes that send an email, by address                                            |
-| `authTarget` | 3     | 20 min         | Emails about one address, whoever asks; only a hash of it is kept                |
-| `work`       | 1200  | 0.05 s         | A person's or a key's work: a picture 0, a change 1, a render or upload 5, AI 20 |
+| Limit        | Burst | One more every | Counts                                                                                       |
+| ------------ | ----- | -------------- | -------------------------------------------------------------------------------------------- |
+| `default`    | 300   | 0.2 s          | Every request not named below                                                                |
+| `queue`      | 120   | 0.5 s          | Starting a render or an export                                                               |
+| `ai`         | 60    | 1 s            | Starting an AI job or a workflow run                                                         |
+| `picture`    | 3000  | 0.02 s         | Pictures, tiles and LUT files                                                                |
+| `upload`     | 30    | 2 s            | Uploading, and exporting or importing a document file                                        |
+| `realtime`   | 60    | 1 s            | Connecting for live updates                                                                  |
+| `auth`       | 30    | 2 s            | Every sign-in route, by address                                                              |
+| `agentAuth`  | 300   | 0.2 s          | What an agent's servers ask to sign in: its token, the keys and the addresses, by address    |
+| `authEmail`  | 5     | 3 min          | Routes that send an email, by address                                                        |
+| `authTarget` | 3     | 20 min         | Emails about one address, whoever asks; only a hash of it is kept                            |
+| `work`       | 1200  | 0.05 s         | A person's, a key's or an agent's work: a picture 0, a change 1, a render or upload 5, AI 20 |
 
-An address is counted before the body is read or anyone is looked up; then the person, or the API key in their place, and the work are counted together, and nothing is taken when either refuses. An endpoint names its kind in its contract. Answers say what is left in `RateLimit-Policy` and `RateLimit`, the fields of the IETF draft, and a refusal says when to try again in `Retry-After`.
+An address is counted before the body is read or anyone is looked up; then the person, or the API key or agent in their place, and the work are counted together, and nothing is taken when either refuses. An endpoint names its kind in its contract. Answers say what is left in `RateLimit-Policy` and `RateLimit`, the fields of the IETF draft, and a refusal says when to try again in `Retry-After`.
 
 While Valkey cannot be reached, signing in, signing up and sending email are refused with a 503, since nothing would slow a person guessing passwords. Everything a signed-in person does is let through, changes included: the caps on waiting jobs and storage are in the database and still hold. Reading who is signed in and signing out go on working.
+
+### Agents over MCP
+
+Agents use one address, `POST /mcp` (decision 15), which `src/server/mcp` answers with the official MCP package. Each request stands alone: no session is kept, so any web server can answer the next one. An app of an older revision of the protocol is answered too, but cannot be asked questions.
+
+| Part                           | Where                                                                                                                                                                                                             |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The endpoint                   | `mcp-endpoint.ts`: the address's limit, the token, that the agent is still approved, the agent's own limits, then the tools                                                                                       |
+| The tools                      | `tools/*.ts`, each the size of a task and not of an endpoint, such as `edit`, `look_at` or `run_workflow`; `describe_edits` gives the exact shape of a change when it is needed, so the list of tools stays short |
+| Their handlers                 | `src/server/handlers/agent-*-handler.ts`, thin like the API's and held to the same tests (decision 18)                                                                                                            |
+| Services for work of that size | `src/server/services/agent-*-service.ts`: several edits in one call, work that is waited for a little, pictures small enough for a model to look at; all through the services the website uses                    |
+
+An agent has limits of its own, apart from its person's and other agents'. Every request takes from `default`, and every use of a tool from `work`, since an app of an older revision can send many uses in one request. A tool that draws, exports or runs AI takes what the same work costs on the website too. Past that the tool answers in words when to go on.
+
+A read only agent that calls a tool that changes something gets a 403 that says which access it lacks, so its app can ask the person for more. A tool answers a refusal in words, with the values that were wrong, since an agent puts its call right from them; anything that broke inside is only in the log.
+
+**Before anything is deleted, the person is asked.** `delete` is the one tool that deletes. It first answers with a question that names what would go, which the agent's app shows its person, and deletes only when it is called again with their yes. The question carries a signed state: it says which call it was about, lasts ten minutes and belongs to one agent of one person, so a yes cannot be made up, used for something else or passed on. An app that cannot ask its person is told to send them to the website, and nothing is deleted. The yes comes from the agent's app, so it is as honest as the app the person approved: the question guards against an agent's mistakes, and read only access and removing it against an app that is not trusted.
 
 ### Versions
 

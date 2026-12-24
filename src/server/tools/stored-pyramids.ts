@@ -6,8 +6,10 @@ import {
 import type { PyramidInfo, TileAddress } from '@/lib/images/tile-pyramid'
 
 import { NotFoundError } from '../errors.ts'
-import { encodeTile, readTile } from './pyramid-file.ts'
+import { encodeTile, readOverview, readTile } from './pyramid-file.ts'
 import type { RenderKind, RenderStore } from './render-store.ts'
+import { SMALL_PICTURE_SIDE, smallPictureOf } from './small-picture.ts'
+import type { SmallPicture } from './small-picture.ts'
 
 export const TILE_MEDIA_TYPE = 'image/webp'
 
@@ -78,6 +80,24 @@ export class StoredPyramids {
         tile.row,
       )
       return { data: await encodeTile(pixels), mediaType: TILE_MEDIA_TYPE }
+    } catch (error) {
+      if (isMissing(error)) return undefined
+      throw error
+    }
+  }
+
+  /** The whole stored picture, made small enough to look at; undefined when it is not stored, even when the cache lets it go while it is read. */
+  async overview(
+    kind: RenderKind,
+    key: string,
+  ): Promise<SmallPicture | undefined> {
+    const stored = await this.#stored(kind, key)
+    if (stored === undefined) return undefined
+    const { width, height } = stored.info
+    const size = { width, height }
+    try {
+      const pixels = await readOverview(stored.file, size, SMALL_PICTURE_SIDE)
+      return await smallPictureOf(pixels, size)
     } catch (error) {
       if (isMissing(error)) return undefined
       throw error

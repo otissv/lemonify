@@ -76,10 +76,10 @@ Each through all four layers, with the website moved to it and its server functi
 
 ## 6. MCP
 
-- [ ] Check Better Auth's separate OAuth server package against the installed version and the current MCP specification.
-- [ ] Sign-in with OAuth: the person approves an agent, sees the approved ones and removes them, on the website and in the CLI (decision 23).
-- [ ] Tools the size of a task, through thin handlers of their own that call the services (decision 18).
-- [ ] Limits by cost for each agent, and a confirmation before a tool deletes anything.
+- [x] Check Better Auth's separate OAuth server package against the installed version and the current MCP specification. It fits both, so it is used: 1.7.25, like Better Auth, and the specification of 2026-07-28. Agents are known by an address they publish; registering is off ([authentication](authentication.md#agents)).
+- [x] Sign-in with OAuth: the person approves an agent, sees the approved ones and removes them, on the website and in the CLI (decision 23).
+- [x] Tools the size of a task, through thin handlers of their own that call the services (decision 18), at `/mcp`.
+- [x] Limits by cost for each agent, and a confirmation before a tool deletes anything. An app that cannot ask its person cannot delete.
 
 ## 7. Running it
 

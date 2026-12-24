@@ -23,6 +23,7 @@ const NOTHING_CHANGED: KeybindingsFile = { version: 1, bindings: {} }
 const TRIED_IN: Record<keyof typeof apiContract, string> = {
   aiLayerTools: 'pictures-and-tools-api',
   aiModels: 'server-facts-api',
+  agents: 'agents-api',
   aiSteps: 'pictures-and-tools-api',
   aiTools: 'server-facts-api',
   apiDocument: 'server-facts-api',

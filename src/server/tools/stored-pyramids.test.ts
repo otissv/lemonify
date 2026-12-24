@@ -145,4 +145,24 @@ describe('StoredPyramids', () => {
       }),
     ).toBeUndefined()
   })
+
+  it('gives the whole picture small enough to look at, with its own size', async () => {
+    const big = { width: 2100, height: 60 }
+    const target = await renders.reserve(RenderKind.PreviewTiles, KEY)
+    const data = Buffer.alloc(big.width * big.height * 4, 255)
+    await writePyramid({ data, ...big }, target.partial)
+    await renders.commit(target, big)
+
+    const small = await pyramids.overview(RenderKind.PreviewTiles, KEY)
+
+    expect(small).toMatchObject({ ...big, mediaType: TILE_MEDIA_TYPE })
+    const shown = await sharp(small?.data).metadata()
+    expect([shown.width, shown.height]).toEqual([525, 15])
+  })
+
+  it('has nothing to show of a picture that is not stored', async () => {
+    expect(
+      await pyramids.overview(RenderKind.PreviewTiles, KEY),
+    ).toBeUndefined()
+  })
 })
