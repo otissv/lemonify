@@ -97,7 +97,7 @@ export class WebGl2Renderer implements Renderer {
     checkTextureSize(size, this.maxTextureSize)
     if (format === TextureFormat.Rgba32Float && !this.#drawsFloats) {
       throw new RenderEngineError(
-        'This GPU cannot draw into float textures (EXT_color_buffer_float), which strokes need.',
+        'This GPU cannot draw into float textures (EXT_color_buffer_float), which strokes and LUT recipes need.',
       )
     }
     const gl = this.context

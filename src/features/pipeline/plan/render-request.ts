@@ -348,6 +348,9 @@ function addLutPaths(
 ): void {
   for (const { step, base, inner } of steps) {
     if (step.kind === 'lut') paths.add(step.lut)
+    if (step.kind === 'recipe')
+      for (const held of step.steps)
+        if (held.kind === 'lut') paths.add(held.lut)
     addLutPaths(base ?? [], paths)
     addLutPaths(inner ?? [], paths)
   }

@@ -10,6 +10,10 @@ import {
   LIGHTNESS_BLUR,
   LUT,
   MOVE,
+  RECIPE_BLEND,
+  RECIPE_CLOSE,
+  RECIPE_COLOUR,
+  RECIPE_LUT,
   SHARPEN,
   SRGB8,
 } from '@/features/render-engine/webgpu/webgpu-step-shaders'
@@ -376,12 +380,8 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `
 
-const COMPOSITE = /* wgsl */ `
-/** Rounds down to a whole 8-bit level, as libvips casts its float result. */
-fn level(value: f32) -> f32 {
-  return clamp(floor(value * 255.0 + 0.001) / 255.0, 0.0, 1.0);
-}
-
+/** One channel of each blend mode, by its place in LAYER_BLENDS, source over below. */
+const BLEND_CHANNEL = /* wgsl */ `
 fn blendChannel(mode: i32, s: f32, b: f32) -> f32 {
   switch mode {
     case 1: { return s * b; }
@@ -409,6 +409,13 @@ fn blendChannel(mode: i32, s: f32, b: f32) -> f32 {
     case 11: { return s + b - 2.0 * s * b; }
     default: { return s; }
   }
+}
+`
+
+const COMPOSITE = /* wgsl */ `
+/** Rounds down to a whole 8-bit level, as libvips casts its float result. */
+fn level(value: f32) -> f32 {
+  return clamp(floor(value * 255.0 + 0.001) / 255.0, 0.0, 1.0);
 }
 
 @fragment
@@ -1091,7 +1098,7 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.Enlarge]: ENCODING + ENLARGE,
   [RenderProgram.Rotate]: ENCODING + ROTATE,
   [RenderProgram.Move]: MOVE,
-  [RenderProgram.Composite]: COMPOSITE,
+  [RenderProgram.Composite]: BLEND_CHANNEL + COMPOSITE,
   [RenderProgram.Dab]: STROKE_LEVELS + DAB_VERTEX + DAB,
   [RenderProgram.StrokeOpen]: STROKE_OPEN,
   [RenderProgram.LayStroke]: STROKE_LEVELS + LAY_STROKE,
@@ -1113,6 +1120,10 @@ const BODIES: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.ClipMix]: PREMULTIPLIED_HELPERS + CLIP_MIX,
   [RenderProgram.Colour]: SRGB8 + COLOUR,
   [RenderProgram.Lut]: LUT,
+  [RenderProgram.RecipeColour]: SRGB8 + RECIPE_COLOUR,
+  [RenderProgram.RecipeLut]: RECIPE_LUT,
+  [RenderProgram.RecipeBlend]: BLEND_CHANNEL + RECIPE_BLEND,
+  [RenderProgram.RecipeClose]: RECIPE_CLOSE,
   [RenderProgram.Convolve]: ENCODING + CONVOLVE,
   [RenderProgram.FixedConvolve]: ENCODING + WINDOW + FIXED_CONVOLVE,
   [RenderProgram.Lightness]: ENCODING + SRGB8 + LIGHTNESS,
@@ -1157,6 +1168,10 @@ export const WEBGPU_SHADERS: Readonly<Record<RenderProgram, string>> = {
   [RenderProgram.ClipMix]: shader(RenderProgram.ClipMix),
   [RenderProgram.Colour]: shader(RenderProgram.Colour),
   [RenderProgram.Lut]: shader(RenderProgram.Lut),
+  [RenderProgram.RecipeColour]: shader(RenderProgram.RecipeColour),
+  [RenderProgram.RecipeLut]: shader(RenderProgram.RecipeLut),
+  [RenderProgram.RecipeBlend]: shader(RenderProgram.RecipeBlend),
+  [RenderProgram.RecipeClose]: shader(RenderProgram.RecipeClose),
   [RenderProgram.Convolve]: shader(RenderProgram.Convolve),
   [RenderProgram.FixedConvolve]: shader(RenderProgram.FixedConvolve),
   [RenderProgram.Lightness]: shader(RenderProgram.Lightness),

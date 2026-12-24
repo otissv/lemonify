@@ -55,7 +55,7 @@ export type PixelSource = z.infer<typeof PixelSourceSchema>
 export const TextureFormat = {
   /** 8-bit RGBA: every picture, as Sharp keeps its pixels. */
   Rgba8: 'rgba8',
-  /** 32-bit float RGBA: colour a stroke keeps unrounded between its steps, as libvips' composite and the server's smudge keep it. Never uploaded or read back. */
+  /** 32-bit float RGBA: colour a stroke or a LUT's recipe keeps unrounded between its steps, as the server keeps it. Never uploaded or read back. */
   Rgba32Float: 'rgba32float',
 } as const
 

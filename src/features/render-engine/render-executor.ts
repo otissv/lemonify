@@ -5,6 +5,7 @@ import {
 import { ChangePictures } from '@/features/render-engine/change-pictures'
 import { KeptDabs } from '@/features/render-engine/kept-dabs'
 import { nodeKey } from '@/features/render-engine/passes/node-key'
+import { PROGRAM_LAYOUTS } from '@/features/render-engine/programs'
 import { RenderCache } from '@/features/render-engine/render-cache'
 import {
   RenderNodeKind,
@@ -195,14 +196,21 @@ function drawMosaic(node: MosaicNode, resources: RenderResources): void {
 
 function drawPass(node: PassNode, resources: RenderResources): void {
   const inputs = node.inputs.map((key) => readTexture(node.key, key, resources))
-  drawInto(node.key, node, resources, (output) => {
-    resources.renderer.runPass({
-      program: node.program,
-      inputs,
-      uniforms: node.uniforms,
-      output,
-    })
-  })
+  const { float } = PROGRAM_LAYOUTS[node.program]
+  drawInto(
+    node.key,
+    node,
+    resources,
+    (output) => {
+      resources.renderer.runPass({
+        program: node.program,
+        inputs,
+        uniforms: node.uniforms,
+        output,
+      })
+    },
+    float === true ? TextureFormat.Rgba32Float : TextureFormat.Rgba8,
+  )
 }
 
 function drawStrokesNode(node: StrokesNode, resources: RenderResources): void {

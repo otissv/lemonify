@@ -149,6 +149,37 @@ describe('executeRender', () => {
     expect(renderer.created).toBe(created)
   })
 
+  it('draws a pass into the format its program is written in', () => {
+    const { renderer, pool, cache, dabs, changes } = setUp()
+    const target = drawOne(
+      {
+        nodes: [
+          ...NODES.slice(0, 1),
+          {
+            kind: RenderNodeKind.Pass,
+            key: 'float',
+            program: RenderProgram.RecipeBlend,
+            inputs: ['image', 'image'],
+            uniforms: [1, 0],
+            ...SIZE,
+          },
+          {
+            kind: RenderNodeKind.Pass,
+            key: 'closed',
+            program: RenderProgram.RecipeClose,
+            inputs: ['float'],
+            uniforms: [],
+            ...SIZE,
+          },
+        ],
+        targets: ['closed'],
+      },
+      { renderer, pool, cache, dabs, changes },
+    )
+    expect(cache.get('float')?.format).toBe(TextureFormat.Rgba32Float)
+    expect(target.format).toBe(TextureFormat.Rgba8)
+  })
+
   it('draws a pass at its own size with its uniforms', async () => {
     const { renderer, pool, cache, dabs, changes } = setUp()
     const target = drawOne(

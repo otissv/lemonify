@@ -2,7 +2,8 @@
  * The programs a pass can run. Each engine has its own shader for every one
  * (decision 1); what a program reads and takes is stated once, here.
  *
- * Every texture holds 8-bit RGBA. A program that can read or write colour
+ * Every texture holds 8-bit RGBA, unless the program's layout says it writes
+ * floats. A program that can read or write colour
  * premultiplied by alpha takes how each side holds it as a uniform, a
  * ColourEncoding, so a run of passes stays premultiplied between them and
  * every pass is kept in whole 8-bit levels, as libvips keeps each step of a
@@ -219,6 +220,19 @@ export const RenderProgram = {
    */
   Lut: 'lut',
   /**
+   * A step of a LUT's recipe pixel by pixel (`colourChange`): `Colour` in
+   * floating point, its input 8-bit or float, with nothing rounded or held
+   * to 0 to 1, and alpha kept. Uniforms: the operation, any but `Opacity`,
+   * then its numbers (see `ColourOperation`). Written to a float texture.
+   */
+  RecipeColour: 'recipe-colour',
+  /** `Lut` in floating point (`lookUpColour`): what the LUT gives is neither rounded nor held to 0 to 1. Inputs and uniforms as for `Lut`. Written to a float texture. */
+  RecipeLut: 'recipe-lut',
+  /** A recipe step's result (input 1) mixed over the colour before it (input 0), as `blendOver` mixes them, keeping the alpha of input 0. Uniforms: the opacity (0 to 1), and the blend mode's place in LAYER_BLENDS. Written to a float texture. */
+  RecipeBlend: 'recipe-blend',
+  /** What a recipe's last step gave, held to 0 to 1 and rounded to the nearest whole 8-bit level. No uniforms. */
+  RecipeClose: 'recipe-close',
+  /**
    * A region of a picture convolved as libvips' float conv convolves one
    * (Sharp's convolve, mild blur and mild sharpen, and a float Gaussian
    * blur): straight colour in, premultiplied in whole levels, each sum of
@@ -340,6 +354,14 @@ export const PROGRAM_LAYOUTS: Readonly<Record<RenderProgram, ProgramLayout>> = {
   [RenderProgram.ClipMix]: { inputs: 3, uniforms: 0 },
   [RenderProgram.Colour]: { inputs: 1, uniforms: COLOUR_UNIFORMS },
   [RenderProgram.Lut]: { inputs: 2, uniforms: 9 },
+  [RenderProgram.RecipeColour]: {
+    inputs: 1,
+    uniforms: COLOUR_UNIFORMS,
+    float: true,
+  },
+  [RenderProgram.RecipeLut]: { inputs: 2, uniforms: 9, float: true },
+  [RenderProgram.RecipeBlend]: { inputs: 2, uniforms: 2, float: true },
+  [RenderProgram.RecipeClose]: { inputs: 1, uniforms: 0 },
   [RenderProgram.Convolve]: { inputs: 2, uniforms: 11 },
   [RenderProgram.FixedConvolve]: {
     inputs: 2,

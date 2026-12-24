@@ -109,6 +109,30 @@ export function sampleLut(
   return out
 }
 
+/** Looks a colour of sRGB values up in the LUT in place, without rounding or holding what the LUT gives. */
+export function lookUpColour(
+  lut: Lut,
+  input: LutInput,
+  colour: [number, number, number],
+): void {
+  if (input === LutInput.Srgb) {
+    const [red, green, blue] = sampleLut(lut, ...colour)
+    colour[0] = red
+    colour[1] = green
+    colour[2] = blue
+    return
+  }
+  const [red, green, blue] = sampleLut(
+    lut,
+    srgbToLinear(colour[0]),
+    srgbToLinear(colour[1]),
+    srgbToLinear(colour[2]),
+  )
+  colour[0] = linearToSrgb(red)
+  colour[1] = linearToSrgb(green)
+  colour[2] = linearToSrgb(blue)
+}
+
 /** For each of the 256 levels of a channel, where it falls on the LUT's grid. */
 function positionsOf(lut: Lut, input: LutInput): Float64Array[] {
   return CHANNELS.map((channel) => {

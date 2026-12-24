@@ -29,7 +29,7 @@ The LUT lab is where users create, edit, check and organise LUTs. It covers ever
 | Layout            | Reference pictures with the before/after split, the step list and the chosen step's options, the views, the warnings, and **Save LUT**.                                                                                                                                                                                                                            |
 | Components        | Small parts that the page assembles, as [CLAUDE.md](../CLAUDE.md) asks. The curve editor, colour wheel, range picker, before/after split, picture grid, scopes, cube and warnings list know nothing about LUTs or the lab; what differs comes in as props or children, so documents, workflows and other tools can use them.                                       |
 | Grading tools     | Ordinary Lemonify steps, registered with the other step kinds, so documents and workflows get them too, with masks there. Each gives the same colours on the server and in both browser engines.                                                                                                                                                                   |
-| Baking            | The existing export service runs the grid through the recipe with the same code that draws the picture.                                                                                                                                                                                                                                                            |
+| Baking            | The export service runs every colour of the grid through the recipe in floating point (`applyRecipe`), with the formulas the browser engines draw the preview with.                                                                                                                                                                                                |
 | Saving            | **Save as new** adds a new library LUT with a copy of the recipe. **Save** replaces the LUT the lab opened, for the User's own LUTs only; standard LUTs are saved as new.                                                                                                                                                                                          |
 | Steps using a LUT | Replacing a LUT re-renders and live-updates every LUT step that uses it, as editing a shader does for shader steps ([shader lab to-do](shader-lab-todo.md)).                                                                                                                                                                                                       |
 | Cube view         | Draws a sample of grid points as dots moved from their input to their output colour, from the baked LUT.                                                                                                                                                                                                                                                           |
@@ -70,11 +70,11 @@ Decision 2 (what is a lab session stored as?) also settles what was decision 3 (
 
 ## 1. Precision (decision 11, how precisely are LUTs worked out?)
 
-Today `lut-bake.ts` runs the grid through the steps as an 8-bit picture and mixes the grid points that fall between two levels.
+A recipe runs in floating point from the grid to the saved LUT, and both browser engines draw one at the same precision ([layer pipeline](layer-pipeline.md#lut-steps-and-lut-export)). The page that shows the preview is section 6.
 
-- [ ] Tests first: a smooth ramp through several stacked steps bakes without the jumps 8-bit steps leave, and values below 0 or above 1 between steps are kept until the end.
-- [ ] Bake every colour step in floating point on the server, and keep export's results within tolerance of the picture the document draws.
-- [ ] Preview a recipe in the browser engines at the same precision.
+- [x] Tests first: a smooth ramp through several stacked steps bakes without the jumps 8-bit steps leave, and values below 0 or above 1 between steps are kept until the end.
+- [x] Bake every colour step in floating point on the server, and keep export's results within tolerance of the picture the document draws.
+- [x] Preview a recipe in the browser engines at the same precision.
 
 ## 2. Recipes (decision 2, what is a lab session stored as?)
 

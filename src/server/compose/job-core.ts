@@ -606,9 +606,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
   const lutExports = new LutExportService({
     documents: daos.documents,
     planner,
-    engine: imageEngine,
     luts,
-    workRoot: workDir(config),
   })
   const portraitDepths = new PortraitDepths({
     documents,

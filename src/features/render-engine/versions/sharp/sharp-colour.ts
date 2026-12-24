@@ -1,5 +1,7 @@
 import { COLOUR_NAMES } from '@/features/colour/colour-names'
 import { parseHex } from '@/features/colour/colour-value'
+import { lightToLab } from '@/features/colour/lab'
+import { srgbToLinear } from '@/features/luts/lut-lookup'
 import type { FillColour } from '@/features/render-engine/pictures/fill-picture'
 import { BYTE_MAX } from '@/lib/numbers'
 
@@ -59,56 +61,14 @@ export function sharpBackground(value: unknown): FillColour | undefined {
   return [r / BYTE_MAX, g / BYTE_MAX, b / BYTE_MAX, alpha / BYTE_MAX]
 }
 
-/** libvips' sRGB to XYZ, as its colourspace conversion has it, to four places. */
-const TO_XYZ = [
-  [0.4124, 0.3576, 0.1805],
-  [0.2126, 0.7152, 0.0722],
-  [0.0193, 0.1192, 0.9505],
-] as const
-
-/** The D65 white libvips' Lab is relative to. */
-const WHITE = [95.047, 100, 108.883] as const
-
-const LAB_KNEE = 0.008856
-const LAB_SLOPE = 7.787
-const LAB_OFFSET = 16 / 116
-const XYZ_SCALE = 100
-const A_SCALE = 500
-const B_SCALE = 200
-const SRGB_KNEE = 0.04045
-const SRGB_SLOPE = 12.92
-const SRGB_OFFSET = 0.055
-const SRGB_GAMMA = 2.4
-
-function linearLight(level: number): number {
-  const share = level / BYTE_MAX
-  if (share <= SRGB_KNEE) return share / SRGB_SLOPE
-  return ((share + SRGB_OFFSET) / (1 + SRGB_OFFSET)) ** SRGB_GAMMA
-}
-
-function labCurve(share: number): number {
-  return share > LAB_KNEE ? Math.cbrt(share) : LAB_SLOPE * share + LAB_OFFSET
-}
-
-type Triple = readonly [number, number, number]
-
-function xyzOf(light: Triple, row: Triple): number {
-  return XYZ_SCALE * (row[0] * light[0] + row[1] * light[1] + row[2] * light[2])
-}
-
 /** The a and b of a colour in CIE Lab, as libvips converts a float sRGB colour. */
 function labAb(colour: SharpRgba): { a: number; b: number } {
-  const light: Triple = [
-    linearLight(colour.r),
-    linearLight(colour.g),
-    linearLight(colour.b),
-  ]
-  const [toX, toY, toZ] = TO_XYZ
-  const [whiteX, whiteY, whiteZ] = WHITE
-  const fx = labCurve(xyzOf(light, toX) / whiteX)
-  const fy = labCurve(xyzOf(light, toY) / whiteY)
-  const fz = labCurve(xyzOf(light, toZ) / whiteZ)
-  return { a: A_SCALE * (fx - fy), b: B_SCALE * (fy - fz) }
+  const [, a, b] = lightToLab(
+    srgbToLinear(colour.r / BYTE_MAX),
+    srgbToLinear(colour.g / BYTE_MAX),
+    srgbToLinear(colour.b / BYTE_MAX),
+  )
+  return { a, b }
 }
 
 /** What the browser tints by. */

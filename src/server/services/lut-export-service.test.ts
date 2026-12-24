@@ -11,6 +11,7 @@ import { lutFromHald } from '@/features/luts/hald'
 import { STANDARD_CATALOGUE } from '../tools/standard-catalogue'
 import { identityLut } from '@/features/luts/lut'
 import type { Lut } from '@/features/luts/lut'
+import { applyLut, LutInput } from '@/features/luts/lut-lookup'
 import { createLutStep, LUT_GONE } from '@/features/luts/lut-step'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import type { PipelineStep } from '@/features/pipeline/pipeline'
@@ -32,7 +33,7 @@ import {
   RecordingPublisher,
   SequenceIds,
 } from '../testing/fakes'
-import { SharpImageEngine } from '../tools/image-engine'
+import { EngineTargetKind, SharpImageEngine } from '../tools/image-engine'
 import { FileRenderStore } from '../tools/render-store'
 import { testSourceStore } from '../testing/test-source-store'
 import { LutExportService } from './lut-export-service'
@@ -93,9 +94,7 @@ beforeEach(async () => {
   service = new LutExportService({
     documents,
     planner,
-    engine: new SharpImageEngine(),
     luts,
-    workRoot: path.join(root, 'work'),
   })
 })
 
@@ -153,7 +152,7 @@ describe('exporting a document as a LUT', () => {
     expectColours(
       await luts.load(ANN, lut.id),
       (r, g, b) => [(1 - r) / 2, (1 - g) / 2, (1 - b) / 2],
-      2 / 255,
+      1e-6,
     )
   })
 
@@ -228,7 +227,7 @@ describe('exporting a document as a LUT', () => {
     createSharpStep('threshold', { threshold: 128 }),
     createSharpStep('tint', { colour: '#2f80c0' }),
     createSharpStep('modulate', { saturation: 0.5 }),
-    createSharpStep('gamma'),
+    createSharpStep('gamma', { gamma: 1.8, gammaOut: 2.4 }),
     createSharpStep('linear', { a: [1, 0.5, 2], b: [0, 10, -10] }),
     createSharpStep('recomb', {
       matrix: [
@@ -246,6 +245,124 @@ describe('exporting a document as a LUT', () => {
     expect((await luts.load(ANN, lut.id)).values).not.toEqual(
       identityLut(17).values,
     )
+  })
+
+  it('bakes stacked steps in floating point, keeping what leaves 0 to 1 until the end', async () => {
+    const id = await document(
+      createSharpStep('linear', { a: 0.02, b: 0 }),
+      createSharpStep('linear', { a: 200, b: 0 }),
+      createSharpStep('linear', { a: 0.25, b: 0 }),
+    )
+
+    const { lut } = await service.export(ANN, id, { grid: 65 })
+
+    expectColours(await luts.load(ANN, lut.id), (r, g, b) => [r, g, b], 1e-6)
+  })
+
+  it('gives the identity for a gamma undone by its gamma out, where 8-bit steps lose the shadows', async () => {
+    const { lut } = await service.export(
+      ANN,
+      await document(createSharpStep('gamma')),
+      {},
+    )
+    expectColours(await luts.load(ANN, lut.id), (r, g, b) => [r, g, b], 1e-6)
+  })
+
+  it('leaves out a step whose options a LUT cannot hold, and says so', async () => {
+    const step = createSharpStep('linear', {
+      a: [1, 1, 1, 0.5],
+      b: [0, 0, 0, 0],
+    })
+
+    const { lut, leftOut } = await service.export(ANN, await document(step), {})
+
+    expect(leftOut).toEqual([
+      {
+        stepId: step.id,
+        name: 'Linear',
+        reason: 'A LUT cannot hold it with these options.',
+      },
+    ])
+    expectColours(await luts.load(ANN, lut.id), (r, g, b) => [r, g, b], 1e-6)
+  })
+
+  it('reads a tint written in any way Sharp reads a colour', async () => {
+    const [written, hex] = await Promise.all(
+      ['rgb(47, 128, 192)', '#2f80c0'].map(async (colour) => {
+        const step = createSharpStep('tint', { colour })
+        const { lut, leftOut } = await service.export(
+          ANN,
+          await document(step),
+          { grid: 17 },
+        )
+        expect(leftOut).toEqual([])
+        return luts.load(ANN, lut.id)
+      }),
+    )
+    expect(written?.values).toEqual(hex?.values)
+  })
+
+  it.each([
+    [createSharpStep('negate'), createSharpStep('linear', { a: 0.6, b: 30 })],
+    [
+      createSharpStep('greyscale'),
+      createSharpStep('tint', { colour: '#c08040' }),
+    ],
+    [
+      createSharpStep('modulate', {
+        brightness: 1.1,
+        saturation: 1.3,
+        hue: 20,
+      }),
+    ],
+    [
+      {
+        ...createSharpStep('linear', { a: 1.4, b: -20 }),
+        blend: { mode: 'overlay' as const, opacity: 60 },
+      },
+    ],
+    [createSharpStep('gamma', { gamma: 1.8, gammaOut: 2.2 })],
+    [createSharpStep('gamma')],
+    [
+      createSharpStep('recomb', {
+        matrix: [
+          [0.4, 0.7, 0.2],
+          [0.3, 0.6, 0.1],
+          [-0.2, 0.5, 0.9],
+        ],
+      }),
+    ],
+  ])('gives a picture the colours the document draws', async (...steps) => {
+    const width = 64
+    const height = 64
+    const pixels = Buffer.alloc(width * height * 3)
+    for (let at = 0; at < width * height; at += 1) {
+      const x = at % width
+      const y = Math.floor(at / width)
+      pixels.set([x * 4, y * 4, ((x + y) * 2) % 256], at * 3)
+    }
+    const input = path.join(root, 'colours.png')
+    const output = path.join(root, 'drawn.png')
+    await sharp(pixels, { raw: { width, height, channels: 3 } })
+      .png()
+      .toFile(input)
+    await new SharpImageEngine().render({
+      input: { kind: 'file', path: input },
+      steps,
+      target: { kind: EngineTargetKind.Intermediate },
+      output,
+    })
+    const drawn = await sharp(output).ensureAlpha().raw().toBuffer()
+    const before = await sharp(input).ensureAlpha().raw().toBuffer()
+
+    const { lut } = await service.export(ANN, await document(...steps), {})
+    const table = await luts.load(ANN, lut.id)
+    const looked = applyLut(before, table, LutInput.Srgb)
+
+    let apart = 0
+    for (const [index, value] of looked.entries())
+      apart += Math.abs(value - (drawn[index] ?? 0))
+    expect(apart / looked.length).toBeLessThanOrEqual(3)
   })
 
   it('writes the LUT as a cube file', async () => {

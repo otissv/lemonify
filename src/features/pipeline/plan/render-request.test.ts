@@ -471,6 +471,22 @@ describe('the LUTs a browser plan draws with', () => {
       '/base',
     ])
   })
+
+  it('are also those a recipe looks colours up in', () => {
+    const recipe: BrowserStep = {
+      stepId: 'recipe',
+      step: {
+        kind: 'recipe',
+        steps: [
+          createSharpStep('negate'),
+          { kind: 'lut', lut: '/a', input: 'srgb' },
+          { kind: 'lut', lut: '/b', input: 'linear' },
+        ],
+      },
+      version: COPY,
+    }
+    expect(planLutPaths(plan({ steps: [recipe] }))).toEqual(['/a', '/b'])
+  })
 })
 
 describe('drawing only what the screen does not keep already', () => {

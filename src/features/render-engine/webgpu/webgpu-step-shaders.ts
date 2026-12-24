@@ -381,8 +381,8 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
 }
 `
 
-/** A picture looked up in a LUT (`RenderProgram.Lut`), as `applyLut` does it. */
-export const LUT = /* wgsl */ `
+/** What a picture looked up in a LUT needs, in 8 bits or in a recipe. */
+const LUT_HELPERS = /* wgsl */ `
 fn tableValue(index: i32) -> f32 {
   let width = i32(textureDimensions(input1).x);
   let bytes = vec4u(floor(textureLoad(input1, vec2i(index % width, index / width), 0) * 255.0 + vec4f(0.5)));
@@ -434,13 +434,18 @@ fn tetrahedral(at: vec3f, size: i32) -> vec3f {
 }
 
 fn toLinear(value: vec3f) -> vec3f {
-  return select(value / 12.92, pow((value + vec3f(0.055)) / 1.055, vec3f(2.4)), value > vec3f(0.04045));
+  return select(value / 12.92, pow(max((value + vec3f(0.055)) / 1.055, vec3f(0.0)), vec3f(2.4)), value > vec3f(0.04045));
 }
 
 fn toSrgb(value: vec3f) -> vec3f {
-  return select(value * 12.92, 1.055 * pow(value, vec3f(1.0 / 2.4)) - vec3f(0.055), value > vec3f(0.0031308));
+  return select(value * 12.92, 1.055 * pow(max(value, vec3f(0.0)), vec3f(1.0 / 2.4)) - vec3f(0.055), value > vec3f(0.0031308));
 }
+`
 
+/** A picture looked up in a LUT (`RenderProgram.Lut`), as `applyLut` does it. */
+export const LUT =
+  LUT_HELPERS +
+  /* wgsl */ `
 @fragment
 fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let pixel = textureLoad(input0, vec2i(position.xy), 0);
@@ -454,5 +459,137 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
   found = clamp(found, vec3f(0.0), vec3f(1.0));
   if (inLight) { found = toSrgb(found); }
   return vec4f(floor(found * 255.0 + vec3f(0.5)) / 255.0, pixel.a);
+}
+`
+
+/** A step of a LUT's recipe (`RenderProgram.RecipeColour`), as `colourChange` does it, on levels of any size, 0 to 255 for a colour a picture holds. Needs SRGB8 before it. */
+export const RECIPE_COLOUR = /* wgsl */ `
+const RADIANS = 0.017453292519943295;
+
+fn encode3(light: vec3f) -> vec3f {
+  return vec3f(encodeLight(light.r), encodeLight(light.g), encodeLight(light.b));
+}
+
+fn lightGrey(levels: vec3f) -> f32 {
+  return dot(vec3f(0.2126, 0.7152, 0.0722), linear3(levels));
+}
+
+fn recomb(levels: vec3f) -> vec3f {
+  return vec3f(
+    dot(vec3f(param(1u), param(2u), param(3u)), levels),
+    dot(vec3f(param(4u), param(5u), param(6u)), levels),
+    dot(vec3f(param(7u), param(8u), param(9u)), levels),
+  );
+}
+
+/** A value passes when the whole level nearest it is at least the threshold. */
+fn threshold(levels: vec3f) -> vec3f {
+  var compared = levels;
+  if (param(2u) > 0.5) { compared = vec3f(encodeLight(lightGrey(levels))); }
+  return step(vec3f(param(1u) - 0.5), compared) * 255.0;
+}
+
+fn gamma(levels: vec3f) -> vec3f {
+  let shares = levels / 255.0;
+  return sign(shares) * pow(abs(shares), vec3f(param(1u) / param(2u))) * 255.0;
+}
+
+fn tint(levels: vec3f) -> vec3f {
+  let lightness = lightToLab(vec3f(lightGrey(levels))).x;
+  let share = lightness / 100.0 - 0.5;
+  let weight = max(0.0, 1.0 - 4.0 * share * share);
+  let tinted = encode3(labToLight(vec3f(lightness, weight * param(1u), weight * param(2u))));
+  return levels + (tinted - levels) * param(3u);
+}
+
+fn modulate(levels: vec3f) -> vec3f {
+  let lab = lightToLab(linear3(levels));
+  let cosine = param(2u) * cos(param(3u) * RADIANS);
+  let sine = param(2u) * sin(param(3u) * RADIANS);
+  return encode3(labToLight(vec3f(
+    lab.x * param(1u) + param(4u),
+    lab.y * cosine - lab.z * sine,
+    lab.y * sine + lab.z * cosine,
+  )));
+}
+
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let pixel = textureLoad(input0, vec2i(position.xy), 0);
+  var levels = pixel.rgb * 255.0;
+  switch (i32(round(param(0u)))) {
+    case 0: { levels = 255.0 - levels; }
+    case 1: { levels = vec3f(param(1u), param(2u), param(3u)) * levels + vec3f(param(4u), param(5u), param(6u)); }
+    case 2: { levels = recomb(levels); }
+    case 3: { levels = threshold(levels); }
+    case 4: { levels = vec3f(encodeLight(lightGrey(levels))); }
+    case 5: { levels = gamma(levels); }
+    case 6: { levels = tint(levels); }
+    case 7: { levels = modulate(levels); }
+    default: {}
+  }
+  return vec4f(levels / 255.0, pixel.a);
+}
+`
+
+/** A LUT in a recipe (`RenderProgram.RecipeLut`), as `lookUpColour` does it. */
+export const RECIPE_LUT =
+  LUT_HELPERS +
+  /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let pixel = textureLoad(input0, vec2i(position.xy), 0);
+  let inLight = param(2u) > 0.5;
+  let size = i32(round(param(1u)));
+  var value = pixel.rgb;
+  if (inLight) { value = toLinear(value); }
+  let at = gridPosition(value);
+  var found: vec3f;
+  if (i32(round(param(0u))) == 1) { found = curve(at, size); } else { found = tetrahedral(at, size); }
+  if (inLight) { found = toSrgb(found); }
+  return vec4f(found, pixel.a);
+}
+`
+
+/** A recipe step mixed over the colour before it (`RenderProgram.RecipeBlend`), as `blendOver` does it. Needs the composite's `blendChannel` before it. */
+export const RECIPE_BLEND = /* wgsl */ `
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let here = vec2i(position.xy);
+  let before = textureLoad(input0, here, 0);
+  let after = textureLoad(input1, here, 0).rgb;
+  let share = param(0u);
+  let mode = i32(round(param(1u)));
+  var blended = after;
+  if (mode != 0) {
+    var source = after * share;
+    var below = before.rgb;
+    // Dodge, burn and soft light divide or take a root, so they hold what they are given.
+    if (mode == 6 || mode == 7 || mode == 9) {
+      source = clamp(source, vec3f(0.0), vec3f(1.0));
+      below = clamp(below, vec3f(0.0), vec3f(1.0));
+    }
+    blended = vec3f(
+      blendChannel(mode, source.r, below.r),
+      blendChannel(mode, source.g, below.g),
+      blendChannel(mode, source.b, below.b),
+    );
+  }
+  return vec4f((1.0 - share) * before.rgb + share * blended, before.a);
+}
+`
+
+/** A recipe's result as an 8-bit picture (`RenderProgram.RecipeClose`). */
+export const RECIPE_CLOSE = /* wgsl */ `
+/** Black for a value that is not a number, as the server writes it. */
+fn shown(value: f32) -> f32 {
+  if (value > 0.0) { return floor(min(value, 1.0) * 255.0 + 0.5) / 255.0; }
+  return 0.0;
+}
+
+@fragment
+fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
+  let pixel = textureLoad(input0, vec2i(position.xy), 0);
+  return vec4f(shown(pixel.r), shown(pixel.g), shown(pixel.b), pixel.a);
 }
 `

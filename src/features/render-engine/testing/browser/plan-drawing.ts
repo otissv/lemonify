@@ -127,6 +127,14 @@ function browserSteps(
       drawn.push({ stepId, step, version })
       continue
     }
+    if (step.kind === 'recipe') {
+      const version = versions.recipe
+      if (version === undefined || version.accepts?.(step) === false) {
+        throw new Error('The browser does not draw this recipe.')
+      }
+      drawn.push({ stepId, step, version })
+      continue
+    }
     if (step.kind === 'mask') {
       const version = versions.maskLayer
       if (version === undefined || version.accepts?.(step) === false) {

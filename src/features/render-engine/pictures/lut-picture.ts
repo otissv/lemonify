@@ -16,6 +16,8 @@ export interface DrawnLut {
   input: LutInput
 }
 
+type LutProgram = typeof RenderProgram.Lut | typeof RenderProgram.RecipeLut
+
 /** The LUT's values as a picture the shader reads: one a pixel, each the bytes of its 32-bit float, so none is rounded. */
 function tableNode({ lut, path }: DrawnLut): ImageNode {
   const width = Math.ceil(Math.sqrt(lut.values.length))
@@ -33,9 +35,14 @@ function tableNode({ lut, path }: DrawnLut): ImageNode {
 /**
  * A picture with each colour looked up in a LUT (`RenderProgram.Lut`), as
  * `applyLut` looks it up on the server: each region from the same region of
- * the picture, at whatever level it is drawn at.
+ * the picture, at whatever level it is drawn at. `program` draws it in 8
+ * bits, or in floats for a recipe.
  */
-export function lutPicture(input: LevelPicture, drawn: DrawnLut): LevelPicture {
+export function lutPicture(
+  input: LevelPicture,
+  drawn: DrawnLut,
+  program: LutProgram = RenderProgram.Lut,
+): LevelPicture {
   const { lut } = drawn
   const uniforms = [
     lut.dimension,
@@ -53,7 +60,7 @@ export function lutPicture(input: LevelPicture, drawn: DrawnLut): LevelPicture {
       const key = nodeKey(
         from.drawn.key,
         table.key,
-        RenderProgram.Lut,
+        program,
         uniforms.join(','),
         areaName(area),
       )
@@ -64,7 +71,7 @@ export function lutPicture(input: LevelPicture, drawn: DrawnLut): LevelPicture {
           {
             kind: RenderNodeKind.Pass,
             key,
-            program: RenderProgram.Lut,
+            program,
             inputs: [from.drawn.key, table.key],
             uniforms,
             width: area.width,

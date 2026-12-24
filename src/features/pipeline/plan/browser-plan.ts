@@ -274,6 +274,12 @@ function browserStep(
       const version = versions.lut
       return version === undefined ? undefined : { stepId, step, version }
     }
+    case 'recipe': {
+      const version = versions.recipe
+      if (version === undefined || version.accepts?.(step) === false)
+        return undefined
+      return { stepId, step, version }
+    }
     case 'replace':
       return undefined
     case 'mask': {

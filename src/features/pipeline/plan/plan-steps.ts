@@ -108,6 +108,15 @@ export interface PlanLut {
   blend?: StepBlend
 }
 
+/** A step a recipe holds: a colour step or a LUT. */
+export type PlanRecipeStep = SharpStep | PlanLut
+
+/** A LUT's recipe (LUT lab decision 11): its steps run in floating point, past 0 and 1 where they go there, and only the last one's result is rounded, so the picture shows what the baked LUT gives. */
+export interface PlanRecipe {
+  kind: 'recipe'
+  steps: ReadonlyArray<PlanRecipeStep>
+}
+
 /** A Subject (AI) resize (AI tools decisions 57 and 59): Sharp's cover resize with `options`, its crop chosen by Attention inside the subject `matte` shows, read from where the matte is kept and stretched over the picture. */
 export interface PlanSubjectResize {
   kind: 'subject-resize'
@@ -127,4 +136,5 @@ export type PlanEngineStep =
   | PlanReplace
   | PlanDepthBlur
   | PlanLut
+  | PlanRecipe
   | PlanSubjectResize

@@ -7,6 +7,10 @@ import {
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 
+type ColourProgram =
+  | typeof RenderProgram.Colour
+  | typeof RenderProgram.RecipeColour
+
 /** The operation and its numbers, padded with zeros to the uniforms `Colour` takes. */
 function colourUniforms(numbers: ReadonlyArray<number>): number[] {
   if (numbers.length > COLOUR_UNIFORMS) {
@@ -24,11 +28,12 @@ function colourUniforms(numbers: ReadonlyArray<number>): number[] {
  * (`RenderProgram.Colour`): each region from the same region of the
  * picture, at whatever level the picture is drawn at, since each pixel
  * depends on that pixel alone. `numbers` are the `ColourOperation` and
- * what it takes.
+ * what it takes; `program` draws it in 8 bits, or in floats for a recipe.
  */
 export function colourPicture(
   input: LevelPicture,
   numbers: ReadonlyArray<number>,
+  program: ColourProgram = RenderProgram.Colour,
 ): LevelPicture {
   const uniforms = colourUniforms(numbers)
   const named = uniforms.join(',')
@@ -37,14 +42,14 @@ export function colourPicture(
     drawn: input.drawn,
     region(area) {
       const from = input.region(area)
-      const key = nodeKey(from.drawn.key, RenderProgram.Colour, named)
+      const key = nodeKey(from.drawn.key, program, named)
       return {
         nodes: [
           ...from.nodes,
           {
             kind: RenderNodeKind.Pass,
             key,
-            program: RenderProgram.Colour,
+            program,
             inputs: [from.drawn.key],
             uniforms,
             width: area.width,

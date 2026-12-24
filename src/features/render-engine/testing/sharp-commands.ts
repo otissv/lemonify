@@ -10,6 +10,7 @@ import { makeParityImages } from '../../../../e2e/fixtures.ts'
 import type {
   PlanBase,
   PlanEngineStep,
+  PlanLut,
 } from '../../pipeline/plan/plan-steps.ts'
 import type { RawImage } from '../../../server/tools/layer-compositor.ts'
 import type {
@@ -88,6 +89,12 @@ function imageFiles(
   return files
 }
 
+/** A LUT step with its test LUT's name made its file. */
+function lutFile(step: PlanLut, folder: string): PlanLut {
+  testLut(step.lut)
+  return { ...step, lut: path.join(folder, `${step.lut}.lut`) }
+}
+
 /** The steps with each test picture's name made its file. */
 function stepFiles(
   steps: ReadonlyArray<PlanEngineStep>,
@@ -132,8 +139,14 @@ function stepFiles(
       continue
     }
     if (step.kind === 'lut') {
-      testLut(step.lut)
-      resolved.push({ ...step, lut: path.join(folder, `${step.lut}.lut`) })
+      resolved.push(lutFile(step, folder))
+      continue
+    }
+    if (step.kind === 'recipe') {
+      const steps = step.steps.map((held) =>
+        held.kind === 'lut' ? lutFile(held, folder) : held,
+      )
+      resolved.push({ ...step, steps })
       continue
     }
     resolved.push(step)

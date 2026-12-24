@@ -412,11 +412,11 @@ vec3 tetrahedral(vec3 at, int size) {
 }
 
 vec3 toLinear(vec3 value) {
-  return mix(value / 12.92, pow((value + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), value));
+  return mix(value / 12.92, pow(max((value + 0.055) / 1.055, 0.0), vec3(2.4)), step(vec3(0.04045), value));
 }
 
 vec3 toSrgb(vec3 value) {
-  return mix(value * 12.92, 1.055 * pow(value, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), value));
+  return mix(value * 12.92, 1.055 * pow(max(value, 0.0), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), value));
 }
 `
 
@@ -429,4 +429,120 @@ export const LUT = /* glsl */ `
   vec3 found = clamp(int(round(param(0))) == 1 ? curve(at, size) : tetrahedral(at, size), 0.0, 1.0);
   if (inLight) found = toSrgb(found);
   colour = vec4(floor(found * 255.0 + 0.5) / 255.0, pixel.a);
+`
+
+/** A step of a LUT's recipe (`RenderProgram.RecipeColour`), as `colourChange` does it, on levels of any size, 0 to 255 for a colour a picture holds. Needs SRGB8 before it. */
+export const RECIPE_COLOUR_HELPERS = /* glsl */ `
+const float RADIANS = 0.017453292519943295;
+
+vec3 encode3(vec3 light) {
+  return vec3(encodeLight(light.r), encodeLight(light.g), encodeLight(light.b));
+}
+
+float lightGrey(vec3 levels) {
+  return dot(vec3(0.2126, 0.7152, 0.0722), linear3(levels));
+}
+
+vec3 recipeRecomb(vec3 levels) {
+  return vec3(
+    dot(vec3(param(1), param(2), param(3)), levels),
+    dot(vec3(param(4), param(5), param(6)), levels),
+    dot(vec3(param(7), param(8), param(9)), levels)
+  );
+}
+
+/* A value passes when the whole level nearest it is at least the threshold. */
+vec3 recipeThreshold(vec3 levels) {
+  vec3 compared = param(2) > 0.5 ? vec3(encodeLight(lightGrey(levels))) : levels;
+  return step(vec3(param(1) - 0.5), compared) * 255.0;
+}
+
+vec3 recipeGamma(vec3 levels) {
+  vec3 shares = levels / 255.0;
+  return sign(shares) * pow(abs(shares), vec3(param(1) / param(2))) * 255.0;
+}
+
+vec3 recipeTint(vec3 levels) {
+  float lightness = lightToLab(vec3(lightGrey(levels))).x;
+  float share = lightness / 100.0 - 0.5;
+  float weight = max(0.0, 1.0 - 4.0 * share * share);
+  vec3 tinted = encode3(labToLight(vec3(lightness, weight * param(1), weight * param(2))));
+  return levels + (tinted - levels) * param(3);
+}
+
+vec3 recipeModulate(vec3 levels) {
+  vec3 lab = lightToLab(linear3(levels));
+  float cosine = param(2) * cos(param(3) * RADIANS);
+  float sine = param(2) * sin(param(3) * RADIANS);
+  return encode3(labToLight(vec3(
+    lab.x * param(1) + param(4),
+    lab.y * cosine - lab.z * sine,
+    lab.y * sine + lab.z * cosine
+  )));
+}
+`
+
+export const RECIPE_COLOUR = /* glsl */ `
+  vec4 pixel = texelFetch(u_input0, ivec2(gl_FragCoord.xy), 0);
+  vec3 levels = pixel.rgb * 255.0;
+  switch (int(round(param(0)))) {
+    case 0: levels = 255.0 - levels; break;
+    case 1: levels = vec3(param(1), param(2), param(3)) * levels + vec3(param(4), param(5), param(6)); break;
+    case 2: levels = recipeRecomb(levels); break;
+    case 3: levels = recipeThreshold(levels); break;
+    case 4: levels = vec3(encodeLight(lightGrey(levels))); break;
+    case 5: levels = recipeGamma(levels); break;
+    case 6: levels = recipeTint(levels); break;
+    case 7: levels = recipeModulate(levels); break;
+    default: break;
+  }
+  colour = vec4(levels / 255.0, pixel.a);
+`
+
+/** A LUT in a recipe (`RenderProgram.RecipeLut`). Needs LUT_HELPERS before it. */
+export const RECIPE_LUT = /* glsl */ `
+  vec4 pixel = texelFetch(u_input0, ivec2(gl_FragCoord.xy), 0);
+  bool inLight = param(2) > 0.5;
+  int size = int(round(param(1)));
+  vec3 at = gridPosition(inLight ? toLinear(pixel.rgb) : pixel.rgb);
+  vec3 found = int(round(param(0))) == 1 ? curve(at, size) : tetrahedral(at, size);
+  colour = vec4(inLight ? toSrgb(found) : found, pixel.a);
+`
+
+/** A recipe step mixed over the colour before it (`RenderProgram.RecipeBlend`), as `blendOver` does it. Needs the composite's `blendChannel` before it. */
+export const RECIPE_BLEND = /* glsl */ `
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 before = texelFetch(u_input0, here, 0);
+  vec3 after = texelFetch(u_input1, here, 0).rgb;
+  float share = param(0);
+  int mode = int(round(param(1)));
+  vec3 blended = after;
+  if (mode != 0) {
+    vec3 source = after * share;
+    vec3 below = before.rgb;
+    /* Dodge, burn and soft light divide or take a root, so they hold what they are given. */
+    if (mode == 6 || mode == 7 || mode == 9) {
+      source = clamp(source, 0.0, 1.0);
+      below = clamp(below, 0.0, 1.0);
+    }
+    blended = vec3(
+      blendChannel(mode, source.r, below.r),
+      blendChannel(mode, source.g, below.g),
+      blendChannel(mode, source.b, below.b)
+    );
+  }
+  colour = vec4((1.0 - share) * before.rgb + share * blended, before.a);
+`
+
+/** A recipe's result as an 8-bit picture (`RenderProgram.RecipeClose`). */
+export const RECIPE_CLOSE_HELPERS = /* glsl */ `
+/* Black for a value that is not a number, as the server writes it. */
+float shown(float value) {
+  return value > 0.0 ? floor(min(value, 1.0) * 255.0 + 0.5) / 255.0 : 0.0;
+}
+`
+
+export const RECIPE_CLOSE = /* glsl */ `
+  vec4 pixel = texelFetch(u_input0, ivec2(gl_FragCoord.xy), 0);
+  colour = vec4(shown(pixel.r), shown(pixel.g), shown(pixel.b), pixel.a);
 `

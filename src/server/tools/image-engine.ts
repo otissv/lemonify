@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { decodeLut } from '@/features/luts/lut'
 import { applyLut } from '@/features/luts/lut-lookup'
-import type { PlanLut } from '@/features/pipeline/plan/plan-steps'
+import type { RecipeStep } from '@/features/luts/recipe'
+import type { PlanLut, PlanRecipe } from '@/features/pipeline/plan/plan-steps'
 import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -46,6 +47,8 @@ import { altTextXmp } from './alt-text-xmp.ts'
 import { RenderError, plainReason } from './render-error.ts'
 import { CHANNELS } from './raw-pixels.ts'
 import { depthBlurred } from './depth-blur.ts'
+import { drawRecipe } from './recipe-baker.ts'
+import { readRecipeStep } from './recipe-reader.ts'
 import { subjectCrop } from './subject-resize.ts'
 
 export type { EngineLayer } from './layer-compositor.ts'
@@ -330,6 +333,22 @@ async function lutStep(before: RawImage, step: PlanLut): Promise<RawImage> {
     : blendPictures(before, after, step.blend)
 }
 
+/** The picture with a recipe's steps run on it in floating point, rounded once at the end. */
+async function recipeStep(
+  before: RawImage,
+  step: PlanRecipe,
+): Promise<RawImage> {
+  const steps: RecipeStep[] = []
+  for (const planned of step.steps) {
+    const read = await readRecipeStep(planned)
+    if (read === undefined) {
+      throw new RenderError('A step of the recipe cannot be used.')
+    }
+    steps.push(read)
+  }
+  return drawRecipe(before, steps)
+}
+
 /** The picture scaled by `factor`, keeping its proportions, as the stand-in of an AI step that changes the size. */
 async function scaled(image: Sharp, factor: number): Promise<Sharp> {
   const pixels = await pixelsOf(image)
@@ -487,6 +506,10 @@ async function runSteps(
     }
     if (step.kind === 'lut') {
       pipeline = fromPixels(await lutStep(await pixelsOf(pipeline), step))
+      continue
+    }
+    if (step.kind === 'recipe') {
+      pipeline = fromPixels(await recipeStep(await pixelsOf(pipeline), step))
       continue
     }
     if (step.kind === 'depth-blur') {
