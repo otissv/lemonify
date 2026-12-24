@@ -12,8 +12,9 @@ import { usePreview } from '@/features/pipeline/use-preview'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
-import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
+import { queryWrapper } from '@/test/query-wrapper'
+import { givePreview } from '@/test/server-picture-fixtures'
 import {
   DOCUMENT_ID,
   documentView,
@@ -45,19 +46,14 @@ afterEach(() => {
 describe('usePreview', () => {
   it('shows the server’s preview while the server previews draw the canvas (decision 13)', () => {
     vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.Server)
-    act(() => {
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
-        key: 'preview-key',
-        size: { width: 10, height: 10 },
-        pendingStepIds: ['ai'],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
-      })
+    const { client, wrapper } = queryWrapper()
+    givePreview(client, DOCUMENT_ID, {
+      key: 'preview-key',
+      size: { width: 10, height: 10 },
+      pendingStepIds: ['ai'],
     })
 
-    const { result } = renderHook(() => usePreview(DOCUMENT_ID))
+    const { result } = renderHook(() => usePreview(DOCUMENT_ID), { wrapper })
 
     expect(result.current).toMatchObject({
       picture: {
@@ -82,7 +78,7 @@ describe('usePreview', () => {
     const { result } = renderHook(() => {
       renders += 1
       return usePreview(DOCUMENT_ID)
-    })
+    }, queryWrapper())
     const before = result.current
     const drawn = renders
 
@@ -114,7 +110,7 @@ describe('usePreview', () => {
       })
     })
 
-    const { result } = renderHook(() => usePreview(DOCUMENT_ID))
+    const { result } = renderHook(() => usePreview(DOCUMENT_ID), queryWrapper())
 
     expect(result.current).toMatchObject({
       picture: {
@@ -134,7 +130,7 @@ describe('usePreview', () => {
   it('has no picture and is rendering until the engine has drawn one', () => {
     vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.Starting)
 
-    const { result } = renderHook(() => usePreview(DOCUMENT_ID))
+    const { result } = renderHook(() => usePreview(DOCUMENT_ID), queryWrapper())
 
     expect(result.current).toMatchObject({
       picture: undefined,

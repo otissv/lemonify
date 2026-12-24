@@ -17,26 +17,28 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 
-import { planInputCache, loadPlanInputs } from './browser-plan-inputs'
+import {
+  getDrawing,
+  getDrawingPart,
+} from '@/features/documents/documents-client'
+import { imagesDrawnChanged } from '@/features/documents/drawing-queries'
+import { emptyPlanInputs } from '@/features/pipeline/plan/plan-inputs'
+import { queryWrapper, refusal } from '@/test/query-wrapper'
+
 import { useBrowserPlanning } from './use-browser-plan'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import type { BrowserPlanned } from '@/features/documents/document-render'
 
 const HASH = 'a'.repeat(64)
 
-const { fetchInput } = vi.hoisted(() => ({ fetchInput: vi.fn() }))
+vi.mock('@/features/documents/documents-client', () => ({
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
+}))
 
-vi.mock('./browser-plan-inputs', async () => {
-  const { PlanInputCache: Cache, browserLookups } = await import(
-    '@/features/pipeline/plan/plan-input-cache'
-  )
-  const cache = new Cache(fetchInput)
-  return {
-    planInputCache: cache,
-    planLookups: browserLookups(cache),
-    loadPlanInputs: vi.fn(),
-  }
-})
+function planning(tab = queryWrapper()) {
+  return renderHook(() => useBrowserPlanning(DOCUMENT_ID), tab)
+}
 
 function imageAnswer(id: string): PlanInputs {
   return {
@@ -66,22 +68,22 @@ function planned(): BrowserPlanned | undefined {
 describe('useBrowserPlanning', () => {
   beforeEach(() => {
     resetStores()
-    planInputCache.forgetChangeable()
-    vi.mocked(loadPlanInputs).mockResolvedValue(undefined)
-    fetchInput.mockImplementation(async (query: PlanInputQuery) =>
-      query.kind === 'ai-result'
-        ? {
-            ...imageAnswer('none'),
-            images: {},
-            aiResults: { [query.key]: false },
-          }
-        : imageAnswer(
-            'id' in query
-              ? query.id
-              : 'head' in query
-                ? query.head
-                : query.digest,
-          ),
+    vi.mocked(getDrawing).mockResolvedValue(emptyPlanInputs())
+    vi.mocked(getDrawingPart).mockImplementation(
+      async (query: PlanInputQuery) =>
+        query.kind === 'ai-result'
+          ? {
+              ...imageAnswer('none'),
+              images: {},
+              aiResults: { [query.key]: false },
+            }
+          : imageAnswer(
+              'id' in query
+                ? query.id
+                : 'head' in query
+                  ? query.head
+                  : query.digest,
+            ),
     )
   })
 
@@ -90,7 +92,7 @@ describe('useBrowserPlanning', () => {
   })
 
   it('plans nothing until the document is open', () => {
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    planning()
 
     expect(planned()).toBeUndefined()
   })
@@ -102,20 +104,20 @@ describe('useBrowserPlanning', () => {
       pipeline: { ...view.pipeline, steps: [] },
     })
 
-    const { rerender } = renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    const { rerender } = planning()
 
     await waitFor(() =>
       expect(planned()?.plan?.start.kind).toBe(BrowserStartKind.Canvas),
     )
     rerender()
-    expect(loadPlanInputs).toHaveBeenCalledTimes(1)
-    expect(loadPlanInputs).toHaveBeenCalledWith(DOCUMENT_ID)
+    expect(getDrawing).toHaveBeenCalledTimes(1)
+    expect(getDrawing).toHaveBeenCalledWith(DOCUMENT_ID)
   })
 
   it('starts from the server through a step the browser cannot draw', async () => {
     loadDocumentIntoEditor(documentView([MEDIAN]))
 
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    planning()
 
     await waitFor(() =>
       expect(planned()?.plan?.start).toMatchObject({
@@ -133,7 +135,7 @@ describe('useBrowserPlanning', () => {
       useUiStore.getState().setStepView(DOCUMENT_ID, StepViewPart.Tool)
     })
 
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    planning()
 
     await waitFor(() =>
       expect(planned()?.plan?.steps.map(({ stepId }) => stepId)).toEqual([
@@ -145,14 +147,17 @@ describe('useBrowserPlanning', () => {
 
   it('plans again when something it planned from changed', async () => {
     loadDocumentIntoEditor(documentView([EXTRACT]))
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    const tab = queryWrapper()
+    planning(tab)
     await waitFor(() => expect(planned()?.plan).toBeDefined())
-    const asked = fetchInput.mock.calls.length
+    const asked = vi.mocked(getDrawingPart).mock.calls.length
 
-    act(() => planInputCache.forgetImages())
+    act(() => imagesDrawnChanged(tab.client))
 
     await waitFor(() =>
-      expect(fetchInput.mock.calls.length).toBeGreaterThan(asked),
+      expect(vi.mocked(getDrawingPart).mock.calls.length).toBeGreaterThan(
+        asked,
+      ),
     )
   })
 
@@ -168,7 +173,7 @@ describe('useBrowserPlanning', () => {
       useUiStore.getState().setStepView(DOCUMENT_ID, StepViewPart.Output)
     })
 
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    planning()
 
     await waitFor(() =>
       expect(planned()).toMatchObject({
@@ -183,24 +188,25 @@ describe('useBrowserPlanning', () => {
   })
 
   it('says why it could not plan', async () => {
-    fetchInput.mockRejectedValue(new Error('offline'))
+    vi.mocked(getDrawingPart).mockRejectedValue(refusal('refused'))
     loadDocumentIntoEditor(documentView([EXTRACT]))
 
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    planning()
 
-    await waitFor(() => expect(planned()?.error).toBe('offline'))
+    await waitFor(() => expect(planned()?.error).toBe('refused'))
     expect(planned()?.plan).toBeUndefined()
   })
 
   it('loads again after a failed load', async () => {
-    vi.mocked(loadPlanInputs).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(getDrawing).mockRejectedValueOnce(new Error('offline'))
     loadDocumentIntoEditor(documentView([EXTRACT]))
-    const first = renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    const tab = queryWrapper()
+    const first = planning(tab)
     await waitFor(() => expect(planned()?.plan).toBeDefined())
     first.unmount()
 
-    renderHook(() => useBrowserPlanning(DOCUMENT_ID))
+    planning(tab)
 
-    await waitFor(() => expect(loadPlanInputs).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(getDrawing).toHaveBeenCalledTimes(2))
   })
 })

@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 
 import type { DocumentView, SourceSummary } from '@/features/documents/document'
-import { refreshPreview } from '@/features/documents/document-render-sync'
+import { documentPreviewQuery } from '@/features/documents/document-picture-queries'
 import type { StepProblem } from '@/features/documents/document-render'
 import { shownPipeline } from '@/features/pipeline/pipeline-session'
 import {
@@ -25,10 +25,13 @@ import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { useEngineStatus } from '@/features/render-engine/use-render-engine'
+import {
+  ServerPictureKind,
+  useKeptMade,
+  useServerMade,
+} from '@/features/documents/server-pictures'
+import type { Made } from '@/features/documents/server-pictures'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
-
-/** How long edits settle before the preview is asked for, so a burst of changes renders once. */
-export const PREVIEW_DELAY_MS = 120
 
 export interface PipelinePreview {
   document: DocumentView
@@ -80,9 +83,6 @@ export function usePreviewLoading(documentId: string, enabled: boolean): void {
   const part = useUiStore((state) => state.stepViews[documentId])
   const settled = session !== undefined && session.pending.length === 0
   const revision = session?.confirmed.revision
-  const pictureVersion = usePipelineStore(
-    (state) => state.pictureVersions[documentId],
-  )
   const viewed =
     session === undefined
       ? undefined
@@ -91,29 +91,10 @@ export function usePreviewLoading(documentId: string, enabled: boolean): void {
           session.confirmed.pipeline,
           part ?? StepViewPart.Tool,
         )
-  const viewedId = viewed?.stepId
-  const viewedPart = viewed?.part
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the revision and a change to what layers use are what make the preview ask again
-  useEffect(() => {
-    if (!enabled || !settled) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      void refreshPreview(documentId, controller.signal)
-    }, PREVIEW_DELAY_MS)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [
-    documentId,
-    enabled,
-    settled,
-    revision,
-    pictureVersion,
-    viewedId,
-    viewedPart,
-  ])
+  useKeptMade(documentPreviewQuery(documentId), {
+    enabled: enabled && settled,
+    madeOf: JSON.stringify([revision, viewed?.stepId, viewed?.part]),
+  })
 }
 
 type Rendered = Pick<
@@ -132,11 +113,11 @@ type Rendered = Pick<
 /** The server's preview, while the server previews draw the canvas (decision 13 of the browser preview to-do). */
 function serverRendered(
   documentId: string,
-  current: DocumentPreview | undefined,
+  { data: current, status, error }: Made<DocumentPreview>,
 ): Rendered {
   return {
     picture:
-      current?.key === undefined
+      current === undefined
         ? undefined
         : {
             kind: PictureSourceKind.Url,
@@ -144,8 +125,8 @@ function serverRendered(
           },
     size: current?.size,
     view: current?.view,
-    status: current?.status ?? PreviewStatus.Rendering,
-    error: current?.error,
+    status,
+    error,
     pending: current?.pendingStepIds ?? [],
     waitingLayers: current?.waitingLayerIds ?? [],
     outOfDateDepths: current?.outOfDateDepthIds ?? [],
@@ -181,15 +162,17 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
   )
-  const current = usePipelineStore((state) => state.previews[documentId])
+  const { data, status, error } = useServerMade<DocumentPreview>(
+    ServerPictureKind.Preview,
+    documentId,
+  )
   const engine = useBrowserPictureStore(
     (state) => state.enginePreviews[documentId],
   )
   const planned = useBrowserPictureStore(
     (state) => state.browserPlans[documentId],
   )
-  const status = useEngineStatus()
-  const byServer = status === EngineStatus.Server
+  const byServer = useEngineStatus() === EngineStatus.Server
 
   return useMemo(() => {
     if (!session) return undefined
@@ -198,7 +181,7 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
     const original =
       source === undefined ? undefined : sourceImageUrl(source.id)
     const rendered = byServer
-      ? serverRendered(documentId, current)
+      ? serverRendered(documentId, { data, status, error })
       : engineRendered(documentId, engine, planned)
     return {
       document: session.confirmed,
@@ -207,5 +190,5 @@ export function usePreview(documentId: string): PipelinePreview | undefined {
       originalUrl: original,
       ...rendered,
     }
-  }, [session, current, engine, planned, byServer, documentId])
+  }, [session, data, status, error, engine, planned, byServer, documentId])
 }

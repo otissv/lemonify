@@ -1,8 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
+import { act, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { PreviewStatus } from '@/features/documents/document-render'
-import { usePipelineStore } from '@/store/pipeline-store'
+import { createQueryClient } from '@/features/app/query-client'
+import { givePreview } from '@/test/server-picture-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -23,6 +25,8 @@ if (FIRST === undefined || !isPixelLayer(FIRST))
   throw new Error('The fixture has no pixel layer.')
 const LAYER = FIRST
 
+let client: QueryClient
+
 function surface(): HTMLElement | null {
   return screen.queryByRole('application', {
     name: 'Click to select on the layer',
@@ -41,19 +45,19 @@ describe('where Click to select is drawn on the canvas', () => {
       pictureHeight: 10,
       pixelRatio: 1,
     })
-    usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-      status: PreviewStatus.Ready,
+    client = createQueryClient()
+    givePreview(client, DOCUMENT_ID, {
       key: 'k',
       size: { width: 10, height: 10 },
-      pendingStepIds: [],
-      waitingLayerIds: [],
-      outOfDateDepthIds: [],
-      problems: [],
     })
   })
 
   it('shows its controls on the canvas only while it is open on the document', () => {
-    render(<ClickSelectLayer documentId={DOCUMENT_ID} />)
+    renderWithQuery(
+      <ClickSelectLayer documentId={DOCUMENT_ID} />,
+      undefined,
+      client,
+    )
     expect(surface()).toBeNull()
     act(() =>
       useClickSelectStore.getState().start(DOCUMENT_ID, LAYER.id, LAYER.id),
@@ -64,7 +68,11 @@ describe('where Click to select is drawn on the canvas', () => {
   })
 
   it('stays out of the way while the original picture is shown, or the layer is gone', () => {
-    render(<ClickSelectLayer documentId={DOCUMENT_ID} />)
+    renderWithQuery(
+      <ClickSelectLayer documentId={DOCUMENT_ID} />,
+      undefined,
+      client,
+    )
     act(() => {
       useClickSelectStore.getState().start(DOCUMENT_ID, LAYER.id, 'gone')
     })

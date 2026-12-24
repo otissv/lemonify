@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
@@ -15,6 +15,7 @@ import {
 
 import { BucketOverlay } from './bucket-overlay'
 import { bucketStroke } from './paint-bucket-client'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -46,7 +47,7 @@ const FOUND: BucketStroke = {
 }
 
 function renderBucket(): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
       <BucketOverlay
         documentId={DOCUMENT_ID}

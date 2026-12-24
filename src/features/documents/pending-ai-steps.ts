@@ -1,7 +1,9 @@
+import type { QueryClient } from '@tanstack/react-query'
+
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
-import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import { aiResultsChanged } from '@/features/documents/drawing-queries'
+import { planLookups } from '@/features/documents/plan-lookups'
 import { planSteps } from '@/features/pipeline/pipeline'
-import { browserLookups } from '@/features/pipeline/plan/plan-input-cache'
 import { planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
@@ -13,16 +15,17 @@ import { documentSession, usePipelineStore } from '@/store/pipeline-store'
  * run is not taken for one still waiting.
  */
 export async function nextPendingAiStep(
+  client: QueryClient,
   documentId: string,
 ): Promise<string | undefined> {
   const session = documentSession(usePipelineStore.getState(), documentId)
   if (session === undefined) return undefined
-  planInputCache.forgetAiResults()
+  aiResultsChanged(client)
   const { pipeline } = session.confirmed
   const plan = await planPipeline(
     pipeline.canvas,
     planSteps(pipeline),
-    browserLookups(planInputCache),
+    planLookups(client, documentId),
     { standIn: aiStandIn },
   )
   return plan.pending[0]?.step.id

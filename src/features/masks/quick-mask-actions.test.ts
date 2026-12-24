@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { addMaskPart, paintMaskStroke } from '@/features/masks/mask-actions'
 import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import type { Selection } from '@/features/painting/selection'
@@ -16,10 +17,8 @@ import {
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
-vi.mock('@/features/documents/browser-plan-inputs', () => ({
-  planInputCache: { addStroke: vi.fn().mockResolvedValue(undefined) },
-}))
 
+const client = createQueryClient()
 const SELECTION: Selection = {
   steps: [
     {
@@ -79,7 +78,7 @@ describe('the mask tools in Quick Mask edit the selection (masks decision 13)', 
     const target = quickMaskTarget()
     const white = stroke('#ffffff')
 
-    expect(await paintMaskStroke(DOCUMENT_ID, target, white)).toBe(true)
+    expect(await paintMaskStroke(client, DOCUMENT_ID, target, white)).toBe(true)
 
     expect(applyEdit).toHaveBeenCalledTimes(1)
     expect(sentSelection().steps).toEqual([
@@ -111,9 +110,9 @@ describe('the mask tools in Quick Mask edit the selection (masks decision 13)', 
     expect(JSON.stringify(sentSelection())).toContain('"subtract"')
 
     vi.mocked(applyEdit).mockClear()
-    expect(await paintMaskStroke(DOCUMENT_ID, target, stroke('#ff0000'))).toBe(
-      false,
-    )
+    expect(
+      await paintMaskStroke(client, DOCUMENT_ID, target, stroke('#ff0000')),
+    ).toBe(false)
     expect(applyEdit).not.toHaveBeenCalled()
   })
 })

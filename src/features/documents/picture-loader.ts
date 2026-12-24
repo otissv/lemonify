@@ -1,4 +1,8 @@
-import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
+import {
+  PictureLoadError,
+  loadPictureInfo,
+  loadTile,
+} from '@/features/documents/load-picture'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import type { TileAddress } from '@/lib/images/tile-pyramid'
 
@@ -13,6 +17,13 @@ export interface PictureReads {
     tile: TileAddress,
     signal: AbortSignal,
   ): Promise<ImageBitmap>
+}
+
+const TOO_MANY_REQUESTS = 429
+
+/** Whether asking again would give the same answer: the server answered that it cannot give the picture, not that it was asked too often or could not be reached. */
+function failsAgain(error: unknown): boolean {
+  return error instanceof PictureLoadError && error.status !== TOO_MANY_REQUESTS
 }
 
 const FROM_THE_SERVER: PictureReads = { info: loadPictureInfo, tile: loadTile }
@@ -56,11 +67,15 @@ function waitUnlessAborted<T>(
  * one it does not keep. A size is read once for every drawing that asks for
  * it at the same time, so one drawing given up does not stop the read the
  * others wait on; the read is stopped only when all of them have given up.
+ * A picture the server cannot give is not asked for again until something
+ * changes (`tryFailedAgain`), or every edit would ask for it anew.
  */
 export class PictureLoader {
   /** Least recently used first; a size still being read is its promise. */
   readonly #sizes = new Map<string, Promise<PictureSize>>()
   readonly #reading = new Map<string, SharedRead>()
+  /** Pictures whose size the server could not give; they are in `#sizes` too. */
+  readonly #failed = new Set<string>()
 
   constructor(
     private readonly reads: PictureReads = FROM_THE_SERVER,
@@ -92,10 +107,18 @@ export class PictureLoader {
   /** Forgets a picture, so its size is read again the next time. */
   forget(picture: string): void {
     this.#sizes.delete(picture)
+    this.#failed.delete(picture)
   }
 
   clear(): void {
     this.#sizes.clear()
+    this.#failed.clear()
+  }
+
+  /** Something changed, such as the images there are, so pictures that failed may load now. */
+  tryFailedAgain(): void {
+    for (const picture of this.#failed) this.#sizes.delete(picture)
+    this.#failed.clear()
   }
 
   /** Stops a read no one waits for, and forgets it at once, so a drawing that asks next reads again rather than taking the stopped read. */
@@ -117,9 +140,11 @@ export class PictureLoader {
     const settle = (): void => {
       if (this.#reading.get(picture) === shared) this.#reading.delete(picture)
     }
-    reading.then(settle, () => {
+    reading.then(settle, (error: unknown) => {
       settle()
-      if (this.#sizes.get(picture) === reading) this.#sizes.delete(picture)
+      if (this.#sizes.get(picture) !== reading) return
+      if (failsAgain(error)) this.#failed.add(picture)
+      else this.#sizes.delete(picture)
     })
     return reading
   }
@@ -130,6 +155,7 @@ export class PictureLoader {
     for (const oldest of this.#sizes.keys()) {
       if (this.#sizes.size <= this.remembered) break
       this.#sizes.delete(oldest)
+      this.#failed.delete(oldest)
     }
   }
 }

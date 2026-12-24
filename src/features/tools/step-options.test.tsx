@@ -1,6 +1,9 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/features/app/query-client'
+import { givePreview, giveThumbnails } from '@/test/server-picture-fixtures'
 import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { setLibrary } from '@/test/images-client'
@@ -9,7 +12,6 @@ import { StepViewPart } from '@/features/overlay/step-view'
 import { catalogueFor } from '@/features/ai/ai-defaults'
 import { AiToolId, DeblurBlur } from '@/features/ai/ai-tools'
 import { defaultUpscaleSettings } from '@/features/upscale/upscale-settings'
-import { PreviewStatus } from '@/features/documents/document-render'
 import { changeDocument } from '@/features/documents/documents-client'
 import { waitForJob } from '@/features/jobs/follow-job'
 import {
@@ -73,6 +75,8 @@ function firstStep(): PipelineStep | undefined {
   return currentPipeline(usePipelineStore.getState(), DOCUMENT_ID)?.steps.at(1)
 }
 
+let client: QueryClient
+
 function showOptionsOf(step?: PipelineStep): void {
   const view = documentView()
   echoChanges(vi.mocked(changeDocument), view)
@@ -80,11 +84,14 @@ function showOptionsOf(step?: PipelineStep): void {
   if (step) addStepAfter(DOCUMENT_ID, step)
   renderWithQuery(
     <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+    undefined,
+    client,
   )
 }
 
 describe('StepOptions', () => {
   beforeEach(() => {
+    client = createQueryClient()
     drawWithServerPreviews()
     resetStores()
   })
@@ -250,6 +257,8 @@ describe('StepOptions', () => {
         .selectStep(DOCUMENT_ID, baseLayer(view.source.id).id)
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
     }
 
@@ -345,6 +354,8 @@ describe('StepOptions', () => {
       addStepAfter(DOCUMENT_ID, createSharpStep('boolean'))
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       await user.click(
@@ -379,6 +390,8 @@ describe('StepOptions', () => {
       const user = userEvent.setup()
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       const name = screen.getByRole('textbox', { name: 'Name' })
@@ -406,6 +419,8 @@ describe('StepOptions', () => {
       const user = userEvent.setup()
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       expect(screen.getByRole('heading', { name: 'Blur' })).toBeVisible()
@@ -435,6 +450,8 @@ describe('StepOptions', () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, blur.id)
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
       return blur
     }
@@ -493,6 +510,8 @@ describe('StepOptions', () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, flip.id)
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       expect(
@@ -538,6 +557,8 @@ describe('StepOptions', () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, layer.id)
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       expect(screen.getByRole('heading', { name: 'Pixel layer' })).toBeVisible()
@@ -561,6 +582,8 @@ describe('StepOptions', () => {
       const user = userEvent.setup()
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       expect(screen.getByText(/has no image yet/)).toBeVisible()
@@ -604,6 +627,8 @@ describe('StepOptions', () => {
       const user = userEvent.setup()
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       await user.click(screen.getByRole('button', { name: 'Remove image' }))
@@ -627,6 +652,8 @@ describe('StepOptions', () => {
       const user = userEvent.setup()
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
 
       await user.click(screen.getByRole('combobox', { name: 'Blend mode' }))
@@ -725,7 +752,7 @@ describe('StepOptions', () => {
       const resize = createSharpStep('resize', { width: 10, height: 10 })
       showOptionsOf(resize)
       act(() => {
-        usePipelineStore.getState().setThumbnails(DOCUMENT_ID, [
+        giveThumbnails(client, DOCUMENT_ID, [
           {
             stepId: resize.id,
             key: 'before',
@@ -797,6 +824,8 @@ describe('StepOptions', () => {
       useUiStore.getState().selectStep(DOCUMENT_ID, selected.id)
       renderWithQuery(
         <StepOptions documentId={DOCUMENT_ID} catalogues={AI_CATALOGUES} />,
+        undefined,
+        client,
       )
     }
 
@@ -835,13 +864,9 @@ describe('StepOptions', () => {
     it('says to run the AI steps first while one ahead of it has not run', () => {
       const extract = createSharpStep('extract')
       const ai = upscaleStep()
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
         pendingStepIds: [ai.id],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
       })
       showStep([ai, extract], extract)
 
@@ -1150,13 +1175,9 @@ describe('StepOptions', () => {
       vi.mocked(waitForJob).mockResolvedValue(undefined)
       const user = userEvent.setup()
       showOptionsOf(step)
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
         pendingStepIds: [step.id],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
       })
 
       await user.click(await screen.findByRole('button', { name: 'Run' }))
@@ -1169,13 +1190,8 @@ describe('StepOptions', () => {
 
     it('says the step has run, with no Run, once it has a result', async () => {
       showOptionsOf(upscaleStep())
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
-        pendingStepIds: [],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
       })
 
       expect(await screen.findByText('This step has run.')).toBeVisible()
@@ -1207,13 +1223,9 @@ describe('StepOptions', () => {
       vi.mocked(waitForJob).mockResolvedValue(undefined)
       const user = userEvent.setup()
       showOptionsOf(step)
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
         pendingStepIds: [step.id],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
       })
 
       await user.click(await screen.findByRole('button', { name: 'Run' }))
@@ -1232,13 +1244,8 @@ describe('StepOptions', () => {
           position: 'attention',
         }),
       )
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
-        pendingStepIds: [],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
       })
 
       expect(

@@ -1,5 +1,4 @@
 import { Canvas } from '@/features/documents/canvas'
-import { PreviewStatus } from '@/features/documents/document-render'
 import { PictureSourceKind } from '@/features/documents/picture-source'
 import type { PictureSource } from '@/features/documents/picture-source'
 import type { PictureSize } from '@/features/pipeline/canvas'
@@ -18,6 +17,7 @@ import {
 import { ZoomControl } from '@/features/viewport/zoom-control'
 import { useWorkflowEnginePreview } from '@/features/workflows/use-workflow-engine-preview'
 import {
+  NODE_STATUS,
   NodePreviewStatus,
   useWorkflowNodePreview,
 } from '@/features/workflows/use-workflow-node-preview'
@@ -138,12 +138,6 @@ function ServerNodePreview({
   )
 }
 
-const ENGINE_STATUS: Record<PreviewStatus, NodePreviewStatus> = {
-  [PreviewStatus.Rendering]: NodePreviewStatus.Rendering,
-  [PreviewStatus.Ready]: NodePreviewStatus.Ready,
-  [PreviewStatus.Failed]: NodePreviewStatus.Failed,
-}
-
 /** The node's picture as the browser engine draws it (decision 37 of the browser preview to-do). */
 function EngineNodePreview({
   workflowId,
@@ -167,7 +161,7 @@ function EngineNodePreview({
       preview={{
         status: preview.none
           ? NodePreviewStatus.None
-          : ENGINE_STATUS[preview.status],
+          : NODE_STATUS[preview.status],
         error: preview.error,
       }}
     />

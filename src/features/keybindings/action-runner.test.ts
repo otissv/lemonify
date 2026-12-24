@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
 
+import { createQueryClient } from '@/features/app/query-client'
 import type { ImageOpener } from '@/features/app/image-opener'
 import {
   applyEdit,
@@ -65,6 +66,7 @@ function opener(): ImageOpener {
 
 function context(overrides: Partial<ActionContext> = {}): ActionContext {
   return {
+    queryClient: createQueryClient(),
     page: Page.Document,
     documentId: DOCUMENT_ID,
     catalogues: AI_CATALOGUES,

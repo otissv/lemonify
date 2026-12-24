@@ -3,11 +3,11 @@ import type { QueryClient } from '@tanstack/react-query'
 
 import type { SourceSummary } from '@/features/documents/document'
 import type { Page } from '@/features/lists/list-query'
+import { createLookUp } from '@/features/lists/look-up'
 import { LUT_USAGE_KEY } from '@/features/luts/luts-queries'
 import { createListRefresher } from '@/features/realtime/list-refresher'
 import type { ListRefresher } from '@/features/realtime/list-refresher'
 import type { CaptionView } from '@/features/sources/caption'
-import { lookUpImage } from '@/features/sources/image-lookup'
 import {
   imageListQuerySchema,
   imageSearchQuerySchema,
@@ -24,6 +24,7 @@ import {
   getSearchWaiting,
   listImages,
   listSimilarImages,
+  lookUpImages,
   searchImages,
   writeImageCaption,
 } from '@/features/sources/images-client'
@@ -141,6 +142,8 @@ export const searchWaitingQuery = queryOptions({
   queryKey: KEYS.waiting,
   queryFn: ({ signal }) => getSearchWaiting(signal),
 })
+
+const lookUpImage = createLookUp((ids) => lookUpImages(ids))
 
 /** One image by its id, or null when there is none. */
 export function imageQuery(id: string) {

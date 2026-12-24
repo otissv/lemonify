@@ -14,6 +14,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { queryWrapper } from '@/test/query-wrapper'
 
 const PLACED = { scale: 200, rotation: 30, x: 2, y: -1 }
 const LAYER = {
@@ -36,13 +37,19 @@ beforeEach(() => {
 
 describe('the cursor coordinates (agent painting decision 2)', () => {
   it('are nothing while the pointer is not on the picture', () => {
-    const { result } = renderHook(() => useCursorCoordinates(DOCUMENT_ID))
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID),
+      queryWrapper(),
+    )
 
     expect(result.current).toBeUndefined()
   })
 
   it('give the canvas point under the pointer', () => {
-    const { result } = renderHook(() => useCursorCoordinates(DOCUMENT_ID))
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID),
+      queryWrapper(),
+    )
 
     pointAt(0.25, 0.5)
 
@@ -51,8 +58,9 @@ describe('the cursor coordinates (agent painting decision 2)', () => {
   })
 
   it('give the layer point the core gives, the same the CLI coordinates come from', () => {
-    const { result } = renderHook(() =>
-      useCursorCoordinates(DOCUMENT_ID, LAYER.id),
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID, LAYER.id),
+      queryWrapper(),
     )
 
     pointAt(0.3, 0.7)
@@ -66,8 +74,9 @@ describe('the cursor coordinates (agent painting decision 2)', () => {
   })
 
   it('give a layer point on an empty layer, a blank surface the size of the canvas', () => {
-    const { result } = renderHook(() =>
-      useCursorCoordinates(DOCUMENT_ID, EMPTY_LAYER.id),
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID, EMPTY_LAYER.id),
+      queryWrapper(),
     )
 
     pointAt(0.5, 0.5)
@@ -77,8 +86,9 @@ describe('the cursor coordinates (agent painting decision 2)', () => {
   })
 
   it('give no layer point for a step that is not a pixel layer', () => {
-    const { result } = renderHook(() =>
-      useCursorCoordinates(DOCUMENT_ID, BLUR.id),
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID, BLUR.id),
+      queryWrapper(),
     )
 
     pointAt(0.5, 0.5)
@@ -88,7 +98,10 @@ describe('the cursor coordinates (agent painting decision 2)', () => {
   })
 
   it("ignore the pointer on another document's picture", () => {
-    const { result } = renderHook(() => useCursorCoordinates(DOCUMENT_ID))
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID),
+      queryWrapper(),
+    )
 
     act(() => {
       useCursorStore.getState().moveTo('other', { x: 0.5, y: 0.5 })
@@ -98,7 +111,10 @@ describe('the cursor coordinates (agent painting decision 2)', () => {
   })
 
   it('are nothing while the original is shown, since that picture is not the canvas', () => {
-    const { result } = renderHook(() => useCursorCoordinates(DOCUMENT_ID))
+    const { result } = renderHook(
+      () => useCursorCoordinates(DOCUMENT_ID),
+      queryWrapper(),
+    )
     act(() => {
       useUiStore.getState().setShowOriginal(DOCUMENT_ID, true)
     })

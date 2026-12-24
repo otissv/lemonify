@@ -1,5 +1,8 @@
 import { QueryClient } from '@tanstack/react-query'
 
+import { setDrawingDefaults } from '@/features/documents/drawing-queries'
+import { setServerPictureDefaults } from '@/features/documents/server-pictures'
+
 const LAST_REFUSAL_STATUS = 499
 const MAX_TRIES = 2
 
@@ -18,7 +21,7 @@ function wasRefused(error: Error): boolean {
  * change or a live update says otherwise, so nothing is asked for twice.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: Infinity,
@@ -28,4 +31,7 @@ export function createQueryClient(): QueryClient {
       },
     },
   })
+  setDrawingDefaults(client)
+  setServerPictureDefaults(client)
+  return client
 }

@@ -1,23 +1,24 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { THUMBNAIL_DELAY_MS } from '@/features/documents/document-picture-queries'
 import { ThumbnailFrom } from '@/features/documents/document-render'
 import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
-import {
-  WORKFLOW_THUMBNAIL_DELAY_MS,
-  useWorkflowThumbnails,
-} from '@/features/workflows/use-workflow-thumbnails'
+import { requestWorkflowThumbnails } from '@/features/render/renders-client'
+import { useWorkflowThumbnails } from '@/features/workflows/use-workflow-thumbnails'
 import { createWorkflow } from '@/features/workflows/workflow'
-import { refreshWorkflowThumbnails } from '@/features/workflows/workflow-render-sync'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
+import { queryWrapper } from '@/test/query-wrapper'
 
-vi.mock('@/features/workflows/workflow-render-sync', () => ({
-  refreshWorkflowThumbnails: vi.fn(),
+vi.mock('@/features/render/renders-client', () => ({
+  requestWorkflowPreview: vi.fn(),
+  requestWorkflowThumbnails: vi.fn(),
 }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 const WORKFLOW_ID = 'wf-1'
 const ASK = { stepIds: ['median'], beforeStepIds: [], tileStepIds: ['median'] }
@@ -40,20 +41,22 @@ function openWorkflow(): void {
   )
 }
 
-function asked(): unknown[] {
-  return vi.mocked(refreshWorkflowThumbnails).mock.calls.map((call) => call[2])
+function keep(): void {
+  renderHook(() => useWorkflowThumbnails(WORKFLOW_ID, true), queryWrapper())
 }
 
-function wait(): void {
-  act(() => {
-    vi.advanceTimersByTime(WORKFLOW_THUMBNAIL_DELAY_MS)
+async function wait(): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
   })
 }
 
 beforeEach(() => {
   resetStores()
   vi.useFakeTimers()
-  vi.mocked(refreshWorkflowThumbnails).mockReset()
+  vi.mocked(requestWorkflowThumbnails)
+    .mockReset()
+    .mockReturnValue(new Promise(() => undefined))
   vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.WebGpu)
   openWorkflow()
 })
@@ -64,24 +67,32 @@ afterEach(() => {
 })
 
 describe('asking the server for a workflow diagram’s small pictures (decision 37 of the browser preview to-do)', () => {
-  it('asks only for what the engine leaves to it while the workflow is open', () => {
+  it('asks only for what the engine leaves to it while the workflow is open', async () => {
     useBrowserPictureStore.getState().openThumbnails(WORKFLOW_ID)
     useBrowserPictureStore.getState().setEngineThumbnails(WORKFLOW_ID, {
       ask: ASK,
       thumbnails: [{ stepId: 'median', from: ThumbnailFrom.Server }],
     })
-    renderHook(() => useWorkflowThumbnails(WORKFLOW_ID, true))
+    keep()
 
-    wait()
+    await wait()
 
-    expect(asked()).toEqual([ASK])
+    expect(vi.mocked(requestWorkflowThumbnails).mock.calls).toEqual([
+      [
+        {
+          workflowId: WORKFLOW_ID,
+          nodeIds: ASK.stepIds,
+          tileNodeIds: ASK.tileStepIds,
+        },
+      ],
+    ])
   })
 
-  it('waits for the engine’s plan, and asks nothing when the engine draws every node', () => {
+  it('waits for the engine’s plan, and asks nothing when the engine draws every node', async () => {
     useBrowserPictureStore.getState().openThumbnails(WORKFLOW_ID)
-    renderHook(() => useWorkflowThumbnails(WORKFLOW_ID, true))
-    wait()
-    expect(refreshWorkflowThumbnails).not.toHaveBeenCalled()
+    keep()
+    await wait()
+    expect(requestWorkflowThumbnails).not.toHaveBeenCalled()
 
     act(() => {
       useBrowserPictureStore.getState().setEngineThumbnails(WORKFLOW_ID, {
@@ -89,15 +100,17 @@ describe('asking the server for a workflow diagram’s small pictures (decision 
         thumbnails: [],
       })
     })
-    wait()
-    expect(refreshWorkflowThumbnails).not.toHaveBeenCalled()
+    await wait()
+    expect(requestWorkflowThumbnails).not.toHaveBeenCalled()
   })
 
-  it('asks for every node of a workflow that is not open, as the sidebar shows it', () => {
-    renderHook(() => useWorkflowThumbnails(WORKFLOW_ID, true))
+  it('asks for every node of a workflow that is not open, as the sidebar shows it', async () => {
+    keep()
 
-    wait()
+    await wait()
 
-    expect(asked()).toEqual([undefined])
+    expect(vi.mocked(requestWorkflowThumbnails).mock.calls).toEqual([
+      [{ workflowId: WORKFLOW_ID }],
+    ])
   })
 })

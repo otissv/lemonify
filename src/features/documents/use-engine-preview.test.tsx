@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { PreviewStatus } from '@/features/documents/document-render'
 import type {
   BrowserPlanned,
@@ -8,9 +9,11 @@ import type {
 } from '@/features/documents/document-render'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { enginePictures } from '@/features/documents/picture-loader'
-import { refreshServerPicture } from '@/features/documents/server-picture-sync'
 import { SURFACE_REFRESH_MS } from '@/features/documents/surface-showing'
 import { useEnginePreview } from '@/features/documents/use-engine-preview'
+import { waitForJob } from '@/features/jobs/follow-job'
+import type { JobView } from '@/features/jobs/job-view'
+import { JobKind, JobState } from '@/server/jobs/job-types'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
@@ -32,12 +35,15 @@ import { FakeFrame } from '@/features/render-engine/testing/fake-renderer'
 import { PIXEL_LAYER_VERSION } from '@/features/render-engine/versions/layer-versions'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import type { BrushStroke } from '@/features/painting/stroke'
+import { requestPictureTiles } from '@/features/render/renders-client'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
+import { queryWrapper } from '@/test/query-wrapper'
+import { giveTiles } from '@/test/server-picture-fixtures'
 import {
   DOCUMENT_ID,
   documentView,
@@ -49,9 +55,13 @@ vi.mock('@/features/documents/load-picture', () => ({
   loadPictureInfo: vi.fn(),
   loadTile: vi.fn(),
 }))
-vi.mock('@/features/documents/server-picture-sync', () => ({
-  refreshServerPicture: vi.fn(),
+vi.mock('@/features/render/renders-client', () => ({
+  requestPictureTiles: vi.fn(),
+  requestWorkflowPictureTiles: vi.fn(),
+  requestPreview: vi.fn(),
+  requestThumbnails: vi.fn(),
 }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 const SERVER_KEY = 'a'.repeat(64)
 const OLD_KEY = 'b'.repeat(64)
@@ -146,6 +156,38 @@ function shown():
   }
 }
 
+/** The job that makes the server's picture of `SERVER`. */
+function tilesJob(state: JobState): JobView {
+  return {
+    id: 'tiles-job',
+    kind: JobKind.Preview,
+    state,
+    progress: 1,
+    ranOnCpu: false,
+    result:
+      state === JobState.Done
+        ? {
+            kind: JobKind.Preview,
+            key: SERVER_KEY,
+            width: 400,
+            height: 300,
+            pendingStepIds: [],
+            waitingLayerIds: [],
+            outOfDateDepthIds: [],
+            problems: [],
+          }
+        : null,
+    error: null,
+    documentId: DOCUMENT_ID,
+    workflowRunId: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    startedAt: null,
+    finishedAt: null,
+  }
+}
+
+let client = createQueryClient()
+
 beforeEach(() => {
   enginePictures.clear()
   resetStores()
@@ -153,7 +195,8 @@ beforeEach(() => {
   vi.spyOn(renderEngine, 'client').mockReturnValue(engine)
   engine.render.mockImplementation(drawTargets)
   vi.mocked(loadTile).mockImplementation(async () => new FakeFrame(1, 1))
-  vi.mocked(refreshServerPicture).mockResolvedValue(undefined)
+  client = createQueryClient()
+  vi.mocked(requestPictureTiles).mockReturnValue(new Promise(() => undefined))
 })
 
 afterEach(() => {
@@ -174,7 +217,10 @@ describe('how long drawing the canvas takes, while debugging', () => {
     })
     setPlan(CANVAS)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
 
     try {
       await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
@@ -197,7 +243,10 @@ describe('how long drawing the canvas takes, while debugging', () => {
   it('times nothing when not debugging', async () => {
     setPlan(CANVAS)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
 
     await waitFor(() => expect(shown()?.frame).toBeDefined())
     await new Promise((resolve) => setTimeout(resolve, 10))
@@ -210,38 +259,44 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
   it('draws a pipeline the browser can draw at once, asking the server for nothing', async () => {
     setPlan(CANVAS)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
 
     await waitFor(() =>
       expect(shown()?.frame?.size).toEqual({ width: 40, height: 30 }),
     )
     expect(shown()?.status).toBe(PreviewStatus.Ready)
-    expect(refreshServerPicture).not.toHaveBeenCalled()
+    expect(requestPictureTiles).not.toHaveBeenCalled()
     expect(loadPictureInfo).not.toHaveBeenCalled()
     expect(loadTile).not.toHaveBeenCalled()
   })
 
   it('asks the server for its part once the document is saved, and draws on it when it comes', async () => {
+    let made: ((job: JobView) => void) | undefined
+    vi.mocked(requestPictureTiles).mockResolvedValue(tilesJob(JobState.Waiting))
+    vi.mocked(waitForJob).mockReturnValue(
+      new Promise((resolve) => {
+        made = resolve
+      }),
+    )
     setPlan(SERVER)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGl2))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGl2),
+      queryWrapper(client),
+    )
 
     await waitFor(() =>
-      expect(refreshServerPicture).toHaveBeenCalledWith(
-        DOCUMENT_ID,
-        'step-2',
-        expect.any(AbortSignal),
-      ),
+      expect(requestPictureTiles).toHaveBeenCalledWith({
+        documentId: DOCUMENT_ID,
+        throughStepId: 'step-2',
+      }),
     )
     expect(shown()?.status).toBe(PreviewStatus.Rendering)
-    act(() => {
-      useBrowserPictureStore.getState().setServerPicture(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
-        throughStepId: 'step-2',
-        key: SERVER_KEY,
-        size: { width: 400, height: 300 },
-      })
-    })
+    await waitFor(() => expect(made).toBeDefined())
+    made?.(tilesJob(JobState.Done))
 
     await waitFor(() =>
       expect(shown()).toMatchObject({
@@ -252,14 +307,13 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         },
       }),
     )
-    expect(refreshServerPicture).toHaveBeenCalledTimes(1)
+    expect(requestPictureTiles).toHaveBeenCalledTimes(1)
   })
 
   it('draws on the server’s last picture, marked rendering, while edits wait to be saved', async () => {
     act(() => {
       usePipelineStore.getState().queueOperation(DOCUMENT_ID, { kind: 'undo' })
-      useBrowserPictureStore.getState().setServerPicture(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      giveTiles(client, DOCUMENT_ID, {
         throughStepId: 'step-2',
         key: OLD_KEY,
         size: { width: 400, height: 300 },
@@ -267,7 +321,10 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
     })
     setPlan(SERVER)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
 
     await waitFor(() =>
       expect(shown()).toMatchObject({
@@ -275,13 +332,12 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         frame: { key: `server:${OLD_KEY}@0_0_0` },
       }),
     )
-    expect(refreshServerPicture).not.toHaveBeenCalled()
+    expect(requestPictureTiles).not.toHaveBeenCalled()
   })
 
   it('does not ask again for a server picture it has', async () => {
     act(() => {
-      useBrowserPictureStore.getState().setServerPicture(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      giveTiles(client, DOCUMENT_ID, {
         throughStepId: 'step-2',
         key: SERVER_KEY,
         size: { width: 400, height: 300 },
@@ -289,18 +345,27 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
     })
     setPlan(SERVER)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
 
     await waitFor(() => expect(shown()?.status).toBe(PreviewStatus.Ready))
     await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(refreshServerPicture).not.toHaveBeenCalled()
+    expect(requestPictureTiles).not.toHaveBeenCalled()
   })
 
   it('does nothing while the server previews draw the canvas, or no engine has started', async () => {
     setPlan(CANVAS)
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.Server))
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.Starting))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.Server),
+      queryWrapper(client),
+    )
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.Starting),
+      queryWrapper(client),
+    )
 
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(engine.render).not.toHaveBeenCalled()
@@ -309,7 +374,10 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
 
   it('keeps the last frame and says why when the engine could not draw', async () => {
     setPlan(CANVAS)
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
     await waitFor(() => expect(shown()?.frame).toBeDefined())
     const frame = shown()?.frame
     engine.render.mockRejectedValueOnce(new Error('The GPU was lost.'))
@@ -330,7 +398,10 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
   it('says why when the picture could not be planned', async () => {
     setPlan({ ...CANVAS, plan: undefined, error: 'offline' })
 
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
 
     await waitFor(() =>
       expect(shown()).toEqual({
@@ -342,15 +413,17 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
 
   it('does not draw again a picture it shows already', async () => {
     act(() => {
-      useBrowserPictureStore.getState().setServerPicture(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      giveTiles(client, DOCUMENT_ID, {
         throughStepId: 'step-2',
         key: SERVER_KEY,
         size: { width: 400, height: 300 },
       })
     })
     setPlan(SERVER)
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
     await waitFor(() => expect(shown()?.frame).toBeDefined())
 
     setPlan({ ...SERVER })
@@ -362,9 +435,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
 
   it('draws the tiles on screen as sharp as the zoom needs once the view settles (decisions 27 and 28)', async () => {
     act(() => {
-      const store = useBrowserPictureStore.getState()
-      store.setServerPicture(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      giveTiles(client, DOCUMENT_ID, {
         throughStepId: 'step-2',
         key: SERVER_KEY,
         size: LARGE,
@@ -381,7 +452,10 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
         .setViewport(DOCUMENT_ID, { zoom: 1, x: 0.5, y: 0.5 })
     })
     setPlan(SERVER)
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
     await waitFor(() => expect(shown()?.frame?.detail?.level).toBe(0))
     const before = shown()?.frame
 
@@ -458,7 +532,10 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
 
     it('draws it with the engine as it will be saved, and again at each change', async () => {
       setPlan(PAINTING)
-      renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+      renderHook(
+        () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+        queryWrapper(client),
+      )
       await waitFor(() => expect(shown()?.frame).toBeDefined())
       expect(strokesKeys()).toEqual([])
 
@@ -493,7 +570,7 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
       renderHook(() => {
         renders += 1
         useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu)
-      })
+      }, queryWrapper(client))
       await waitFor(() => expect(shown()?.frame).toBeDefined())
       const laidOut =
         useBrowserPictureStore.getState().enginePreviews[DOCUMENT_ID]
@@ -522,7 +599,10 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
 
     it('shows a frame the engine has drawn even when the stroke changed while it drew, then draws only the latest change', async () => {
       setPlan(PAINTING)
-      renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+      renderHook(
+        () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+        queryWrapper(client),
+      )
       await waitFor(() => expect(shown()?.frame).toBeDefined())
 
       const drawn = new FakeFrame(1, 1)
@@ -569,8 +649,9 @@ describe('the picture the browser engine shows (sections 4 and 5.1 of the browse
 
     it('drops a frame still drawing when the canvas closes', async () => {
       setPlan(PAINTING)
-      const view = renderHook(() =>
-        useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      const view = renderHook(
+        () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+        queryWrapper(client),
       )
       await waitFor(() => expect(shown()?.frame).toBeDefined())
       const before = shown()?.frame
@@ -668,8 +749,9 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
   /** The document's canvas open on the page with an engine's canvas to take, and its first picture drawn on that canvas. */
   async function onCanvas(): Promise<{ unmount: () => void }> {
     setPlan(PAINTING)
-    const hook = renderHook(() =>
-      useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+    const hook = renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
     )
     await waitFor(() => expect(shown()?.frame).toBeDefined())
     act(() => {
@@ -739,7 +821,10 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
 
   it('keeps drawing tiles while the canvas is not the document’s to take', async () => {
     setPlan(PAINTING)
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
     await waitFor(() => expect(shown()?.frame).toBeDefined())
     act(() => {
       surface().claim('another-document')
@@ -754,14 +839,16 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
   it('draws tiles when the view moves, then lays the canvas out for the new view', async () => {
     setPlan(SERVER)
     act(() => {
-      useBrowserPictureStore.getState().setServerPicture(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      giveTiles(client, DOCUMENT_ID, {
         throughStepId: 'step-2',
         key: SERVER_KEY,
         size: LARGE,
       })
     })
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
     await waitFor(() => expect(shown()?.frame).toBeDefined())
     act(() => {
       surface().claim(DOCUMENT_ID)
@@ -791,7 +878,10 @@ describe('the engine’s own canvas on the page (decisions 41, 45 and 46 of the 
   it('draws tiles, and does not ask again, when the engine cannot show the canvas', async () => {
     engine.show.mockImplementation(async () => false)
     setPlan(PAINTING)
-    renderHook(() => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu))
+    renderHook(
+      () => useEnginePreview(DOCUMENT_ID, EngineStatus.WebGpu),
+      queryWrapper(client),
+    )
     await waitFor(() => expect(shown()?.frame).toBeDefined())
     act(() => {
       surface().claim(DOCUMENT_ID)

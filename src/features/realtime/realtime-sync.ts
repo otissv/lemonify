@@ -1,10 +1,8 @@
-import { planInputCache } from '@/features/documents/browser-plan-inputs'
 import { jobEnded, jobsMayHaveEnded } from '@/features/jobs/job-ends'
 import {
   reconcilePipeline,
   refreshUsedNames,
 } from '@/features/pipeline/pipeline-sync'
-import { forgetItem } from '@/store/forget-item'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 import { createListRefresher } from '@/features/realtime/list-refresher'
@@ -34,6 +32,18 @@ export type ImageSync = {
   usageChanged: () => Promise<void>
 }
 
+/** What a change does to what the canvases of this tab are drawn from. This tab's own changes count too: what a layer uses may be drawn in another document. */
+export type DrawingSync = {
+  imagesChanged: () => void
+  lutsChanged: () => void
+  /** A document or workflow changed or was deleted. */
+  itemChanged: (id: string) => void
+  /** Something the layers of a document or workflow use changed. */
+  usedPictureChanged: (id: string) => void
+  /** AI results were made or deleted. */
+  resultsChanged: () => void
+}
+
 export type RealtimeSyncOptions = {
   /** This tab, whose own changes came with the replies to its requests. */
   tab: string
@@ -42,6 +52,9 @@ export type RealtimeSyncOptions = {
   documents: ListSync
   workflows: ListSync
   images: ImageSync
+  drawing: DrawingSync
+  /** Drops everything this tab holds of a document or workflow that no longer exists. */
+  forgetItem: (id: string) => void
   /** A workflow run started, got further, ended or was deleted: reads that run again. */
   runChanged: (runId: string) => Promise<void>
   keybindingsChanged: () => Promise<void>
@@ -95,7 +108,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
 
   function forgetDeleted(deleted: VisitedItem): void {
     const { id } = deleted
-    forgetItem(id)
+    options.forgetItem(id)
     if (options.openItemId() !== id) return
     options.leaveItem(deleted)
     useUiStore.getState().setLiveNotice(DELETED_NOTICE)
@@ -135,11 +148,11 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           void options.activityChanged()
           return
         case 'sources.changed':
-          planInputCache.forgetImages()
+          options.drawing.imagesChanged()
           if (event.tab !== options.tab) void options.images.changed()
           return
         case 'luts.changed':
-          planInputCache.forgetLuts()
+          options.drawing.lutsChanged()
           if (event.tab !== options.tab) void options.lutsChanged()
           return
         case 'search.changed':
@@ -153,7 +166,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'document.updated':
           usageChanged()
-          planInputCache.forgetItem(event.documentId)
+          options.drawing.itemChanged(event.documentId)
           if (event.tab === options.tab) return
           void options.documents.edited()
           void reconcile(event.documentId, {
@@ -163,7 +176,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'workflow.updated':
           usageChanged()
-          planInputCache.forgetItem(event.workflowId)
+          options.drawing.itemChanged(event.workflowId)
           if (event.tab === options.tab) return
           void options.workflows.edited()
           void reconcile(event.workflowId, {
@@ -173,20 +186,19 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'document.deleted':
           usageChanged()
-          planInputCache.forgetItem(event.documentId)
+          options.drawing.itemChanged(event.documentId)
           forgetDeleted({ id: event.documentId, kind: 'document' })
           return
         case 'workflow.deleted':
           usageChanged()
-          planInputCache.forgetItem(event.workflowId)
+          options.drawing.itemChanged(event.workflowId)
           forgetDeleted({ id: event.workflowId, kind: 'workflow' })
           return
         case 'picture.changed':
-          usePipelineStore.getState().pictureChanged(event.itemId)
+          options.drawing.usedPictureChanged(event.itemId)
           return
         case 'results.changed':
-          planInputCache.forgetAiResults()
-          usePipelineStore.getState().resultsChanged()
+          options.drawing.resultsChanged()
           void options.resultsChanged()
           return
         case 'job.finished':
@@ -197,9 +209,7 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
       }
     },
     async catchUp() {
-      planInputCache.forgetChangeable()
       jobsMayHaveEnded()
-      usePipelineStore.getState().resultsChanged()
       await Promise.all([
         options.readAgain(),
         ...Object.keys(usePipelineStore.getState().sessions).map((id) =>

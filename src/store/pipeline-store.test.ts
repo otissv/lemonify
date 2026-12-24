@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { summaryOf } from '@/features/documents/document'
-import { PreviewStatus } from '@/features/documents/document-render'
 import { JobState } from '@/server/jobs/job-types'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
@@ -23,44 +22,6 @@ const blur = createSharpStep('blur')
 describe('usePipelineStore', () => {
   beforeEach(() => {
     resetStores()
-  })
-
-  describe('previews and thumbnails', () => {
-    it('keep each pipeline apart', () => {
-      const store = usePipelineStore.getState()
-      store.setPreview(FIRST, {
-        status: PreviewStatus.Ready,
-        key: 'a',
-        pendingStepIds: [],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
-      })
-      store.setThumbnails(SECOND, [{ stepId: 's', key: 'b' }])
-
-      expect(usePipelineStore.getState().previews[FIRST]?.key).toBe('a')
-      expect(usePipelineStore.getState().previews[SECOND]).toBeUndefined()
-      expect(usePipelineStore.getState().thumbnails[SECOND]).toEqual([
-        { stepId: 's', key: 'b' },
-      ])
-    })
-  })
-
-  describe('a picture that is out of date', () => {
-    it('counts each time something its layers use changed, and forgets the count with the pipeline', () => {
-      const store = usePipelineStore.getState()
-      expect(usePipelineStore.getState().pictureVersions[FIRST]).toBeUndefined()
-
-      store.pictureChanged(FIRST)
-      store.pictureChanged(FIRST)
-      store.pictureChanged(SECOND)
-
-      expect(usePipelineStore.getState().pictureVersions[FIRST]).toBe(2)
-      expect(usePipelineStore.getState().pictureVersions[SECOND]).toBe(1)
-
-      store.forgetPipeline(FIRST)
-      expect(usePipelineStore.getState().pictureVersions[FIRST]).toBeUndefined()
-    })
   })
 
   describe('the names of what the layers use', () => {
@@ -264,14 +225,6 @@ describe('usePipelineStore', () => {
     const store = usePipelineStore.getState()
     store.confirmDocument(documentView([], FIRST), true)
     store.confirmDocument(documentView([], SECOND, 'two.png'), true)
-    store.setPreview(FIRST, {
-      status: PreviewStatus.Ready,
-      key: 'a',
-      pendingStepIds: [],
-      waitingLayerIds: [],
-      outOfDateDepthIds: [],
-      problems: [],
-    })
     store.setAiRun(FIRST, {
       jobId: 'j',
       stepId: 's',
@@ -283,7 +236,6 @@ describe('usePipelineStore', () => {
 
     const state = usePipelineStore.getState()
     expect(state.sessions[FIRST]).toBeUndefined()
-    expect(state.previews[FIRST]).toBeUndefined()
     expect(state.aiRuns[FIRST]).toBeUndefined()
     expect(state.sessions[SECOND]).toBeDefined()
   })

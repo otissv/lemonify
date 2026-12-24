@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
@@ -16,6 +17,7 @@ export function useActionContext(
   documentId: string | undefined,
   catalogues?: AiCatalogues,
 ): ActionContext {
+  const queryClient = useQueryClient()
   const opener = useImageOpener()
   const navigate = useNavigate()
   const showItem = useShowItem()
@@ -24,6 +26,7 @@ export function useActionContext(
 
   return useMemo<ActionContext>(
     () => ({
+      queryClient,
       page,
       documentId,
       catalogues,
@@ -42,6 +45,7 @@ export function useActionContext(
       showLastVisit,
     }),
     [
+      queryClient,
       page,
       documentId,
       catalogues,

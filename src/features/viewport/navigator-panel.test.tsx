@@ -1,11 +1,14 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/features/app/query-client'
+import { givePreview } from '@/test/server-picture-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { drawWithServerPreviews } from '@/test/server-previews'
 
 import { NavigatorPanel } from '@/features/viewport/navigator-panel'
 import type { ViewFrame } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
-import { usePipelineStore } from '@/store/pipeline-store'
 import { PreviewStatus } from '@/features/documents/document-render'
 import { testFrame } from '@/features/documents/testing/engine-frames'
 import {
@@ -66,21 +69,23 @@ function finder(): HTMLElement {
   return element
 }
 
+let client: QueryClient
+
 function show(): void {
   loadDocumentIntoEditor(documentView())
-  usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-    status: PreviewStatus.Ready,
+  givePreview(client, DOCUMENT_ID, {
     key: 'preview-key',
-    pendingStepIds: [],
-    waitingLayerIds: [],
-    outOfDateDepthIds: [],
-    problems: [],
   })
   useUiStore.getState().setViewFrame(DOCUMENT_ID, FRAME)
-  render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+  renderWithQuery(
+    <NavigatorPanel documentId={DOCUMENT_ID} />,
+    undefined,
+    client,
+  )
 }
 
 beforeEach(() => {
+  client = createQueryClient()
   drawWithServerPreviews()
   resetStores()
   mockPreviewBox()
@@ -92,7 +97,11 @@ afterEach(() => {
 
 describe('NavigatorPanel', () => {
   it('says so when the document has nothing to show', () => {
-    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+    renderWithQuery(
+      <NavigatorPanel documentId={DOCUMENT_ID} />,
+      undefined,
+      client,
+    )
 
     expect(screen.getByRole('status')).toHaveTextContent(
       'There is no picture to navigate.',
@@ -108,7 +117,11 @@ describe('NavigatorPanel', () => {
       frame: testFrame('fill:40x30:transparent', { width: 40, height: 30 }),
     })
 
-    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+    renderWithQuery(
+      <NavigatorPanel documentId={DOCUMENT_ID} />,
+      undefined,
+      client,
+    )
 
     const picture = within(preview()).getByRole('img', { name: 'one.png' })
     expect(picture.querySelector('canvas')).not.toBeNull()
@@ -142,7 +155,11 @@ describe('NavigatorPanel', () => {
       },
     })
 
-    render(<NavigatorPanel documentId={DOCUMENT_ID} />)
+    renderWithQuery(
+      <NavigatorPanel documentId={DOCUMENT_ID} />,
+      undefined,
+      client,
+    )
 
     const picture = within(preview()).getByRole('img', { name: 'one.png' })
     expect(picture.querySelectorAll('[data-slot="picture-tile"]')).toHaveLength(

@@ -1,7 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo } from 'react'
 
-import { planLookups } from '@/features/documents/browser-plan-inputs'
 import { bitmapUrl } from '@/features/documents/bitmap-url'
+import { THUMBNAIL_DELAY_MS } from '@/features/documents/document-picture-queries'
 import type {
   EngineThumbnail,
   EngineThumbnails,
@@ -21,14 +22,16 @@ import type { PlannedThumbnail } from '@/features/documents/engine-thumbnails'
 import { documentPictureUrl } from '@/features/documents/image-urls'
 import type { PictureAddress } from '@/features/documents/image-urls'
 import { enginePictures } from '@/features/documents/picture-loader'
+import { planLookups } from '@/features/documents/plan-lookups'
 import { drawThumbnails } from '@/features/documents/thumbnail-drawing'
 import type {
   BitmapUrl,
   ThumbnailDrawInput,
 } from '@/features/documents/thumbnail-drawing'
+import { useServerTiles } from '@/features/documents/tile-queries'
 import { useInputsVersion } from '@/features/documents/use-browser-plan'
 import { shownPipeline } from '@/features/pipeline/pipeline-session'
-import { THUMBNAIL_DELAY_MS } from '@/features/pipeline/use-step-thumbnails'
+import { useServerThumbnails } from '@/features/pipeline/use-step-thumbnails'
 import type { RenderEngineClient } from '@/features/render-engine/render-engine-client'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
@@ -172,6 +175,7 @@ export function useEngineThumbnails(
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
   )
+  const client = useQueryClient()
   const version = useInputsVersion()
   const pipeline = useMemo(
     () => (session === undefined ? undefined : shownPipeline(session)),
@@ -191,7 +195,7 @@ export function useEngineThumbnails(
     const target: ThumbnailTarget = {
       id: documentId,
       pictureUrl,
-      plan: () => planThumbnails(pipeline, planLookups),
+      plan: () => planThumbnails(pipeline, planLookups(client, documentId)),
       allFromServer: () => serverThumbnails(pipeline),
     }
     const timer = setTimeout(() => {
@@ -201,13 +205,13 @@ export function useEngineThumbnails(
       clearTimeout(timer)
       controller.abort()
     }
-  }, [documentId, drawing, pipeline, pictureUrl, tiles, toUrl, version])
+  }, [client, documentId, drawing, pipeline, pictureUrl, tiles, toUrl, version])
 }
 
 /** The server's pictures as tiles the engine may start the small pictures of a document or workflow on. */
 export function useStartTiles(id: string): ThumbnailTiles[] {
-  const kept = useBrowserPictureStore((state) => state.thumbnailTiles[id])
-  const canvas = useBrowserPictureStore((state) => state.serverPictures[id])
+  const kept = useServerThumbnails(id)?.tiles
+  const canvas = useServerTiles(id)
   return useMemo(() => startTiles(kept, canvas), [kept, canvas])
 }
 

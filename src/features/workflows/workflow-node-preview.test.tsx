@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PreviewStatus } from '@/features/documents/document-render'
+import { getDrawingPart } from '@/features/documents/documents-client'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { waitForJob } from '@/features/jobs/follow-job'
@@ -25,25 +26,17 @@ import type { JobView } from '@/features/jobs/job-view'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/render/renders-client', () => ({
   requestWorkflowPreview: vi.fn(),
   requestWorkflowPictureTiles: vi.fn(),
 }))
 
-const { fetchInput } = vi.hoisted(() => ({ fetchInput: vi.fn() }))
-
-vi.mock('@/features/documents/browser-plan-inputs', async () => {
-  const { PlanInputCache: Cache, browserLookups } = await import(
-    '@/features/pipeline/plan/plan-input-cache'
-  )
-  const cache = new Cache(fetchInput)
-  return {
-    planInputCache: cache,
-    planLookups: browserLookups(cache),
-    loadPlanInputs: vi.fn(),
-  }
-})
+vi.mock('@/features/documents/documents-client', () => ({
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
+}))
 vi.mock('@/features/documents/load-picture', () => ({
   loadPictureInfo: vi.fn(),
   loadTile: vi.fn(),
@@ -96,8 +89,8 @@ function finishedJob(
   }
 }
 
-function renderPreview(nodeId = 'output'): ReturnType<typeof render> {
-  return render(
+function renderPreview(nodeId = 'output'): ReturnType<typeof renderWithQuery> {
+  return renderWithQuery(
     <WorkflowNodePreview
       workflowId={WORKFLOW_ID}
       nodeId={nodeId}
@@ -266,7 +259,7 @@ describe('WorkflowNodePreview while a browser engine draws (decision 37 of the b
       async (request: RenderRequest) =>
         new Map(request.targets.map((key) => [key, new FakeFrame(4, 3)])),
     )
-    fetchInput.mockResolvedValue(imageAnswer())
+    vi.mocked(getDrawingPart).mockResolvedValue(imageAnswer())
     vi.mocked(loadPictureInfo).mockResolvedValue({ width: 40, height: 30 })
     vi.mocked(loadTile).mockImplementation(async () => new FakeFrame(4, 3))
     vi.mocked(requestWorkflowPictureTiles).mockResolvedValue(
@@ -315,18 +308,13 @@ describe('WorkflowNodePreview while a browser engine draws (decision 37 of the b
     )
     expect(enginePreview()?.status).toBe(PreviewStatus.Rendering)
     expect(requestWorkflowPreview).not.toHaveBeenCalled()
-    const server = useBrowserPictureStore.getState().serverPictures[WORKFLOW_ID]
-    expect(server).toMatchObject({
-      status: PreviewStatus.Rendering,
-      throughStepId: median.id,
-    })
   })
 
   it('says so when the node has no picture', async () => {
     openWorkflowWith([])
     const group = createSharpStep('flip')
 
-    render(
+    renderWithQuery(
       <WorkflowNodePreview
         workflowId={WORKFLOW_ID}
         nodeId={group.id}

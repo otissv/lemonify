@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import { resetStores } from '@/store/reset-stores'
@@ -22,10 +23,7 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock('@/features/documents/browser-plan-inputs', () => ({
-  planInputCache: { addStroke: vi.fn().mockResolvedValue(undefined) },
-}))
-
+const client = createQueryClient()
 const LAYER_ID = baseLayer('any').id
 const SELECTION: Selection = {
   steps: [
@@ -62,7 +60,7 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
     load()
     expect(canRunSelectAction(SELECT_ACTIONS.all, DOCUMENT_ID)).toBe(true)
 
-    runSelectAction(SELECT_ACTIONS.all, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.all, DOCUMENT_ID)
 
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'set-selection',
@@ -94,8 +92,8 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
     }
 
     load(SELECTION)
-    runSelectAction(SELECT_ACTIONS.invert, DOCUMENT_ID)
-    runSelectAction(SELECT_ACTIONS.deselect, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.invert, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.deselect, DOCUMENT_ID)
 
     expect(applyEdit).toHaveBeenNthCalledWith(1, DOCUMENT_ID, {
       type: 'set-selection',
@@ -112,7 +110,7 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
   it('deletes the selected pixels with a clear stroke made under the selection', () => {
     load(SELECTION)
 
-    runSelectAction(SELECT_ACTIONS.delete, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.delete, DOCUMENT_ID)
 
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-stroke',
@@ -124,7 +122,7 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
   it('asks how much to feather, grow or shrink by', () => {
     load(SELECTION)
 
-    runSelectAction(SELECT_ACTIONS.grow, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.grow, DOCUMENT_ID)
 
     expect(useUiStore.getState().selectionAmount).toEqual({
       documentId: DOCUMENT_ID,
@@ -140,7 +138,7 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
     load(SELECTION)
     expect(canRunSelectAction(SELECT_ACTIONS.refine, DOCUMENT_ID)).toBe(true)
 
-    runSelectAction(SELECT_ACTIONS.refine, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.refine, DOCUMENT_ID)
 
     expect(useUiStore.getState().selectAndMask).toEqual({
       documentId: DOCUMENT_ID,
@@ -154,7 +152,7 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
       true,
     )
 
-    runSelectAction(SELECT_ACTIONS.colourRange, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.colourRange, DOCUMENT_ID)
 
     expect(useUiStore.getState().colourRange).toEqual({
       documentId: DOCUMENT_ID,
@@ -166,9 +164,9 @@ describe('the Select menu (painting decisions 37, 38 and 41)', () => {
     load()
     expect(canRunSelectAction(SELECT_ACTIONS.quickMask, DOCUMENT_ID)).toBe(true)
 
-    runSelectAction(SELECT_ACTIONS.quickMask, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.quickMask, DOCUMENT_ID)
     expect(useUiStore.getState().quickMask[DOCUMENT_ID]).toBe(true)
-    runSelectAction(SELECT_ACTIONS.quickMask, DOCUMENT_ID)
+    runSelectAction(client, SELECT_ACTIONS.quickMask, DOCUMENT_ID)
     expect(useUiStore.getState().quickMask[DOCUMENT_ID]).toBe(false)
   })
 

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -21,6 +21,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const PLACED = { scale: 200, rotation: 30, x: 2, y: -1 }
 const LAYER = { ...createPixelLayerStep(`source-${DOCUMENT_ID}`), ...PLACED }
@@ -54,14 +55,14 @@ describe('a number in the status bar', () => {
 
 describe('the status bar under the canvas (agent painting decision 7)', () => {
   it('shows the canvas size, and a dash for the cursor while the pointer is off the picture', () => {
-    render(<DocumentStatusBar documentId={DOCUMENT_ID} />)
+    renderWithQuery(<DocumentStatusBar documentId={DOCUMENT_ID} />)
 
     expect(value('Canvas')).toBe('10 × 10 px')
     expect(value('Cursor')).toBe('—')
   })
 
   it('shows the canvas pixel under the pointer, the one document sample reads for that point', () => {
-    render(<DocumentStatusBar documentId={DOCUMENT_ID} />)
+    renderWithQuery(<DocumentStatusBar documentId={DOCUMENT_ID} />)
 
     pointAt(0.25, 0.57)
 
@@ -70,7 +71,7 @@ describe('the status bar under the canvas (agent painting decision 7)', () => {
 
   it('shows the selected pixel layer’s own point and its placement, the numbers document step coordinates gives', () => {
     useUiStore.getState().selectStep(DOCUMENT_ID, LAYER.id)
-    render(<DocumentStatusBar documentId={DOCUMENT_ID} />)
+    renderWithQuery(<DocumentStatusBar documentId={DOCUMENT_ID} />)
 
     pointAt(0.3, 0.7)
 
@@ -96,7 +97,7 @@ describe('the status bar under the canvas (agent painting decision 7)', () => {
 
   it('leaves out the layer and its placement when the selected step is not a pixel layer', () => {
     useUiStore.getState().selectStep(DOCUMENT_ID, BLUR.id)
-    render(<DocumentStatusBar documentId={DOCUMENT_ID} />)
+    renderWithQuery(<DocumentStatusBar documentId={DOCUMENT_ID} />)
 
     pointAt(0.5, 0.5)
 
@@ -107,7 +108,7 @@ describe('the status bar under the canvas (agent painting decision 7)', () => {
 
   it('shows no cursor while the original is shown, since that picture is not the canvas', () => {
     useUiStore.getState().setShowOriginal(DOCUMENT_ID, true)
-    render(<DocumentStatusBar documentId={DOCUMENT_ID} />)
+    renderWithQuery(<DocumentStatusBar documentId={DOCUMENT_ID} />)
 
     pointAt(0.5, 0.5)
 

@@ -13,6 +13,17 @@ import { activityChanged } from '@/features/activity/activity-queries'
 import { agentsChanged } from '@/features/agents/agents-queries'
 import { apiKeysChanged } from '@/features/api-keys/api-keys-queries'
 import { documentLists } from '@/features/documents/documents-queries'
+import {
+  aiResultsChanged,
+  drawingItemChanged,
+  everythingDrawnChanged,
+  imagesDrawnChanged,
+  lutsDrawnChanged,
+} from '@/features/documents/drawing-queries'
+import {
+  madeResultsChanged,
+  usedPictureChanged,
+} from '@/features/documents/server-pictures'
 import { keybindingsChanged } from '@/features/keybindings/keybindings-queries'
 import { lutsChanged } from '@/features/luts/luts-queries'
 import { resultsChanged } from '@/features/results/results-queries'
@@ -27,6 +38,7 @@ import { webhooksChanged } from '@/features/webhooks/webhooks-queries'
 import { runChanged } from '@/features/workflows/runs-queries'
 import { workflowLists } from '@/features/workflows/workflows-queries'
 import { TAB_ID } from '@/features/realtime/tab-id'
+import { forgetItem } from '@/store/forget-item'
 import { useUiStore } from '@/store/ui-store'
 
 const ITEM_PATH = /^\/(?:documents|workflows)\/([^/]+)/
@@ -53,7 +65,10 @@ export function useRealtime(): void {
     const store = useUiStore.getState()
     const sync = createRealtimeSync({
       tab: TAB_ID,
-      readAgain: () => readAllAgain(queryClient),
+      readAgain: () => {
+        everythingDrawnChanged(queryClient)
+        return readAllAgain(queryClient)
+      },
       documents: {
         changed: () => documentLists.changed(queryClient),
         edited: () => documentLists.edited(queryClient),
@@ -69,6 +84,17 @@ export function useRealtime(): void {
         textsChanged: () => imageTextsChanged(queryClient),
         usageChanged: () => usageChanged(queryClient),
       },
+      drawing: {
+        imagesChanged: () => imagesDrawnChanged(queryClient),
+        lutsChanged: () => lutsDrawnChanged(queryClient),
+        itemChanged: (id) => drawingItemChanged(queryClient, id),
+        usedPictureChanged: (id) => usedPictureChanged(queryClient, id),
+        resultsChanged: () => {
+          aiResultsChanged(queryClient)
+          madeResultsChanged(queryClient)
+        },
+      },
+      forgetItem: (id) => forgetItem(queryClient, id),
       runChanged: (runId) => runChanged(queryClient, runId),
       keybindingsChanged: () => keybindingsChanged(queryClient),
       apiKeysChanged: () => apiKeysChanged(queryClient),

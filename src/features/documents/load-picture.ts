@@ -5,7 +5,12 @@ import type { TileAddress } from '@/lib/images/tile-pyramid'
 
 /** A picture the browser could not fetch or decode. */
 export class PictureLoadError extends Error {
-  constructor(url: string, reason: string) {
+  constructor(
+    url: string,
+    reason: string,
+    /** What the server answered with, when it refused. */
+    readonly status?: number,
+  ) {
     super(`The picture at ${url} could not be loaded: ${reason}.`)
     this.name = 'PictureLoadError'
   }
@@ -13,7 +18,10 @@ export class PictureLoadError extends Error {
 
 async function fetched(url: string, signal: AbortSignal): Promise<Response> {
   const response = await fetch(url, { signal, credentials: 'same-origin' })
-  if (!response.ok) throw new PictureLoadError(url, `HTTP ${response.status}`)
+  if (!response.ok) {
+    const { status } = response
+    throw new PictureLoadError(url, `HTTP ${status}`, status)
+  }
   return response
 }
 

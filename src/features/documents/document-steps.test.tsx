@@ -1,13 +1,11 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DocumentView } from '@/features/documents/document'
 import { AiToolId } from '@/features/ai/ai-tools'
-import {
-  PreviewStatus,
-  ThumbnailFrom,
-} from '@/features/documents/document-render'
+import { ThumbnailFrom } from '@/features/documents/document-render'
 import {
   changeDocument,
   getDocument,
@@ -46,6 +44,7 @@ import {
   echoChanges,
   documentPage,
 } from '@/test/document-fixtures'
+import { givePreview, giveThumbnails } from '@/test/server-picture-fixtures'
 import { renderApp } from '@/test/render-app'
 import { pipelineOf } from '@/test/pipelines'
 import { resetStores } from '@/store/reset-stores'
@@ -92,6 +91,8 @@ const SUMMARY = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
+let client: QueryClient
+
 async function showSteps(
   steps: ReadonlyArray<PipelineStep>,
   user: ReturnType<typeof userEvent.setup>,
@@ -99,7 +100,7 @@ async function showSteps(
   const view = documentView(steps)
   vi.mocked(getDocument).mockResolvedValue(view)
   echoChanges(vi.mocked(changeDocument), view)
-  await renderApp(`/documents/${DOCUMENT_ID}`)
+  client = (await renderApp(`/documents/${DOCUMENT_ID}`)).queryClient
   await user.click(
     await screen.findByRole('button', { name: 'Show steps of one.png' }),
   )
@@ -368,9 +369,7 @@ describe('DocumentSteps', () => {
     const user = userEvent.setup()
     const list = await showSteps([BLUR], user)
 
-    usePipelineStore
-      .getState()
-      .setThumbnails(DOCUMENT_ID, [{ stepId: BLUR.id, key: 'abc' }])
+    giveThumbnails(client, DOCUMENT_ID, [{ stepId: BLUR.id, key: 'abc' }])
 
     await waitFor(() => {
       expect(
@@ -388,7 +387,7 @@ describe('DocumentSteps', () => {
     const user = userEvent.setup()
     const list = await showSteps([BLUR, median], user)
 
-    usePipelineStore.getState().setThumbnails(DOCUMENT_ID, [
+    giveThumbnails(client, DOCUMENT_ID, [
       { stepId: BLUR.id, key: 'old-blur' },
       { stepId: median.id, key: 'median' },
     ])
@@ -431,7 +430,7 @@ describe('DocumentSteps', () => {
     it('shows the picture before and the picture after, and has no such pair for another step', async () => {
       const user = userEvent.setup()
       const list = await showSteps([BLUR, EXTRACT], user)
-      usePipelineStore.getState().setThumbnails(DOCUMENT_ID, [
+      giveThumbnails(client, DOCUMENT_ID, [
         { stepId: BLUR.id, key: 'blur' },
         { stepId: EXTRACT.id, key: 'after' },
         { stepId: EXTRACT.id, key: 'before', before: true },
@@ -781,13 +780,10 @@ describe('DocumentSteps', () => {
       const layer = createDocumentLayerStep('d2')
       const list = await showSteps([layer], user)
 
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
         pendingStepIds: ['inner-ai'],
         waitingLayerIds: [layer.id],
-        outOfDateDepthIds: [],
-        problems: [],
       })
 
       expect(
@@ -801,13 +797,9 @@ describe('DocumentSteps', () => {
       const user = userEvent.setup()
       const list = await showSteps([UPSCALE], user)
 
-      usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-        status: PreviewStatus.Ready,
+      givePreview(client, DOCUMENT_ID, {
         key: 'k',
         pendingStepIds: [UPSCALE.id],
-        waitingLayerIds: [],
-        outOfDateDepthIds: [],
-        problems: [],
       })
 
       expect(await within(list).findByText('Not run yet')).toBeVisible()

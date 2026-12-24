@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -8,18 +9,16 @@ import { NameField } from '@/features/create-from/name-field'
 import { useCreateFrom } from '@/features/create-from/use-create-from'
 import type { LoadedSource } from '@/features/create-from/use-create-from'
 import {
-  getDocument,
-  listInputLayers,
-} from '@/features/documents/documents-client'
+  documentQuery,
+  inputLayersQuery,
+} from '@/features/documents/documents-queries'
 import type { VisitedItem } from '@/features/documents/visit-trail'
 import { ImageChoice, NEW_INPUT_LAYER } from '@/features/workflows/create-from'
 import type { InputLayerChoice } from '@/features/workflows/create-from'
 import { useAddNewWorkflow } from '@/features/workflows/use-new-workflow'
 import { WorkflowNameSchema } from '@/features/workflows/workflow'
-import {
-  createWorkflowFromDocument,
-  freeWorkflowName,
-} from '@/features/workflows/workflows-client'
+import { createWorkflowFromDocument } from '@/features/workflows/workflows-client'
+import { freeWorkflowNameQuery } from '@/features/workflows/workflows-queries'
 
 const CREATE_FAILED = 'The workflow could not be made.'
 
@@ -41,6 +40,7 @@ export function WorkflowFromDocumentDialog({
   documentId,
   stepId,
 }: WorkflowFromDocumentDialogProps): React.JSX.Element {
+  const client = useQueryClient()
   const add = useAddNewWorkflow()
   const [inputLayer, setInputLayer] = useState<InputLayerChoice | undefined>(
     undefined,
@@ -48,16 +48,16 @@ export function WorkflowFromDocumentDialog({
   const [images, setImages] = useState<ImageChoice>(ImageChoice.Keep)
   const load = useCallback(async (): Promise<LoadedSource<Candidates>> => {
     const [document, candidates] = await Promise.all([
-      getDocument(documentId),
-      listInputLayers(documentId, stepId),
+      client.fetchQuery(documentQuery(documentId)),
+      client.fetchQuery(inputLayersQuery(documentId, stepId)),
     ])
     return {
       source: candidates,
       pipeline: document.pipeline,
       name: document.name,
-      freeName: freeWorkflowName,
+      freeName: (like) => client.fetchQuery(freeWorkflowNameQuery(like)),
     }
-  }, [documentId, stepId])
+  }, [client, documentId, stepId])
   const form = useCreateFrom(load, stepId, 'document')
   const { name, setProblem, submit } = form
   const chosen = inputLayer ?? firstChoice(form.source)

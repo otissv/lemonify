@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
 
 import { PreviewStatus } from '@/features/documents/document-render'
@@ -29,7 +30,11 @@ import {
   surfaceUse,
 } from '@/features/documents/surface-showing'
 import type { ScreenView } from '@/features/documents/screen-tiles'
-import { refreshServerPicture } from '@/features/documents/server-picture-sync'
+import {
+  documentTilesQuery,
+  useServerTiles,
+} from '@/features/documents/tile-queries'
+import type { TilesQuery } from '@/features/documents/tile-queries'
 import { useBrowserPlanned } from '@/features/documents/use-browser-plan'
 import { useEngineThumbnails } from '@/features/documents/use-engine-thumbnails'
 import { useScreenView } from '@/features/documents/use-screen-view'
@@ -38,12 +43,12 @@ import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { BrowserRenderPlan } from '@/features/pipeline/plan/browser-plan'
 import { withLiveStrokes } from '@/features/pipeline/plan/live-stroke'
 import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
-import { PREVIEW_DELAY_MS } from '@/features/pipeline/use-preview'
 import type { EngineStatus } from '@/features/render-engine/engine-kind'
 import {
   drawsInBrowser,
   renderEngine,
 } from '@/features/render-engine/use-render-engine'
+import { readAgain } from '@/lib/read-again'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { useEngineSurfaceStore } from '@/store/engine-surface-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
@@ -54,26 +59,23 @@ const DRAW_FAILED = 'The browser could not draw the picture.'
 /** One draw at a time for each document or workflow, the latest asked for (section 11 of the browser preview to-do). */
 const LATEST_DRAWS = new LatestDraw()
 
-/** Asks the server for its picture through a step and keeps it in the browser picture store, until `signal` aborts. */
-export type ServerPictureRefresh = (
-  throughStepId: string,
-  signal: AbortSignal,
-) => Promise<void>
+/** What asks the server for its picture through a step. */
+export type TilesQueryFor = (throughStepId: string) => TilesQuery
 
 /**
  * Asks the server for the picture through the last step the browser cannot
  * draw, once the document or workflow is saved (`settled`), unless it has
  * that picture already (decisions 5 and 37 of the browser preview to-do).
  * It waits while edits are being saved, as the server can only draw what it
- * has. `refresh` keeps its identity while what it asks for stays the same.
+ * has. `queryFor` keeps its identity while what it asks for stays the same.
  */
 export function useServerPictureLoading(
-  id: string,
   drawing: boolean,
   settled: boolean,
   planned: BrowserPlanned | undefined,
-  refresh: ServerPictureRefresh,
+  queryFor: TilesQueryFor,
 ): void {
+  const client = useQueryClient()
   const start = planned?.plan?.start
   const server = start?.kind === BrowserStartKind.Server ? start : undefined
   const key = server?.key
@@ -87,17 +89,15 @@ export function useServerPictureLoading(
       throughStepId === undefined
     )
       return
-    const have = useBrowserPictureStore.getState().serverPictures[id]
+    const query = queryFor(throughStepId)
+    const { queryKey } = query
+    const have = client.getQueryData(queryKey)
     if (have?.key === key && have.throughStepId === throughStepId) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      void refresh(throughStepId, controller.signal)
-    }, PREVIEW_DELAY_MS)
+    void readAgain(client, query)
     return () => {
-      clearTimeout(timer)
-      controller.abort()
+      void client.cancelQueries({ queryKey })
     }
-  }, [id, drawing, settled, key, throughStepId, refresh])
+  }, [client, drawing, settled, key, throughStepId, queryFor])
 }
 
 /** The plan with the strokes being drawn on their layers, when the engine draws them; as it is otherwise. */
@@ -374,24 +374,21 @@ export function useEnginePreview(
 ): void {
   const drawing = drawsInBrowser(engine)
   const planned = useBrowserPlanned(documentId)
-  const server = useBrowserPictureStore(
-    (state) => state.serverPictures[documentId],
-  )
+  const server = useServerTiles(documentId)
   const screen = useScreenView(documentId)
   const settled = usePipelineStore((state) => {
     const session = documentSession(state, documentId)
     return session !== undefined && session.pending.length === 0
   })
-  const refresh = useCallback<ServerPictureRefresh>(
-    (throughStepId, signal) =>
-      refreshServerPicture(documentId, throughStepId, signal),
+  const queryFor = useCallback<TilesQueryFor>(
+    (throughStepId) => documentTilesQuery(documentId, throughStepId),
     [documentId],
   )
   const pictureUrl = useCallback<PictureAddress>(
     (key) => documentPictureUrl(documentId, key),
     [documentId],
   )
-  useServerPictureLoading(documentId, drawing, settled, planned, refresh)
+  useServerPictureLoading(drawing, settled, planned, queryFor)
   useEngineDrawing(documentId, drawing, planned, server, screen, pictureUrl)
   useEngineThumbnails(documentId, drawing)
 }

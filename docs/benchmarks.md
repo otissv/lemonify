@@ -176,3 +176,18 @@ The machine, browser and method were the same as Run 1, except that this run use
 | 30     | 7    | 144             | 290              | 86          | 21802            |
 
 WebGPU falls in the same way as WebGL 2 but more slowly: about 56 fps on the first stroke, 20–30 fps by the fifth and 6–9 fps by the tenth to sixteenth, against about 5 and 3 fps for WebGL 2 at those strokes. Stroke times again grow with the frame gaps, so the main thread is still what slows down. As in Run 1 the rate recovered partway through, at the seventeenth stroke, and then fell again. Strokes 6 and 26 drew no frame during the stroke itself (stroke 6 settled before the pen lifted, so its settle time is negative), and strokes 5, 16, 17 and 25 took 0.45–1.5 s to settle; the cause of these is not known yet.
+
+### Run 3: 2026-12-24, before and after the canvas reads from TanStack Query
+
+This compares commit 6c6dc2b with the change of decision 10 of the [server data to-do](server-data-todo.md), which moved what the canvas draws from into the query cache. It was not run with `pnpm bench:engine-fps` but with the same way of counting frames in the Playwright MCP Chromium, on the development server: WebGL 2 on the Intel UHD Graphics 770, a 120 Hz screen, a new document with a 2400 × 1600 picture, and 30 strokes of 160 pen moves each on its layer. The heap is the JavaScript heap after a garbage collection. The figures do not compare with runs 1 and 2, whose strokes and way of counting were different.
+
+| Of the 30 strokes   | Before | After |
+| ------------------- | ------ | ----- |
+| Median fps          | 119.1  | 116.8 |
+| Mean fps            | 116.3  | 114.6 |
+| Slowest stroke, fps | 59.5   | 97.6  |
+| Median settle (ms)  | 282    | 278   |
+| Heap before (MB)    | 26.6   | 31.7  |
+| Heap after (MB)     | 31.1   | 37.7  |
+
+Each is one run, and the machine was in use during the second, so a difference of 2 fps is within what varies from run to run. The first version of the change was slower, at a median of 103 to 110 fps over three runs: each part that shows a server picture made a query observer, and is drawn on every move of the pen. They read the query cache itself now. Before the first stroke the heap is 5.1 MB larger, measured after several documents had been opened in the same browser; it was 27.1 MB in the first run after the change. The 30 strokes added 4.5 MB before and 6.0 MB after.

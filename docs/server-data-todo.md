@@ -51,7 +51,7 @@ All agreed on 2026-12-22.
 ## 1. Query in the app
 
 - [x] Add `@tanstack/react-query` and `@tanstack/react-router-ssr-query`, the second so pages still arrive from the server with their data. One `QueryClient` for each request on the server and one for each tab in the browser, so no person's data reaches another.
-- [ ] One place for the query keys and options of each kind of data, used by routes, components and live updates alike. Done for everything but what the canvas draws from, which comes with section 6.
+- [x] One place for the query keys and options of each kind of data, used by routes, components and live updates alike.
 - [x] Tests first: a Playwright spec that counts server function requests, holding the numbers this to-do ends with: 0 on hover, 1 when any layer is hidden, the bottom one included (decision 7). Measure opening a library image before and after, and hold the number it ends with: over 30 before, 6 now (`e2e/requests.spec.ts`).
 
 ## 2. AI tools, and the session on hover
@@ -71,7 +71,7 @@ All agreed on 2026-12-22.
 
 ## 4. Library
 
-- [x] Results, space used, images and workflow runs move from `library-store.ts` to queries; delete and clear become mutations (decisions 2 and 6). `resultsVersion`, which only asks for the canvas's small pictures again, stays in `pipeline-store.ts` until section 6 moves them.
+- [x] Results, space used, images and workflow runs move from `library-store.ts` to queries; delete and clear become mutations (decisions 2 and 6). `resultsVersion`, which only asked for the canvas's small pictures again, went with section 6.
 - [x] Lists on every route are read a page at a time by cursor, with search, sort and paging in the URL and saved in localStorage, and select all in the URL (decisions 19 to 21 of the [API design](api-design.md)).
 - [x] The library's images, what uses an image, captions, text in images and library search are queries, and upload, delete and writing a caption are mutations. The counters that asked for them again (`usageVersion`, `searchVersion`, `captionVersion`, `textVersion`) are gone, replaced by marking the query out of date.
 - [x] `library-store.ts` is removed.
@@ -87,14 +87,14 @@ All agreed on 2026-12-22.
 - [x] After a lost connection, or when the tab is shown again, what is on screen is read again and the rest is only marked out of date.
 - [x] Signing out or changing account empties the query cache.
 - [x] Workflows being edited stay in `pipeline-store.ts`, opened from the server once like documents (decision 9).
-- [ ] What the canvas draws from moves to Query, last (decision 10): what `plan-input-cache.ts` holds (images, documents and workflows used as layers, paintings' strokes, whether AI results and depths exist, LUTs) and the server's previews and thumbnails in `pipeline-store.ts`. The drawing code reads the cache directly, without subscribing a component to it. The edits themselves, their order, saving and undo, stay in the editor store.
-- [ ] Strokes are kept under the id of the painting's newest stroke, with `gcTime` and `staleTime` of `Infinity` set once for their key, and removed only when their document is deleted. A finished stroke is added as a new entry before it is sent, so a refused save or an undo shows the old painting without a request. Tests for each.
-- [ ] Measure painting with `pnpm bench:engine-fps` before and after, and the memory a heavily painted document takes.
-- [ ] A test that fails when a component or store reads from the API without going through a query.
+- [x] What the canvas draws from moved to Query, last (decision 10): what `plan-input-cache.ts` held (images, documents and workflows used as layers, paintings' strokes, whether AI results and depths exist, LUTs) and the server's previews and thumbnails in `pipeline-store.ts` (`drawing-queries.ts`, `server-pictures.ts` and the files of queries beside them). The drawing code reads the cache directly, without subscribing a component to it. The edits themselves, their order, saving and undo, stay in the editor store.
+- [x] Strokes are kept under the id of the painting's newest stroke, with a `gcTime` of `Infinity` and a `staleTime` of `'static'` set once for their key (`'static'` is `Infinity` that marking everything out of date does not touch), and removed only when their document is deleted. A finished stroke is added as a new entry before it is sent, so a refused save or an undo shows the old painting without a request. Tests for each.
+- [x] Measure painting before and after, and the memory a painted document takes: [run 3](benchmarks.md#run-3-2026-12-24-before-and-after-the-canvas-reads-from-tanstack-query).
+- [x] A test that fails when a component or store reads from the API without going through a query (`src/features/api/reads-through-queries.test.ts`). It found the create-from dialogs, the names suggested for new workflows, adding images to a workflow and the mask pictures the server draws, which are queries now.
 
 ## 7. Found while measuring
 
-- [ ] Preview copies fail on the test account's document ("The preview copy could not be made.", 503 from `/api/v1/preview-copies/images/<id>`) and are asked for again after every change. The cause is that the image files are missing from this worktree's `.data/sources`, while the database still lists them. Do not ask again for one that failed until something changes.
+- [x] Preview copies fail on the test account's document ("The preview copy could not be made.", 503 from `/api/v1/preview-copies/images/<id>`) and are asked for again after every change. The cause is that the image files are missing from this worktree's `.data/sources`, while the database still lists them. One that failed is not asked for again until something changes (`picture-loader.ts`).
 - [x] Loading pictures has its own rate limit (`picture`, 3,000 a minute), apart from the 300 a minute for what a person does (`src/server/http/rate-limiter.ts`).
 
 ## 8. Documentation

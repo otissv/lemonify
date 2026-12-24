@@ -1,3 +1,5 @@
+import type { QueryClient } from '@tanstack/react-query'
+
 import { SELECT_ACTIONS } from '@/features/painting/select-action-ids'
 import { layerClipNow } from '@/features/painting/layer-clip'
 import {
@@ -52,7 +54,11 @@ export function canRunSelectAction(id: string, documentId: string): boolean {
 }
 
 /** Does a Select menu action on the selected pixel layer, through the same code as the selection tools. */
-export function runSelectAction(id: string, documentId: string): void {
+export function runSelectAction(
+  client: QueryClient,
+  id: string,
+  documentId: string,
+): void {
   const selected = selectedLayer(documentId)
   if (selected === undefined) return
   const { layer, clip } = selected
@@ -84,7 +90,7 @@ export function runSelectAction(id: string, documentId: string): void {
       return
     }
     case SELECT_ACTIONS.delete:
-      void paintStroke(documentId, layer.id, {
+      void paintStroke(client, documentId, layer.id, {
         id: crypto.randomUUID(),
         tool: 'clear',
         clip,

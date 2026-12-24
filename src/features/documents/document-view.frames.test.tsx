@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DocumentView } from '@/features/documents/document-view'
@@ -14,6 +14,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/render-engine/use-render-engine', async (original) => ({
   ...(await original<
@@ -43,7 +44,7 @@ beforeEach(() => {
 describe('the document’s picture while the engine draws frames of it (decision 41 of the browser preview to-do)', () => {
   it('is not drawn again by React for the next frame of the same picture, as each change of a stroke being drawn hands one over', () => {
     showFrame(DOCUMENT_ID, testFrame('saved', SIZE))
-    render(<DocumentView id={DOCUMENT_ID} layerTools={[]} />)
+    renderWithQuery(<DocumentView id={DOCUMENT_ID} layerTools={[]} />)
     expect(screen.getByTestId('canvas')).toBeInTheDocument()
     const renders = canvasDrawn.mock.calls.length
     const [picture] = canvasDrawn.mock.calls.at(-1) ?? []
@@ -60,7 +61,7 @@ describe('the document’s picture while the engine draws frames of it (decision
 
   it('is laid out again once the engine draws another picture', () => {
     showFrame(DOCUMENT_ID, testFrame('saved', SIZE))
-    render(<DocumentView id={DOCUMENT_ID} layerTools={[]} />)
+    renderWithQuery(<DocumentView id={DOCUMENT_ID} layerTools={[]} />)
     const renders = canvasDrawn.mock.calls.length
 
     act(() => {

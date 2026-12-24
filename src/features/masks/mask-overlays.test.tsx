@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { LayerTarget } from '@/features/layer-tools/layer-target'
@@ -16,6 +16,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -25,7 +26,7 @@ const MASK_LAYER = createMaskLayerStep(REVEAL_ALL)
 const TARGET: LayerTarget = { kind: 'mask', of: 'mask', step: MASK_LAYER }
 
 function show(overlay: React.ReactNode): void {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
       {overlay}
     </OverlayContext>,

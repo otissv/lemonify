@@ -10,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { aiStepSummary } from '@/features/ai/ai-defaults'
 import type { AiRun } from '@/features/documents/document-render'
-import { cancelAiRun } from '@/features/documents/document-render-sync'
+import { cancelAiRun } from '@/features/documents/ai-step-runs'
 import { blendSummary } from '@/features/pipeline/step-blend'
 import { lutSummary } from '@/features/luts/lut-summary'
 import { useLutName } from '@/features/luts/use-lut-name'

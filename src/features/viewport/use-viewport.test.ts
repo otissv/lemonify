@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { useViewport } from '@/features/viewport/use-viewport'
 import type { ViewFrame } from '@/features/viewport/viewport'
 import { useUiStore } from '@/store/ui-store'
@@ -203,7 +204,7 @@ describe('useViewport', () => {
     })
 
     act(() => {
-      forgetItem(ID)
+      forgetItem(createQueryClient(), ID)
     })
     expect(useUiStore.getState().viewports[ID]).toBeUndefined()
     expect(useUiStore.getState().viewFrames[ID]).toBeUndefined()

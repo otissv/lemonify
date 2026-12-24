@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
@@ -106,6 +107,7 @@ export function StrokeOverlay({
   label,
   description,
 }: StrokeOverlayProps): React.JSX.Element | null {
+  const client = useQueryClient()
   const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const { size } = useOverlay()
@@ -246,6 +248,7 @@ export function StrokeOverlay({
     drawing.current = undefined
     placeCrosshair(canvasPointOf(shareOf(event)))
     void paintStroke(
+      client,
       documentId,
       stepId,
       stroke.draft.finished(canvas, frame),

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { Profiler } from 'react'
 import type { RenderResult } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +29,7 @@ import {
 
 import { BrushOverlay, EraserOverlay, SmudgeOverlay } from './paint-overlay'
 import { brushStroke } from '@/test/strokes'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -38,7 +39,7 @@ const VIEW = documentView()
 const LAYER = VIEW.pipeline.steps[0] ?? baseLayer('none')
 
 function renderOverlay(step: PipelineStep = LAYER): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
       <BrushOverlay
         documentId={DOCUMENT_ID}
@@ -52,7 +53,7 @@ function renderOverlay(step: PipelineStep = LAYER): HTMLElement {
 
 /** The brush on the canvas, with every time React draws it counted by `drawn`. */
 function renderCounted(drawn: () => void): HTMLElement {
-  render(
+  renderWithQuery(
     <Profiler id="overlay" onRender={drawn}>
       <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
         <BrushOverlay
@@ -73,7 +74,7 @@ function brushRing(): SVGGElement {
 }
 
 function renderEraser(): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
       <EraserOverlay
         documentId={DOCUMENT_ID}
@@ -86,7 +87,7 @@ function renderEraser(): HTMLElement {
 }
 
 function renderSmudge(): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
       <SmudgeOverlay
         documentId={DOCUMENT_ID}
@@ -360,7 +361,7 @@ describe('the brush and eraser on the canvas', () => {
   })
 
   it('draws nothing on a step that is not a pixel layer', () => {
-    render(
+    renderWithQuery(
       <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
         <BrushOverlay
           documentId={DOCUMENT_ID}
@@ -453,7 +454,7 @@ describe('the brush and eraser on the canvas', () => {
       vi.mocked(applyEdit).mockReturnValue(new Promise(() => {}))
       let rendered: RenderResult | undefined
       act(() => {
-        rendered = render(
+        rendered = renderWithQuery(
           <OverlayContext
             value={{ size: { width: 10, height: 10 }, scale: 10 }}
           >

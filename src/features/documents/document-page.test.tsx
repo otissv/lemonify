@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DocumentPage } from '@/features/documents/document-page'
@@ -12,6 +12,7 @@ import {
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 import { LiveStrokeOn } from '@/features/pipeline/plan/live-stroke'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const drawn = vi.hoisted(() => ({ view: 0, tools: 0, toolbar: 0 }))
 
@@ -73,7 +74,9 @@ beforeEach(() => {
 
 describe('the page of a document', () => {
   it('draws no part of itself again when the stroke being drawn changes: only the canvas shows it', () => {
-    render(<DocumentPage id={DOCUMENT_ID} tools={[]} catalogues={[]} />)
+    renderWithQuery(
+      <DocumentPage id={DOCUMENT_ID} tools={[]} catalogues={[]} />,
+    )
     const before = { ...drawn }
     expect(before.tools).toBeGreaterThan(0)
 

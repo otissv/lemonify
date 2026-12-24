@@ -1,15 +1,17 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { THUMBNAIL_DELAY_MS } from '@/features/documents/document-picture-queries'
 import { ThumbnailFrom } from '@/features/documents/document-render'
+import { getDrawingPart } from '@/features/documents/documents-client'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
+import { planLookups } from '@/features/documents/plan-lookups'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { useEngineThumbnails } from '@/features/documents/use-engine-thumbnails'
 import { createPixelLayerStep } from '@/features/pipeline/layer-kinds'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { BrowserStartKind } from '@/features/pipeline/plan/browser-plan'
 import type { PlanInputs } from '@/features/pipeline/plan/plan-inputs'
-import { THUMBNAIL_DELAY_MS } from '@/features/pipeline/use-step-thumbnails'
 import type { ImageSupply } from '@/features/render-engine/render-engine-client'
 import { RenderNodeKind } from '@/features/render-engine/render-graph'
 import type { RenderRequest } from '@/features/render-engine/render-graph'
@@ -23,20 +25,13 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { queryWrapper, refusal } from '@/test/query-wrapper'
+import { giveThumbnails } from '@/test/server-picture-fixtures'
 
-const { fetchInput } = vi.hoisted(() => ({ fetchInput: vi.fn() }))
-
-vi.mock('@/features/documents/browser-plan-inputs', async () => {
-  const { PlanInputCache: Cache, browserLookups } = await import(
-    '@/features/pipeline/plan/plan-input-cache'
-  )
-  const cache = new Cache(fetchInput)
-  return {
-    planInputCache: cache,
-    planLookups: browserLookups(cache),
-    loadPlanInputs: vi.fn(),
-  }
-})
+vi.mock('@/features/documents/documents-client', () => ({
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
+}))
 vi.mock('@/features/documents/load-picture', () => ({
   loadPictureInfo: vi.fn(),
   loadTile: vi.fn(),
@@ -83,6 +78,7 @@ async function drawTargets(
 }
 
 let made = 0
+let tab = queryWrapper()
 const toUrl = vi.fn(async (): Promise<string> => {
   made += 1
   return `blob:${made}`
@@ -94,11 +90,12 @@ function thumbnails() {
 
 beforeEach(() => {
   made = 0
+  tab = queryWrapper()
   enginePictures.clear()
   resetStores()
   vi.spyOn(renderEngine, 'client').mockReturnValue(engine)
   engine.render.mockImplementation(drawTargets)
-  fetchInput.mockResolvedValue(imageAnswer())
+  vi.mocked(getDrawingPart).mockResolvedValue(imageAnswer())
   vi.mocked(loadPictureInfo).mockResolvedValue({ width: 10, height: 10 })
   vi.mocked(loadTile).mockImplementation(async () => new FakeFrame(1, 1))
 })
@@ -113,7 +110,7 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
     const flip = createSharpStep('flip')
     loadDocumentIntoEditor(documentView([flip]))
 
-    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl))
+    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl), tab)
 
     await waitFor(() => expect(thumbnails()?.thumbnails).toHaveLength(2))
     const [layer, afterFlip] = thumbnails()?.thumbnails ?? []
@@ -133,7 +130,7 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
   it('draws again when the pipeline changes, drawing only the new picture', async () => {
     const flip = createSharpStep('flip')
     loadDocumentIntoEditor(documentView([flip]))
-    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl))
+    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl), tab)
     await waitFor(() => expect(thumbnails()?.thumbnails).toHaveLength(2))
     const first = thumbnails()?.thumbnails
 
@@ -152,7 +149,7 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
     const median = createSharpStep('median', { size: 3 })
     const flip = createSharpStep('flip')
     loadDocumentIntoEditor(documentView([median, flip]))
-    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl))
+    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl), tab)
     await waitFor(() => expect(thumbnails()?.thumbnails).toHaveLength(3))
     expect(thumbnails()?.ask).toEqual({
       stepIds: [median.id],
@@ -165,11 +162,11 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
     const { planThumbnails } = await import(
       '@/features/documents/engine-thumbnails'
     )
-    const { planLookups } = await import(
-      '@/features/documents/browser-plan-inputs'
-    )
     const session = documentView([median, flip])
-    const planned = await planThumbnails(session.pipeline, planLookups)
+    const planned = await planThumbnails(
+      session.pipeline,
+      planLookups(tab.client, DOCUMENT_ID),
+    )
     const after = planned[2]
     if (
       after?.from !== ThumbnailFrom.Engine ||
@@ -178,11 +175,12 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
       throw new Error('not drawn on the server picture')
     const { key } = after.plan.start
     act(() => {
-      useBrowserPictureStore
-        .getState()
-        .setThumbnailTiles(DOCUMENT_ID, [
-          { stepId: median.id, key, size: { width: 10, height: 10 } },
-        ])
+      giveThumbnails(
+        tab.client,
+        DOCUMENT_ID,
+        [],
+        [{ stepId: median.id, key, size: { width: 10, height: 10 } }],
+      )
     })
 
     await waitFor(() =>
@@ -193,8 +191,9 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
   it('says the document’s small pictures are the engine’s while its canvas is open, and frees them when it closes', async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     loadDocumentIntoEditor(documentView([createSharpStep('flip')]))
-    const { unmount } = renderHook(() =>
-      useEngineThumbnails(DOCUMENT_ID, true, toUrl),
+    const { unmount } = renderHook(
+      () => useEngineThumbnails(DOCUMENT_ID, true, toUrl),
+      tab,
     )
     expect(
       useBrowserPictureStore.getState().thumbnailDocuments[DOCUMENT_ID],
@@ -213,10 +212,10 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
 
   it('leaves every picture to the server when the browser cannot plan them', async () => {
     const unread = createPixelLayerStep('never-read')
-    fetchInput.mockRejectedValue(new Error('offline'))
+    vi.mocked(getDrawingPart).mockRejectedValue(refusal('refused'))
     loadDocumentIntoEditor(documentView([unread, createSharpStep('flip')]))
 
-    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl))
+    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl), tab)
 
     await waitFor(() => expect(thumbnails()).toBeDefined())
     expect(thumbnails()?.thumbnails.map(({ from }) => from)).toEqual([
@@ -232,7 +231,7 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
     vi.useFakeTimers()
     loadDocumentIntoEditor(documentView([createSharpStep('flip')]))
 
-    renderHook(() => useEngineThumbnails(DOCUMENT_ID, false, toUrl))
+    renderHook(() => useEngineThumbnails(DOCUMENT_ID, false, toUrl), tab)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS * 2)
     })
@@ -247,7 +246,7 @@ describe('the small pictures the engine draws as the canvas changes (decision 12
     engine.render.mockRejectedValue(new Error('The GPU was lost.'))
     loadDocumentIntoEditor(documentView([median]))
 
-    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl))
+    renderHook(() => useEngineThumbnails(DOCUMENT_ID, true, toUrl), tab)
 
     await waitFor(() => expect(thumbnails()?.ask.stepIds).toEqual([median.id]))
     expect(thumbnails()?.thumbnails.map(({ from }) => from)).toEqual([

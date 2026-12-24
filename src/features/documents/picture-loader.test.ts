@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { PictureLoadError } from '@/features/documents/load-picture'
 import { PictureLoader } from '@/features/documents/picture-loader'
 import type { PictureSize } from '@/features/pipeline/canvas'
 
@@ -45,6 +46,36 @@ describe('the picture loader the engine drawing reads pictures through', () => {
     ])
 
     expect(load.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not ask again for a picture the server could not make until something changes', async () => {
+    const refused = new PictureLoadError('/copy', 'HTTP 503', 503)
+    const info = vi.fn().mockRejectedValue(refused)
+    const pictures = new PictureLoader({ info, tile: loaders().tile })
+
+    await expect(pictures.size('/copy', SIGNAL)).rejects.toBe(refused)
+    await expect(pictures.size('/copy', SIGNAL)).rejects.toBe(refused)
+    expect(info).toHaveBeenCalledTimes(1)
+
+    pictures.tryFailedAgain()
+    info.mockResolvedValue({ width: 40, height: 20 })
+    expect(await pictures.size('/copy', SIGNAL)).toEqual({
+      width: 40,
+      height: 20,
+    })
+  })
+
+  it.each([
+    ['the connection failed', new TypeError('Failed to fetch')],
+    ['it was asked too often', new PictureLoadError('/copy', 'HTTP 429', 429)],
+  ])('asks again the next time when %s', async (_why, error) => {
+    const info = vi.fn().mockRejectedValue(error)
+    const pictures = new PictureLoader({ info, tile: loaders().tile })
+
+    await expect(pictures.size('/copy', SIGNAL)).rejects.toBe(error)
+    await expect(pictures.size('/copy', SIGNAL)).rejects.toBe(error)
+
+    expect(info).toHaveBeenCalledTimes(2)
   })
 
   it('keeps reading a size for the others when one that asked for it gives up', async () => {

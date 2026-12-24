@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 
@@ -128,6 +129,7 @@ export function ShapeOverlay({
   step,
   kind,
 }: ShapeOverlayProps): React.JSX.Element | null {
+  const client = useQueryClient()
   const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const settings = useUiStore((state) => state.shapes[kind])
@@ -163,9 +165,9 @@ export function ShapeOverlay({
         clipNow(placed.canvas, placed.frame),
         crypto.randomUUID(),
       )
-      void paintStroke(documentId, layer.id, stroke)
+      void paintStroke(client, documentId, layer.id, stroke)
     },
-    [closed, documentId, drop, kind, layer, placed, settings],
+    [client, closed, documentId, drop, kind, layer, placed, settings],
   )
 
   useEffect(() => {

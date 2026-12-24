@@ -1,4 +1,5 @@
 import { RiAddLine } from '@remixicon/react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
@@ -18,10 +19,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAddNewWorkflow } from '@/features/workflows/use-new-workflow'
 import { WorkflowNameSchema } from '@/features/workflows/workflow'
-import {
-  createWorkflow,
-  freeWorkflowName,
-} from '@/features/workflows/workflows-client'
+import { createWorkflow } from '@/features/workflows/workflows-client'
+import { freeWorkflowNameQuery } from '@/features/workflows/workflows-queries'
 import { errorMessage } from '@/lib/error-message'
 
 const CREATE_FAILED = 'The workflow could not be created.'
@@ -35,6 +34,7 @@ interface AddWorkflowDialogProps {
 export function AddWorkflowDialog({
   trigger,
 }: AddWorkflowDialogProps): React.JSX.Element {
+  const client = useQueryClient()
   const navigate = useNavigate()
   const add = useAddNewWorkflow()
   const [open, setOpen] = useState(false)
@@ -50,7 +50,9 @@ export function AddWorkflowDialog({
     setProblem(null)
     setName('')
     // Without a suggestion the person types a name.
-    const suggested = await freeWorkflowName().catch(() => '')
+    const suggested = await client
+      .fetchQuery(freeWorkflowNameQuery())
+      .catch(() => '')
     // The name is filled in only if nothing was typed while it was looked up.
     setName((typed) => (typed === '' ? suggested : typed))
   }

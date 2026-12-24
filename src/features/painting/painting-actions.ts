@@ -1,4 +1,6 @@
-import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import type { QueryClient } from '@tanstack/react-query'
+
+import { addStroke } from '@/features/documents/drawing-queries'
 import {
   SelectionEditError,
   editedSelection,
@@ -55,6 +57,7 @@ function confirmedPainting(
  * of the browser preview to-do).
  */
 export async function paintStroke(
+  client: QueryClient,
   documentId: string,
   stepId: string,
   drawn: Stroke,
@@ -63,7 +66,7 @@ export async function paintStroke(
   if (layer === undefined) return false
   const stroke = strokeUnderSelection(drawn, layer)
   const before = confirmedPainting(documentId, stepId)
-  void planInputCache.addStroke(layer.painting?.head, stroke)
+  void addStroke(client, documentId, layer.painting?.head, stroke)
   await applyEdit(documentId, { type: 'add-stroke', stepId, stroke })
   const after = confirmedPainting(documentId, stepId)
   return after.head === stroke.id || after.count > before.count

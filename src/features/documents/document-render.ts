@@ -16,14 +16,12 @@ import type { DrawnTile } from '@/features/pipeline/plan/render-request'
 export type { PictureSize } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
 
-/** A document's rendered pipeline; the last good picture stays while a new one is made or fails. */
+/** A document's rendered pipeline, as the server made it. */
 export type DocumentPreview = {
-  status: PreviewStatus
-  /** The key of the picture, once one was made. */
-  key?: string
+  key: string
   /** The picture's size in its own pixels, which the preview may have shrunk to be shown. */
-  size?: PictureSize
-  /** The step picture the canvas shows, or undefined when it is the whole document. Set with the picture. */
+  size: PictureSize
+  /** The step picture it is, or undefined when it is the whole document. */
   view?: StepView
   /** Enabled AI steps with no result yet; the picture stops before the first. */
   pendingStepIds: ReadonlyArray<string>
@@ -32,7 +30,6 @@ export type DocumentPreview = {
   /** Portrait focus steps whose depth was worked out from another picture (AI tools decision 30). */
   outOfDateDepthIds: ReadonlyArray<string>
   problems: ReadonlyArray<StepProblem>
-  error?: string
 }
 
 /** Tiles of one level of a picture the browser engine drew, each by where it is at that level and the key of its frame. */
@@ -123,13 +120,19 @@ export type DrawnPreview = {
 /** The server's picture through the last step the browser cannot draw, which the engine draws the rest on (decision 5). */
 export type ServerPicture = {
   status: PreviewStatus
-  /** The step the picture goes through. */
-  throughStepId: string
-  /** The render key of the picture, once one was made. */
+  /** The step the picture goes through, once one was made. */
+  throughStepId?: string
+  /** The render key of the picture, there with the step. */
   key?: string
-  /** Its size in its own pixels, there with the key. */
+  /** Its size in its own pixels, there with the step. */
   size?: PictureSize
   error?: string
+}
+
+/** The small pictures the server made, and the pictures it kept as tiles for the engine to draw the rest on. */
+export type ServerThumbnails = {
+  thumbnails: DocumentThumbnails
+  tiles: ReadonlyArray<ThumbnailTiles>
 }
 
 /** Small pictures of each step; a step with a null key could not be shown yet. */

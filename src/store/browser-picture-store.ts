@@ -7,8 +7,6 @@ import type {
   EnginePreview,
   EngineThumbnails,
   PreviewStatus,
-  ServerPicture,
-  ThumbnailTiles,
 } from '@/features/documents/document-render'
 import { sameShown, shownFrameOf } from '@/features/documents/engine-frame'
 import type { LiveStroke } from '@/features/pipeline/plan/live-stroke'
@@ -18,8 +16,6 @@ type Keyed<T> = Readonly<Record<string, T | undefined>>
 interface BrowserPictureStateData {
   /** The browser's plan of each document's shown picture. */
   browserPlans: Keyed<BrowserPlanned>
-  /** The server's picture each document's engine picture starts from, when it starts from one. */
-  serverPictures: Keyed<ServerPicture>
   /** What the browser engine shows for each document, as the page lays it out. */
   enginePreviews: Keyed<EnginePreview>
   /** The frame the engine last drew of each document, which the tiles on the page draw themselves; nothing React draws reads it (decision 41). */
@@ -28,22 +24,18 @@ interface BrowserPictureStateData {
   liveStrokes: Keyed<ReadonlyArray<LiveStroke>>
   /** The small pictures of each document's steps while the engine draws its canvas (decision 12). */
   engineThumbnails: Keyed<EngineThumbnails>
-  /** The server's pictures as tiles the engine draws each document's small pictures on (decision 36). */
-  thumbnailTiles: Keyed<ReadonlyArray<ThumbnailTiles>>
   /** The documents whose canvas is open, whose small pictures the engine draws once one runs. */
   thumbnailDocuments: Keyed<true>
 }
 
 interface BrowserPictureStateActions {
   setBrowserPlan: (id: string, planned: BrowserPlanned) => void
-  setServerPicture: (id: string, picture: ServerPicture) => void
   /** Shows what the engine drew, freeing the frame it replaces. What the page lays out stays the very same while only what the tiles show changed. */
   setEnginePreview: (id: string, drawn: DrawnPreview) => void
   /** Puts the strokes drawn and not yet saved on a document; none takes them away. */
   setLiveStrokes: (id: string, strokes: ReadonlyArray<LiveStroke>) => void
   /** Shows the small pictures given, revoking the URLs of those they replace and do not keep. */
   setEngineThumbnails: (id: string, thumbnails: EngineThumbnails) => void
-  setThumbnailTiles: (id: string, tiles: ReadonlyArray<ThumbnailTiles>) => void
   /** Says the document's canvas is open, so the engine draws its small pictures. */
   openThumbnails: (id: string) => void
   /** Says the document's canvas closed, revoking the URLs of the small pictures the engine drew for it. */
@@ -62,12 +54,10 @@ export type BrowserPictureState = BrowserPictureStateData &
 export const INITIAL_BROWSER_PICTURE_STATE: Readonly<BrowserPictureStateData> =
   {
     browserPlans: {},
-    serverPictures: {},
     enginePreviews: {},
     engineFrames: {},
     liveStrokes: {},
     engineThumbnails: {},
-    thumbnailTiles: {},
     thumbnailDocuments: {},
   }
 
@@ -156,11 +146,6 @@ export const useBrowserPictureStore = create<BrowserPictureState>()(
         browserPlans: { ...browserPlans, [id]: planned },
       }))
     },
-    setServerPicture: (id, picture) => {
-      set(({ serverPictures }) => ({
-        serverPictures: { ...serverPictures, [id]: picture },
-      }))
-    },
     setEnginePreview: (id, drawn) => {
       const state = get()
       const frame = state.engineFrames[id]
@@ -188,11 +173,6 @@ export const useBrowserPictureStore = create<BrowserPictureState>()(
         engineThumbnails: { ...engineThumbnails, [id]: thumbnails },
       }))
     },
-    setThumbnailTiles: (id, tiles) => {
-      set(({ thumbnailTiles }) => ({
-        thumbnailTiles: { ...thumbnailTiles, [id]: tiles },
-      }))
-    },
     openThumbnails: (id) => {
       set(({ thumbnailDocuments }) => ({
         thumbnailDocuments: { ...thumbnailDocuments, [id]: true },
@@ -202,7 +182,6 @@ export const useBrowserPictureStore = create<BrowserPictureState>()(
       freeThumbnails(get().engineThumbnails[id])
       set((state) => ({
         engineThumbnails: without(state.engineThumbnails, id),
-        thumbnailTiles: without(state.thumbnailTiles, id),
         thumbnailDocuments: without(state.thumbnailDocuments, id),
       }))
     },
@@ -223,12 +202,10 @@ export const useBrowserPictureStore = create<BrowserPictureState>()(
       freeThumbnails(get().engineThumbnails[id])
       set((state) => ({
         browserPlans: without(state.browserPlans, id),
-        serverPictures: without(state.serverPictures, id),
         enginePreviews: without(state.enginePreviews, id),
         engineFrames: without(state.engineFrames, id),
         liveStrokes: without(state.liveStrokes, id),
         engineThumbnails: without(state.engineThumbnails, id),
-        thumbnailTiles: without(state.thumbnailTiles, id),
         thumbnailDocuments: without(state.thumbnailDocuments, id),
       }))
     },

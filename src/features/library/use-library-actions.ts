@@ -16,11 +16,11 @@ import {
 } from '@/features/sources/images-queries'
 import { startRunOptions } from '@/features/workflows/runs-queries'
 import { workflowSummaryOf } from '@/features/workflows/workflow-view'
+import { addWorkflowImages } from '@/features/workflows/workflows-client'
 import {
-  addWorkflowImages,
-  getWorkflow,
-} from '@/features/workflows/workflows-client'
-import { workflowLists } from '@/features/workflows/workflows-queries'
+  workflowLists,
+  workflowQuery,
+} from '@/features/workflows/workflows-queries'
 import { errorMessage } from '@/lib/error-message'
 
 const OPEN_FAILED = 'The image could not be opened as a document.'
@@ -114,7 +114,7 @@ export function useLibraryActions(chosen: ChosenImages): LibraryActions {
 
   async function addToWorkflow(workflow: WorkflowRef): Promise<void> {
     start()
-    const latest = await getWorkflow(workflow.id)
+    const latest = await client.fetchQuery(workflowQuery(workflow.id))
     const saved = await forChosen(
       addWorkflowImages(latest.id, latest.revision, selection),
     )

@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo } from 'react'
 
 import { bitmapUrl } from '@/features/documents/bitmap-url'
-import { planLookups } from '@/features/documents/browser-plan-inputs'
+import { THUMBNAIL_DELAY_MS } from '@/features/documents/document-picture-queries'
 import { workflowPictureUrl } from '@/features/documents/image-urls'
 import type { PictureAddress } from '@/features/documents/image-urls'
+import { planLookups } from '@/features/documents/plan-lookups'
 import type { BitmapUrl } from '@/features/documents/thumbnail-drawing'
 import { useInputsVersion } from '@/features/documents/use-browser-plan'
 import {
@@ -14,7 +16,6 @@ import {
 import type { ThumbnailTarget } from '@/features/documents/use-engine-thumbnails'
 import { shownWorkflow } from '@/features/pipeline/pipeline-session'
 import { useShownInput } from '@/features/workflows/use-shown-input'
-import { WORKFLOW_THUMBNAIL_DELAY_MS } from '@/features/workflows/use-workflow-thumbnails'
 import {
   everyNodeFromServer,
   filledForBrowser,
@@ -43,6 +44,7 @@ export function useWorkflowEngineThumbnails(
     workflowSession(state, workflowId),
   )
   const sourceId = useShownInput(workflowId)
+  const client = useQueryClient()
   const version = useInputsVersion()
   const tiles = useStartTiles(workflowId)
   const definition = useMemo(
@@ -63,26 +65,28 @@ export function useWorkflowEngineThumbnails(
       name: '',
       ...definition,
     })
+    const lookups = planLookups(client, workflowId)
     const target: ThumbnailTarget = {
       id: workflowId,
       pictureUrl,
       plan: async () =>
         planWorkflowNodes(
-          await filledForBrowser(definition, sourceId, planLookups),
+          await filledForBrowser(definition, sourceId, lookups),
           nodeIds,
-          planLookups,
+          lookups,
         ),
       allFromServer: () => everyNodeFromServer(nodeIds),
     }
     const controller = new AbortController()
     const timer = setTimeout(() => {
       void drawThumbnailsFor(target, tiles, toUrl, controller.signal)
-    }, WORKFLOW_THUMBNAIL_DELAY_MS)
+    }, THUMBNAIL_DELAY_MS)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
   }, [
+    client,
     workflowId,
     drawing,
     definition,

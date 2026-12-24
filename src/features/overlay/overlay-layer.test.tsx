@@ -1,16 +1,18 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import type { QueryClient } from '@tanstack/react-query'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { Suspense } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/features/app/query-client'
+import { givePreview } from '@/test/server-picture-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 import { drawWithServerPreviews } from '@/test/server-previews'
 
-import { PreviewStatus } from '@/features/documents/document-render'
 import type { DocumentPreview } from '@/features/documents/document-render'
 import { StepViewPart } from '@/features/overlay/step-view'
 import { OverlayLayer } from '@/features/overlay/overlay-layer'
 import { AiToolId } from '@/features/ai/ai-tools'
 import { createAiStep, createSharpStep } from '@/features/pipeline/pipeline'
 import * as actions from '@/features/pipeline/pipeline-actions'
-import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
 import { useUiStore } from '@/store/ui-store'
 import {
@@ -40,30 +42,30 @@ const FRAME = {
   pixelRatio: 1,
 }
 
+let client: QueryClient
+
 function ready(overrides: Partial<DocumentPreview> = {}): void {
-  usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-    status: PreviewStatus.Ready,
+  givePreview(client, DOCUMENT_ID, {
     key: 'k',
     size: { width: 4000, height: 2000 },
     view: { stepId: EXTRACT.id, part: StepViewPart.Tool },
-    pendingStepIds: [],
-    waitingLayerIds: [],
-    outOfDateDepthIds: [],
-    problems: [],
     ...overrides,
   })
 }
 
 async function mount(): Promise<void> {
-  render(
+  renderWithQuery(
     <Suspense fallback={null}>
       <OverlayLayer documentId={DOCUMENT_ID} />
     </Suspense>,
+    undefined,
+    client,
   )
   await act(async () => {})
 }
 
 beforeEach(() => {
+  client = createQueryClient()
   drawWithServerPreviews()
   resetStores()
   loadDocumentIntoEditor(documentView([BLUR, EXTRACT, UPSCALE]))
@@ -154,13 +156,6 @@ describe('OverlayLayer', () => {
   })
 
   it('draws nothing before the first picture, before the canvas is measured, or while comparing with the original', async () => {
-    usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-      status: PreviewStatus.Rendering,
-      pendingStepIds: [],
-      waitingLayerIds: [],
-      outOfDateDepthIds: [],
-      problems: [],
-    })
     await mount()
     expect(screen.queryByTestId('overlay-box')).not.toBeInTheDocument()
 

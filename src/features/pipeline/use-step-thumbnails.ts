@@ -1,15 +1,19 @@
-import { useEffect } from 'react'
-
-import { refreshThumbnails } from '@/features/documents/document-render-sync'
+import { documentThumbnailsQuery } from '@/features/documents/document-picture-queries'
 import type {
   DocumentThumbnails,
   EngineThumbnails,
   ServerThumbnailAsk,
+  ServerThumbnails,
   ThumbnailId,
 } from '@/features/documents/document-render'
 import { ThumbnailFrom } from '@/features/documents/document-render'
 import { thumbnailImageUrl } from '@/features/documents/image-urls'
 import type { PictureAddress } from '@/features/documents/image-urls'
+import {
+  ServerPictureKind,
+  useKeptMade,
+  useServerMade,
+} from '@/features/documents/server-pictures'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import {
@@ -18,8 +22,6 @@ import {
 } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
-
-export const THUMBNAIL_DELAY_MS = 300
 
 /** A step's small picture as the step list shows it: its address, and the size in its own pixels of what it shows, once there is one. */
 export type ShownThumbnail = ThumbnailId & {
@@ -87,9 +89,14 @@ export function useEngineThumbnailsShown(
   return drawing ? engine : undefined
 }
 
+/** The small pictures the server last made of a document or workflow. */
+export function useServerThumbnails(id: string): ServerThumbnails | undefined {
+  return useServerMade<ServerThumbnails>(ServerPictureKind.Thumbnails, id).data
+}
+
 /** The small picture of each of a document's steps, as the step list shows them. */
 export function useShownThumbnails(documentId: string): ShownThumbnail[] {
-  const server = usePipelineStore((state) => state.thumbnails[documentId])
+  const server = useServerThumbnails(documentId)?.thumbnails
   const engine = useEngineThumbnailsShown(documentId)
   return shownThumbnails(
     (key) => thumbnailImageUrl(documentId, key),
@@ -156,36 +163,13 @@ export function useStepThumbnails(documentId: string, active: boolean): void {
   const session = usePipelineStore((state) =>
     documentSession(state, documentId),
   )
-  const resultsVersion = usePipelineStore((state) => state.resultsVersion)
   const settled = session !== undefined && session.pending.length === 0
   const revision = session?.confirmed.revision
-  const pictureVersion = usePipelineStore(
-    (state) => state.pictureVersions[documentId],
-  )
   const hasSteps = (session?.confirmed.pipeline.steps.length ?? 0) > 0
   const { ask, waiting } = useServerAsk(documentId)
-  const askKey = ask === undefined ? undefined : JSON.stringify(ask)
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the revision, results, a change to what layers use and a change to what the engine leaves to the server make the thumbnails ask again
-  useEffect(() => {
-    if (!active || !settled || !hasSteps || waiting || asksNothing(ask)) return
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      void refreshThumbnails(documentId, ask, controller.signal)
-    }, THUMBNAIL_DELAY_MS)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [
-    documentId,
-    active,
-    settled,
-    hasSteps,
-    revision,
-    resultsVersion,
-    pictureVersion,
-    waiting,
-    askKey,
-  ])
+  useKeptMade(documentThumbnailsQuery(documentId, ask), {
+    enabled: active && settled && hasSteps && !waiting && !asksNothing(ask),
+    madeOf: JSON.stringify([revision, ask]),
+  })
 }

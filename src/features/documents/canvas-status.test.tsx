@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -37,6 +37,7 @@ import {
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/render-engine/use-render-engine', async (original) => ({
   ...(await original<
@@ -48,7 +49,7 @@ vi.mock('@/features/render-engine/use-render-engine', async (original) => ({
 const FRAME = testFrame('k', { width: 40, height: 20 })
 
 function show(): void {
-  render(
+  renderWithQuery(
     <CanvasBadges>
       <RenderingBadge documentId={DOCUMENT_ID} />
       <AiGeneratingBadge documentId={DOCUMENT_ID} />
@@ -138,7 +139,7 @@ describe('the frame rate badge', () => {
   })
 
   it('says how many pictures the canvas showed in the last second, and what drew them', () => {
-    const view = render(<FrameRateBadge picture={framePicture()} />)
+    const view = renderWithQuery(<FrameRateBadge picture={framePicture()} />)
     expect(screen.getByRole('status')).toHaveTextContent('1 fps · WebGPU')
 
     for (let index = 0; index < 3; index++) {
@@ -153,7 +154,7 @@ describe('the frame rate badge', () => {
 
   it('counts the frames the engine draws as the store is given them, though React draws nothing again for one (decision 41 of the browser preview to-do)', () => {
     const drawn = vi.fn()
-    render(
+    renderWithQuery(
       <Profiler id="badge" onRender={drawn}>
         <FrameRateBadge picture={framePicture()} />
       </Profiler>,
@@ -173,7 +174,7 @@ describe('the frame rate badge', () => {
   })
 
   it('counts the frames the engine draws on its own canvas for the document shown, which hand the store no frame (decision 41)', () => {
-    render(<FrameRateBadge picture={framePicture()} />)
+    renderWithQuery(<FrameRateBadge picture={framePicture()} />)
     const drew = (of: string): void => {
       vi.advanceTimersByTime(20)
       useEngineSurfaceStore.getState().drew({
@@ -200,7 +201,7 @@ describe('the frame rate badge', () => {
 
   it('does not count the same picture shown again', () => {
     const picture = framePicture()
-    const view = render(<FrameRateBadge picture={picture} />)
+    const view = renderWithQuery(<FrameRateBadge picture={picture} />)
     view.rerender(<FrameRateBadge picture={{ ...picture }} />)
     act(() => {
       vi.advanceTimersByTime(250)
@@ -209,7 +210,7 @@ describe('the frame rate badge', () => {
   })
 
   it('falls to nothing once the canvas stops changing', () => {
-    render(<FrameRateBadge picture={framePicture()} />)
+    renderWithQuery(<FrameRateBadge picture={framePicture()} />)
     act(() => {
       vi.advanceTimersByTime(1500)
     })
@@ -218,7 +219,7 @@ describe('the frame rate badge', () => {
 
   it('names the WebGL 2 engine, and the server when no engine draws', () => {
     vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.WebGl2)
-    const view = render(<FrameRateBadge picture={framePicture()} />)
+    const view = renderWithQuery(<FrameRateBadge picture={framePicture()} />)
     expect(screen.getByRole('status')).toHaveTextContent('WebGL 2')
 
     vi.mocked(useEngineStatus).mockReturnValue(EngineStatus.Server)
@@ -242,12 +243,12 @@ describe('the draw timing badge', () => {
   })
 
   it('shows nothing until a draw has been timed', () => {
-    render(<DrawTimingBadge />)
+    renderWithQuery(<DrawTimingBadge />)
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('says how long each step of the latest draws took on average, in whole milliseconds', () => {
-    render(<DrawTimingBadge />)
+    renderWithQuery(<DrawTimingBadge />)
     act(() => {
       reportDrawTiming({
         [DrawStep.Sizes]: 0.2,
@@ -270,7 +271,7 @@ describe('the Quick Mask badge (masks decision 13)', () => {
   it("says Quick Mask is on while the mask tools paint the selected pixel layer's selection", () => {
     loadDocumentIntoEditor(documentView())
     const layerId = documentView().pipeline.steps[0]?.id ?? ''
-    render(<QuickMaskBadge documentId={DOCUMENT_ID} />)
+    renderWithQuery(<QuickMaskBadge documentId={DOCUMENT_ID} />)
     expect(screen.queryByText('Quick Mask')).toBeNull()
 
     act(() => {
@@ -284,7 +285,7 @@ describe('the Quick Mask badge (masks decision 13)', () => {
   it('offers to show the mask alone on the canvas whenever a mask is edited, with no tool picked (masks section 6)', () => {
     loadDocumentIntoEditor(documentView())
     const layerId = documentView().pipeline.steps[0]?.id ?? ''
-    render(<MaskViewBadge documentId={DOCUMENT_ID} />)
+    renderWithQuery(<MaskViewBadge documentId={DOCUMENT_ID} />)
     expect(
       screen.queryByRole('switch', { name: 'Show the mask alone' }),
     ).toBeNull()
@@ -302,7 +303,7 @@ describe('the Quick Mask badge (masks decision 13)', () => {
 
 describe('the badge for an AI tool at work', () => {
   it('says what the tool is doing on this document and how far it has got, though the tool is closed', () => {
-    render(<AiGeneratingBadge documentId={DOCUMENT_ID} />)
+    renderWithQuery(<AiGeneratingBadge documentId={DOCUMENT_ID} />)
     act(() => {
       useToolRunStore.getState().setRun('fill', {
         documentId: DOCUMENT_ID,

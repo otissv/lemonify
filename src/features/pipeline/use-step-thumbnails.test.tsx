@@ -1,31 +1,34 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { refreshThumbnails } from '@/features/documents/document-render-sync'
+import { THUMBNAIL_DELAY_MS } from '@/features/documents/document-picture-queries'
 import { ThumbnailFrom } from '@/features/documents/document-render'
 import type { EngineThumbnails } from '@/features/documents/document-render'
 import { thumbnailImageUrl } from '@/features/documents/image-urls'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import {
-  THUMBNAIL_DELAY_MS,
   shownThumbnails,
   usePictureSizeBefore,
   useStepThumbnails,
 } from '@/features/pipeline/use-step-thumbnails'
+import { requestThumbnails } from '@/features/render/renders-client'
 import { EngineStatus } from '@/features/render-engine/engine-kind'
 import { renderEngine } from '@/features/render-engine/use-render-engine'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
-import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
+import { queryWrapper } from '@/test/query-wrapper'
+import { giveThumbnails } from '@/test/server-picture-fixtures'
 import {
   DOCUMENT_ID,
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
 
-vi.mock('@/features/documents/document-render-sync', () => ({
-  refreshThumbnails: vi.fn(async () => undefined),
+vi.mock('@/features/render/renders-client', () => ({
+  requestPreview: vi.fn(),
+  requestThumbnails: vi.fn(),
 }))
+vi.mock('@/features/jobs/follow-job', () => ({ waitForJob: vi.fn() }))
 
 const SIZE = { width: 400, height: 300 }
 const ASK = { stepIds: ['s'], beforeStepIds: [], tileStepIds: ['s'] }
@@ -88,7 +91,9 @@ describe('asking the server for small pictures', () => {
   beforeEach(() => {
     resetStores()
     vi.useFakeTimers()
-    vi.mocked(refreshThumbnails).mockClear()
+    vi.mocked(requestThumbnails)
+      .mockReset()
+      .mockReturnValue(new Promise(() => undefined))
     vi.spyOn(renderEngine, 'status').mockReturnValue(EngineStatus.WebGpu)
     loadDocumentIntoEditor(documentView([createSharpStep('flip')]))
   })
@@ -102,76 +107,81 @@ describe('asking the server for small pictures', () => {
     useBrowserPictureStore.getState().openThumbnails(DOCUMENT_ID)
   }
 
-  it('asks only for what the engine leaves to the server once the document is saved', () => {
+  it('asks only for what the engine leaves to the server once the document is saved', async () => {
     openCanvas()
     useBrowserPictureStore
       .getState()
       .setEngineThumbnails(DOCUMENT_ID, engineThumbnails())
-    renderHook(() => useStepThumbnails(DOCUMENT_ID, true))
+    renderHook(() => useStepThumbnails(DOCUMENT_ID, true), queryWrapper())
 
-    act(() => {
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
 
-    expect(refreshThumbnails).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(refreshThumbnails).mock.calls[0]?.[1]).toEqual(ASK)
+    expect(vi.mocked(requestThumbnails).mock.calls).toEqual([
+      [{ documentId: DOCUMENT_ID, ...ASK }],
+    ])
   })
 
-  it('waits for the engine’s plan of the document it draws, and asks nothing when the engine draws every picture', () => {
+  it('waits for the engine’s plan of the document it draws, and asks nothing when the engine draws every picture', async () => {
     openCanvas()
-    renderHook(() => useStepThumbnails(DOCUMENT_ID, true))
-    act(() => {
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+    renderHook(() => useStepThumbnails(DOCUMENT_ID, true), queryWrapper())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
-    expect(refreshThumbnails).not.toHaveBeenCalled()
+    expect(requestThumbnails).not.toHaveBeenCalled()
 
-    act(() => {
+    await act(async () => {
       useBrowserPictureStore
         .getState()
         .setEngineThumbnails(
           DOCUMENT_ID,
           engineThumbnails({ stepIds: [], beforeStepIds: [], tileStepIds: [] }),
         )
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
-    expect(refreshThumbnails).not.toHaveBeenCalled()
+    expect(requestThumbnails).not.toHaveBeenCalled()
   })
 
-  it('waits while the engine starts for a document whose canvas is open, and asks for every picture when no engine starts', () => {
+  it('waits while the engine starts for a document whose canvas is open, and asks for every picture when no engine starts', async () => {
     vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.Starting)
     openCanvas()
-    const { rerender } = renderHook(() => useStepThumbnails(DOCUMENT_ID, true))
-    act(() => {
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+    const { rerender } = renderHook(
+      () => useStepThumbnails(DOCUMENT_ID, true),
+      queryWrapper(),
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
-    expect(refreshThumbnails).not.toHaveBeenCalled()
+    expect(requestThumbnails).not.toHaveBeenCalled()
 
     vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.Server)
     rerender()
-    act(() => {
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
 
-    expect(
-      vi.mocked(refreshThumbnails).mock.calls.map((call) => call[1]),
-    ).toEqual([undefined])
+    expect(vi.mocked(requestThumbnails).mock.calls).toEqual([
+      [{ documentId: DOCUMENT_ID, beforeStepIds: [] }],
+    ])
   })
 
-  it('asks for every picture while the server previews draw the canvas, or for a document whose canvas is not open', () => {
+  it('asks for every picture while the server previews draw the canvas, or for a document whose canvas is not open', async () => {
     vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.Server)
-    renderHook(() => useStepThumbnails(DOCUMENT_ID, true))
-    act(() => {
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+    renderHook(() => useStepThumbnails(DOCUMENT_ID, true), queryWrapper())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
     vi.mocked(renderEngine.status).mockReturnValue(EngineStatus.WebGpu)
-    renderHook(() => useStepThumbnails(DOCUMENT_ID, true))
-    act(() => {
-      vi.advanceTimersByTime(THUMBNAIL_DELAY_MS)
+    renderHook(() => useStepThumbnails(DOCUMENT_ID, true), queryWrapper())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(THUMBNAIL_DELAY_MS)
     })
 
-    expect(
-      vi.mocked(refreshThumbnails).mock.calls.map((call) => call[1]),
-    ).toEqual([undefined, undefined])
+    expect(vi.mocked(requestThumbnails).mock.calls).toEqual([
+      [{ documentId: DOCUMENT_ID, beforeStepIds: [] }],
+      [{ documentId: DOCUMENT_ID, beforeStepIds: [] }],
+    ])
   })
 })
 
@@ -197,13 +207,15 @@ describe('the size of the picture a step acts on', () => {
         },
       ],
     })
-    usePipelineStore
-      .getState()
-      .setThumbnails(DOCUMENT_ID, [
-        { stepId: 'a', key: 'x', before: true, size: { width: 1, height: 1 } },
-      ])
+    const { client, wrapper } = queryWrapper()
+    giveThumbnails(client, DOCUMENT_ID, [
+      { stepId: 'a', key: 'x', before: true, size: { width: 1, height: 1 } },
+    ])
 
-    const { result } = renderHook(() => usePictureSizeBefore(DOCUMENT_ID, 'a'))
+    const { result } = renderHook(
+      () => usePictureSizeBefore(DOCUMENT_ID, 'a'),
+      { wrapper },
+    )
 
     expect(result.current).toEqual(SIZE)
   })

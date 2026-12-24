@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -7,18 +9,15 @@ import { SizeFields } from '@/features/create-from/size-fields'
 import { useCreateFrom } from '@/features/create-from/use-create-from'
 import type { LoadedSource } from '@/features/create-from/use-create-from'
 import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
-import {
-  createDocumentFromWorkflow,
-  listDocuments,
-} from '@/features/documents/documents-client'
+import { createDocumentFromWorkflow } from '@/features/documents/documents-client'
+import { documentsNamedLikeQuery } from '@/features/documents/documents-queries'
 import { useAddNewDocument } from '@/features/documents/use-new-document'
 import type { VisitedItem } from '@/features/documents/visit-trail'
-import { MAX_PAGE_SIZE } from '@/features/lists/list-query'
 import { pictureSizeSchema } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
 import { shownInputImage } from '@/features/workflows/create-from'
 import { CanvasSize } from '@/features/workflows/workflow'
-import { getWorkflow } from '@/features/workflows/workflows-client'
+import { workflowQuery } from '@/features/workflows/workflows-queries'
 import type { WorkflowView } from '@/features/workflows/workflow-view'
 import { uniqueName } from '@/lib/unique-name'
 
@@ -46,12 +45,11 @@ function needsSize(
 }
 
 /** `name`, or one like it that no document has, as far as those whose names hold it tell. */
-async function freeDocumentName(name: string): Promise<string> {
-  const page = await listDocuments({
-    q: name,
-    sort: 'newest',
-    limit: MAX_PAGE_SIZE,
-  })
+async function freeDocumentName(
+  client: QueryClient,
+  name: string,
+): Promise<string> {
+  const page = await client.fetchQuery(documentsNamedLikeQuery(name))
   return uniqueName(name, page.items, MAX_DOCUMENT_NAME_LENGTH)
 }
 
@@ -61,17 +59,18 @@ export function DocumentFromWorkflowDialog({
   stepId,
   inputImage,
 }: DocumentFromWorkflowDialogProps): React.JSX.Element {
+  const client = useQueryClient()
   const add = useAddNewDocument()
   const [size, setSize] = useState<PictureSize>(DEFAULT_SIZE)
   const load = useCallback(async (): Promise<LoadedSource<WorkflowView>> => {
-    const workflow = await getWorkflow(workflowId)
+    const workflow = await client.fetchQuery(workflowQuery(workflowId))
     return {
       source: workflow,
       pipeline: workflow.pipeline,
       name: workflow.name,
-      freeName: freeDocumentName,
+      freeName: (like) => freeDocumentName(client, like),
     }
-  }, [workflowId])
+  }, [client, workflowId])
   const form = useCreateFrom(load, stepId, 'workflow')
   const { name, setProblem, submit, source } = form
   const asksSize = needsSize(source, inputImage)

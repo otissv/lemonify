@@ -268,7 +268,11 @@ async function renderPage(workflow: Workflow): Promise<Workflow> {
     },
   )
   await screen.findByRole('dialog', { name: 'Tools' })
-  await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+  const reading = (): number =>
+    queryClient.isFetching({
+      predicate: ({ queryKey }) => queryKey[0] !== 'pictures',
+    })
+  await waitFor(() => expect(reading()).toBe(0))
   return workflow
 }
 

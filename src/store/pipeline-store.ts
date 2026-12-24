@@ -1,11 +1,7 @@
 import { create } from 'zustand'
 
 import type { DocumentView } from '@/features/documents/document'
-import type {
-  AiRun,
-  DocumentPreview,
-  DocumentThumbnails,
-} from '@/features/documents/document-render'
+import type { AiRun } from '@/features/documents/document-render'
 import type { ListRow } from '@/features/lists/row-lists'
 import {
   newSession,
@@ -32,14 +28,8 @@ type Keyed<T> = Readonly<Record<string, T | undefined>>
 interface PipelineStateData {
   /** Every document and workflow open in this tab, by id; both are pipelines with an Edit history and are held, edited and synced the same way. */
   sessions: Keyed<PipelineSession>
-  /** What was made of each pipeline: the picture, the small step pictures and the AI step running. */
-  previews: Keyed<DocumentPreview>
-  thumbnails: Keyed<DocumentThumbnails>
+  /** The AI step running for each pipeline. */
   aiRuns: Keyed<AiRun>
-  /** How many times something the layers of each pipeline use, at any depth, has changed: its picture is asked for again when this does. */
-  pictureVersions: Keyed<number>
-  /** How many times an AI result was made or deleted: pictures that may show one are asked for again when this rises. */
-  resultsVersion: number
   nextOperationId: number
 }
 
@@ -66,14 +56,8 @@ interface PipelineStateActions {
   failSession: (id: string, error: string) => void
   setSessionError: (id: string, error: string) => void
   clearSessionError: (id: string) => void
-  setPreview: (id: string, preview: DocumentPreview) => void
-  setThumbnails: (id: string, thumbnails: DocumentThumbnails) => void
   setAiRun: (id: string, run: AiRun | undefined) => void
-  /** Something the pipeline's layers use changed, so its pictures are out of date. */
-  pictureChanged: (id: string) => void
-  /** An AI result was made or deleted. */
-  resultsChanged: () => void
-  /** Drops the session and everything rendered from it. */
+  /** Drops the session and what is known of its AI run. */
   forgetPipeline: (id: string) => void
 }
 
@@ -81,11 +65,7 @@ export type PipelineState = PipelineStateData & PipelineStateActions
 
 export const INITIAL_PIPELINE_STATE: Readonly<PipelineStateData> = {
   sessions: {},
-  previews: {},
-  thumbnails: {},
   aiRuns: {},
-  pictureVersions: {},
-  resultsVersion: 0,
   nextOperationId: 1,
 }
 
@@ -158,7 +138,7 @@ function laterTime(held: string, arrived: string): string {
 }
 
 /**
- * The documents and workflows open in this tab and what is rendered from them.
+ * The documents and workflows open in this tab; what is drawn of them is not here.
  * A document and a workflow are the same thing to this store: a pipeline whose
  * edits are queued, confirmed by the server and undone from its Edit history.
  */
@@ -261,35 +241,13 @@ export const usePipelineStore = create<PipelineState>()((set) => ({
       })),
     )
   },
-  setPreview: (id, preview) => {
-    set(({ previews }) => ({ previews: { ...previews, [id]: preview } }))
-  },
-  setThumbnails: (id, thumbnails) => {
-    set((state) => ({
-      thumbnails: { ...state.thumbnails, [id]: thumbnails },
-    }))
-  },
   setAiRun: (id, run) => {
     set(({ aiRuns }) => ({ aiRuns: { ...aiRuns, [id]: run } }))
-  },
-  pictureChanged: (id) => {
-    set(({ pictureVersions }) => ({
-      pictureVersions: {
-        ...pictureVersions,
-        [id]: (pictureVersions[id] ?? 0) + 1,
-      },
-    }))
-  },
-  resultsChanged: () => {
-    set(({ resultsVersion }) => ({ resultsVersion: resultsVersion + 1 }))
   },
   forgetPipeline: (id) => {
     set((state) => ({
       sessions: without(state.sessions, id),
-      previews: without(state.previews, id),
-      thumbnails: without(state.thumbnails, id),
       aiRuns: without(state.aiRuns, id),
-      pictureVersions: without(state.pictureVersions, id),
     }))
   },
 }))

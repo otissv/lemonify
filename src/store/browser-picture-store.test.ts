@@ -167,19 +167,12 @@ describe('the pictures the browser draws, as the tab holds them', () => {
     const shown = frame('a')
     const store = useBrowserPictureStore.getState()
     store.setEnginePreview('doc', ready(shown))
-    store.setServerPicture('doc', {
-      status: PreviewStatus.Ready,
-      throughStepId: 's',
-      key: 'k',
-      size: { width: 1, height: 1 },
-    })
 
     store.forgetPictures('doc')
 
     expect(shown.bitmap.closed).toBe(true)
     expect(preview()).toBeUndefined()
     expect(kept()).toBeUndefined()
-    expect(useBrowserPictureStore.getState().serverPictures.doc).toBeUndefined()
   })
 
   it('frees every frame when it is emptied', () => {
@@ -267,19 +260,10 @@ describe('the small pictures the engine draws, as the tab holds them (decision 1
     ).toHaveLength(2)
   })
 
-  it('keeps the server’s pictures as tiles the engine draws on (decision 36)', () => {
-    const tiles = [{ stepId: 's', key: 'k', size: { width: 1, height: 1 } }]
-
-    useBrowserPictureStore.getState().setThumbnailTiles('doc', tiles)
-
-    expect(useBrowserPictureStore.getState().thumbnailTiles.doc).toEqual(tiles)
-  })
-
   it('says which documents have their small pictures drawn by the engine, and frees them when the document’s canvas closes', () => {
     const store = useBrowserPictureStore.getState()
     store.openThumbnails('doc')
     store.setEngineThumbnails('doc', drawn('blob:a'))
-    store.setThumbnailTiles('doc', [])
     expect(useBrowserPictureStore.getState().thumbnailDocuments.doc).toBe(true)
 
     store.closeThumbnails('doc')
@@ -288,21 +272,18 @@ describe('the small pictures the engine draws, as the tab holds them (decision 1
     const state = useBrowserPictureStore.getState()
     expect(state.thumbnailDocuments.doc).toBeUndefined()
     expect(state.engineThumbnails.doc).toBeUndefined()
-    expect(state.thumbnailTiles.doc).toBeUndefined()
   })
 
   it('revokes every URL of a document it forgets, and of every document when emptied', () => {
     const store = useBrowserPictureStore.getState()
     store.setEngineThumbnails('doc', drawn('blob:a'))
     store.setEngineThumbnails('other', drawn('blob:b'))
-    store.setThumbnailTiles('doc', [])
 
     store.forgetPictures('doc')
     expect(revoke.mock.calls).toEqual([['blob:a']])
     expect(
       useBrowserPictureStore.getState().engineThumbnails.doc,
     ).toBeUndefined()
-    expect(useBrowserPictureStore.getState().thumbnailTiles.doc).toBeUndefined()
 
     store.forgetAllPictures()
     expect(revoke.mock.calls).toEqual([['blob:a'], ['blob:b']])

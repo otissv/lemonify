@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import { createQueryClient } from '@/features/app/query-client'
+import { readDrawingPart } from '@/features/documents/drawing-queries'
 import { applyEdit } from '@/features/pipeline/pipeline-sync'
 import { createSharpStep } from '@/features/pipeline/pipeline'
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -25,10 +26,12 @@ vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock('@/features/documents/browser-plan-inputs', () => ({
-  planInputCache: { addStroke: vi.fn().mockResolvedValue(undefined) },
+vi.mock('@/features/documents/documents-client', () => ({
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
 }))
 
+const client = createQueryClient()
 const BLUR = createSharpStep('blur', { sigma: 1 })
 const LAYER_ID = baseLayer('any').id
 const STROKE: Stroke = {
@@ -50,12 +53,16 @@ describe('painting actions', () => {
     vi.mocked(applyEdit).mockClear()
   })
 
-  it('saves a stroke on a pixel layer as one change at once, and adds it to the painting the browser plans from', () => {
+  it('saves a stroke on a pixel layer as one change at once, and adds it to what the canvas draws from', async () => {
     loadDocumentIntoEditor(documentView([BLUR]))
 
-    void paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)
+    void paintStroke(client, DOCUMENT_ID, LAYER_ID, STROKE)
 
-    expect(planInputCache.addStroke).toHaveBeenCalledWith(undefined, STROKE)
+    const painting = await readDrawingPart(client, {
+      kind: 'painting',
+      head: STROKE.id,
+    })
+    expect(painting).toHaveLength(1)
     expect(applyEdit).toHaveBeenCalledWith(DOCUMENT_ID, {
       type: 'add-stroke',
       stepId: LAYER_ID,
@@ -81,18 +88,18 @@ describe('painting actions', () => {
         },
       })
     })
-    expect(await paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)).toBe(true)
+    expect(await paintStroke(client, DOCUMENT_ID, LAYER_ID, STROKE)).toBe(true)
 
     resetStores()
     loadDocumentIntoEditor(documentView([BLUR]))
-    expect(await paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)).toBe(false)
+    expect(await paintStroke(client, DOCUMENT_ID, LAYER_ID, STROKE)).toBe(false)
   })
 
   it('paints nothing on a step that is not a pixel layer, or is gone', () => {
     loadDocumentIntoEditor(documentView([BLUR]))
 
-    paintStroke(DOCUMENT_ID, BLUR.id, STROKE)
-    paintStroke(DOCUMENT_ID, 'gone', STROKE)
+    paintStroke(client, DOCUMENT_ID, BLUR.id, STROKE)
+    paintStroke(client, DOCUMENT_ID, 'gone', STROKE)
 
     expect(applyEdit).not.toHaveBeenCalled()
   })
@@ -157,7 +164,7 @@ describe('painting under a selection (painting decisions 36, 37 and 41)', () => 
 
   it("saves a stroke with a copy of the layer's selection, and one with none when nothing is selected", () => {
     loadSelected()
-    void paintStroke(DOCUMENT_ID, LAYER_ID, STROKE)
+    void paintStroke(client, DOCUMENT_ID, LAYER_ID, STROKE)
     expect(applyEdit).toHaveBeenLastCalledWith(DOCUMENT_ID, {
       type: 'add-stroke',
       stepId: LAYER_ID,
@@ -166,7 +173,10 @@ describe('painting under a selection (painting decisions 36, 37 and 41)', () => 
 
     resetStores()
     loadDocumentIntoEditor(documentView([BLUR]))
-    void paintStroke(DOCUMENT_ID, LAYER_ID, { ...STROKE, selection: SELECTION })
+    void paintStroke(client, DOCUMENT_ID, LAYER_ID, {
+      ...STROKE,
+      selection: SELECTION,
+    })
     expect(applyEdit).toHaveBeenLastCalledWith(DOCUMENT_ID, {
       type: 'add-stroke',
       stepId: LAYER_ID,

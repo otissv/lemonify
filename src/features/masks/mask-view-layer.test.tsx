@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react'
+import { waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { asStepMask } from '@/features/masks/mask'
@@ -20,6 +20,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { MaskViewLayer } from './mask-view-layer'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/masks/mask-client', () => ({
   transferredMask: vi.fn(),
@@ -141,7 +142,9 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
   it('shows nothing while the tools work on a layer', () => {
     load((layer) => ({ ...layer, mask: asStepMask(SHAPED) }))
 
-    const { container } = render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    const { container } = renderWithQuery(
+      <MaskViewLayer documentId={DOCUMENT_ID} />,
+    )
 
     expect(shown(container)).toBeNull()
   })
@@ -149,7 +152,7 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
   it('tints the mask over the picture once it is picked, and in Quick Mask', () => {
     const id = load((layer) => ({ ...layer, mask: asStepMask(SHAPED) }))
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
-    const { container, rerender } = render(
+    const { container, rerender } = renderWithQuery(
       <MaskViewLayer documentId={DOCUMENT_ID} />,
     )
     expect(shown(container)?.dataset.view).toBe('tint')
@@ -166,7 +169,7 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     const id = load((layer) => ({ ...layer, mask: asStepMask(SHAPED) }))
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
     const before = usePipelineStore.getState()
-    const { container, rerender } = render(
+    const { container, rerender } = renderWithQuery(
       <MaskViewLayer documentId={DOCUMENT_ID} />,
     )
 
@@ -183,7 +186,9 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
     useUiStore.getState().setShowOriginal(DOCUMENT_ID, true)
 
-    const { container } = render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    const { container } = renderWithQuery(
+      <MaskViewLayer documentId={DOCUMENT_ID} />,
+    )
 
     expect(shown(container)).toBeNull()
   })
@@ -193,7 +198,9 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     const id = load((layer) => ({ ...layer, mask: asStepMask(PAINTED) }))
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
 
-    const { rerender } = render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    const { rerender } = renderWithQuery(
+      <MaskViewLayer documentId={DOCUMENT_ID} />,
+    )
     await waitFor(() => {
       expect(maskViewImage).toHaveBeenCalledTimes(1)
     })
@@ -208,7 +215,7 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     const id = load((layer) => ({ ...layer, mask: asStepMask(PAINTED) }))
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
 
-    render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    renderWithQuery(<MaskViewLayer documentId={DOCUMENT_ID} />)
 
     await waitFor(() => {
       expect(maskViewImage).toHaveBeenCalledWith(
@@ -221,12 +228,26 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     })
   })
 
+  it('asks the server only once the mask is saved, since it draws the saved one', async () => {
+    vi.mocked(maskViewImage).mockReturnValue(new Promise(() => undefined))
+    const id = load((layer) => ({ ...layer, mask: asStepMask(PAINTED) }))
+    usePipelineStore.getState().queueOperation(DOCUMENT_ID, { kind: 'undo' })
+    useUiStore.getState().pickMask(DOCUMENT_ID, id)
+
+    renderWithQuery(<MaskViewLayer documentId={DOCUMENT_ID} />)
+
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(maskViewImage).not.toHaveBeenCalled()
+  })
+
   it('works out a painted mask the browser draws itself, without the server (masks decision 23)', async () => {
     const id = load((layer) => ({ ...layer, mask: asStepMask(PAINTED) }))
     planWithMask(id, PAINTED)
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
 
-    const { container } = render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    const { container } = renderWithQuery(
+      <MaskViewLayer documentId={DOCUMENT_ID} />,
+    )
 
     expect(shown(container)?.dataset.view).toBe('tint')
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -243,7 +264,7 @@ describe('seeing the mask on the canvas while it is edited (masks section 6)', (
     planWithMask(id, WITH_IMAGE, { [IMAGE_ID]: '/library/image' })
     useUiStore.getState().pickMask(DOCUMENT_ID, id)
 
-    render(<MaskViewLayer documentId={DOCUMENT_ID} />)
+    renderWithQuery(<MaskViewLayer documentId={DOCUMENT_ID} />)
 
     await waitFor(() => {
       expect(readMaskImage).toHaveBeenCalledWith(

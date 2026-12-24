@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef } from 'react'
 
 import type { MaskTarget } from '@/features/layer-tools/layer-target'
 import { useLayerTarget } from '@/features/layer-tools/use-layer-target'
 import { maskOf } from '@/features/masks/mask'
 import type { Mask } from '@/features/masks/mask'
-import { maskViewImage } from '@/features/masks/mask-client'
+import { maskViewQuery } from '@/features/masks/mask-picture-queries'
 import type { MaskPixels } from '@/features/masks/mask-image'
 import {
   maskAlonePixels,
@@ -41,6 +42,7 @@ import { PipelineStepKind } from '@/features/pipeline/pipeline'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/masked-picture'
 import { useStableValue } from '@/lib/use-stable-value'
+import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 
 /** What shows outside the mask's space while the mask is shown alone: nothing there shows. */
@@ -73,31 +75,6 @@ function readsOnlyItself(selection: Selection | undefined): boolean {
     if (!stepsReadOnlyThemselves(loaded.mask.steps)) return false
   }
   return stepsReadOnlyThemselves(selection.steps)
-}
-
-/** Greys read back from the one-channel PNG the server draws. */
-async function greysOfPng(
-  png: string,
-): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0))
-  const bitmap = await createImageBitmap(
-    new Blob([bytes], { type: 'image/png' }),
-  )
-  const reader = document.createElement('canvas')
-  reader.width = bitmap.width
-  reader.height = bitmap.height
-  const context = reader.getContext('2d')
-  if (context === null) {
-    bitmap.close()
-    return undefined
-  }
-  context.drawImage(bitmap, 0, 0)
-  bitmap.close()
-  const { data } = context.getImageData(0, 0, reader.width, reader.height)
-  const greys = new Uint8Array(reader.width * reader.height)
-  for (let index = 0; index < greys.length; index += 1)
-    greys[index] = data[index * 4] ?? 0
-  return greys
 }
 
 interface MaskViewCanvasProps {
@@ -158,30 +135,25 @@ function useMaskGreys({
         : undefined,
     [local, planned, selection, clip, longestSide],
   )
-  const [served, setServed] = useState<MaskViewPicture | undefined>(undefined)
-  /** What the server draws from, kept while it is the same, so a render that changes nothing asks it nothing. */
-  const asked = useStableValue({ step: target.step, of: target.of, clip })
-  useEffect(() => {
-    if (local) return
-    let current = true
-    void maskViewImage({
-      documentId,
-      stepId: asked.step.id,
-      of: asked.of,
-      clip: StrokeClipSchema.parse(asked.clip),
-      longestSide,
-    })
-      .then(async (drawn) => {
-        const greys = await greysOfPng(drawn.png)
-        if (current && greys !== undefined) setServed({ ...drawn, greys })
-      })
-      .catch(() => {
-        if (current) setServed(undefined)
-      })
-    return () => {
-      current = false
-    }
-  }, [documentId, asked, local, longestSide])
+  const { step, of } = target
+  /** The server draws the mask as it is saved. */
+  const saved = usePipelineStore(
+    (state) => documentSession(state, documentId)?.pending.length === 0,
+  )
+  const { data: served } = useQuery({
+    ...maskViewQuery(
+      {
+        documentId,
+        stepId: step.id,
+        of,
+        clip: StrokeClipSchema.parse(clip),
+        longestSide,
+      },
+      step,
+    ),
+    enabled: !local && saved,
+    placeholderData: keepPreviousData,
+  })
   if (planned !== undefined) return plannedPicture
   return local ? localPicture : served
 }

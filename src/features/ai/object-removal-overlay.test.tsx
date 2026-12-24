@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
@@ -12,6 +12,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { ObjectRemovalOverlay } from './object-removal-overlay'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const VIEW = documentView()
 const FIRST = VIEW.pipeline.steps[0]
@@ -21,7 +22,7 @@ const LAYER = FIRST
 const CANVAS = { width: 10, height: 10 }
 
 function renderOverlay(): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
       <ObjectRemovalOverlay
         documentId={DOCUMENT_ID}

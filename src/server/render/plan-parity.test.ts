@@ -1,10 +1,17 @@
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { aiStandIn } from '@/features/ai/ai-stand-ins'
 import { AiToolId } from '@/features/ai/ai-tools'
+import {
+  getDrawing,
+  getDrawingPart,
+} from '@/features/documents/documents-client'
+import { drawingQuery } from '@/features/documents/drawing-queries'
+import { planLookups } from '@/features/documents/plan-lookups'
 import type { Stroke } from '@/features/painting/stroke'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import {
@@ -21,10 +28,6 @@ import {
   planSteps,
 } from '@/features/pipeline/pipeline'
 import type { Pipeline, PipelineStep } from '@/features/pipeline/pipeline'
-import {
-  PlanInputCache,
-  browserLookups,
-} from '@/features/pipeline/plan/plan-input-cache'
 import { planKey, planPipeline } from '@/features/pipeline/plan/plan-pipeline'
 import type {
   PipelinePlan,
@@ -53,6 +56,11 @@ import {
 } from '../testing/fakes.ts'
 import { FileRenderStore } from '../tools/render-store.ts'
 import { DocumentPlanner } from './document-planner.ts'
+
+vi.mock('@/features/documents/documents-client', () => ({
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
+}))
 
 const ANN = 'ann'
 const NOW = '2026-12-01T00:00:00.000Z'
@@ -215,14 +223,19 @@ async function expectSamePlans(
   options: PlanPipelineOptions,
 ): Promise<void> {
   const server = await planner.plan(document, options)
-  const cache = new PlanInputCache(async (query) => {
-    throw new Error(`The browser had to ask for ${JSON.stringify(query)}.`)
+  const client = createQueryClient()
+  vi.mocked(getDrawing).mockResolvedValue(await planner.inputs(document))
+  vi.mocked(getDrawingPart).mockImplementation(async (query) => {
+    throw Object.assign(
+      new Error(`The browser had to ask for ${JSON.stringify(query)}.`),
+      { status: 400 },
+    )
   })
-  cache.add(await planner.inputs(document))
+  await client.fetchQuery(drawingQuery(client, document.id))
   const browser = await planPipeline(
     document.pipeline.canvas,
     planSteps(document.pipeline),
-    browserLookups(cache),
+    planLookups(client, document.id),
     options,
   )
   expect(comparable(browser)).toEqual(comparable(server))

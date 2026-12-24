@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 
 import { canvasClip } from '@/features/painting/layer-space'
@@ -17,10 +18,14 @@ import { isPixelLayer } from '@/features/pipeline/layer-kinds'
 import type { Size } from '@/features/pipeline/layer-geometry'
 import { findStep } from '@/features/pipeline/pipeline'
 import { usePreview } from '@/features/pipeline/use-preview'
-import { selectionOutlineImage } from '@/features/masks/mask-client'
+import {
+  bitmapOfPng,
+  selectionOutlineQuery,
+} from '@/features/masks/mask-picture-queries'
 import { StrokeClipSchema } from '@/features/painting/stroke'
 import { stepsReadOnlyThemselves } from '@/features/render-engine/pictures/masked-picture'
 import { useStableValue } from '@/lib/use-stable-value'
+import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 import { useUiStore } from '@/store/ui-store'
 
 /** The most pixels across the outline is worked out at, and drawn at. */
@@ -39,6 +44,7 @@ function drawOutline(
 }
 
 interface OutlineCanvasProps {
+  documentId: string
   selection: Selection
   frame: LayerFrame
   canvas: Size
@@ -68,34 +74,45 @@ function useLocalOutline(
 /** The outline drawn by the server, for a selection whose loaded mask reads library images or painting (masks decision 16); kept until a newer one arrives. */
 function useServerOutline(
   element: React.RefObject<HTMLCanvasElement | null>,
-  { selection, frame, canvas }: OutlineCanvasProps,
+  { documentId, selection, frame, canvas }: OutlineCanvasProps,
   local: boolean,
 ): void {
+  /** The server reads the painting of the mask as it is saved. */
+  const saved = usePipelineStore(
+    (state) => documentSession(state, documentId)?.pending.length === 0,
+  )
+  const { data: drawn, isError } = useQuery({
+    ...selectionOutlineQuery({
+      selection,
+      clip: StrokeClipSchema.parse(canvasClip(canvas, frame)),
+      longestSide: OUTLINE_SIDE,
+    }),
+    enabled: !local && saved,
+    placeholderData: keepPreviousData,
+  })
+
   useEffect(() => {
-    if (local) return
+    if (local || !isError || element.current === null) return
+    clearPlaced(element.current)
+  }, [element, isError, local])
+
+  useEffect(() => {
+    if (local || drawn === undefined) return
     let current = true
-    const clip = StrokeClipSchema.parse(canvasClip(canvas, frame))
-    void selectionOutlineImage({ selection, clip, longestSide: OUTLINE_SIDE })
-      .then(async (drawn) => {
-        const bytes = Uint8Array.from(atob(drawn.png), (char) =>
-          char.charCodeAt(0),
-        )
-        const picture = await createImageBitmap(
-          new Blob([bytes], { type: 'image/png' }),
-        )
+    void bitmapOfPng(drawn.png).then(
+      (picture) => {
         if (current && element.current !== null)
           drawOutline(element.current, picture, drawn, frame, canvas)
         picture.close()
-      })
-      .catch(() => {
-        const context = element.current?.getContext('2d')
-        if (current && context != null)
-          context.clearRect(0, 0, context.canvas.width, context.canvas.height)
-      })
+      },
+      () => {
+        if (current && element.current !== null) clearPlaced(element.current)
+      },
+    )
     return () => {
       current = false
     }
-  }, [element, selection, frame, canvas, local])
+  }, [element, drawn, frame, canvas, local])
 }
 
 function OutlineCanvas(props: OutlineCanvasProps): React.JSX.Element {
@@ -152,6 +169,7 @@ export function SelectionOutlineLayer({
     return null
   return (
     <OutlineCanvas
+      documentId={documentId}
       selection={layer.selection}
       frame={placed.frame}
       canvas={placed.canvas}

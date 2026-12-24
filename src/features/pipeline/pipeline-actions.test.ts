@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { REVEAL_ALL } from '@/features/masks/mask'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { applyEdit, loadDocument } from '@/features/pipeline/pipeline-sync'
@@ -459,7 +460,7 @@ describe('copyStepToDocument', () => {
 
   it('reads the other document first when the editor does not have it yet', async () => {
     const { layer } = load()
-    forgetItem(OTHER_ID)
+    forgetItem(createQueryClient(), OTHER_ID)
     vi.mocked(loadDocument).mockImplementation(async () => {
       loadDocumentIntoEditor(documentView([], OTHER_ID))
     })
@@ -476,7 +477,7 @@ describe('copyStepToDocument', () => {
 
   it('says why when the other document could not be read', async () => {
     const { layer } = load()
-    forgetItem(OTHER_ID)
+    forgetItem(createQueryClient(), OTHER_ID)
     vi.mocked(loadDocument).mockRejectedValue(new Error('Gone.'))
 
     const failure = await copyStepToDocument(DOCUMENT_ID, layer.id, OTHER_ID)

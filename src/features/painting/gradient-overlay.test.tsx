@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
@@ -16,6 +16,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { GradientOverlay } from './gradient-overlay'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -30,7 +31,7 @@ const CLIP = canvasClip(
 )
 
 function renderGradient(): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
       <GradientOverlay
         documentId={DOCUMENT_ID}

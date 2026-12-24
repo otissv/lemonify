@@ -1,3 +1,5 @@
+import type { QueryClient } from '@tanstack/react-query'
+
 import type { AiCatalogues } from '@/features/ai/ai-defaults'
 import type { ImageOpener } from '@/features/app/image-opener'
 import { canRedoNow, canUndoNow } from '@/features/pipeline/pipeline-session'
@@ -73,6 +75,8 @@ import {
 
 /** What an action needs from the page it runs on. */
 export interface ActionContext {
+  /** What this tab has read from the server. */
+  queryClient: QueryClient
   /** The kind of page, which decides the actions that apply on it. */
   page: Page
   /** The document on screen; none on pages without one. */
@@ -320,7 +324,11 @@ function selectNeighbour(now: Snapshot, direction: -1 | 1): void {
   useUiStore.getState().selectStep(now.documentId, next)
 }
 
-function runStepAction(id: string, now: Snapshot): void {
+function runStepAction(
+  id: string,
+  now: Snapshot,
+  { queryClient }: ActionContext,
+): void {
   const { documentId } = now
   const place = placeOf(now.pipeline, now.selectedId)
   switch (id) {
@@ -337,7 +345,7 @@ function runStepAction(id: string, now: Snapshot): void {
       return
     case 'step.delete':
       if (canRunSelectAction(SELECT_ACTIONS.delete, documentId))
-        runSelectAction(SELECT_ACTIONS.delete, documentId)
+        runSelectAction(queryClient, SELECT_ACTIONS.delete, documentId)
       else if (place !== undefined) deleteStep(documentId, place.step.id)
       return
     case 'step.toggle':
@@ -627,11 +635,11 @@ export function runAction(id: string, context: ActionContext): boolean {
     return true
   }
   if (isSelectAction(id)) {
-    runSelectAction(id, documentId)
+    runSelectAction(context.queryClient, id, documentId)
     return true
   }
   const now = snapshot(documentId)
-  if (id.startsWith('step.')) runStepAction(id, now)
+  if (id.startsWith('step.')) runStepAction(id, now, context)
   else if (id.startsWith('view.')) runViewAction(id, documentId)
   else runDocumentAction(id, documentId, context)
   return true

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,6 +7,7 @@ import { MaskClickSelect } from '@/features/masks/mask-click-select'
 import { resetStores } from '@/store/reset-stores'
 import { useClickSelectStore } from '@/store/click-select-store'
 import { useUiStore } from '@/store/ui-store'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const run = vi.hoisted(() => ({
   created: [] as Array<{ place: unknown; where: unknown }>,
@@ -64,7 +65,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
   })
 
   it('starts on the layer with no clicks, says how to use it, and cannot apply yet', () => {
-    render(
+    renderWithQuery(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
     expect(session()).toMatchObject({
@@ -83,7 +84,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
   })
 
   it('shows what each set of clicks selects, as the server works it out', async () => {
-    render(
+    renderWithQuery(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
     click()
@@ -102,7 +103,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
       signals.push(signal)
       return new Promise(() => {})
     })
-    render(
+    renderWithQuery(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
     click()
@@ -116,7 +117,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
   it('adds the selection to the mask with Apply, as the CLI does, then closes', async () => {
     const user = userEvent.setup()
     const added = vi.fn()
-    render(
+    renderWithQuery(
       <MaskClickSelect
         documentId="doc"
         stepId="layer-1"
@@ -139,7 +140,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
 
   it('takes back the last click and clears them all', async () => {
     const user = userEvent.setup()
-    render(
+    renderWithQuery(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
     click()
@@ -152,7 +153,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
 
   it('starts again on another layer, and stops when it closes', async () => {
     const user = userEvent.setup()
-    const { unmount } = render(
+    const { unmount } = renderWithQuery(
       <MaskClickSelect
         documentId="doc"
         stepId="mask-layer"
@@ -173,7 +174,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
   it('works in the browser when the switches say so, and says why it cannot without WebGPU', async () => {
     useUiStore.setState({ aiRunPlace: AiRunPlace.Browser })
     run.webGpuAvailable.mockResolvedValue(false)
-    render(
+    renderWithQuery(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
     expect(
@@ -185,7 +186,7 @@ describe('MaskClickSelect (AI tools decisions 12 to 15)', () => {
   it('says only that it failed, and keeps the cause for the console', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     run.preview.mockRejectedValue(new Error('GPU lost'))
-    render(
+    renderWithQuery(
       <MaskClickSelect documentId="doc" stepId="layer-1" layers={[LAYER]} />,
     )
     click()

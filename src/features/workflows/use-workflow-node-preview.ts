@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 
+import { PreviewStatus } from '@/features/documents/document-render'
 import { workflowPreviewImageUrl } from '@/features/documents/image-urls'
+import {
+  ServerPictureKind,
+  useKeptMade,
+  useServerMade,
+} from '@/features/documents/server-pictures'
 import { useShownInput } from '@/features/workflows/use-shown-input'
-import { loadWorkflowNodePreview } from '@/features/workflows/workflow-render-sync'
-import type { NodePreviewOutcome } from '@/features/workflows/workflow-render-sync'
+import { workflowNodeQuery } from '@/features/workflows/workflow-picture-queries'
+import type { NodePicture } from '@/features/workflows/workflow-picture-queries'
 import { usePipelineStore, workflowSession } from '@/store/pipeline-store'
-
-/** How long edits settle before the picture is asked for, so a burst of changes renders once. */
-export const WORKFLOW_NODE_PREVIEW_DELAY_MS = 120
 
 export enum NodePreviewStatus {
   Rendering = 'rendering',
@@ -24,42 +27,11 @@ export interface NodePreview {
   error: string | undefined
 }
 
-const INITIAL: NodePreview = {
-  status: NodePreviewStatus.Rendering,
-  picture: undefined,
-  error: undefined,
-}
-
-/** The preview after an answer from the server; a failure keeps the last picture. */
-function previewAfter(
-  current: NodePreview,
-  outcome: NodePreviewOutcome,
-  workflowId: string,
-): NodePreview {
-  switch (outcome.kind) {
-    case 'picture':
-      return {
-        status: NodePreviewStatus.Ready,
-        picture: {
-          url: workflowPreviewImageUrl(workflowId, outcome.key),
-          width: outcome.width,
-          height: outcome.height,
-        },
-        error: undefined,
-      }
-    case 'none':
-      return {
-        status: NodePreviewStatus.None,
-        picture: undefined,
-        error: undefined,
-      }
-    case 'failed':
-      return {
-        ...current,
-        status: NodePreviewStatus.Failed,
-        error: outcome.error,
-      }
-  }
+/** How the picture stands, as a node's notice says it. */
+export const NODE_STATUS: Readonly<Record<PreviewStatus, NodePreviewStatus>> = {
+  [PreviewStatus.Rendering]: NodePreviewStatus.Rendering,
+  [PreviewStatus.Ready]: NodePreviewStatus.Ready,
+  [PreviewStatus.Failed]: NodePreviewStatus.Failed,
 }
 
 /**
@@ -72,43 +44,35 @@ export function useWorkflowNodePreview(
   workflowId: string,
   nodeId: string,
 ): NodePreview {
-  const [preview, setPreview] = useState<NodePreview>(INITIAL)
   const revision = usePipelineStore(
     (state) => workflowSession(state, workflowId)?.confirmed.revision,
   )
-  const pictureVersion = usePipelineStore(
-    (state) => state.pictureVersions[workflowId],
-  )
-  const pending = usePipelineStore(
-    (state) => workflowSession(state, workflowId)?.pending.length ?? 0,
+  const settled = usePipelineStore(
+    (state) => workflowSession(state, workflowId)?.pending.length === 0,
   )
   const sourceId = useShownInput(workflowId)
+  useKeptMade(workflowNodeQuery(workflowId, nodeId, sourceId), {
+    enabled: settled,
+    madeOf: JSON.stringify([revision, nodeId, sourceId]),
+  })
+  const { data, status, error } = useServerMade<NodePicture>(
+    ServerPictureKind.Node,
+    workflowId,
+  )
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a change to what layers use makes the picture ask again
-  useEffect(() => {
-    if (revision === undefined || pending > 0) return
-    const controller = new AbortController()
-    setPreview((current) => ({
-      ...current,
-      status: NodePreviewStatus.Rendering,
-    }))
-    const timer = setTimeout(() => {
-      void (async () => {
-        const outcome = await loadWorkflowNodePreview(
-          workflowId,
-          nodeId,
-          sourceId,
-          controller.signal,
-        )
-        if (outcome === undefined || controller.signal.aborted) return
-        setPreview((current) => previewAfter(current, outcome, workflowId))
-      })()
-    }, WORKFLOW_NODE_PREVIEW_DELAY_MS)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
+  return useMemo(() => {
+    const isNone = data === null && status === PreviewStatus.Ready
+    return {
+      status: isNone ? NodePreviewStatus.None : NODE_STATUS[status],
+      picture:
+        data === undefined || data === null
+          ? undefined
+          : {
+              url: workflowPreviewImageUrl(workflowId, data.key),
+              width: data.width,
+              height: data.height,
+            },
+      error,
     }
-  }, [workflowId, nodeId, revision, pending, pictureVersion, sourceId])
-
-  return preview
+  }, [workflowId, data, status, error])
 }

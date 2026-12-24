@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
@@ -14,6 +14,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { CloneOverlay, HealOverlay } from './sampled-overlay'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -24,7 +25,7 @@ const LAYER = VIEW.pipeline.steps[0] ?? baseLayer('none')
 
 function renderTool(tool: 'clone' | 'heal'): HTMLElement {
   const Overlay = tool === 'clone' ? CloneOverlay : HealOverlay
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: { width: 10, height: 10 }, scale: 10 }}>
       <Overlay
         documentId={DOCUMENT_ID}

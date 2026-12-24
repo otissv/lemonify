@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
@@ -12,6 +12,7 @@ import {
 } from '@/test/document-fixtures'
 
 import { ClickSelectSurface } from './click-select-surface'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const VIEW = documentView()
 const FIRST = VIEW.pipeline.steps[0]
@@ -21,7 +22,7 @@ const LAYER = FIRST
 const CANVAS = { width: 10, height: 10 }
 
 function renderSurface(): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
       <ClickSelectSurface documentId={DOCUMENT_ID} layer={LAYER} />
     </OverlayContext>,

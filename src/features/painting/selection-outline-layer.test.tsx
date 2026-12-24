@@ -1,4 +1,3 @@
-import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { isPixelLayer } from '@/features/pipeline/layer-kinds'
@@ -12,6 +11,7 @@ import {
 
 import type { Selection } from './selection'
 import { SelectionOutlineLayer } from './selection-outline-layer'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const SELECTION: Selection = {
   steps: [
@@ -47,7 +47,7 @@ describe('the outline of the selection on the canvas (painting decision 38)', ()
 
   it('shows over the picture while the selected pixel layer has a selection', () => {
     load(SELECTION)
-    const { container } = render(
+    const { container } = renderWithQuery(
       <SelectionOutlineLayer documentId={DOCUMENT_ID} />,
     )
 
@@ -58,7 +58,7 @@ describe('the outline of the selection on the canvas (painting decision 38)', ()
 
   it('shows nothing when nothing is selected on the layer, or the original is shown', () => {
     load()
-    const { container, rerender } = render(
+    const { container, rerender } = renderWithQuery(
       <SelectionOutlineLayer documentId={DOCUMENT_ID} />,
     )
     expect(

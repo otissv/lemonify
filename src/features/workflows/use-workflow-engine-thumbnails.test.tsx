@@ -1,9 +1,12 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createQueryClient } from '@/features/app/query-client'
 import { ThumbnailFrom } from '@/features/documents/document-render'
 import { workflowPictureUrl } from '@/features/documents/image-urls'
+import { getDrawingPart } from '@/features/documents/documents-client'
 import { loadPictureInfo, loadTile } from '@/features/documents/load-picture'
+import { planLookups } from '@/features/documents/plan-lookups'
 import { enginePictures } from '@/features/documents/picture-loader'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { EMPTY_EDIT_HISTORY } from '@/features/pipeline/edit-history'
@@ -27,20 +30,13 @@ import { OUTPUT_NODE_ID } from '@/features/workflows/workflow-graph-layout'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { usePipelineStore } from '@/store/pipeline-store'
 import { resetStores } from '@/store/reset-stores'
+import { queryWrapper } from '@/test/query-wrapper'
+import { giveThumbnails } from '@/test/server-picture-fixtures'
 
-const { fetchInput } = vi.hoisted(() => ({ fetchInput: vi.fn() }))
-
-vi.mock('@/features/documents/browser-plan-inputs', async () => {
-  const { PlanInputCache: Cache, browserLookups } = await import(
-    '@/features/pipeline/plan/plan-input-cache'
-  )
-  const cache = new Cache(fetchInput)
-  return {
-    planInputCache: cache,
-    planLookups: browserLookups(cache),
-    loadPlanInputs: vi.fn(),
-  }
-})
+vi.mock('@/features/documents/documents-client', () => ({
+  getDrawing: vi.fn(),
+  getDrawingPart: vi.fn(),
+}))
 vi.mock('@/features/documents/load-picture', () => ({
   loadPictureInfo: vi.fn(),
   loadTile: vi.fn(),
@@ -130,13 +126,16 @@ function thumbnailOf(stepId: string) {
   return thumbnails()?.thumbnails.find((each) => each.stepId === stepId)
 }
 
+let client = createQueryClient()
+
 beforeEach(() => {
+  client = createQueryClient()
   made = 0
   enginePictures.clear()
   resetStores()
   vi.spyOn(renderEngine, 'client').mockReturnValue(engine)
   engine.render.mockImplementation(drawTargets)
-  fetchInput.mockResolvedValue(imageAnswer())
+  vi.mocked(getDrawingPart).mockResolvedValue(imageAnswer())
   vi.mocked(loadPictureInfo).mockResolvedValue({ width: 40, height: 30 })
   vi.mocked(loadTile).mockImplementation(async () => new FakeFrame(1, 1))
 })
@@ -151,7 +150,10 @@ describe('the small pictures of a workflow diagram the engine draws (decision 37
     const flip = createSharpStep('flip')
     openWorkflow([flip])
 
-    renderHook(() => useWorkflowEngineThumbnails(WORKFLOW_ID, true, toUrl))
+    renderHook(
+      () => useWorkflowEngineThumbnails(WORKFLOW_ID, true, toUrl),
+      queryWrapper(client),
+    )
 
     await waitFor(() => expect(thumbnailOf(flip.id)?.picture).toBeDefined())
     expect(thumbnailOf(flip.id)).toMatchObject({
@@ -174,7 +176,10 @@ describe('the small pictures of a workflow diagram the engine draws (decision 37
     const flip = createSharpStep('flip')
     const definition = openWorkflow([median, flip])
 
-    renderHook(() => useWorkflowEngineThumbnails(WORKFLOW_ID, true, toUrl))
+    renderHook(
+      () => useWorkflowEngineThumbnails(WORKFLOW_ID, true, toUrl),
+      queryWrapper(client),
+    )
 
     await waitFor(() =>
       expect(thumbnails()?.ask).toEqual({
@@ -186,21 +191,20 @@ describe('the small pictures of a workflow diagram the engine draws (decision 37
     expect(thumbnailOf(median.id)?.from).toBe(ThumbnailFrom.Server)
     expect(thumbnailOf(flip.id)?.picture).toBeUndefined()
 
-    const { planLookups } = await import(
-      '@/features/documents/browser-plan-inputs'
-    )
-    const filled = await filledForBrowser(definition, undefined, planLookups)
-    const plan = await planWorkflowNode(filled, flip.id, planLookups)
+    const lookups = planLookups(client, WORKFLOW_ID)
+    const filled = await filledForBrowser(definition, undefined, lookups)
+    const plan = await planWorkflowNode(filled, flip.id, lookups)
     if (plan?.start.kind !== BrowserStartKind.Server) {
       throw new Error('not drawn on the server picture')
     }
-    useBrowserPictureStore.getState().setThumbnailTiles(WORKFLOW_ID, [
+    const tiles = [
       {
         stepId: median.id,
         key: plan.start.key,
         size: { width: 40, height: 30 },
       },
-    ])
+    ]
+    act(() => giveThumbnails(client, WORKFLOW_ID, [], tiles))
 
     await waitFor(() => expect(thumbnailOf(flip.id)?.picture).toBeDefined())
     expect(
@@ -211,8 +215,9 @@ describe('the small pictures of a workflow diagram the engine draws (decision 37
   it('draws nothing while the server draws the pictures, and frees what it drew when the page closes', async () => {
     const flip = createSharpStep('flip')
     openWorkflow([flip])
-    const { unmount } = renderHook(() =>
-      useWorkflowEngineThumbnails(WORKFLOW_ID, false, toUrl),
+    const { unmount } = renderHook(
+      () => useWorkflowEngineThumbnails(WORKFLOW_ID, false, toUrl),
+      queryWrapper(client),
     )
 
     await new Promise((resolve) => setTimeout(resolve, 400))

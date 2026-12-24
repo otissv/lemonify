@@ -1,4 +1,6 @@
-import { planInputCache } from '@/features/documents/browser-plan-inputs'
+import type { QueryClient } from '@tanstack/react-query'
+
+import { addStroke } from '@/features/documents/drawing-queries'
 import {
   asStepMask,
   maskIssue,
@@ -135,6 +137,7 @@ function editQuickMask(
  * in Quick Mask on the pixel layer's selection (masks decision 13).
  */
 export async function paintMaskStroke(
+  client: QueryClient,
   documentId: string,
   target: MaskTarget,
   stroke: Stroke,
@@ -149,7 +152,7 @@ export async function paintMaskStroke(
   const pipeline = currentPipeline(usePipelineStore.getState(), documentId)
   const step = stepIn(pipeline, stepId)
   if (step?.mask === undefined) return false
-  void planInputCache.addStroke(step.mask.painting?.head, stroke)
+  void addStroke(client, documentId, step.mask.painting?.head, stroke)
   const before = confirmedMaskPainting(documentId, stepId)
   await applyEdit(documentId, { type: 'add-mask-stroke', stepId, stroke })
   const after = confirmedMaskPainting(documentId, stepId)

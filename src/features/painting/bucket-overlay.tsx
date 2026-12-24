@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
@@ -28,6 +29,7 @@ export function BucketOverlay({
   documentId,
   step,
 }: LayerToolOverlayProps): React.JSX.Element | null {
+  const client = useQueryClient()
   const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const settings = useUiStore((state) => state.bucket)
@@ -47,7 +49,7 @@ export function BucketOverlay({
         request: { id: crypto.randomUUID(), ...settings, at },
       })
       setNotice('')
-      await paintStroke(documentId, stepId, stroke)
+      await paintStroke(client, documentId, stepId, stroke)
     } catch (error) {
       setNotice(refusalOf(error))
     } finally {

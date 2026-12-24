@@ -100,7 +100,7 @@ export function deleteRowOptions<
       return { places }
     },
     onSuccess: (_nothing, { row }) => {
-      forgetItem(row.id)
+      forgetItem(client, row.id)
     },
     onError: (_error, { row }, shown) => {
       lists.change(client, (page, asked) => {

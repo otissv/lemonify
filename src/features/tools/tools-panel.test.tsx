@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -23,6 +17,7 @@ import {
 } from '@/test/document-fixtures'
 import { Tool, useUiStore } from '@/store/ui-store'
 import { resetStores } from '@/store/reset-stores'
+import { renderWithQuery } from '@/test/render-with-query'
 
 const SIZES: Readonly<
   Record<string, { width: number; height: number } | undefined>
@@ -48,7 +43,7 @@ function rect(width: number, height: number): DOMRect {
 }
 
 function renderPanel(): void {
-  render(
+  renderWithQuery(
     <div data-slot="tools-panel-bounds">
       <ToolsPanel
         documentId={DOCUMENT_ID}

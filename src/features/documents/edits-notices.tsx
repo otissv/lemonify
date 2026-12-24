@@ -1,5 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
+
 import { Button } from '@/components/ui/button'
-import { runPendingAiSteps } from '@/features/documents/document-render-sync'
+import { runPendingAiSteps } from '@/features/documents/ai-step-runs'
 import { JobState } from '@/server/jobs/job-types'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
 
@@ -23,6 +25,7 @@ export function EditsNotices({
   skippedSteps,
   renderError,
 }: EditsNoticesProps): React.JSX.Element {
+  const client = useQueryClient()
   const error = usePipelineStore(
     (state) => documentSession(state, documentId)?.error,
   )
@@ -30,7 +33,7 @@ export function EditsNotices({
   const running = run !== undefined && run.state !== JobState.Failed
 
   function handleRender(): void {
-    void runPendingAiSteps(documentId)
+    void runPendingAiSteps(client, documentId)
   }
 
   return (

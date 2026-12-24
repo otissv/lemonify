@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { pictureSourceId } from '@/features/documents/picture-source'
@@ -74,6 +75,7 @@ export function MaskStrokeOverlay({
   label,
   description,
 }: MaskStrokeOverlayProps): React.JSX.Element | null {
+  const client = useQueryClient()
   const space = useMaskSpace(documentId, target)
   const { size } = useOverlay()
   const preview = usePreview(documentId)
@@ -172,6 +174,7 @@ export function MaskStrokeOverlay({
     if (stroke === undefined) return
     drawing.current = undefined
     void paintMaskStroke(
+      client,
       documentId,
       target,
       stroke.draft.finished(canvas, frame),

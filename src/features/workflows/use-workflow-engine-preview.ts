@@ -1,6 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { planLookups } from '@/features/documents/browser-plan-inputs'
+import { planLookups } from '@/features/documents/plan-lookups'
 import { PreviewStatus } from '@/features/documents/document-render'
 import type {
   BrowserPlanned,
@@ -8,13 +9,16 @@ import type {
 } from '@/features/documents/document-render'
 import { workflowPictureUrl } from '@/features/documents/image-urls'
 import type { PictureAddress } from '@/features/documents/image-urls'
-import { refreshWorkflowPicture } from '@/features/documents/server-picture-sync'
+import {
+  useServerTiles,
+  workflowTilesQuery,
+} from '@/features/documents/tile-queries'
 import { useInputsVersion } from '@/features/documents/use-browser-plan'
 import {
   useEngineDrawing,
   useServerPictureLoading,
 } from '@/features/documents/use-engine-preview'
-import type { ServerPictureRefresh } from '@/features/documents/use-engine-preview'
+import type { TilesQueryFor } from '@/features/documents/use-engine-preview'
 import { useScreenView } from '@/features/documents/use-screen-view'
 import { shownWorkflow } from '@/features/pipeline/pipeline-session'
 import { errorMessage } from '@/lib/error-message'
@@ -78,6 +82,7 @@ function useNodePlanned(
     workflowSession(state, workflowId),
   )
   const sourceId = useShownInput(workflowId)
+  const client = useQueryClient()
   const version = useInputsVersion()
   const definition = useMemo(
     () => (session === undefined ? undefined : shownWorkflow(session)),
@@ -92,8 +97,9 @@ function useNodePlanned(
     useBrowserPictureStore
       .getState()
       .setEngineStatus(workflowId, PreviewStatus.Rendering)
-    filledForBrowser(definition, sourceId, planLookups)
-      .then((filled) => planWorkflowNode(filled, nodeId, planLookups))
+    const lookups = planLookups(client, workflowId)
+    filledForBrowser(definition, sourceId, lookups)
+      .then((filled) => planWorkflowNode(filled, nodeId, lookups))
       .then(
         (plan) => {
           if (current) setPlanned({ nodeId, planned: plannedOf(plan) })
@@ -105,7 +111,7 @@ function useNodePlanned(
     return () => {
       current = false
     }
-  }, [workflowId, nodeId, drawing, definition, sourceId, version])
+  }, [client, workflowId, nodeId, drawing, definition, sourceId, version])
 
   return planned?.nodeId === nodeId ? planned : undefined
 }
@@ -130,23 +136,20 @@ export function useWorkflowEnginePreview(
     const session = workflowSession(state, workflowId)
     return session !== undefined && session.pending.length === 0
   })
-  const server = useBrowserPictureStore(
-    (state) => state.serverPictures[workflowId],
-  )
+  const server = useServerTiles(workflowId)
   const preview = useBrowserPictureStore(
     (state) => state.enginePreviews[workflowId],
   )
   const screen = useScreenView(workflowId)
-  const refresh = useCallback<ServerPictureRefresh>(
-    (throughStepId, signal) =>
-      refreshWorkflowPicture(workflowId, throughStepId, sourceId, signal),
+  const queryFor = useCallback<TilesQueryFor>(
+    (throughStepId) => workflowTilesQuery(workflowId, throughStepId, sourceId),
     [workflowId, sourceId],
   )
   const pictureUrl = useCallback<PictureAddress>(
     (key) => workflowPictureUrl(workflowId, key),
     [workflowId],
   )
-  useServerPictureLoading(workflowId, drawing, settled, planned, refresh)
+  useServerPictureLoading(drawing, settled, planned, queryFor)
   useEngineDrawing(workflowId, drawing, planned, server, screen, pictureUrl)
 
   const none = node !== undefined && planned === undefined

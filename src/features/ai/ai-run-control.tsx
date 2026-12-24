@@ -1,8 +1,10 @@
+import { useQueryClient } from '@tanstack/react-query'
+
 import { Button } from '@/components/ui/button'
 import {
   cancelAiRun,
   runPendingAiSteps,
-} from '@/features/documents/document-render-sync'
+} from '@/features/documents/ai-step-runs'
 import { usePreview } from '@/features/pipeline/use-preview'
 import { JobState } from '@/server/jobs/job-types'
 import { usePipelineStore } from '@/store/pipeline-store'
@@ -21,6 +23,7 @@ export function AiRunControl({
   documentId,
   stepId,
 }: AiRunControlProps): React.JSX.Element {
+  const client = useQueryClient()
   const run = usePipelineStore((state) => state.aiRuns[documentId])
   const preview = usePreview(documentId)
   const active = run !== undefined && run.state !== JobState.Failed
@@ -28,7 +31,7 @@ export function AiRunControl({
   const percent = Math.round((run?.progress ?? 0) * PERCENT)
 
   function handleRun(): void {
-    void runPendingAiSteps(documentId)
+    void runPendingAiSteps(client, documentId)
   }
 
   function handleCancel(): void {

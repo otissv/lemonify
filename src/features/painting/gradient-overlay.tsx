@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 
 import type { LayerToolOverlayProps } from '@/features/layer-tools/layer-tool'
@@ -86,6 +87,7 @@ function LayerGradientOverlay({
   documentId,
   step,
 }: Omit<LayerToolOverlayProps, 'target'>): React.JSX.Element | null {
+  const client = useQueryClient()
   const layer = isPixelLayer(step) ? step : undefined
   const placed = useLayerFrame(documentId, layer)
   const settings = useUiStore((state) => state.gradient)
@@ -163,7 +165,7 @@ function LayerGradientOverlay({
       opacity: settings.opacity,
       clip: clipNow(placed.canvas, placed.frame),
     }
-    void paintStroke(documentId, layer.id, stroke)
+    void paintStroke(client, documentId, layer.id, stroke)
   }
 
   return (

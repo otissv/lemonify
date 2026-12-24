@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,13 +12,13 @@ import { followJob } from '@/features/jobs/follow-job'
 import { requestExport } from '@/features/render/renders-client'
 import { JobKind, JobState } from '@/server/jobs/job-types'
 import type { JobView } from '@/features/jobs/job-view'
-import { usePipelineStore } from '@/store/pipeline-store'
-import { PreviewStatus } from '@/features/documents/document-render'
 import {
   DOCUMENT_ID,
   documentView,
   loadDocumentIntoEditor,
 } from '@/test/document-fixtures'
+import { createQueryClient } from '@/features/app/query-client'
+import { givePreview } from '@/test/server-picture-fixtures'
 import { renderWithQuery } from '@/test/render-with-query'
 import { resetStores } from '@/store/reset-stores'
 
@@ -43,13 +44,14 @@ function job(state: JobState, resultId?: string, error?: string): JobView {
   }
 }
 
+let client: QueryClient
+
 function renderOptions(): void {
-  renderWithQuery(<ExportOptions documentId={DOCUMENT_ID} />, (client) => {
-    client.setQueryData(exportFormatsQuery.queryKey, [
-      ExportFormat.Original,
-      ExportFormat.Webp,
-    ])
-  })
+  client.setQueryData(exportFormatsQuery.queryKey, [
+    ExportFormat.Original,
+    ExportFormat.Webp,
+  ])
+  renderWithQuery(<ExportOptions documentId={DOCUMENT_ID} />, undefined, client)
 }
 
 describe('ExportOptions', () => {
@@ -57,13 +59,8 @@ describe('ExportOptions', () => {
     drawWithServerPreviews()
     resetStores()
     loadDocumentIntoEditor(documentView())
-    usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-      status: PreviewStatus.Ready,
-      pendingStepIds: [],
-      waitingLayerIds: [],
-      outOfDateDepthIds: [],
-      problems: [],
-    })
+    client = createQueryClient()
+    givePreview(client, DOCUMENT_ID, {})
   })
 
   afterEach(() => {
@@ -124,12 +121,8 @@ describe('ExportOptions', () => {
 
   it('cannot export while an AI step has not run', () => {
     loadDocumentIntoEditor(documentView([createSharpStep('blur')]))
-    usePipelineStore.getState().setPreview(DOCUMENT_ID, {
-      status: PreviewStatus.Ready,
+    givePreview(client, DOCUMENT_ID, {
       pendingStepIds: ['s1'],
-      waitingLayerIds: [],
-      outOfDateDepthIds: [],
-      problems: [],
     })
     renderOptions()
 

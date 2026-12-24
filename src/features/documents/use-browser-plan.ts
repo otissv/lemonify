@@ -1,11 +1,12 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 
-import {
-  loadPlanInputs,
-  planInputCache,
-  planLookups,
-} from '@/features/documents/browser-plan-inputs'
 import type { BrowserPlanned } from '@/features/documents/document-render'
+import {
+  drawingQuery,
+  onDrawingChanged,
+} from '@/features/documents/drawing-queries'
+import { planLookups } from '@/features/documents/plan-lookups'
 import { shownPicture } from '@/features/documents/shown-picture'
 import { StepViewPart, stepViewOf } from '@/features/overlay/step-view'
 import type { StepView } from '@/features/overlay/step-view'
@@ -19,7 +20,10 @@ import {
   outOfDateDepthIds,
   planPipeline,
 } from '@/features/pipeline/plan/plan-pipeline'
-import type { PipelinePlan } from '@/features/pipeline/plan/plan-pipeline'
+import type {
+  PipelinePlan,
+  PlanLookups,
+} from '@/features/pipeline/plan/plan-pipeline'
 import { errorMessage } from '@/lib/error-message'
 import { useBrowserPictureStore } from '@/store/browser-picture-store'
 import { documentSession, usePipelineStore } from '@/store/pipeline-store'
@@ -27,34 +31,24 @@ import { useUiStore } from '@/store/ui-store'
 
 const PLAN_FAILED = 'The picture could not be planned.'
 
-const LOOKUPS = planLookups
-
 /** Gives the tab what the document plans from, in one request, each time it is opened. Planning goes on without it: what is missing is asked for one at a time. */
 function useInputsLoaded(documentId: string): boolean {
-  const [loadedFor, setLoadedFor] = useState<string>()
-
-  useEffect(() => {
-    let current = true
-    void loadPlanInputs(documentId)
-      .catch(() => undefined)
-      .then(() => {
-        if (current) setLoadedFor(documentId)
-      })
-    return () => {
-      current = false
-    }
-  }, [documentId])
-
-  return loadedFor === documentId
+  const client = useQueryClient()
+  const { isFetchedAfterMount } = useQuery({
+    ...drawingQuery(client, documentId),
+    refetchOnMount: 'always',
+  })
+  return isFetchedAfterMount
 }
 
 /** Counts the times what the tab plans from changed, so plans made from it are made again. */
 export function useInputsVersion(): number {
+  const client = useQueryClient()
   const [version, setVersion] = useState(0)
 
   useEffect(
-    () => planInputCache.subscribe(() => setVersion((last) => last + 1)),
-    [],
+    () => onDrawingChanged(client, () => setVersion((last) => last + 1)),
+    [client],
   )
 
   return version
@@ -85,25 +79,28 @@ function reportOf(
 }
 
 /** Plans the shown picture, and the whole pipeline too when a step picture is shown, for what it waits for. */
-async function plan(shown: Shown): Promise<BrowserPlanned> {
+async function plan(
+  shown: Shown,
+  lookups: PlanLookups,
+): Promise<BrowserPlanned> {
   const { pipeline, view, picture } = shown
   if (picture === undefined) {
     const whole = await planPipeline(
       pipeline.canvas,
       planSteps(pipeline),
-      LOOKUPS,
+      lookups,
       {
         standIn: aiStandIn,
       },
     )
     return { view, ...reportOf(whole) }
   }
-  const drawn = await browserPlan(picture, LOOKUPS)
+  const drawn = await browserPlan(picture, lookups)
   if (view === undefined) return { plan: drawn, view, ...reportOf(drawn) }
   const whole = await planPipeline(
     pipeline.canvas,
     planSteps(pipeline),
-    LOOKUPS,
+    lookups,
     {
       standIn: aiStandIn,
     },
@@ -125,6 +122,7 @@ export function useBrowserPlanning(documentId: string): void {
   const selectedId = useUiStore((state) => state.selectedSteps[documentId])
   const part = useUiStore((state) => state.stepViews[documentId])
   const setBrowserPlan = useBrowserPictureStore((state) => state.setBrowserPlan)
+  const client = useQueryClient()
   const loaded = useInputsLoaded(documentId)
   const version = useInputsVersion()
 
@@ -139,7 +137,7 @@ export function useBrowserPlanning(documentId: string): void {
   useEffect(() => {
     if (!loaded || shown === undefined) return
     let current = true
-    plan(shown).then(
+    plan(shown, planLookups(client, documentId)).then(
       (planned) => {
         if (current) setBrowserPlan(documentId, planned)
       },
@@ -158,7 +156,7 @@ export function useBrowserPlanning(documentId: string): void {
     return () => {
       current = false
     }
-  }, [documentId, loaded, shown, version, setBrowserPlan])
+  }, [client, documentId, loaded, shown, version, setBrowserPlan])
 }
 
 /** The browser's plan of a document's shown picture, once it is planned. */

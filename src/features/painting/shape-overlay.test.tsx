@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OverlayContext } from '@/features/overlay/overlay-context'
@@ -20,6 +20,7 @@ import {
 
 import { shapeStrokeOf } from './shape-drafts'
 import { ShapeOverlay } from './shape-overlay'
+import { renderWithQuery } from '@/test/render-with-query'
 
 vi.mock('@/features/pipeline/pipeline-sync', () => ({
   applyEdit: vi.fn().mockResolvedValue(undefined),
@@ -36,7 +37,7 @@ const CLIP = canvasClip(
 let kind: ShapeKind = 'rectangle'
 
 function renderShape(step = LAYER): HTMLElement {
-  render(
+  renderWithQuery(
     <OverlayContext value={{ size: CANVAS, scale: 10 }}>
       <ShapeOverlay
         documentId={DOCUMENT_ID}
@@ -244,7 +245,7 @@ describe('a shape tool on the canvas (agent painting decisions 3 and 8)', () => 
   })
 
   it('draws nothing on a step that is not a pixel layer', () => {
-    render(
+    renderWithQuery(
       <OverlayContext value={{ size: CANVAS, scale: 10 }}>
         <ShapeOverlay
           documentId={DOCUMENT_ID}
