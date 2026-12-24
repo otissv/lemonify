@@ -1,6 +1,6 @@
 # API design
 
-All of it is built but for what running it needs; the [API to-do](api-todo.md) lists what is left. It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
+All of it is built. Health checks, metrics, alerts, activity and webhooks are described in [running it](running-it.md). It describes what each screen needs, what the backend returns, and the layers every request goes through, for the website, other apps and scripts, and agents over MCP. The protocol is REST, described by an OpenAPI document (decision 11). The decisions continue the numbers of the [server data to-do](server-data-todo.md), which says how the website keeps what it reads.
 
 ## Decisions
 
@@ -65,7 +65,7 @@ Middleware works out who is asking and puts the user, and whether they may only 
 
 - **API keys** (built): the person makes one in their account settings or with the CLI, names it, chooses read only or full access, and can cancel it at any time. The key is shown once and only its hash is stored. Each key has its own rate limits. How a key is checked is in [authentication](authentication.md#api-keys).
 - **CSRF** checks are for the session cookie only; a key or an OAuth token is never sent by a browser on its own.
-- A key or an agent cannot make API keys, approve agents or change the account; only the signed-in person can.
+- A key or an agent cannot make API keys, approve agents, see or change webhooks, read the activity or change the account; only the signed-in person can.
 - **Agents** (built): Better Auth's own packages for OAuth servers and MCP, at the version of Better Auth itself (1.7.25), sign agents in as the MCP specification of 2026-07-28 asks. The person approves an agent on the website, chooses read only or full access, and can remove it at any time. How is in [authentication](authentication.md#agents); what agents can do is in [Agents over MCP](#agents-over-mcp). API keys are our own, for the reasons in [authentication](authentication.md#api-keys).
 
 ### How the layers are kept
@@ -104,17 +104,19 @@ One handler for each service. "Summary" means only what a list shows.
 
 ### Users and settings
 
-| Endpoint                                         | Handler → service                                | Returns                                                              |
-| ------------------------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------- |
-| `GET /users/me`                                  | `UserHandler` → `UserService`                    | Id, name, email                                                      |
-| `GET /auth/options`, `/auth/*`                   | `AuthHandler` → `AuthService` (over Better Auth) | Whether email is on; sign-in, sign-up, reset                         |
-| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}` | `ApiKeyHandler` → `ApiKeyService`                | Each key's name, access and when it was last used; the new key, once |
-| `GET /agents`, `DELETE /agents/{id}`             | `AgentAccessHandler` → `AgentAccessService`      | The agents the person approved                                       |
-| `GET`, `PUT /keybindings`                        | `KeybindingHandler` → `KeybindingService`        | The shortcuts in force                                               |
-| `GET`, `PUT /text-script`                        | `TextReadingHandler` → `TextReadingService`      | The script text is read in, and the choices                          |
-| `GET /openapi.json`                              | `ApiDocumentHandler` → `ApiDocumentService`      | The OpenAPI document                                                 |
-| `GET /realtime`                                  | `RealtimeHandler` → `RealtimeService`            | Where to connect for live updates                                    |
-| `GET /credits`                                   | `CreditHandler` → `CreditService`                | Who made the models and LUTs                                         |
+| Endpoint                                                                                                                  | Handler → service                                | Returns                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `GET /users/me`                                                                                                           | `UserHandler` → `UserService`                    | Id, name, email                                                                                          |
+| `GET /auth/options`, `/auth/*`                                                                                            | `AuthHandler` → `AuthService` (over Better Auth) | Whether email is on; sign-in, sign-up, reset                                                             |
+| `GET`, `POST /api-keys`, `DELETE /api-keys/{id}`                                                                          | `ApiKeyHandler` → `ApiKeyService`                | Each key's name, access and when it was last used; the new key, once                                     |
+| `GET /agents`, `DELETE /agents/{id}`                                                                                      | `AgentAccessHandler` → `AgentAccessService`      | The agents the person approved                                                                           |
+| `GET`, `POST /webhooks`, `DELETE /webhooks/{id}`, `POST /webhooks/{id}/turn-on`, `/test`, `GET /webhooks/{id}/deliveries` | `WebhookHandler` → `WebhookService`              | Where the person's apps are told that a job or run ended; the new one's secret, once; a page of messages |
+| `GET /activity?sort&limit&after&before`                                                                                   | `ActivityHandler` → `ActivityService`            | A page of what was done with the account                                                                 |
+| `GET`, `PUT /keybindings`                                                                                                 | `KeybindingHandler` → `KeybindingService`        | The shortcuts in force                                                                                   |
+| `GET`, `PUT /text-script`                                                                                                 | `TextReadingHandler` → `TextReadingService`      | The script text is read in, and the choices                                                              |
+| `GET /openapi.json`                                                                                                       | `ApiDocumentHandler` → `ApiDocumentService`      | The OpenAPI document                                                                                     |
+| `GET /realtime`                                                                                                           | `RealtimeHandler` → `RealtimeService`            | Where to connect for live updates                                                                        |
+| `GET /credits`                                                                                                            | `CreditHandler` → `CreditService`                | Who made the models and LUTs                                                                             |
 
 ### Documents
 

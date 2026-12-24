@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { KeyAccess } from '@/features/api-keys/api-key'
 
@@ -10,6 +10,7 @@ import type { AgentToken } from '../domain/agent.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import {
   FixedClock,
+  RecordingActivity,
   RecordingPublisher,
   SequenceIds,
 } from '../testing/fakes.ts'
@@ -24,6 +25,7 @@ const MINUTE = 60_000
 let dao: MemoryAgentAccessDao
 let clock: FixedClock
 let changes: RecordingPublisher
+let activity: RecordingActivity
 let logger: MemoryLogger
 let service: AgentAccessService
 
@@ -31,6 +33,7 @@ beforeEach(() => {
   dao = new MemoryAgentAccessDao()
   clock = new FixedClock()
   changes = new RecordingPublisher()
+  activity = new RecordingActivity()
   logger = new MemoryLogger()
   const users = new MemoryUserDao()
   for (const { userId, name } of [ANN, BOB]) {
@@ -55,6 +58,7 @@ beforeEach(() => {
     clock,
     ids: new SequenceIds('agent'),
     changes,
+    activity,
     logger,
   })
 })
@@ -116,12 +120,47 @@ describe('approving an agent before it asks', () => {
   })
 })
 
+describe('what is remembered of an agent', () => {
+  const agent = { id: 'agent-1', name: 'Helper', access: 'full' }
+
+  it('is that it was approved and removed, and what it could do', async () => {
+    await approve()
+    await service.remove(ANN, 'agent-1')
+    expect(activity.recorded).toEqual([
+      { userId: 'ann', event: { action: 'agent-approved', ...agent } },
+      { userId: 'ann', event: { action: 'agent-removed', ...agent } },
+    ])
+  })
+
+  it('is the same when the person approved it on the website', async () => {
+    await approve()
+    activity.recorded.length = 0
+    changes.clear()
+    await service.approvedOnWebsite('ann', HELPER)
+    expect(activity.recorded).toEqual([
+      { userId: 'ann', event: { action: 'agent-approved', ...agent } },
+    ])
+    expect(changes.eventsFor('ann')).toEqual([{ type: 'agents.changed' }])
+  })
+
+  it('never makes an approval that is already kept fail', async () => {
+    vi.spyOn(dao, 'find').mockRejectedValue(new Error('timeout'))
+    await service.approvedOnWebsite('ann', HELPER)
+    expect(changes.eventsFor('ann')).toEqual([{ type: 'agents.changed' }])
+    expect(logger.lines[0]).toMatchObject({
+      level: 'error',
+      fields: { address: HELPER, detail: 'timeout' },
+    })
+  })
+})
+
 describe('who an agent acts for', () => {
   it('is the person who approved it, with what both the token and the person allow', async () => {
     await approve()
     expect(await service.holderOf(token())).toEqual({
       actor: ANN,
       agentId: 'agent-1',
+      name: 'Helper',
       access: 'full',
     })
     expect(await service.holderOf(token({ scopes: ['read'] }))).toMatchObject({

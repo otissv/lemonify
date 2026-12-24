@@ -21,6 +21,9 @@ import {
   wrongMethod,
 } from './api-failure.ts'
 import { addressesOf, endpointsAt } from './api-addresses.ts'
+import type { Address } from './api-addresses.ts'
+
+const NO_ENDPOINT = '/*'
 
 export type Api = {
   handle(request: Request, address: string): Promise<Response>
@@ -74,10 +77,10 @@ export function serveApi<TContract extends AnyContractRouter>(
     request: Request,
     address: string,
     headers: Headers,
+    here: ReadonlyArray<Address>,
   ): Promise<Response> {
     const { method, url } = request
     const path = new URL(url).pathname.slice(API_PREFIX.length)
-    const here = endpointsAt(addresses, path)
     const endpoint = here.find((each) => each.method === method)
     const kind = endpoint?.kind ?? 'default'
     try {
@@ -106,12 +109,33 @@ export function serveApi<TContract extends AnyContractRouter>(
       : wrongMethod(here.map((each) => each.method))
   }
 
+  /** Answers, and adds the answer to its endpoint's in the metrics; an address nothing is at has none of its own. */
+  async function counted(
+    request: Request,
+    address: string,
+    headers: Headers,
+  ): Promise<Response> {
+    const { method, url } = request
+    const path = new URL(url).pathname.slice(API_PREFIX.length)
+    const here = endpointsAt(addresses, path)
+    const started = Date.now()
+    const response = await answer(request, address, headers, here)
+    guard.metrics.answered({
+      method,
+      route: `${API_PREFIX}${here[0]?.path ?? NO_ENDPOINT}`,
+      status: response.status,
+      ms: Date.now() - started,
+      isTimeOwn: !here.some(({ kind }) => kind === 'upload'),
+    })
+    return response
+  }
+
   return {
     handle: (request, address) =>
       inRequest(async (requestId) => {
         const headers = new Headers({ [REQUEST_ID_HEADER]: requestId })
         const tab = tabIdSchema.safeParse(request.headers.get(TAB_HEADER))
-        const answered = () => answer(request, address, headers)
+        const answered = () => counted(request, address, headers)
         const response = await (tab.success
           ? withTab(tab.data, answered)
           : answered())

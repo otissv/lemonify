@@ -173,9 +173,8 @@ export interface WorkflowDao {
     view: RunListView,
     request: PageRequest,
   ): Promise<WorkflowRunRecord[]>
-  updateRunState(
-    id: string,
-    state: RunState,
-    finishedAt: string | null,
-  ): Promise<void>
+  /** The runs that say they are running though none of their Jobs is, started before `cutoff`: what should have ended them was stopped first. */
+  listEndedRuns(cutoff: string): Promise<WorkflowRunRecord[]>
+  /** Says how a running run ended. Returns whether it was still running, so of several that find it over one ends it. */
+  endRun(id: string, state: RunState, finishedAt: string): Promise<boolean>
 }

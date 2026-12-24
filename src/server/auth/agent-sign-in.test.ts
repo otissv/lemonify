@@ -86,7 +86,8 @@ async function inPostgres(): Promise<Kept> {
 }
 
 let kept: Kept
-let approved: string[]
+let approved: Array<{ userId: string; address: string }>
+let signedIn: string[]
 let published: Record<string, unknown> | null
 let auth: ReturnType<typeof createAuthInstance>
 let agents: AgentSignIn
@@ -94,6 +95,7 @@ let agents: AgentSignIn
 function start(database: Kept, email: EmailSender | null = null): void {
   kept = database
   approved = []
+  signedIn = []
   published = METADATA
   auth = createAuthInstance(kept.database, {
     secret: 's'.repeat(32),
@@ -101,7 +103,12 @@ function start(database: Kept, email: EmailSender | null = null): void {
     trustedOrigins: [SITE],
     email,
     logger: new MemoryLogger(),
-    onAgentApproved: (userId) => approved.push(userId),
+    onAgentApproved: async (userId, address) => {
+      approved.push({ userId, address })
+    },
+    onSignedIn: async (userId) => {
+      signedIn.push(userId)
+    },
     fetchAgentMetadata: async () =>
       published === null
         ? new Response(null, { status: 404 })
@@ -327,7 +334,8 @@ describe.each([
         scopes: ['read', 'write', 'offline_access'],
         issuedAt: expect.any(Number),
       })
-      expect(approved).toEqual([userId])
+      expect(approved).toEqual([{ userId, address: AGENT }])
+      expect(signedIn).toEqual([userId])
       expect(await kept.count('oauthConsent')).toBe(1)
     })
 

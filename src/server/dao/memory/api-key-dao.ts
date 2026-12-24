@@ -29,9 +29,11 @@ export class MemoryApiKeyDao implements ApiKeyDao {
     this.#records.set(id, { ...record, lastUsedAt: usedAt })
   }
 
-  async delete(ownerId: string, id: string): Promise<boolean> {
-    if (this.#records.get(id)?.ownerId !== ownerId) return false
-    return this.#records.delete(id)
+  async delete(ownerId: string, id: string): Promise<ApiKeyRecord | null> {
+    const record = this.#records.get(id)
+    if (record?.ownerId !== ownerId) return null
+    this.#records.delete(id)
+    return record
   }
 
   #ownedBy(ownerId: string): ApiKeyRecord[] {

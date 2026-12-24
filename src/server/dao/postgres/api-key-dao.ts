@@ -81,10 +81,12 @@ export class PostgresApiKeyDao implements ApiKeyDao {
       .update({ last_used_at: usedAt })
   }
 
-  async delete(ownerId: string, id: string): Promise<boolean> {
-    const deleted = await this.#database('api_keys')
+  async delete(ownerId: string, id: string): Promise<ApiKeyRecord | null> {
+    const deleted: ApiKeyRow[] = await this.#database('api_keys')
       .where({ owner_id: ownerId, id })
       .delete()
-    return deleted === 1
+      .returning('*')
+    const [row] = deleted
+    return row === undefined ? null : toRecord(row)
   }
 }

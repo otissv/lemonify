@@ -1,7 +1,9 @@
+import { Through } from '@/features/activity/activity'
 import { bearerToken } from '@/features/api-keys/bearer-token'
 import { KeyAccess } from '@/features/api-keys/api-key'
 
 import type { Actor } from '../domain/actor.ts'
+import type { Caller } from '../domain/caller.ts'
 import type { KeyHolder, KeyReader } from '../domain/key-holder.ts'
 import {
   ErrorKind,
@@ -11,6 +13,7 @@ import {
   isAppError,
 } from '../errors.ts'
 import type { AuthGateway } from '../auth/auth-gateway.ts'
+import type { RequestCounter } from '../metrics/request-metrics.ts'
 import { limitMessage, setLimitHeaders } from '../limits/limit-headers.ts'
 import type { Charge, RateLimiter } from '../limits/rate-limiter.ts'
 import { WORK_COSTS } from '../limits/rate-limits.ts'
@@ -26,6 +29,7 @@ export type HttpRuntime = {
   auth: Pick<AuthGateway, 'getActor'>
   keys: KeyReader
   logger: Logger
+  metrics: RequestCounter
   rateLimiter: RateLimiter
 }
 
@@ -46,8 +50,11 @@ export type GuardOptions = {
   isPersonOnly?: boolean
 }
 
+/** Who may do what a request asks, and what they asked it through. */
+export type IdentifiedCaller = { actor: Actor; caller: Caller }
+
 /** Who sent a request, and with which key, if with one. */
-type Caller = { actor: Actor; key: Omit<KeyHolder, 'actor'> | null }
+type Sender = { actor: Actor; key: Omit<KeyHolder, 'actor'> | null }
 
 /**
  * Refuses the request when its subject has used up a limit. While the limits
@@ -87,7 +94,7 @@ export function guardAddress(
 async function callerOf(
   { auth, keys }: HttpRuntime,
   headers: Headers,
-): Promise<Caller> {
+): Promise<Sender> {
   const token = bearerToken(headers)
   if (token === null) {
     const actor = await auth.getActor(headers)
@@ -105,7 +112,7 @@ async function callerOf(
 async function identified(
   runtime: HttpRuntime,
   { headers, answer }: GuardedRequest,
-): Promise<Caller> {
+): Promise<Sender> {
   try {
     return await callerOf(runtime, headers)
   } catch (error) {
@@ -130,18 +137,21 @@ export async function guardUser(
     isRead = false,
     isPersonOnly = false,
   }: GuardOptions,
-): Promise<Actor> {
+): Promise<IdentifiedCaller> {
   const { actor, key } = await identified(runtime, request)
   const charges: Charge[] = [{ kind: limit }]
   if (cost > 0) charges.push({ kind: 'work', cost })
   const subject = key === null ? `user:${actor.userId}` : `key:${key.keyId}`
   await charge(runtime, subject, charges, request.answer)
-  if (key === null) return actor
+  if (key === null) {
+    return { actor, caller: { through: Through.Website, by: null } }
+  }
   if (isPersonOnly) {
     throw new ForbiddenError(PERSON_ONLY, { code: 'person_only' })
   }
   if (!isRead && key.access !== KeyAccess.Full) {
     throw new ForbiddenError(READ_ONLY, { code: 'read_only_key' })
   }
-  return actor
+  const by = { id: key.keyId, name: key.name }
+  return { actor, caller: { through: Through.ApiKey, by } }
 }

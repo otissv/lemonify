@@ -10,6 +10,7 @@ import { useSavedRows } from '@/features/app/use-saved-rows'
 import { KeybindingsProvider } from '@/features/keybindings/keybindings-context'
 import { Page } from '@/features/keybindings/actions'
 import { KeyBindings } from '@/features/keybindings/key-bindings'
+import { ActivityDialog } from '@/features/activity/activity-dialog'
 import { AiToolsDialog } from '@/features/ai/ai-tools-dialog'
 import { AgentsDialog } from '@/features/agents/agents-dialog'
 import { ApiKeysDialog } from '@/features/api-keys/api-keys-dialog'
@@ -20,6 +21,7 @@ import { ColourRangeDialog } from '@/features/painting/colour-range-dialog'
 import { SelectAndMaskDialog } from '@/features/painting/select-and-mask-dialog'
 import { SelectionAmountDialog } from '@/features/painting/selection-amount-dialog'
 import { AppTopBar } from '@/features/app/app-top-bar'
+import { WebhooksDialog } from '@/features/webhooks/webhooks-dialog'
 import { SidebarPanelProvider } from '@/features/app/sidebar-panel'
 import { LiveStatus } from '@/features/realtime/live-status'
 import { useRealtime } from '@/features/realtime/use-realtime'
@@ -127,6 +129,8 @@ export function AppLayout(): React.JSX.Element {
               <TextScriptDialog />
               <ApiKeysDialog />
               <AgentsDialog />
+              <WebhooksDialog />
+              <ActivityDialog />
               <AiToolsDialog />
               <SelectionAmountDialog />
               <SelectAndMaskDialog />

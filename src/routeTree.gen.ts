@@ -13,14 +13,17 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentProblemRouteImport } from './routes/agent-problem'
 import { Route as ApproveAgentRouteImport } from './routes/approve-agent'
 import { Route as DevelopersRouteImport } from './routes/developers'
+import { Route as HealthRouteImport } from './routes/health'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as LutsRouteImport } from './routes/luts'
 import { Route as McpRouteImport } from './routes/mcp'
+import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as DocumentsIdRouteImport } from './routes/documents.$id'
+import { Route as HealthReadyRouteImport } from './routes/health_.ready'
 import { Route as WorkflowsIdRouteImport } from './routes/workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiV1SplatRouteImport } from './routes/api/v1.$'
@@ -45,6 +48,11 @@ const DevelopersRoute = DevelopersRouteImport.update({
   path: '/developers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LibraryRoute = LibraryRouteImport.update({
   id: '/library',
   path: '/library',
@@ -58,6 +66,11 @@ const LutsRoute = LutsRouteImport.update({
 const McpRoute = McpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MetricsRoute = MetricsRouteImport.update({
+  id: '/metrics',
+  path: '/metrics',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -85,6 +98,11 @@ const DocumentsIdRoute = DocumentsIdRouteImport.update({
   path: '/documents/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HealthReadyRoute = HealthReadyRouteImport.update({
+  id: '/health_/ready',
+  path: '/health/ready',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WorkflowsIdRoute = WorkflowsIdRouteImport.update({
   id: '/workflows/$id',
   path: '/workflows/$id',
@@ -106,14 +124,17 @@ export interface FileRoutesByFullPath {
   '/agent-problem': typeof AgentProblemRoute
   '/approve-agent': typeof ApproveAgentRoute
   '/developers': typeof DevelopersRoute
+  '/health': typeof HealthRoute
   '/library': typeof LibraryRoute
   '/luts': typeof LutsRoute
   '/mcp': typeof McpRoute
+  '/metrics': typeof MetricsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/$': typeof ApiSplatRoute
   '/documents/$id': typeof DocumentsIdRoute
+  '/health/ready': typeof HealthReadyRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -123,14 +144,17 @@ export interface FileRoutesByTo {
   '/agent-problem': typeof AgentProblemRoute
   '/approve-agent': typeof ApproveAgentRoute
   '/developers': typeof DevelopersRoute
+  '/health': typeof HealthRoute
   '/library': typeof LibraryRoute
   '/luts': typeof LutsRoute
   '/mcp': typeof McpRoute
+  '/metrics': typeof MetricsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/$': typeof ApiSplatRoute
   '/documents/$id': typeof DocumentsIdRoute
+  '/health/ready': typeof HealthReadyRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -141,14 +165,17 @@ export interface FileRoutesById {
   '/agent-problem': typeof AgentProblemRoute
   '/approve-agent': typeof ApproveAgentRoute
   '/developers': typeof DevelopersRoute
+  '/health': typeof HealthRoute
   '/library': typeof LibraryRoute
   '/luts': typeof LutsRoute
   '/mcp': typeof McpRoute
+  '/metrics': typeof MetricsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/api/$': typeof ApiSplatRoute
   '/documents/$id': typeof DocumentsIdRoute
+  '/health_/ready': typeof HealthReadyRoute
   '/workflows/$id': typeof WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/v1/$': typeof ApiV1SplatRoute
@@ -160,14 +187,17 @@ export interface FileRouteTypes {
     | '/agent-problem'
     | '/approve-agent'
     | '/developers'
+    | '/health'
     | '/library'
     | '/luts'
     | '/mcp'
+    | '/metrics'
     | '/reset-password'
     | '/sign-in'
     | '/.well-known/$'
     | '/api/$'
     | '/documents/$id'
+    | '/health/ready'
     | '/workflows/$id'
     | '/api/auth/$'
     | '/api/v1/$'
@@ -177,14 +207,17 @@ export interface FileRouteTypes {
     | '/agent-problem'
     | '/approve-agent'
     | '/developers'
+    | '/health'
     | '/library'
     | '/luts'
     | '/mcp'
+    | '/metrics'
     | '/reset-password'
     | '/sign-in'
     | '/.well-known/$'
     | '/api/$'
     | '/documents/$id'
+    | '/health/ready'
     | '/workflows/$id'
     | '/api/auth/$'
     | '/api/v1/$'
@@ -194,14 +227,17 @@ export interface FileRouteTypes {
     | '/agent-problem'
     | '/approve-agent'
     | '/developers'
+    | '/health'
     | '/library'
     | '/luts'
     | '/mcp'
+    | '/metrics'
     | '/reset-password'
     | '/sign-in'
     | '/.well-known/$'
     | '/api/$'
     | '/documents/$id'
+    | '/health_/ready'
     | '/workflows/$id'
     | '/api/auth/$'
     | '/api/v1/$'
@@ -212,14 +248,17 @@ export interface RootRouteChildren {
   AgentProblemRoute: typeof AgentProblemRoute
   ApproveAgentRoute: typeof ApproveAgentRoute
   DevelopersRoute: typeof DevelopersRoute
+  HealthRoute: typeof HealthRoute
   LibraryRoute: typeof LibraryRoute
   LutsRoute: typeof LutsRoute
   McpRoute: typeof McpRoute
+  MetricsRoute: typeof MetricsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiSplatRoute: typeof ApiSplatRoute
   DocumentsIdRoute: typeof DocumentsIdRoute
+  HealthReadyRoute: typeof HealthReadyRoute
   WorkflowsIdRoute: typeof WorkflowsIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiV1SplatRoute: typeof ApiV1SplatRoute
@@ -255,6 +294,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevelopersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/library': {
       id: '/library'
       path: '/library'
@@ -274,6 +320,13 @@ declare module '@tanstack/react-router' {
       path: '/mcp'
       fullPath: '/mcp'
       preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/metrics': {
+      id: '/metrics'
+      path: '/metrics'
+      fullPath: '/metrics'
+      preLoaderRoute: typeof MetricsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -311,6 +364,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocumentsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/health_/ready': {
+      id: '/health_/ready'
+      path: '/health/ready'
+      fullPath: '/health/ready'
+      preLoaderRoute: typeof HealthReadyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/workflows/$id': {
       id: '/workflows/$id'
       path: '/workflows/$id'
@@ -340,14 +400,17 @@ const rootRouteChildren: RootRouteChildren = {
   AgentProblemRoute: AgentProblemRoute,
   ApproveAgentRoute: ApproveAgentRoute,
   DevelopersRoute: DevelopersRoute,
+  HealthRoute: HealthRoute,
   LibraryRoute: LibraryRoute,
   LutsRoute: LutsRoute,
   McpRoute: McpRoute,
+  MetricsRoute: MetricsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiSplatRoute: ApiSplatRoute,
   DocumentsIdRoute: DocumentsIdRoute,
+  HealthReadyRoute: HealthReadyRoute,
   WorkflowsIdRoute: WorkflowsIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiV1SplatRoute: ApiV1SplatRoute,

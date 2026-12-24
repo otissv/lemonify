@@ -15,6 +15,8 @@ import { charge } from '../http/guard.ts'
 import type { Logger } from '../http/logger.ts'
 import type { Charge, RateLimiter } from '../limits/rate-limiter.ts'
 import { WORK_COSTS } from '../limits/rate-limits.ts'
+import { ToolOutcome } from '../metrics/request-metrics.ts'
+import type { RequestCounter } from '../metrics/request-metrics.ts'
 import { agentFailure } from './agent-failure.ts'
 import { isForReading } from './agent-tool.ts'
 import type { AgentTool, ToolAnswer } from './agent-tool.ts'
@@ -40,6 +42,7 @@ export type AgentServerDependencies = {
   handlers: AgentHandlers
   rateLimiter: RateLimiter
   logger: Logger
+  metrics: RequestCounter
   siteUrl: string
   questions: RequestStateCodec<AskedQuestion>
 }
@@ -132,7 +135,7 @@ export function agentServer(
             }),
       },
       (input, context) =>
-        logged(deps.logger, tool, holder, () => use(tool, input, context)),
+        counted(deps, tool, holder, () => use(tool, input, context)),
     )
   }
   return server
@@ -147,19 +150,28 @@ function chargesOf({ work, costOf }: AgentTool, input: unknown): Charge[] {
   return charges
 }
 
-/** Runs a tool with a line in the log, and answers a failure in words. */
-async function logged(
-  logger: Logger,
-  { name }: AgentTool,
+/** Runs a tool with a line in the log and in the metrics, and answers a failure in words. */
+async function counted(
+  { logger, metrics }: Pick<AgentServerDependencies, 'logger' | 'metrics'>,
+  { name: tool }: AgentTool,
   { agentId }: AgentHolder,
   run: () => Promise<Answered>,
 ): Promise<Answered> {
   const started = Date.now()
+  const used = (outcome: ToolOutcome): number => {
+    const ms = Date.now() - started
+    metrics.usedTool({ tool, outcome, ms })
+    return ms
+  }
   try {
     const answer = await run()
-    logger.info('mcp', { tool: name, agentId, ms: Date.now() - started })
+    const isRefused = 'isError' in answer && answer.isError === true
+    const ms = used(isRefused ? ToolOutcome.Refused : ToolOutcome.Ok)
+    logger.info('mcp', { tool, agentId, ms })
     return answer
   } catch (error) {
-    return refusal(agentFailure(error, logger, { tool: name, agentId }))
+    const { message, isOurs } = agentFailure(error, logger, { tool, agentId })
+    used(isOurs ? ToolOutcome.Failed : ToolOutcome.Refused)
+    return refusal(message)
   }
 }

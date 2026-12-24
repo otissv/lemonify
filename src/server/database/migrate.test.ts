@@ -128,7 +128,7 @@ describe('migrations', () => {
         emailAndPassword: { enabled: true },
         plugins: agentPlugins({
           baseUrl: 'http://localhost:3000',
-          onAgentApproved: () => undefined,
+          onAgentApproved: async () => undefined,
         }),
       })
       expect(toBeCreated).toEqual([])

@@ -363,6 +363,39 @@ describe('the tools', () => {
     expect(JSON.stringify(harness.logger.lines)).toContain('secrets')
   })
 
+  it('are named as what many things were deleted through', async () => {
+    const id = await approve()
+    const client = await connect(() => ({
+      action: 'accept',
+      content: { delete: true },
+    }))
+    const ids = [await newDocument(client), await newDocument(client, 'Two')]
+    await use(client, 'delete', { kind: 'document', ids })
+    const { items } = await harness.activity.list(ANN)
+    expect(items[0]).toMatchObject({
+      event: { action: 'deleted', kind: 'document', count: 2, ids },
+      through: 'agent',
+      by: { id, name: 'Helper' },
+      requestId: sent.at(-1)?.response.headers.get('X-Request-Id'),
+    })
+  })
+
+  it('count in the metrics by how each use ended', async () => {
+    await approve()
+    const client = await connect()
+    await names(client)
+    await refusalOf(client, 'show_document', { id: 'missing' })
+    vi.spyOn(harness.sources, 'listPage').mockRejectedValue(new Error('broken'))
+    await refusalOf(client, 'find_images')
+    const counted = harness.metrics.lately(60_000)
+    expect(counted.filter(({ name }) => name.startsWith('tool'))).toEqual([
+      { name: 'tool find_documents', requests: 1, errors: 0, slow: 0 },
+      { name: 'tool show_document', requests: 1, errors: 0, slow: 0 },
+      { name: 'tool find_images', requests: 1, errors: 1, slow: 0 },
+    ])
+    expect(counted.map(({ name }) => name)).toContain('POST /mcp')
+  })
+
   it('leave a line in the log for each use, with no token in it', async () => {
     const id = await approve()
     await names(await connect())

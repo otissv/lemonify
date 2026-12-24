@@ -39,6 +39,38 @@ export function errorCodeRows(): ErrorCodeRow[] {
 const DOCUMENTS = `"$LEMONIFY_URL${API_PREFIX}/documents"`
 const SIGNED = '-H "Authorization: Bearer $LEMONIFY_KEY"'
 
+const WEBHOOK_BODY = `{
+  "type": "job.finished",
+  "timestamp": "2026-01-31T09:30:00.000Z",
+  "data": {
+    "id": "6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11",
+    "kind": "export",
+    "state": "done",
+    "error": null,
+    "documentId": "7a2d7d5f-1f54-4b9a-8b68-3e3a1a9a3c22",
+    "resultId": "0b0f6c1e-5d0e-4c53-9a53-1f3c7f0a7d11"
+  }
+}`
+
+const CHECK_SIGNATURE = `import { createHmac, timingSafeEqual } from 'node:crypto'
+
+function isFromLemonify(headers, body, secret) {
+  const id = headers['webhook-id']
+  const timestamp = headers['webhook-timestamp']
+  const key = Buffer.from(secret.slice('whsec_'.length), 'base64')
+  const expected = createHmac('sha256', key)
+    .update(\`\${id}.\${timestamp}.\${body}\`)
+    .digest()
+  const signature = String(headers['webhook-signature'])
+  const given = Buffer.from(signature.slice('v1,'.length), 'base64')
+  const isRecent = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300
+  return (
+    isRecent &&
+    given.length === expected.length &&
+    timingSafeEqual(given, expected)
+  )
+}`
+
 /**
  * How to use the API: the one text that the OpenAPI document carries, and so
  * the command line prints, and that the website shows above the endpoints.
@@ -61,7 +93,7 @@ export const API_GUIDE: ReadonlyArray<GuideSection> = [
         items: [
           'The key is shown once. If you lose it, cancel it and make another.',
           'A read only key can read everything that is yours and change nothing. A key with full access can do all that you can, but for what follows.',
-          'No key can make, list or cancel keys, see or remove agents, or change your account. Only you can, signed in.',
+          'No key can make, list or cancel keys, see or remove agents, see or change webhooks, see your activity, or change your account. Only you can, signed in.',
           'Keep the key on a server or your own machine. A page in a browser would show it to every visitor, so the API does not answer pages of other websites.',
           'A key works until you cancel it, also after you change your password. A cancelled key stops working at once.',
         ],
@@ -120,6 +152,33 @@ export const API_GUIDE: ReadonlyArray<GuideSection> = [
         kind: 'text',
         text: 'Drawing a picture, exporting and AI tools are done in the background. The answer is a job, with status 202. Read `/jobs/{id}` every second or two until its `state` is `done`, `failed` or `cancelled`; `result` then says what it made, or `error` why it failed.',
       },
+    ],
+  },
+  {
+    id: 'webhooks',
+    title: 'Webhooks',
+    blocks: [
+      {
+        kind: 'text',
+        text: 'Instead of asking how a job is getting on, have your app told. Make a webhook under Account, Webhooks, or with `webhook create` on the command line: an address that starts with `https://` and is on the public internet. It is sent a `POST` with a JSON body each time one of your exports, AI steps or workflow runs ends.',
+      },
+      { kind: 'code', code: WEBHOOK_BODY },
+      {
+        kind: 'list',
+        items: [
+          '`job.finished` is about a job: `state` is `done`, `failed` or `cancelled`, `error` says why it failed, and `resultId` is the file it made, if it made one. Read it at `/results/{id}/file`.',
+          '`run.finished` is about a workflow run: its `id`, `number`, `workflowId` and `state`. The jobs of a run are not told one by one.',
+          '`webhook.test` is sent when you ask for a test. Pass over a `type` you do not know.',
+          'Answer with any status from 200 to 299 within 10 seconds, and do the work afterwards. An answer that sends us on to another address is not followed.',
+          'A message that is not taken is sent again after 5 seconds, 30 seconds, 2 minutes, 10 minutes, 1 hour, 6 hours and 24 hours. When one is given up and none was taken since it was made, the webhook is turned off until you turn it on. Answer 410 to have it turned off at once.',
+          'The same message can come twice, and messages can come out of order. `webhook-id` is the same each time a message is sent, so pass over one you had already.',
+        ],
+      },
+      {
+        kind: 'text',
+        text: 'Anyone can send something to your address, so check that a message is from here before you act on it. Each is signed with the secret you were given when you made the webhook, by the Standard Webhooks specification, for which there are libraries in many languages. In Node, with the body as the very text that came:',
+      },
+      { kind: 'code', code: CHECK_SIGNATURE },
     ],
   },
   {

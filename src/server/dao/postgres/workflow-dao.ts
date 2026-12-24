@@ -1,4 +1,4 @@
-import type { RunState } from '@/features/workflows/workflow-run'
+import { RunState } from '@/features/workflows/workflow-run'
 import { UsedSnapshotSchema } from '@/features/workflows/used-snapshot'
 import { definitionLutIds } from '@/features/workflows/workflow'
 import { linkLuts } from './lut-links.ts'
@@ -25,7 +25,10 @@ import {
 import type { WorkflowSummary } from '@/features/workflows/workflow-view'
 import type { PageRequest } from '../../lists/page.ts'
 import { containing } from './containing.ts'
+import { JobState } from '../../jobs/job-types.ts'
+import { newsOfRun } from '../../webhooks/webhook-messages.ts'
 import { pageRows } from './page-rows.ts'
+import { addWebhookNews } from './webhook-dao.ts'
 import { isForeignKeyViolation } from './postgres-errors.ts'
 import {
   renameWorkflowRow,
@@ -453,13 +456,35 @@ export class PostgresWorkflowDao implements WorkflowDao {
     return rows.map(toRun)
   }
 
-  async updateRunState(
+  async listEndedRuns(cutoff: string): Promise<WorkflowRunRecord[]> {
+    const rows: RunRow[] = await this.#database('workflow_runs')
+      .where({ state: RunState.Running })
+      .andWhere('created_at', '<', cutoff)
+      .whereNotExists((query) =>
+        query
+          .select('id')
+          .from('jobs')
+          .whereRaw('?? = ??', ['jobs.workflow_run_id', 'workflow_runs.id'])
+          .whereIn('jobs.state', [JobState.Waiting, JobState.Running]),
+      )
+    return rows.map(toRun)
+  }
+
+  async endRun(
     id: string,
     state: RunState,
-    finishedAt: string | null,
-  ): Promise<void> {
-    await this.#database('workflow_runs')
-      .where({ id })
-      .update({ state, finished_at: finishedAt })
+    finishedAt: string,
+  ): Promise<boolean> {
+    return this.#database.transaction(async (trx) => {
+      const ended: RunRow[] = await trx('workflow_runs')
+        .where({ id, state: RunState.Running })
+        .update({ state, finished_at: finishedAt })
+        .returning('*')
+      const [row] = ended
+      if (row === undefined) return false
+      const news = newsOfRun(toRun(row))
+      if (news !== null) await addWebhookNews(trx, news)
+      return true
+    })
   }
 }

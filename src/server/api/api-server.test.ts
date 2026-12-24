@@ -15,6 +15,7 @@ import { MemoryLogger } from '../http/logger.ts'
 import { currentRequestId, currentTab } from '../http/request-scope.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
 import { RATE_LIMITS } from '../limits/rate-limits.ts'
+import { RequestMetrics } from '../metrics/request-metrics.ts'
 import { IdempotencyService } from '../services/idempotency-service.ts'
 import { DescribedApi } from '../testing/described-api.ts'
 import { apiMiddleware } from './api-base.ts'
@@ -54,6 +55,7 @@ const contract = {
 
 let api: DescribedApi
 let logger: MemoryLogger
+let metrics: RequestMetrics
 let made: string[]
 let firstBytes: () => void
 let requestIds: Array<string | undefined>
@@ -61,6 +63,7 @@ let tabs: Array<string | undefined>
 
 beforeEach(async () => {
   logger = new MemoryLogger()
+  metrics = new RequestMetrics()
   made = []
   requestIds = []
   tabs = []
@@ -69,6 +72,7 @@ beforeEach(async () => {
     auth: { getActor: async () => ({ userId: 'ann', name: 'Ann' }) },
     keys: { holderOf: async () => null },
     logger,
+    metrics,
     rateLimiter: new MemoryRateLimiter(() => 0),
   }
   const { identify, once } = apiMiddleware({
@@ -230,6 +234,22 @@ describe('the rate limits', () => {
     )
     expect(response.status).toBe(404)
     expect(left(response)).toBe('"default";r=299;t=1')
+  })
+})
+
+describe('the metrics', () => {
+  it('count each request under its endpoint, whatever address was asked for', async () => {
+    await make('a')
+    await make('crash')
+    for (const path of ['/nope', '/nothing/here']) {
+      await api.handle(new Request(`${BASE_URL}${path}`), '127.0.0.1')
+    }
+    await api.handle(new Request(`${BASE_URL}/things`), '127.0.0.1')
+    expect(metrics.lately(60_000)).toEqual([
+      { name: 'POST /api/v1/things', requests: 2, errors: 1, slow: 0 },
+      { name: 'GET /api/v1/*', requests: 2, errors: 0, slow: 0 },
+      { name: 'GET /api/v1/things', requests: 1, errors: 0, slow: 0 },
+    ])
   })
 })
 

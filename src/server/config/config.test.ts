@@ -178,6 +178,64 @@ describe('loadConfig', () => {
     })
   })
 
+  describe('watching the server', () => {
+    const load = (settings: Record<string, string> = {}) =>
+      loadConfig({ ...SETTINGS, ...settings }, 8, '/work')
+
+    it('has limits to alert at, shows no metrics and keeps activity for a year unless told otherwise', () => {
+      expect(load()).toMatchObject({
+        metricsToken: null,
+        activityRetentionDays: 365,
+        alerts: {
+          email: null,
+          errorPercent: 5,
+          slowMs: 2000,
+          slowPercent: 10,
+          waitingMinutes: 10,
+          failedJobPercent: 20,
+        },
+      })
+      expect(load({ LEMONIFY_METRICS_TOKEN: '' }).metricsToken).toBeNull()
+    })
+
+    it('reads each setting', () => {
+      const token = 't'.repeat(32)
+      const config = load({
+        LEMONIFY_METRICS_TOKEN: token,
+        LEMONIFY_ACTIVITY_RETENTION_DAYS: '90',
+        LEMONIFY_ALERT_EMAIL: 'ops@example.com',
+        LEMONIFY_RESEND_API_KEY: 're_key',
+        LEMONIFY_EMAIL_FROM: 'hello@example.com',
+        LEMONIFY_ALERT_ERROR_PERCENT: '1',
+        LEMONIFY_ALERT_SLOW_MS: '500',
+        LEMONIFY_ALERT_SLOW_PERCENT: '2',
+        LEMONIFY_ALERT_WAITING_MINUTES: '3',
+        LEMONIFY_ALERT_FAILED_JOB_PERCENT: '4',
+      })
+      expect(config).toMatchObject({
+        metricsToken: token,
+        activityRetentionDays: 90,
+        alerts: {
+          email: 'ops@example.com',
+          errorPercent: 1,
+          slowMs: 500,
+          slowPercent: 2,
+          waitingMinutes: 3,
+          failedJobPercent: 4,
+        },
+      })
+    })
+
+    it.each([
+      ['a token that can be guessed', { LEMONIFY_METRICS_TOKEN: 'short' }],
+      ['an address that is not one', { LEMONIFY_ALERT_EMAIL: 'ops' }],
+      ['more than all of them', { LEMONIFY_ALERT_ERROR_PERCENT: '101' }],
+      ['alerts by email with no Resend', { LEMONIFY_ALERT_EMAIL: 'a@b.co' }],
+    ])('refuses %s, naming the setting', (_what, settings) => {
+      expect(() => load(settings)).toThrow(Object.keys(settings)[0])
+    })
+  })
+
   describe('realtime', () => {
     it('listens on its own port and says where tabs reach it, from the site address', () => {
       expect(

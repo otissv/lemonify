@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-start'
 
 import { needsOriginCheck } from '@/features/api/origin-check'
+import type { AnsweredRequest } from '@/server/metrics/request-metrics'
 
 /**
  * Applies to every request the app handles, pages and the API alike, so no
@@ -64,6 +65,15 @@ const requestIds = createMiddleware({ type: 'request' }).server(
   },
 )
 
+/** Adds a page to the metrics; the API, signing in and agents add their own answers. */
+const addToMetrics = createServerOnlyFn(
+  async (answered: AnsweredRequest): Promise<void> => {
+    const { getRuntime } = await import('@/server/http/runtime')
+    const { metrics } = await getRuntime()
+    metrics.answered(answered)
+  },
+)
+
 const securityHeaderSettings = createServerOnlyFn(
   async (): Promise<{ realtimeUrl: string; secure: boolean }> => {
     const { getRuntime } = await import('@/server/http/runtime')
@@ -80,14 +90,26 @@ const securityHeaderSettings = createServerOnlyFn(
  * put it on the scripts it renders, which is what the CSP allows to run.
  */
 const securityHeaders = createMiddleware({ type: 'request' }).server(
-  async ({ next }) => {
+  async ({ next, request }) => {
+    const { SYSTEM_HEADERS, isSystemPath } = await import(
+      '@/server/http/system-routes'
+    )
     const {
       applySecurityHeaders,
       createNonce,
       securityHeaders: headersFor,
     } = await import('@/server/http/security-headers')
     const nonce = createNonce()
-    const result = await next({ context: { nonce } })
+    const { countPage } = await import('@/server/http/count-page')
+    const result = await countPage(request, addToMetrics, async () =>
+      next({ context: { nonce } }),
+    )
+    if (isSystemPath(new URL(request.url).pathname)) {
+      return {
+        ...result,
+        response: applySecurityHeaders(result.response, { ...SYSTEM_HEADERS }),
+      }
+    }
     const settings = await securityHeaderSettings()
     const headers = headersFor({
       nonce,

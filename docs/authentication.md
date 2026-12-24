@@ -58,6 +58,10 @@ With email on, two things change. A new account must follow the link in the conf
 
 Mail is sent with Resend's HTTP API using the platform `fetch` with a ten second limit, not a client library. Failures are logged with the reason and the kind of email, never the address or the key.
 
+## Activity
+
+Each sign-in, API key made or cancelled, agent approved or removed and webhook made or removed is kept with when it was and what it was done through, so a person can see under Account, Activity what they did not do themselves. No key or agent can read it. See [running it](running-it.md#activity).
+
 ## What the design protects against
 
 Sending is done in the background and its failure is only logged. Waiting for Resend would make a request for an address that has an account slower than one for an address that has none, which would tell a stranger who is registered; for the same reason, asking for a reset answers identically either way and nothing is sent for an unknown address.

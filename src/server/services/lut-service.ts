@@ -42,6 +42,7 @@ import {
 } from '../dao/lut-dao.ts'
 import type { LutDao, LutOrder, LutRecord, LutsAsked } from '../dao/lut-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
@@ -53,6 +54,7 @@ import { selectedIds, wordsOf } from '../lists/selected.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import type { SourceStore } from '../tools/source-store.ts'
 import { checkedInput } from './checked-input.ts'
+import { recordDeletion } from './deletion-activity.ts'
 import { cleanFileName } from './source-service.ts'
 import { namedUsers } from './used-items.ts'
 import type { NamedItem } from '@/features/pipeline/named-item'
@@ -91,6 +93,8 @@ export type LutServiceDependencies = {
   maxUploadBytes: number
   /** Tells the User's open tabs that their LUTs changed. */
   changes: ChangePublisher
+  /** Remembers when many were deleted at once. */
+  activity: ActivityRecorder
   /** The standard LUTs' categories and sources. */
   catalogue: StandardCatalogue
 }
@@ -417,22 +421,23 @@ export class LutService {
     const ids = await this.#chosen(actor, selection)
     const { luts } = this.#deps
     const left: string[] = []
-    let deleted = 0
+    const deleted: string[] = []
     try {
       for (let start = 0; start < ids.length; start += DELETE_BATCH) {
         const batch = ids.slice(start, start + DELETE_BATCH)
         const gone = new Set(await luts.deleteUnused(actor.userId, batch))
-        deleted += gone.size
+        deleted.push(...gone)
         for (const id of batch) if (!gone.has(id)) left.push(id)
       }
     } finally {
-      if (deleted > 0) this.#changed(actor)
+      if (deleted.length > 0) this.#changed(actor)
+      await recordDeletion(this.#deps.activity, actor.userId, 'lut', deleted)
     }
     const refusals = await this.#refusals(
       actor,
       left.slice(0, MAX_REFUSALS_SHOWN),
     )
-    return { deleted, refused: left.length, refusals }
+    return { deleted: deleted.length, refused: left.length, refusals }
   }
 
   async #chosen(

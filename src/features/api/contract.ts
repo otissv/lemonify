@@ -1,3 +1,4 @@
+import { activityContract } from '@/features/activity/activity-contract'
 import {
   aiLayerToolsContract,
   aiStepsContract,
@@ -30,6 +31,7 @@ import { layerToolsContract } from '@/features/tools/layer-tools-contract'
 import { realtimeContract } from '@/features/realtime/realtime-contract'
 import { imagesContract } from '@/features/sources/images-contract'
 import { textScriptContract } from '@/features/sources/text-script-contract'
+import { webhooksContract } from '@/features/webhooks/webhooks-contract'
 import {
   runsContract,
   workflowsContract,
@@ -37,6 +39,7 @@ import {
 
 /** Every endpoint of the API: its address, what it takes and what it answers. The server implements it and the client is typed by it. */
 export const apiContract = {
+  activity: activityContract,
   aiLayerTools: aiLayerToolsContract,
   aiModels: aiModelsContract,
   aiSteps: aiStepsContract,
@@ -62,6 +65,7 @@ export const apiContract = {
   runs: runsContract,
   textScript: textScriptContract,
   users: usersContract,
+  webhooks: webhooksContract,
   workflowRenders: workflowRendersContract,
   workflows: workflowsContract,
 }

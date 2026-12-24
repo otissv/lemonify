@@ -15,6 +15,8 @@ import type {
   AiProgressListener,
   RunningAi,
 } from '../ai/ai-engine.ts'
+import type { ActivityEvent } from '@/features/activity/activity'
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
 import type { PreviewCopyImage } from '../jobs/job-types.ts'
@@ -38,6 +40,7 @@ import type { ImageInfo, ImageInspector } from '../tools/image-inspector.ts'
 import { writePyramid } from '../tools/pyramid-file.ts'
 import type { ResultStore } from '../tools/result-store.ts'
 import type { SourceStore, StagedUpload } from '../tools/source-store.ts'
+import type { PostOutcome, WebhookPost } from '../webhooks/webhook-post.ts'
 import type { WorkerExit, WorkerProcess } from '../worker/fork-worker.ts'
 import type {
   SupervisorMessage,
@@ -61,6 +64,53 @@ export class RecordingPublisher implements ChangePublisher {
 
   clear(): void {
     this.sent.length = 0
+  }
+}
+
+/** Remembers what a service said was done with an account. */
+export class RecordingActivity implements ActivityRecorder {
+  readonly recorded: Array<{ userId: string; event: ActivityEvent }> = []
+
+  async record(userId: string, event: ActivityEvent): Promise<void> {
+    this.recorded.push({ userId, event })
+  }
+}
+
+export type SentWebhook = {
+  url: string
+  headers: Readonly<Record<string, string>>
+  body: string
+}
+
+/** An app that takes webhooks: it answers what the test says. */
+export class FakeWebhookPost implements WebhookPost {
+  readonly sent: SentWebhook[] = []
+  answer: PostOutcome = { status: 200, problem: null }
+  #gate: Promise<void> = Promise.resolve()
+  /** What is wrong with every address, when something is. */
+  problem: string | null = null
+
+  async post(
+    url: string,
+    headers: SentWebhook['headers'],
+    body: string,
+  ): Promise<PostOutcome> {
+    this.sent.push({ url, headers, body })
+    await this.#gate
+    return this.answer
+  }
+
+  async problemWith(): Promise<string | null> {
+    return this.problem
+  }
+
+  /** Answers nothing until what this returns is called. */
+  hold(): () => void {
+    let open = (): void => {}
+    this.#gate = new Promise((resolve) => {
+      open = resolve
+    })
+    return () => open()
   }
 }
 

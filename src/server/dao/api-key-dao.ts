@@ -22,6 +22,6 @@ export interface ApiKeyDao {
   findByHash(tokenHash: string): Promise<ApiKeyRecord | null>
   /** Says the key was used at `usedAt`. */
   markUsed(id: string, usedAt: string): Promise<void>
-  /** Returns whether the owner had such a key. */
-  delete(ownerId: string, id: string): Promise<boolean>
+  /** Returns the key that went, or null when the owner had no such key. */
+  delete(ownerId: string, id: string): Promise<ApiKeyRecord | null>
 }

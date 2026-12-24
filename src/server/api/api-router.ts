@@ -18,6 +18,7 @@ export function createApiRouter({
   const open = implement(apiContract).$context<ApiContext>()
   const api = open.use(identify).use(once)
   const {
+    activity,
     aiLayerTools,
     aiModels,
     aiSteps,
@@ -41,6 +42,7 @@ export function createApiRouter({
     runs,
     textScript,
     users,
+    webhooks,
     workflowRenders,
     workflows,
   } = api
@@ -49,6 +51,11 @@ export function createApiRouter({
   return open.router({
     apiDocument: {
       get: apiDocument.get.handler(() => handlers.apiDocument.get()),
+    },
+    activity: {
+      list: activity.list.handler(({ context: { actor }, input }) =>
+        handlers.activity.list({ actor, ...input }),
+      ),
     },
     agents: {
       list: agents.list.handler(({ context: { actor } }) =>
@@ -442,6 +449,26 @@ export function createApiRouter({
       ),
       file: runs.file.handler(({ context: { actor }, input }) =>
         handlers.workflows.runFile({ actor, ...input }),
+      ),
+    },
+    webhooks: {
+      list: webhooks.list.handler(({ context: { actor } }) =>
+        handlers.webhooks.list({ actor }),
+      ),
+      create: webhooks.create.handler(({ context: { actor }, input }) =>
+        handlers.webhooks.create({ actor, ...input }),
+      ),
+      remove: webhooks.remove.handler(({ context: { actor }, input }) =>
+        handlers.webhooks.remove({ actor, ...input }),
+      ),
+      turnOn: webhooks.turnOn.handler(({ context: { actor }, input }) =>
+        handlers.webhooks.turnOn({ actor, ...input }),
+      ),
+      test: webhooks.test.handler(({ context: { actor }, input }) =>
+        handlers.webhooks.test({ actor, ...input }),
+      ),
+      deliveries: webhooks.deliveries.handler(({ context: { actor }, input }) =>
+        handlers.webhooks.deliveries({ actor, ...input }),
       ),
     },
     workflows: {

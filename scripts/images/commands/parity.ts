@@ -1,7 +1,9 @@
+import type { ActivityService } from '../../../src/server/services/activity-service.ts'
 import type { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
 import type { ApiDocumentService } from '../../../src/server/services/api-document-service.ts'
 import type { AgentAccessService } from '../../../src/server/services/agent-access-service.ts'
 import type { ApiKeyService } from '../../../src/server/services/api-key-service.ts'
+import type { WebhookService } from '../../../src/server/services/webhook-service.ts'
 import type { AuthService } from '../../../src/server/services/auth-service.ts'
 import type { CreditService } from '../../../src/server/services/credit-service.ts'
 import type { RealtimeService } from '../../../src/server/services/realtime-service.ts'
@@ -98,6 +100,15 @@ import { documentSelectCommand } from './document-select.ts'
 import { documentSampleCommand } from './document-sample.ts'
 import { documentStepCoordinatesCommand } from './document-step-coordinates.ts'
 import { aiCatalogueCommand, aiToolsCommand } from './ai.ts'
+import { activityListCommand } from './activity.ts'
+import {
+  webhookCreateCommand,
+  webhookDeliveriesCommand,
+  webhookListCommand,
+  webhookRemoveCommand,
+  webhookTestCommand,
+  webhookTurnOnCommand,
+} from './webhook.ts'
 import { apiDocumentCommand } from './api.ts'
 import {
   agentApproveCommand,
@@ -513,6 +524,7 @@ export const WORKFLOW_COMMANDS = {
   writeRunArchive: [workflowResultsCommand],
   openRunArchive: [workflowResultsCommand],
   onJobFinished: LIFECYCLE,
+  closeEndedRuns: BACKGROUND,
 } as const satisfies Record<keyof WorkflowService, Coverage>
 
 export const CHOSEN_IMAGES_COMMANDS = {
@@ -633,6 +645,25 @@ export const AI_TOOL_COMMANDS = {
   catalogue: [aiCatalogueCommand],
 } as const satisfies Record<keyof AiToolService, Coverage>
 
+export const ACTIVITY_COMMANDS = {
+  record: {
+    internal:
+      'called by the other services when something worth keeping is done',
+  },
+  list: [activityListCommand],
+  sweep: BACKGROUND,
+} as const satisfies Record<keyof ActivityService, Coverage>
+
+export const WEBHOOK_COMMANDS = {
+  create: [webhookCreateCommand],
+  list: [webhookListCommand],
+  remove: [webhookRemoveCommand],
+  turnOn: [webhookTurnOnCommand],
+  test: [webhookTestCommand],
+  deliveries: [webhookDeliveriesCommand],
+  sweep: BACKGROUND,
+} as const satisfies Record<keyof WebhookService, Coverage>
+
 export const API_KEY_COMMANDS = {
   create: [apiKeyCreateCommand],
   list: [apiKeyListCommand],
@@ -646,6 +677,9 @@ export const API_KEY_COMMANDS = {
 export const AGENT_COMMANDS = {
   list: [agentListCommand],
   approve: [agentApproveCommand],
+  approvedOnWebsite: {
+    internal: 'called by the sign-in system, which kept the approval already',
+  },
   remove: [agentRemoveCommand],
   holderOf: {
     internal:

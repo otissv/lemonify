@@ -240,6 +240,10 @@ interface UiStateData {
   apiKeysOpen: boolean
   /** Account > Agents is open. */
   agentsOpen: boolean
+  /** Account > Webhooks is open. */
+  webhooksOpen: boolean
+  /** Account > Activity is open. */
+  activityOpen: boolean
   /** Edit > AI tools: where the AI tools run (AI tools decision 7). */
   aiToolsOpen: boolean
   /** Where the AI tools that can run in the browser run, unless a tool says otherwise; kept in this browser. */
@@ -339,6 +343,8 @@ interface UiStateActions {
   setTextScriptOpen: (open: boolean) => void
   setApiKeysOpen: (open: boolean) => void
   setAgentsOpen: (open: boolean) => void
+  setWebhooksOpen: (open: boolean) => void
+  setActivityOpen: (open: boolean) => void
   setAiToolsOpen: (open: boolean) => void
   setAiRunPlace: (place: AiRunPlace) => void
   setToolRunChoice: (tool: AiToolId, choice: ToolRunChoice) => void
@@ -410,6 +416,8 @@ export const INITIAL_UI_STATE: Readonly<UiStateData> = {
   textScriptOpen: false,
   apiKeysOpen: false,
   agentsOpen: false,
+  webhooksOpen: false,
+  activityOpen: false,
   aiToolsOpen: false,
   aiRunPlace: AiRunPlace.Server,
   aiToolRunChoices: {},
@@ -825,6 +833,12 @@ export const useUiStore = create<UiState>()(
       },
       setAgentsOpen: (agentsOpen) => {
         set({ agentsOpen })
+      },
+      setWebhooksOpen: (webhooksOpen) => {
+        set({ webhooksOpen })
+      },
+      setActivityOpen: (activityOpen) => {
+        set({ activityOpen })
       },
       setAiToolsOpen: (aiToolsOpen) => {
         set({ aiToolsOpen })

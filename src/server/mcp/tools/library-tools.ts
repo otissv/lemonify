@@ -1,13 +1,11 @@
 import { z } from 'zod'
 
+import { DELETED_KINDS } from '@/features/activity/activity'
+import type { DeletedKind } from '@/features/activity/activity'
 import { KeyAccess } from '@/features/api-keys/api-key'
 import { IMAGE_SORTS } from '@/features/sources/image-requests'
 
-import {
-  DELETED_KINDS,
-  MOST_DELETED,
-} from '../../services/agent-deletions-service.ts'
-import type { DeletedKind } from '../../services/agent-deletions-service.ts'
+import { MOST_DELETED } from '../../services/agent-deletions-service.ts'
 import { defineTool } from '../agent-tool.ts'
 import { imageFacts } from '../agent-views.ts'
 import { pageFields, pageQuery } from './fields.ts'

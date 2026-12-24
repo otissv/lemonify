@@ -26,7 +26,7 @@ export { AGENT_PROBLEM_PATH }
 
 type AgentPluginOptions = {
   baseUrl: string
-  onAgentApproved: (userId: string) => void
+  onAgentApproved: (userId: string, address: string) => Promise<void>
   fetchAgentMetadata?: ClientMetadataResourceFetch
 }
 
@@ -86,8 +86,17 @@ function agentLookup() {
   } satisfies BetterAuthPlugin
 }
 
-/** Says who approved an agent, once the approval is kept. */
-function approvalNews(onApproved: (userId: string) => void) {
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+/** The address of the agent whose request a person answered. */
+function agentIn(request: unknown): string | null {
+  return new URLSearchParams(text(request)).get('client_id')
+}
+
+/** Says who approved which agent, once the approval is kept. */
+function approvalNews(onApproved: AgentPluginOptions['onAgentApproved']) {
   return {
     id: 'agent-approval-news',
     hooks: {
@@ -98,16 +107,14 @@ function approvalNews(onApproved: (userId: string) => void) {
             if (ctx.body?.accept !== true) return
             if (isAPIError(ctx.context.returned)) return
             const session = await getSessionFromCtx(ctx)
-            if (session !== null) onApproved(session.user.id)
+            const address = agentIn(ctx.body.oauth_query)
+            if (session === null || address === null) return
+            await onApproved(session.user.id, address)
           }),
         },
       ],
     },
   } satisfies BetterAuthPlugin
-}
-
-function text(value: unknown): string {
-  return typeof value === 'string' ? value : ''
 }
 
 /** What an agent asks for, made to ask the person whatever they approved before. */

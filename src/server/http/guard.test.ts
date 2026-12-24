@@ -10,6 +10,7 @@ import type { GuardOptions, GuardedRequest, HttpRuntime } from './guard'
 import { MemoryLogger } from './logger'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter'
 import { RATE_LIMITS } from '../limits/rate-limits'
+import { RequestMetrics } from '../metrics/request-metrics'
 import { unreachableRateLimiter } from '../testing/fakes'
 
 const NO_KEYS = { holderOf: async () => null }
@@ -19,6 +20,7 @@ function runtime(actor: { userId: string; name: string } | null): HttpRuntime {
     auth: { getActor: async () => actor },
     keys: NO_KEYS,
     logger: new MemoryLogger(),
+    metrics: new RequestMetrics(),
     rateLimiter: new MemoryRateLimiter(() => 0),
   }
 }
@@ -30,7 +32,7 @@ async function guardRequest(
   options: GuardOptions,
 ): Promise<Actor> {
   await guardAddress(checked, asked, options.limit)
-  return guardUser(checked, asked, options)
+  return (await guardUser(checked, asked, options)).actor
 }
 
 const ANN = { userId: 'u1', name: 'Ann' }
@@ -71,6 +73,7 @@ describe('the checks of a request', () => {
       },
       keys: NO_KEYS,
       logger: new MemoryLogger(),
+      metrics: new RequestMetrics(),
       rateLimiter: new MemoryRateLimiter(() => 0),
     }
     const options = { limit: 'upload' } as const
@@ -177,8 +180,8 @@ describe('the checks of a request', () => {
 describe('the checks of a request with an API key', () => {
   const BOB = { userId: 'u2', name: 'Bob' }
   const HOLDERS: Readonly<Record<string, KeyHolder>> = {
-    reads: { actor: ANN, keyId: 'k1', access: KeyAccess.Read },
-    all: { actor: ANN, keyId: 'k2', access: KeyAccess.Full },
+    reads: { actor: ANN, keyId: 'k1', name: 'Reader', access: KeyAccess.Read },
+    all: { actor: ANN, keyId: 'k2', name: 'Script', access: KeyAccess.Full },
   }
 
   /** A server on which Bob is signed in with a cookie, and Ann made two keys. */
@@ -198,6 +201,17 @@ describe('the checks of a request with an API key', () => {
     expect(
       await guardRequest(withKeys(), asked('all'), { limit: 'default' }),
     ).toEqual(ANN)
+  })
+
+  it('says what the request came through: the key by its name, or the website', async () => {
+    const options = { limit: 'default' } as const
+    const withKey = await guardUser(withKeys(), asked('all'), options)
+    expect(withKey.caller).toEqual({
+      through: 'api-key',
+      by: { id: 'k2', name: 'Script' },
+    })
+    const signedIn = await guardUser(withKeys(), request, options)
+    expect(signedIn.caller).toEqual({ through: 'website', by: null })
   })
 
   it('refuses a wrong key and never falls back on the cookie', async () => {

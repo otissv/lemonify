@@ -1,8 +1,13 @@
 import { z } from 'zod'
 
+import { DELETED_KINDS } from '@/features/activity/activity'
+import type { DeletedKind } from '@/features/activity/activity'
+
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import { ConflictError, isAppError } from '../errors.ts'
 import { checkedInput } from './checked-input.ts'
+import { recordDeletion } from './deletion-activity.ts'
 import type { DocumentService } from './document-service.ts'
 import type { LutService } from './lut-service.ts'
 import type { ResultService } from './result-service.ts'
@@ -11,16 +16,6 @@ import type { WorkflowService } from './workflow-service.ts'
 
 /** The most things one call deletes: no more than a person can read before they say yes. */
 export const MOST_DELETED = 50
-
-export const DELETED_KINDS = [
-  'document',
-  'workflow',
-  'run',
-  'image',
-  'lut',
-  'result',
-] as const
-export type DeletedKind = (typeof DELETED_KINDS)[number]
 
 const BAD_DELETION = 'Say what to delete: its kind and its ids.'
 
@@ -54,6 +49,8 @@ type AgentDeletionsServiceDependencies = {
   images: Pick<SourceService, 'get' | 'delete'>
   luts: Pick<LutService, 'get' | 'delete'>
   results: Pick<ResultService, 'get' | 'delete'>
+  /** Remembers when many were deleted at once. */
+  activity: ActivityRecorder
 }
 
 /** Fails with the reason when a delete of one thing left it. */
@@ -73,9 +70,11 @@ function requireDeleted({
  */
 export class AgentDeletionsService {
   readonly #kinds: Record<DeletedKind, Deletable>
+  readonly #activity: ActivityRecorder
 
   constructor(deps: AgentDeletionsServiceDependencies) {
     const { documents, workflows, images, luts, results } = deps
+    this.#activity = deps.activity
     this.#kinds = {
       document: {
         nameOf: async (actor, id) => (await documents.get(actor, id)).name,
@@ -125,14 +124,19 @@ export class AgentDeletionsService {
   async delete(actor: Actor, input: unknown): Promise<DeletionReport> {
     const { kind, ids } = checkedInput(deletionSchema, input, BAD_DELETION)
     const report: DeletionReport = { deleted: [], refused: [] }
-    for (const id of ids) {
-      try {
-        await this.#kinds[kind].remove(actor, id)
-        report.deleted.push(id)
-      } catch (error) {
-        if (!isAppError(error)) throw error
-        report.refused.push({ id, reason: error.message })
+    try {
+      for (const id of ids) {
+        try {
+          await this.#kinds[kind].remove(actor, id)
+          report.deleted.push(id)
+        } catch (error) {
+          if (!isAppError(error)) throw error
+          report.refused.push({ id, reason: error.message })
+        }
       }
+    } finally {
+      const { deleted } = report
+      await recordDeletion(this.#activity, actor.userId, kind, deleted)
     }
     return report
   }

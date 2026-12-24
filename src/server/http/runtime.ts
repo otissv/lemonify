@@ -1,5 +1,7 @@
 import '@tanstack/react-start/server-only'
 
+import { hostname } from 'node:os'
+
 import { createApi } from '../api/api.ts'
 import type { Api } from '../api/api.ts'
 import { startChannelServer } from '../channel/channel-server.ts'
@@ -10,6 +12,11 @@ import { channelSocketPath, loadConfig } from '../config/config.ts'
 import { readEnvironment } from '../config/environment.ts'
 import { createMcpEndpoint } from '../mcp/mcp-endpoint.ts'
 import type { McpEndpoint } from '../mcp/mcp-endpoint.ts'
+import type { HealthChecks } from '../health/readiness.ts'
+import { MetricsReport } from '../metrics/metrics-report.ts'
+import { watchAlerts } from '../metrics/watch-alerts.ts'
+import { systemClock } from '../domain/clock.ts'
+import { RequestMetrics } from '../metrics/request-metrics.ts'
 import type { HttpRuntime } from './guard.ts'
 import { consoleLogger } from './logger.ts'
 import { CloseCode } from '@/features/realtime/realtime-events'
@@ -30,7 +37,12 @@ import { Valkey } from '../valkey/valkey.ts'
 const KEY = Symbol.for('lemonify.web-runtime')
 
 export type WebRuntime = HttpRuntime & {
+  metrics: RequestMetrics
   app: App
+  /** What the website needs beside itself, and whether each can be used now. */
+  health: HealthChecks
+  /** What a monitoring program reads. */
+  report: MetricsReport
   /** The API at `/api/v1`. */
   api: Api
   /** What agents use, at `/mcp`. */
@@ -75,6 +87,17 @@ async function listen(
   }
 }
 
+function healthOf(app: App, valkey: Valkey): HealthChecks {
+  return {
+    database: async () => {
+      await app.database.raw('SELECT 1')
+      return true
+    },
+    valkey: () => valkey.isReachable(),
+    workers: async () => app.workers?.isWorking() ?? false,
+  }
+}
+
 type Close = () => void | Promise<void>
 
 /** Starts everything a request needs, adding how to close each part to `opened`. */
@@ -98,10 +121,24 @@ async function build(opened: Close[]): Promise<WebRuntime> {
     valkey,
     rateLimitRules(app.config.rateLimitMultiplier),
   )
+  const { alerts, metricsToken } = app.config
+  const metrics = new RequestMetrics({ slowMs: alerts.slowMs })
+  const alarms = watchAlerts({
+    server: hostname(),
+    requests: metrics,
+    jobs: app.jobStatistics,
+    states: app.alertStates,
+    limits: alerts,
+    email: app.email,
+    logger: consoleLogger,
+    clock: systemClock,
+  })
+  opened.push(() => alarms.stop())
   const guard = {
     auth: app.auth,
     keys: app.apiKeys,
     logger: consoleLogger,
+    metrics,
     rateLimiter,
   }
   const realtime = await listen(
@@ -119,12 +156,22 @@ async function build(opened: Close[]): Promise<WebRuntime> {
     agents: app.agents,
     handlers: app.agentHandlers,
     logger: consoleLogger,
+    metrics,
     siteUrl: app.config.baseUrl,
     questionKey: app.questionKey,
   })
   opened.push(() => mcp.close())
   return {
     app,
+    health: healthOf(app, valkey),
+    report: new MetricsReport({
+      requests: metrics,
+      jobs: app.jobStatistics,
+      token: metricsToken,
+      openTabs: () => app.realtime.size,
+      clock: systemClock,
+      logger: consoleLogger,
+    }),
     api: createApi({
       guard,
       idempotency: app.idempotency,

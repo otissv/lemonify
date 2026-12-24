@@ -49,6 +49,10 @@ export type RealtimeSyncOptions = {
   apiKeysChanged: () => Promise<void>
   /** Agents were approved or removed. */
   agentsChanged: () => Promise<void>
+  /** Webhooks were made, removed or turned on, or sent a message. */
+  webhooksChanged: () => Promise<void>
+  /** Something was done with the person's account. */
+  activityChanged: () => Promise<void>
   /** LUTs were added to the library or deleted from it. */
   lutsChanged: () => Promise<void>
   /** AI results, exports or the images of runs were made or deleted. */
@@ -123,6 +127,12 @@ export function createRealtimeSync(options: RealtimeSyncOptions): RealtimeSync {
           return
         case 'agents.changed':
           if (event.tab !== options.tab) void options.agentsChanged()
+          return
+        case 'webhooks.changed':
+          if (event.tab !== options.tab) void options.webhooksChanged()
+          return
+        case 'activity.changed':
+          void options.activityChanged()
           return
         case 'sources.changed':
           planInputCache.forgetImages()

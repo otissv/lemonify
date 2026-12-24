@@ -9,6 +9,7 @@ import type { Actor } from '../domain/actor.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import {
   FixedClock,
+  RecordingActivity,
   RecordingPublisher,
   SequenceIds,
 } from '../testing/fakes.ts'
@@ -21,6 +22,7 @@ const MINUTE = 60_000
 let keys: MemoryApiKeyDao
 let clock: FixedClock
 let changes: RecordingPublisher
+let activity: RecordingActivity
 let logger: MemoryLogger
 let service: ApiKeyService
 
@@ -28,6 +30,7 @@ beforeEach(() => {
   keys = new MemoryApiKeyDao()
   clock = new FixedClock()
   changes = new RecordingPublisher()
+  activity = new RecordingActivity()
   logger = new MemoryLogger()
   const users = new MemoryUserDao()
   for (const { userId, name } of [ANN, BOB]) {
@@ -44,6 +47,7 @@ beforeEach(() => {
     clock,
     ids: new SequenceIds('key'),
     changes,
+    activity,
     logger,
   })
 })
@@ -109,12 +113,32 @@ describe('making a key', () => {
   })
 })
 
+describe('what is remembered of a key', () => {
+  it('is that it was made and cancelled, with its name and access and nothing of the key', async () => {
+    const { token } = await make(ANN, KeyAccess.Full, 'Backup')
+    await service.cancel(ANN, 'key-1')
+    const key = { id: 'key-1', name: 'Backup', access: 'full' }
+    expect(activity.recorded).toEqual([
+      { userId: 'ann', event: { action: 'api-key-made', ...key } },
+      { userId: 'ann', event: { action: 'api-key-cancelled', ...key } },
+    ])
+    expect(JSON.stringify(activity.recorded)).not.toContain(token.slice(9))
+  })
+
+  it('is nothing when another person tried to cancel it', async () => {
+    await make()
+    await expect(service.cancel(BOB, 'key-1')).rejects.toThrow()
+    expect(activity.recorded).toHaveLength(1)
+  })
+})
+
 describe('who holds a key', () => {
   it('is the person who made it, with what the key may do', async () => {
     const { token } = await make(ANN, KeyAccess.Full)
     expect(await service.holderOf(token)).toEqual({
       actor: ANN,
       keyId: 'key-1',
+      name: 'Script',
       access: 'full',
     })
   })

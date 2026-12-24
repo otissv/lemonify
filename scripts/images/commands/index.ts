@@ -2,6 +2,15 @@ import type { ImageCommand } from '../cli.ts'
 import { formatsCommand } from './formats.ts'
 import { infoCommand } from './info.ts'
 import { modelsCommand } from './models.ts'
+import { activityListCommand } from './activity.ts'
+import {
+  webhookCreateCommand,
+  webhookDeliveriesCommand,
+  webhookListCommand,
+  webhookRemoveCommand,
+  webhookTestCommand,
+  webhookTurnOnCommand,
+} from './webhook.ts'
 import { apiDocumentCommand } from './api.ts'
 import {
   agentApproveCommand,
@@ -144,6 +153,13 @@ export const COMMANDS: readonly ImageCommand[] = [
   apiKeyCreateCommand,
   apiKeyListCommand,
   apiKeyCancelCommand,
+  webhookCreateCommand,
+  webhookListCommand,
+  webhookRemoveCommand,
+  webhookTurnOnCommand,
+  webhookTestCommand,
+  webhookDeliveriesCommand,
+  activityListCommand,
   agentListCommand,
   agentApproveCommand,
   agentRemoveCommand,

@@ -647,6 +647,61 @@ describe('running a workflow', () => {
   })
 })
 
+describe('a run whose process stopped before it could end it', () => {
+  const LONG_AGO = '2026-01-01T00:00:00.000Z'
+
+  async function leftRun(): Promise<RunView> {
+    const source = await t.uploadImage(t.ann)
+    const workflow = await t.app.workflows.create(
+      t.ann,
+      'Left',
+      definitionOf([source.id], createSharpStep('flip')),
+    )
+    return t.app.workflows.run(t.ann, workflow.id)
+  }
+
+  async function savedState(id: string): Promise<string> {
+    const row = await t.app.database('workflow_runs').where({ id }).first()
+    return row.state
+  }
+
+  it('is ended as its jobs did, and its person’s tabs are told', async () => {
+    const run = await leftRun()
+    await t.app.database('jobs').where({ workflow_run_id: run.id }).update({
+      state: 'failed',
+      finished_at: LONG_AGO,
+    })
+    await t.app.database('workflow_runs').update({ created_at: LONG_AGO })
+    t.changes.clear()
+    await t.app.workflows.closeEndedRuns()
+    expect(await savedState(run.id)).toBe(RunState.Failed)
+    expect(t.changes.eventsFor('ann')).toEqual([
+      { type: 'run.changed', runId: run.id },
+    ])
+  })
+
+  it('has failed when none of its jobs was ever queued', async () => {
+    const run = await leftRun()
+    await t.app.database('jobs').where({ workflow_run_id: run.id }).delete()
+    expect(await t.app.workflows.getRun(t.ann, run.id)).toMatchObject({
+      state: RunState.Running,
+      progress: 0,
+    })
+    await t.app.workflows.closeEndedRuns()
+    expect(await savedState(run.id)).toBe(RunState.Running)
+    await t.app.database('workflow_runs').update({ created_at: LONG_AGO })
+    await t.app.workflows.closeEndedRuns()
+    expect(await savedState(run.id)).toBe(RunState.Failed)
+  })
+
+  it('is left alone while a job of it is waiting', async () => {
+    const run = await leftRun()
+    await t.app.database('workflow_runs').update({ created_at: LONG_AGO })
+    await t.app.workflows.closeEndedRuns()
+    expect(await savedState(run.id)).toBe(RunState.Running)
+  })
+})
+
 describe('pixel layers and canvases in a workflow', () => {
   it('refuses a workflow with no input layer, or two, to put each input image in', async () => {
     const source = await t.uploadImage(t.ann)

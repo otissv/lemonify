@@ -5,7 +5,7 @@ import type { APIRequestContext, APIResponse } from '@playwright/test'
 import sharp from 'sharp'
 import { z } from 'zod'
 
-import { E2E_ORIGIN } from '../playwright.config.ts'
+import { E2E_METRICS_TOKEN, E2E_ORIGIN } from '../playwright.config.ts'
 import { CHROMIUM_NO_GPU_ARGS } from '../src/features/render-engine/testing/browser-launch.ts'
 import { RunsResult, WorkflowResult, cliResult } from './cli.ts'
 import { E2E_STORE } from './database.ts'
@@ -735,5 +735,74 @@ test('a person sees where to connect an agent, and that they approved none', asy
   await expect(
     page.getByRole('heading', { name: 'This request is over' }),
   ).toBeVisible()
+  await page.close()
+})
+
+test('anyone can ask whether the website works, and only a program with the token how busy it is', async () => {
+  const up = await visitor.get('/health')
+  expect(up.status()).toBe(200)
+  expect(up.headers()['cache-control']).toBe('no-store')
+  const ready = await visitor.get('/health/ready')
+  expect(ready.status()).toBe(200)
+  expect(await ready.json()).toEqual({
+    status: 'ok',
+    checks: { website: 'ok', database: 'ok', valkey: 'ok', workers: 'ok' },
+  })
+
+  expect((await visitor.get('/metrics')).status()).toBe(401)
+  expect((await owner.get('/metrics')).status()).toBe(401)
+  const metrics = await visitor.get('/metrics', {
+    headers: { Authorization: `Bearer ${E2E_METRICS_TOKEN}` },
+  })
+  expect(metrics.status()).toBe(200)
+  const text = await metrics.text()
+  expect(text).toContain('lemonify_queue_readable 1')
+  expect(text).toMatch(/lemonify_requests_total\{[^}]*\/api\/v1\/documents/)
+  expect(text).not.toContain(documentId)
+})
+
+test('a person makes a webhook, sees its secret once and removes it, and finds both in their activity', async ({
+  browser,
+}) => {
+  for (const url of [
+    'https://127.0.0.1/',
+    'https://localhost/',
+    'http://1.1.1.1/',
+  ]) {
+    const refused = await owner.post('/api/v1/webhooks', {
+      data: { url, events: ['run.finished'] },
+    })
+    expect(refused.status(), url).toBe(422)
+    expect(await refused.json()).toMatchObject({ field: 'url' })
+  }
+
+  const page = await browser.newPage({
+    baseURL: E2E_ORIGIN,
+    storageState: OWNER.authFile,
+  })
+  await page.goto('/')
+  await page.getByRole('menuitem', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Webhooks…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Webhooks' })
+  // An address on the internet that needs no name looked up. It is removed before anything is sent.
+  const address = 'https://1.1.1.1/e2e'
+  await dialog.getByLabel('Address').fill(address)
+  await dialog.getByRole('button', { name: 'Make webhook' }).click()
+  await expect(
+    dialog.getByLabel('What its messages are signed with', { exact: true }),
+  ).toHaveValue(/^whsec_/)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  const row = dialog.getByRole('listitem', { name: address })
+  await expect(row).toContainText('No message taken yet')
+  await row.getByRole('button', { name: 'Remove' }).click()
+  await page.getByRole('button', { name: 'Remove webhook' }).click()
+  await expect(dialog.getByText('You have no webhooks.')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('menuitem', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Activity…' }).click()
+  const activity = page.getByRole('dialog', { name: 'Activity' })
+  await expect(activity.getByText('Removed the webhook 1.1.1.1')).toBeVisible()
+  await expect(activity.getByText('Made the webhook 1.1.1.1')).toBeVisible()
   await page.close()
 })

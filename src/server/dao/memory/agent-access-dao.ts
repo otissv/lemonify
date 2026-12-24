@@ -57,9 +57,11 @@ export class MemoryAgentAccessDao implements AgentAccessDao {
     this.#records.set(id, { ...record, lastUsedAt: usedAt })
   }
 
-  async remove(ownerId: string, id: string): Promise<boolean> {
-    if (this.#records.get(id)?.ownerId !== ownerId) return false
-    return this.#records.delete(id)
+  async remove(ownerId: string, id: string): Promise<AgentRecord | null> {
+    const record = this.#records.get(id)
+    if (record?.ownerId !== ownerId) return null
+    this.#records.delete(id)
+    return record
   }
 
   async sweep(): Promise<number> {

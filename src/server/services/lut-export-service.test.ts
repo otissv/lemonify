@@ -28,6 +28,7 @@ import {
   MemoryResultStore,
   MemorySourceStore,
   RecordingPreviewCopies,
+  RecordingActivity,
   RecordingPublisher,
   SequenceIds,
 } from '../testing/fakes'
@@ -57,6 +58,7 @@ beforeEach(async () => {
   const shared = {
     clock: new FixedClock(),
     changes: new RecordingPublisher(),
+    activity: new RecordingActivity(),
     catalogue: STANDARD_CATALOGUE,
   }
   luts = new LutService({

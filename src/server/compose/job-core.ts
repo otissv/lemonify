@@ -45,6 +45,7 @@ import type { SearchEngine } from '../ai/search-engine.ts'
 import { workDir } from '../config/config.ts'
 import { threadsPerCpuWorker } from '../worker/worker-environment.ts'
 import type { Config } from '../config/config.ts'
+import { PostgresActivityDao } from '../dao/postgres/activity-dao.ts'
 import { PostgresDocumentDao } from '../dao/postgres/document-dao.ts'
 import type { JobDao } from '../dao/job-dao.ts'
 import { PostgresJobDao } from '../dao/postgres/job-dao.ts'
@@ -81,6 +82,7 @@ import { Scheduler } from '../jobs/scheduler.ts'
 import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { DocumentPlanner } from '../render/document-planner.ts'
 import { WorkflowPlanner } from '../render/workflow-planner.ts'
+import { ActivityService } from '../services/activity-service.ts'
 import { DocumentService } from '../services/document-service.ts'
 import { MaskPartPlacer } from '../services/mask-part-placer.ts'
 import { MatteMasks } from '../services/matte-masks.ts'
@@ -151,6 +153,8 @@ export type JobCoreDeps = {
 
 /** What runs Jobs, and what queuing and finishing them needs: shared by the web server, the CLI and the workers. */
 export type JobCore = {
+  /** What was done with each person's account. */
+  activity: ActivityService
   daos: {
     sources: PostgresSourceDao
     luts: PostgresLutDao
@@ -370,6 +374,13 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
   const { config, clock, ids, logger, changes } = deps
   const daos = buildDaos(deps.database, changes)
   const stores = buildStores(config)
+  const activity = new ActivityService({
+    activity: new PostgresActivityDao(deps.database),
+    clock,
+    ids,
+    changes,
+    logger,
+  })
   let scheduler: Scheduler | undefined
   const jobs = new JobService({
     jobs: daos.jobs,
@@ -450,6 +461,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     ids,
     maxUploadBytes: config.maxUploadBytes,
     changes,
+    activity,
     previewCopies,
     newPictures: [search, captions, texts],
   })
@@ -462,6 +474,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     ids,
     maxUploadBytes: config.maxUploadBytes,
     changes,
+    activity,
     catalogue: STANDARD_CATALOGUE,
   })
   const documents = new DocumentService({
@@ -614,6 +627,7 @@ export function buildJobCore(deps: JobCoreDeps): JobCore {
     workRoot: workDir(config),
   })
   const parts: Parts = {
+    activity,
     daos,
     stores,
     results,

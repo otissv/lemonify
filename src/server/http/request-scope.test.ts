@@ -1,11 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { Through } from '@/features/activity/activity'
+
 import { consoleLogger } from './logger.ts'
 import {
+  currentCaller,
   currentRequestId,
   currentTab,
   inRequest,
+  withCaller,
   withRequestId,
   withTab,
 } from './request-scope.ts'
@@ -58,5 +62,27 @@ describe('the request scope', () => {
     )
     expect(inside).toMatchObject({ message: 'inside', requestId: 'abc' })
     expect(outside).not.toHaveProperty('requestId')
+  })
+})
+
+describe('what the work is done through', () => {
+  const KEY = { through: Through.ApiKey, by: { id: 'k1', name: 'Script' } }
+
+  it('is the command line outside a request, and the website in one', () => {
+    expect(currentCaller()).toEqual({ through: Through.CommandLine, by: null })
+    inRequest(() => {
+      expect(currentCaller()).toEqual({ through: Through.Website, by: null })
+    })
+  })
+
+  it('is the key or agent that sent the request, only while its work is done', async () => {
+    await inRequest(async (id) => {
+      await withCaller(KEY, async () => {
+        await Promise.resolve()
+        expect(currentCaller()).toEqual(KEY)
+        expect(currentRequestId()).toBe(id)
+      })
+      expect(currentCaller().through).toBe(Through.Website)
+    })
   })
 })

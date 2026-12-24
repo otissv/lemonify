@@ -148,6 +148,17 @@ export class WorkerSupervisor {
     return statuses
   }
 
+  /**
+   * Whether the pages people wait on can be drawn: a CPU worker is taking jobs.
+   * The GPU workers do not count, since they run only while there is AI work,
+   * and a graphics card that fails must not take the whole website down.
+   */
+  isWorking(): boolean {
+    return this.workers().some(
+      ({ pool, ready }) => pool === WorkerPool.Cpu && ready,
+    )
+  }
+
   /** Asks every worker to stop and waits for their jobs to finish; one that takes too long is ended and its job failed. */
   stop(): Promise<void> {
     this.#stopping ??= this.#stopAll()

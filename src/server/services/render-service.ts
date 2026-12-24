@@ -23,6 +23,7 @@ import type { WorkflowDao, WorkflowRecord } from '../dao/workflow-dao.ts'
 import { workflowPreviewNodeIds } from '@/features/workflows/workflow-graph-layout'
 import type { JobDao } from '../dao/job-dao.ts'
 import { ResultKind } from '../dao/result-dao.ts'
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock } from '../domain/clock.ts'
@@ -53,6 +54,7 @@ import { StoredPyramids, tileAddressOf } from '../tools/stored-pyramids.ts'
 import type { EncodedTile } from '../tools/stored-pyramids.ts'
 import { RenderError } from '../tools/render-error.ts'
 import { checkedInput } from './checked-input.ts'
+import { recordDeletion } from './deletion-activity.ts'
 import type { JobService } from './job-service.ts'
 import type { JobView } from '@/features/jobs/job-view'
 import { toView } from './job-service.ts'
@@ -96,6 +98,8 @@ export type RenderServiceDependencies = {
   renders: RenderStore
   registry: AiToolRegistry
   clock: Clock
+  /** Remembers when many results were deleted at once. */
+  activity: ActivityRecorder
 }
 
 export type OpenedRender = {
@@ -702,13 +706,18 @@ export class RenderService {
       documentId,
       kind: ResultKind.AiStep,
     })
-    let removed = 0
-    for (const result of stored) {
-      if (used.has(result.key)) continue
-      await this.#deps.results.delete(actor, result.id)
-      removed += 1
+    const removed: string[] = []
+    try {
+      for (const { id, key } of stored) {
+        if (used.has(key)) continue
+        await this.#deps.results.delete(actor, id)
+        removed.push(id)
+      }
+    } finally {
+      const { activity } = this.#deps
+      await recordDeletion(activity, actor.userId, 'result', removed)
     }
-    return { removed }
+    return { removed: removed.length }
   }
 
   async #owned(actor: Actor, documentId: string): Promise<DocumentRecord> {

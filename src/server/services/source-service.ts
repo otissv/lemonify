@@ -23,6 +23,7 @@ import type { ChangePublisher } from '../realtime/change-publisher.ts'
 import { SOURCE_IN_USE_MESSAGE } from '../dao/source-dao.ts'
 import type { SourceDao, SourceRecord } from '../dao/source-dao.ts'
 import type { WorkflowDao } from '../dao/workflow-dao.ts'
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
@@ -32,6 +33,7 @@ import { guardUpload } from '../http/upload-guard.ts'
 import type { ReceivedUpload } from '../http/upload-guard.ts'
 import { pageOf } from '../lists/page.ts'
 import { checkedInput } from './checked-input.ts'
+import { recordDeletion } from './deletion-activity.ts'
 import type { SearchService } from './search-service.ts'
 import { toSourceSummary } from './source-summary.ts'
 import type { PreviewCopyRequests } from './preview-copy-service.ts'
@@ -63,6 +65,8 @@ export type SourceServiceDependencies = {
   maxUploadBytes: number
   /** Tells the User's open tabs that their library changed. */
   changes: ChangePublisher
+  /** Remembers when many were deleted at once. */
+  activity: ActivityRecorder
   /** Has the browser's copy of each uploaded image made (decision 4 of the browser preview to-do). */
   previewCopies: PreviewCopyRequests
   /** Has each new image worked out in the background: for search by meaning and its caption (AI tools decisions 80 and 88). */
@@ -258,24 +262,25 @@ export class SourceService {
     )
     const ids = await this.#deps.search.chosen(actor, selection, signal)
     const left: string[] = []
-    let deleted = 0
+    const deleted: string[] = []
     try {
       for (let start = 0; start < ids.length; start += DELETE_BATCH) {
         const batch = ids.slice(start, start + DELETE_BATCH)
         const gone = new Set(
           await this.#deps.sources.deleteUnused(actor.userId, batch),
         )
-        deleted += gone.size
+        deleted.push(...gone)
         for (const id of batch) if (!gone.has(id)) left.push(id)
       }
     } finally {
-      if (deleted > 0) this.#changed(actor)
+      if (deleted.length > 0) this.#changed(actor)
+      await recordDeletion(this.#deps.activity, actor.userId, 'image', deleted)
     }
     const refusals = await this.#refusals(
       actor,
       left.slice(0, MAX_REFUSALS_SHOWN),
     )
-    return { deleted, refused: left.length, refusals }
+    return { deleted: deleted.length, refused: left.length, refusals }
   }
 
   async #refusals(

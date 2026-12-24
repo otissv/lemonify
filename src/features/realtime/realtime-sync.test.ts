@@ -69,6 +69,8 @@ describe('createRealtimeSync', () => {
       keybindingsChanged: vi.fn().mockResolvedValue(undefined),
       apiKeysChanged: vi.fn().mockResolvedValue(undefined),
       agentsChanged: vi.fn().mockResolvedValue(undefined),
+      webhooksChanged: vi.fn().mockResolvedValue(undefined),
+      activityChanged: vi.fn().mockResolvedValue(undefined),
       lutsChanged: vi.fn().mockResolvedValue(undefined),
       resultsChanged: vi.fn().mockResolvedValue(undefined),
       openItemId: () => open,
@@ -105,6 +107,23 @@ describe('createRealtimeSync', () => {
 
     sync.handle({ type: 'agents.changed' })
     expect(agentsChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the webhooks again when one was changed elsewhere or sent a message, and not for its own change', () => {
+    const { sync, webhooksChanged } = make()
+
+    sync.handle({ type: 'webhooks.changed', tab: TAB })
+    expect(webhooksChanged).not.toHaveBeenCalled()
+
+    sync.handle({ type: 'webhooks.changed' })
+    expect(webhooksChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the activity again whoever did something', () => {
+    const { sync, activityChanged } = make()
+
+    sync.handle({ type: 'activity.changed' })
+    expect(activityChanged).toHaveBeenCalledTimes(1)
   })
 
   it('reads the LUTs again when another tab or the server changed them', () => {

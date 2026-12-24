@@ -85,12 +85,13 @@ export function apiKeyDaoContract(
     })
 
     it('deletes a key for its owner only', async () => {
-      await dao.insert(record('1'), MOST)
-      expect(await dao.delete('bob', '1')).toBe(false)
+      const key = record('1')
+      await dao.insert(key, MOST)
+      expect(await dao.delete('bob', '1')).toBeNull()
       expect(await dao.findByHash('hash-1')).not.toBeNull()
-      expect(await dao.delete('ann', '1')).toBe(true)
+      expect(await dao.delete('ann', '1')).toEqual(key)
       expect(await dao.findByHash('hash-1')).toBeNull()
-      expect(await dao.delete('ann', '1')).toBe(false)
+      expect(await dao.delete('ann', '1')).toBeNull()
     })
   })
 }

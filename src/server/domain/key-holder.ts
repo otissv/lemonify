@@ -6,6 +6,8 @@ import type { Actor } from './actor.ts'
 export type KeyHolder = {
   actor: Actor
   keyId: string
+  /** What its person called the key. */
+  name: string
   access: KeyAccess
 }
 

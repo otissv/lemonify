@@ -1,3 +1,4 @@
+import { ActivityAction } from '@/features/activity/activity'
 import {
   AgentScope,
   STAY_SIGNED_IN_SCOPE,
@@ -9,6 +10,7 @@ import { KeyAccess } from '@/features/api-keys/api-key'
 
 import type { AgentAccessDao, AgentRecord } from '../dao/agent-access-dao.ts'
 import type { UserDao } from '../dao/user-dao.ts'
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import type {
   AgentDirectory,
@@ -49,7 +51,17 @@ type AgentAccessServiceDependencies = {
   ids: IdGenerator
   /** Tells the person's open tabs that their agents changed. */
   changes: ChangePublisher
+  activity: ActivityRecorder
   logger: Logger
+}
+
+/** What is remembered of an agent when it is gone. */
+function factsOf({
+  id,
+  name,
+  scopes,
+}: AgentRecord): Pick<AgentView, 'id' | 'name' | 'access'> {
+  return { id, name, access: accessOfScopes(scopes) }
 }
 
 function viewOf(record: AgentRecord): AgentView {
@@ -95,14 +107,43 @@ export class AgentAccessService implements AgentReader {
       now: isoNow(clock),
     })
     changes.publish(userId, { type: 'agents.changed' })
+    await this.#recordApproval(record)
     return viewOf(record)
+  }
+
+  /** Called when the person approved an agent on the website, which the sign-in system has kept already. */
+  async approvedOnWebsite(userId: string, address: string): Promise<void> {
+    const { agents, changes, logger } = this.#deps
+    changes.publish(userId, { type: 'agents.changed' })
+    try {
+      const record = await agents.find(userId, address)
+      if (record !== null) await this.#recordApproval(record)
+    } catch (error) {
+      logger.error('Who was approved as an agent could not be read', {
+        userId,
+        address,
+        detail: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+
+  #recordApproval(record: AgentRecord): Promise<void> {
+    return this.#deps.activity.record(record.ownerId, {
+      action: ActivityAction.AgentApproved,
+      ...factsOf(record),
+    })
   }
 
   /** The agent is refused from its next request on, whatever tokens it holds. */
   async remove({ userId }: Actor, id: string): Promise<void> {
-    const { agents, changes } = this.#deps
-    if (!(await agents.remove(userId, id))) throw new NotFoundError(MISSING)
+    const { agents, changes, activity } = this.#deps
+    const removed = await agents.remove(userId, id)
+    if (removed === null) throw new NotFoundError(MISSING)
     changes.publish(userId, { type: 'agents.changed' })
+    await activity.record(userId, {
+      action: ActivityAction.AgentRemoved,
+      ...factsOf(removed),
+    })
   }
 
   async holderOf(token: AgentToken): Promise<AgentHolder | null> {
@@ -117,6 +158,7 @@ export class AgentAccessService implements AgentReader {
     return {
       actor: { userId: owner.id, name: owner.name },
       agentId: agent.id,
+      name: agent.name,
       access: accessOfScopes(scopes),
     }
   }

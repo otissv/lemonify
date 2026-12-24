@@ -12,7 +12,9 @@ const closeValkey = vi.fn()
 const closeApp = vi.fn()
 const closeRealtime = vi.fn()
 const logError = vi.fn()
-const workers = { wake: vi.fn() }
+const isWorking = vi.fn(() => false)
+const workers = { wake: vi.fn(), isWorking }
+const queryDatabase = vi.fn(async () => ({ rows: [] }))
 
 vi.mock('@tanstack/react-start/server-only', () => ({}))
 vi.mock('../config/config.ts', () => ({
@@ -28,6 +30,7 @@ vi.mock('../valkey/valkey.ts', () => ({
       publish: vi.fn(),
       listen: valkeyListen,
       close: closeValkey,
+      isReachable: async () => true,
     }),
   },
 }))
@@ -46,9 +49,12 @@ vi.mock('../composition.ts', () => ({
       config: {
         baseUrl: 'http://localhost:3100',
         rateLimitMultiplier: 1,
+        metricsToken: null,
+        alerts: { slowMs: 2000, email: null },
         trustedOrigins: ['http://localhost:3100'],
         realtime: { host: '127.0.0.1', port: 3101 },
       },
+      database: { raw: queryDatabase },
       realtime: hub,
       changes,
       workers,
@@ -94,6 +100,19 @@ describe('getRuntime', () => {
     await getRuntime()
 
     expect(startBackground).toHaveBeenCalledTimes(1)
+  })
+
+  it('says whether the database, Valkey and the workers can be used', async () => {
+    const { getRuntime } = await import('./runtime.ts')
+    const { health } = await getRuntime()
+
+    expect(await health.database()).toBe(true)
+    expect(await health.valkey()).toBe(true)
+    expect(await health.workers()).toBe(false)
+    isWorking.mockReturnValue(true)
+    expect(await health.workers()).toBe(true)
+    queryDatabase.mockRejectedValueOnce(new Error('The database is not up.'))
+    await expect(health.database()).rejects.toThrow('The database is not up.')
   })
 
   it('starts the realtime server once, for the site’s own origins, on the configured address', async () => {

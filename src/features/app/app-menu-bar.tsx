@@ -105,6 +105,8 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
   const setTextScriptOpen = useUiStore((state) => state.setTextScriptOpen)
   const setApiKeysOpen = useUiStore((state) => state.setApiKeysOpen)
   const setAgentsOpen = useUiStore((state) => state.setAgentsOpen)
+  const setWebhooksOpen = useUiStore((state) => state.setWebhooksOpen)
+  const setActivityOpen = useUiStore((state) => state.setActivityOpen)
   const sidePanelTab = useUiStore((state) =>
     state.workflowSidePanelOpen ? state.workflowSidePanelTab : undefined,
   )
@@ -129,6 +131,14 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
   const handleAgents = useCallback((): void => {
     setAgentsOpen(true)
   }, [setAgentsOpen])
+
+  const handleWebhooks = useCallback((): void => {
+    setWebhooksOpen(true)
+  }, [setWebhooksOpen])
+
+  const handleActivity = useCallback((): void => {
+    setActivityOpen(true)
+  }, [setActivityOpen])
 
   const editSections: Sections = [
     [{ actionId: 'edit.undo' }, { actionId: 'edit.redo' }],
@@ -190,8 +200,10 @@ export function AppMenuBar({ menu }: AppMenuBarProps): React.JSX.Element {
           <MenubarTrigger>Account</MenubarTrigger>
           <MenubarContent>
             {actor !== null && <MenubarLabel>{actor.name}</MenubarLabel>}
+            <MenubarItem onSelect={handleActivity}>Activity…</MenubarItem>
             <MenubarItem onSelect={handleAgents}>Agents…</MenubarItem>
             <MenubarItem onSelect={handleApiKeys}>API keys…</MenubarItem>
+            <MenubarItem onSelect={handleWebhooks}>Webhooks…</MenubarItem>
             <MenubarItem onSelect={handleTextScript}>
               Text in pictures…
             </MenubarItem>

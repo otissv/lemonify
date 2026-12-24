@@ -90,18 +90,20 @@ export class PostgresAgentAccessDao implements AgentAccessDao {
       .update({ lastUsedAt: usedAt })
   }
 
-  async remove(ownerId: string, id: string): Promise<boolean> {
+  async remove(ownerId: string, id: string): Promise<AgentRecord | null> {
     return this.#database.transaction(async (trx) => {
-      const gone: Array<{ clientId: string }> = await trx('oauthConsent')
+      const agent: AgentRow | undefined = await this.#agents(trx)
+        .where({ 'consent.id': id, 'consent.userId': ownerId })
+        .first()
+      if (agent === undefined) return null
+      const gone = await trx('oauthConsent')
         .where({ id, userId: ownerId })
         .delete()
-        .returning('clientId')
-      const [agent] = gone
-      if (agent === undefined) return false
+      if (gone === 0) return null
       const tokens = { userId: ownerId, clientId: agent.clientId }
       await trx('oauthAccessToken').where(tokens).delete()
       await trx('oauthRefreshToken').where(tokens).delete()
-      return true
+      return toRecord(agent)
     })
   }
 
@@ -129,8 +131,8 @@ export class PostgresAgentAccessDao implements AgentAccessDao {
     return gone
   }
 
-  #agents(): Knex.QueryBuilder {
-    return this.#database({ consent: 'oauthConsent' })
+  #agents(database = this.#database): Knex.QueryBuilder {
+    return database({ consent: 'oauthConsent' })
       .join({ client: 'oauthClient' }, 'client.clientId', 'consent.clientId')
       .select(
         'consent.id',

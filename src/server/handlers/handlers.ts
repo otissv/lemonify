@@ -1,3 +1,4 @@
+import type { ActivityHandler } from './activity-handler.ts'
 import type { AgentAccessHandler } from './agent-access-handler.ts'
 import type { AiToolHandler } from './ai-tool-handler.ts'
 import type { ApiDocumentHandler } from './api-document-handler.ts'
@@ -32,10 +33,12 @@ import type { SourceHandler } from './source-handler.ts'
 import type { TextReadingHandler } from './text-reading-handler.ts'
 import type { TransparencyMaskHandler } from './transparency-mask-handler.ts'
 import type { UserHandler } from './user-handler.ts'
+import type { WebhookHandler } from './webhook-handler.ts'
 import type { WorkflowHandler } from './workflow-handler.ts'
 
 /** The handler of every service the API reaches. */
 export type Handlers = {
+  activity: ActivityHandler
   agents: AgentAccessHandler
   aiTools: AiToolHandler
   apiDocument: ApiDocumentHandler
@@ -70,5 +73,6 @@ export type Handlers = {
   texts: TextReadingHandler
   transparencyMasks: TransparencyMaskHandler
   users: UserHandler
+  webhooks: WebhookHandler
   workflows: WorkflowHandler
 }

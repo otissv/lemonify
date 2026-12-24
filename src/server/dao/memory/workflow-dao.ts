@@ -1,4 +1,4 @@
-import type { RunState } from '@/features/workflows/workflow-run'
+import { RunState } from '@/features/workflows/workflow-run'
 import { workflowSourceIds } from '@/features/workflows/workflow'
 import { definitionLutIds } from '@/features/workflows/workflow'
 import type { WorkflowDefinition } from '@/features/workflows/workflow'
@@ -318,14 +318,25 @@ export class MemoryWorkflowDao implements WorkflowDao {
     return page.map((run) => structuredClone(run))
   }
 
-  async updateRunState(
+  /** It holds no Jobs, so every running run counts as ended. */
+  async listEndedRuns(cutoff: string): Promise<WorkflowRunRecord[]> {
+    const ended: WorkflowRunRecord[] = []
+    for (const run of this.#runs.values()) {
+      if (run.state === RunState.Running && run.createdAt < cutoff)
+        ended.push({ ...run })
+    }
+    return ended
+  }
+
+  async endRun(
     id: string,
     state: RunState,
-    finishedAt: string | null,
-  ): Promise<void> {
+    finishedAt: string,
+  ): Promise<boolean> {
     const found = this.#runs.get(id)
-    if (found === undefined) return
+    if (found?.state !== RunState.Running) return false
     found.state = state
     found.finishedAt = finishedAt
+    return true
   }
 }

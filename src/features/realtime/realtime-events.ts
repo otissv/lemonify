@@ -94,6 +94,13 @@ export const RealtimeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('agents.changed'),
     tab: tabIdSchema.optional(),
   }),
+  /** The person made, removed or turned on a webhook, or a message was sent to one: the list and its messages are out of date; `tab` as above. */
+  z.strictObject({
+    type: z.literal('webhooks.changed'),
+    tab: tabIdSchema.optional(),
+  }),
+  /** Something was done with the person's account that they may want to look back at: the list of activity is out of date. No reply says so, so the tab that did it hears it too. */
+  z.strictObject({ type: z.literal('activity.changed') }),
   /** Sent now and then, so a tab can tell a quiet connection from a dead one. */
   z.strictObject({ type: z.literal('heartbeat') }),
 ])

@@ -212,11 +212,18 @@ describe('a request with a key', () => {
   it('cannot see, make or cancel keys, whatever its access, and may do all else', async () => {
     const { token } = await make()
     expect(Object.fromEntries(await refusalsFor(token))).toEqual({
+      'get /activity': 'person_only',
       'get /agents': 'person_only',
       'delete /agents/{id}': 'person_only',
       'get /api-keys': 'person_only',
       'post /api-keys': 'person_only',
       'delete /api-keys/{id}': 'person_only',
+      'get /webhooks': 'person_only',
+      'post /webhooks': 'person_only',
+      'delete /webhooks/{id}': 'person_only',
+      'post /webhooks/{id}/turn-on': 'person_only',
+      'post /webhooks/{id}/test': 'person_only',
+      'get /webhooks/{id}/deliveries': 'person_only',
     })
     expect(await harness.apiKeys.list(ANN)).toHaveLength(1)
   })

@@ -76,7 +76,7 @@ async function png(colour: string): Promise<Buffer> {
  */
 export async function createTestApp(
   settings: Record<string, string> = {},
-  engines: Pick<AppOverrides, 'maskEngine'> = {},
+  engines: Pick<AppOverrides, 'maskEngine' | 'webhookPost'> = {},
 ): Promise<TestApp> {
   const directory = await mkdtemp(path.join(tmpdir(), 'lemonify-test-app-'))
   const test = await createTestDatabase()

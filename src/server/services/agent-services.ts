@@ -1,3 +1,4 @@
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { IdGenerator } from '../domain/clock.ts'
 import { AgentDeletionsService } from './agent-deletions-service.ts'
 import { AgentEditsService } from './agent-edits-service.ts'
@@ -20,6 +21,7 @@ import type { WorkflowService } from './workflow-service.ts'
 
 /** The services the website and the CLI use too, which agents' work goes through. */
 export type SharedServices = {
+  activity: ActivityRecorder
   aiTools: AiToolService
   createFrom: CreateFromService
   documents: DocumentService
@@ -73,6 +75,7 @@ export function agentServices(
       images: sources,
       luts,
       results,
+      activity: shared.activity,
     }),
     edits: new AgentEditsService({ documents, workflows, ids }),
     guide: new AgentGuideService(),

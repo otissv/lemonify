@@ -14,6 +14,7 @@ import {
   FakeImageInspector,
   FixedClock,
   MemorySourceStore,
+  RecordingActivity,
   RecordingPreviewCopies,
   RecordingNewPictures,
   RecordingPublisher,
@@ -40,6 +41,7 @@ let inspector: FakeImageInspector
 let clock: FixedClock
 let workflows: MemoryWorkflowDao
 let changes: RecordingPublisher
+let activity: RecordingActivity
 let previewCopies: RecordingPreviewCopies
 let newPictures: RecordingNewPictures
 let service: SourceService
@@ -65,6 +67,7 @@ beforeEach(() => {
   memory = new MemoryStore()
   workflows = new MemoryWorkflowDao(memory)
   changes = new RecordingPublisher()
+  activity = new RecordingActivity()
   previewCopies = new RecordingPreviewCopies()
   newPictures = new RecordingNewPictures()
   store = new MemorySourceStore()
@@ -81,6 +84,7 @@ beforeEach(() => {
     ids: new SequenceIds('src'),
     maxUploadBytes: 100,
     changes,
+    activity,
     previewCopies,
     newPictures: [newPictures],
   })
@@ -367,6 +371,23 @@ describe('SourceService.delete of images in use', () => {
       used.id,
     ])
     expect((await service.list(BEA)).items).toHaveLength(1)
+    expect(activity.recorded).toEqual([
+      {
+        userId: 'ann',
+        event: {
+          action: 'deleted',
+          kind: 'image',
+          count: 2,
+          ids: expect.arrayContaining([free.id, spare.id]),
+        },
+      },
+    ])
+  })
+
+  it('keeps no trace of one image deleted on its own', async () => {
+    const source = await service.upload(ANN, bytesOf('hello'), 'a.png')
+    await remove([source.id])
+    expect(activity.recorded).toEqual([])
   })
 
   it('counts every refusal and describes the first 100', async () => {
@@ -408,6 +429,7 @@ describe('SourceService.delete of images in use', () => {
       ids: new SequenceIds('src'),
       maxUploadBytes: 100,
       changes,
+      activity,
       previewCopies,
       newPictures: [newPictures],
     })

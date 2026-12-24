@@ -1,5 +1,4 @@
-import { Button } from '@/components/ui/button'
-import { CopyField } from '@/components/ui/copy-field'
+import { ShownOnce } from '@/components/ui/shown-once'
 
 interface MadeApiKeyPanelProps {
   name: string
@@ -14,17 +13,11 @@ export function MadeApiKeyPanel({
   onDone,
 }: MadeApiKeyPanelProps): React.JSX.Element {
   return (
-    <section
-      aria-label="Your new key"
-      className="flex flex-col gap-3 rounded-md border p-3"
-    >
-      <CopyField label={`The key ${name}`} value={token} autoFocus />
-      <p className="text-caption">
-        Copy it now and keep it somewhere safe. It cannot be shown again.
-      </p>
-      <Button type="button" size="sm" className="self-end" onClick={onDone}>
-        Done
-      </Button>
-    </section>
+    <ShownOnce
+      title="Your new key"
+      label={`The key ${name}`}
+      value={token}
+      onDone={onDone}
+    />
   )
 }

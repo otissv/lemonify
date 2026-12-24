@@ -855,6 +855,30 @@ describe('AI steps', () => {
     const left = await t.app.results.kept(t.ann)
     expect(left).toHaveLength(1)
     expect(left[0]?.stepId).toBe(ai.id)
+    expect((await t.app.activity.list(t.ann)).items).toEqual([])
+  })
+
+  it('keeps in the activity that several Results were cleared together', async () => {
+    const document = await newDocument()
+    const ai = createAiStep({ tool: AiToolId.Upscale, settings: SETTINGS })
+    await addStep(document.id, ai)
+    for (const scale of [2, 3, 4] as const) {
+      const { revision } = await t.app.documents.get(t.ann, document.id)
+      await t.app.documents.change(t.ann, document.id, revision, {
+        type: 'set-settings',
+        stepId: ai.id,
+        tool: AiToolId.Upscale,
+        settings: { ...SETTINGS, scale },
+      })
+      await run(await t.app.renders.requestAiStep(t.ann, document.id, ai.id))
+    }
+    await t.app.renders.clearUnusedResults(t.ann, document.id)
+    expect((await t.app.activity.list(t.ann)).items).toMatchObject([
+      {
+        event: { action: 'deleted', kind: 'result', count: 2 },
+        through: 'command-line',
+      },
+    ])
   })
 })
 

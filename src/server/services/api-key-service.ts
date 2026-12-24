@@ -1,8 +1,10 @@
+import { ActivityAction } from '@/features/activity/activity'
 import { newApiKeySchema } from '@/features/api-keys/api-key'
 import type { ApiKeyView, MadeApiKey } from '@/features/api-keys/api-key'
 
 import type { ApiKeyDao, ApiKeyRecord } from '../dao/api-key-dao.ts'
 import type { UserDao } from '../dao/user-dao.ts'
+import type { ActivityRecorder } from '../domain/activity-recorder.ts'
 import type { Actor } from '../domain/actor.ts'
 import { isoNow } from '../domain/clock.ts'
 import type { Clock, IdGenerator } from '../domain/clock.ts'
@@ -29,7 +31,17 @@ type ApiKeyServiceDependencies = {
   ids: IdGenerator
   /** Tells the person's open tabs that their keys changed. */
   changes: ChangePublisher
+  activity: ActivityRecorder
   logger: Logger
+}
+
+/** What is remembered of a key when it is gone. */
+function factsOf({
+  id,
+  name,
+  access,
+}: ApiKeyRecord): Pick<ApiKeyRecord, 'id' | 'name' | 'access'> {
+  return { id, name, access }
 }
 
 function viewOf(record: ApiKeyRecord): ApiKeyView {
@@ -51,7 +63,7 @@ export class ApiKeyService implements KeyReader {
 
   async create({ userId }: Actor, input: unknown): Promise<MadeApiKey> {
     const { name, access } = checkedInput(newApiKeySchema, input, NOT_VALID)
-    const { keys, clock, ids, changes } = this.#deps
+    const { keys, clock, ids, changes, activity } = this.#deps
     const { token, tokenHash, start } = createToken()
     const record: ApiKeyRecord = {
       id: ids.next(),
@@ -65,6 +77,10 @@ export class ApiKeyService implements KeyReader {
     }
     if (!(await keys.insert(record, MOST_KEYS))) throw new LimitError(TOO_MANY)
     changes.publish(userId, { type: 'api-keys.changed' })
+    await activity.record(userId, {
+      action: ActivityAction.ApiKeyMade,
+      ...factsOf(record),
+    })
     return { ...viewOf(record), token }
   }
 
@@ -75,9 +91,14 @@ export class ApiKeyService implements KeyReader {
 
   /** The key stops working at once. */
   async cancel({ userId }: Actor, id: string): Promise<void> {
-    const { keys, changes } = this.#deps
-    if (!(await keys.delete(userId, id))) throw new NotFoundError(MISSING)
+    const { keys, changes, activity } = this.#deps
+    const cancelled = await keys.delete(userId, id)
+    if (cancelled === null) throw new NotFoundError(MISSING)
     changes.publish(userId, { type: 'api-keys.changed' })
+    await activity.record(userId, {
+      action: ActivityAction.ApiKeyCancelled,
+      ...factsOf(cancelled),
+    })
   }
 
   async holderOf(token: string): Promise<KeyHolder | null> {
@@ -91,6 +112,7 @@ export class ApiKeyService implements KeyReader {
     return {
       actor: { userId: owner.id, name: owner.name },
       keyId: key.id,
+      name: key.name,
       access: key.access,
     }
   }

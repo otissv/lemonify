@@ -9,6 +9,7 @@ import { createRealtimeSync } from '@/features/realtime/realtime-sync'
 import { RealtimeStatus } from '@/features/realtime/realtime-client'
 import { readAllAgain } from '@/features/auth/session-query'
 import { documentAfterDelete } from '@/features/app/document-after-delete'
+import { activityChanged } from '@/features/activity/activity-queries'
 import { agentsChanged } from '@/features/agents/agents-queries'
 import { apiKeysChanged } from '@/features/api-keys/api-keys-queries'
 import { documentLists } from '@/features/documents/documents-queries'
@@ -22,6 +23,7 @@ import {
   imagesChanged,
   usageChanged,
 } from '@/features/sources/images-queries'
+import { webhooksChanged } from '@/features/webhooks/webhooks-queries'
 import { runChanged } from '@/features/workflows/runs-queries'
 import { workflowLists } from '@/features/workflows/workflows-queries'
 import { TAB_ID } from '@/features/realtime/tab-id'
@@ -71,6 +73,8 @@ export function useRealtime(): void {
       keybindingsChanged: () => keybindingsChanged(queryClient),
       apiKeysChanged: () => apiKeysChanged(queryClient),
       agentsChanged: () => agentsChanged(queryClient),
+      webhooksChanged: () => webhooksChanged(queryClient),
+      activityChanged: () => activityChanged(queryClient),
       lutsChanged: () => lutsChanged(queryClient),
       resultsChanged: () => resultsChanged(queryClient),
       openItemId: () => itemIdFromPath(router.state.location.pathname),

@@ -18,6 +18,7 @@ import { LimitError, NotFoundError, ValidationError } from '../errors'
 import {
   FixedClock,
   MemorySourceStore,
+  RecordingActivity,
   RecordingPublisher,
   SequenceIds,
   bytesOf,
@@ -36,6 +37,7 @@ let memory: MemoryStore
 let documents: MemoryDocumentDao
 let store: MemorySourceStore
 let changes: RecordingPublisher
+let activity: RecordingActivity
 let clock: FixedClock
 let service: LutService
 
@@ -44,6 +46,7 @@ beforeEach(() => {
   documents = new MemoryDocumentDao(memory)
   store = new MemorySourceStore()
   changes = new RecordingPublisher()
+  activity = new RecordingActivity()
   clock = new FixedClock()
   service = new LutService({
     luts: new MemoryLutDao(memory),
@@ -54,6 +57,7 @@ beforeEach(() => {
     ids: new SequenceIds('lut'),
     maxUploadBytes: 100_000,
     changes,
+    activity,
     catalogue: STANDARD_CATALOGUE,
   })
 })
@@ -69,6 +73,7 @@ function shippingFry(): LutService {
     ids: new SequenceIds('lut'),
     maxUploadBytes: 100_000,
     changes,
+    activity,
     catalogue: catalogueFixture({
       luts: [entryFixture({ id: 'standard-fry', name: 'Fry' })],
     }),
@@ -220,6 +225,7 @@ describe('LutService usage and delete', () => {
     })
 
     expect(result).toMatchObject({ deleted: 1, refused: 2 })
+    expect(activity.recorded).toEqual([])
     expect(result.refusals.map(({ id, because }) => [id, because])).toEqual([
       [used.id, LutRefusedBecause.InUse],
       ['none', LutRefusedBecause.Missing],
@@ -252,6 +258,20 @@ describe('LutService usage and delete', () => {
     })
     const { items } = await service.list(ANN, { sort: 'name' })
     expect(items.map(({ name }) => name)).toEqual(['cold', 'warm film'])
+  })
+
+  it('keeps in the activity that several were deleted together', async () => {
+    const first = await service.import(ANN, bytesOf(CUBE), 'a.cube')
+    const second = await service.import(
+      ANN,
+      bytesOf(writeCube(identityLut(3), 't')),
+      'b.cube',
+    )
+    const ids = [first.id, second.id]
+    await service.delete(ANN, { ids })
+    expect(activity.recorded).toMatchObject([
+      { userId: 'ann', event: { action: 'deleted', kind: 'lut', count: 2 } },
+    ])
   })
 
   it('removes the file of a deleted LUT at the next sweep', async () => {

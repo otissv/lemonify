@@ -2,7 +2,7 @@
   "info": {
     "title": "Lemonify",
     "version": "1",
-    "description": "## Signing in\n\nAn app or script signs in with an API key. Make one on the website under Account, API keys, or with `api-key create` on the command line, and send it with every request:\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" \"$LEMONIFY_URL/api/v1/documents\"\n```\n\n- The key is shown once. If you lose it, cancel it and make another.\n- A read only key can read everything that is yours and change nothing. A key with full access can do all that you can, but for what follows.\n- No key can make, list or cancel keys, see or remove agents, or change your account. Only you can, signed in.\n- Keep the key on a server or your own machine. A page in a browser would show it to every visitor, so the API does not answer pages of other websites.\n- A key works until you cancel it, also after you change your password. A cancelled key stops working at once.\n\nAn AI agent needs no key. Give its app `$LEMONIFY_URL/mcp`, its address for MCP, and approve it when it asks. It signs in with OAuth, and must publish a client ID metadata document. Its tools are described there and not on this page.\n\n## Requests and answers\n\nEvery address starts with `/api/v1`. Bodies and answers are JSON, but for files, which are sent as they are with their own `Content-Type`. Times are in UTC, such as `2026-01-31T09:30:00.000Z`. Every answer carries `X-Request-Id`; name it when you report a problem.\n\nPass over what your app does not know: a new field, or a new kind of layer, step or change, can appear at any time. A change that would break an app gets a new version, and the old one keeps working for 6 months after it.\n\nA change to something names the `revision` it was made on, which you get when you read it; a document’s name and place in the list have a `detailsRevision` of their own. If someone changed it meanwhile you get `out_of_date`: read it again and make the change on that.\n\n## Lists and pages\n\nA long list comes a page at a time, as `items` with `next` and `previous`. Give `next` as `after` to get the page that follows, until it is `null`. `before` with `previous` goes the other way.\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" \"$LEMONIFY_URL/api/v1/documents?limit=100&sort=newest&after=$NEXT\"\n```\n\n- `limit` is 50 unless you say otherwise, and at most 100.\n- A cursor belongs to one search and sort. Used with another, or changed, it is refused with `invalid_cursor`: start again from the first page.\n- A cursor keeps its place while things are added and deleted.\n\n## Work that takes a while\n\nDrawing a picture, exporting and AI tools are done in the background. The answer is a job, with status 202. Read `/jobs/{id}` every second or two until its `state` is `done`, `failed` or `cancelled`; `result` then says what it made, or `error` why it failed.\n\n## Trying again\n\n- After `rate_limited`, wait the seconds in `Retry-After`, then send the request again.\n- After `internal_error`, `unavailable` or no answer at all, wait a second, then two, then four, and give up after a few tries.\n- A `GET`, `PUT`, `PATCH` or `DELETE` can always be sent again: the worst it answers is `out_of_date` or `not_found`, since it was done the first time.\n- A `POST` could do its work twice. Send an `Idempotency-Key`, a new UUID for each thing to be done, and use the same one when you send it again: within 24 hours you get the first answer and nothing is done twice.\n- Any other refusal will be the same the next time. Change the request first.\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" -H \"Idempotency-Key: 0b0f6c1e-5d0e-4c53-9a53-1f3c7f0a7d11\" \\\n  -H \"Content-Type: image/png\" -H \"X-File-Name: cat.png\" \\\n  --data-binary @cat.png \"$LEMONIFY_URL/api/v1/images\"\n```\n\n## Limits\n\nEach key has limits of its own: on how many requests it sends, by their kind, and on the work they cause, of which an AI job takes far more than a rename. You can send many at once and then steadily. `RateLimit-Policy` says what the limits are and `RateLimit` what is left of them.\n\nHow much you can keep, and how many jobs can wait, is counted for you and not for each key. Past that you get `limit_reached`; waiting does not help, but deleting something or letting jobs finish does.\n\n## Errors\n\nEvery refusal and failure has the same shape. Act on `code`, which never changes its meaning. `error` is for people and may be reworded, and `field` is there when one value was wrong. Take a code you do not know by its status.\n\n```\n{\n  \"data\": [],\n  \"error\": \"Give the key a name.\",\n  \"code\": \"invalid_input\",\n  \"field\": \"name\",\n  \"requestId\": \"5f0c6f9e-3a52-4f0e-9c0b-8f1f6b1d2a77\"\n}\n```\n\n| Status | Code | Meaning |\n| --- | --- | --- |\n| 400 | `unreadable_request` | The request is not one the API can read, such as a body that is not JSON. |\n| 400 | `invalid_idempotency_key` | The Idempotency-Key is empty, longer than 255 characters or not plain text. |\n| 401 | `sign_in_required` | Nobody is signed in. |\n| 401 | `invalid_api_key` | The API key was never made, or was cancelled. |\n| 403 | `read_only_key` | The API key may only read. Use one with full access. |\n| 403 | `person_only` | No API key may do this. The person does it signed in on the website. |\n| 403 | `cross_site_request` | A page of another site sent a request that changes data. |\n| 404 | `not_found` | It does not exist, or it belongs to someone else. |\n| 404 | `nothing_here` | No endpoint has this address. |\n| 405 | `method_not_allowed` | The address does not take this method; Allow lists those it takes. |\n| 409 | `conflict` | It cannot be done in the state things are in now. |\n| 409 | `out_of_date` | It was changed since the revision the request names. Read it again, then make the change on that. |\n| 409 | `selection_changed` | All of them were chosen, and they are not as many as count says. Read the list again, then choose. |\n| 409 | `key_in_use` | A key would belong to more than one action. |\n| 409 | `document_in_use` | A layer of another document or a workflow uses this document. |\n| 409 | `workflow_in_use` | A layer of a document or another workflow uses this workflow. |\n| 409 | `run_in_progress` | The run is still going. Cancel it first. |\n| 409 | `name_in_use` | Another one of yours has this name. |\n| 409 | `request_in_progress` | A request with this Idempotency-Key is still being worked on. |\n| 409 | `outcome_unknown` | A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key. |\n| 409 | `answer_not_kept` | A request with this Idempotency-Key was done, and its answer held a secret, so it is not kept. Undo what it made, then send it with a new key. |\n| 409 | `job_failed` | The job it waited for failed. |\n| 422 | `invalid_input` | A value is not valid; field names it when it is one value. |\n| 422 | `invalid_cursor` | The cursor is not one this list gave for this search and sort. Start from the first page. |\n| 422 | `unknown_action` | There is no action with that id. |\n| 422 | `nothing_to_undo` | Every change is undone already. |\n| 422 | `nothing_to_redo` | No undone change is left. |\n| 422 | `idempotency_key_reused` | This Idempotency-Key was used for a different request. |\n| 429 | `limit_reached` | It would go past what one person may have or keep. |\n| 429 | `rate_limited` | Too many requests were sent. Wait, then send it again. |\n| 500 | `internal_error` | Something went wrong on the server. |\n| 503 | `unavailable` | Something the server needs cannot be reached. Try again later. |"
+    "description": "## Signing in\n\nAn app or script signs in with an API key. Make one on the website under Account, API keys, or with `api-key create` on the command line, and send it with every request:\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" \"$LEMONIFY_URL/api/v1/documents\"\n```\n\n- The key is shown once. If you lose it, cancel it and make another.\n- A read only key can read everything that is yours and change nothing. A key with full access can do all that you can, but for what follows.\n- No key can make, list or cancel keys, see or remove agents, see or change webhooks, see your activity, or change your account. Only you can, signed in.\n- Keep the key on a server or your own machine. A page in a browser would show it to every visitor, so the API does not answer pages of other websites.\n- A key works until you cancel it, also after you change your password. A cancelled key stops working at once.\n\nAn AI agent needs no key. Give its app `$LEMONIFY_URL/mcp`, its address for MCP, and approve it when it asks. It signs in with OAuth, and must publish a client ID metadata document. Its tools are described there and not on this page.\n\n## Requests and answers\n\nEvery address starts with `/api/v1`. Bodies and answers are JSON, but for files, which are sent as they are with their own `Content-Type`. Times are in UTC, such as `2026-01-31T09:30:00.000Z`. Every answer carries `X-Request-Id`; name it when you report a problem.\n\nPass over what your app does not know: a new field, or a new kind of layer, step or change, can appear at any time. A change that would break an app gets a new version, and the old one keeps working for 6 months after it.\n\nA change to something names the `revision` it was made on, which you get when you read it; a document’s name and place in the list have a `detailsRevision` of their own. If someone changed it meanwhile you get `out_of_date`: read it again and make the change on that.\n\n## Lists and pages\n\nA long list comes a page at a time, as `items` with `next` and `previous`. Give `next` as `after` to get the page that follows, until it is `null`. `before` with `previous` goes the other way.\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" \"$LEMONIFY_URL/api/v1/documents?limit=100&sort=newest&after=$NEXT\"\n```\n\n- `limit` is 50 unless you say otherwise, and at most 100.\n- A cursor belongs to one search and sort. Used with another, or changed, it is refused with `invalid_cursor`: start again from the first page.\n- A cursor keeps its place while things are added and deleted.\n\n## Work that takes a while\n\nDrawing a picture, exporting and AI tools are done in the background. The answer is a job, with status 202. Read `/jobs/{id}` every second or two until its `state` is `done`, `failed` or `cancelled`; `result` then says what it made, or `error` why it failed.\n\n## Webhooks\n\nInstead of asking how a job is getting on, have your app told. Make a webhook under Account, Webhooks, or with `webhook create` on the command line: an address that starts with `https://` and is on the public internet. It is sent a `POST` with a JSON body each time one of your exports, AI steps or workflow runs ends.\n\n```\n{\n  \"type\": \"job.finished\",\n  \"timestamp\": \"2026-01-31T09:30:00.000Z\",\n  \"data\": {\n    \"id\": \"6f1c6c4e-0f43-4a8f-9a57-2d2f0f8f2b11\",\n    \"kind\": \"export\",\n    \"state\": \"done\",\n    \"error\": null,\n    \"documentId\": \"7a2d7d5f-1f54-4b9a-8b68-3e3a1a9a3c22\",\n    \"resultId\": \"0b0f6c1e-5d0e-4c53-9a53-1f3c7f0a7d11\"\n  }\n}\n```\n\n- `job.finished` is about a job: `state` is `done`, `failed` or `cancelled`, `error` says why it failed, and `resultId` is the file it made, if it made one. Read it at `/results/{id}/file`.\n- `run.finished` is about a workflow run: its `id`, `number`, `workflowId` and `state`. The jobs of a run are not told one by one.\n- `webhook.test` is sent when you ask for a test. Pass over a `type` you do not know.\n- Answer with any status from 200 to 299 within 10 seconds, and do the work afterwards. An answer that sends us on to another address is not followed.\n- A message that is not taken is sent again after 5 seconds, 30 seconds, 2 minutes, 10 minutes, 1 hour, 6 hours and 24 hours. When one is given up and none was taken since it was made, the webhook is turned off until you turn it on. Answer 410 to have it turned off at once.\n- The same message can come twice, and messages can come out of order. `webhook-id` is the same each time a message is sent, so pass over one you had already.\n\nAnyone can send something to your address, so check that a message is from here before you act on it. Each is signed with the secret you were given when you made the webhook, by the Standard Webhooks specification, for which there are libraries in many languages. In Node, with the body as the very text that came:\n\n```\nimport { createHmac, timingSafeEqual } from 'node:crypto'\n\nfunction isFromLemonify(headers, body, secret) {\n  const id = headers['webhook-id']\n  const timestamp = headers['webhook-timestamp']\n  const key = Buffer.from(secret.slice('whsec_'.length), 'base64')\n  const expected = createHmac('sha256', key)\n    .update(`${id}.${timestamp}.${body}`)\n    .digest()\n  const signature = String(headers['webhook-signature'])\n  const given = Buffer.from(signature.slice('v1,'.length), 'base64')\n  const isRecent = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300\n  return (\n    isRecent &&\n    given.length === expected.length &&\n    timingSafeEqual(given, expected)\n  )\n}\n```\n\n## Trying again\n\n- After `rate_limited`, wait the seconds in `Retry-After`, then send the request again.\n- After `internal_error`, `unavailable` or no answer at all, wait a second, then two, then four, and give up after a few tries.\n- A `GET`, `PUT`, `PATCH` or `DELETE` can always be sent again: the worst it answers is `out_of_date` or `not_found`, since it was done the first time.\n- A `POST` could do its work twice. Send an `Idempotency-Key`, a new UUID for each thing to be done, and use the same one when you send it again: within 24 hours you get the first answer and nothing is done twice.\n- Any other refusal will be the same the next time. Change the request first.\n\n```\ncurl -H \"Authorization: Bearer $LEMONIFY_KEY\" -H \"Idempotency-Key: 0b0f6c1e-5d0e-4c53-9a53-1f3c7f0a7d11\" \\\n  -H \"Content-Type: image/png\" -H \"X-File-Name: cat.png\" \\\n  --data-binary @cat.png \"$LEMONIFY_URL/api/v1/images\"\n```\n\n## Limits\n\nEach key has limits of its own: on how many requests it sends, by their kind, and on the work they cause, of which an AI job takes far more than a rename. You can send many at once and then steadily. `RateLimit-Policy` says what the limits are and `RateLimit` what is left of them.\n\nHow much you can keep, and how many jobs can wait, is counted for you and not for each key. Past that you get `limit_reached`; waiting does not help, but deleting something or letting jobs finish does.\n\n## Errors\n\nEvery refusal and failure has the same shape. Act on `code`, which never changes its meaning. `error` is for people and may be reworded, and `field` is there when one value was wrong. Take a code you do not know by its status.\n\n```\n{\n  \"data\": [],\n  \"error\": \"Give the key a name.\",\n  \"code\": \"invalid_input\",\n  \"field\": \"name\",\n  \"requestId\": \"5f0c6f9e-3a52-4f0e-9c0b-8f1f6b1d2a77\"\n}\n```\n\n| Status | Code | Meaning |\n| --- | --- | --- |\n| 400 | `unreadable_request` | The request is not one the API can read, such as a body that is not JSON. |\n| 400 | `invalid_idempotency_key` | The Idempotency-Key is empty, longer than 255 characters or not plain text. |\n| 401 | `sign_in_required` | Nobody is signed in. |\n| 401 | `invalid_api_key` | The API key was never made, or was cancelled. |\n| 403 | `read_only_key` | The API key may only read. Use one with full access. |\n| 403 | `person_only` | No API key may do this. The person does it signed in on the website. |\n| 403 | `cross_site_request` | A page of another site sent a request that changes data. |\n| 404 | `not_found` | It does not exist, or it belongs to someone else. |\n| 404 | `nothing_here` | No endpoint has this address. |\n| 405 | `method_not_allowed` | The address does not take this method; Allow lists those it takes. |\n| 409 | `conflict` | It cannot be done in the state things are in now. |\n| 409 | `out_of_date` | It was changed since the revision the request names. Read it again, then make the change on that. |\n| 409 | `selection_changed` | All of them were chosen, and they are not as many as count says. Read the list again, then choose. |\n| 409 | `key_in_use` | A key would belong to more than one action. |\n| 409 | `document_in_use` | A layer of another document or a workflow uses this document. |\n| 409 | `workflow_in_use` | A layer of a document or another workflow uses this workflow. |\n| 409 | `run_in_progress` | The run is still going. Cancel it first. |\n| 409 | `name_in_use` | Another one of yours has this name. |\n| 409 | `request_in_progress` | A request with this Idempotency-Key is still being worked on. |\n| 409 | `outcome_unknown` | A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key. |\n| 409 | `answer_not_kept` | A request with this Idempotency-Key was done, and its answer held a secret, so it is not kept. Undo what it made, then send it with a new key. |\n| 409 | `job_failed` | The job it waited for failed. |\n| 422 | `invalid_input` | A value is not valid; field names it when it is one value. |\n| 422 | `invalid_cursor` | The cursor is not one this list gave for this search and sort. Start from the first page. |\n| 422 | `unknown_action` | There is no action with that id. |\n| 422 | `nothing_to_undo` | Every change is undone already. |\n| 422 | `nothing_to_redo` | No undone change is left. |\n| 422 | `idempotency_key_reused` | This Idempotency-Key was used for a different request. |\n| 429 | `limit_reached` | It would go past what one person may have or keep. |\n| 429 | `rate_limited` | Too many requests were sent. Wait, then send it again. |\n| 500 | `internal_error` | Something went wrong on the server. |\n| 503 | `unavailable` | Something the server needs cannot be reached. Try again later. |"
   },
   "servers": [
     {
@@ -11275,6 +11275,846 @@
   },
   "openapi": "3.1.1",
   "paths": {
+    "/activity": {
+      "get": {
+        "operationId": "activity.list",
+        "summary": "A page of what was done with your account",
+        "description": "Sign-ins, API keys made and cancelled, agents approved and removed, webhooks made and removed, and deletions of several things at once: what, when and through what. Sorted by newest or oldest.",
+        "tags": [
+          "Activity"
+        ],
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "default": "newest",
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "event": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "action": {
+                                    "type": "string",
+                                    "const": "signed-in"
+                                  }
+                                },
+                                "required": [
+                                  "action"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "access": {
+                                    "type": "string",
+                                    "enum": [
+                                      "read",
+                                      "full"
+                                    ]
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "const": "api-key-made"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "access",
+                                  "action"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "access": {
+                                    "type": "string",
+                                    "enum": [
+                                      "read",
+                                      "full"
+                                    ]
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "const": "api-key-cancelled"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "access",
+                                  "action"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "access": {
+                                    "type": "string",
+                                    "enum": [
+                                      "read",
+                                      "full"
+                                    ]
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "const": "agent-approved"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "access",
+                                  "action"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "access": {
+                                    "type": "string",
+                                    "enum": [
+                                      "read",
+                                      "full"
+                                    ]
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "const": "agent-removed"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "access",
+                                  "action"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "action": {
+                                    "type": "string",
+                                    "const": "deleted"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "document",
+                                      "workflow",
+                                      "run",
+                                      "image",
+                                      "lut",
+                                      "result"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "ids": {
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "action",
+                                  "kind",
+                                  "count",
+                                  "ids"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "const": "webhook-made"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "action"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "action": {
+                                    "type": "string",
+                                    "const": "webhook-removed"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "action"
+                                ]
+                              }
+                            ]
+                          },
+                          "through": {
+                            "type": "string",
+                            "enum": [
+                              "website",
+                              "api-key",
+                              "agent",
+                              "command-line"
+                            ]
+                          },
+                          "by": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "requestId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "at",
+                          "event",
+                          "through",
+                          "by",
+                          "requestId"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "previous": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next",
+                    "previous"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_input",
+                        "invalid_cursor"
+                      ],
+                      "description": "invalid_input: A value is not valid; field names it when it is one value.\ninvalid_cursor: The cursor is not one this list gave for this search and sort. Start from the first page."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/documents/{id}/steps/{stepId}/click-selections": {
       "post": {
         "operationId": "aiLayerTools.clickSelect",
@@ -74424,6 +75264,3861 @@
             }
           }
         }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "operationId": "webhooks.list",
+        "summary": "Your webhooks, newest first, without their secrets",
+        "tags": [
+          "Webhooks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "url": {
+                        "type": "string"
+                      },
+                      "events": {
+                        "type": "array",
+                        "items": {
+                          "enum": [
+                            "job.finished",
+                            "run.finished"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "lastDeliveredAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnedOffAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "url",
+                      "events",
+                      "createdAt",
+                      "lastDeliveredAt",
+                      "turnedOffAt"
+                    ]
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "webhooks.create",
+        "summary": "Makes a webhook: an address that is told when a job or run ends",
+        "description": "What its messages are signed with is in secret, this once: it cannot be read again. Sent again with the same Idempotency-Key it makes no second webhook, and answers answer_not_kept. The address starts with https:// and is on the public internet.",
+        "tags": [
+          "Webhooks"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "events": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "job.finished",
+                        "run.finished"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "url",
+                  "events"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "job.finished",
+                          "run.finished"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lastDeliveredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "turnedOffAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "events",
+                    "createdAt",
+                    "lastDeliveredAt",
+                    "turnedOffAt",
+                    "secret"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request",
+                        "invalid_idempotency_key"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON.\ninvalid_idempotency_key: The Idempotency-Key is empty, longer than 255 characters or not plain text."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only",
+                        "cross_site_request"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website.\ncross_site_request: A page of another site sent a request that changes data."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "409": {
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "request_in_progress",
+                        "outcome_unknown",
+                        "answer_not_kept"
+                      ],
+                      "description": "request_in_progress: A request with this Idempotency-Key is still being worked on.\noutcome_unknown: A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key.\nanswer_not_kept: A request with this Idempotency-Key was done, and its answer held a secret, so it is not kept. Undo what it made, then send it with a new key."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "idempotency_key_reused",
+                        "invalid_input"
+                      ],
+                      "description": "idempotency_key_reused: This Idempotency-Key was used for a different request.\ninvalid_input: A value is not valid; field names it when it is one value."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited",
+                        "limit_reached"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again.\nlimit_reached: It would go past what one person may have or keep."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A new value for each thing to be done, such as a UUID. The same request sent again with the same key within 24 hours gets the first answer, and nothing is done twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/webhooks/{id}": {
+      "delete": {
+        "operationId": "webhooks.remove",
+        "summary": "Removes a webhook and its messages",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "OK",
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only",
+                        "cross_site_request"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website.\ncross_site_request: A page of another site sent a request that changes data."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "404": {
+            "description": "404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "not_found"
+                      ],
+                      "description": "not_found: It does not exist, or it belongs to someone else."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/webhooks/{id}/turn-on": {
+      "post": {
+        "operationId": "webhooks.turnOn",
+        "summary": "Sends to a webhook again after it was turned off",
+        "description": "A webhook is turned off when a message was given up and none was taken since it was made, or when its address answers 410. Messages that were waiting are sent then.",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A new value for each thing to be done, such as a UUID. The same request sent again with the same key within 24 hours gets the first answer, and nothing is done twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "job.finished",
+                          "run.finished"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "lastDeliveredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "turnedOffAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "events",
+                    "createdAt",
+                    "lastDeliveredAt",
+                    "turnedOffAt"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request",
+                        "invalid_idempotency_key"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON.\ninvalid_idempotency_key: The Idempotency-Key is empty, longer than 255 characters or not plain text."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only",
+                        "cross_site_request"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website.\ncross_site_request: A page of another site sent a request that changes data."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "404": {
+            "description": "404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "not_found"
+                      ],
+                      "description": "not_found: It does not exist, or it belongs to someone else."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "409": {
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "request_in_progress",
+                        "outcome_unknown"
+                      ],
+                      "description": "request_in_progress: A request with this Idempotency-Key is still being worked on.\noutcome_unknown: A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "idempotency_key_reused"
+                      ],
+                      "description": "idempotency_key_reused: This Idempotency-Key was used for a different request."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/webhooks/{id}/test": {
+      "post": {
+        "operationId": "webhooks.test",
+        "summary": "Has a test message sent to a webhook",
+        "description": "It is sent within a few seconds. The list of messages says what became of it.",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A new value for each thing to be done, such as a UUID. The same request sent again with the same key within 24 hours gets the first answer, and nothing is done twice.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "job.finished",
+                        "run.finished",
+                        "webhook.test"
+                      ],
+                      "type": "string"
+                    },
+                    "subjectId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "waiting",
+                        "delivered",
+                        "failed"
+                      ],
+                      "type": "string"
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "nextAttemptAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "problem": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "finishedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "subjectId",
+                    "state",
+                    "attempts",
+                    "createdAt",
+                    "nextAttemptAt",
+                    "problem",
+                    "finishedAt"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request",
+                        "invalid_idempotency_key"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON.\ninvalid_idempotency_key: The Idempotency-Key is empty, longer than 255 characters or not plain text."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only",
+                        "cross_site_request"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website.\ncross_site_request: A page of another site sent a request that changes data."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "404": {
+            "description": "404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "not_found"
+                      ],
+                      "description": "not_found: It does not exist, or it belongs to someone else."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "409": {
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "request_in_progress",
+                        "outcome_unknown",
+                        "conflict"
+                      ],
+                      "description": "request_in_progress: A request with this Idempotency-Key is still being worked on.\noutcome_unknown: A request with this Idempotency-Key stopped part way. Look whether it was done before sending it with a new key.\nconflict: It cannot be done in the state things are in now."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "idempotency_key_reused"
+                      ],
+                      "description": "idempotency_key_reused: This Idempotency-Key was used for a different request."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "webhooks.deliveries",
+        "summary": "A page of the messages sent to a webhook, or still to be sent",
+        "description": "Sorted by newest or oldest.",
+        "tags": [
+          "Webhooks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "default": "newest",
+              "type": "string",
+              "enum": [
+                "newest",
+                "oldest"
+              ]
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "job.finished",
+                              "run.finished",
+                              "webhook.test"
+                            ]
+                          },
+                          "subjectId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "waiting",
+                              "delivered",
+                              "failed"
+                            ]
+                          },
+                          "attempts": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "nextAttemptAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "problem": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "finishedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "subjectId",
+                          "state",
+                          "attempts",
+                          "createdAt",
+                          "nextAttemptAt",
+                          "problem",
+                          "finishedAt"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "previous": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next",
+                    "previous"
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "400": {
+            "description": "400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unreadable_request"
+                      ],
+                      "description": "unreadable_request: The request is not one the API can read, such as a body that is not JSON."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "sign_in_required",
+                        "invalid_api_key"
+                      ],
+                      "description": "sign_in_required: Nobody is signed in.\ninvalid_api_key: The API key was never made, or was cancelled."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "403": {
+            "description": "403",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "person_only"
+                      ],
+                      "description": "person_only: No API key may do this. The person does it signed in on the website."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "404": {
+            "description": "404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "not_found"
+                      ],
+                      "description": "not_found: It does not exist, or it belongs to someone else."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "422": {
+            "description": "422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "invalid_input",
+                        "invalid_cursor"
+                      ],
+                      "description": "invalid_input: A value is not valid; field names it when it is one value.\ninvalid_cursor: The cursor is not one this list gave for this search and sort. Start from the first page."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "429": {
+            "description": "429",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "rate_limited"
+                      ],
+                      "description": "rate_limited: Too many requests were sent. Wait, then send it again."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              },
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "internal_error"
+                      ],
+                      "description": "internal_error: Something went wrong on the server."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          },
+          "503": {
+            "description": "503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "error",
+                    "code",
+                    "requestId"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "maxItems": 0,
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ],
+                      "description": "unavailable: Something the server needs cannot be reached. Try again later."
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "requestId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "description": "The id of this request. Name it when you report a problem.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "Each limit that applies: q is how many it allows at once, and w how many seconds an empty one takes to fill again.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";q=300;w=60, \"work\";q=1200;w=60"
+              },
+              "RateLimit": {
+                "description": "What is left: r is how many more are allowed now, and t the seconds until the whole limit is there again. Left out while the limits cannot be read.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"default\";r=299;t=1, \"work\";r=1199;t=1"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/workflows/{id}/previews": {

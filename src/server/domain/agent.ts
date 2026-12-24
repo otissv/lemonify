@@ -16,6 +16,8 @@ export type AgentToken = {
 export type AgentHolder = {
   actor: Actor
   agentId: string
+  /** What the agent calls itself. */
+  name: string
   access: KeyAccess
 }
 

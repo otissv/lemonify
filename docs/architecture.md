@@ -64,6 +64,8 @@ Staging and production share the VPS, so each also needs its own folder with its
 
 Lemonify is launched on one server but may run on several (decision 25 of the [API design](api-design.md), "Can it run on several servers?"): each with a data folder of its own, on the same Postgres, Valkey and R2 bucket. They must share `LEMONIFY_AUTH_SECRET`, since a server without it makes its own and would refuse the others' sign-ins, and each needs its own host name. Rate limits, live updates and the count of open tabs go through Valkey; jobs are shared through the `jobs` table; one server at a time does the daily cleanup of what is shared. A job says which machine runs it. Its process says it is still there every 20 seconds, and the other servers fail the job when it has been silent for two minutes; on the same machine a process that is gone is noticed at once. `src/server/two-servers.test.ts` runs two web servers together.
 
+Whether each server works, how busy it is and what is wrong with it is in [running it](running-it.md).
+
 ## Who owns which data in the browser
 
 TanStack Query owns everything read from the server. Zustand owns what exists only in the browser, and the documents and workflows being edited, whose changes are queued, replayed and undone there (decision 1 of the [server data to-do](server-data-todo.md)). Nothing is copied from Query into Zustand except a document or workflow handed to the editor when it is opened, so there is never a second copy to keep in step. Documents, the session and the AI tools follow this; the other resources move as their endpoints are built.

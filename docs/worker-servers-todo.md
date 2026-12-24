@@ -34,7 +34,7 @@ The app server and the workers never need each other's addresses: a job goes thr
 - [ ] People take fair turns, for all jobs; most take turns by document or workflow run today.
 - [ ] A job whose server crashed goes back in the queue and starts again, with a limit on retries. Today it is marked as failed.
 - [ ] A Docker image that starts as an app server or a worker server.
-- [ ] Queue length and waiting time are measured, with the metrics in section 7 of the [API to-do](api-todo.md).
+- [x] Queue length and waiting time are measured, with the [metrics](running-it.md#metrics) and an alert when jobs wait too long.
 - [ ] Autoscaling, once those measurements show it is needed.
 - [ ] Measure how much slower a preview is through R2, and the time of the end-to-end run before and after.
 - [ ] Update [architecture](architecture.md) and [live updates](live-updates.md).

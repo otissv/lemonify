@@ -32,8 +32,8 @@ export interface AgentAccessDao {
   approve(approval: NewApproval): Promise<AgentRecord>
   /** Says the agent was used at `usedAt`. */
   markUsed(id: string, usedAt: string): Promise<void>
-  /** Takes the approval away with every token it gave. Returns whether the owner had such an agent. */
-  remove(ownerId: string, id: string): Promise<boolean>
+  /** Takes the approval away with every token it gave. Returns the agent that went, or null when the owner had no such agent. */
+  remove(ownerId: string, id: string): Promise<AgentRecord | null>
   /** Deletes tokens that ended before `now`, and agents nobody approved that were last seen before `unusedSince`. Returns how many rows went. */
   sweep(now: string, unusedSince: string): Promise<number>
 }

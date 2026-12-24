@@ -3,17 +3,23 @@ import path from 'node:path'
 import type { Knex } from 'knex'
 
 import { WorkerPool } from '@/features/ai/ai-tools'
+import { ActivityAction } from '@/features/activity/activity'
 import type { ApiDocument } from '@/features/api-docs/api-document-contract'
 
 import type { AiEngine, AiStepEngine } from './ai/ai-engine.ts'
 import type { AuthGateway } from './auth/auth-gateway.ts'
 import { keyFor, resolveAuthSecret } from './auth/auth-secret.ts'
 import { BetterAuthGateway } from './auth/better-auth-gateway.ts'
+import type { BetterAuthGatewayOptions } from './auth/better-auth-gateway.ts'
 import { channelSocketPath, workDir } from './config/config.ts'
 import type { Config } from './config/config.ts'
 import { connectDatabase, prepareDataDirectories } from './compose/database.ts'
 import { buildJobCore } from './compose/job-core.ts'
 import { mcpAddress } from './auth/agent-plugins.ts'
+import type { AlertStateDao } from './dao/alert-state-dao.ts'
+import type { JobStatisticsDao } from './dao/job-statistics-dao.ts'
+import { PostgresAlertStateDao } from './dao/postgres/alert-state-dao.ts'
+import { PostgresJobStatisticsDao } from './dao/postgres/job-statistics-dao.ts'
 import { PostgresAgentAccessDao } from './dao/postgres/agent-access-dao.ts'
 import { PostgresApiKeyDao } from './dao/postgres/api-key-dao.ts'
 import { PostgresDatabaseIdentityDao } from './dao/postgres/database-identity-dao.ts'
@@ -21,12 +27,16 @@ import { PostgresKeybindingDao } from './dao/postgres/keybinding-dao.ts'
 import { PostgresMaintenanceLockDao } from './dao/postgres/maintenance-lock-dao.ts'
 import { PostgresIdempotencyDao } from './dao/postgres/idempotency-dao.ts'
 import { PostgresUserDao } from './dao/postgres/user-dao.ts'
+import { PostgresWebhookDao } from './dao/postgres/webhook-dao.ts'
 import { systemClock, uuidGenerator } from './domain/clock.ts'
 import type { Clock, IdGenerator } from './domain/clock.ts'
+import { repeat } from './domain/repeating.ts'
+import type { Repeating } from './domain/repeating.ts'
 import { ResendEmailSender } from './email/email-sender.ts'
 import type { EmailSender } from './email/email-sender.ts'
 import { consoleLogger } from './http/logger.ts'
 import type { Handlers } from './handlers/handlers.ts'
+import { ActivityHandler } from './handlers/activity-handler.ts'
 import { AgentAccessHandler } from './handlers/agent-access-handler.ts'
 import { agentHandlers } from './handlers/agent-handlers.ts'
 import type { AgentHandlers } from './handlers/agent-handlers.ts'
@@ -51,6 +61,7 @@ import { SearchHandler } from './handlers/search-handler.ts'
 import { SourceHandler } from './handlers/source-handler.ts'
 import { TextReadingHandler } from './handlers/text-reading-handler.ts'
 import { UserHandler } from './handlers/user-handler.ts'
+import { WebhookHandler } from './handlers/webhook-handler.ts'
 import { WorkflowHandler } from './handlers/workflow-handler.ts'
 import { BrowserAiStepHandler } from './handlers/browser-ai-step-handler.ts'
 import { ClickSelectHandler } from './handlers/click-select-handler.ts'
@@ -72,6 +83,7 @@ import { TabPublisher } from './realtime/tab-publisher.ts'
 import type { Logger } from './http/logger.ts'
 import type { JobRecord } from './jobs/job-types.ts'
 import type { Scheduler } from './jobs/scheduler.ts'
+import type { ActivityService } from './services/activity-service.ts'
 import { AiToolService } from './services/ai-tool-service.ts'
 import { ApiDocumentService } from './services/api-document-service.ts'
 import { AgentAccessService } from './services/agent-access-service.ts'
@@ -112,6 +124,7 @@ import { IdempotencyService } from './services/idempotency-service.ts'
 import { KeybindingService } from './services/keybinding-service.ts'
 import { RealtimeService } from './services/realtime-service.ts'
 import { UserService } from './services/user-service.ts'
+import { WebhookService } from './services/webhook-service.ts'
 import type { WorkflowService } from './services/workflow-service.ts'
 import type { ImageEngine } from './tools/image-engine.ts'
 import { checkBucketOwner } from './storage/bucket-owner.ts'
@@ -120,9 +133,16 @@ import { removeOlderThan } from './tools/work-directory.ts'
 import { forkWorker } from './worker/fork-worker.ts'
 import type { StartWorker } from './worker/fork-worker.ts'
 import { WorkerSupervisor } from './worker/supervisor.ts'
+import { WebhookDeliverer } from './webhooks/webhook-deliverer.ts'
+import { WebhookPoster } from './webhooks/webhook-post.ts'
+import type { WebhookPost } from './webhooks/webhook-post.ts'
+import { SecretBox } from './webhooks/webhook-secret.ts'
 
 const MILLISECONDS_PER_DAY = 86_400_000
 const QUESTION_KEY = 'lemonify agent questions'
+const WEBHOOK_KEY = 'lemonify webhook secrets'
+/** How often runs that were left unended are looked for. */
+const CLOSE_RUNS_EVERY_MS = 60_000
 /** How long a file with no row is left alone, so an upload that is still being recorded is never swept. */
 const ORPHAN_GRACE_MS = 60 * 60 * 1000
 /** Work folders of a run or batch that never finished (its process died) are removed after this long. */
@@ -143,10 +163,14 @@ export type App = {
   database: Knex
   auth: AuthGateway
   users: UserService
+  /** What was done with each person's account. */
+  activity: ActivityService
   /** The API keys people made for their own apps and scripts (decision 22 of the API design). */
   apiKeys: ApiKeyService
   /** The agents people let act for them over MCP (decision 23 of the API design). */
   agents: AgentAccessService
+  /** Where people's apps are told that a job or run ended. */
+  webhooks: WebhookService
   /** What describes the API to those apps and scripts. */
   apiDocument: ApiDocumentService
   sources: SourceService
@@ -201,6 +225,12 @@ export type App = {
   questionKey: Uint8Array
   /** The AI tools and the models each offers. */
   aiTools: AiToolService
+  /** What the queue is doing, for the metrics and the alerts. */
+  jobStatistics: JobStatisticsDao
+  /** The alerts about the queue that every web server shares. */
+  alertStates: AlertStateDao
+  /** Sends email; null when Resend is not set up. */
+  email: EmailSender | null
   /** The open tabs of this web server, which the realtime server connects. */
   realtime: RealtimeHub
   /** Where the services say what changed; the web server passes on what other processes tell it here too. */
@@ -215,7 +245,8 @@ export type App = {
   scheduler: Scheduler
   /**
    * Starts what runs Jobs (the worker pool in the web server, this process's
-   * scheduler otherwise), and the cleanup, now and then daily. The start does
+   * scheduler otherwise), what sends webhooks and ends runs left unended, and
+   * the cleanup, now and then daily. The start does
    * not wait for the cleanup, and one that fails is logged and tried again the
    * next day.
    */
@@ -271,6 +302,8 @@ export type AppOverrides = {
   changes?: ChangePublisher
   /** The other web servers, which a web server tells what changed as well as its own tabs. */
   otherServers?: ChangePublisher
+  /** Stands in for the apps that webhooks are sent to. */
+  webhookPost?: WebhookPost
   /** Starts the web server's worker processes; forked from `src/server/worker/main.ts` unless a test stands in. */
   startWorker?: StartWorker
 }
@@ -292,12 +325,12 @@ function buildAuth(
   secret: string,
   email: EmailSender | null,
   logger: Logger,
-  onAgentApproved: (userId: string) => void,
+  news: Pick<BetterAuthGatewayOptions, 'onAgentApproved' | 'onSignedIn'>,
 ): AuthGateway {
   return new BetterAuthGateway({
     email,
     logger,
-    onAgentApproved,
+    ...news,
     database: config.database,
     secret,
     baseUrl: config.baseUrl,
@@ -349,9 +382,12 @@ export async function createApp(
   const secret = resolveAuthSecret(config.authSecret, config.dataDir)
   const auth =
     overrides.auth ??
-    buildAuth(config, secret, email, logger, (userId) =>
-      changes.publish(userId, { type: 'agents.changed' }),
-    )
+    buildAuth(config, secret, email, logger, {
+      onAgentApproved: (userId, address) =>
+        agents.approvedOnWebsite(userId, address),
+      onSignedIn: (userId) =>
+        activity.record(userId, { action: ActivityAction.SignedIn }),
+    })
   const userDao = new PostgresUserDao(database)
   const users = new UserService({ users: userDao, auth })
   const realtime = new RealtimeHub(REALTIME_LIMITS, logger)
@@ -402,6 +438,7 @@ export async function createApp(
     },
   })
   const {
+    activity,
     daos,
     stores,
     results,
@@ -485,7 +522,7 @@ export async function createApp(
     clock,
     changes,
   })
-  const agents = new AgentAccessService({
+  const agents: AgentAccessService = new AgentAccessService({
     agents: new PostgresAgentAccessDao(database),
     users: userDao,
     directory: auth,
@@ -493,6 +530,7 @@ export async function createApp(
     clock,
     ids,
     changes,
+    activity,
     logger,
   })
   const apiKeys = new ApiKeyService({
@@ -500,6 +538,27 @@ export async function createApp(
     users: userDao,
     clock,
     ids,
+    changes,
+    activity,
+    logger,
+  })
+  const webhookDao = new PostgresWebhookDao(database)
+  const webhookPost = overrides.webhookPost ?? new WebhookPoster()
+  const webhookSecrets = new SecretBox(keyFor(WEBHOOK_KEY, secret))
+  const webhooks = new WebhookService({
+    webhooks: webhookDao,
+    post: webhookPost,
+    secrets: webhookSecrets,
+    clock,
+    ids,
+    changes,
+    activity,
+  })
+  const deliverer = new WebhookDeliverer({
+    webhooks: webhookDao,
+    post: webhookPost,
+    secrets: webhookSecrets,
+    clock,
     changes,
     logger,
   })
@@ -518,6 +577,7 @@ export async function createApp(
     renders: stores.renders,
     registry: aiTools,
     clock,
+    activity,
   })
   const aiToolOffers = new AiToolService(aiTools)
   const running = core.scheduler
@@ -547,6 +607,8 @@ export async function createApp(
       await jobs.sweepFinished(config.jobRetentionDays)
       await idempotency.sweep()
       await agents.sweep()
+      await activity.sweep(config.activityRetentionDays)
+      await webhooks.sweep(config.jobRetentionDays)
       await core.search.queueWaiting()
       await core.captions.queueWaiting()
       await core.texts.queueWaiting()
@@ -554,6 +616,7 @@ export async function createApp(
   }
 
   let maintenanceTimer: ReturnType<typeof setInterval> | undefined
+  let runCloser: Repeating | undefined
   let cleaning: Promise<void> = Promise.resolve()
 
   function cleanUp(): void {
@@ -570,8 +633,10 @@ export async function createApp(
     database,
     auth,
     users,
+    activity,
     apiKeys,
     agents,
+    webhooks,
     apiDocument,
     sources,
     luts,
@@ -601,6 +666,7 @@ export async function createApp(
     keybindings,
     idempotency,
     handlers: {
+      activity: new ActivityHandler(activity),
       browserAiSteps: new BrowserAiStepHandler(core.browserAiSteps),
       clickSelect: new ClickSelectHandler(clickSelect),
       colourRange: new ColourRangeHandler(colourRange),
@@ -635,11 +701,13 @@ export async function createApp(
       sources: new SourceHandler(sources),
       texts: new TextReadingHandler(core.texts),
       users: new UserHandler(users),
+      webhooks: new WebhookHandler(webhooks),
       workflows: new WorkflowHandler(workflows),
     },
     agentHandlers: agentHandlers(
       agentServices(
         {
+          activity,
           createFrom,
           documents,
           jobs,
@@ -659,6 +727,9 @@ export async function createApp(
     ),
     questionKey: keyFor(QUESTION_KEY, secret),
     aiTools: aiToolOffers,
+    jobStatistics: new PostgresJobStatisticsDao(database),
+    alertStates: new PostgresAlertStateDao(database),
+    email,
     realtime,
     changes,
     workers,
@@ -667,6 +738,13 @@ export async function createApp(
     async startBackground() {
       if (workers === undefined) await running.start()
       else await workers.start()
+      deliverer.start()
+      runCloser = repeat({
+        name: 'Ending runs left unended',
+        everyMs: CLOSE_RUNS_EVERY_MS,
+        logger,
+        work: () => workflows.closeEndedRuns(),
+      })
       cleanUp()
       maintenanceTimer = setInterval(cleanUp, MILLISECONDS_PER_DAY)
       maintenanceTimer.unref()
@@ -675,8 +753,10 @@ export async function createApp(
       closing ??= (async () => {
         if (maintenanceTimer !== undefined) clearInterval(maintenanceTimer)
         await workers?.stop()
+        await runCloser?.stop()
         await cleaning
         await running.stop({ abort: true })
+        await deliverer.stop()
         await aiTools.close()
         await core.searchEngine.close()
         await core.captionEngine.close()

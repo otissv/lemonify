@@ -25,6 +25,10 @@ import { lutListMigration } from './20261224000200-lut-list.ts'
 import { resultListMigration } from './20261224000300-result-list.ts'
 import { apiKeysMigration } from './20261224000400-api-keys.ts'
 import { agentsMigration } from './20261225000100-agents.ts'
+import { jobEndsMigration } from './20261226000100-job-ends.ts'
+import { alertsMigration } from './20261226000200-alerts.ts'
+import { activityMigration } from './20261226000300-activity.ts'
+import { webhooksMigration } from './20261226000400-webhooks.ts'
 
 export type Migration = {
   name: string
@@ -59,4 +63,8 @@ export const MIGRATIONS: readonly Migration[] = [
   resultListMigration,
   apiKeysMigration,
   agentsMigration,
+  jobEndsMigration,
+  alertsMigration,
+  activityMigration,
+  webhooksMigration,
 ]

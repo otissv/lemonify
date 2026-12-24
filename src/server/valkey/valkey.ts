@@ -74,6 +74,15 @@ export class Valkey {
     return `${this.#config.prefix}:${name}`
   }
 
+  /** Whether it answers now. Why it does not is logged when the connection is lost. */
+  async isReachable(): Promise<boolean> {
+    try {
+      return (await this.#client.ping()) === 'PONG'
+    } catch {
+      return false
+    }
+  }
+
   /** Runs a script that nothing else can run in the middle of. */
   async run(
     script: string,

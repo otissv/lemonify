@@ -9,6 +9,7 @@ import type { RequestKind } from '@/features/api/request-kind'
 import type { Actor } from '../domain/actor.ts'
 import { guardUser } from '../http/guard.ts'
 import type { HttpRuntime } from '../http/guard.ts'
+import { withCaller } from '../http/request-scope.ts'
 import type { StreamedFile } from '../http/streamed-file.ts'
 import type { IdempotencyService } from '../services/idempotency-service.ts'
 import { endpointMetaOf } from './api-addresses.ts'
@@ -83,12 +84,12 @@ export function apiMiddleware({ guard, idempotency }: ApiChecks) {
         procedure['~orpc'].meta,
       )
       if (hasSecret) answer.set('Cache-Control', 'no-store')
-      const actor = await guardUser(
+      const { actor, caller } = await guardUser(
         guard,
         { headers: request.headers, address, answer },
         { limit: kind, isRead, isPersonOnly },
       )
-      return next({ context: { actor } })
+      return withCaller(caller, () => next({ context: { actor } }))
     },
   )
   const once = os

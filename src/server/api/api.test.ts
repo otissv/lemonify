@@ -21,6 +21,7 @@ const NOTHING_CHANGED: KeybindingsFile = { version: 1, bindings: {} }
 
 /** The test that has every endpoint of each part of the API answer all it promises. */
 const TRIED_IN: Record<keyof typeof apiContract, string> = {
+  activity: 'activity-api',
   aiLayerTools: 'pictures-and-tools-api',
   aiModels: 'server-facts-api',
   agents: 'agents-api',
@@ -46,6 +47,7 @@ const TRIED_IN: Record<keyof typeof apiContract, string> = {
   runs: 'workflows-api',
   textScript: 'text-script-api',
   users: 'account-api',
+  webhooks: 'webhooks-api',
   workflowRenders: 'pictures-and-tools-api',
   workflows: 'workflows-api',
 }
@@ -309,6 +311,8 @@ describe('the OpenAPI document', () => {
       'jobs.cancel',
       'layerTools.transparencyMask',
       'runs.cancel',
+      'webhooks.test',
+      'webhooks.turnOn',
     ])
   })
 

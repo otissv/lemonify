@@ -17,7 +17,9 @@ import type {
   JobFilter,
 } from '../job-dao.ts'
 import type { PageRequest } from '../../lists/page.ts'
+import { isTold, newsOfJob } from '../../webhooks/webhook-messages.ts'
 import { pageRows } from './page-rows.ts'
+import { addWebhookNews } from './webhook-dao.ts'
 
 type JobRow = {
   id: string
@@ -133,6 +135,21 @@ function outcomeColumns(
   }
   if (outcome.state === JobState.Failed) columns.error = outcome.error
   return columns
+}
+
+/** Ends the job the query finds, with the news of it for the webhooks that asked. Returns whether there was one. */
+async function endJob(
+  transaction: Knex.Transaction,
+  found: Knex.QueryBuilder,
+  columns: Record<string, unknown>,
+): Promise<boolean> {
+  const ended: JobRow[] = await found.update(columns).returning('*')
+  const [row] = ended
+  if (row === undefined) return false
+  if (!isTold(row.kind as JobKind)) return true
+  const news = newsOfJob(toRecord(row))
+  if (news !== null) await addWebhookNews(transaction, news)
+  return true
 }
 
 export class PostgresJobDao implements JobDao {
@@ -283,10 +300,13 @@ export class PostgresJobDao implements JobDao {
   }
 
   async requestCancel(id: string, now: string): Promise<CancelResult> {
-    const dropped = await this.#database('jobs')
-      .where({ id, state: JobState.Waiting })
-      .update({ state: JobState.Cancelled, finished_at: now })
-    if (dropped === 1) return 'cancelled'
+    const isDropped = await this.#database.transaction((trx) =>
+      endJob(trx, trx('jobs').where({ id, state: JobState.Waiting }), {
+        state: JobState.Cancelled,
+        finished_at: now,
+      }),
+    )
+    if (isDropped) return 'cancelled'
     const asked = await this.#database('jobs')
       .where({ id, state: JobState.Running })
       .update({ cancel_requested: true })
@@ -308,9 +328,11 @@ export class PostgresJobDao implements JobDao {
         .first('cancel_requested')
       if (current === undefined) return false
       const stopped = current.cancel_requested
-      await trx('jobs')
-        .where({ id })
-        .update(outcomeColumns(outcome, now, stopped))
+      await endJob(
+        trx,
+        trx('jobs').where({ id }),
+        outcomeColumns(outcome, now, stopped),
+      )
       if (next.length > 0 && !stopped) {
         await trx('jobs').insert(next.map(toRow))
       }

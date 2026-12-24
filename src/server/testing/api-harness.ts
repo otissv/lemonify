@@ -6,6 +6,7 @@ import { apiContract } from '@/features/api/contract'
 import { AiToolRegistry } from '../ai/ai-tool-registry.ts'
 import { createApi } from '../api/api.ts'
 import { describeOwnApi } from '../api/own-api-document.ts'
+import { MemoryActivityDao } from '../dao/memory/activity-dao.ts'
 import { MemoryAgentAccessDao } from '../dao/memory/agent-access-dao.ts'
 import { MemoryApiKeyDao } from '../dao/memory/api-key-dao.ts'
 import { MemoryCaptionDao } from '../dao/memory/caption-dao.ts'
@@ -20,11 +21,13 @@ import { MemorySourceDao } from '../dao/memory/source-dao.ts'
 import type { SourceRecord } from '../dao/source-dao.ts'
 import { MemoryStore } from '../dao/memory/store.ts'
 import { MemoryTextDao } from '../dao/memory/text-dao.ts'
+import { MemoryWebhookDao } from '../dao/memory/webhook-dao.ts'
 import { MemoryUserDao } from '../dao/memory/user-dao.ts'
 import { MemoryWorkflowDao } from '../dao/memory/workflow-dao.ts'
 import type { Actor } from '../domain/actor.ts'
 import type { AgentToken } from '../domain/agent.ts'
 import { systemClock, uuidGenerator } from '../domain/clock.ts'
+import { ActivityHandler } from '../handlers/activity-handler.ts'
 import { AgentAccessHandler } from '../handlers/agent-access-handler.ts'
 import { agentHandlers } from '../handlers/agent-handlers.ts'
 import { AiToolHandler } from '../handlers/ai-tool-handler.ts'
@@ -48,6 +51,7 @@ import { SearchHandler } from '../handlers/search-handler.ts'
 import { SourceHandler } from '../handlers/source-handler.ts'
 import { TextReadingHandler } from '../handlers/text-reading-handler.ts'
 import { UserHandler } from '../handlers/user-handler.ts'
+import { WebhookHandler } from '../handlers/webhook-handler.ts'
 import { WorkflowHandler } from '../handlers/workflow-handler.ts'
 import { BrowserAiStepHandler } from '../handlers/browser-ai-step-handler.ts'
 import { ClickSelectHandler } from '../handlers/click-select-handler.ts'
@@ -63,8 +67,10 @@ import { ResultHandler } from '../handlers/result-handler.ts'
 import { TransparencyMaskHandler } from '../handlers/transparency-mask-handler.ts'
 import { MemoryLogger } from '../http/logger.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
+import { RequestMetrics } from '../metrics/request-metrics.ts'
 import { createMcpEndpoint } from '../mcp/mcp-endpoint.ts'
 import type { McpEndpoint } from '../mcp/mcp-endpoint.ts'
+import { ActivityService } from '../services/activity-service.ts'
 import { AiToolService } from '../services/ai-tool-service.ts'
 import type { AiToolList } from '../services/ai-tool-service.ts'
 import { ApiDocumentService } from '../services/api-document-service.ts'
@@ -90,11 +96,14 @@ import { SourceService } from '../services/source-service.ts'
 import { TextReadingService } from '../services/text-reading-service.ts'
 import { UsedItems } from '../services/used-items.ts'
 import { UserService } from '../services/user-service.ts'
+import { WebhookService } from '../services/webhook-service.ts'
+import { SecretBox } from '../webhooks/webhook-secret.ts'
 import { WorkflowService } from '../services/workflow-service.ts'
 import { STANDARD_CATALOGUE } from '../tools/standard-catalogue.ts'
 import { DescribedApi } from './described-api.ts'
 import {
   FakeImageInspector,
+  FakeWebhookPost,
   MemoryResultStore,
   MemorySourceStore,
   RecordingPreviewCopies,
@@ -158,6 +167,7 @@ export class ApiHarness {
   agent: AgentToken | null = null
   readonly rateLimiter = new MemoryRateLimiter(() => 0)
   readonly logger = new MemoryLogger()
+  readonly metrics = new RequestMetrics()
   readonly changes = new RecordingPublisher()
   readonly store = new MemoryStore()
   readonly keybindings = new MemoryKeybindingDao()
@@ -172,6 +182,25 @@ export class ApiHarness {
   readonly results = new MemoryResultDao()
   readonly resultFiles = new MemoryResultStore()
   readonly users = new MemoryUserDao()
+  readonly activity = new ActivityService({
+    activity: new MemoryActivityDao(),
+    clock: systemClock,
+    ids: uuidGenerator,
+    changes: this.changes,
+    logger: this.logger,
+  })
+  readonly webhookDao = new MemoryWebhookDao()
+  /** The apps that webhooks are sent to. */
+  readonly webhookPost = new FakeWebhookPost()
+  readonly webhooks = new WebhookService({
+    webhooks: this.webhookDao,
+    post: this.webhookPost,
+    secrets: new SecretBox(new Uint8Array(32)),
+    clock: systemClock,
+    ids: uuidGenerator,
+    changes: this.changes,
+    activity: this.activity,
+  })
   readonly agentDao = new MemoryAgentAccessDao()
   /** Every address is an agent's here, which calls itself Helper. */
   readonly agents = new AgentAccessService({
@@ -187,6 +216,7 @@ export class ApiHarness {
     clock: systemClock,
     ids: uuidGenerator,
     changes: this.changes,
+    activity: this.activity,
     logger: this.logger,
   })
   readonly apiKeys = new ApiKeyService({
@@ -195,6 +225,7 @@ export class ApiHarness {
     clock: systemClock,
     ids: uuidGenerator,
     changes: this.changes,
+    activity: this.activity,
     logger: this.logger,
   })
   api: DescribedApi
@@ -321,6 +352,7 @@ export class ApiHarness {
       ids: uuidGenerator,
       maxUploadBytes: uploadByteLimit,
       changes,
+      activity: this.activity,
       previewCopies: new RecordingPreviewCopies(),
       newPictures: [],
     })
@@ -335,10 +367,12 @@ export class ApiHarness {
       ids: uuidGenerator,
       maxUploadBytes: uploadByteLimit,
       changes,
+      activity: this.activity,
       catalogue: STANDARD_CATALOGUE,
     })
     this.forAgents = agentServices(
       {
+        activity: this.activity,
         createFrom,
         documents,
         jobs,
@@ -366,6 +400,7 @@ export class ApiHarness {
       handlers: agentHandlers(this.forAgents),
       rateLimiter: this.rateLimiter,
       logger: this.logger,
+      metrics: this.metrics,
       siteUrl: SITE_URL,
       questionKey: QUESTION_KEY,
     })
@@ -374,6 +409,7 @@ export class ApiHarness {
         auth: { getActor: async () => this.actor },
         keys: this.apiKeys,
         logger: this.logger,
+        metrics: this.metrics,
         rateLimiter: this.rateLimiter,
       },
       idempotency: new IdempotencyService({
@@ -381,6 +417,7 @@ export class ApiHarness {
         clock: systemClock,
       }),
       handlers: {
+        activity: new ActivityHandler(this.activity),
         agents: new AgentAccessHandler(this.agents),
         aiTools: new AiToolHandler(aiToolOffers),
         apiDocument: new ApiDocumentHandler(
@@ -452,6 +489,7 @@ export class ApiHarness {
         users: new UserHandler(
           new UserService({ users: this.users, auth: unused('auth') }),
         ),
+        webhooks: new WebhookHandler(this.webhooks),
         workflows: new WorkflowHandler(workflows),
       },
     }

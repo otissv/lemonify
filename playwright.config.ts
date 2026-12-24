@@ -13,6 +13,8 @@ const ENV_FILE = '.env.e2e'
 process.env[ENV_FILE_VARIABLE] = ENV_FILE
 
 const PORT = 3200
+/** What the test that reads the metrics sends. */
+export const E2E_METRICS_TOKEN = 'e2e-metrics-e2e-metrics-e2e-metrics'
 const REALTIME_PORT = 3201
 const ORIGIN = `http://localhost:${PORT}`
 
@@ -99,6 +101,7 @@ export default defineConfig({
       LEMONIFY_BASE_URL: ORIGIN,
       LEMONIFY_REALTIME_PORT: String(REALTIME_PORT),
       LEMONIFY_RATE_LIMIT_MULTIPLIER: '100',
+      LEMONIFY_METRICS_TOKEN: E2E_METRICS_TOKEN,
       LEMONIFY_AUTH_SECRET: 'e2e-secret-e2e-secret-e2e-secret-0123456789',
     },
   },

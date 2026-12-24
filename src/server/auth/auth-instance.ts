@@ -26,8 +26,10 @@ export type AccountOptions = {
 }
 
 export type AuthInstanceOptions = AccountOptions & {
-  /** Told who approved an agent on the website, or changed what one may do. */
-  onAgentApproved: (userId: string) => void
+  /** Told who approved an agent on the website, or changed what one may do, and the agent's address. */
+  onAgentApproved: (userId: string, address: string) => Promise<void>
+  /** Told who signed in, however they did. */
+  onSignedIn: (userId: string) => Promise<void>
   /** Reads what an agent publishes about itself; a test stands in for the internet. */
   fetchAgentMetadata?: ClientMetadataResourceFetch
 }
@@ -136,6 +138,11 @@ export function createAuthInstance(
   return betterAuth({
     ...accountOptions(database, options),
     disabledPaths: [...UNUSED_ROUTES],
+    databaseHooks: {
+      session: {
+        create: { after: ({ userId }) => options.onSignedIn(userId) },
+      },
+    },
     onAPIError: { errorURL: new URL(AGENT_PROBLEM_PATH, options.baseUrl).href },
     plugins: agentPlugins(options),
   })

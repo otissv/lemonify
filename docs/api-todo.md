@@ -83,7 +83,9 @@ Each through all four layers, with the website moved to it and its server functi
 
 ## 7. Running it
 
-- [ ] **Health checks:** one address that says the server is up, and one that says the database, Valkey and the workers can be used.
-- [ ] **Metrics and alerts:** requests, errors and slow answers for each endpoint, and jobs waiting, failed and how long they take, with an alert when they pass a limit.
-- [ ] **Audit log:** sign-ins, keys made and cancelled, agents approved and removed, and bulk deletes: who, what, when and through what.
-- [ ] **Webhooks:** an app is told when a job or run ends. Signed, retried when not received, and never sent to an address inside our own network.
+How each works is in [running it](running-it.md). Checked by `pnpm test`, `e2e/api.spec.ts` and the browser on 2026-12-24.
+
+- [x] **Health checks:** one address that says the server is up, and one that says the database, Valkey and the workers can be used. `/health` and `/health/ready`.
+- [x] **Metrics and alerts:** requests, errors and slow answers for each endpoint, and jobs waiting, failed and how long they take, with an alert when they pass a limit. `/metrics`, with alerts in the log and by email.
+- [x] **Audit log:** sign-ins, keys made and cancelled, agents approved and removed, and bulk deletes: who, what, when and through what. Account, Activity on the website and `activity list` in the CLI.
+- [x] **Webhooks:** an app is told when a job or run ends. Signed, retried when not received, and never sent to an address inside our own network. Account, Webhooks on the website and `webhook` in the CLI.

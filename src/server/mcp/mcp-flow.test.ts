@@ -11,6 +11,7 @@ import { addressWithRequest, requestIn } from '@/features/agents/agent-request'
 import { BetterAuthGateway } from '../auth/better-auth-gateway.ts'
 import type { Actor } from '../domain/actor.ts'
 import { MemoryRateLimiter } from '../limits/memory-rate-limiter.ts'
+import { RequestMetrics } from '../metrics/request-metrics.ts'
 import { cookiesOf, pkcePair } from '../testing/sign-in-flow.ts'
 import { createTestApp } from '../testing/test-app.ts'
 import type { TestApp } from '../testing/test-app.ts'
@@ -40,7 +41,8 @@ beforeEach(async () => {
     baseUrl: SITE,
     trustedOrigins: [SITE],
     email: null,
-    onAgentApproved: () => undefined,
+    onAgentApproved: async () => undefined,
+    onSignedIn: async () => undefined,
     fetchAgentMetadata: async () =>
       Response.json({
         client_id: AGENT,
@@ -54,6 +56,7 @@ beforeEach(async () => {
   mcp = createMcpEndpoint({
     auth,
     logger,
+    metrics: new RequestMetrics(),
     agents: app.agents,
     handlers: app.agentHandlers,
     rateLimiter: new MemoryRateLimiter(),

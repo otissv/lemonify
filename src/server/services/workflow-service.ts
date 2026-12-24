@@ -118,6 +118,9 @@ export type RunOutput = {
   }>
 }
 
+/** How long a run may take from being written down to having its Jobs queued. */
+const RUN_START_MS = 60_000
+
 /** Whether an order starts with the greatest: the latest date. */
 const DESCENDING: Record<WorkflowSort, boolean> = {
   changed: true,
@@ -582,6 +585,19 @@ export class WorkflowService {
     await this.#view(run)
   }
 
+  /** Ends the runs whose process stopped after their last Job and before it could, or before it queued one. */
+  async closeEndedRuns(): Promise<void> {
+    const { workflows, jobDao, clock } = this.#deps
+    const cutoff = new Date(clock.now().getTime() - RUN_START_MS).toISOString()
+    for (const run of await workflows.listEndedRuns(cutoff)) {
+      const jobs = await jobDao.list(run.ownerId, { workflowRunIds: [run.id] })
+      const state = jobs.length === 0 ? RunState.Failed : deriveRunState(jobs)
+      if (state === RunState.Running) continue
+      await this.#end(run, state)
+      this.#announceRun(run)
+    }
+  }
+
   #announcePicture(actor: Actor, id: string): Promise<void> {
     const { usedItems, changes } = this.#deps
     return usedItems.announcePictureChanged(
@@ -666,18 +682,7 @@ export class WorkflowService {
     run: WorkflowRunRecord,
     jobs: ReadonlyArray<JobRecord>,
   ): Promise<RunView> {
-    const { workflows, clock, workRoot } = this.#deps
-    const state =
-      run.state === RunState.Running ? deriveRunState(jobs) : run.state
-    let finishedAt = run.finishedAt
-    if (state !== run.state) {
-      finishedAt = isoNow(clock)
-      await workflows.updateRunState(run.id, state, finishedAt)
-      await rm(runWorkDirectory(workRoot, run.id), {
-        recursive: true,
-        force: true,
-      })
-    }
+    const { state, finishedAt } = await this.#settled(run, jobs)
     const counts = countJobs(jobs)
     const errors = new Set<string>()
     for (const job of jobs) if (job.error !== null) errors.add(job.error)
@@ -692,10 +697,40 @@ export class WorkflowService {
       createdAt: run.createdAt,
       finishedAt,
       jobs: counts,
-      progress: jobs.length === 0 ? 1 : progress / jobs.length,
+      progress:
+        jobs.length === 0
+          ? Number(state !== RunState.Running)
+          : progress / jobs.length,
       errors: [...errors],
       items: runItems(run.definition.inputs, jobs),
     }
+  }
+
+  /** The run, ended when its Jobs are; one that has none yet is only starting. */
+  async #settled(
+    run: WorkflowRunRecord,
+    jobs: ReadonlyArray<JobRecord>,
+  ): Promise<WorkflowRunRecord> {
+    if (run.state !== RunState.Running || jobs.length === 0) return run
+    const state = deriveRunState(jobs)
+    return state === RunState.Running ? run : this.#end(run, state)
+  }
+
+  /** Several may find the same run over at once: one ends it, and the others take what that one wrote. */
+  async #end(
+    run: WorkflowRunRecord,
+    state: RunState,
+  ): Promise<WorkflowRunRecord> {
+    const { workflows, clock, workRoot } = this.#deps
+    const ended = { ...run, state, finishedAt: isoNow(clock) }
+    if (!(await workflows.endRun(run.id, state, ended.finishedAt))) {
+      return (await workflows.findRun(run.id)) ?? ended
+    }
+    await rm(runWorkDirectory(workRoot, run.id), {
+      recursive: true,
+      force: true,
+    })
+    return ended
   }
 
   #emptyDefinition(name: string): WorkflowDefinition {

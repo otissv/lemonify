@@ -484,11 +484,25 @@ export function workflowDaoContract(
       const { dao, close } = await prepare(create)
       await dao.insert(workflow())
       await dao.insertRun(run())
-      await dao.updateRunState('run-1', RunState.Done, T1)
+      expect(await dao.endRun('run-1', RunState.Done, T1)).toBe(true)
+      expect(await dao.endRun('run-1', RunState.Failed, T2)).toBe(false)
       expect(await dao.findRun('run-1')).toMatchObject({
         state: RunState.Done,
         finishedAt: T1,
       })
+      expect(await dao.endRun('missing', RunState.Done, T1)).toBe(false)
+      await close()
+    })
+
+    it('finds the runs that nothing is doing any more, but not one that just started', async () => {
+      const { dao, close } = await prepare(create)
+      await dao.insert(workflow())
+      await dao.insertRun(run({ id: 'left', createdAt: T0 }))
+      await dao.insertRun(run({ id: 'ended', createdAt: T0 }))
+      await dao.endRun('ended', RunState.Done, T1)
+      await dao.insertRun(run({ id: 'new', createdAt: T2 }))
+      const found = await dao.listEndedRuns(T1)
+      expect(found.map(({ id }) => id)).toEqual(['left'])
       await close()
     })
 

@@ -5,6 +5,7 @@ import {
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
+import { Through } from '@/features/activity/activity'
 import { AgentScope } from '@/features/agents/agent'
 import { MCP_PATH } from '@/features/agents/agent-addresses'
 import { KeyAccess } from '@/features/api-keys/api-key'
@@ -16,9 +17,10 @@ import type { AgentHandlers } from '../handlers/agent-handlers.ts'
 import { describeFailure } from '../http/client-error.ts'
 import { charge, guardAddress } from '../http/guard.ts'
 import type { Logger } from '../http/logger.ts'
-import { inRequest } from '../http/request-scope.ts'
+import { inRequest, withCaller } from '../http/request-scope.ts'
 import { withHeaders } from '../limits/limit-headers.ts'
 import type { RateLimiter } from '../limits/rate-limiter.ts'
+import type { RequestCounter } from '../metrics/request-metrics.ts'
 import { agentServer } from './agent-server.ts'
 import type { AskedQuestion } from './confirmation.ts'
 import { AGENT_TOOLS } from './agent-tools.ts'
@@ -41,6 +43,7 @@ export type McpEndpointDependencies = {
   handlers: AgentHandlers
   rateLimiter: RateLimiter
   logger: Logger
+  metrics: RequestCounter
   siteUrl: string
   /** Signs the questions a person is asked; the same on every server, since any may get the answer. */
   questionKey: Uint8Array
@@ -55,6 +58,7 @@ export type McpEndpoint = {
 const holderSchema = z.object({
   actor: z.object({ userId: z.string(), name: z.string() }),
   agentId: z.string(),
+  name: z.string(),
   access: z.enum(KeyAccess),
 })
 
@@ -110,7 +114,7 @@ export function createMcpEndpoint(deps: McpEndpointDependencies): McpEndpoint {
   ): Promise<Response | null> {
     const holder = await agents.holderOf(token)
     if (holder === null) return null
-    const { agentId, access } = holder
+    const { agentId, access, name } = holder
     await charge(deps, `agent:${agentId}`, [{ kind: 'default' }], answer)
     const authInfo: AuthInfo = {
       token: '',
@@ -119,7 +123,10 @@ export function createMcpEndpoint(deps: McpEndpointDependencies): McpEndpoint {
       resource,
       extra: { holder },
     }
-    return handler.fetch(request, { authInfo })
+    const by = { id: agentId, name }
+    return withCaller({ through: Through.Agent, by }, () =>
+      handler.fetch(request, { authInfo }),
+    )
   }
 
   async function answered(
@@ -153,7 +160,16 @@ export function createMcpEndpoint(deps: McpEndpointDependencies): McpEndpoint {
     handle: (request, address) =>
       inRequest(async (requestId) => {
         const answer = new Headers({ [REQUEST_ID_HEADER]: requestId })
-        return withHeaders(await answered(request, address, answer), answer)
+        const started = Date.now()
+        const response = await answered(request, address, answer)
+        deps.metrics.answered({
+          method: request.method,
+          route: MCP_PATH,
+          status: response.status,
+          ms: Date.now() - started,
+          isTimeOwn: false,
+        })
+        return withHeaders(response, answer)
       }),
     close: () => handler.close(),
   }

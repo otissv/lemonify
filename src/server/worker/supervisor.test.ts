@@ -123,6 +123,22 @@ describe('the worker supervisor', () => {
     expect(stopping?.sent).toEqual([])
   })
 
+  it('is working once a CPU worker takes jobs, whatever the GPU worker does', async () => {
+    await build().start()
+    expect(supervisor.isWorking()).toBe(false)
+
+    supervisor.wake([WorkerPool.Gpu])
+    live(WorkerPool.Gpu)[0]?.ready()
+    expect(supervisor.isWorking()).toBe(false)
+
+    const [cpu] = live(WorkerPool.Cpu)
+    cpu?.ready()
+    expect(supervisor.isWorking()).toBe(true)
+
+    cpu?.exit({ code: 1, signal: null })
+    expect(supervisor.isWorking()).toBe(false)
+  })
+
   it('starts the GPU worker when an AI job is queued, once', async () => {
     await build().start()
 

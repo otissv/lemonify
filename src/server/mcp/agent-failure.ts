@@ -5,6 +5,8 @@ import type { Logger } from '../http/logger.ts'
 import { isAppError } from '../errors.ts'
 
 const MOST_ISSUES = 5
+/** From here on a status says that the server went wrong, and not who asked. */
+const FIRST_OWN_STATUS = 500
 
 /** What a schema refused, by the place of each value. A person is spared Zod's own wording; an agent puts its input right with it. */
 function issuesBehind(error: unknown): string[] {
@@ -25,8 +27,10 @@ export function agentFailure(
   error: unknown,
   logger: Logger,
   context: { tool: string; agentId: string },
-): string {
-  const { message } = describeFailure(error, logger, context)
+): { message: string; isOurs: boolean } {
+  const { message, status } = describeFailure(error, logger, context)
+  const isOurs = status >= FIRST_OWN_STATUS
   const issues = isAppError(error) ? issuesBehind(error) : []
-  return issues.length === 0 ? message : `${message} (${issues.join('; ')})`
+  if (issues.length === 0) return { message, isOurs }
+  return { message: `${message} (${issues.join('; ')})`, isOurs }
 }

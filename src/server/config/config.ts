@@ -122,12 +122,44 @@ const EnvironmentSchema = DatabaseEnvironmentSchema.extend({
   LEMONIFY_REALTIME_URL: z.url().optional(),
   LEMONIFY_RESEND_API_KEY: blankIsUnset(z.string().min(1)),
   LEMONIFY_EMAIL_FROM: blankIsUnset(z.string().min(3)),
+  LEMONIFY_METRICS_TOKEN: blankIsUnset(
+    z.string().min(32, 'it must be at least 32 characters, chosen at random'),
+  ),
+  LEMONIFY_ALERT_EMAIL: z.preprocess(
+    (value) => (typeof value === 'string' ? value.trim() || undefined : value),
+    z.email('it must be an email address').optional(),
+  ),
+  LEMONIFY_ALERT_ERROR_PERCENT: positiveInteger(100).default(5),
+  LEMONIFY_ALERT_SLOW_MS: positiveInteger(600_000).default(2000),
+  LEMONIFY_ALERT_SLOW_PERCENT: positiveInteger(100).default(10),
+  LEMONIFY_ALERT_WAITING_MINUTES: positiveInteger(1440).default(10),
+  LEMONIFY_ALERT_FAILED_JOB_PERCENT: positiveInteger(100).default(20),
+  LEMONIFY_ACTIVITY_RETENTION_DAYS: positiveInteger(3650).default(365),
 })
 
 export type EmailConfig = {
   apiKey: string
   /** The sender shown to the recipient; its domain must be verified in Resend. */
   from: string
+}
+
+/** The limits that raise an alert when they are passed. */
+export type AlertLimits = {
+  /** The share of an endpoint's requests that may go wrong on our side. */
+  errorPercent: number
+  /** An answer that takes longer is slow. */
+  slowMs: number
+  /** The share of an endpoint's answers that may be slow. */
+  slowPercent: number
+  /** How long a job someone waits on may stay in the queue. */
+  waitingMinutes: number
+  /** The share of the jobs of a kind that may fail. */
+  failedJobPercent: number
+}
+
+export type AlertConfig = AlertLimits & {
+  /** Who is told by email; null when alerts are only in the log. */
+  email: string | null
 }
 
 export type DatabaseConfig = {
@@ -157,6 +189,11 @@ export type Config = {
   maxBundleBytes: number
   aiBatchSize: number
   jobRetentionDays: number
+  /** How long what each person did is kept. */
+  activityRetentionDays: number
+  /** What a program sends to read the metrics; null when nobody may. */
+  metricsToken: string | null
+  alerts: AlertConfig
   maxResultBytesPerUser: number
   /** The most bytes of painting strokes one User may keep, in all their documents. */
   maxStrokeBytesPerUser: number
@@ -216,6 +253,23 @@ function emailConfig(
     )
   }
   return { apiKey, from }
+}
+
+function alertConfig(env: z.output<typeof EnvironmentSchema>): AlertConfig {
+  const email = env.LEMONIFY_ALERT_EMAIL ?? null
+  if (email !== null && env.LEMONIFY_RESEND_API_KEY === undefined) {
+    throw new ValidationError(
+      'The configuration is not valid. LEMONIFY_ALERT_EMAIL: alerts are emailed through Resend, so set LEMONIFY_RESEND_API_KEY and LEMONIFY_EMAIL_FROM too.',
+    )
+  }
+  return {
+    email,
+    errorPercent: env.LEMONIFY_ALERT_ERROR_PERCENT,
+    slowMs: env.LEMONIFY_ALERT_SLOW_MS,
+    slowPercent: env.LEMONIFY_ALERT_SLOW_PERCENT,
+    waitingMinutes: env.LEMONIFY_ALERT_WAITING_MINUTES,
+    failedJobPercent: env.LEMONIFY_ALERT_FAILED_JOB_PERCENT,
+  }
 }
 
 /** The site's address: the one set, or this machine on the port the website listens on. */
@@ -318,6 +372,9 @@ export function loadConfig(
     maxBundleBytes: env.LEMONIFY_MAX_BUNDLE_BYTES,
     aiBatchSize: env.LEMONIFY_AI_BATCH_SIZE,
     jobRetentionDays: env.LEMONIFY_JOB_RETENTION_DAYS,
+    activityRetentionDays: env.LEMONIFY_ACTIVITY_RETENTION_DAYS,
+    metricsToken: env.LEMONIFY_METRICS_TOKEN ?? null,
+    alerts: alertConfig(env),
     maxResultBytesPerUser: env.LEMONIFY_MAX_RESULT_BYTES_PER_USER,
     maxStrokeBytesPerUser: env.LEMONIFY_MAX_STROKE_BYTES_PER_USER,
     maxDepthBytesPerUser: env.LEMONIFY_MAX_DEPTH_BYTES_PER_USER,

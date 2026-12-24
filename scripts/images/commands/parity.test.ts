@@ -1,10 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 
+import { ActivityService } from '../../../src/server/services/activity-service.ts'
 import { AiToolService } from '../../../src/server/services/ai-tool-service.ts'
 import { ApiDocumentService } from '../../../src/server/services/api-document-service.ts'
 import { AgentAccessService } from '../../../src/server/services/agent-access-service.ts'
 import { ApiKeyService } from '../../../src/server/services/api-key-service.ts'
+import { WebhookService } from '../../../src/server/services/webhook-service.ts'
 import { AuthService } from '../../../src/server/services/auth-service.ts'
 import { CreditService } from '../../../src/server/services/credit-service.ts'
 import { RealtimeService } from '../../../src/server/services/realtime-service.ts'
@@ -41,6 +43,8 @@ import { UserService } from '../../../src/server/services/user-service.ts'
 import { WorkflowService } from '../../../src/server/services/workflow-service.ts'
 import { COMMANDS } from './index.ts'
 import {
+  ACTIVITY_COMMANDS,
+  WEBHOOK_COMMANDS,
   AGENT_COMMANDS,
   AI_TOOL_COMMANDS,
   API_DOCUMENT_COMMANDS,
@@ -138,9 +142,11 @@ const SERVICES: ReadonlyArray<
   ['PreviewCopyService', PreviewCopyService, PREVIEW_COPY_COMMANDS],
   ['DocumentBundleService', DocumentBundleService, BUNDLE_COMMANDS],
   ['UserService', UserService, USER_COMMANDS],
+  ['ActivityService', ActivityService, ACTIVITY_COMMANDS],
   ['AiToolService', AiToolService, AI_TOOL_COMMANDS],
   ['AgentAccessService', AgentAccessService, AGENT_COMMANDS],
   ['ApiKeyService', ApiKeyService, API_KEY_COMMANDS],
+  ['WebhookService', WebhookService, WEBHOOK_COMMANDS],
   ['ApiDocumentService', ApiDocumentService, API_DOCUMENT_COMMANDS],
   ['AuthService', AuthService, AUTH_COMMANDS],
   ['CreditService', CreditService, CREDIT_COMMANDS],
