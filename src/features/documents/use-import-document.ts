@@ -1,7 +1,8 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 
-import { importDocument } from '@/features/documents/documents-client'
-import { useShowNewDocument } from '@/features/documents/use-new-document'
+import { useShowItem } from '@/features/app/use-show-item'
+import { importDocumentOptions } from '@/features/documents/new-document-mutations'
 import { errorMessage } from '@/lib/error-message'
 
 const IMPORT_FAILED = 'The document could not be opened.'
@@ -17,7 +18,10 @@ export interface ImportDocument {
 }
 
 export function useImportDocument(): ImportDocument {
-  const show = useShowNewDocument()
+  const show = useShowItem()
+  const { mutateAsync: importFile } = useMutation(
+    importDocumentOptions(useQueryClient()),
+  )
   const inputRef = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -31,14 +35,15 @@ export function useImportDocument(): ImportDocument {
       setImporting(true)
       setError(null)
       try {
-        await show(await importDocument(file))
+        const { id } = await importFile(file)
+        await show({ kind: 'document', id })
       } catch (caught) {
         setError(errorMessage(caught, IMPORT_FAILED))
       } finally {
         setImporting(false)
       }
     },
-    [show],
+    [importFile, show],
   )
 
   const handleChange = useCallback(

@@ -1,3 +1,4 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useId, useState } from 'react'
 
 import {
@@ -9,9 +10,9 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useShowItem } from '@/features/app/use-show-item'
 import { CanvasForm } from '@/features/documents/canvas-form'
-import { createDocument } from '@/features/documents/documents-client'
-import { useShowNewDocument } from '@/features/documents/use-new-document'
+import { createDocumentOptions } from '@/features/documents/new-document-mutations'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import type { Canvas } from '@/features/pipeline/canvas'
 import { errorMessage } from '@/lib/error-message'
@@ -27,7 +28,10 @@ const INITIAL_CANVAS = canvasOfSize(DEFAULT_WIDTH, DEFAULT_HEIGHT)
 export function NewDocumentDialog(): React.JSX.Element {
   const open = useUiStore((state) => state.newDocumentOpen)
   const setOpen = useUiStore((state) => state.setNewDocumentOpen)
-  const show = useShowNewDocument()
+  const show = useShowItem()
+  const { mutateAsync: create } = useMutation(
+    createDocumentOptions(useQueryClient()),
+  )
   const [name, setName] = useState(DEFAULT_NAME)
   const [error, setError] = useState<string | undefined>(undefined)
   const [busy, setBusy] = useState(false)
@@ -51,9 +55,9 @@ export function NewDocumentDialog(): React.JSX.Element {
       setError(undefined)
       void (async () => {
         try {
-          const made = await createDocument({ name, canvas })
+          const { id } = await create({ name, canvas })
           setOpen(false)
-          await show(made)
+          await show({ kind: 'document', id })
         } catch (caught) {
           setError(errorMessage(caught, CREATE_FAILED))
         } finally {
@@ -61,7 +65,7 @@ export function NewDocumentDialog(): React.JSX.Element {
         }
       })()
     },
-    [name, setOpen, show],
+    [create, name, setOpen, show],
   )
 
   return (

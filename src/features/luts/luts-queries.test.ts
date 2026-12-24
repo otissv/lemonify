@@ -1,15 +1,16 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   deleteLutsOptions,
   exportLutOptions,
+  importLutOptions,
   keepSameView,
-  lutAdded,
   lutQuery,
   lutsChanged,
   lutsQuery,
 } from '@/features/luts/luts-queries'
+import { uploadLut } from '@/features/luts/upload-lut'
 import { OWN_LUTS } from '@/features/luts/standard-catalogue'
 import {
   CURVE,
@@ -25,6 +26,8 @@ import {
 } from '@/test/luts-client'
 
 vi.mock('@/features/luts/luts-client', () => import('@/test/luts-client'))
+
+vi.mock('@/features/luts/upload-lut', () => ({ uploadLut: vi.fn() }))
 
 const OWN = lutsQuery({ collection: OWN_LUTS })
 const MOODS = lutsQuery({ collection: 'color-moods' })
@@ -120,7 +123,16 @@ describe('a LUT this tab added', () => {
   it('is known at once, and the lists are read again', async () => {
     await client.fetchQuery(OWN)
     const made = { ...FILM, id: 'made', name: 'Made' }
-    lutAdded(client, made)
+    vi.mocked(uploadLut).mockResolvedValue(made)
+    const file = new File(['lut'], 'made.cube')
+    const onProgress = vi.fn()
+
+    await new MutationObserver(client, importLutOptions(client)).mutate({
+      file,
+      onProgress,
+    })
+
+    expect(uploadLut).toHaveBeenCalledWith(file, onProgress)
     expect(client.getQueryData(lutQuery('made').queryKey)).toEqual(made)
     await vi.waitFor(() =>
       expect(client.getQueryState(OWN.queryKey)?.isInvalidated).toBe(true),

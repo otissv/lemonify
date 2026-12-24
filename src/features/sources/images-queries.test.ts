@@ -1,14 +1,15 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { uploadSource } from '@/features/documents/upload-source'
 import { imagesAskOf } from '@/features/sources/images-ask'
 import {
   deleteImagesOptions,
   imageCaptionQuery,
   imageQuery,
-  imageUploaded,
   imagesChanged,
   imagesQuery,
+  uploadImageOptions,
   writeCaptionOptions,
 } from '@/features/sources/images-queries'
 import { CaptionAuthor, CaptionState } from '@/features/sources/caption'
@@ -28,6 +29,8 @@ vi.mock(
   '@/features/sources/images-client',
   () => import('@/test/images-client'),
 )
+
+vi.mock('@/features/documents/upload-source', () => ({ uploadSource: vi.fn() }))
 
 const [CAT, DOG] = [libraryImage('cat'), libraryImage('dog')]
 const LIBRARY = imagesQuery({ kind: 'library' })
@@ -149,7 +152,16 @@ describe('an uploaded image', () => {
   it('is known at once, and the lists are read again', async () => {
     await client.fetchQuery(LIBRARY)
     const fox = libraryImage('fox')
-    imageUploaded(client, fox)
+    vi.mocked(uploadSource).mockResolvedValue(fox)
+    const file = new File(['fox'], 'fox.png')
+    const onProgress = vi.fn()
+
+    await new MutationObserver(client, uploadImageOptions(client)).mutate({
+      file,
+      onProgress,
+    })
+
+    expect(uploadSource).toHaveBeenCalledWith(file, onProgress)
     expect(client.getQueryData(imageQuery('fox').queryKey)).toEqual(fox)
     await vi.waitFor(() =>
       expect(client.getQueryState(LIBRARY.queryKey)?.isInvalidated).toBe(true),

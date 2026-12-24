@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
@@ -15,9 +15,8 @@ import {
 import type { VisitedItem } from '@/features/documents/visit-trail'
 import { ImageChoice, NEW_INPUT_LAYER } from '@/features/workflows/create-from'
 import type { InputLayerChoice } from '@/features/workflows/create-from'
-import { useAddNewWorkflow } from '@/features/workflows/use-new-workflow'
+import { workflowFromDocumentOptions } from '@/features/workflows/new-workflow-mutations'
 import { WorkflowNameSchema } from '@/features/workflows/workflow'
-import { createWorkflowFromDocument } from '@/features/workflows/workflows-client'
 import { freeWorkflowNameQuery } from '@/features/workflows/workflows-queries'
 
 const CREATE_FAILED = 'The workflow could not be made.'
@@ -41,7 +40,9 @@ export function WorkflowFromDocumentDialog({
   stepId,
 }: WorkflowFromDocumentDialogProps): React.JSX.Element {
   const client = useQueryClient()
-  const add = useAddNewWorkflow()
+  const { mutateAsync: create } = useMutation(
+    workflowFromDocumentOptions(client),
+  )
   const [inputLayer, setInputLayer] = useState<InputLayerChoice | undefined>(
     undefined,
   )
@@ -69,17 +70,16 @@ export function WorkflowFromDocumentDialog({
       return
     }
     submit(async (): Promise<VisitedItem> => {
-      const created = await createWorkflowFromDocument({
+      const created = await create({
         documentId,
         ...(stepId === undefined ? {} : { stepId }),
         inputLayer: chosen,
         images,
         name: parsed.data,
       })
-      add(created)
       return { kind: 'workflow', id: created.id }
     }, CREATE_FAILED)
-  }, [add, chosen, documentId, images, name, setProblem, stepId, submit])
+  }, [chosen, create, documentId, images, name, setProblem, stepId, submit])
 
   return (
     <CreateFromShell

@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
@@ -9,9 +9,8 @@ import { SizeFields } from '@/features/create-from/size-fields'
 import { useCreateFrom } from '@/features/create-from/use-create-from'
 import type { LoadedSource } from '@/features/create-from/use-create-from'
 import { MAX_DOCUMENT_NAME_LENGTH } from '@/features/documents/document'
-import { createDocumentFromWorkflow } from '@/features/documents/documents-client'
 import { documentsNamedLikeQuery } from '@/features/documents/documents-queries'
-import { useAddNewDocument } from '@/features/documents/use-new-document'
+import { documentFromWorkflowOptions } from '@/features/documents/new-document-mutations'
 import type { VisitedItem } from '@/features/documents/visit-trail'
 import { pictureSizeSchema } from '@/features/pipeline/canvas'
 import type { PictureSize } from '@/features/pipeline/canvas'
@@ -60,7 +59,9 @@ export function DocumentFromWorkflowDialog({
   inputImage,
 }: DocumentFromWorkflowDialogProps): React.JSX.Element {
   const client = useQueryClient()
-  const add = useAddNewDocument()
+  const { mutateAsync: create } = useMutation(
+    documentFromWorkflowOptions(client),
+  )
   const [size, setSize] = useState<PictureSize>(DEFAULT_SIZE)
   const load = useCallback(async (): Promise<LoadedSource<WorkflowView>> => {
     const workflow = await client.fetchQuery(workflowQuery(workflowId))
@@ -87,19 +88,18 @@ export function DocumentFromWorkflowDialog({
       return
     }
     submit(async (): Promise<VisitedItem> => {
-      const created = await createDocumentFromWorkflow({
+      const created = await create({
         workflowId,
         ...(stepId === undefined ? {} : { stepId }),
         ...(inputImage === undefined ? {} : { inputImage }),
         ...(asksSize ? { size } : {}),
         name: trimmed,
       })
-      add(created)
       return { kind: 'document', id: created.id }
     }, CREATE_FAILED)
   }, [
-    add,
     asksSize,
+    create,
     inputImage,
     name,
     setProblem,

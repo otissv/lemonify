@@ -2,6 +2,7 @@ import { mutationOptions, queryOptions } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 
 import type { SourceSummary } from '@/features/documents/document'
+import { uploadSource } from '@/features/documents/upload-source'
 import type { Page } from '@/features/lists/list-query'
 import { createLookUp } from '@/features/lists/look-up'
 import { LUT_USAGE_KEY } from '@/features/luts/luts-queries'
@@ -216,10 +217,19 @@ export function usageChanged(client: QueryClient): Promise<void> {
   return readAgain(client, [KEYS.usage, LUT_USAGE_KEY])
 }
 
-/** An image this tab uploaded. The same one sent twice is one image, so only the server knows whether the lists have another. */
-export function imageUploaded(client: QueryClient, image: SourceSummary): void {
-  keepEach(client, [image])
-  void imagesChanged(client)
+type Upload = { file: File; onProgress?: Parameters<typeof uploadSource>[1] }
+
+/** Uploads an image. The same one sent twice is one image, so only the server knows whether the lists have another. */
+export function uploadImageOptions(client: QueryClient) {
+  return mutationOptions({
+    networkMode: 'always',
+    mutationFn: ({ file, onProgress }: Upload) =>
+      uploadSource(file, onProgress),
+    onSuccess: (image) => {
+      keepEach(client, [image])
+      void imagesChanged(client)
+    },
+  })
 }
 
 /** Takes images out of every list held. */

@@ -268,6 +268,24 @@ describe('the strokes of a painting', () => {
     expect(asked()).toEqual([])
   })
 
+  it('of an older painting are found in a newer one, so an undo after the document is opened again asks for nothing', async () => {
+    const first = await paintedStroke(stroke(FIRST), undefined)
+    const second = await paintedStroke(stroke(SECOND), first)
+    const third = await paintedStroke(stroke(THIRD), second)
+    const client = await tabWith({
+      paintings: { [THIRD]: [first, second, third] },
+    })
+    const { painting } = planLookups(client, DOCUMENT)
+
+    expect(await painting(SECOND)).toEqual([first, second])
+    expect(await painting(FIRST)).toEqual([first])
+    expect(asked()).toEqual([])
+
+    forgetPaintingsOf(client, DOCUMENT)
+    await painting(FIRST)
+    expect(asked()).toEqual([{ kind: 'painting', head: FIRST }])
+  })
+
   it('are kept however long nothing reads them', async () => {
     vi.useFakeTimers()
     try {

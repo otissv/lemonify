@@ -18,6 +18,7 @@ import {
   lookUpLuts,
 } from '@/features/luts/luts-client'
 import type { LutExportRequest } from '@/features/luts/luts-client'
+import { uploadLut } from '@/features/luts/upload-lut'
 import { OWN_LUTS } from '@/features/luts/standard-catalogue'
 import { createListRefresher } from '@/features/realtime/list-refresher'
 import type { ListRefresher } from '@/features/realtime/list-refresher'
@@ -150,9 +151,20 @@ export function lutsChanged(client: QueryClient): Promise<void> {
 }
 
 /** A LUT this tab added. The same one added twice is one LUT, so only the server knows whether the lists have another. */
-export function lutAdded(client: QueryClient, lut: LutSummary): void {
+function lutAdded(client: QueryClient, lut: LutSummary): void {
   keepEach(client, [lut])
   void lutsChanged(client)
+}
+
+type Import = { file: File; onProgress?: Parameters<typeof uploadLut>[1] }
+
+/** Imports a LUT file into the library. */
+export function importLutOptions(client: QueryClient) {
+  return mutationOptions({
+    networkMode: 'always',
+    mutationFn: ({ file, onProgress }: Import) => uploadLut(file, onProgress),
+    onSuccess: (lut) => lutAdded(client, lut),
+  })
 }
 
 function takeOut(client: QueryClient, ids: ReadonlySet<string>): void {

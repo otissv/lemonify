@@ -157,10 +157,29 @@ function answerIn(
   }
 }
 
+/** The painting that ends with `head`, from a held one painted on since: each stroke's digest names the painting up to it, so the strokes up to one are the painting it was the newest of. */
+function heldWithin(
+  client: QueryClient,
+  head: string,
+): PartAnswers['painting'] | undefined {
+  const paintings = client.getQueriesData<PartAnswers['painting']>({
+    queryKey: [...PARTS_KEY, 'painting'],
+  })
+  for (const [, painting] of paintings) {
+    const newest = painting?.findIndex(({ stroke }) => stroke.id === head) ?? -1
+    if (newest !== -1) return painting?.slice(0, newest + 1)
+  }
+  return undefined
+}
+
 function partQuery(query: PlanInputQuery) {
   return queryOptions({
     queryKey: partKey(query.kind, idOf(query)),
-    queryFn: async () => {
+    queryFn: async ({ client }) => {
+      if (query.kind === 'painting') {
+        const held = heldWithin(client, query.head)
+        if (held !== undefined) return held
+      }
       const answer = answerIn(await getDrawingPart(query), query)
       if (answer === undefined) {
         throw new Error(

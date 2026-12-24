@@ -1,5 +1,5 @@
 import { RiAddLine } from '@remixicon/react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useId, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
@@ -17,9 +17,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAddNewWorkflow } from '@/features/workflows/use-new-workflow'
+import { createWorkflowOptions } from '@/features/workflows/new-workflow-mutations'
 import { WorkflowNameSchema } from '@/features/workflows/workflow'
-import { createWorkflow } from '@/features/workflows/workflows-client'
 import { freeWorkflowNameQuery } from '@/features/workflows/workflows-queries'
 import { errorMessage } from '@/lib/error-message'
 
@@ -36,7 +35,7 @@ export function AddWorkflowDialog({
 }: AddWorkflowDialogProps): React.JSX.Element {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const add = useAddNewWorkflow()
+  const { mutateAsync: create } = useMutation(createWorkflowOptions(client))
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -73,8 +72,7 @@ export function AddWorkflowDialog({
     }
     setBusy(true)
     try {
-      const created = await createWorkflow({ name: parsed.data })
-      add(created)
+      const created = await create({ name: parsed.data })
       setOpen(false)
       await navigate({
         to: '/workflows/$id',

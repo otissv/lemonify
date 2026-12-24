@@ -1,7 +1,8 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 
-import { createDocument } from '@/features/documents/documents-client'
-import { useShowNewDocument } from '@/features/documents/use-new-document'
+import { useShowItem } from '@/features/app/use-show-item'
+import { createDocumentOptions } from '@/features/documents/new-document-mutations'
 import { useUploadImage } from '@/features/sources/use-upload-image'
 import { errorMessage } from '@/lib/error-message'
 
@@ -20,7 +21,10 @@ export interface OpenImage {
 }
 
 export function useOpenImage(): OpenImage {
-  const show = useShowNewDocument()
+  const show = useShowItem()
+  const { mutateAsync: create } = useMutation(
+    createDocumentOptions(useQueryClient()),
+  )
   const upload = useUploadImage()
   const inputRef = useRef<HTMLInputElement>(null)
   const [opening, setOpening] = useState(false)
@@ -36,14 +40,15 @@ export function useOpenImage(): OpenImage {
       setError(null)
       try {
         const source = await upload(file)
-        await show(await createDocument({ sourceId: source.id }))
+        const { id } = await create({ sourceId: source.id })
+        await show({ kind: 'document', id })
       } catch (caught) {
         setError(errorMessage(caught, OPEN_FAILED))
       } finally {
         setOpening(false)
       }
     },
-    [show, upload],
+    [create, show, upload],
   )
 
   const handleChange = useCallback(
