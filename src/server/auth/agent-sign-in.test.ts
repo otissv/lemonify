@@ -148,7 +148,11 @@ async function signUp(): Promise<{ cookie: string; userId: string }> {
   return { cookie: cookiesOf(response), userId: user.id }
 }
 
-function requestAddress(challenge: string, scope: string): string {
+function requestAddress(
+  challenge: string,
+  scope: string,
+  more: Record<string, string> = {},
+): string {
   const query = new URLSearchParams({
     response_type: 'code',
     client_id: AGENT,
@@ -158,6 +162,7 @@ function requestAddress(challenge: string, scope: string): string {
     code_challenge: challenge,
     code_challenge_method: 'S256',
     resource: MCP,
+    ...more,
   })
   return `/api/auth/oauth2/authorize?${query}`
 }
@@ -360,6 +365,58 @@ describe.each([
       )
       expect(response.ok).toBe(false)
       expect(await kept.count('oauthConsent')).toBe(0)
+    })
+
+    it('goes straight back once approved, when only the agent can be there', async () => {
+      const { cookie } = await signUp()
+      await approve(cookie)
+      const { challenge } = pkcePair()
+      const back = whereTo(await get(requestAddress(challenge, 'read'), cookie))
+      expect(back.origin + back.pathname).toBe(CALLBACK)
+    })
+
+    it.each([
+      'http://localhost:4567/callback',
+      'http://127.0.0.1:4567/callback',
+    ])(
+      'asks every time when the answer goes to the person’s own computer: %s',
+      async (redirect_uri) => {
+        published = { ...METADATA, redirect_uris: [CALLBACK, redirect_uri] }
+        const { cookie } = await signUp()
+        await approve(cookie)
+        const { challenge } = pkcePair()
+        const asks: Record<string, string>[] = [{}, { prompt: 'none' }]
+        for (const more of asks) {
+          const page = whereTo(
+            await get(
+              requestAddress(challenge, 'read', { redirect_uri, ...more }),
+              cookie,
+            ),
+          )
+          expect(page.pathname).toBe('/approve-agent')
+          const back = await answer(page, cookie, { accept: true })
+          expect(back.origin + back.pathname).toBe(redirect_uri)
+          expect(back.searchParams.get('code')).not.toBeNull()
+        }
+      },
+    )
+
+    it('still asks after the person signs in on the way', async () => {
+      const redirect_uri = 'http://localhost:4567/callback'
+      published = { ...METADATA, redirect_uris: [CALLBACK, redirect_uri] }
+      await approve((await signUp()).cookie)
+      const { challenge } = pkcePair()
+      const signIn = whereTo(
+        await get(requestAddress(challenge, 'read', { redirect_uri })),
+      )
+      expect(signIn.pathname).toBe('/sign-in')
+      const signedIn = await post('/sign-in/email', {
+        email: 'ann@example.com',
+        password: PASSWORD,
+        oauth_query: signIn.search.slice(1),
+      })
+      const { url } = continuesSchema.parse(await signedIn.json())
+      expect(new URL(url, SITE).pathname).toBe('/approve-agent')
     })
 
     it('sends the person to a page of ours when the agent is not who it says, never on to it', async () => {

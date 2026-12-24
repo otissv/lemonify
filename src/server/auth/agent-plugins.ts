@@ -18,6 +18,7 @@ import {
   APPROVE_AGENT_PATH,
   MCP_PATH,
 } from '@/features/agents/agent-addresses'
+import { returnsToOwnComputer } from '@/features/agents/agent-request'
 import { SIGN_IN_PATH } from '@/features/app/page-paths'
 import { AgentScope, STAY_SIGNED_IN_SCOPE } from '@/features/agents/agent'
 
@@ -105,6 +106,48 @@ function approvalNews(onApproved: (userId: string) => void) {
   } satisfies BetterAuthPlugin
 }
 
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+/** What an agent asks for, made to ask the person whatever they approved before. */
+function askingThePerson(prompt: unknown): string {
+  const asked = new Set(text(prompt).split(' ').filter(Boolean))
+  asked.delete('none')
+  return [...asked.add('consent')].join(' ')
+}
+
+/**
+ * Better Auth asks once and then lets an approved agent straight back in. Any
+ * program on the person's own computer can say it is such an agent and listen
+ * for the answer, so there the person is asked every time (RFC 8252, 8.6).
+ * Only the agent's own request is changed: Better Auth runs this route again
+ * by itself once the person has answered.
+ */
+function askEachTime() {
+  return {
+    id: 'agent-ask-each-time',
+    hooks: {
+      before: [
+        {
+          matcher: ({ path, request }) =>
+            path === AUTHORIZE_ROUTE &&
+            request !== undefined &&
+            new URL(request.url).pathname.endsWith(AUTHORIZE_ROUTE),
+          handler: createAuthMiddleware(async (ctx) => {
+            const part = ctx.method === 'POST' ? 'body' : 'query'
+            const asked: Record<string, unknown> = ctx[part] ?? {}
+            const returnsTo = URL.parse(text(asked.redirect_uri))
+            if (returnsTo !== null && !returnsToOwnComputer(returnsTo)) return
+            const prompt = askingThePerson(asked.prompt)
+            return { context: { [part]: { ...asked, prompt } } }
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin
+}
+
 /**
  * A person comes to this route in their browser, so what Better Auth would
  * answer in JSON, such as an agent whose address says nothing, goes to our
@@ -161,6 +204,7 @@ export function agentPlugins({
       fetchClientMetadataResource: fetchAgentMetadata,
       metadataProfile: 'mcp-2026-07-28',
     }),
+    askEachTime(),
     agentLookup(),
     approvalNews(onAgentApproved),
     problemPage(baseUrl),

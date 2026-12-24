@@ -6,7 +6,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
-import { requestIn } from '@/features/agents/agent-request'
+import { addressWithRequest, requestIn } from '@/features/agents/agent-request'
 
 import { BetterAuthGateway } from '../auth/better-auth-gateway.ts'
 import type { Actor } from '../domain/actor.ts'
@@ -86,10 +86,8 @@ function pageAt(address: string | null): { path: string; request: string } {
   return { path: pathname, request }
 }
 
-/** A new person signs up on the way, and approves the agent. */
-async function connect(): Promise<{ token: string; cookie: string }> {
-  const { verifier, challenge } = pkcePair()
-  const query = new URLSearchParams({
+function asking(challenge: string): URLSearchParams {
+  return new URLSearchParams({
     response_type: 'code',
     client_id: AGENT,
     redirect_uri: CALLBACK,
@@ -99,8 +97,13 @@ async function connect(): Promise<{ token: string; cookie: string }> {
     code_challenge_method: 'S256',
     resource: MCP,
   })
+}
+
+/** A new person signs up on the way, and approves the agent. */
+async function connect(): Promise<{ token: string; cookie: string }> {
+  const { verifier, challenge } = pkcePair()
   const asked = await auth.handle(
-    new Request(`${SITE}/api/auth/oauth2/authorize?${query}`),
+    new Request(`${SITE}/api/auth/oauth2/authorize?${asking(challenge)}`),
   )
   const signIn = pageAt(asked.headers.get('location'))
   expect(signIn.path).toBe('/sign-in')
@@ -183,6 +186,27 @@ describe('an agent, from its first request to its last', () => {
       client.callTool({ name: 'find_documents', arguments: {} }),
     ).rejects.toThrow()
     expect(JSON.stringify(test.logger.lines)).not.toContain(token)
+  })
+
+  it('can be approved by someone who signs in on the page it leads to', async () => {
+    const account = {
+      email: 'cat@example.com',
+      password: 'correct horse battery',
+    }
+    await post('/sign-up/email', { name: 'Cat', ...account })
+    const asked = await auth.handle(
+      new Request(
+        `${SITE}/api/auth/oauth2/authorize?${asking('a'.repeat(43))}`,
+      ),
+    )
+    const { request } = pageAt(asked.headers.get('location'))
+    const signedIn = await post('/sign-in/email', {
+      ...account,
+      callbackURL: addressWithRequest('/approve-agent', request),
+      oauth_query: request,
+    })
+    const { url } = goesOnSchema.parse(await signedIn.json())
+    expect(pageAt(url).path).toBe('/approve-agent')
   })
 
   it('is told where to sign in when it has no good token', async () => {

@@ -39,6 +39,18 @@ describe('withWholeRequests', () => {
     expect(response.headers.getSetCookie()).toEqual(['one=1', 'two=2'])
   })
 
+  it('keeps it whole in both when an answer says where to go twice', async () => {
+    const response = await withWholeRequests(
+      Response.json(
+        { redirect: true, url: `/approve-agent?${SIGNED}` },
+        { headers: { location: WHOLE } },
+      ),
+      SITE,
+    )
+    expect(response.headers.get('location')).toBe(WHOLE)
+    expect(await response.json()).toEqual({ redirect: true, url: WHOLE })
+  })
+
   it('leaves every other answer as it was', async () => {
     for (const body of [null, { user: 'ann' }, { redirect: false }]) {
       const response = Response.json(body)
