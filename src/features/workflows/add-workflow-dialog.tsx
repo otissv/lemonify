@@ -1,7 +1,7 @@
 import { RiAddLine } from '@remixicon/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { writtenIssueMessage } from '../../lib/zod-issue-message.ts'
 
 import { Button } from '@/components/ui/button'
@@ -38,22 +38,34 @@ export function AddWorkflowDialog({
   const { mutateAsync: create } = useMutation(createWorkflowOptions(client))
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
+  const [suggestion, setSuggestion] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
   const problemId = useId()
+
+  // Selected as it is shown, so what the person types next replaces it.
+  useLayoutEffect(() => {
+    const input = inputRef.current
+    if (input === null || suggestion === '') return
+    if (input.value === suggestion && document.activeElement === input)
+      input.select()
+  }, [suggestion])
 
   async function handleOpenChange(next: boolean): Promise<void> {
     setOpen(next)
     if (!next) return
     setProblem(null)
     setName('')
+    setSuggestion('')
     // Without a suggestion the person types a name.
     const suggested = await client
       .fetchQuery(freeWorkflowNameQuery())
       .catch(() => '')
     // The name is filled in only if nothing was typed while it was looked up.
     setName((typed) => (typed === '' ? suggested : typed))
+    setSuggestion(suggested)
   }
 
   function handleNameChange(event: React.ChangeEvent<HTMLInputElement>): void {
@@ -108,6 +120,7 @@ export function AddWorkflowDialog({
           <div className="flex flex-col gap-2">
             <Label htmlFor={inputId}>Name</Label>
             <Input
+              ref={inputRef}
               id={inputId}
               value={name}
               onChange={handleNameChange}

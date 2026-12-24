@@ -38,6 +38,25 @@ describe('AddWorkflowDialog', () => {
     expect(await screen.findByDisplayValue('Workflow 1')).toBeVisible()
   })
 
+  it('selects the suggestion when it arrives, so typing replaces it', async () => {
+    let answer: (name: string) => void = () => {}
+    vi.mocked(freeWorkflowName).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithQuery(<AddWorkflowDialog />)
+
+    await user.click(screen.getByRole('button', { name: 'Add workflow' }))
+    expect(screen.getByLabelText('Name')).toHaveFocus()
+    answer('Workflow 1')
+    await screen.findByDisplayValue('Workflow 1')
+    await user.keyboard('Holiday photos')
+
+    expect(screen.getByLabelText('Name')).toHaveValue('Holiday photos')
+  })
+
   it('keeps a name typed before the suggestion arrives', async () => {
     let answer: (name: string) => void = () => {}
     vi.mocked(freeWorkflowName).mockReturnValue(
