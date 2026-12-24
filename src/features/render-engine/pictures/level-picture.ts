@@ -34,6 +34,35 @@ export interface LevelPicture {
   region(area: Area): DrawnRegion
 }
 
+/** The region with each node once, the first time it is named: a key always names the same node. */
+function eachNodeOnce({ nodes, drawn }: DrawnRegion): DrawnRegion {
+  const byKey = new Map<string, RenderNode>()
+  for (const node of nodes) if (!byKey.has(node.key)) byKey.set(node.key, node)
+  return { nodes: [...byKey.values()], drawn }
+}
+
+/**
+ * The picture, each region of it worked out once however many times it is
+ * read. A blended, masked or clipped step reads the picture before it both
+ * as it was and through the step, so without this each such step would
+ * double the work of all the steps before it.
+ */
+export function sharedPicture(picture: LevelPicture): LevelPicture {
+  const regions = new Map<string, DrawnRegion>()
+  return {
+    size: picture.size,
+    drawn: picture.drawn,
+    region(area) {
+      const name = areaName(area)
+      const known = regions.get(name)
+      if (known !== undefined) return known
+      const region = eachNodeOnce(picture.region(area))
+      regions.set(name, region)
+      return region
+    },
+  }
+}
+
 /** A picture that can be drawn at any level: an image's tile pyramid, a blank canvas, or a picture of its own. */
 export interface LeveledPicture {
   readonly size: PictureSize

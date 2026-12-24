@@ -10,7 +10,10 @@ import type { PlanBase } from '@/features/pipeline/plan/plan-steps'
 import { thumbnailSize } from '@/features/pipeline/step-thumbnails'
 import type { DrawContext } from '@/features/render-engine/browser-version'
 import { canvasPicture } from '@/features/render-engine/pictures/fill-picture'
-import { wholeArea } from '@/features/render-engine/pictures/level-picture'
+import {
+  sharedPicture,
+  wholeArea,
+} from '@/features/render-engine/pictures/level-picture'
 import type {
   Area,
   LeveledPicture,
@@ -127,7 +130,7 @@ class PlanDrawing {
     let picture = start.at(level)
     for (const [index, step] of steps.entries()) {
       const context = this.context(start, steps, index, level)
-      picture = step.version.draw(step, picture, context)
+      picture = sharedPicture(step.version.draw(step, picture, context))
     }
     return picture
   }

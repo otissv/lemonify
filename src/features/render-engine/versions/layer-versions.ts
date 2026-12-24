@@ -10,6 +10,7 @@ import {
   clearPictureLike,
   clippedPicture,
 } from '@/features/render-engine/pictures/clipped-picture'
+import { sharedPicture } from '@/features/render-engine/pictures/level-picture'
 import type { LevelPicture } from '@/features/render-engine/pictures/level-picture'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
 import type { DrawContext } from '@/features/render-engine/browser-version'
@@ -184,7 +185,7 @@ function drawSteps(
       picture: (start, nested) => context.picture(start, nested),
       before: (at) => drawSteps(steps.slice(0, index), startAt, at, context),
     }
-    picture = each.version.draw(each, picture, inner)
+    picture = sharedPicture(each.version.draw(each, picture, inner))
   }
   return picture
 }

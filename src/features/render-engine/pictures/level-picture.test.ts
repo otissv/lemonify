@@ -7,9 +7,13 @@ import {
   levelScale,
   levelSize,
   moveArea,
+  sharedPicture,
   wholeArea,
 } from '@/features/render-engine/pictures/level-picture'
 import { RenderPlanError } from '@/features/render-engine/render-engine-errors'
+import { RenderNodeKind } from '@/features/render-engine/render-graph'
+import type { RenderNode } from '@/features/render-engine/render-graph'
+import { recordingPicture } from '@/features/render-engine/testing/recording-picture'
 
 describe('pictures drawn at a level (decision 27 of the browser preview to-do)', () => {
   it('halves the picture at each level, rounding up, as its tile pyramid does', () => {
@@ -63,5 +67,42 @@ describe('pictures drawn at a level (decision 27 of the browser preview to-do)',
     ]) {
       expect(() => checkArea(size, area)).toThrow(RenderPlanError)
     }
+  })
+})
+
+describe('a picture several others read', () => {
+  const area = { left: 0, top: 0, width: 4, height: 4 }
+
+  it('works each region out once, and another region on its own', () => {
+    const picture = recordingPicture('input', { width: 8, height: 8 })
+    const shared = sharedPicture(picture)
+    const other = { ...area, left: 2 }
+
+    expect(shared.region(area)).toBe(shared.region({ ...area }))
+    shared.region(other)
+
+    expect(picture.asked).toEqual([area, other])
+    expect(shared.size).toEqual(picture.size)
+    expect(shared.drawn).toEqual(picture.drawn)
+  })
+
+  it('names each node once, in the order they are first drawn', () => {
+    const node = (key: string): RenderNode => ({
+      kind: RenderNodeKind.Image,
+      key,
+    })
+    const drawn = { key: 'c', width: 4, height: 4 }
+    const shared = sharedPicture({
+      ...recordingPicture('input', { width: 8, height: 8 }),
+      region: () => ({
+        nodes: [node('a'), node('b'), node('a'), node('c'), node('b')],
+        drawn,
+      }),
+    })
+
+    expect(shared.region(area)).toEqual({
+      nodes: [node('a'), node('b'), node('c')],
+      drawn,
+    })
   })
 })

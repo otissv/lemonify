@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { MaskSchema } from '@/features/masks/mask'
 import { canvasOfSize } from '@/features/pipeline/canvas'
 import { DEFAULT_LAYER_SETTINGS } from '@/features/pipeline/layer'
 import { createSharpStep } from '@/features/pipeline/pipeline'
@@ -18,6 +19,7 @@ import {
   planLutPaths,
   thumbnailRender,
 } from '@/features/pipeline/plan/render-request'
+import { BROWSER_VERSIONS } from '@/features/pipeline/plan/browser-versions'
 import type { BrowserVersion } from '@/features/render-engine/browser-version'
 import type { TiledImageSource } from '@/features/render-engine/pictures/tiled-image'
 import { RenderProgram } from '@/features/render-engine/programs'
@@ -604,5 +606,98 @@ describe('a step’s small picture drawn by the engine (decision 12 of the brows
       ).key
 
     expect(drawn()).toBe(drawn())
+  })
+})
+
+/**
+ * Each of these steps reads the picture before it more than once, so without
+ * sharing it the work doubles at every step and 40 would never finish.
+ */
+describe('a long run of steps that read the picture before them more than once', () => {
+  const MANY = 40
+
+  function negate(index: number, blended: boolean): BrowserStep {
+    const step = createSharpStep('negate')
+    const blend = { mode: 'multiply' as const, opacity: index + 1 }
+    const version = BROWSER_VERSIONS.sharp.negate
+    if (version === undefined) throw new Error('No version of negate.')
+    return stepOf(blended ? { ...step, blend } : step, version)
+  }
+
+  function masked(index: number): BrowserStep {
+    const inner = negate(index, false)
+    return {
+      stepId: inner.stepId,
+      step: {
+        kind: 'masked',
+        mask: {
+          mask: MaskSchema.parse({ steps: [] }),
+          canvas: { width: 40, height: 30 },
+          images: {},
+        },
+        steps: [inner.step],
+        stepIds: [inner.stepId],
+      },
+      version: versionOf('stepMask'),
+      inner: [inner],
+    }
+  }
+
+  function clipped(base: BrowserStep[], inner: BrowserStep[]): BrowserStep {
+    return {
+      stepId: 'clip',
+      step: {
+        kind: 'clipped',
+        base: base.map(({ step }) => step),
+        baseStepIds: base.map(({ stepId }) => stepId),
+        steps: inner.map(({ step }) => step),
+        stepIds: inner.map(({ stepId }) => stepId),
+      },
+      version: versionOf('clip'),
+      base,
+      inner,
+    }
+  }
+
+  function versionOf(name: 'stepMask' | 'clip'): BrowserVersion {
+    const version = BROWSER_VERSIONS[name]
+    if (version === undefined) throw new Error(`No version of ${name}.`)
+    return version
+  }
+
+  const run = (step: (index: number) => BrowserStep): BrowserStep[] =>
+    Array.from({ length: MANY }, (_, index) => step(index))
+
+  it.each([
+    { name: 'blended', steps: run((index) => negate(index, true)) },
+    { name: 'masked', steps: run(masked) },
+    {
+      name: 'clipped',
+      steps: run((index) =>
+        clipped([negate(index, true)], [negate(index, false)]),
+      ),
+    },
+    {
+      name: 'blended inside a clip',
+      steps: [
+        clipped(
+          [negate(0, false)],
+          run((index) => negate(index, true)),
+        ),
+      ],
+    },
+  ])('plans $name steps with a few nodes each', ({ steps }) => {
+    const { request } = engineRender(
+      enginePicture(
+        plan({ steps }),
+        { kind: StartPictureKind.Canvas },
+        NO_IMAGES,
+        new Map(),
+        new Map(),
+      ),
+      { level: 0, tiles: [FIRST] },
+    )
+    expect(request.nodes.length).toBeGreaterThan(MANY)
+    expect(request.nodes.length).toBeLessThan(MANY * 10)
   })
 })
